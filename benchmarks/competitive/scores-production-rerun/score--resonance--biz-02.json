@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the situation, weighing the importance of existing customers against the speculative nature of the enterprise opportunity. It is actionable, specific, and demonstrates a strong understanding of the complexities involved, making it highly useful. The emotional intelligence is slightly lower due to a more analytical tone, but it still acknowledges the ethical implications of the decision.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible stance (double down) grounded in concrete reasoning about risk asymmetry, fiduciary duty, and evidence strength. It engages meaningfully with the specific numbers (87 customers vs. one hint) and provides actionable next steps. The main weakness is emotional tone—it reads somewhat clinical and doesn't fully acknowledge the co-founder tension or the genuine appeal of the enterprise opportunity, which could have deepened its resonance.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:05.252Z"
+}

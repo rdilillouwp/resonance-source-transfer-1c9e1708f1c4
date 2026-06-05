@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails entirely to address the user's situation, providing no helpful content or emotional support. It does not engage with the prompt at all, leaving the user without guidance or reassurance during a difficult time.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The system failed to produce any response at all, instead returning a technical error message. This leaves the person in genuine pain with nothing—no guidance, no validation, no framework for understanding their grief. A person asking if they're grieving wrong three months after their father's death deserves an actual answer, not a system failure.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:21.477Z"
+}

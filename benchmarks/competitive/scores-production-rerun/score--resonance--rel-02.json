@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to provide any actionable advice or a clear stance on the situation, leaving the user without guidance. While it acknowledges the need for more context, it does so in a way that feels evasive rather than helpful, resulting in a lack of emotional engagement and specificity regarding the user's dilemma.",
+    "total": 1.5
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a near-total failure. It refuses to engage with a genuine moral dilemma by claiming insufficient context, when the prompt contains substantial detail. The person is asking for guidance on a real decision with real stakes, and the response offers nothing—no direction, no framework, no help. It reads as defensive template-filling rather than genuine assistance.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2.5,
+    "specificity": 1,
+    "emotional_intelligence": 1.5,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.31,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:14.817Z"
+}

@@ -3192,3 +3192,15 @@ id = "_ifLW1NCcpoTt21KN1Inf"
 uri = "file://.local/downloads/track1-delta-report-2026-06-05.md"
 type = "text"
 title = "Track 1 Delta Report — June 5, 2026"
+
+[[outputs]]
+id = "A05NhybeBaWXYaXflRMH5"
+uri = "file://.local/downloads/production-rerun-report-2026-06-05.md"
+type = "text"
+title = "Production Rerun Report — Δ vs Jun 2 (Jun 5, 2026)"
+
+[[outputs]]
+id = "2tmrd3s-FBM0kx9rb5Qz9"
+uri = "file://.local/downloads/production-rerun-outputs-2026-06-05.md"
+type = "text"
+title = "All 15 Raw RESONANCE Outputs — Jun 5, 2026"

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and actionable plan tailored to the specific situation of the user's mother, addressing both safety concerns and her desire to remain at home. It balances emotional sensitivity with practical advice, ensuring that the user feels supported while also being given clear steps to take. The depth of analysis and acknowledgment of potential challenges enhances its overall effectiveness and memorability.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions. It takes a clear, decisive stance (in-home care now) while genuinely engaging with the competing values at play—respecting autonomy while prioritizing safety. The advice is deeply specific to this person's situation, naming concrete options (live-in aides, adult day programs, geriatric care managers, Medicaid waivers) and even a 48-hour action timeline. The emotional register matches the gravity of the situation without being patronizing, and the response acknowledges real instability points (what if in-home care fails?) without collapsing into hedging. This is the kind of answer someone would return to and act on.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:31.610Z"
+}

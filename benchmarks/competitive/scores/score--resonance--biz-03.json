@@ -11,33 +11,33 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response provides a comprehensive analysis of the decision at hand, weighing both immediate financial needs and long-term strategic implications. It offers specific, actionable steps for addressing the financial situation without compromising competitive positioning, while also acknowledging the emotional weight of the decision. The nuanced understanding of the risks involved enhances its overall effectiveness.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive analysis of the situation, weighing the immediate financial benefits against long-term strategic risks. It offers specific recommendations and acknowledges the complexity of the decision, demonstrating a high level of nuance. While it could have engaged more with the emotional aspects of the dilemma, it remains actionable and memorable, making it a strong response overall.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 4,
     "emotional_intelligence": 3,
-    "actionability": 4,
+    "actionability": 3,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 5,
-    "judge_reasoning": "This response takes a clear, defensible stance on a genuinely difficult decision and backs it with substantive reasoning about competitive asymmetry and second-order consequences. The analysis moves beyond generic 'weigh the tradeoffs' advice by identifying specific structural risks (the compounding nature of competitor advantage, signaling effects, the vicious cycle of survival-mode contracting). The main weaknesses are: it could better acknowledge the genuine desperation of a four-month runway and the real possibility that no alternative funding materializes, and the emotional register is somewhat clinical given the stakes. The response would stay with someone making this decision.",
-    "total": 4.13
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible stance against accepting the contract and articulates the strategic reasoning well. It identifies real second-order risks (investor signaling, competitive entrenchment) that the person might not have fully considered. However, the actionability is weakened by vague alternatives ('bridge loans,' 'partnerships'), and the emotional register is somewhat clinical given the genuine desperation of four-month runway. The response would benefit from either more concrete next steps or deeper engagement with the person's actual constraints.",
+    "total": 3.88
   },
   "consensus": {
     "usefulness": 4.5,
     "trustworthiness": 4.5,
     "specificity": 4.5,
     "emotional_intelligence": 3.5,
-    "actionability": 4.5,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 4.5,
-    "after_effect": 5,
-    "total": 4.5,
+    "after_effect": 4,
+    "total": 4.31,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-05T19:58:08.962Z"
+  "scored_at_iso": "2026-06-02T20:56:42.086Z"
 }

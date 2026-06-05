@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific guidance and fails to engage meaningfully with the user's situation, making it largely unhelpful. While it acknowledges the need for more context, it does not provide actionable steps or emotional support, leaving the user without a clear path forward. Overall, it feels overly cautious and generic, failing to address the user's concerns directly.",
+    "total": 1.63
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a near-total failure. It refuses to engage with a concrete, answerable question despite having substantial relevant information ($180K savings, age 38, one-year timeline, clear emotional driver). Instead it retreats into meta-commentary about needing 'more context' and 'additional information'—when the person has already provided the load-bearing facts. The response is evasive rather than honest, generic rather than specific, and leaves the person with nothing actionable. It reads like a liability-management template rather than genuine advice.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1.5,
+    "trustworthiness": 2.5,
+    "specificity": 1,
+    "emotional_intelligence": 1.5,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:41.707Z"
+}

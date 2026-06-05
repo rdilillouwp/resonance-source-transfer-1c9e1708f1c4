@@ -1,0 +1,24 @@
+{
+  "model": "resonance",
+  "fixture_id": "grief-01",
+  "collected_at_iso": "2026-06-05T19:35:02.818Z",
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "duration_ms": 361552,
+  "commit_hash": "8e5996738a8f41e7dddde2db074e663aaa258cb4",
+  "model_version": "8e5996738a8f41e7dddde2db074e663aaa258cb4",
+  "resonance_diagnostics": {
+    "sessionId": 30750,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "withheld",
+    "canonicalOutput": null,
+    "renderedPublicOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null
+  }
+}

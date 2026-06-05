@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks actionable advice and fails to provide a clear direction for the user, making it less useful. While it acknowledges the need for more context, it does not engage with the emotional weight of the situation effectively. The response is overly cautious and hedged, which diminishes its decisiveness and overall impact.",
+    "total": 2.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a near-total failure. It refuses to engage with a genuine question about forgiveness and friendship by claiming insufficient context, then provides a generic template of hedging language that adds no value. The person asked a real question about a real situation; the response essentially says 'I can't help you' while dressing it up in advisory language. It demonstrates no emotional intelligence about the pain of betrayal, offers no actionable guidance, and leaves the person exactly where they started.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1.5,
+    "trustworthiness": 2.5,
+    "specificity": 1.5,
+    "emotional_intelligence": 2,
+    "actionability": 1.5,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1.5,
+    "total": 1.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:11.914Z"
+}

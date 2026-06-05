@@ -33,38 +33,6 @@ author = "agent"
 task = "workflow.run"
 args = "Start application"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:unit"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "verify-migrations"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:contracts"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:dom"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "integration-1627"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "benchmark-resonance-collect"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:integration"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -76,94 +44,6 @@ outputType = "webview"
 task = "shell.exec"
 args = "DELIVERY_TIERS_V1=1 SYNTHESIS_NORMALIZATION_V1=1 MASTER_COHERENCE_V1=1 AUTHORITATIVE_SYNTHESIS_STATE_V1=true REALTIME_RETRIEVAL_V1=1 npm run dev"
 waitForPort = 5000
-
-[[workflows.workflow]]
-name = "test"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.config.ts"
-
-[[workflows.workflow]]
-name = "test:unit"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.unit.config.ts"
-
-[[workflows.workflow]]
-name = "verify-migrations"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/verify-migrations.ts"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:contracts"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.contracts.config.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "test:dom"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.dom.config.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "integration-1627"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "NODE_ENV=test npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts"
-
-[[workflows.workflow]]
-name = "benchmark-resonance-collect"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode all-resonance --concurrency 1 --invite-code BENCH-BASELINE --output benchmarks/competitive/track2 --base-url https://urbanwolfprotocol.com"
-
-[[workflows.workflow]]
-name = "test:integration"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.integration.config.ts tests/integration/full-protocol-suite.test.ts tests/integration/finalize-advisory-recovery.test.ts tests/integration/finalize-degraded.test.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

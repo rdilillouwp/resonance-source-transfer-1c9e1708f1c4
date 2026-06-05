@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks actionable advice and fails to decisively address the user's situation, which is critical for making a decision about investment. While it acknowledges the need for more context, it does not provide any specific guidance or insights that would help the user move forward, making it less useful overall.",
+    "total": 2.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a near-total failure. It refuses to engage with a concrete, answerable question despite having substantial relevant information (ARR, growth rate, valuation, equity stake). Instead of reasoning through the decision, it retreats into meta-commentary about needing more context—which is evasive rather than honest. The person asked for help deciding; they got a template that could apply to any question. It provides zero actionable guidance and leaves them worse off than before.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1.5,
+    "trustworthiness": 2.5,
+    "specificity": 1.5,
+    "emotional_intelligence": 2,
+    "actionability": 1.5,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1.5,
+    "total": 1.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:02.133Z"
+}

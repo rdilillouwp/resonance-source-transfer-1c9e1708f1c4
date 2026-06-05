@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific guidance and fails to engage with the user's complex situation meaningfully. While it acknowledges the need for more context, it does not provide actionable steps or emotional support, leaving the user without a clear path forward. Overall, it feels evasive and overly cautious without offering substantial help.",
+    "total": 1.63
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a near-total failure. The person presented a concrete, high-stakes ethical and financial dilemma with specific constraints (sole earner, no emergency fund, career risk), and the system responded by refusing to engage—claiming it needs 'more context' when the context provided is actually quite sufficient for meaningful guidance. The response is evasive, unhelpful, and emotionally tone-deaf to someone facing genuine hardship and moral pressure. It provides no actionable path forward.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1.5,
+    "trustworthiness": 2.5,
+    "specificity": 1,
+    "emotional_intelligence": 1.5,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:34.841Z"
+}

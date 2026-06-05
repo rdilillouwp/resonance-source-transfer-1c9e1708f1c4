@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific guidance and fails to engage meaningfully with the user's situation. It is overly cautious and hedges too much, resulting in a lack of actionable advice or emotional resonance. Overall, it feels generic and does not provide a clear path forward for the user.",
+    "total": 1.63
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure across every dimension. It refuses to engage with a genuine, high-stakes life decision by claiming insufficient context when the person has provided the essential facts: they want children, their partner doesn't, they're incompatible on this, and neither will compromise. The response is evasive, generic boilerplate that could be applied to any question, and it actively avoids the hard work of reasoning through a real dilemma. It leaves the person with nothing—no insight, no direction, no reframe—only a request for more information that won't change the fundamental incompatibility they've already clearly stated.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1.5,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1.5,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.31,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:18.127Z"
+}

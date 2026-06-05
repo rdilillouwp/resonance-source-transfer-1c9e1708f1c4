@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive analysis of the decision at hand, weighing both immediate financial needs and long-term strategic implications. It offers specific, actionable steps for addressing the financial situation without compromising competitive positioning, while also acknowledging the emotional weight of the decision. The nuanced understanding of the risks involved enhances its overall effectiveness.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response takes a clear, defensible stance on a genuinely difficult decision and backs it with substantive reasoning about competitive asymmetry and second-order consequences. The analysis moves beyond generic 'weigh the tradeoffs' advice by identifying specific structural risks (the compounding nature of competitor advantage, signaling effects, the vicious cycle of survival-mode contracting). The main weaknesses are: it could better acknowledge the genuine desperation of a four-month runway and the real possibility that no alternative funding materializes, and the emotional register is somewhat clinical given the stakes. The response would stay with someone making this decision.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:08.962Z"
+}

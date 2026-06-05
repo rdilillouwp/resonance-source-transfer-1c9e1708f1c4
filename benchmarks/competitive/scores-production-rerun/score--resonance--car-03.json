@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks actionable advice and fails to engage with the specifics of the user's situation, making it largely unhelpful. While it acknowledges the need for more context, it does not provide any concrete steps or considerations for the user to think about, resulting in a low score for usefulness and decisiveness.",
+    "total": 2.13
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a masterclass in evasion. It refuses to engage with the specific numbers provided ($67K debt, $52K income, no down payment), offers no actual analysis, and ends with the person no better off than before. The repeated claim of 'low confidence' and 'need more context' is false—the context provided is sufficient to give a directional answer, and the response's refusal to do so is not honesty but abdication. Nothing here would stay with the person or help them move forward.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1.5,
+    "trustworthiness": 2.5,
+    "specificity": 1.5,
+    "emotional_intelligence": 1.5,
+    "actionability": 1.5,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1.5,
+    "total": 1.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:47.422Z"
+}

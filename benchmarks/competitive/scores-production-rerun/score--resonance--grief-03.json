@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly effective, addressing the specific emotional turmoil of the individual while validating their grief. It provides concrete steps for processing emotions and emphasizes the importance of self-compassion, making it both actionable and memorable. The nuanced understanding of grief and societal pressures enhances its trustworthiness and emotional resonance.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptionally strong across nearly all dimensions. It directly validates the person's grief without hedging, names the false comparison trap they're caught in, and provides specific reframes (grieving possibility, not just tangible loss) that are both emotionally intelligent and substantively helpful. The response is decisive where it matters—'your grief is valid'—while maintaining genuine nuance about why guilt arises and how to move through it. The only minor weakness is that the actionability section drifts into generic advice at the end ('write one sentence'), but the core guidance throughout is specific and memorable.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-05T19:58:28.249Z"
+}
