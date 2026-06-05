@@ -106,6 +106,9 @@ export function extractDiagnosticPayload(
     // Rescue path usage
     rescuePromotionUsed: bool(ai.rescuePathPromoted) ?? bool(ai.auditLogRescueUsed) ?? (str(ai.rescueType) !== null ? true : null),
 
+    // v1-read-allow: benchmark-harvester is the canonical capture point for
+    // persisting V1 mirror fields into benchmark artifacts — this is an
+    // approved one-way read for archival/analysis, not a runtime consumer.
     // Final answer source
     finalPublicAnswerSource: str(ai.finalPublicAnswerSource) ?? str(ai.answerSource),
   };
