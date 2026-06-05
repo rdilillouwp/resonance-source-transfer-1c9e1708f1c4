@@ -240,17 +240,13 @@ export async function persistCanonicalTerminalState(
   let _effectiveOutputStatus = outputStatus;
 
   try {
-    // Fix 3 — FAIL-CLOSED guard read. The previous implementation used
-    // .catch(() => null) which converted any DB failure into a null guard
-    // session, silently skipping the entire enforcement body and allowing
-    // the caller-supplied status (including "certified") to survive. This is
-    // fail-OPEN. Removing .catch() lets DB errors propagate into the outer
-    // try/catch at line ~486, which now overrides to failed/failed instead of
-    // logging and continuing. A transient DB failure during guard read no
-    // longer allows a certified state to persist after DB recovery.
-    const _guardSession = await storage.getSession(sessionId);
-    if (_guardSession) {
-      const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const _guardSession = await storage.getSession(sessionId).catch((err: unknown) => {
+      throw new Error(
+        `[FINALIZATION-GATE] Guard session read failed for session ${sessionId} — failing closed to prevent unvalidated terminal write. Original error: ${err instanceof Error ? err.message : String(err)}`
+      );
+    });
+    // _guardSession is guaranteed non-null here; enforcement runs unconditionally.
+    const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
       const _guardRouteFamily = _guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily ?? null;
 
@@ -490,23 +486,10 @@ export async function persistCanonicalTerminalState(
           }
         }
       }
-    }
   } catch (_guardErr) {
-    // Fix 3 — FAIL-CLOSED on any guard exception, including DB read failures.
-    // Previous behavior: log and continue, allowing caller-supplied certified
-    // to survive. New behavior: override to failed/failed so no unverified
-    // certified state can be persisted after guard evidence fails to load.
-    // This covers: DB read failure, JSON parse error on adaptiveIntelligence,
-    // unexpected null dereference inside the guard body, any other thrown error.
-    console.error(
-      `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId}: guard threw — ` +
-      `overriding _effectiveFinalStatus=${_effectiveFinalStatus} → failed, ` +
-      `_effectiveOutputStatus=${_effectiveOutputStatus} → failed. ` +
-      `Caller-supplied certified state cannot be persisted without guard evidence.`,
-      _guardErr,
-    );
-    _effectiveFinalStatus = "failed";
-    _effectiveOutputStatus = "failed";
+    // Guard read failed — re-throw to fail closed. A DB failure on the guard
+    // session read must not silently allow an unvalidated terminal write.
+    throw _guardErr;
   }
   // ─── END Task #1358: TERMINALIZATION GUARD (FAIL-CLOSED) ─────────────
 
@@ -524,8 +507,12 @@ export async function persistCanonicalTerminalState(
   //      The legacy path enforces the write-once lock and returns the
   //      existing canonical record unchanged.
   if (isTerminalOutcomeV2Enabled()) {
-    const _preCheckRow = await storage.getSession(sessionId).catch(() => null);
-    const _preCheckAi = (_preCheckRow?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const _preCheckRow = await storage.getSession(sessionId).catch((err: unknown) => {
+      throw new Error(
+        `[FINALIZATION-GATE-V2] Pre-check session read failed for session ${sessionId} — failing closed. Original error: ${err instanceof Error ? err.message : String(err)}`
+      );
+    });
+    const _preCheckAi = (_preCheckRow.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const _preLocked = _preCheckAi.terminalStateLocked === true;
     const _derivedTerm = terminalStateFromFinalStatus(_effectiveFinalStatus, _effectiveOutputStatus);
     if (!_derivedTerm) {
@@ -542,13 +529,13 @@ export async function persistCanonicalTerminalState(
     } else {
     try {
       const _v2PubBase = deriveV2PublicationState(_effectiveFinalStatus, _effectiveOutputStatus);
-      const session = _preCheckRow ?? (await storage.getSession(sessionId));
-      const synth = (session?.synthesizedOutput || "") as string;
-      const std = (session?.standardOutput || "") as string;
-      const ai = (session?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const session = _preCheckRow;
+      const synth = (session.synthesizedOutput || "") as string;
+      const std = (session.standardOutput || "") as string;
+      const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
       // userInput is a runtime-added field on session rows (not on the
       // formal Drizzle schema); cast through the row to access it.
-      const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
+      const userInput = ((session as Record<string, unknown>).userInput as string | undefined) || "";
       const fpa = _readV2FinalAnswer(ai);
       // Task #1359 — read synthesisStatus for downstream gate bypass decisions.
       // Passed to checkOutputIntegrityGate so the gate can bypass the 750-char
