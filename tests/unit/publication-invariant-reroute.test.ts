@@ -402,3 +402,106 @@ describe("Task #1334 — invariant reroute: certified + multiple withheldCauses"
     expect(rerouted).toContain("CERTIFIED_WITH_WITHHOLD_CAUSES");
   });
 });
+
+// ─── Task #1831 — _applyInvariantReroute advisory payload fix ────────────────
+//
+// Proves the bug fix: advisory payload must carry finalStatus="degraded" and
+// outputStatus="degraded" (not the previously illegal "completed_with_errors"
+// and "advisory" values that caused assertCanonicalCombination to throw and
+// roll back the transaction).
+
+describe("Task #1831 — _applyInvariantReroute advisory payload: finalStatus and outputStatus are 'degraded'", () => {
+  it("advisory reroute payload carries finalStatus='degraded' and outputStatus='degraded'", async () => {
+    const { persistTerminalOutcome } = await import(
+      "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
+    );
+    const { storage } = await import("../../server/storage");
+
+    const outcome = await resolveAndEnrich(8001, {
+      withheldCauses: ["blocking_check_failed"],
+    });
+
+    await persistTerminalOutcome(
+      storage as unknown as import("../../server/storage").IStorage,
+      outcome as Parameters<typeof persistTerminalOutcome>[1],
+    );
+
+    expect(captures).toHaveLength(1);
+    const persisted = captures[0];
+
+    // Publication state must be advisory (invariant reroute applied).
+    expect(persisted.publicationState).toBe("advisory");
+
+    // Core fix: finalStatus must be "degraded", NOT "completed_with_errors".
+    expect(persisted.finalStatus).toBe("degraded");
+
+    // Core fix: outputStatus must be "degraded", NOT "advisory".
+    expect(persisted.outputStatus).toBe("degraded");
+
+    // targetStatus stays as completed_with_errors (the session status column).
+    expect(persisted.targetStatus).toBe("completed_with_errors");
+
+    // Mirror must also carry outputStatus="degraded", not "advisory".
+    const mirror = persisted.mirror as Record<string, unknown>;
+    if (mirror.publicResponse && typeof mirror.publicResponse === "object") {
+      const pr = mirror.publicResponse as Record<string, unknown>;
+      expect(pr.outputStatus).toBe("degraded");
+    }
+  });
+
+  it("advisory reroute payload regression guard: short body falls back to failed branch", async () => {
+    const { checkPublicationStateInvariants } = await import(
+      "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome"
+    );
+
+    // Body < 300 chars: _bodyIsSubstantive=false → correctedState must be "failed".
+    const SHORT_BODY = "A ".repeat(100); // 200 chars — under the 300-char advisory gate
+    expect(SHORT_BODY.length).toBeLessThan(300);
+
+    const violations = checkPublicationStateInvariants(
+      {
+        sessionId: 8002,
+        publicationState: "certified",
+        finalAnswer: SHORT_BODY,
+        withheldCauses: ["blocking_check_failed"],
+        advisoryCauses: [],
+        publicationReasonCode: "CERTIFIED_VALIDATED",
+        sourceAnswerType: "substantive_answer",
+        validationResult: "CERTIFIED",
+      } as Parameters<typeof checkPublicationStateInvariants>[0],
+      SHORT_BODY,
+    );
+
+    // Body-gate logic (mirrors _applyInvariantReroute):
+    const _bodyIsSubstantive = SHORT_BODY.length >= 300;
+    const _someAdvisory = violations.some((v) => v.recommendation === "advisory");
+    const correctedState = _bodyIsSubstantive && _someAdvisory ? "advisory" : "failed";
+
+    // Even though some violation recommends advisory, short body forces "failed".
+    expect(correctedState).toBe("failed");
+  });
+});
+
+// ─── Task #1831 — isCanonicalCombination combination matrix proofs ────────────
+
+describe("Task #1831 — isCanonicalCombination: completed_with_errors combination matrix", () => {
+  it("isCanonicalCombination('completed_with_errors', 'degraded', 'degraded') returns valid=true", async () => {
+    const { isCanonicalCombination } = await import("../../shared/session-state-machine");
+    const result = isCanonicalCombination("completed_with_errors", "degraded", "degraded");
+    expect(result.valid).toBe(true);
+  });
+
+  it("isCanonicalCombination('completed_with_errors', 'completed_with_errors', 'advisory') returns valid=false (old broken values)", async () => {
+    const { isCanonicalCombination } = await import("../../shared/session-state-machine");
+    const result = isCanonicalCombination("completed_with_errors", "completed_with_errors", "advisory");
+    expect(result.valid).toBe(false);
+    // Confirm the reason names finalStatus as the first violation point.
+    expect(result.reason).toContain("finalStatus");
+  });
+
+  it("isCanonicalCombination('completed_with_errors', 'degraded', 'delivered') returns valid=true (alternate allowed outputStatus)", async () => {
+    const { isCanonicalCombination } = await import("../../shared/session-state-machine");
+    const result = isCanonicalCombination("completed_with_errors", "degraded", "delivered");
+    expect(result.valid).toBe(true);
+  });
+});

@@ -55,6 +55,7 @@ import {
   emitTerminalStateTransition,
   isTerminalStatusForAudit,
 } from "../terminal-state-transition-audit";
+import { FINAL_STATUS, OUTPUT_STATUS } from "@shared/session-state-machine";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -1362,7 +1363,7 @@ function _applyInvariantReroute(
       (reroutedMirror.terminalOutcome as Record<string, unknown>).publicationState = "advisory";
     }
     if (reroutedMirror.publicResponse && typeof reroutedMirror.publicResponse === "object") {
-      (reroutedMirror.publicResponse as Record<string, unknown>).outputStatus = "advisory";
+      (reroutedMirror.publicResponse as Record<string, unknown>).outputStatus = OUTPUT_STATUS.DEGRADED;
     }
     return {
       correctedState: "advisory",
@@ -1374,8 +1375,8 @@ function _applyInvariantReroute(
         advisoryReason: `invariant_corrected:${violationCodes}`,
         withholdReason: null,
         finalAnswer: finalBodyToPersist,
-        finalStatus: "completed_with_errors",
-        outputStatus: "advisory",
+        finalStatus: FINAL_STATUS.DEGRADED,
+        outputStatus: OUTPUT_STATUS.DEGRADED,
         failureReason: ctx.sanitizedFailureCause,
         targetStatus: "completed_with_errors",
         mirror: reroutedMirror,
