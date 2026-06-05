@@ -8438,7 +8438,7 @@ function _sanitizeForSynthesisPrompt(text: string): string {
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
   // BUG-15: Sanitize user-supplied text before it enters any LLM prompt builder.
-  input = { ...input, userInput: _sanitizeForSynthesisPrompt(input.userInput) };
+  input = { ...input, originalUserInput: _sanitizeForSynthesisPrompt(input.originalUserInput) };
 
   // Task #1267 Phase 1 — observability-only summary at every exit path.
   // The recorder is gated internally on `PERF_INSTRUMENTATION_1267=1`

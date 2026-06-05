@@ -211,11 +211,12 @@ export function attachConstraintId(lock: Omit<DominantConstraintLock, "id"> & { 
   // Math.random() — those make the constraint ID non-reproducible and cause
   // the decision proof HMAC (which includes decisionStateSnapshot) to differ
   // between original and reproduced runs, breaking proof reproducibility.
+  const _lockRecord = lock as Record<string, unknown>;
   const content = [
     lock.name ?? "",
     lock.source ?? "",
     lock.failureConsequence ?? "",
-    lock.category ?? "",
+    (typeof _lockRecord.category === "string" ? _lockRecord.category : ""),
     lock.reversibility ?? "",
     lock.timeSensitivity ?? "",
   ].join("|");

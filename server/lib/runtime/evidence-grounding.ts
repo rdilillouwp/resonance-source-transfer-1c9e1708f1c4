@@ -331,7 +331,8 @@ export function computeGroundingCoverage(registry: ClaimRegistry): GroundingCove
 
   const criticalClaims = decisionRelevant.filter(c => c.decision_relevance === "critical");
   const criticalVerified = criticalClaims.filter(
-    c => c.grounding_class === "verified" || c.grounding_class === "user_stated"
+    c => (c.grounding_class === "verified" || c.grounding_class === "user_stated")
+      && c.verification_status !== "failed"
   ).length;
   const criticalUnverified = criticalClaims.length - criticalVerified;
 
@@ -627,6 +628,7 @@ export function runFullEvidenceGrounding(
   hypothesisResult: HypothesisGenerationResult | null,
   adversarialResult: AdversarialChallengeResult | null,
   uncertaintyMap: UncertaintyMap | null,
+  preBuiltRegistry?: ClaimRegistry,
 ): {
   claimRegistry: ClaimRegistry;
   groundingCoverage: GroundingCoverage;
@@ -635,7 +637,7 @@ export function runFullEvidenceGrounding(
   outputFramingGuidance: string[];
   epistemicGroundingPassed: boolean;
 } {
-  const claimRegistry = buildClaimRegistry(
+  const claimRegistry = preBuiltRegistry ?? buildClaimRegistry(
     userInput,
     problemModel,
     hypothesisResult,

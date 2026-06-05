@@ -259,6 +259,24 @@ export const featureFlags = {
     return readBoolEnv("REALTIME_RETRIEVAL_V1", false);
   },
   /**
+   * CLAIM_VERIFICATION_V1 — Real claim verification loop.
+   *
+   * When ON, every factual/causal claim from the evidence grounding registry
+   * that matches a verifiable pattern (legal, medical, authority, statistical)
+   * is checked against Exa/web sources before the grounding gate runs. Claims
+   * are individually assessed as SUPPORTED, CONTRADICTED, or INSUFFICIENT and
+   * their verification_status + grounding_class are updated accordingly.
+   * This is the bridge between the retrieval infrastructure and the grounding
+   * gate — user-stated claims are no longer automatically treated as VERIFIED_FACT.
+   *
+   * Default ON. Set CLAIM_VERIFICATION_V1=0 to disable without redeploy.
+   * Non-cached: re-read on every access so operators can flip the kill
+   * switch at runtime without a process restart.
+   */
+  get claimVerificationV1(): boolean {
+    return readBoolEnv("CLAIM_VERIFICATION_V1", true);
+  },
+  /**
    * PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1 — Task #1730 (Item 3) kill switch.
    *
    * When ON, the decision-to-evidence alignment gate runs BEFORE

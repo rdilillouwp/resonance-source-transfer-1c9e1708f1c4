@@ -160,7 +160,7 @@ import { buildProblemModel, formatProblemModelForContext, type ProblemModel } fr
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
 import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMap } from "./uncertainty-map";
-import { runFullEvidenceGrounding, formatGroundingSummaryForOutput, detectExternalEvidenceRequirement, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
+import { runFullEvidenceGrounding, buildClaimRegistry, formatGroundingSummaryForOutput, detectExternalEvidenceRequirement, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
 import { computeKnowledgeConfidence, formatKnowledgeConfidenceForOutput, type KnowledgeConfidence } from "./knowledge-confidence";
 import { generateConsequenceSimulation, formatConsequenceSimulationForOutput, type ConsequenceSimulationResult } from "./consequence-simulation";
 import {
@@ -8464,6 +8464,23 @@ async function advanceSessionInner(
         let epistemicGroundingAuditAction: EpistemicAuditAction | null = null;
         let epistemicGroundingAuditDetails: Record<string, unknown> | null = null;
 
+        // Async claim verification: build the claim registry now so we can verify
+        // each factual/causal claim against real web sources before the grounding
+        // gate runs. This is what makes the system actually check whether user-stated
+        // authority claims ("legally X", "my doctor says Y") are real — rather than
+        // automatically treating them as VERIFIED_FACT just because the user said them.
+        let preVerifiedRegistry: import("./evidence-grounding").ClaimRegistry | undefined;
+        if (featureFlags.claimVerificationV1 && !cogToken.timedOut) {
+          try {
+            const { verifyClaimsAgainstSources } = await import("./retrieval/claim-verification-service");
+            const rawRegistry = buildClaimRegistry(userInput, problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
+            const { registry: verifiedRegistry } = await verifyClaimsAgainstSources(rawRegistry, sessionId);
+            preVerifiedRegistry = verifiedRegistry;
+          } catch (_cvErr) {
+            console.warn(`[CLAIM-VERIFY] Session ${sessionId}: verification block failed (non-blocking) — grounding gate will use unverified registry:`, _cvErr instanceof Error ? _cvErr.message : String(_cvErr));
+          }
+        }
+
         let evidenceGroundingResult: ReturnType<typeof runFullEvidenceGrounding> | null = null;
         try {
           evidenceGroundingResult = runFullEvidenceGrounding(
@@ -8472,6 +8489,7 @@ async function advanceSessionInner(
             hypothesisResult,
             adversarialResult,
             uncertaintyMap,
+            preVerifiedRegistry,
           );
           // Buffer in memory — written to DB atomically in if(pipelineWon)
           epistemicGroundingState = {

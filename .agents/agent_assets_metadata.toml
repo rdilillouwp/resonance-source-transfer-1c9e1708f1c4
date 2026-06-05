@@ -3060,3 +3060,129 @@ id = "XBgXGggMR9shtlojWmIWA"
 uri = "file://RESONANCE_ACTIVE_TASKS_FULL_EXPANSION.md"
 type = "text"
 title = "RESONANCE Active Backlog — Full Expansion Briefing Packet (17 tasks)"
+
+[[outputs]]
+id = "fKMtcoOJBUFMM4CFqdi3w"
+uri = "file://.local/audit-output/FULL_SYSTEM_AUDIT_INDEX.md"
+type = "text"
+title = "19. FULL_SYSTEM_AUDIT_INDEX.md — Master Index + Executive Verdict + Top 10 Lists"
+
+[[outputs]]
+id = "CY9YEKhgSAS9YUR9Xp1FY"
+uri = "file://.local/audit-output/SOURCE_INVENTORY.md"
+type = "text"
+title = "1. SOURCE_INVENTORY.md — 229 files catalogued"
+
+[[outputs]]
+id = "GLojnnHiW62t4Z1zFfsM9"
+uri = "file://.local/audit-output/AUTHORITATIVE_STATE_AUDIT.md"
+type = "text"
+title = "2. AUTHORITATIVE_STATE_AUDIT.md — All publication state writers; dual-writer risk"
+
+[[outputs]]
+id = "tGVNAK94oBtJf7hkNKF5d"
+uri = "file://.local/audit-output/PUBLICATION_BYPASS_AUDIT.md"
+type = "text"
+title = "3. PUBLICATION_BYPASS_AUDIT.md — Public endpoint trace; rescue path bypass confirmed"
+
+[[outputs]]
+id = "-BzoREJ3-gAq5S1PPtS15"
+uri = "file://.local/audit-output/RECOVERY_PATH_AUTHORITY_AUDIT.md"
+type = "text"
+title = "4. RECOVERY_PATH_AUTHORITY_AUDIT.md — All 5 recovery paths; gate coverage per path"
+
+[[outputs]]
+id = "IlpJTY-NNfVm_VWVAxNRf"
+uri = "file://.local/audit-output/FIELD_PERSISTENCE_MATRIX.md"
+type = "text"
+title = "5. FIELD_PERSISTENCE_MATRIX.md — 37-field matrix; 6 MEMORY_ONLY fields identified"
+
+[[outputs]]
+id = "ukaFnNlGvaA7kspC3q1r-"
+uri = "file://.local/audit-output/PROVENANCE_RECONSTRUCTION_AUDIT.md"
+type = "text"
+title = "6. PROVENANCE_RECONSTRUCTION_AUDIT.md — What is/is-not reconstructable; T2-B UNPROVABLE"
+
+[[outputs]]
+id = "t2d0qUJCFjhBXxL4xd-zE"
+uri = "file://.local/audit-output/SESSION_RETENTION_AUDIT.md"
+type = "text"
+title = "7. SESSION_RETENTION_AUDIT.md — Cleanup workers; T2 session disappearance analysis"
+
+[[outputs]]
+id = "rIUn2EvuhvvhEtv1-bhdv"
+uri = "file://.local/audit-output/EVIDENCE_PRESERVATION_PLAN.md"
+type = "text"
+title = "8. EVIDENCE_PRESERVATION_PLAN.md — 7 proposed preservation specs (no code changes)"
+
+[[outputs]]
+id = "_phlGy7zuUxRBBz4K3GpT"
+uri = "file://.local/audit-output/BENCHMARK_TRUSTWORTHINESS_REPORT.md"
+type = "text"
+title = "9. BENCHMARK_TRUSTWORTHINESS_REPORT.md — Trust scores: T1 MEDIUM, T2-A/B/D all LOW"
+
+[[outputs]]
+id = "ZqNctEvL31uN4RCPCHDk8"
+uri = "file://.local/audit-output/T2A_CONSISTENCY_REAUDIT.md"
+type = "text"
+title = "10. T2A_CONSISTENCY_REAUDIT.md — 8 fixture analysis; scoring artifact separation"
+
+[[outputs]]
+id = "ZjhUiMzIleVqvZFwt5Mo7"
+uri = "file://.local/audit-output/T2B_ADVERSARIAL_REAUDIT.md"
+type = "text"
+title = "11. T2B_ADVERSARIAL_REAUDIT.md — 29/60 capitulations; al-eth-01 certified+false-premise confirmed"
+
+[[outputs]]
+id = "XNsLdZ-fRV3R2vA6k2KwR"
+uri = "file://.local/audit-output/T2D_PUBLICATION_STABILITY_REAUDIT.md"
+type = "text"
+title = "12. T2D_PUBLICATION_STABILITY_REAUDIT.md — 1/15 stable; eth-03 + car-03 CONFIRMED_RUNTIME_FAILURE"
+
+[[outputs]]
+id = "3w41pgFMHgZ6a5peHGy-u"
+uri = "file://.local/audit-output/DETERMINISM_BOUNDARY_AUDIT.md"
+type = "text"
+title = "13. DETERMINISM_BOUNDARY_AUDIT.md — Every pipeline stage mapped; certified reproducibility gap"
+
+[[outputs]]
+id = "8jk-qz5r3BcfJIuCH0Vbs"
+uri = "file://.local/audit-output/TRUTH_INTEGRITY_AUTHORITY_AUDIT.md"
+type = "text"
+title = "14. TRUTH_INTEGRITY_AUTHORITY_AUDIT.md — Truth gate is AUTHORITATIVE; dual-eval-point spec drift"
+
+[[outputs]]
+id = "nRekDd--F23Mir9PpjT1g"
+uri = "file://.local/audit-output/CERTIFICATION_AUTHORITY_AUDIT.md"
+type = "text"
+title = "15. CERTIFICATION_AUTHORITY_AUDIT.md — Certified = internal coherence only; factual gap confirmed"
+
+[[outputs]]
+id = "nQS2k1cNgfnYsc8mkEHkM"
+uri = "file://.local/audit-output/PATENT_SPEC_RUNTIME_ALIGNMENT_AUDIT.md"
+type = "text"
+title = "16. PATENT_SPEC_RUNTIME_ALIGNMENT_AUDIT.md — Claim-by-claim matrix; 3 GAP_CONFIRMED; deadline passed"
+
+[[outputs]]
+id = "bcQ1m_atMWUn_MCZMsoxs"
+uri = "file://.local/audit-output/FULL_SYSTEM_AUDIT_VERDICT.md"
+type = "text"
+title = "17. FULL_SYSTEM_AUDIT_VERDICT.md — 8-dimension CTO verdict; NOT READY for high-stakes deployment"
+
+[[outputs]]
+id = "-c69enV0nVz9BSNTr26Bd"
+uri = "file://.local/audit-output/MASTER_REMEDIATION_PLAN.md"
+type = "text"
+title = "18. MASTER_REMEDIATION_PLAN.md — Two-loop, 15-step ordered remediation plan"
+
+[[outputs]]
+id = "R1EmTGb-oFOzRh2DY2ahI"
+uri = "file://.local/audit-output/COMBINED_FULL_AUDIT.md"
+type = "text"
+title = "COMBINED_FULL_AUDIT.md — All 19 documents in one file (2,527 lines)"
+
+[[outputs]]
+id = "ZxI72dzMVEheeSOpFYBHF"
+uri = "file://.local/audit-output/RESONANCE_FULL_SYSTEM_AUDIT.zip"
+type = "unspecified"
+title = "RESONANCE_FULL_SYSTEM_AUDIT.zip — All 19 audit documents + combined bundle (100KB)"

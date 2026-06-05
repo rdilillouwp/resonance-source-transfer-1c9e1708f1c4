@@ -245,6 +245,11 @@ export async function persistCanonicalTerminalState(
         `[FINALIZATION-GATE] Guard session read failed for session ${sessionId} — failing closed to prevent unvalidated terminal write. Original error: ${err instanceof Error ? err.message : String(err)}`
       );
     });
+    if (!_guardSession) {
+      throw new Error(
+        `[FINALIZATION-GATE] Guard session ${sessionId} not found — failing closed to prevent unvalidated terminal write.`
+      );
+    }
     // _guardSession is guaranteed non-null here; enforcement runs unconditionally.
     const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
@@ -512,6 +517,11 @@ export async function persistCanonicalTerminalState(
         `[FINALIZATION-GATE-V2] Pre-check session read failed for session ${sessionId} — failing closed. Original error: ${err instanceof Error ? err.message : String(err)}`
       );
     });
+    if (!_preCheckRow) {
+      throw new Error(
+        `[FINALIZATION-GATE-V2] Pre-check session ${sessionId} not found — failing closed to prevent unvalidated terminal write.`
+      );
+    }
     const _preCheckAi = (_preCheckRow.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const _preLocked = _preCheckAi.terminalStateLocked === true;
     const _derivedTerm = terminalStateFromFinalStatus(_effectiveFinalStatus, _effectiveOutputStatus);

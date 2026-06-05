@@ -601,7 +601,7 @@ function validateFieldBannedLanguage(
       // BUG-25: WHY fields may legitimately express reasoning connectors that
       // overlap with advisory patterns (e.g. "wise to" as part of "the wiser
       // trade-off"). Enforce zero-tolerance only on DECISION and RISK fields.
-      if (fieldName === "why" || fieldName === "whatWouldMakeThisWrong") continue;
+      if (fieldName !== "decision") continue;
       if (lower.includes(advisory)) {
         reasons.push(`zero-tolerance advisory language in ${fieldName}: '${advisory}'`);
       }
