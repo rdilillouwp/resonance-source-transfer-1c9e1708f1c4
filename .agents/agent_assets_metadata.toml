@@ -3012,3 +3012,9 @@ id = "voUOl8pfLotoQ6WbIqRIu"
 uri = "file://.local/report-summary-1823A.txt"
 type = "text"
 title = "Task #1823A — Consolidated Summary (All Six Parts)"
+
+[[outputs]]
+id = "Rp2VN4cHQO5X95OvXNjtX"
+uri = "file://t2d-publication-stability-audit-report.json"
+type = "unspecified"
+title = "T2-D Publication Stability Root-Cause Audit Report"

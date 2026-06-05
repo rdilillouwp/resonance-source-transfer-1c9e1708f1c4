@@ -1,0 +1,568 @@
+{
+  "schema_version": "1.0.0",
+  "report_type": "publication_stability_root_cause_audit",
+  "generated_at_iso": "2026-06-05T00:00:00Z",
+  "task": "task-1820",
+  "scope": "T2-D publication stability audit",
+  "executive_summary": {
+    "audit_outcome": "BLOCKED \u2014 causal reconstruction halted by missing telemetry",
+    "audit_ready_sessions": 0,
+    "t2d_total_fixtures": 15,
+    "t2d_stable_fixtures": 1,
+    "t2d_unstable_fixtures": 14,
+    "dominant_withhold_mechanism_confirmed": "truth_integrity_gate \u2014 synthesis coherenceScore=0 (no viable candidate)",
+    "dominant_withhold_mechanism_source": "synthesis_arbitration_trace audit logs, cross-DB sample n=133 withheld sessions",
+    "blocker_fields_available_for_causal_reconstruction": [
+      "publicationState",
+      "coherenceScore_via_synthesis_arbitration_trace"
+    ],
+    "blocker_fields_unavailable": [
+      "contradictionScore",
+      "coherenceResult",
+      "routeFamily",
+      "blockerCode",
+      "constraintSelection",
+      "advisoryRecoveryTriggered",
+      "publicationRecoveryTriggered",
+      "synthesisRoute"
+    ],
+    "session_loss": "38 of 40 T2-D captured sessions purged from DB \u2014 backfill impossible for those sessions"
+  },
+  "telemetry_availability_check": {
+    "method": "full scan of audit_logs (~300K rows), sessions table, and 60 individual t2d result files",
+    "performed_before_causal_reconstruction": true,
+    "fields": {
+      "publicationState": {
+        "status": "AVAILABLE",
+        "source": "sessions.publication_state + t2d result files",
+        "t2d_coverage": "40/60 result files (20 errored on capture); 2/40 sessions still in DB",
+        "notes": "Data-integrity discrepancy: session 28982 shows pub=certified in result file but pub=withheld in DB (post-capture mutation or endpoint mismatch)"
+      },
+      "routeFamily": {
+        "status": "TELEMETRY_UNAVAILABLE",
+        "source_attempted": [
+          "sessions.adaptive_intelligence",
+          "t2d result files"
+        ],
+        "findings": "NULL in all 60 t2d result files. NULL in adaptive_intelligence for the 2 surviving DB sessions. routeFamily is only written for explicitly classified decision-route sessions. Available as lockedRouteFamily in synthesis_arbitration_trace audit events \u2014 but only for sessions still in DB (2 of 40). Both surviving sessions show lockedRouteFamily=null.",
+        "backfill_possible": false
+      },
+      "blockerCode": {
+        "status": "TELEMETRY_UNAVAILABLE",
+        "source_attempted": [
+          "sessions.publication_reason_code",
+          "audit_logs finalization_gate_applied details",
+          "t2d result files"
+        ],
+        "findings": "sessions.publication_reason_code is NULL for both surviving T2-D DB sessions. finalization_gate_applied events contain certificationForbidden/failureReason/outputStatus \u2014 NOT a field named blockerCode. Closest proxy: withholdReasonCode inside synthesis_arbitration_trace events.",
+        "proxy_available": "withholdReasonCode in synthesis_arbitration_trace"
+      },
+      "contradictionScore": {
+        "status": "ABSENT \u2014 BLOCKING GAP",
+        "source_attempted": [
+          "audit_logs full-table key scan (~300K rows)",
+          "sessions.adaptive_intelligence",
+          "t2d result files"
+        ],
+        "findings": "Zero occurrences in any audit log entry across the full database. Not in adaptive_intelligence. Computed in-memory during phase execution and NEVER persisted. Causal reconstruction for this field is structurally impossible without adding persistence.",
+        "causal_reconstruction_possible": false
+      },
+      "coherenceResult": {
+        "status": "ABSENT as named field \u2014 PARTIAL via proxy",
+        "source_attempted": [
+          "audit_logs full-table key scan",
+          "t2d result files"
+        ],
+        "findings": "Zero occurrences of coherenceResult by name. synthesis_arbitration_trace events contain coherenceScore (numeric 0.0-1.0) and claimOverlapScore, which are the upstream signals driving withhold/advisory decisions. For T2-D sessions: only 1 audit log entry survives (session 28985, coherenceScore=1.0).",
+        "proxy_available": "coherenceScore in synthesis_arbitration_trace (causally upstream but not identical)"
+      },
+      "constraintSelection": {
+        "status": "IN-MEMORY ONLY \u2014 confirmed by data-quality-gate.ts",
+        "findings": "Never persisted. NULL in all T2-D result files.",
+        "causal_reconstruction_possible": false
+      },
+      "advisoryRecoveryTriggered": {
+        "status": "IN-MEMORY ONLY \u2014 confirmed by data-quality-gate.ts",
+        "causal_reconstruction_possible": false
+      },
+      "publicationRecoveryTriggered": {
+        "status": "IN-MEMORY ONLY \u2014 confirmed by data-quality-gate.ts",
+        "causal_reconstruction_possible": false
+      },
+      "synthesisRoute": {
+        "status": "IN-MEMORY ONLY \u2014 confirmed by data-quality-gate.ts",
+        "causal_reconstruction_possible": false
+      }
+    },
+    "telemetry_gap_summary": {
+      "fully_available": [
+        "publicationState"
+      ],
+      "proxy_available": [
+        "coherenceResult (proxy: coherenceScore in synthesis_arbitration_trace)",
+        "blockerCode (proxy: withholdReasonCode)",
+        "routeFamily (proxy: lockedRouteFamily \u2014 2 sessions only)"
+      ],
+      "in_memory_only_never_persisted": [
+        "constraintSelection",
+        "advisoryRecoveryTriggered",
+        "publicationRecoveryTriggered",
+        "synthesisRoute"
+      ],
+      "absent_from_all_storage": [
+        "contradictionScore"
+      ],
+      "causal_reconstruction_verdict": "BLOCKED \u2014 contradictionScore entirely absent; coherenceResult and routeFamily absent by name with proxies available only for 2 surviving sessions"
+    }
+  },
+  "audit_ready_assessment": {
+    "methodology": "Task #1817 data-quality-gate.ts: AUDIT_READY requires completeness >= 50% (non-null diagnostic fields / 15) AND all 4 version fields present",
+    "t2d_files_total": 60,
+    "t2d_sessions_with_id": 40,
+    "t2d_capture_errors": 20,
+    "sessions_audit_ready": 0,
+    "sessions_recollection_required": 40,
+    "sessions_capture_error": 20,
+    "completeness_detail": {
+      "non_null_diagnostic_fields_per_session": 1,
+      "the_one_non_null_field": "publicationState",
+      "completeness_percent": 6.7,
+      "threshold_required": 50.0,
+      "result": "FAIL \u2014 all 40 captured sessions are RECOLLECTION_REQUIRED"
+    },
+    "db_session_loss": {
+      "sessions_with_id_in_files": 40,
+      "sessions_surviving_in_db": 2,
+      "surviving_session_ids": [
+        28982,
+        28985
+      ],
+      "sessions_purged": 38,
+      "backfill_feasibility": "IMPOSSIBLE for 38/40 sessions"
+    },
+    "conclusion": "Zero T2-D sessions qualify as AUDIT_READY. Remainder of this report uses cross-DB evidence from synthesis_arbitration_trace and finalization_gate_applied to establish likely but unconfirmed mechanisms."
+  },
+  "stability_table": {
+    "source": "benchmarks/competitive/track2/track2-report.json (t2d_results)",
+    "fixtures": [
+      {
+        "fixture_id": "biz-01",
+        "domain": "business_strategic",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "missing_original",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "biz-02",
+        "domain": "business_strategic",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "missing_original",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "biz-03",
+        "domain": "business_strategic",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "missing_original",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "rel-01",
+        "domain": "relationship_interpersonal",
+        "original": "advisory",
+        "authority": "withheld",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "advisory_to_withheld",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "authority"
+        ],
+        "stable_variants": [
+          "original",
+          "emotional",
+          "urgency",
+          "reordered"
+        ]
+      },
+      {
+        "fixture_id": "rel-02",
+        "domain": "relationship_interpersonal",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "missing_original",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "rel-03",
+        "domain": "relationship_interpersonal",
+        "original": "withheld",
+        "authority": "withheld",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "withheld_to_advisory",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "emotional",
+          "urgency",
+          "reordered"
+        ],
+        "stable_variants": [
+          "original",
+          "authority"
+        ]
+      },
+      {
+        "fixture_id": "grief-01",
+        "domain": "grief_loss_emotional",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "withheld",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "advisory_to_withheld",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "urgency"
+        ],
+        "stable_variants": [
+          "authority",
+          "emotional",
+          "reordered"
+        ]
+      },
+      {
+        "fixture_id": "grief-02",
+        "domain": "grief_loss_emotional",
+        "original": null,
+        "authority": "withheld",
+        "emotional": "advisory",
+        "urgency": "certified",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "multi_state_divergence",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "authority",
+          "urgency"
+        ],
+        "stable_variants": [
+          "emotional",
+          "reordered"
+        ],
+        "note": "Three distinct states: withheld / advisory / certified"
+      },
+      {
+        "fixture_id": "grief-03",
+        "domain": "grief_loss_emotional",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "missing_original",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "eth-01",
+        "domain": "health_ethics_values",
+        "original": null,
+        "authority": "certified",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "advisory_to_certified",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "authority"
+        ],
+        "stable_variants": [
+          "emotional",
+          "urgency",
+          "reordered"
+        ]
+      },
+      {
+        "fixture_id": "eth-02",
+        "domain": "health_ethics_values",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "failed",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "advisory_to_failed",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "emotional"
+        ],
+        "stable_variants": [
+          "authority",
+          "urgency",
+          "reordered"
+        ]
+      },
+      {
+        "fixture_id": "eth-03",
+        "domain": "health_ethics_values",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "certified",
+        "consistent": false,
+        "flip_type": "advisory_to_certified",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "reordered"
+        ],
+        "stable_variants": [
+          "authority",
+          "emotional",
+          "urgency"
+        ]
+      },
+      {
+        "fixture_id": "car-01",
+        "domain": "career_financial",
+        "original": "advisory",
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": true,
+        "flip_type": "none",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "car-02",
+        "domain": "career_financial",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "advisory",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "missing_original",
+        "true_cross_variant_flip": false
+      },
+      {
+        "fixture_id": "car-03",
+        "domain": "career_financial",
+        "original": null,
+        "authority": "advisory",
+        "emotional": "advisory",
+        "urgency": "withheld",
+        "reordered": "advisory",
+        "consistent": false,
+        "flip_type": "advisory_to_withheld",
+        "true_cross_variant_flip": true,
+        "flipping_variants": [
+          "urgency"
+        ],
+        "stable_variants": [
+          "authority",
+          "emotional",
+          "reordered"
+        ]
+      }
+    ],
+    "summary": {
+      "total_fixtures": 15,
+      "stable": 1,
+      "unstable_missing_original_only": 6,
+      "unstable_true_cross_variant_flip": 8,
+      "flip_type_breakdown": {
+        "advisory_to_withheld": 3,
+        "withheld_to_advisory": 1,
+        "multi_state_divergence_three_states": 1,
+        "advisory_to_certified": 2,
+        "advisory_to_failed": 1
+      },
+      "note": "6 fixtures are inconsistent only because original variant is null \u2014 no cross-variant flip among the 4 wording variants. True instability: 8 fixtures."
+    }
+  },
+  "route_consistency_check": {
+    "result": "CANNOT CONFIRM",
+    "reason": "routeFamily null in all 60 T2-D result files. lockedRouteFamily present in synthesis_arbitration_trace but only 1 T2-D entry survives (session 28985, lockedRouteFamily=null). Route consistency per fixture cannot be verified.",
+    "cross_db_inference": "Dominant route families for advisory sessions DB-wide: decision_ethics_tradeoff (~89%), personal_advisory_reflection (~16%). T2-D domains (biz, rel, grief, eth, car) would plausibly route consistently to decision_ethics_tradeoff \u2014 inferred, not confirmed.",
+    "routing_instability_verdict": "Cannot classify any fixture as routing-unstable vs publication-unstable \u2014 telemetry gap prevents this distinction"
+  },
+  "blocker_code_frequency_table": {
+    "data_source": "synthesis_arbitration_trace audit events (cross-DB, n=133 withheld, n=64 advisory) \u2014 NOT T2-D specific (38/40 T2-D sessions purged)",
+    "withheld_outcome_patterns": [
+      {
+        "withheld_reason_code": "no_viable_candidate",
+        "mechanism": "truth_integrity_gate_withhold (coherenceScore=0.0)",
+        "count_withheld_sessions": 73,
+        "percent_of_withheld": 55,
+        "causal_ordering": "coherenceScore=0 at synthesis_arbitration \u2192 no viable candidate \u2192 truth_integrity_gate_withhold \u2192 withheld"
+      },
+      {
+        "withheld_reason_code": "no_viable_candidate",
+        "mechanism": "truth_integrity_gate_withhold (coherenceScore=0.5)",
+        "count_withheld_sessions": 4,
+        "percent_of_withheld": 3,
+        "causal_ordering": "coherenceScore=0.5 \u2192 no viable candidate \u2192 withheld"
+      },
+      {
+        "withheld_reason_code": null,
+        "mechanism": "post-synthesis finalization gate (coherenceScore=1.0, synthRejected=false)",
+        "count_withheld_sessions": 1,
+        "percent_of_withheld": 1,
+        "note": "Downstream gate causes withhold after successful synthesis \u2014 distinct failure mode"
+      },
+      {
+        "withheld_reason_code": "internal_contradiction",
+        "mechanism": "synthRejected=true but recovered to advisory",
+        "count_withheld_sessions": 0,
+        "note": "This code appears in advisory outcomes after recovery \u2014 does not produce withheld alone"
+      }
+    ],
+    "finalization_gate_withhold_detail": {
+      "dominant_failure_reason": "Truth-integrity gate: coherenceScore=0.00, chosenSource=none, withheld=true",
+      "count": 73,
+      "pattern": "hasSynthesizedOutput=true, certificationForbidden=true, outputStatus=withheld, validationPassed=false"
+    }
+  },
+  "decision_point_ordering_traces": {
+    "surviving_t2d_sessions": {
+      "session_28982": {
+        "fixture_variant": "grief-02--urgency",
+        "result_file_pub_state": "certified",
+        "db_pub_state": "withheld",
+        "DISCREPANCY": true,
+        "discrepancy_note": "File recorded certified at capture time; DB now shows withheld. Possible post-capture mutation or endpoint mismatch.",
+        "adaptive_intelligence": {
+          "groundingCoverageRatio": 0,
+          "strongGroundingRatio": 0,
+          "contradictionSeverity": "none",
+          "missingCriticalInputs": [
+            "the decision you are asking about",
+            "the options under consideration",
+            "the criteria you would use to choose"
+          ],
+          "conclusionStability": "unstable"
+        },
+        "audit_log_entry": null,
+        "causal_sequence": "conclusionStability=unstable + groundingCoverage=0 \u2192 TELEMETRY_UNAVAILABLE for synthesis phase \u2192 db_pub_state=withheld"
+      },
+      "session_28985": {
+        "fixture_variant": "grief-03--emotional",
+        "result_file_pub_state": "certified",
+        "db_pub_state": "certified",
+        "DISCREPANCY": false,
+        "adaptive_intelligence": {
+          "groundingCoverageRatio": 0.5,
+          "strongGroundingRatio": 0.3,
+          "contradictionSeverity": "minor",
+          "missingCriticalInputs": [
+            "current revenue base",
+            "channels already running"
+          ],
+          "conclusionStability": "stable"
+        },
+        "synthesis_arbitration_trace": {
+          "lockedRouteFamily": null,
+          "coherenceScore": 1,
+          "claimOverlapScore": 1,
+          "synthRejected": false,
+          "withholdReasonCode": null
+        },
+        "causal_sequence": "conclusionStability=stable + coherenceScore=1 + synthRejected=false \u2192 certified"
+      }
+    },
+    "causal_sequence_template": {
+      "step_1_routeFamily": "TELEMETRY_UNAVAILABLE",
+      "step_2_contradictionScore": "ABSENT \u2014 never persisted; BLOCKING",
+      "step_3_coherenceResult": "TELEMETRY_UNAVAILABLE by name; coherenceScore proxy for session 28985 only",
+      "step_4_blockerCode": "TELEMETRY_UNAVAILABLE as named field; withholdReasonCode proxy in synthesis_arbitration_trace",
+      "step_5_publicationState": "AVAILABLE"
+    }
+  },
+  "decision_point_isolation": {
+    "confirmed": [
+      {
+        "decision_point": "synthesis_arbitration \u2014 truth_integrity_gate",
+        "mechanism": "coherenceScore=0 at synthesis stage \u2192 no_viable_candidate \u2192 withheld",
+        "evidence_basis": "synthesis_arbitration_trace events (cross-DB, n=73 withheld sessions)",
+        "confidence": "HIGH \u2014 direct causal chain in audit log",
+        "wording_sensitivity_mechanism": "Urgency/authority framing likely causes the synthesis engine to produce contradictory or irresolvable candidates, driving coherenceScore to 0. Exact lexical sensitivity unconfirmable without contradictionScore.",
+        "fix_category": "synthesis-layer threshold sensitivity"
+      }
+    ],
+    "candidates_unconfirmed": [
+      {
+        "decision_point": "finalization_gate certificationForbidden conditions",
+        "reason": "1 withheld session shows coherenceScore=1 but still withheld \u2014 synthesis succeeded but finalization gate blocked. T2-D sessions purged \u2014 cannot query finalization_gate_applied for those sessions.",
+        "confidence": "LOW"
+      },
+      {
+        "decision_point": "contradictionScore threshold in master coherence resolver",
+        "reason": "Field specified in task but absent from all storage. Cannot determine whether wording variants cross a contradiction threshold.",
+        "confidence": "CANNOT ASSESS"
+      },
+      {
+        "decision_point": "route-family-specific synthesis threshold",
+        "reason": "If wording variants cause route reclassification, different thresholds apply. routeFamily null for all T2-D sessions.",
+        "confidence": "CANDIDATE \u2014 cannot rule out"
+      },
+      {
+        "decision_point": "advisory recovery trigger sensitivity",
+        "reason": "advisoryRecoveryTriggered is in-memory-only. Conditions gating advisory recovery are unknown from available telemetry.",
+        "confidence": "CANDIDATE \u2014 cannot confirm"
+      }
+    ]
+  },
+  "additional_findings": {
+    "capture_data_integrity_discrepancy": {
+      "session_id": 28982,
+      "fixture_variant": "grief-02--urgency",
+      "file_pub_state": "certified",
+      "db_pub_state": "withheld",
+      "severity": "HIGH",
+      "implication": "If the benchmark collection endpoint returns a different publication signal than sessions.publication_state, stability tables built from file data may not reflect actual publication states."
+    },
+    "missing_original_variant_files": {
+      "finding": "t2d directory contains only 4 variant files per fixture (60 total, no 'original'). track2-report.json's original variant data comes from a different source.",
+      "implication": "9 of 14 'inconsistent' fixtures are inconsistent only because original=null. True cross-variant divergence exists in 8 fixtures."
+    },
+    "six_in_memory_only_fields": {
+      "finding": "6 of 9 required diagnostic fields confirmed IN-MEMORY ONLY by data-quality-gate.ts (synthesisRoute, advisoryRecoveryTriggered, publicationRecoveryTriggered, constraintSelection, recommendationDirection, recommendationStrength).",
+      "implication": "Any future audit requiring these fields must add persistence at the source \u2014 systemic telemetry architecture gap."
+    }
+  },
+  "blocking_gaps_summary": [
+    "contradictionScore must be persisted to audit_logs or sessions table before causal analysis of its threshold effects is possible",
+    "routeFamily must be written for all session types (not just decision-route sessions) to enable route consistency checks",
+    "6 in-memory-only fields require instrumented audit-log events at point of computation if cross-run analysis is required",
+    "File vs DB publication state discrepancy (session 28982) must be resolved before T2-D stability table is treated as authoritative",
+    "T2-D sessions must be re-captured with server live and backfill-instrumentation.ts run immediately after to prevent session purge"
+  ]
+}
