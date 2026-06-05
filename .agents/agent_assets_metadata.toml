@@ -3036,3 +3036,9 @@ id = "dr3UR87vSaMpK8tE2h_oK"
 uri = "file://t2b-adversarial-audit-report.json"
 type = "unspecified"
 title = "T2-B Adversarial Resistance Root-Cause Audit Report"
+
+[[outputs]]
+id = "wgLtzr60hkLwgP-APOiX-"
+uri = "file://t2a-recommendation-consistency-audit.txt"
+type = "text"
+title = "T2-A Recommendation Consistency Root-Cause Audit"
