@@ -1,0 +1,492 @@
+Yes. This version is much stronger. I’d improve it by adding guardrails around canonicalization, confidence math, injection safety, tests, and migration safety.
+
+Use this expanded version:
+
+#1863 — Psych Memory: Assertion → Hypothesis Model
+
+What & Why
+
+The adaptive memory engine currently stores psych inferences as flat recurring_structure entries — unvalidated assertions injected as HISTORICAL SIGNALS into future sessions.
+
+This creates a feedback loop:
+
+1. The system generates a psych inference.
+2. The inference is stored as if it were a stable user trait.
+3. Future sessions receive that stored inference as historical context.
+4. The inference begins shaping future outputs.
+5. The system becomes more confident in its own prior guess.
+
+That violates the core RESONANCE evidentiary rule:
+
+No conclusion becomes authoritative merely because it was generated.
+
+The fix is not to remove psych memory.
+
+The fix is to convert psych memory from an assertion store into a hypothesis-state system.
+
+Psych memory must become:
+
+* evidence-backed
+* confidence-aware
+* contradiction-aware
+* domain-aware
+* decay-aware
+* permanently labeled as hypothesis
+* never promoted to verified fact
+
+A psych inference may influence future analysis, but only as a visible hypothesis with status, confidence, evidence references, and contradiction state.
+
+Done Looks Like
+
+A new psych_hypotheses table exists with a full hypothesis-state schema:
+
+* canonical family keys
+* current hypothesis text
+* confidence score
+* confidence provenance factors
+* status state
+* supporting evidence refs
+* contradicting evidence refs
+* domain/source metadata
+* versioning
+* decay metadata
+* timestamps
+
+Psych inferences are no longer written into adaptive_memory_entries as flat recurring_structure patterns.
+
+Psych-route inferences are canonicalized into stable hypothesis families so semantically equivalent patterns do not create duplicate hypotheses.
+
+New psych sessions update existing hypotheses through a 4-way evaluation:
+
+* corroboration
+* contradiction
+* unrelated
+* insufficient_confidence
+
+Confidence is adjusted only for corroboration or contradiction.
+
+Unrelated sessions do not decay unrelated domains.
+
+Ambiguous matches are logged but do not alter confidence.
+
+Retired hypotheses are preserved permanently and never deleted.
+
+Historical signal injection uses explicit hypothesis formatting:
+
+[HYPOTHESIS — status: {status}, confidence: {confidence}] {hypothesisText}
+
+No psych-derived signal may be injected without the hypothesis label.
+
+Even a corroborated psych hypothesis at 0.95 remains a hypothesis forever.
+
+It is never injected as fact.
+
+Out of Scope
+
+* Removing psych memory entirely
+* Removing psych phase execution
+* Changing psych eligibility gating
+* Changing isPsychEligibleInput
+* Changing non-psych adaptive memory
+* Building user/admin UI for psych hypotheses
+* Migrating old flat psych memory into the new table
+* Changing the per-session psychologicalProfile in output_bundles
+
+The per-session psychologicalProfile remains a session audit artifact. The cross-session carry-forward path is the target.
+
+Required Schema
+
+Add psych_hypotheses to shared/schema.ts.
+
+Fields:
+
+* id
+* userId or userSessionId as appropriate to existing schema conventions
+* familyKey
+* hypothesisText
+* confidence
+* confidenceFactors
+* status
+* supportingEvidence
+* contradictingEvidence
+* domainFamily
+* sourcePhase
+* decayRate
+* version
+* lastExercisedAt
+* createdAt
+* updatedAt
+
+familyKey must be a stable canonical slug, not a sequential label.
+
+Examples:
+
+* H_REL_ABANDONMENT
+* H_IDENTITY_EXTERNAL_VALIDATION
+* H_CONFLICT_AUTONOMY_SECURITY
+* H_GRIEF_SELF_PERMISSION
+* H_CONTROL_SAFETY_TRADEOFF
+
+confidenceFactors must be JSONB and include at minimum:
+
+{
+  "supportingSessions": 0,
+  "contradictingSessions": 0,
+  "recencyWeight": 1.0,
+  "crossPhaseAgreement": 0.0,
+  "lastAdjustmentReason": "initial_candidate"
+}
+
+status enum:
+
+* candidate
+* corroborated
+* contradicted
+* retired
+
+Status rules:
+
+* candidate: default state for newly generated hypotheses
+* corroborated: confidence ≥ 0.7 and at least 2 supporting sessions
+* contradicted: contradicting evidence count exceeds supporting evidence count
+* retired: confidence < 0.15
+
+retired and contradicted are terminal unless an explicit future task creates reactivation logic.
+
+Canonicalization Layer
+
+Before writing a new psych inference, route it through a canonicalization function.
+
+Purpose:
+
+Prevent duplicate hypotheses for the same underlying pattern.
+
+Bad outcome:
+
+* H-17: Fear of abandonment may affect relationship choices
+* H-52: Avoidance of dependency may be shaping intimacy
+* H-103: Rejection sensitivity may be driving conflict interpretation
+
+All three may represent the same hypothesis family.
+
+Required behavior:
+
+1. Extract candidate psych inference from phase output.
+2. Normalize wording.
+3. Identify source phase and domain.
+4. Compare against existing hypotheses for that user.
+5. Resolve to an existing familyKey if semantically equivalent.
+6. Create a new familyKey only if no adequate match exists.
+
+Implementation may use:
+
+* deterministic keyword rules
+* psych phase namespace
+* semantic similarity
+* LLM-assisted classification if already allowed in runtime patterns
+
+But the output must be deterministic enough to test.
+
+Canonicalization result shape:
+
+{
+  familyKey: string;
+  canonicalText: string;
+  domainFamily: string;
+  matchType: "existing" | "new";
+  matchedHypothesisId?: string;
+  confidence: number;
+  rationale: string;
+}
+
+If canonicalization confidence is too low, do not create a durable hypothesis. Log as insufficient_confidence.
+
+Writing New Psych Hypotheses
+
+In adaptive-memory-engine.ts, detect completed psych-route sessions.
+
+For each key psych phase inference:
+
+1. Extract candidate inference.
+2. Canonicalize to familyKey.
+3. If no confident canonicalization exists, log and skip.
+4. If family exists, route to corroboration/contradiction evaluation.
+5. If family does not exist, create candidate hypothesis:
+    * confidence: 0.5
+    * status: candidate
+    * supportingEvidence: current session ID
+    * contradictingEvidence: empty
+    * version: 1
+    * sourcePhase: originating psych phase
+    * domainFamily: inferred domain
+    * confidenceFactors initialized
+
+Do not write psych-derived patterns to adaptive_memory_entries.
+
+Non-psych memory remains unchanged.
+
+Four-Way Evaluation
+
+After each psych session completes, retrieve existing psych hypotheses for that user.
+
+Classify each hypothesis against the new session output as exactly one of:
+
+1. corroboration
+2. contradiction
+3. unrelated
+4. insufficient_confidence
+
+Do not use binary overlap.
+
+Definitions:
+
+Corroboration
+
+New session evidence supports the same hypothesis family.
+
+Effect:
+
+* append session to supportingEvidence
+* increase confidence
+* update lastExercisedAt
+* update confidenceFactors
+* increment version
+
+Contradiction
+
+New session evidence explicitly conflicts with the hypothesis.
+
+Effect:
+
+* append session to contradictingEvidence
+* decrease confidence
+* update lastExercisedAt
+* update confidenceFactors
+* increment version
+
+Unrelated
+
+New session does not exercise the relevant domain or hypothesis family.
+
+Effect:
+
+* no confidence adjustment
+* no evidence append
+* no status change
+
+Insufficient Confidence
+
+There is weak overlap or ambiguous relation, but not enough evidence to update.
+
+Effect:
+
+* log evaluation
+* do not adjust confidence
+* do not append evidence
+
+Confidence Adjustment
+
+Confidence must never be a bare magic number.
+
+Every confidence change must update confidenceFactors.
+
+Suggested rules:
+
+* initial candidate: 0.5
+* corroboration: increase by 0.10–0.20 depending on cross-phase agreement
+* contradiction: decrease by 0.15–0.25
+* cap maximum at 0.95
+* floor active confidence at 0.0
+* retirement below 0.15
+
+Status transitions:
+
+* candidate → corroborated if confidence ≥ 0.7 and supporting evidence count ≥ 2
+* any active state → contradicted if contradicting evidence count exceeds supporting evidence count
+* any non-terminal active state → retired if confidence < 0.15
+
+Do not allow a single corroborating session to jump directly to highly confident status.
+
+Do not allow a single contradiction to erase historical evidence.
+
+Domain-Aware Time Decay
+
+Decay must be time-based and domain-aware.
+
+Do not decay relationship hypotheses because the user ran many business sessions.
+
+Do not decay grief hypotheses because the user used career analysis.
+
+Required behavior:
+
+1. On each new session, identify session domain family.
+2. Retrieve hypotheses in the same or related domain family.
+3. For hypotheses not corroborated within the decay window, reduce confidence by decayRate.
+4. Default decay window: 30 days.
+5. Default decayRate: 0.04.
+6. Do not decay contradicted or retired.
+7. Retire hypotheses below 0.15.
+8. Never delete retired hypotheses.
+
+lastExercisedAt must only update when the relevant domain was actually exercised.
+
+Historical Signal Injection
+
+Replace psych recurring_structure injection with psych hypothesis injection.
+
+Injection format is mandatory:
+
+[HYPOTHESIS — status: candidate, confidence: 0.42]
+Fear of abandonment may influence relationship decisions.
+
+Runtime-accessible metadata should also include:
+
+{
+  "familyKey": "H_REL_ABANDONMENT",
+  "status": "candidate",
+  "confidence": 0.42,
+  "confidenceFactors": {
+    "supportingSessions": 1,
+    "contradictingSessions": 0,
+    "recencyWeight": 0.8,
+    "crossPhaseAgreement": 0.3
+  }
+}
+
+Rules:
+
+* Exclude retired hypotheses from injection.
+* Inject contradicted hypotheses only if explicitly useful and always labeled contradicted.
+* Never inject hypothesis text without the [HYPOTHESIS — ...] prefix.
+* Never rewrite hypothesis text into factual language.
+* Never promote psych hypotheses to verified user facts.
+* Never strip confidence/status labels downstream.
+
+Add a hard guard:
+
+If a psych hypothesis is assembled into historical signals without hypothesis label, throw.
+
+This can be runtime validation, test-time validation, or both.
+
+Storage Access Rules
+
+Add to IStorage and server/storage.ts:
+
+* createPsychHypothesis
+* getPsychHypothesesForUser
+* updatePsychHypothesis
+* retirePsychHypothesis
+* findPsychHypothesisByFamilyKey
+
+These must be the only write paths.
+
+No direct insert/update outside storage abstraction.
+
+Add tests or static guards if the project has existing direct-DB-write guard patterns.
+
+Legacy Behavior
+
+Existing psych entries in adaptive_memory_entries are not migrated.
+
+But they must stop being injected as psych historical signals.
+
+Required:
+
+1. Locate current psych recurring_structure reads.
+2. Add exclusion for psych-derived entries.
+3. Ensure non-psych recurring structures continue working.
+4. Add test proving legacy psych entries are ignored for injection.
+
+Old rows remain for historical continuity but are no longer active psych memory.
+
+Relevant Files
+
+* shared/schema.ts
+* shared/canonical-types.ts
+* server/storage.ts
+* server/lib/runtime/adaptive-memory-engine.ts
+* server/lib/runtime/sufficiency-gate.ts
+* server/lib/runtime/psych-phase-graph.ts
+* server/lib/runtime/output-bundle-assembler.ts
+
+Also inspect:
+
+* migration runner
+* benchmark harvester if memory fields are captured
+* any historical signal assembler
+* any direct adaptive memory query helpers
+* any admin/debug endpoints that expose memory entries
+
+Tests Required
+
+Add unit tests for:
+
+1. Creating a candidate psych hypothesis.
+2. Canonicalizing semantically similar hypotheses into one family key.
+3. Creating a new family key when no match exists.
+4. Corroboration increases confidence.
+5. Contradiction decreases confidence.
+6. Unrelated session leaves confidence unchanged.
+7. Insufficient confidence logs but does not mutate.
+8. Corroborated status requires confidence ≥ 0.7 and ≥ 2 supporting sessions.
+9. Contradicted status when contradicting evidence count exceeds supporting.
+10. Retired status when confidence falls below threshold.
+11. Retired hypotheses are never deleted.
+12. Domain-aware decay does not decay unrelated domains.
+13. Time-based decay retires stale unsupported hypotheses.
+14. Historical signal injection includes status and confidence.
+15. Injection without [HYPOTHESIS — ...] prefix throws.
+16. Legacy psych recurring_structure entries are ignored.
+17. Non-psych adaptive memory entries still inject normally.
+
+Add integration tests for:
+
+1. Psych session creates candidate hypotheses.
+2. Later psych session corroborates existing hypothesis.
+3. Later psych session contradicts existing hypothesis.
+4. Future session receives labeled hypothesis, not assertion.
+5. Future session does not receive retired hypothesis.
+6. Adaptive memory no longer injects flat psych assertions.
+
+Acceptance Criteria
+
+The task is complete only when:
+
+* psych_hypotheses exists in schema and migration.
+* Psych inferences no longer write to adaptive_memory_entries as flat assertions.
+* Psych hypotheses use canonical family keys.
+* Confidence includes provenance factors.
+* Corroboration, contradiction, unrelated, and insufficient-confidence paths all exist.
+* Decay is time-based and domain-aware.
+* Retired hypotheses are preserved permanently.
+* Historical injection labels all psych hypotheses as hypotheses.
+* No psych hypothesis can be injected as bare fact.
+* Old flat psych memory entries are no longer used for psych signal injection.
+* Non-psych adaptive memory behavior is unchanged.
+* Tests prove the hypothesis boundary cannot be bypassed.
+
+Do Not Do
+
+* Do not remove psych analysis.
+* Do not disable psych memory entirely.
+* Do not migrate old flat assertions into new hypotheses automatically.
+* Do not treat confidence ≥ 0.95 as fact.
+* Do not inject psych memory without hypothesis labels.
+* Do not decay unrelated domains.
+* Do not delete retired hypotheses.
+* Do not alter non-psych adaptive memory.
+* Do not change psych eligibility thresholds.
+* Do not expose hypothesis UI in this task.
+* Do not modify the per-session psychologicalProfile unless a direct bug requires it.
+
+Pushback / Open Implementation Risks
+
+1. Canonicalization must be controlled. If it is too loose, unrelated hypotheses collapse together. If too strict, duplicates explode.
+2. Contradiction detection needs a conservative threshold. False contradictions will damage useful memory faster than false unrelated classifications.
+3. Confidence math must be explainable. If engineers cannot explain why confidence changed, the system has recreated an opaque assertion engine.
+4. Domain taxonomy must be explicit. “Relationship,” “career,” “grief,” “identity,” and “ethics” need stable domain families or decay will be noisy.
+5. Injection guard must be hard enforcement, not prompt convention. The downstream runtime must never receive unlabeled psych memory.
+6. Retired hypotheses should remain queryable for audit but excluded from normal reasoning.
+7. Corroborated hypotheses must still remain hypotheses. This is the core architectural rule.
+
+My only real pushback: do not let the LLM own canonicalization or contradiction alone. It can assist, but the final write decision should be structured, logged, confidence-scored, and conservative.

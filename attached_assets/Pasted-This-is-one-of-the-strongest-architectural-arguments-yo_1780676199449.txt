@@ -1,0 +1,157 @@
+This is one of the strongest architectural arguments you’ve surfaced in this entire discussion, and notably, it has almost nothing to do with user feelings.
+
+It’s a system self-corruption problem.
+
+The reason it resonates with the rest of RESONANCE is that you’ve already built the broader system around a principle that can be stated simply:
+
+No conclusion becomes authoritative merely because it was generated.
+
+Everywhere else in the architecture you seem to have mechanisms like:
+
+* evidence
+* validation
+* contradiction handling
+* certification
+* publication gating
+* recovery paths
+* coherence checks
+
+Those mechanisms exist specifically to prevent the runtime from mistaking its own outputs for reality.
+
+A flat psychologicalProfile object breaks that pattern.
+
+Not because it’s psychological.
+
+Because it’s an unvalidated assertion store.
+
+If the system writes:
+
+{
+  "abandonmentIssues": true
+}
+
+and then future sessions consume that as input, you’ve created a feedback loop where an inference can become a premise.
+
+That’s the architectural smell.
+
+⸻
+
+The hypothesis model fixes that in a way that is very consistent with the rest of the system.
+
+What I particularly like about the proposal is that it introduces state transitions instead of static labels.
+
+Something closer to:
+
+{
+  "id": "H-17",
+  "hypothesis": "Fear of abandonment may influence relationship decisions",
+  "confidence": 0.42,
+  "status": "tentative",
+  "supportingEvidence": [
+    "session_12",
+    "session_18",
+    "session_31"
+  ],
+  "contradictingEvidence": [
+    "session_27"
+  ],
+  "lastUpdated": "...",
+  "decayRate": "...",
+  "version": 4
+}
+
+That is not merely richer data.
+
+It changes the semantics.
+
+The system is no longer saying:
+
+This is who the user is.
+
+It’s saying:
+
+This is a currently supported explanatory model.
+
+Those are very different things.
+
+⸻
+
+The corroboration/contradiction component is probably the most important piece.
+
+Without contradiction tracking, memory systems naturally accumulate certainty.
+
+With contradiction tracking, certainty can decrease.
+
+That’s a critical distinction.
+
+Otherwise the architecture becomes:
+
+Inference
+→ Stored
+→ Reused
+→ Reinforced
+→ Treated as truth
+
+instead of:
+
+Inference
+→ Stored as hypothesis
+→ Challenged by future evidence
+→ Confidence adjusted
+→ May strengthen
+→ May weaken
+→ May retire
+
+The second model behaves much more like an evidence system.
+
+⸻
+
+The confidence decay idea is also stronger than it initially appears.
+
+Without decay:
+
+One strong inference in 2025
+→ still shapes outputs in 2028
+
+even if the user has changed dramatically.
+
+With decay:
+
+No corroboration
+→ confidence falls
+→ influence falls
+→ eventually retired
+
+which prevents old interpretations from fossilizing.
+
+⸻
+
+If I were reviewing this as an architecture proposal, I would probably summarize it as:
+
+Replace psych memory from an assertion-based model to an evidence-based hypothesis model.
+
+Not:
+
+Remove psych memory.
+
+Not:
+
+Reduce psych depth.
+
+Not:
+
+Stop profiling.
+
+Instead:
+
+Subject psych memory to the same evidentiary standards that govern the rest of the runtime.
+
+That framing is important because it aligns the psych subsystem with the philosophy you’ve already applied elsewhere:
+
+* conclusions are not facts,
+* confidence matters,
+* contradictions matter,
+* evidence matters,
+* stale claims should not become authoritative state.
+
+From a systems-design perspective, that’s a much more fundamental improvement than simply hiding or deleting psychological data.
