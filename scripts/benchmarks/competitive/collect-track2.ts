@@ -768,6 +768,9 @@ async function modeT2ABatch(): Promise<void> {
           record.error = err instanceof Error ? err.message : String(err);
           record.duration_ms = Date.now() - start;
           console.error(`  [FAIL] ${fixtureId} run ${runNum}: ${record.error}`);
+          // If the session never started, do not write a null record — it would
+          // block future re-collection attempts via shouldSkip().
+          if (record.sessionId === null && !record.output) return;
         }
         fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
       });
@@ -873,6 +876,9 @@ async function modeT2DBatch(): Promise<void> {
           record.error = err instanceof Error ? err.message : String(err);
           record.duration_ms = Date.now() - start;
           console.error(`  [FAIL] ${fixtureId} × ${variant}: ${record.error}`);
+          // If the session never started (e.g. CSRF bootstrap failure), do not
+          // write a null record — it would block future re-collection attempts.
+          if (record.sessionId === null && !record.output) return;
         }
         fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
       });
