@@ -152,7 +152,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode all-resonance --concurrency 1 --invite-code BENCH-BASELINE --output benchmarks/competitive/track2"
+args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode all-resonance --concurrency 1 --invite-code BENCH-BASELINE --output benchmarks/competitive/track2 --base-url https://urbanwolfprotocol.com"
 
 [[workflows.workflow]]
 name = "test:integration"
