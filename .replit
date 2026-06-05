@@ -61,6 +61,10 @@ args = "integration-1627"
 task = "workflow.run"
 args = "benchmark-resonance-collect"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:integration"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -149,6 +153,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode all-resonance --concurrency 1 --invite-code BENCH-BASELINE --output benchmarks/competitive/track2"
+
+[[workflows.workflow]]
+name = "test:integration"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.integration.config.ts tests/integration/full-protocol-suite.test.ts tests/integration/finalize-advisory-recovery.test.ts tests/integration/finalize-degraded.test.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

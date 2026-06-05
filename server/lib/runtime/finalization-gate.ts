@@ -1327,6 +1327,22 @@ export async function persistCanonicalTerminalState(
         validationResult: legacyDefaultsEffective.synthValidationState as ReturnType<typeof v2ValidationFor>,
         advisoryCauses: alignedAdvisoryCausesEffective,
         withheldCauses: alignedWithheldCauses,
+        // When the phase-controller or delivery gate stamped advisory_recovery
+        // as the delivery path (ai.finalPublicAnswerSource is already
+        // "advisory_recovery" in the AI envelope), preserve that source label
+        // in the aligned outcome so persistTerminalOutcome writes the correct
+        // value to the mirror (finalPublicAnswerSource) instead of the
+        // resolver's generic "substantive_answer" classification.  Both the
+        // mirror write (persist-terminal-outcome.ts:730) and the pipeline
+        // invariant check use outcome.sourceAnswerType as the canonical source
+        // of truth; overriding it here keeps the two values in sync without
+        // touching the resolver's internal classification logic.
+        sourceAnswerType: (
+          (ai.finalPublicAnswerSource as string | null) === "advisory_recovery" ||
+          ((extra as Record<string, unknown>).finalPublicAnswerSource as string | undefined) === "advisory_recovery"
+        )
+          ? "advisory_recovery" as const
+          : outcome.sourceAnswerType,
         // Thread WHY logic contradiction flag from session AI data so
         // persistTerminalOutcome can cap certified → advisory when set.
         whyLogicContradicted: Boolean(ai.whyLogicContradicted) || undefined,

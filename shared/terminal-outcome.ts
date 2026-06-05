@@ -49,6 +49,11 @@ export const SOURCE_ANSWER_TYPES = [
   "safety_refusal",
   "empty_or_invalid",
   "runtime_error",
+  // advisory_recovery: the answer was delivered via the advisory_recovery
+  // path (e.g. synthesis-candidate-contract failure → advisory escape).
+  // The content is still substantive; this label identifies the delivery
+  // mechanism rather than the content class.
+  "advisory_recovery",
 ] as const;
 export type SourceAnswerType = (typeof SOURCE_ANSWER_TYPES)[number];
 

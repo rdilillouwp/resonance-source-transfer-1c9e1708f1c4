@@ -14,10 +14,6 @@ import type { UserConfig } from "vitest/config";
 
 export const SHARED_EXCLUDES = [
   "**/node_modules/**",
-  // Pre-existing failure: routes.ts does not yet import/use
-  // resolveCanonicalFinalPublicAnswer (task #613 wiring is incomplete).
-  // Re-enable once that task is merged.
-  "**/canonical-final-answer.test.ts",
 ];
 
 export const sharedVitestConfig: UserConfig = {

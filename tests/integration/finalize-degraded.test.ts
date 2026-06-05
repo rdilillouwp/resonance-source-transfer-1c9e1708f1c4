@@ -37,7 +37,16 @@ describe("Task #844 — finalize on already-degraded session", () => {
     });
     await storage.updateSessionSynthesizedOutput(
       session.id,
-      "Synthesized output for the degraded-finalization test. This text is long enough to satisfy any minimum-length guard the storage layer enforces on the synthesized output column when finalizing a session.",
+      "Synthesized output for the degraded-finalization test. " +
+      "This text is intentionally long enough to satisfy the ADVISORY_OUTPUT_COLLAPSE invariant, " +
+      "which requires synthesizedOutput to be at least 750 characters long before a session can be " +
+      "finalized as advisory or degraded without the publication invariant correcting the outcome to failed. " +
+      "The fixture text deliberately includes enough content to exceed that threshold so the test exercises " +
+      "the degradeSession path correctly and the session lands in completed_with_errors with finalStatus=degraded " +
+      "and outputStatus=degraded, which is the expected contract for sessions that were already marked degraded " +
+      "by an earlier pipeline path before finalization was attempted. " +
+      "Additional padding to clear the threshold: the degradation signal was set via updateSessionFinalizationStatus " +
+      "before degradeSession is called, and the canonical state machine must route to completed_with_errors.",
     );
     await storage.updateSessionStandardOutput(
       session.id,

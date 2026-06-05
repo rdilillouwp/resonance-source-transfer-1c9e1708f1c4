@@ -32,8 +32,17 @@ vi.mock("../../server/lib/runtime/providers", () => ({
   getDefaultModelForProvider: vi.fn(() => "gpt-4o"),
   getProviderStatus: vi.fn(() => ({ openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" })),
   PROVIDER_STATUS: { openai: "ACTIVE", anthropic: "UNAVAILABLE", gemini: "UNAVAILABLE" },
+  PROVIDER_DEFAULT_MODELS: { openai: "gpt-4o", anthropic: "claude-sonnet-4-6", gemini: "gemini-1.5-flash" },
   isRetryableProviderError: vi.fn(() => false),
   getFailoverProviders: vi.fn(() => []),
+  runWithLlmCallCounter: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+  getActiveLlmCallCount: vi.fn(() => 0),
+  getGlobalLlmCallCount: vi.fn(() => 0),
+  resetGlobalLlmCallCount: vi.fn(),
+  setAnthropicFailoverEnabled: vi.fn(),
+  classifyProviderError: vi.fn(() => ({ retryable: false, creditsExhausted: false })),
+  isCreditsExhaustedError: vi.fn(() => false),
+  isProviderCreditExhausted: vi.fn(() => false),
 }));
 
 // The final-answer-synthesizer imports callOpenAI directly from providers/openai

@@ -1,43 +1,63 @@
-// Task #1382 — Regression tests: hot-file coherence sweep
+// tests/unit/registry-integrity.test.ts
 //
-// Four test suites, one per fix/verification category:
+// Consolidated registry integrity sweep.
 //
-//   Suite 1 — Duplicate-key detection (Fix F-1 / Finding 3-A):
-//     Verifies that PHASE_CLASSIFICATION_REGISTRY contains no duplicate keys
-//     at runtime (the TypeScript literal allows duplicates silently). This is
-//     the programmatic equivalent of scripts/check-registry-duplicates.ts and
-//     anchors the contract so any future merge introducing a duplicate block
-//     (like the #1371/#1376 incident) is caught by the test suite first.
+// Merges (with all bug IDs and suite annotations preserved):
+//   - sweep-1382-registry.test.ts      (Task #1382 — 4 suites: 1–4)
+//   - sweep-1386-registry-extended.test.ts (Task #1386 — 3 suites: A–C)
 //
-//   Suite 2 — Ethics phase idempotency (Finding 2-B):
-//     Verifies that all 10 ethics phases are registered with the correct
-//     classification (4, 8, 10 = OPTIONAL; 1–3, 5–7, 9 = REQUIRED) and
-//     that calling getPhaseClassification multiple times for the same id
-//     returns the same result (idempotent lookup, no side-effects).
+// IMPORTANT: Do NOT remove or weaken these tests.
+// Duplicate object literal keys are silently ignored by tsc and no ESLint rule
+// is configured for them in this codebase. These tests are the only automated
+// gate that catches duplicate registry entries before they reach production.
 //
-//   Suite 3 — routeFamily fallback chain (Finding 2-C / task step 9 minimum):
-//     Verifies the lockedRouteFamily → routeFamily → null resolution order used
-//     in phase-controller.ts (lines 8009-8021) and quality-gate.ts.  Anchors:
-//     • lockedRouteFamily wins over legacy routeFamily when both are present
-//     • legacy routeFamily is used when lockedRouteFamily is absent
-//     • null/undefined/non-decision effective routeFamily → Q1-Q10 skipped
-//     • "decision_ethics_tradeoff" as effective routeFamily → Q1-Q10 fires
+// Suite 1 — Duplicate-key detection (Fix F-1 / Finding 3-A):
+//   Verifies that PHASE_CLASSIFICATION_REGISTRY contains no duplicate keys
+//   at runtime (the TypeScript literal allows duplicates silently). This is
+//   the programmatic equivalent of scripts/check-registry-duplicates.ts and
+//   anchors the contract so any future merge introducing a duplicate block
+//   (like the #1371/#1376 incident) is caught by the test suite first.
 //
-//   Suite 4 — ADES delivery-freeze guard (Finding 4-A/4-B/4-C):
-//     Verifies the exported adesDeliveryFreezeGuard and
-//     deriveSafetyCriticalWipePatchFields are deterministic, exhaustive, and
-//     remain the single source of truth for the atomicPatch spread.
+// Suite 2 — Ethics phase idempotency (Finding 2-B):
+//   Verifies that all 10 ethics phases are registered with the correct
+//   classification (4, 8, 10 = OPTIONAL; 1–3, 5–7, 9 = REQUIRED) and
+//   that calling getPhaseClassification multiple times for the same id
+//   returns the same result (idempotent lookup, no side-effects).
+//
+// Suite 3 — routeFamily fallback chain (Finding 2-C / task step 9 minimum):
+//   Verifies the lockedRouteFamily → routeFamily → null resolution order used
+//   in phase-controller.ts (lines 8009-8021) and quality-gate.ts. Anchors:
+//   • lockedRouteFamily wins over legacy routeFamily when both are present
+//   • legacy routeFamily is used when lockedRouteFamily is absent
+//   • null/undefined/non-decision effective routeFamily → Q1-Q10 skipped
+//   • "decision_ethics_tradeoff" as effective routeFamily → Q1-Q10 fires
+//
+// Suite 4 — ADES delivery-freeze guard (Finding 4-A/4-B/4-C):
+//   Verifies the exported adesDeliveryFreezeGuard and
+//   deriveSafetyCriticalWipePatchFields are deterministic, exhaustive, and
+//   remain the single source of truth for the atomicPatch spread.
+//
+// Suite A — TIER_ASSERTING_PHASE_IDS (Task #1386):
+//   A JS Set literal deduplicates entries silently at runtime; duplicates in the
+//   source text are invisible to TypeScript and mask merge conflicts.
+//
+// Suite B — ROUTE_PHASE_MAPPINGS (Task #1386):
+//   Duplicate top-level route keys silently overwrite earlier definitions,
+//   changing the phase set for that complexity tier with no TypeScript error.
+//
+// Suite C — ETHICS_PHASE_GRAPH (Task #1386):
+//   Duplicate phase IDs in the array cause a phase to execute twice in the
+//   ethics route, doubling output and inflating integrity scores.
 
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
 
 // ────────────────────────────────────────────────────────────────────────────
-// Suite 1 — Duplicate-key detection in PHASE_CLASSIFICATION_REGISTRY
+// Suite 1 — Duplicate-key detection in PHASE_CLASSIFICATION_REGISTRY (Task #1382)
 // ────────────────────────────────────────────────────────────────────────────
 // Reads phase-classification.ts as raw text and extracts registry keys using
 // the same regex the CLI script uses so both checks stay in lock-step.
-
-import { readFileSync } from "fs";
-import { join } from "path";
 
 describe("Suite 1 (F-1/Finding-3-A): PHASE_CLASSIFICATION_REGISTRY has no duplicate keys", () => {
   function extractRegistryKeys(): string[] {
@@ -105,7 +125,7 @@ describe("Suite 1 (F-1/Finding-3-A): PHASE_CLASSIFICATION_REGISTRY has no duplic
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Suite 2 — Ethics phase classification correctness & idempotency
+// Suite 2 — Ethics phase classification correctness & idempotency (Task #1382)
 // ────────────────────────────────────────────────────────────────────────────
 
 import {
@@ -174,7 +194,7 @@ describe("Suite 2 (Finding-2-B): ethics phase classifications are correct and id
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Suite 3 — routeFamily fallback chain (task step 9 minimum requirement)
+// Suite 3 — routeFamily fallback chain (Task #1382, Finding-2-C)
 // ────────────────────────────────────────────────────────────────────────────
 // Tests the lockedRouteFamily → routeFamily → null resolution pattern used in
 // phase-controller.ts (lines 8009-8021) and the quality-gate's routeFamily
@@ -189,9 +209,6 @@ describe("Suite 2 (Finding-2-B): ethics phase classifications are correct and id
 // verify the full chain: wrong resolution order → wrong gate decision →
 // systematic false negatives (non-decision routes fail Q1-Q10).
 
-// Import the production resolveEffectiveRouteFamily directly from phase-classification.ts
-// so this suite asserts against real production logic — any drift in the exported
-// function is caught here immediately, rather than testing a stale mirror copy.
 import { resolveEffectiveRouteFamily } from "../../server/lib/runtime/phase-classification";
 
 // Mirrors the isDecisionFrameworkRoute guard in quality-gate.ts lines 116-123.
@@ -204,7 +221,6 @@ function isDecisionFramework(routeFamily: string | null | undefined): boolean {
 }
 
 describe("Suite 3 (Finding-2-C): routeFamily fallback chain resolution order", () => {
-  // ── Resolution order: lockedRouteFamily beats legacy routeFamily ────────
   it("lockedRouteFamily wins over routeFamily when both are present", () => {
     const ai = { lockedRouteFamily: "decision_ethics_tradeoff", routeFamily: "research" };
     expect(resolveEffectiveRouteFamily(ai)).toBe("decision_ethics_tradeoff");
@@ -236,7 +252,6 @@ describe("Suite 3 (Finding-2-C): routeFamily fallback chain resolution order", (
     expect(resolveEffectiveRouteFamily(ai)).toBe("research");
   });
 
-  // ── Quality-gate consequence: wrong routeFamily → wrong gate decision ──
   it("null effectiveRouteFamily → quality gate does NOT fire Q1-Q10 (no false negatives)", () => {
     const effective = resolveEffectiveRouteFamily({});
     expect(isDecisionFramework(effective)).toBe(false);
@@ -283,7 +298,7 @@ describe("Suite 3 (Finding-2-C): routeFamily fallback chain resolution order", (
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Suite 4 — ADES delivery-freeze guard (Finding 4-A/4-B/4-C)
+// Suite 4 — ADES delivery-freeze guard (Task #1382, Finding 4-A/4-B/4-C)
 // ────────────────────────────────────────────────────────────────────────────
 // Import only the two pure helper functions that do NOT make LLM calls,
 // so this suite remains deterministic and free of network dependencies.
@@ -294,7 +309,6 @@ import {
 } from "../../server/lib/runtime/finalization-gate";
 
 describe("Suite 4 (Finding-5/4-C): ADES delivery-freeze guard correctness", () => {
-  // ── isAlreadyDelivered detection ────────────────────────────────────────
   it.each([
     ["delivered", true],
     ["post_processing", true],
@@ -311,11 +325,9 @@ describe("Suite 4 (Finding-5/4-C): ADES delivery-freeze guard correctness", () =
     expect(result.isAlreadyDelivered).toBe(expected);
   });
 
-  // ── isSafetyCriticalWithhold detection ──────────────────────────────────
   it("safetyBlockedByAI=true forces isSafetyCriticalWithhold regardless of reason", () => {
     const result = adesDeliveryFreezeGuard("delivered", "truth_integrity_gate_withhold", true);
     expect(result.isSafetyCriticalWithhold).toBe(true);
-    // shouldSkipWipe must be FALSE because the wipe IS safety-critical
     expect(result.shouldSkipWipe).toBe(false);
   });
 
@@ -349,10 +361,8 @@ describe("Suite 4 (Finding-5/4-C): ADES delivery-freeze guard correctness", () =
     expect(result.shouldSkipWipe).toBe(false);
   });
 
-  // ── deriveSafetyCriticalWipePatchFields single-source-of-truth ──────────
   it("deriveSafetyCriticalWipePatchFields returns null when not safety-critical", () => {
     const guard = adesDeliveryFreezeGuard("delivered", "generic_withhold", false);
-    // shouldSkipWipe=true → not safety-critical path
     expect(deriveSafetyCriticalWipePatchFields(guard, "test_detail")).toBeNull();
   });
 
@@ -371,14 +381,10 @@ describe("Suite 4 (Finding-5/4-C): ADES delivery-freeze guard correctness", () =
 
   it("deriveSafetyCriticalWipePatchFields returns null when guard not yet delivered", () => {
     const guard = adesDeliveryFreezeGuard("pending", "truth_integrity_gate_withhold", true);
-    // isAlreadyDelivered=false → returns null even with safety flag
     expect(deriveSafetyCriticalWipePatchFields(guard, "safety_refusal")).toBeNull();
   });
 
   it("atomicPatch spread produces correct merged shape (regression: single-source-of-truth)", () => {
-    // Reproduces the production atomicPatch spread at finalization-gate.ts:2245-2251.
-    // Verifies that spreading deriveSafetyCriticalWipePatchFields (or a null ?? {})
-    // always produces a well-formed atomicPatch with no undefined fields.
     const safetyGuard = adesDeliveryFreezeGuard("delivered", "truth_integrity_gate_withhold", true);
     const nonSafetyGuard = adesDeliveryFreezeGuard("delivered", "truth_integrity_gate_withhold", false);
 
@@ -393,12 +399,214 @@ describe("Suite 4 (Finding-5/4-C): ADES delivery-freeze guard correctness", () =
       ...(deriveSafetyCriticalWipePatchFields(nonSafetyGuard, "reason") ?? {}),
     };
 
-    // Safety path: patch MUST contain the safety-critical fields
     expect(safetyPatch.deliveryState).toBe("withheld_safety_critical");
     expect(safetyPatch.advisoryCauses).toBeNull();
 
-    // Non-safety path: patch must NOT contain safety-critical fields
     expect(nonSafetyPatch.deliveryState).toBeUndefined();
     expect(nonSafetyPatch.advisoryCauses).toBeUndefined();
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Suite A — TIER_ASSERTING_PHASE_IDS (Task #1386)
+// ────────────────────────────────────────────────────────────────────────────
+
+function readSrc(relPath: string): string {
+  return readFileSync(join(process.cwd(), relPath), "utf-8");
+}
+
+function stripLineComments(src: string): string {
+  return src.replace(/\/\/.*/g, "");
+}
+
+function extractBlock(
+  src: string,
+  openChar: string,
+  closeChar: string,
+  from: number,
+): string | null {
+  const start = src.indexOf(openChar, from);
+  if (start === -1) return null;
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === openChar) depth++;
+    else if (src[i] === closeChar) {
+      depth--;
+      if (depth === 0) return src.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+function quotedStrings(text: string): string[] {
+  const out: string[] = [];
+  const rx = /["']([a-zA-Z0-9_-]+)["']/g;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(text)) !== null) out.push(m[1]);
+  return out;
+}
+
+function duplicatesOf(items: string[]): string[] {
+  const seen = new Map<string, number>();
+  for (const x of items) seen.set(x, (seen.get(x) ?? 0) + 1);
+  return [...seen.entries()].filter(([, c]) => c > 1).map(([k]) => k);
+}
+
+describe("Suite A (Task #1386): TIER_ASSERTING_PHASE_IDS Set literal has no duplicate entries", () => {
+  function extractSetEntries(): string[] {
+    const src = readSrc("server/lib/runtime/phase-classification.ts");
+    const anchor = src.indexOf("TIER_ASSERTING_PHASE_IDS");
+    expect(anchor).toBeGreaterThan(-1);
+
+    const setStart = src.indexOf("new Set([", anchor);
+    expect(setStart).toBeGreaterThan(-1);
+
+    const bracketStart = src.indexOf("[", setStart);
+    expect(bracketStart).toBeGreaterThan(-1);
+
+    const block = extractBlock(src, "[", "]", setStart);
+    expect(block).not.toBeNull();
+
+    return quotedStrings(stripLineComments(block!));
+  }
+
+  it("Set literal contains no duplicate phase IDs in source text", () => {
+    const entries = extractSetEntries();
+    expect(entries.length).toBeGreaterThan(0);
+    const dups = duplicatesOf(entries);
+    expect(dups).toEqual([]);
+  });
+
+  it("Set literal is non-empty (sanity: registry was not accidentally emptied)", () => {
+    const entries = extractSetEntries();
+    expect(entries.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("known spine phases are present in TIER_ASSERTING_PHASE_IDS", () => {
+    const entries = new Set(extractSetEntries());
+    expect(entries.has("phase_1")).toBe(true);
+    expect(entries.has("phase_24")).toBe(true);
+    expect(entries.has("synthesis")).toBe(true);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Suite B — ROUTE_PHASE_MAPPINGS (Task #1386)
+// ────────────────────────────────────────────────────────────────────────────
+
+describe("Suite B (Task #1386): ROUTE_PHASE_MAPPINGS object literal has no duplicate route keys", () => {
+  function extractTopLevelKeys(): string[] {
+    const src = readSrc("server/lib/route-governance.ts");
+    const anchor = src.indexOf("ROUTE_PHASE_MAPPINGS");
+    expect(anchor).toBeGreaterThan(-1);
+
+    const block = extractBlock(src, "{", "}", anchor);
+    expect(block).not.toBeNull();
+
+    const cleaned = stripLineComments(block!);
+    const topLevelKeys: string[] = [];
+    let depth = 0;
+    let i = 0;
+
+    while (i < cleaned.length) {
+      const ch = cleaned[i];
+      if (ch === "{") { depth++; i++; continue; }
+      if (ch === "}") { depth--; i++; continue; }
+      if (ch === "[") {
+        let ad = 0;
+        while (i < cleaned.length) {
+          if (cleaned[i] === "[") ad++;
+          else if (cleaned[i] === "]") { ad--; if (ad === 0) { i++; break; } }
+          i++;
+        }
+        continue;
+      }
+      if (depth === 1) {
+        const rest = cleaned.slice(i);
+        const qm = /^["']([a-zA-Z0-9_-]+)["']\s*:/.exec(rest);
+        if (qm) { topLevelKeys.push(qm[1]); i += qm[0].length; continue; }
+        const um = /^([a-zA-Z_][a-zA-Z0-9_-]*)\s*:\s*\{/.exec(rest);
+        if (um) { topLevelKeys.push(um[1]); i += um[0].length - 1; continue; }
+      }
+      i++;
+    }
+
+    return topLevelKeys;
+  }
+
+  it("ROUTE_PHASE_MAPPINGS has no duplicate route keys", () => {
+    const keys = extractTopLevelKeys();
+    expect(keys.length).toBeGreaterThan(0);
+    const dups = duplicatesOf(keys);
+    expect(dups).toEqual([]);
+  });
+
+  it("all four canonical complexity tiers are present as route keys", () => {
+    const keys = new Set(extractTopLevelKeys());
+    expect(keys.has("express")).toBe(true);
+    expect(keys.has("low-depth")).toBe(true);
+    expect(keys.has("standard")).toBe(true);
+    expect(keys.has("deep")).toBe(true);
+  });
+
+  it("ROUTE_PHASE_MAPPINGS has exactly the four canonical route keys (no stray additions)", () => {
+    const keys = extractTopLevelKeys();
+    expect(keys).toHaveLength(4);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Suite C — ETHICS_PHASE_GRAPH (Task #1386)
+// ────────────────────────────────────────────────────────────────────────────
+
+describe("Suite C (Task #1386): ETHICS_PHASE_GRAPH array has no duplicate phase entries", () => {
+  function extractGraphEntries(): string[] {
+    const src = readSrc("server/lib/runtime/deep-shield.ts");
+
+    // The JSDoc also contains "ETHICS_PHASE_GRAPH", so we need the `export const`
+    // declaration specifically, not the first mention in a comment.
+    const anchor = src.indexOf("export const ETHICS_PHASE_GRAPH");
+    expect(anchor).toBeGreaterThan(-1);
+
+    // After the declaration we have `readonly string[] = [`.
+    // The type annotation contains `[]` which would trip a naïve bracket search,
+    // so we look for the assignment `= [` explicitly.
+    const assignStart = src.indexOf("= [", anchor);
+    expect(assignStart).toBeGreaterThan(-1);
+
+    const bracketPos = assignStart + 2;
+    const block = extractBlock(src, "[", "]", bracketPos);
+    expect(block).not.toBeNull();
+
+    return quotedStrings(stripLineComments(block!));
+  }
+
+  it("ETHICS_PHASE_GRAPH contains no duplicate phase IDs", () => {
+    const entries = extractGraphEntries();
+    expect(entries.length).toBeGreaterThan(0);
+    const dups = duplicatesOf(entries);
+    expect(dups).toEqual([]);
+  });
+
+  it("ETHICS_PHASE_GRAPH has exactly 10 slots (locked graph size must not silently grow)", () => {
+    const entries = extractGraphEntries();
+    expect(entries).toHaveLength(10);
+  });
+
+  it("ETHICS_PHASE_GRAPH contains the expected 10 canonical phase IDs", () => {
+    const entries = new Set(extractGraphEntries());
+    const expected = [
+      "phase_1", "phase_2", "phase_3", "phase_4", "phase_5",
+      "phase_6", "phase_9", "phase_9b", "phase_23", "phase_24",
+    ];
+    for (const p of expected) {
+      expect(entries.has(p)).toBe(true);
+    }
+  });
+
+  it("ETHICS_PHASE_GRAPH ordering: phase_1 is first, phase_24 is last", () => {
+    const entries = extractGraphEntries();
+    expect(entries[0]).toBe("phase_1");
+    expect(entries[entries.length - 1]).toBe("phase_24");
   });
 });

@@ -1040,14 +1040,26 @@ export async function finalizeSession(
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
           phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+          // Task #1358 terminalization guard: phase-gate advisory recovery bypasses synthesis
+          // entirely (the gate fires before synthesis runs). Stamp synthesisMs=0 +
+          // synthesisStatus="skipped_with_reason" so the terminalization guard exempts this
+          // session from the synthesisMs fail-close enforcement, and stamp routeFamily so
+          // the routeFamily guard does not override the advisory to failed.
+          synthesisMs: 0,
+          synthesisStatus: "skipped_with_reason",
+          synthesisSkippedReason: "advisory_recovery_at_phase_gate",
+          routeFamily: "qualitative-advisory",
+          // Task #1006: always stamp finalPublicAnswerSource and resolver reasons regardless
+          // of V2 mode — finalization-gate reads these fields and they must reflect the
+          // advisory_recovery source even when V2 owns the terminal AI write.
+          finalPublicAnswerSource: "advisory_recovery",
+          finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
           ...(v2OwnsTerminalAI ? {} : {
             deliveryState: "delivered",
             finalPublicAnswer: advisoryRendered,
-            finalPublicAnswerSource: "advisory_recovery",
             finalPublicAnswerClass: "user_final_answer",
             finalPublicAnswerResolvedAt: new Date().toISOString(),
             finalPublicAnswerResolverVersion: "v2-phase-gate-advisory",
-            finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
           }),
           ...(phaseGateRecoveryLog ? { decisionRecoveryLog: phaseGateRecoveryLog } : {}),
         });
@@ -1117,6 +1129,22 @@ export async function finalizeSession(
         } catch (artErr) {
           console.error(`[TASK995] Session ${sessionId}: phase-gate buildAdvisoryArtifact persist failed —`,
             artErr instanceof Error ? artErr.message : String(artErr));
+        }
+        // Task #1006: stamp synthesizedOutput with the advisory body so the
+        // finalization gate's content pipeline has substantive text to publish.
+        // The phase-gate path skips synthesis, so synthesizedOutput stays null
+        // unless we write it here. Without this write, persistCanonicalTerminalState
+        // falls back to the canned "no usable answer" envelope → CANNED_ENVELOPE_AS_ADVISORY.
+        // Only overwrite when advisoryRendered is substantive (≥300 chars) — if the
+        // recovered artifact is short, preserve whatever synthesizedOutput was already
+        // written (e.g. a pre-planted fixture value or prior recovery output).
+        try {
+          if (advisoryRendered.length >= 300) {
+            await storage.updateSessionSynthesizedOutput(sessionId, advisoryRendered);
+          }
+        } catch (synthOutErr) {
+          console.error(`[TASK995] Session ${sessionId}: phase-gate advisory synthesizedOutput write failed —`,
+            synthOutErr instanceof Error ? synthOutErr.message : String(synthOutErr));
         }
         await logSessionEvent(sessionId, "advisory_recovery_at_phase_gate", {
           passedPhaseCount: finalizePassedPhaseCount,
@@ -1338,6 +1366,13 @@ export async function finalizeSession(
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
           phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+          // Task #1062: cap-exhausted advisory also bypasses synthesis. Stamp
+          // synthesisMs=0 + synthesisStatus so the terminalization guard passes,
+          // and routeFamily so the routeFamily guard does not override to failed.
+          synthesisMs: 0,
+          synthesisStatus: "skipped_with_reason",
+          synthesisSkippedReason: "advisory_recovery_cap_exhausted",
+          routeFamily: "qualitative-advisory",
           ...(capExhaustedRecoveryLog ? { decisionRecoveryLog: capExhaustedRecoveryLog } : {}),
           ...(v2OwnsCapAI ? {} : {
             deliveryState: "delivered",
@@ -5151,6 +5186,15 @@ Return ONLY the question text, nothing else.`,
       // AI envelope so admin/PDF/public surfaces can read it identically
       // regardless of which entry path produced the advisory release.
       ...(gateFailRecoveryLog ? { decisionRecoveryLog: gateFailRecoveryLog } : {}),
+      // When the gate-fail advisory source is advisory_recovery, write the
+      // source label unconditionally (outside the v2OwnsGateFailAI guard) so
+      // V2's persistCanonicalTerminalState can read it from _preCheckRow and
+      // preserve it in aligned.sourceAnswerType.  V2 owns the full AI mirror
+      // write, but it needs this signal to select the correct source label
+      // rather than defaulting to the resolver's generic "substantive_answer".
+      ...(gateFailAdvisorySource === "advisory_recovery"
+        ? { finalPublicAnswerSource: "advisory_recovery" as const }
+        : {}),
     });
     // Task #1006: persist the canonical 5-section ArtifactDocument from the
     // recovered AdvisoryArtifact, mirroring phase-gate at lines ~712-743.
