@@ -121,6 +121,13 @@ const ALLOWLIST = new Set<string>([
   // Operator alert helper — string-literal mention of the field name in
   // an alert body, not an actual read.
   "server/lib/alerts/mirror-drift-alert.ts",
+  // Benchmark harvester — canonical capture point for persisting V1 mirror
+  // fields into benchmark diagnostic payloads. This is a one-way archival
+  // read at session teardown, not a runtime consumer of the V1 mirror.
+  // The read is bounded to extractDiagnosticPayload() which only runs
+  // after the session is terminal and the V2 envelope has already been
+  // written. No routing, delivery, or publication decision is made here.
+  "server/lib/runtime/benchmark-harvester.ts",
   // Task #1260 — `terminal-authority.ts` and `session-state-transitions.ts`
   // are NO LONGER on the file-level allowlist. They are V2-bypassed at
   // their entry points (legacy V1-rollback paths only); any direct V1
