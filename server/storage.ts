@@ -117,7 +117,7 @@ benchmarks, benchmarkRuns, benchmarkResults,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
-import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
+import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, assertCanonicalPublicationStateTuple, type SessionStatus } from "@shared/session-state-machine";
 import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-contract";
 import {
   assertTerminalOutcomeReasonCodeForWrite,
@@ -1947,15 +1947,19 @@ export class DatabaseStorage implements IStorage {
           outputStatus: "failed",
           finalStatus: "failed",
           failureReason: errorMessage || "Session failed",
-          // Task #1611: ensure publication_state is never left null when a session
-          // is hard-failed for infrastructure reasons.
-          // Task #1631: COALESCE guard — if a concurrent canonical writer (finalization
-          // gate) already set publication_state="certified"/"advisory"/"withheld" in
-          // a race window before the watchdog fires, preserve that value. Only fall
-          // through to "failed" when publication_state is currently NULL. This prevents
-          // a late watchdog or orchestration-cap write from downgrading a session that
-          // was successfully closed by the finalization pipeline.
-          publicationState: sql`COALESCE(publication_state, 'failed')`,
+          // Fix 4 — STALE CERTIFIED PREVENTION.
+          // Previous: COALESCE(publication_state, 'failed') preserved any
+          // existing publication_state including 'certified', allowing
+          // certified+failed illegal tuples to be written when the watchdog
+          // fires on a session that was concurrently being finalized.
+          // New: always write 'failed'. The WHERE clause below (downgrade-
+          // protection) prevents this write entirely when the session is
+          // ALREADY in a successful terminal state with non-null publication_state,
+          // which is the only safe "preserve the certified value" scenario.
+          // Sessions in non-terminal states (running/in_progress/finalizing)
+          // with a stale publication_state=certified must have it cleared to
+          // 'failed' — certified cannot coexist with status=failed.
+          publicationState: "failed",
           ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
           ...(errorMessage ? { standardError: errorMessage } : {}),
         };
@@ -3672,6 +3676,21 @@ export class DatabaseStorage implements IStorage {
         }
       }
     }
+    // Fix 5 — SINGLE AUTHORITATIVE WRITER COVERAGE.
+    // assertCanonicalPublicationStateTuple enforces the publication_state
+    // invariant at this write site so it joins persistTerminalTruthAtomic
+    // (which enforces it via assertCanonicalCombination inside the tx) as
+    // a second covered write path. This gates on publicationState and
+    // publicationReasonCode; we do NOT add a DB pre-read here to avoid
+    // an extra round-trip — the status-level check is covered by the
+    // persistTerminalTruthAtomic path which is the atomic chokepoint.
+    assertCanonicalPublicationStateTuple(
+      `updateSessionPublicationState(${sessionId})`,
+      {
+        publicationState: fields.publicationState,
+        publicationReasonCode: fields.publicationReasonCode,
+      },
+    );
     await db.update(sessions)
       .set({
         publicationState: fields.publicationState,

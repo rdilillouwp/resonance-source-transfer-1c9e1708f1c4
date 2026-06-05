@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import type { DecisionState, DominantConstraintLock, ValidationFailure, ValidationFailureCode, ConstraintValidationResult } from "./decision-state";
 import { callModel } from "./providers";
 
@@ -202,9 +203,23 @@ export async function runFourStageConstraintValidator(
 // System-side ID assignment: run immediately after a DominantConstraintLock is
 // built. IDs are never sourced from LLM output.
 export function attachConstraintId(lock: Omit<DominantConstraintLock, "id"> & { id?: string }): DominantConstraintLock {
-  const id = lock.id && lock.id.trim().length > 0
-    ? lock.id
-    : `dc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  if (lock.id && lock.id.trim().length > 0) {
+    return { ...lock, id: lock.id };
+  }
+  // Deterministic ID: hash of canonical constraint content so that reproduced
+  // executions with the same inputs produce the same ID. No Date.now() or
+  // Math.random() — those make the constraint ID non-reproducible and cause
+  // the decision proof HMAC (which includes decisionStateSnapshot) to differ
+  // between original and reproduced runs, breaking proof reproducibility.
+  const content = [
+    lock.name ?? "",
+    lock.source ?? "",
+    lock.failureConsequence ?? "",
+    lock.category ?? "",
+    lock.reversibility ?? "",
+    lock.timeSensitivity ?? "",
+  ].join("|");
+  const id = `dc_${createHash("sha256").update(content).digest("hex").slice(0, 16)}`;
   return { ...lock, id };
 }
 

@@ -240,7 +240,15 @@ export async function persistCanonicalTerminalState(
   let _effectiveOutputStatus = outputStatus;
 
   try {
-    const _guardSession = await storage.getSession(sessionId).catch(() => null);
+    // Fix 3 — FAIL-CLOSED guard read. The previous implementation used
+    // .catch(() => null) which converted any DB failure into a null guard
+    // session, silently skipping the entire enforcement body and allowing
+    // the caller-supplied status (including "certified") to survive. This is
+    // fail-OPEN. Removing .catch() lets DB errors propagate into the outer
+    // try/catch at line ~486, which now overrides to failed/failed instead of
+    // logging and continuing. A transient DB failure during guard read no
+    // longer allows a certified state to persist after DB recovery.
+    const _guardSession = await storage.getSession(sessionId);
     if (_guardSession) {
       const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
@@ -484,9 +492,21 @@ export async function persistCanonicalTerminalState(
       }
     }
   } catch (_guardErr) {
-    // Guard catch: log and continue — do not override effective status on
-    // unexpected errors (e.g. DB fetch failure) to avoid cascading failures.
-    console.error(`[TERMINALIZATION_GUARD][CATCH] session=${sessionId}:`, _guardErr);
+    // Fix 3 — FAIL-CLOSED on any guard exception, including DB read failures.
+    // Previous behavior: log and continue, allowing caller-supplied certified
+    // to survive. New behavior: override to failed/failed so no unverified
+    // certified state can be persisted after guard evidence fails to load.
+    // This covers: DB read failure, JSON parse error on adaptiveIntelligence,
+    // unexpected null dereference inside the guard body, any other thrown error.
+    console.error(
+      `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId}: guard threw — ` +
+      `overriding _effectiveFinalStatus=${_effectiveFinalStatus} → failed, ` +
+      `_effectiveOutputStatus=${_effectiveOutputStatus} → failed. ` +
+      `Caller-supplied certified state cannot be persisted without guard evidence.`,
+      _guardErr,
+    );
+    _effectiveFinalStatus = "failed";
+    _effectiveOutputStatus = "failed";
   }
   // ─── END Task #1358: TERMINALIZATION GUARD (FAIL-CLOSED) ─────────────
 

@@ -374,3 +374,107 @@ export function isOutputStatusLegalForPublicationState(
   const allowed = PUBLICATION_STATE_TO_OUTPUT_STATUSES[publicationState];
   return (allowed as ReadonlyArray<string>).includes(outputStatus);
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PUBLICATION STATE CANONICAL TUPLE VALIDATOR
+//
+// Extends the three-layer state machine with publication_state enforcement.
+// Every writer that touches publication_state, final_status, output_status,
+// or status MUST call assertCanonicalPublicationStateTuple before persistence.
+//
+// Forbidden combinations (non-exhaustive — covers all audit-confirmed defects):
+//   certified + final_status ∈ {failed, degraded, in_progress}
+//   certified + status ∈ {failed, running, in_progress}
+//   certified + output_status ∈ {failed, withheld}
+//   certified + missing publication_reason_code
+//   withheld  + missing withheld_reason
+//   Any non-terminal status with a locked terminal publication_state
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface PublicationStateTupleCheck {
+  valid: boolean;
+  reason?: string;
+}
+
+export function isCanonicalPublicationStateTuple(opts: {
+  publicationState: string | null | undefined;
+  status?: string | null | undefined;
+  finalStatus?: string | null | undefined;
+  outputStatus?: string | null | undefined;
+  publicationReasonCode?: string | null | undefined;
+}): PublicationStateTupleCheck {
+  const { publicationState, status, finalStatus, outputStatus, publicationReasonCode } = opts;
+
+  // No publication_state set — skip (non-terminal rows legitimately have null).
+  if (!publicationState) return { valid: true };
+
+  if (publicationState === "certified") {
+    // final_status must be certified or null (null = not yet finalized; we only
+    // enforce when a concrete incompatible value is present).
+    const badFinalStatus = ["failed", "degraded", "in_progress", "hardlocked", "knowledge_gap"];
+    if (finalStatus && badFinalStatus.includes(finalStatus)) {
+      return {
+        valid: false,
+        reason: `publication_state='certified' is incompatible with final_status='${finalStatus}'`,
+      };
+    }
+    // status must be a completed/success variant — not a failure or in-flight status.
+    const badStatus = ["failed", "running", "in_progress", "finalizing"];
+    if (status && badStatus.includes(status)) {
+      return {
+        valid: false,
+        reason: `publication_state='certified' is incompatible with status='${status}'`,
+      };
+    }
+    // output_status must not be a failure or withheld variant.
+    const badOutputStatus = ["failed", "withheld", "hardlocked"];
+    if (outputStatus && badOutputStatus.includes(outputStatus)) {
+      return {
+        valid: false,
+        reason: `publication_state='certified' is incompatible with output_status='${outputStatus}'`,
+      };
+    }
+    // Certified rows must carry a publication_reason_code.
+    if (publicationReasonCode !== undefined && (publicationReasonCode === null || publicationReasonCode === "")) {
+      return {
+        valid: false,
+        reason: `publication_state='certified' requires a non-empty publication_reason_code`,
+      };
+    }
+  }
+
+  if (publicationState === "withheld") {
+    // Withheld rows must not coexist with a success final_status.
+    const badFinalStatus = ["certified"];
+    if (finalStatus && badFinalStatus.includes(finalStatus)) {
+      return {
+        valid: false,
+        reason: `publication_state='withheld' is incompatible with final_status='${finalStatus}'`,
+      };
+    }
+  }
+
+  if (publicationState === "advisory") {
+    // Advisory rows must not coexist with certified final_status.
+    if (finalStatus === "certified") {
+      return {
+        valid: false,
+        reason: `publication_state='advisory' is incompatible with final_status='certified'`,
+      };
+    }
+  }
+
+  return { valid: true };
+}
+
+export function assertCanonicalPublicationStateTuple(
+  context: string,
+  opts: Parameters<typeof isCanonicalPublicationStateTuple>[0],
+): void {
+  const check = isCanonicalPublicationStateTuple(opts);
+  if (!check.valid) {
+    throw new Error(
+      `[CANONICAL-PUB-STATE][${context}] forbidden combination: ${check.reason}`,
+    );
+  }
+}

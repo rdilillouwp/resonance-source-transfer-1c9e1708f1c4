@@ -1,0 +1,61 @@
+Read the full audit export and source tree. Do not summarize. Do not assume behavior from architecture.
+
+Goal:
+Determine whether the production code actually implements the patent-aligned RESONANCE decision-governance architecture, and identify any remaining gaps between claimed authority and runtime authority.
+
+Analyze specifically:
+
+1. finalization-gate.ts
+   - Who has final publication authority?
+   - Can any recovery, rescue, fallback, or advisory path bypass it?
+   - Are certified/advisory/withheld states mutually exclusive and non-overridable?
+
+2. publication-state.ts
+   - Is there one authoritative publication state?
+   - Are there duplicate state writers?
+   - Can stale state survive an error path?
+
+3. execution-governor.ts
+   - Is route selection single-authority?
+   - Can later code override route family, tier, phase budget, or execution depth?
+   - Are IDM/compression paths still gated by integrity requirements?
+
+4. coherence-resolver.ts
+   - Does coherence resolution influence release authority, or only analysis quality?
+   - Can it convert a failed/weak result into a releasable result without proper validation?
+
+5. rescue/recovery/fallback paths
+   - List every path that continues after error.
+   - For each one, state whether it is safe, unsafe, or needs proof.
+   - Identify any fail-open behavior.
+
+6. determinism
+   - Find every Math.random, randomUUID, timestamp-derived identifier, retry race, Promise.all/Promise.race, or nondeterministic ordering that could affect output, validation, certification, or publication state.
+   - Separate harmless nondeterminism from authority-affecting nondeterminism.
+
+7. real session evidence
+   - Require at least one certified, one advisory, and one withheld session trace.
+   - For each trace, prove:
+     a. route selected
+     b. phases executed
+     c. validation result
+     d. publication state decision
+     e. final visible output
+     f. audit/proof chain result
+
+Output format:
+A. Executive verdict: aligned / partially aligned / not aligned
+B. Critical blockers
+C. High-risk nonblockers
+D. Code-level findings with file paths and line references
+E. Runtime evidence findings
+F. Patent/spec alignment notes
+G. Exact engineering tasks needed to close gaps
+
+Rules:
+- Do not call anything “safe” unless the code path proves it.
+- Do not call anything “certified” unless finalization proves it.
+- Do not treat tests as proof unless matched against live/runtime traces.
+- Do not rewrite product behavior unless explicitly requested.
+- Be blunt.
+- No compression.

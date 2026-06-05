@@ -2948,6 +2948,18 @@ type = "text"
 title = "RESONANCE — Audit Finding Verification Package (11 Findings)"
 
 [[outputs]]
+id = "Px5Lb5jOrbMCAICsD3CjQ"
+uri = "file://resonance_full_audit_export.zip"
+type = "unspecified"
+title = "resonance_full_audit_export.zip"
+
+[[outputs]]
+id = "DyhZaW9b4l8LeiTy6g5Cs"
+uri = "file://resonance_deep_audit.zip"
+type = "unspecified"
+title = "RESONANCE_DEEP_AUDIT.zip — Full A–G Code Analysis"
+
+[[outputs]]
 id = "PCe6DCmndGiFNER1_wR87"
 uri = "file://.local/tasks/resonance-verification-round2.md"
 type = "text"

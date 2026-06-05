@@ -50,6 +50,7 @@ import {
   emitInvariantViolationCaught,
 } from "../publication-lifecycle-audit";
 import { featureFlags } from "../feature-flags";
+import { assertCoherenceInvariant } from "../../../../shared/coherence-contract";
 import {
   emitTerminalStateTransition,
   isTerminalStatusForAudit,
@@ -619,6 +620,31 @@ export async function persistTerminalOutcome(
   // leak straight into persistence — violating the master spec's "every
   // persisted user-facing string is sanitized" invariant.
   const { advisoryReason, withholdReason } = deriveReasonColumns(sanitizedOutcome);
+
+  // Fix 1 — V2 COHERENCE INVARIANT ENFORCEMENT.
+  // assertCoherenceInvariant verifies that (publicationState, advisoryReason,
+  // withholdReason) is structurally coherent before any DB write can proceed.
+  // This is the guard that was absent from the V2 path: the legacy path enforced
+  // it inside coherence-resolver.ts:finalize(), but V2 dispatched directly to
+  // this function without calling assertCoherenceInvariant. Now it runs here,
+  // at the sole V2 write chokepoint, for every non-failed terminal outcome.
+  // "failed" is excluded because assertCoherenceInvariant handles only
+  // certified|advisory|withheld (which is the PublicationState type). Failed
+  // outcomes carry neither an advisoryReason nor a withholdReason — the
+  // structural check would be vacuously satisfied but the type cast would be
+  // incorrect. Failed outcomes are validated by assertValidPublicationOutcome
+  // (called above) which enforces their own invariants (failureCause/reasonCode).
+  if (
+    sanitizedOutcome.publicationState === "certified" ||
+    sanitizedOutcome.publicationState === "advisory" ||
+    sanitizedOutcome.publicationState === "withheld"
+  ) {
+    assertCoherenceInvariant({
+      publicationState: sanitizedOutcome.publicationState,
+      advisoryReason: (advisoryReason ?? null) as import("../../../../shared/coherence-contract").AdvisoryReason | null,
+      withholdReason: (withholdReason ?? null) as import("../../../../shared/coherence-contract").WithholdReason | null,
+    });
+  }
 
   // Task #1404 — MASTER_COHERENCE_V1 integration for the V2 persist path.
   // When the flag is ON, override the cause-string advisory/withhold reason with
