@@ -13929,6 +13929,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const accountDefaultPublic = authAccount?.id
           ? await storage.getAccountDefaultSessionPublic(authAccount.id).catch(() => true)
           : true;
+
+        // Task #1871 — Benchmark session retention marking.
+        // sessions.benchmark_eligible defaults to FALSE at the DB level (migration 0072
+        // overrides the Drizzle schema's declared default(true)). Sessions created via
+        // benchmark invite codes must be explicitly marked TRUE so the stale-cleanup sweep
+        // (storage.ts — NOT COALESCE(benchmark_eligible, FALSE)) retains them indefinitely.
+        // Pattern: any invite code whose code starts with "BENCH-" is a benchmark code.
+        const _isBenchmarkInvite: boolean = !!(
+          runUserSession?.inviteCodeId &&
+          await storage.getInviteCodeById(runUserSession.inviteCodeId)
+            .then(ic => ic != null && ic.code.startsWith("BENCH-"))
+            .catch(() => false)
+        );
+
         _sessionRef = await storage.createSessionWithAuditLogs(
           {
             protocolId: protocol.id,
@@ -13944,6 +13958,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             accountId: authAccount?.id ?? null,
             runMode: null,
             isPublic: accountDefaultPublic,
+            ..._isBenchmarkInvite ? { benchmarkEligible: true } : {},
           },
           {
             prompt: input,
