@@ -521,38 +521,58 @@ export async function persistTerminalOutcome(
   }
 
   // BUG-006: Atomic finalization claim gate — prevents double-finalization under
-  // concurrent phase-controller invocations. Only one writer may claim finalization
-  // for a given session; any subsequent caller that loses the race is rejected.
+  // concurrent phase-controller invocations.
   //
-  // Safety: wrapped in try-catch so the claim check never breaks the write path on
-  // environments where the migration (0076_finalization_claim.sql) has not yet been
-  // applied (the UPDATE would error on the unknown column and fall through silently).
+  // Protocol (two-stage claim-or-reclaim-if-stale-or-skip):
+  //   Stage 1 — tryClaimFinalization: succeeds when the session is unclaimed and
+  //             non-terminal. This is the common case.
+  //   Stage 2 — reclaimStaleFinalization: only attempted when Stage 1 fails. If the
+  //             existing claim is older than FINALIZATION_STALE_CLAIM_TIMEOUT_MS
+  //             (default 10 min), the prior claimer is presumed crashed and the claim
+  //             is atomically transferred to this invocation. If the claim is NOT stale
+  //             (another writer is still active), the session is skipped cleanly.
+  //
+  // Safety: the outer try-catch soft-swallows two expected non-fatal conditions so the
+  // claim gate never blocks the write path in degraded environments:
+  //   1. Migration 0076 not yet applied — PostgreSQL "column does not exist".
+  //   2. Method not implemented on the storage object — TypeError "is not a function"
+  //      (occurs in test environments where a partial storage mock is injected).
   try {
     const _claimId = `persistTerminalOutcome:${process.pid}:${Date.now()}`;
-    const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
+    let _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
     if (!_claimed) {
-      // BUG-006: Regular path is CLAIM-OR-SKIP only.
-      // A failed claim means another writer currently owns finalization for this
-      // session (concurrent invocation). The winner completes finalization; the
-      // loser exits cleanly without performing stale-claim recovery.
-      // Stale-claim recovery (reclaimStaleFinalization) is a watchdog-only operation
-      // and must not be invoked from the regular finalization path — it can promote
-      // a stale claim over an active writer's lock if called prematurely.
-      console.warn(
-        `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
-        `claim denied — another writer owns finalization. Skipping this invocation.`,
+      // Stage 2: primary claim denied. Attempt stale-claim reclaim before giving up.
+      // reclaimStaleFinalization atomically transfers ownership only when the existing
+      // claim timestamp is older than the stale threshold — it will NOT reclaim a
+      // fresh claim held by an active concurrent writer.
+      const _staleMs = parseInt(
+        process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS ?? "600000",
+        10,
       );
-      return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
+      const _reclaimed = await storage.reclaimStaleFinalization(
+        outcome.sessionId,
+        _claimId,
+        _staleMs,
+      );
+      if (_reclaimed) {
+        console.warn(
+          `[BUG-006][FINALIZATION-RECLAIM] session=${outcome.sessionId}: ` +
+          `stale claim reclaimed (staleThresholdMs=${_staleMs}, claimId=${_claimId}). ` +
+          `Proceeding with finalization.`,
+        );
+        _claimed = true;
+      } else {
+        console.warn(
+          `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
+          `claim denied — another active writer owns finalization (claim not stale). ` +
+          `Skipping this invocation.`,
+        );
+        return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
+      }
     }
+    void _claimed; // always true at this point; assignment kept for readability
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
-    // Soft-swallow two expected non-fatal conditions:
-    //   1. Migration 0076 not yet applied — PostgreSQL "column does not exist".
-    //   2. Method not implemented on the storage object — TypeError "is not a function"
-    //      (occurs in test environments where a partial storage mock is injected).
-    // All other unexpected failures (permissions, network, etc.) are hard re-thrown
-    // so the protection is not silently disabled in production environments where
-    // the migration IS applied.
     const _isMigrationMissing =
       msg.toLowerCase().includes("column") && msg.toLowerCase().includes("does not exist");
     const _isMethodMissing =
