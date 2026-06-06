@@ -3210,3 +3210,9 @@ id = "jqZmEDt_ZaIQ4uNhd-aUz"
 uri = "file://.local/downloads/COMBINED.md"
 type = "text"
 title = "RESONANCE Total System Audit — All 10 Deliverables (COMBINED.md)"
+
+[[outputs]]
+id = "ILKtdfUKVnyCiU3FDfyx1"
+uri = "file://.local/downloads/RESONANCE_FULL_BUG_CENSUS.md"
+type = "text"
+title = "RESONANCE Full Bug Census"

@@ -1,0 +1,30 @@
+Here's everything — organized by how bad it is and what it actually means in practice.
+
+7 CRITICAL (System is broken in production right now)
+1. Certified badge shown on hidden answers (canonical-publication-decision.ts:202)
+When the system decides an answer should be withheld from users, there's one code path that still returns the status as "certified" — so users see a trust badge on a session where no answer is shown. The certification badge is a lie in this state. One-line fix.
+
+2. Users can be XSS attacked through analysis results (sanitize-artifact.ts)
+AI-generated content is rendered directly as raw HTML in the artifact viewer. An adversarially crafted input — or a prompt injection from a connected service — could produce output containing JavaScript that executes in the user's browser. Full XSS. No active task was covering this.
+
+3. Adversarial stress-testing produces wrong results (adversary.ts)
+The system runs an internal "adversary" pass to challenge its own analysis. When a scenario fails the adversary challenge, the current code marks the verdict as "fail" — which triggers a universal certification downgrade. But a failed adversary challenge should produce "conditional" (pass with warning), not "fail". This means the system is downgrading valid, well-reasoned analyses at a high rate, and confirms the 48.3% adversarial benchmark capitulation rate found in testing.
+
+4. Withheld answers can still be delivered to callers (public-response-assembler.ts)
+The component that builds the public API response doesn't check whether the publication authority has decided to withhold content before assembling and returning it. If a caller hits this code path directly, they get the withheld content anyway. The withheld gate is bypassed.
+
+5. Phase state can be lost mid-execution (phase-controller.ts)
+When phases are running in parallel groups, there's a window where a lock can be bypassed through the promise chain. If this hits, phase results are lost silently — the session appears to complete but the output is missing phases. This is a race condition that depends on timing.
+
+6. Two writers can finalize the same session simultaneously (phase-controller.ts + session watchdog)
+The main execution path and the watchdog process both have the ability to finalize a session. The only guard between them is an in-memory JavaScript Set — which provides no protection across async boundaries. Under load, both can write a terminal state simultaneously, producing a corrupted session record.
+
+7. Recovery answers bypass the quality gate (final-answer-synthesizer.ts)
+When the primary synthesis path fails and the system falls back to a recovery ladder, the recovery output skips FinalOutputQualityGate entirely. Unvalidated content from recovery can be delivered as the final answer. The gate exists but doesn't cover this path.
+
+Top HIGH Severity (Material correctness and security problems)
+Quality gate catches errors and calls them passes (final-output-quality-gate.ts)
+If any exception occurs inside the quality gate during validation, the catch block returns true — meaning "passed." Any infrastructure hiccup, memory pressure, or bug in the gate itself results in all content passing automatically. This is a fail-open safety gate.
+
+Six audit fields are always null (persist-terminal-outcome.ts)
+Six key fields — which synthesis path was used, whether advisory recovery triggered

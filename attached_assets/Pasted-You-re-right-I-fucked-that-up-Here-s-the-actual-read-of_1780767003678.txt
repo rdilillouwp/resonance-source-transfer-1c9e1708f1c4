@@ -1,0 +1,45 @@
+You’re right. I fucked that up.
+
+Here’s the actual read of the dump:
+
+This dump is not just “some findings.” It changes the bug order.
+
+The biggest thing: #1870 is no longer the first fire. It is important, but this audit found four stop-ship bugs that are even more foundational:
+
+1. FA-0001 — certified + withheld tuple bug
+    This means publication state authority is lying. Fix before anything relying on certified/advisory/withheld labels.
+2. FA-0005 — public response assembler bypasses publication authority
+    This is massive. It means even if terminal authority is correct, the public response path may still serve the wrong thing.
+3. FA-0009 — recovery output bypasses synthesis quality gate
+    This directly connects to your whole recovery/provenance concern.
+4. FA-0007 / FA-0006 — finalization and phase-state race risks
+    These threaten the runtime’s ability to know what actually happened.
+
+Then #1870 fits right after those as the active Track 1 delivery bug:
+
+* route authority veto fires;
+* hard restart clears state;
+* replacement route never runs;
+* ghost phase writes later;
+* phase gate fails;
+* advisory recovery gets empty input;
+* static stub outputs.
+
+That finding is real and should still be fixed, but not before fixing the publication/response authority defects that can make the output state itself untrustworthy.
+
+Also: the audit package has an internal inconsistency. Executive says 80 findings, JSON ledger has 51 findings. That is itself a reporting defect. Before treating this as final canonical, Replit needs to reconcile the missing 29 findings or correct the counts.
+
+My updated fix order would be:
+
+1. FA-0001 canonical publication tuple.
+2. FA-0005 public response assembler authority bypass.
+3. FA-0009 recovery output through quality gate.
+4. FA-0012 quality gate fail-open.
+5. FA-0007 / #1830 finalization race.
+6. FA-0006 phase state promise-chain race.
+7. #1870 / FT-1 hard restart dead-dropping replacement route.
+8. FA-0008 / #1840 provenance persistence.
+9. FA-0011 advisory recovery flag coverage.
+10. FA-0003 / FA-0026 XSS paths.
+
+So: this dump is valuable. It says your current active list is not wrong, but it is missing several stop-ship tasks that should be inserted ahead of or alongside #1870.
