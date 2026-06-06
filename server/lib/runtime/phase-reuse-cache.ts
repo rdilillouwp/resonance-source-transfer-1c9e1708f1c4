@@ -64,6 +64,11 @@ export interface PhaseCacheEntry {
   createdAt: number;
   reusedAt: number | null;
   reuseCount: number;
+  /** BUG-014: Session and phase provenance stamped at record time.
+   *  Validated on every cache hit as defense-in-depth against cross-session
+   *  collision — e.g. if ensureSession() ever aliased the wrong store. */
+  sessionId: number;
+  phaseId: string;
 }
 
 /**
@@ -246,6 +251,22 @@ export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseC
     s.totalMisses++;
     return { hit: false, invalidationReason: "output_hash_drift" };
   }
+  // BUG-014: Metadata validation on hit — defend against cross-session
+  // collision. The session store is already keyed by sessionId via ensureSession(),
+  // but we stamp and re-validate sessionId + phaseId at the entry level so any
+  // aliasing bug in the store index is caught before the caller reuses the entry.
+  if (existing.sessionId !== sessionId) {
+    s.entries.delete(phaseId);
+    s.invalidations.set(phaseId, "session_id_mismatch");
+    s.totalMisses++;
+    return { hit: false, invalidationReason: "session_id_mismatch" };
+  }
+  if (existing.phaseId !== phaseId) {
+    s.entries.delete(phaseId);
+    s.invalidations.set(phaseId, "phase_id_mismatch");
+    s.totalMisses++;
+    return { hit: false, invalidationReason: "phase_id_mismatch" };
+  }
   s.totalHits++;
   return { hit: true, entry: existing };
 }
@@ -277,6 +298,8 @@ export function recordPhaseResult(p: RecordParams): PhaseCacheEntry {
     validatorPassed: p.validatorPassed,
     createdAt: Date.now(),
     reusedAt: null,
+    sessionId: p.sessionId,
+    phaseId: p.phaseId,
     reuseCount: 0,
   };
   s.entries.set(p.phaseId, entry);

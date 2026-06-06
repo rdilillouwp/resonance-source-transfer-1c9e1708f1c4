@@ -1860,55 +1860,53 @@ export class DatabaseStorage implements IStorage {
   }
 
   // BUG-006: Atomic finalization claim gate.
-  // Uses a raw UPDATE … WHERE finalization_claimed_at IS NULL so the claim is
-  // atomic even under concurrent phase-controller invocations in the same
-  // Node.js process (which share one pg pool connection). Returns true when
-  // this caller successfully claimed the right to finalize the session.
+  // Single-predicate UPDATE — the terminal-status guard and the stale-claim
+  // window are both evaluated inside the UPDATE WHERE clause so there is no
+  // pre-read TOCTOU race between the status check and the claim write.
+  // Returns true when this caller successfully claimed the right to finalize.
+  //
+  // Stale timeout: configurable via FINALIZATION_STALE_CLAIM_TIMEOUT_MS env var
+  // (default 600 000 ms = 10 min). A stale claim indicates the prior claimer
+  // crashed or was killed before completing finalization and is safe to reclaim.
   async tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean> {
-    // Terminal-status guard: if the session is already in a final terminal state,
-    // the claim is denied to prevent stomping a completed finalization.
-    const [current] = await db.select({ status: sessions.status, finalizationClaimedAt: sessions.finalizationClaimedAt })
-      .from(sessions)
-      .where(eq(sessions.id, sessionId));
-    if (!current) return false;
-    const _terminalStatuses = ["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"];
-    if (_terminalStatuses.includes(current.status)) {
-      console.warn(
-        `[BUG-006][CLAIM-DENIED] session=${sessionId}: already in terminal status="${current.status}" — claim denied`,
-      );
-      return false;
-    }
-    // Atomic claim: allow claiming when:
-    //   (a) finalization_claimed_at IS NULL — never claimed, OR
-    //   (b) finalization_claimed_at < NOW() - INTERVAL '10 minutes' — stale claim
-    //       (the prior claimer crashed or was killed before completing finalization).
+    const _staleMsRaw = parseInt(process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS ?? "600000", 10);
+    const _staleMs = Number.isFinite(_staleMsRaw) && _staleMsRaw > 0 ? _staleMsRaw : 600000;
+
+    // Single atomic UPDATE: terminal-status guard + unclaimed-or-stale guard in
+    // one predicate. No SELECT precedes this, so there is no TOCTOU window.
     const result = await db.execute(sql`
       UPDATE sessions
       SET finalization_claimed_at = NOW(),
           finalization_claimed_by = ${claimerId}
       WHERE id = ${sessionId}
+        AND status NOT IN (
+          'failed', 'completed', 'completed_with_errors',
+          'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
+        )
         AND (
           finalization_claimed_at IS NULL
-          OR finalization_claimed_at < NOW() - INTERVAL '10 minutes'
+          OR finalization_claimed_at < NOW() - (${_staleMs} * interval '1 millisecond')
         )
-      RETURNING id, finalization_claimed_by
+      RETURNING id
     `);
     const claimed = (result.rows?.length ?? 0) > 0;
-    if (claimed && current.finalizationClaimedAt != null) {
-      // Stale claim was reclaimed — emit an audit log so this is traceable.
-      const _prevClaimedAt = current.finalizationClaimedAt instanceof Date
-        ? current.finalizationClaimedAt.toISOString()
-        : String(current.finalizationClaimedAt);
-      await db.insert(auditLogs).values({
+    if (!claimed) {
+      console.warn(
+        `[BUG-006][CLAIM-DENIED] session=${sessionId}: claim denied — ` +
+        `session is already terminal or finalization_claimed_at is active. claimerId=${claimerId}`,
+      );
+    } else {
+      // Emit a fire-and-forget audit log for traceability.
+      db.insert(auditLogs).values({
         sessionId,
-        action: "finalization_stale_claim_reclaimed",
+        action: "finalization_claimed",
         details: {
-          newClaimerId: claimerId,
-          staleClaim: { claimedAt: _prevClaimedAt },
-          reclamedAt: new Date().toISOString(),
+          claimerId,
+          claimedAt: new Date().toISOString(),
+          staleTimeoutMs: _staleMs,
         },
       }).catch((e: unknown) => console.warn(
-        `[BUG-006][STALE-RECLAIM-AUDIT] session=${sessionId}: audit write failed:`,
+        `[BUG-006][CLAIM-AUDIT] session=${sessionId}: audit write failed:`,
         e instanceof Error ? e.message : String(e),
       ));
     }

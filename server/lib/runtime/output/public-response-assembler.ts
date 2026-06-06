@@ -320,6 +320,15 @@ export interface AssembleOptions {
    *  falling back to the answerability-driven mapping. Omitting this field
    *  when options is provided is a compile-time error. */
   canonicalPublicationState: import("@shared/terminal-state").TerminalState | null;
+  /** BUG-004: Required companion to canonicalPublicationState — the machine-
+   *  readable reason code that explains WHY this publication state was assigned.
+   *  Together these two fields form the canonical assembly authority object:
+   *    { state, reasonCode } → structurally enforces that the assembler always
+   *    receives the full authority signal, not just the coarse state bucket.
+   *  Callers that already have publicationReasonCode (from ai.publicationReasonCode
+   *  or the terminal outcome) MUST pass it here. Null is accepted when the code
+   *  is genuinely unavailable (legacy sessions, bypassed paths). */
+  publicationReasonCode: string | null;
   /** Task #1149 — locked posture / confidence ceiling produced by the
    *  truth integrity arbitration layer (stage 6 of the pipeline). The
    *  assembler treats `postureCeiling` as a strict ceiling: an existing

@@ -1,25 +1,38 @@
 ---
-name: Finalization claim gate (BUG-006)
-description: DB-backed claim gate added to persistTerminalOutcome to prevent double-finalization.
+name: Finalization claim gate — atomicity and configurability
+description: Durable guidance for the DB-backed finalization claim pattern; covers TOCTOU avoidance, configurable stale timeout, and soft-swallow scope in the persist path.
 ---
 
-# Finalization Claim Gate
+## Rule
+The finalization claim MUST be a single atomic UPDATE that includes ALL guards in its WHERE predicate — the terminal-status check, the unclaimed check, and the stale-timeout window. No SELECT must precede the UPDATE. A pre-read SELECT followed by a separate UPDATE reintroduces a TOCTOU window under concurrent invocations.
 
-The `tryClaimFinalization(sessionId, claimerId)` method in `DatabaseStorage` performs an atomic
-`UPDATE sessions SET finalization_claimed_at = NOW(), finalization_claimed_by = $claimerId
-WHERE id = $sessionId AND finalization_claimed_at IS NULL RETURNING id`.
+**Why:** Two phase-controller goroutines (or two concurrent HTTP handlers) can both observe "not claimed" on the pre-read and then race on the UPDATE. The correct pattern evaluates all conditions atomically in one predicate:
 
-Returns `true` when this caller wins the claim; `false` when already claimed.
+```sql
+UPDATE sessions
+SET finalization_claimed_at = NOW(), finalization_claimed_by = $claimerId
+WHERE id = $sessionId
+  AND status NOT IN ('failed', 'completed', 'completed_with_errors',
+                     'knowledge_gap', 'hardlocked', 'hardlocked_reviewable')
+  AND (
+    finalization_claimed_at IS NULL
+    OR finalization_claimed_at < NOW() - ($staleMs * interval '1 millisecond')
+  )
+RETURNING id
+```
 
-**Called from**: `persistTerminalOutcome` at entry (after pre-write session read).
+**How to apply:** `tryClaimFinalization()` in `server/storage.ts` uses this single-predicate form. Never add a SELECT before it. The stale timeout is configurable via `FINALIZATION_STALE_CLAIM_TIMEOUT_MS` env var (default 600 000 ms = 10 min).
 
-**Safety wrapper**: The claim call is wrapped in try-catch. A soft-swallow applies when the
-column does not exist (migration 0076 not yet applied) — the gate becomes a no-op in that case.
-A PROPOSED follow-up task () exists to harden this once migration is confirmed on all envs.
+## Soft-swallow scope in persist-terminal-outcome.ts
+In the `catch` block around `tryClaimFinalization()`, only soft-swallow errors where
+`msg.toLowerCase().includes("column") && msg.toLowerCase().includes("does not exist")` —
+indicating migration 0076 has not been applied yet. All other errors (including our own
+claim-conflict throw with `[BUG-006][FINALIZATION-CLAIM]` in the message) must be hard
+re-thrown. Broad soft-swallowing silently disables the protection in production environments
+where the migration IS applied.
 
-**Why:** Two concurrent phase-controller invocations for the same session could both enter
-`persistTerminalOutcome` and write inconsistent terminal states. The atomic UPDATE ensures
-at-most-once finalization at the DB level.
-
-**Columns**: `finalization_claimed_at timestamp`, `finalization_claimed_by text` — both nullable.
-**Migration**: `migrations/0076_finalization_claim.sql`
+## BUG-007 rescue gate — fail-closed is mandatory
+The audit-log rescue body integrity gate (`checkOutputIntegrityGate`) in `finalization-gate.ts`
+must be fail-CLOSED on any exception. A gate that throws and falls through fail-open allows
+a substance-free rescue body to reach users as advisory output. If the gate throws, set
+`_rescueGatePassed = false` and log the error.

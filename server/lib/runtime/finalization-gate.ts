@@ -845,9 +845,14 @@ export async function persistCanonicalTerminalState(
                     );
                   }
                 } catch (_rescueGateErr) {
-                  // Non-fatal — if gate throws, allow rescue to proceed (fail-open for availability).
-                  console.warn(
-                    `[BUG-007][AUDIT-LOG-RESCUE-GATE] session=${sessionId}: integrity gate threw (fail-open):`,
+                  // BUG-007: Fail-CLOSED — if the gate throws, the rescue body is
+                  // rejected. An answer that cannot be gated must not be published.
+                  // Fail-open would allow a substance-free or malformed rescue body
+                  // to bypass the final integrity gate and reach users as advisory.
+                  _rescueGatePassed = false;
+                  console.error(
+                    `[BUG-007][AUDIT-LOG-RESCUE-GATE] session=${sessionId}: integrity gate threw — ` +
+                    `rescue body REJECTED (fail-closed):`,
                     _rescueGateErr instanceof Error ? _rescueGateErr.message : String(_rescueGateErr),
                   );
                 }

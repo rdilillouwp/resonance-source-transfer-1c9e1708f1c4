@@ -428,6 +428,12 @@ export async function buildPublicResponseForSession(
     calibrationProfile,
     bestDecisionPayload,
     canonicalPublicationState: canonicalState,
+    // BUG-004: publicationReasonCode is the required companion to canonicalPublicationState.
+    // Together they form the canonical assembly authority object: { state, reasonCode }.
+    // Sourced from ai.publicationReasonCode (V2 write) — same value already propagated
+    // into confidenceResolution.publicationReasonCode below; duplicated at the top level
+    // so the assembler always has the full authority signal without parsing nested fields.
+    publicationReasonCode: (ai.publicationReasonCode as string | null | undefined) ?? null,
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,

@@ -538,12 +538,19 @@ export async function persistTerminalOutcome(
     }
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
-    // Hard re-throw when the error is our own claim conflict. Soft-swallow when
-    // it is a DB/schema error (migration not yet applied).
+    // Hard re-throw for our own claim conflict (double-finalization attempt).
     if (msg.includes("[BUG-006][FINALIZATION-CLAIM]")) throw claimErr;
+    // Only soft-swallow when the migration (0076_finalization_claim.sql) has not
+    // yet been applied — detected by a "column does not exist" PostgreSQL error.
+    // All other unexpected failures (permissions, network, etc.) are hard re-thrown
+    // so the protection is not silently disabled in production environments where
+    // the migration IS applied.
+    const _isMigrationMissing =
+      msg.toLowerCase().includes("column") && msg.toLowerCase().includes("does not exist");
+    if (!_isMigrationMissing) throw claimErr;
     console.warn(
       `[BUG-006][FINALIZATION-CLAIM] session=${outcome.sessionId}: ` +
-      `claim gate skipped (likely migration not yet applied): ${msg}`,
+      `claim gate skipped (migration 0076 not yet applied): ${msg}`,
     );
   }
 
@@ -763,6 +770,22 @@ export async function persistTerminalOutcome(
     outcome.publicationState,
   );
   const targetStatus = publicationStateToSessionStatus(outcome.publicationState);
+
+  // BUG-017: Enforce the canonical (publication_state, status, finalStatus, outputStatus)
+  // tuple at the persist boundary. advisory MUST produce completed_with_errors /
+  // degraded / degraded — no other combination is valid. If either mapping function
+  // is changed inconsistently in the future, this assertion catches it before the
+  // mismatch reaches the database.
+  if (outcome.publicationState === "advisory") {
+    if (targetStatus !== "completed_with_errors" || finalStatus !== "degraded" || outputStatus !== "degraded") {
+      throw new Error(
+        `[persistTerminalOutcome] BUG-017-TUPLE-VIOLATION: session=${outcome.sessionId} ` +
+        `advisory publication_state has inconsistent canonical tuple — ` +
+        `status=${targetStatus} finalStatus=${finalStatus} outputStatus=${outputStatus}. ` +
+        `Expected completed_with_errors/degraded/degraded.`,
+      );
+    }
+  }
 
   // Governance contract fields (Task #1048 / Task #1031 / Task #1034):
   // Every V2 write stamps the canonical InternalTerminalState, marks the
