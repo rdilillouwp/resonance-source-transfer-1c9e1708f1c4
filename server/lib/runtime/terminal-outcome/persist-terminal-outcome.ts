@@ -557,15 +557,26 @@ export async function persistTerminalOutcome(
     const _isMethodMissing =
       claimErr instanceof TypeError && msg.toLowerCase().includes("is not a function");
     if (!_isMigrationMissing && !_isMethodMissing) throw claimErr;
+    // BUG-006: In production a missing migration column is a deployment error —
+    // hard-throw so ops is paged rather than silently bypassing the claim gate.
+    // In dev/test partial mocks lack the column; soft-swallow is intentional there.
+    if (_isMigrationMissing && process.env.NODE_ENV === "production") {
+      throw new Error(
+        `[BUG-006][FINALIZATION-CLAIM][PRODUCTION] session=${outcome.sessionId}: ` +
+        `finalization claim gate cannot run — migration 0076 (finalization_claimed_at column) ` +
+        `has not been applied to the production database. ` +
+        `Apply the migration before deploying. Original error: ${msg}`,
+      );
+    }
     console.warn(
       `[BUG-006][FINALIZATION-CLAIM] session=${outcome.sessionId}: ` +
       `claim gate skipped (${_isMethodMissing ? "method not implemented" : "migration 0076 not yet applied"}): ${msg}`,
     );
   }
 
-  // BUG-008: Extract provenance fields now (while _preWriteAi is in scope),
-  // but defer the actual DB write until AFTER the atomic terminal write succeeds.
-  // _writeProvenance() is called at every persistTerminalTruthAtomic return point.
+  // BUG-008: Extract provenance fields from the pre-write AI runtime state.
+  // All 6 are written atomically inside persistTerminalTruthAtomic's Step 1 SET clause
+  // so a process crash after the terminal write cannot lose them in a separate UPDATE.
   const _synthesisRoute = typeof _preWriteAi.synthesisRoute === "string" ? _preWriteAi.synthesisRoute : null;
   const _recDir = typeof _preWriteAi.recommendationDirection === "string" ? _preWriteAi.recommendationDirection : null;
   const _recStr = typeof _preWriteAi.recommendationStrength === "string" ? _preWriteAi.recommendationStrength : null;
@@ -575,34 +586,14 @@ export async function persistTerminalOutcome(
     ? true : null;
   const _pubRecov = _preWriteAi.rescuePathPromoted === true || _preWriteAi.publicationRecoveryTriggered === true ? true : null;
 
-  // Deferred provenance write — invoked strictly AFTER each persistTerminalTruthAtomic
-  // succeeds. Provenance loss never aborts finalization (metadata, not publication logic).
-  const _writeProvenance = async (): Promise<void> => {
-    if (!(_synthesisRoute || _recDir || _recStr || _recPos || _advRecov != null || _pubRecov != null)) {
-      // All 6 provenance fields are null — expected for sessions that failed before
-      // synthesis completed (e.g. hardlocked early). Emit warning for observability.
-      console.warn(
-        `[BUG-008][PROVENANCE-MISSING] session=${outcome.sessionId}: ` +
-        `all 6 provenance fields are null — no provenance to persist for this session.`,
-      );
-      return;
-    }
-    try {
-      await storage.updateSessionProvenanceFields(outcome.sessionId, {
-        synthesisRoute: _synthesisRoute,
-        recommendationDirection: _recDir,
-        recommendationStrength: _recStr,
-        recommendationPosition: _recPos,
-        advisoryRecoveryTriggered: _advRecov,
-        publicationRecoveryTriggered: _pubRecov,
-      });
-    } catch (provErr: unknown) {
-      console.warn(
-        `[BUG-008][PROVENANCE] session=${outcome.sessionId}: provenance write failed:`,
-        provErr instanceof Error ? provErr.message : String(provErr),
-      );
-    }
-  };
+  if (!(_synthesisRoute || _recDir || _recStr || _recPos || _advRecov != null || _pubRecov != null)) {
+    // All 6 provenance fields are null — expected for sessions that failed before
+    // synthesis completed (e.g. hardlocked early). Emit warning for observability.
+    console.warn(
+      `[BUG-008][PROVENANCE-MISSING] session=${outcome.sessionId}: ` +
+      `all 6 provenance fields are null — no provenance to persist for this session.`,
+    );
+  }
 
   // Task #1648 — closure helper that emits the transition event. Uses the
   // pre-write state captured above. Called before every return point.
@@ -1136,7 +1127,15 @@ export async function persistTerminalOutcome(
                 targetStatus, synthesizedOutputMode, sanitizedFailureCause },
               _repairInvViolations,
             );
-            await storage.persistTerminalTruthAtomic(_repairInvResult.payload);
+            await storage.persistTerminalTruthAtomic({
+              ..._repairInvResult.payload,
+              synthesisRoute: _synthesisRoute,
+              recommendationDirection: _recDir,
+              recommendationStrength: _recStr,
+              recommendationPosition: _recPos,
+              advisoryRecoveryTriggered: _advRecov,
+              publicationRecoveryTriggered: _pubRecov,
+            });
             recordSessionAggregate({
               sessionId: outcome.sessionId,
               terminalState: _repairInvResult.payload.finalStatus as string,
@@ -1148,7 +1147,6 @@ export async function persistTerminalOutcome(
               "finalization.repair_invariant_reroute",
               "invariant_violation_rerouted_after_gate_repair",
             );
-            await _writeProvenance();
             return { sessionId: outcome.sessionId, publicationState: _repairInvResult.correctedState };
           }
         }
@@ -1171,6 +1169,12 @@ export async function persistTerminalOutcome(
           mirror,
           synthesizedOutputMode,
           hasBypassBug: outcome.hasBypassBug === true,
+          synthesisRoute: _synthesisRoute,
+          recommendationDirection: _recDir,
+          recommendationStrength: _recStr,
+          recommendationPosition: _recPos,
+          advisoryRecoveryTriggered: _advRecov,
+          publicationRecoveryTriggered: _pubRecov,
         });
         recordSessionAggregate({
           sessionId: outcome.sessionId,
@@ -1183,7 +1187,6 @@ export async function persistTerminalOutcome(
           "finalization.gate_repair_pass",
           "output_contract_gate_repair_succeeded",
         );
-        await _writeProvenance();
         return { sessionId: outcome.sessionId, publicationState: outcome.publicationState };
       }
 
@@ -1255,6 +1258,12 @@ export async function persistTerminalOutcome(
         mirror: withholdMirror,
         synthesizedOutputMode: "preserve_and_mark_stale",
         hasBypassBug: outcome.hasBypassBug === true,
+        synthesisRoute: _synthesisRoute,
+        recommendationDirection: _recDir,
+        recommendationStrength: _recStr,
+        recommendationPosition: _recPos,
+        advisoryRecoveryTriggered: _advRecov,
+        publicationRecoveryTriggered: _pubRecov,
       });
       recordSessionAggregate({
         sessionId: outcome.sessionId,
@@ -1267,7 +1276,6 @@ export async function persistTerminalOutcome(
         "finalization.gate_force_withhold",
         "output_contract_gate_repair_failed",
       );
-      await _writeProvenance();
       return { sessionId: outcome.sessionId, publicationState: "withheld" };
     }
   }
@@ -1321,7 +1329,15 @@ export async function persistTerminalOutcome(
           targetStatus, synthesizedOutputMode, sanitizedFailureCause },
         _cleanInvViolations,
       );
-      await storage.persistTerminalTruthAtomic(_cleanInvResult.payload);
+      await storage.persistTerminalTruthAtomic({
+        ..._cleanInvResult.payload,
+        synthesisRoute: _synthesisRoute,
+        recommendationDirection: _recDir,
+        recommendationStrength: _recStr,
+        recommendationPosition: _recPos,
+        advisoryRecoveryTriggered: _advRecov,
+        publicationRecoveryTriggered: _pubRecov,
+      });
       recordSessionAggregate({
         sessionId: outcome.sessionId,
         terminalState: _cleanInvResult.payload.finalStatus as string,
@@ -1333,7 +1349,6 @@ export async function persistTerminalOutcome(
         "finalization.invariant_reroute",
         "invariant_violation_rerouted_at_persist_boundary",
       );
-      await _writeProvenance();
       return { sessionId: outcome.sessionId, publicationState: _cleanInvResult.correctedState };
     }
   }
@@ -1357,6 +1372,12 @@ export async function persistTerminalOutcome(
     mirror,
     synthesizedOutputMode,
     hasBypassBug: outcome.hasBypassBug === true,
+    synthesisRoute: _synthesisRoute,
+    recommendationDirection: _recDir,
+    recommendationStrength: _recStr,
+    recommendationPosition: _recPos,
+    advisoryRecoveryTriggered: _advRecov,
+    publicationRecoveryTriggered: _pubRecov,
   });
 
   // Task #1267 Phase 1 — top-of-session aggregate at the post-atomic-write
@@ -1375,10 +1396,6 @@ export async function persistTerminalOutcome(
     "finalization.gate",
     null,
   );
-
-  // BUG-008: Provenance write strictly after the atomic terminal write above.
-  // Any session that reaches this point has a committed terminal state.
-  await _writeProvenance();
 
   // Task #1738 — fire-and-forget guidance generation for sessions that
   // receive a guidance-eligible publication state. Never throws into the

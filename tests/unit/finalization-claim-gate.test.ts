@@ -372,3 +372,159 @@ describe("reclaimStaleSessionFinalization — clears claim after successful recl
     expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
   });
 });
+
+// ─── BUG-006: production hard-fail for missing migration column ───────────────
+//
+// When NODE_ENV=production and tryClaimFinalization throws a "column does not
+// exist" PostgreSQL error (migration 0076 not yet applied), persistTerminalOutcome
+// must rethrow — not soft-swallow — so the operator is paged rather than the
+// claim gate being silently bypassed in production.
+//
+// In dev/test (NODE_ENV != "production") the soft-swallow is preserved so
+// partial mocks and not-yet-migrated local DBs don't break test runs.
+
+describe("BUG-006 — production hard-fail on missing migration column", () => {
+  it("rethrows column-does-not-exist in production", async () => {
+    const claimError = new Error(
+      `ERROR: column "finalization_claimed_at" does not exist`,
+    );
+    const storage = makeStorage({
+      tryClaimResult: false,
+    });
+    (storage.tryClaimFinalization as ReturnType<typeof vi.fn>).mockRejectedValueOnce(claimError);
+
+    process.env.NODE_ENV = "production";
+
+    await expect(
+      persistTerminalOutcome(storage, baseOutcome()),
+    ).rejects.toThrow(/migration 0076.*has not been applied/i);
+  });
+
+  it("soft-swallows column-does-not-exist in dev (NODE_ENV=development)", async () => {
+    const claimError = new Error(
+      `ERROR: column "finalization_claimed_at" does not exist`,
+    );
+    let atomicWriteCalled = false;
+    const storage = makeStorage({
+      tryClaimResult: true,
+      onAtomicWrite: () => { atomicWriteCalled = true; },
+    });
+    (storage.tryClaimFinalization as ReturnType<typeof vi.fn>).mockRejectedValueOnce(claimError);
+
+    process.env.NODE_ENV = "development";
+
+    const result = await persistTerminalOutcome(storage, baseOutcome());
+
+    // The claim error is swallowed; the atomic write still proceeds.
+    expect(atomicWriteCalled).toBe(true);
+    expect((result as { skipped?: boolean }).skipped).not.toBe(true);
+  });
+
+  it("soft-swallows column-does-not-exist in test (NODE_ENV=test)", async () => {
+    const claimError = new Error(
+      `ERROR: column "finalization_claimed_at" does not exist`,
+    );
+    let atomicWriteCalled = false;
+    const storage = makeStorage({
+      tryClaimResult: true,
+      onAtomicWrite: () => { atomicWriteCalled = true; },
+    });
+    (storage.tryClaimFinalization as ReturnType<typeof vi.fn>).mockRejectedValueOnce(claimError);
+
+    // NODE_ENV is already "test" from beforeEach; set explicitly for clarity.
+    process.env.NODE_ENV = "test";
+
+    const result = await persistTerminalOutcome(storage, baseOutcome());
+
+    expect(atomicWriteCalled).toBe(true);
+    expect((result as { skipped?: boolean }).skipped).not.toBe(true);
+  });
+
+  it("still rethrows non-migration errors in any environment", async () => {
+    const dbError = new Error("FATAL: connection reset");
+    const storage = makeStorage({ tryClaimResult: false });
+    (storage.tryClaimFinalization as ReturnType<typeof vi.fn>).mockRejectedValueOnce(dbError);
+
+    process.env.NODE_ENV = "test";
+
+    await expect(
+      persistTerminalOutcome(storage, baseOutcome()),
+    ).rejects.toThrow("FATAL: connection reset");
+  });
+});
+
+// ─── BUG-008: provenance fields written atomically inside persistTerminalTruthAtomic ─
+//
+// All 6 provenance fields must be included in the SINGLE persistTerminalTruthAtomic
+// payload rather than in a deferred second UPDATE. This test verifies that:
+//  (a) persistTerminalTruthAtomic is called exactly once (no deferred second call),
+//  (b) the payload contains all 6 provenance fields.
+//
+// Provenance values come from session.adaptiveIntelligence (the _preWriteAi
+// snapshot). We arrange getSession to return a session whose adaptiveIntelligence
+// contains known values for the 6 fields, then assert they appear in the
+// persistTerminalTruthAtomic payload.
+
+describe("BUG-008 — provenance fields written atomically in persistTerminalTruthAtomic", () => {
+  it("includes all 6 provenance fields in the single persistTerminalTruthAtomic call", async () => {
+    const capturedPayloads: unknown[] = [];
+    const storage = makeStorage({
+      tryClaimResult: true,
+      onAtomicWrite: () => {},
+    });
+    (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mockImplementation(
+      async (payload: unknown) => { capturedPayloads.push(payload); },
+    );
+
+    // Arrange getSession to return adaptiveIntelligence with known provenance values.
+    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      status: "running",
+      publicationState: null,
+      adaptiveIntelligence: {
+        synthesisRoute: "decision_override",
+        recommendationDirection: "launch",
+        recommendationStrength: "high",
+        recommendationPosition: "strongly_affirm",
+        advisoryRecoveryTriggered: true,
+        publicationRecoveryTriggered: null,
+      },
+    });
+
+    await persistTerminalOutcome(storage, baseOutcome());
+
+    // Single atomic write only — no deferred second call.
+    expect(storage.persistTerminalTruthAtomic).toHaveBeenCalledTimes(1);
+
+    const payload = capturedPayloads[0] as Record<string, unknown>;
+    expect(payload.synthesisRoute).toBe("decision_override");
+    expect(payload.recommendationDirection).toBe("launch");
+    expect(payload.recommendationStrength).toBe("high");
+    expect(payload.recommendationPosition).toBe("strongly_affirm");
+    expect(payload.advisoryRecoveryTriggered).toBe(true);
+    expect(payload.publicationRecoveryTriggered).toBeNull();
+  });
+
+  it("passes null for provenance fields when adaptiveIntelligence has none", async () => {
+    const capturedPayloads: unknown[] = [];
+    const storage = makeStorage({
+      tryClaimResult: true,
+      onAtomicWrite: () => {},
+    });
+    (storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>).mockImplementation(
+      async (payload: unknown) => { capturedPayloads.push(payload); },
+    );
+    // getSession returns null → _preWriteAi = {} → all 6 fields become null.
+    (storage.getSession as ReturnType<typeof vi.fn>).mockResolvedValueOnce(null);
+
+    await persistTerminalOutcome(storage, baseOutcome());
+
+    expect(storage.persistTerminalTruthAtomic).toHaveBeenCalledTimes(1);
+    const payload = capturedPayloads[0] as Record<string, unknown>;
+    expect(payload.synthesisRoute).toBeNull();
+    expect(payload.recommendationDirection).toBeNull();
+    expect(payload.recommendationStrength).toBeNull();
+    expect(payload.recommendationPosition).toBeNull();
+    expect(payload.advisoryRecoveryTriggered).toBeNull();
+    expect(payload.publicationRecoveryTriggered).toBeNull();
+  });
+});

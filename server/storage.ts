@@ -4013,6 +4013,14 @@ export class DatabaseStorage implements IStorage {
     hasBypassBug?: boolean;
     /** Task #1404 — canonical R6 outcome reason; null for legacy callers. */
     r6OutcomeReason?: string | null;
+    /** BUG-008 — 6 provenance fields, written atomically in Step 1 so a crash
+     *  between the terminal write and a subsequent UPDATE cannot lose them. */
+    synthesisRoute?: string | null;
+    recommendationDirection?: string | null;
+    recommendationStrength?: string | null;
+    recommendationPosition?: string | null;
+    advisoryRecoveryTriggered?: boolean | null;
+    publicationRecoveryTriggered?: boolean | null;
   }): Promise<void> {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
 
@@ -4090,6 +4098,14 @@ export class DatabaseStorage implements IStorage {
           synthValidationState: _safeValidationState,
           advisoryReason: payload.advisoryReason,
           withholdReason: payload.withholdReason,
+          // BUG-008: 6 provenance fields written in the same tx so a process crash
+          // after the terminal write cannot lose them in a separate UPDATE.
+          synthesisRouteColumn: payload.synthesisRoute ?? null,
+          recommendationDirection: payload.recommendationDirection ?? null,
+          recommendationStrength: payload.recommendationStrength ?? null,
+          recommendationPosition: payload.recommendationPosition ?? null,
+          advisoryRecoveryTriggered: payload.advisoryRecoveryTriggered ?? null,
+          publicationRecoveryTriggered: payload.publicationRecoveryTriggered ?? null,
         })
         .where(eq(sessions.id, payload.sessionId));
 
