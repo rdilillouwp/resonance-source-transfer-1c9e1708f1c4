@@ -819,12 +819,46 @@ export async function persistCanonicalTerminalState(
                     _rescueSharpenErr instanceof Error ? _rescueSharpenErr.message : String(_rescueSharpenErr),
                   );
                 }
-                _auditLogRescueBody = _sharpenedRescueBody;
-                _auditLogRescueIsSubstantive = true;
-                console.log(
-                  `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: rescued ${_rescued.length}-char body ` +
-                  `from last phase_passed log — promoting to advisory instead of failed.`,
-                );
+                // BUG-007: Gate the audit-log rescue body through checkOutputIntegrityGate
+                // before promoting it to advisory. Without this, a collapsed rescue body
+                // (e.g. a phase_passed log entry that is present but substance-free) can
+                // bypass the main integrity gate at line ~895 when _synthSanitized is non-null
+                // and takes the gate slot first. We gate the rescue body here, at the point
+                // of construction, to block promotion of breached rescue bodies regardless of
+                // what _synthSanitized contains.
+                let _rescueGatePassed = true;
+                try {
+                  const _auditRescueGateResult = checkOutputIntegrityGate({
+                    sessionId,
+                    synthesizedOutput: _sharpenedRescueBody,
+                    baselineOutput: _stdSanitized || null,
+                    publicationState: "advisory",
+                    synthesisStatus: "rescue",
+                  });
+                  if (_auditRescueGateResult.breach) {
+                    _rescueGatePassed = false;
+                    console.error(
+                      `[BUG-007][AUDIT-LOG-RESCUE-GATE] session=${sessionId}: ` +
+                      `audit-log rescue body BLOCKED by integrity gate — body collapsed. ` +
+                      `outputLen=${_auditRescueGateResult.outputLen} baselineLen=${_auditRescueGateResult.baselineLen} ` +
+                      `breach: ${_auditRescueGateResult.breachDetail}`,
+                    );
+                  }
+                } catch (_rescueGateErr) {
+                  // Non-fatal — if gate throws, allow rescue to proceed (fail-open for availability).
+                  console.warn(
+                    `[BUG-007][AUDIT-LOG-RESCUE-GATE] session=${sessionId}: integrity gate threw (fail-open):`,
+                    _rescueGateErr instanceof Error ? _rescueGateErr.message : String(_rescueGateErr),
+                  );
+                }
+                if (_rescueGatePassed) {
+                  _auditLogRescueBody = _sharpenedRescueBody;
+                  _auditLogRescueIsSubstantive = true;
+                  console.log(
+                    `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: rescued ${_rescued.length}-char body ` +
+                    `from last phase_passed log — promoting to advisory instead of failed.`,
+                  );
+                }
                 } // end: else (_rescueBannedHit === null)
               } else {
                 console.log(

@@ -386,10 +386,10 @@ function modeFromCanonicalState(
 export function assemblePublicResponse(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
-  options?: AssembleOptions,
+  options: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
-  const mode = pickEffectiveMode(assessment, options?.canonicalPublicationState);
+  const mode = pickEffectiveMode(assessment, options.canonicalPublicationState);
   const generator = generators.get(mode);
   if (!generator) return null;
   const draft = generator.generate(assessment, synthesizedAnswer);
@@ -398,11 +398,11 @@ export function assemblePublicResponse(
   return finalizeResponse(
     draft,
     assessment,
-    options?.disagreementResolution,
-    options?.calibrationProfile ?? null,
-    options?.bestDecisionPayload ?? null,
-    options?.truthIntegrity ?? null,
-    options?.confidenceResolution ?? null,
+    options.disagreementResolution,
+    options.calibrationProfile ?? null,
+    options.bestDecisionPayload ?? null,
+    options.truthIntegrity ?? null,
+    options.confidenceResolution ?? null,
   );
 }
 
@@ -414,9 +414,9 @@ export function assemblePublicResponse(
 export function assemblePublicResponseUnflagged(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
-  options?: AssembleOptions,
+  options: AssembleOptions,
 ): PublicResponse {
-  const mode = pickEffectiveMode(assessment, options?.canonicalPublicationState);
+  const mode = pickEffectiveMode(assessment, options.canonicalPublicationState);
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];

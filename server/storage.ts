@@ -1865,15 +1865,54 @@ export class DatabaseStorage implements IStorage {
   // Node.js process (which share one pg pool connection). Returns true when
   // this caller successfully claimed the right to finalize the session.
   async tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean> {
+    // Terminal-status guard: if the session is already in a final terminal state,
+    // the claim is denied to prevent stomping a completed finalization.
+    const [current] = await db.select({ status: sessions.status, finalizationClaimedAt: sessions.finalizationClaimedAt })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId));
+    if (!current) return false;
+    const _terminalStatuses = ["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"];
+    if (_terminalStatuses.includes(current.status)) {
+      console.warn(
+        `[BUG-006][CLAIM-DENIED] session=${sessionId}: already in terminal status="${current.status}" — claim denied`,
+      );
+      return false;
+    }
+    // Atomic claim: allow claiming when:
+    //   (a) finalization_claimed_at IS NULL — never claimed, OR
+    //   (b) finalization_claimed_at < NOW() - INTERVAL '10 minutes' — stale claim
+    //       (the prior claimer crashed or was killed before completing finalization).
     const result = await db.execute(sql`
       UPDATE sessions
       SET finalization_claimed_at = NOW(),
           finalization_claimed_by = ${claimerId}
       WHERE id = ${sessionId}
-        AND finalization_claimed_at IS NULL
-      RETURNING id
+        AND (
+          finalization_claimed_at IS NULL
+          OR finalization_claimed_at < NOW() - INTERVAL '10 minutes'
+        )
+      RETURNING id, finalization_claimed_by
     `);
-    return (result.rows?.length ?? 0) > 0;
+    const claimed = (result.rows?.length ?? 0) > 0;
+    if (claimed && current.finalizationClaimedAt != null) {
+      // Stale claim was reclaimed — emit an audit log so this is traceable.
+      const _prevClaimedAt = current.finalizationClaimedAt instanceof Date
+        ? current.finalizationClaimedAt.toISOString()
+        : String(current.finalizationClaimedAt);
+      await db.insert(auditLogs).values({
+        sessionId,
+        action: "finalization_stale_claim_reclaimed",
+        details: {
+          newClaimerId: claimerId,
+          staleClaim: { claimedAt: _prevClaimedAt },
+          reclamedAt: new Date().toISOString(),
+        },
+      }).catch((e: unknown) => console.warn(
+        `[BUG-006][STALE-RECLAIM-AUDIT] session=${sessionId}: audit write failed:`,
+        e instanceof Error ? e.message : String(e),
+      ));
+    }
+    return claimed;
   }
 
   // BUG-008: Write 6 provenance fields to schema-backed columns.

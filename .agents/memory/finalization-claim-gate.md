@@ -15,7 +15,7 @@ Returns `true` when this caller wins the claim; `false` when already claimed.
 
 **Safety wrapper**: The claim call is wrapped in try-catch. A soft-swallow applies when the
 column does not exist (migration 0076 not yet applied) — the gate becomes a no-op in that case.
-A PROPOSED follow-up task (#1876) exists to harden this once migration is confirmed on all envs.
+A PROPOSED follow-up task () exists to harden this once migration is confirmed on all envs.
 
 **Why:** Two concurrent phase-controller invocations for the same session could both enter
 `persistTerminalOutcome` and write inconsistent terminal states. The atomic UPDATE ensures
