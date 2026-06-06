@@ -423,17 +423,17 @@ export async function buildPublicResponseForSession(
             ? "FAILED"
             : null;
 
-  const finalResponse = assemblePublicResponse(assessment, chosenBody, {
+  // BUG-004: Publication authority is a required typed object — both state and
+  // reasonCode evaluated jointly. Null state is fail-closed (body suppressed).
+  const _publicationAuthority = {
+    state: canonicalState,
+    reasonCode: (ai.publicationReasonCode as string | null | undefined) ?? null,
+  } satisfies import("./public-response-assembler").PublicationAuthority;
+
+  const finalResponse = assemblePublicResponse(assessment, chosenBody, _publicationAuthority, {
     disagreementResolution,
     calibrationProfile,
     bestDecisionPayload,
-    canonicalPublicationState: canonicalState,
-    // BUG-004: publicationReasonCode is the required companion to canonicalPublicationState.
-    // Together they form the canonical assembly authority object: { state, reasonCode }.
-    // Sourced from ai.publicationReasonCode (V2 write) — same value already propagated
-    // into confidenceResolution.publicationReasonCode below; duplicated at the top level
-    // so the assembler always has the full authority signal without parsing nested fields.
-    publicationReasonCode: (ai.publicationReasonCode as string | null | undefined) ?? null,
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,

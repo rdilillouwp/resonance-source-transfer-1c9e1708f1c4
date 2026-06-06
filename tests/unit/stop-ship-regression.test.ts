@@ -177,13 +177,13 @@ describe("BUG-004 resolveBodyPermission canonical authority object", () => {
     expect(resolveBodyPermission("withheld", "ADVISORY_VALIDATOR_DOWNGRADED")).toBe("none");
   });
 
-  it("returns 'partial' for null/undefined state (legacy caller — assessment mode fallback)", () => {
-    // BUG-004 behavioral contract: null/undefined state = no canonical state available.
-    // Resolved as "partial" (not "none") so legacy callers don't have their bodies
-    // suppressed. The reason-code check (WITHHELD_*/HARDLOCK_*) is the primary
-    // enforcement path; state-only suppression only fires for explicit "withheld".
-    expect(resolveBodyPermission(null, null)).toBe("partial");
-    expect(resolveBodyPermission(undefined, null)).toBe("partial");
+  it("returns 'none' for null/undefined state — fail-closed when authority unknown", () => {
+    // BUG-004 behavioral contract: null/undefined state = authority cannot be verified.
+    // Fail-closed: body is suppressed when canonical state is genuinely unknown.
+    // Callers that cannot supply real state must pass { state: null, reasonCode: null }
+    // through PublicationAuthority; they receive a null-bodied honest-failure mode.
+    expect(resolveBodyPermission(null, null)).toBe("none");
+    expect(resolveBodyPermission(undefined, null)).toBe("none");
   });
 
   it("returns 'none' for WITHHELD_xx reason codes even when state is advisory", () => {
@@ -285,14 +285,16 @@ describe("BUG-012 resolveRouteFamily throws for unregistered families (fail-clos
 });
 
 // ── BUG-006: finalization claim-gate concurrency behavioral contracts ──────
-// These tests exercise the single-writer/stale-reclaim state machine logic
-// that underlies persistTerminalOutcome's claim flow. The DB methods are
-// represented as stub functions so the logic can be tested without a live DB.
+// persistTerminalOutcome uses a CLAIM-OR-SKIP strategy: tryClaimFinalization
+// either succeeds (proceed) or fails (skip — active writer owns finalization).
+// Stale-claim recovery (reclaimStaleFinalization) is a WATCHDOG-ONLY operation
+// and is never invoked from the regular finalization path.
+// These tests exercise the claim-gate state machine independently of a live DB.
 describe("BUG-006 finalization claim gate — concurrency behavioral contract", () => {
-  // Simulate the two-stage claim logic:
-  // 1. tryClaimFinalization  (claim unclaimed sessions)
-  // 2. reclaimStaleFinalization  (reclaim stale claims from crashed writers)
-  // Returns true when this caller should proceed with finalization, false to skip.
+  // Simulate the claim gate state machine.
+  // Note: reclaimResult is included for completeness of the watchdog state machine.
+  // persistTerminalOutcome only uses the first stage (tryClaimResult); the watchdog
+  // process uses both stages when it detects a stale/crashed claim.
   async function simulateClaimGate(opts: {
     tryClaimResult: boolean;
     reclaimResult: boolean;

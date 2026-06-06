@@ -224,14 +224,14 @@ describe("assemblePublicResponse — feature flag gating", () => {
     // (env=0) still gates the new path, so operators can roll back.
     process.env.PUBLIC_RESPONSE_V2 = "0";
     __resetFeatureFlagCacheForTests();
-    const r = assemblePublicResponse(baseAssessment(), "answer text");
+    const r = assemblePublicResponse(baseAssessment(), "answer text", { state: "advisory", reasonCode: null });
     expect(r).toBeNull();
   });
 
   test("returns a PublicResponse when the flag is ON (default)", () => {
     // No env override — default is ON post-#776.
     __resetFeatureFlagCacheForTests();
-    const r = assemblePublicResponse(baseAssessment(), "answer text");
+    const r = assemblePublicResponse(baseAssessment(), "answer text", { state: "advisory", reasonCode: null });
     expect(r).not.toBeNull();
     expect(r!.confidencePosture).toBe("useful_but_conditional");
   });
@@ -239,7 +239,7 @@ describe("assemblePublicResponse — feature flag gating", () => {
   test("returns a PublicResponse when the flag is explicitly ON", () => {
     process.env.PUBLIC_RESPONSE_V2 = "1";
     __resetFeatureFlagCacheForTests();
-    const r = assemblePublicResponse(baseAssessment(), "answer text");
+    const r = assemblePublicResponse(baseAssessment(), "answer text", { state: "advisory", reasonCode: null });
     expect(r).not.toBeNull();
     expect(r!.confidencePosture).toBe("useful_but_conditional");
   });
@@ -267,6 +267,7 @@ describe("assembler — disagreement attachment (task #964)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified", topTwoCandidates: candidates }),
       "Renegotiate scope within three days, then revisit if the client refuses.",
+      { state: "advisory", reasonCode: null },
       { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
     );
     expect(r.disagreement).toBeDefined();
@@ -278,6 +279,7 @@ describe("assembler — disagreement attachment (task #964)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "Renegotiate scope within three days, then revisit.",
+      { state: "advisory", reasonCode: null },
     );
     expect(r.disagreement).toBeUndefined();
   });
@@ -290,6 +292,7 @@ describe("assembler — disagreement attachment (task #964)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "low", topTwoCandidates: candidates }),
       null,
+      { state: null, reasonCode: null },
       { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
     );
     // honest_failure with no synthesized body has no answer; the
@@ -308,6 +311,7 @@ describe("assembler — disagreement attachment (task #964)", () => {
         ],
       }),
       "Renegotiate scope within three days.",
+      { state: "advisory", reasonCode: null },
       { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
     );
     expect(r.disagreement).toBeUndefined();
@@ -317,6 +321,7 @@ describe("assembler — disagreement attachment (task #964)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified", topTwoCandidates: candidates }),
       "Renegotiate scope within three days.",
+      { state: "advisory", reasonCode: null },
       { disagreementResolution: { resolution: "Path A is stronger and feels right.", decisiveFactor: "reversibility" } },
     );
     expect(r.disagreement).toBeUndefined();
@@ -326,6 +331,7 @@ describe("assembler — disagreement attachment (task #964)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong", topTwoCandidates: candidates }),
       "Renegotiate scope within three days, then revisit if the client refuses.",
+      { state: "certified", reasonCode: null },
       { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
     );
     expect(r.confidencePosture).toBe("strongly_supported");
@@ -375,6 +381,7 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
     const r1 = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "answer text",
+      { state: "advisory", reasonCode: null },
       { truthIntegrity: makeTI("high") },
     );
     expect(r1.truthIntegrity?.confidenceTier).toBe("high");
@@ -386,6 +393,7 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
     const r2 = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "answer text",
+      { state: "advisory", reasonCode: null },
       { truthIntegrity: makeTI("low") },
     );
     expect(r2.truthIntegrity?.confidenceTier).toBe("low");
@@ -395,6 +403,7 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "answer text",
+      { state: "advisory", reasonCode: null },
       { truthIntegrity: makeTI("low") },
     );
     // Starting tier is the ceiling itself (`low`); we then re-clamp by
@@ -409,6 +418,7 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
       const r = assemblePublicResponseUnflagged(
         baseAssessment({ answerability: "qualified" }),
         "answer text",
+        { state: "advisory", reasonCode: null },
         { truthIntegrity: makeTI(order[i]) },
       );
       expect(r.truthIntegrity?.confidenceTier).toBe(order[i]);
@@ -419,6 +429,7 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "answer text",
+      { state: "advisory", reasonCode: null },
       { truthIntegrity: makeTI("medium") },
     );
     expect(r.truthIntegrity).toBeDefined();
@@ -441,6 +452,7 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       "answer text",
+      { state: "certified", reasonCode: null },
       { truthIntegrity: makeTI("medium", "not_enough_signal") },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
@@ -452,6 +464,7 @@ describe("assembler — banned language regression test", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ supportSignals: ["Cohort accuracy is 95% in tests."] }),
       "answer text",
+      { state: "advisory", reasonCode: null },
     );
     // Task #1140 changed the contract from NUKE to LOCAL REPAIR for naked
     // numeric estimates. The offending element survives but is rewritten
