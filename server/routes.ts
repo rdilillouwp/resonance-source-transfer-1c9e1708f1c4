@@ -3228,6 +3228,61 @@ export async function seedDatabase() {
   } catch (e) {
     console.error("[RESONANCE] Failed to seed PATENT_FULL_VALIDATION invite code:", e);
   }
+
+  // Task #1871 — Benchmark collection invite code.
+  // Used by Track 1 (collect-track1 workflow) and Track 2 (benchmark-resonance-collect workflow)
+  // to create sessions against the production endpoint.  The code must:
+  //   • exist in production (seed runs on every startup → deploy guarantees creation)
+  //   • have a far-future expiry (2 years rolling) so it is never silently invalid
+  //   • carry enough maxUses for multiple Track 1 (15 fixtures) + Track 2 runs with headroom
+  //   • have adaptive calibration disabled (automated scripts don't need onboarding flow)
+  //
+  // If the code already exists, the seed refreshes its expiry when within 30 days of
+  // expiring and tops up maxUses when fewer than 100 uses remain, so it stays healthy
+  // across re-deploys without requiring manual intervention.
+  try {
+    const BENCH_CODE = "BENCH-BASELINE";
+    const BENCH_MAX_USES = 1000;
+    // 2-year rolling expiry — far enough ahead that a deploy always produces a valid code.
+    const BENCH_EXPIRY = new Date(Date.now() + 2 * 365 * 24 * 60 * 60 * 1000);
+    const BENCH_REFRESH_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // refresh if < 30 days left
+    const BENCH_MIN_REMAINING_USES = 100;
+
+    const benchExisting = await storage.getInviteCodeByCode(BENCH_CODE);
+    if (!benchExisting) {
+      await storage.createInviteCode(
+        "Benchmark Collection — Track 1 & Track 2 (Task #1871)",
+        BENCH_MAX_USES,
+        BENCH_CODE,
+        false,
+        null,
+        0,
+        BENCH_EXPIRY,
+      );
+      console.log("[RESONANCE] Benchmark invite code seeded: BENCH-BASELINE (maxUses=1000, expiry=2yr)");
+    } else {
+      const nearExpiry = benchExisting.expiresAt
+        ? new Date(benchExisting.expiresAt).getTime() < Date.now() + BENCH_REFRESH_WINDOW_MS
+        : false;
+      const remainingUses = benchExisting.maxUses - benchExisting.useCount;
+      const needsTopUp = remainingUses < BENCH_MIN_REMAINING_USES;
+      if (nearExpiry || needsTopUp) {
+        const newMaxUses = needsTopUp ? benchExisting.useCount + BENCH_MAX_USES : benchExisting.maxUses;
+        await storage.updateInviteCodeForBenchmark(benchExisting.id, BENCH_EXPIRY, newMaxUses);
+        console.log(
+          `[RESONANCE] Benchmark invite code refreshed: BENCH-BASELINE` +
+          ` (nearExpiry=${nearExpiry}, needsTopUp=${needsTopUp}, newMaxUses=${newMaxUses}, remaining=${remainingUses})`,
+        );
+      } else {
+        console.log(
+          `[RESONANCE] Benchmark invite code valid: BENCH-BASELINE` +
+          ` (remaining=${remainingUses}, expires=${benchExisting.expiresAt?.toISOString() ?? "never"})`,
+        );
+      }
+    }
+  } catch (e) {
+    console.error("[RESONANCE] Failed to seed BENCH-BASELINE invite code:", e);
+  }
 }
 
 const COOKIE_OPTIONS = {

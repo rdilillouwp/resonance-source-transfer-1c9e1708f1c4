@@ -380,9 +380,10 @@ export interface IStorage {
   getAccountDefaultSessionPublic(accountId: number): Promise<boolean>;
   setAccountDefaultSessionPublic(accountId: number, isPublic: boolean): Promise<void>;
 
-  createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean, runMode?: string | null, creditGrant?: number): Promise<InviteCode>;
+  createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean, runMode?: string | null, creditGrant?: number, expiresAt?: Date): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   updateInviteCodeRunMode(id: number, runMode: string | null, creditGrant: number): Promise<InviteCode | null>;
+  updateInviteCodeForBenchmark(id: number, expiresAt: Date, maxUses: number): Promise<void>;
   redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null>;
   validateSessionToken(token: string): Promise<boolean>;
   invalidateSessionToken(token: string): Promise<void>;
@@ -2664,12 +2665,18 @@ export class DatabaseStorage implements IStorage {
     await db.delete(ipBans).where(eq(ipBans.ip, ip));
   }
 
-  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string, adaptiveCalibrationEnabled: boolean = true, runMode?: string | null, creditGrant: number = 0): Promise<InviteCode> {
+  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string, adaptiveCalibrationEnabled: boolean = true, runMode?: string | null, creditGrant: number = 0, expiresAt?: Date): Promise<InviteCode> {
     const code = (customCode?.trim() || generateCode()).toUpperCase();
-    const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const resolvedExpiresAt = expiresAt ?? new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
     const resolvedMaxUses = creditGrant > 0 ? creditGrant : maxUses;
-    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses: resolvedMaxUses, expiresAt, adaptiveCalibrationEnabled, runMode: runMode ?? null, creditGrant }).returning();
+    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses: resolvedMaxUses, expiresAt: resolvedExpiresAt, adaptiveCalibrationEnabled, runMode: runMode ?? null, creditGrant }).returning();
     return created;
+  }
+
+  async updateInviteCodeForBenchmark(id: number, expiresAt: Date, maxUses: number): Promise<void> {
+    await db.update(inviteCodes)
+      .set({ expiresAt, maxUses })
+      .where(eq(inviteCodes.id, id));
   }
 
   async listInviteCodes(): Promise<InviteCode[]> {
