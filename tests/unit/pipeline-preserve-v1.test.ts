@@ -28,6 +28,7 @@ import {
 import {
   applyContentFilters,
   assemblePublicResponseUnflagged,
+  makePublicationAuthority,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import { buildArtifact, type RunContext } from "../../server/lib/artifact-quality/build-artifact";
 import type { InternalAssessment, PublicResponse } from "@shared/canonical-types";
@@ -152,7 +153,7 @@ describe("Task #989 — assembler snapshot recovery prevents collapse", () => {
       inevitabilityNotes: [],
     } as unknown as InternalAssessment;
 
-    const out = assemblePublicResponseUnflagged(assessment, KNOWN_GOOD_SYNTHESIS, { state: "certified", reasonCode: null }, {
+    const out = assemblePublicResponseUnflagged(assessment, KNOWN_GOOD_SYNTHESIS, makePublicationAuthority("certified", null), {
       bestDecisionPayload: snap,
     });
 

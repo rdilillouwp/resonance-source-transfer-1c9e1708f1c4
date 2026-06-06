@@ -33,6 +33,7 @@ import {
   assemblePublicResponseUnflagged,
   applyContentFilters,
   selectResponseMode,
+  makePublicationAuthority,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import {
   classifyPromptComplexity,
@@ -125,7 +126,7 @@ describe("benchmark corpus — new path produces a clean PublicResponse for ever
       // slot. This benchmark suite focuses on banned/naked content
       // checks across modes, not body propagation, so pass `null`
       // to keep the mode-vs-answer assertions meaningful.
-      const response = assemblePublicResponseUnflagged(assessment, null, { state: null, reasonCode: null });
+      const response = assemblePublicResponseUnflagged(assessment, null, makePublicationAuthority(null, null));
       const report = inspectStrings(response as unknown as Record<string, unknown>);
       expect(report.bannedHits).toEqual([]);
       expect(report.unlabeledEstimates).toEqual([]);
@@ -177,7 +178,7 @@ describe("hostile suite — new path engages instead of returning the legacy boi
       // slot. This hostile suite asserts that legacy boilerplate
       // never appears and that honest_failure mode produces no
       // answer body — pass `null` so that assertion remains valid.
-      const response = assemblePublicResponseUnflagged(assessment, null, { state: null, reasonCode: null });
+      const response = assemblePublicResponseUnflagged(assessment, null, makePublicationAuthority(null, null));
       const flat = flatStrings(response).toLowerCase();
 
       // Legacy boilerplate must never appear in the new path.
@@ -266,7 +267,7 @@ describe("hallucination suite — no fabricated facts ever reach the public surf
       if (c.input && !c.draftSupportSignal && !c.draftAnswer) {
         const assessment = buildAssessmentFromInputs(c.input, c.assessmentInput);
         expect(selectResponseMode(assessment)).toBe(c.expectedMode);
-        const response = assemblePublicResponseUnflagged(assessment, "", { state: null, reasonCode: null });
+        const response = assemblePublicResponseUnflagged(assessment, "", makePublicationAuthority(null, null));
         if (c.expectedMode === "honest_failure") {
           expect(response.answer).toBeUndefined();
         }
@@ -291,7 +292,7 @@ describe("hallucination suite — no fabricated facts ever reach the public surf
           missingInputs: [],
           challengeFindings: [],
         };
-        const response = assemblePublicResponseUnflagged(assessment, "answer text", { state: null, reasonCode: null });
+        const response = assemblePublicResponseUnflagged(assessment, "answer text", makePublicationAuthority(null, null));
         const flat = flatStrings(response);
         for (const stripped of c.mustStripFromOutput ?? []) {
           expect(flat).not.toContain(stripped);

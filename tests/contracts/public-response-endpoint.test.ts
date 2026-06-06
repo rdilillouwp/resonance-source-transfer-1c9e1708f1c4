@@ -43,6 +43,7 @@ import {
 } from "../../server/lib/runtime/output/assessment-orchestrator";
 import {
   assemblePublicResponseUnflagged,
+  makePublicationAuthority,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import { truthIntegrityGate } from "@shared/truth-integrity";
 import { CANNED_NO_USABLE_ANSWER_LEAD } from "@shared/source-precedence";
@@ -258,6 +259,10 @@ function expectedPublicResponse(
   prompt: string,
   ai: Record<string, unknown>,
   draft: string | null,
+  /** BUG-004: authority must match what the route will pass to the assembler.
+   *  Defaults to advisory for backwards compat; callers should pass the
+   *  exact authority the route constructs from the session's publicationState. */
+  authority: ReturnType<typeof makePublicationAuthority> = makePublicationAuthority("advisory", null),
 ): PublicResponse {
   const assessment = buildInternalAssessment({
     prompt,
@@ -293,7 +298,7 @@ function expectedPublicResponse(
     typeof ai.finalPublicAnswer === "string" && (ai.finalPublicAnswer as string).length > 0
       ? (ai.finalPublicAnswer as string)
       : (chosenBody ?? null);
-  const response = assemblePublicResponseUnflagged(assessment, chosenBody, { state: "advisory", reasonCode: null }, {
+  const response = assemblePublicResponseUnflagged(assessment, chosenBody, authority, {
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,
@@ -386,7 +391,10 @@ describe("Contract: GET /api/sessions/:id/public-response (Task #820)", () => {
     expect(res.body).toHaveProperty("publicResponse");
     const pr = res.body.publicResponse as PublicResponse;
 
-    const expected = expectedPublicResponse(HONEST_PROMPT, HONEST_AI, null);
+    // BUG-004: session.publicationState="withheld", finalStatus="knowledge_gap" (terminal)
+    // → extractCanonicalPublicationState returns "withheld" → route passes withheld authority.
+    // Helper must use the same authority so the deep-equality check is apples-to-apples.
+    const expected = expectedPublicResponse(HONEST_PROMPT, HONEST_AI, null, makePublicationAuthority("withheld", null));
 
     // Mode/posture contract: low band -> honest_failure -> not_enough_signal.
     expect(pr.confidencePosture).toBe("not_enough_signal");

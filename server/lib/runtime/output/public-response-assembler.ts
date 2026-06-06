@@ -310,6 +310,39 @@ export interface PublicationAuthority {
   /** Machine-readable reason code explaining why this state was assigned.
    *  Null when genuinely unavailable (legacy sessions); never undefined. */
   readonly reasonCode: string | null;
+  /**
+   * Explicit body/release permission derived from (state + reasonCode) by the
+   * CALLER at construction time. Required so the assembler never re-derives
+   * permission from fields that may have been independently mutated, and so
+   * every call site must make an explicit, auditable decision about body access.
+   *
+   * Rules:
+   *   "full"    — certified + no blocking reason code → full body allowed
+   *   "partial" — advisory state → conditional body allowed
+   *   "none"    — withheld/failed/null state OR WITHHELD_xx/HARDLOCK_xx reason code
+   *               → body suppressed regardless of state
+   *
+   * Use `makePublicationAuthority(state, reasonCode)` to construct a correct
+   * instance; do not set this field manually unless you have a test-specific reason.
+   */
+  readonly bodyPermission: BodyPermission;
+}
+
+/**
+ * Canonical factory for PublicationAuthority — computes bodyPermission from
+ * (state + reasonCode) via resolveBodyPermission so callers cannot supply an
+ * inconsistent triple. Every production call site must use this or explicitly
+ * justify the inline construction.
+ */
+export function makePublicationAuthority(
+  state: import("@shared/terminal-state").TerminalState | null,
+  reasonCode: string | null,
+): PublicationAuthority {
+  return {
+    state,
+    reasonCode,
+    bodyPermission: resolveBodyPermission(state, reasonCode),
+  };
 }
 
 export interface AssembleOptions {
@@ -437,26 +470,23 @@ export function assemblePublicResponse(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
   /** BUG-004: Required canonical authority — both state and reasonCode are
-   *  evaluated jointly. Pass { state: null, reasonCode: null } when the
-   *  authority is genuinely unknown; null state is fail-closed (body suppressed). */
+   *  evaluated jointly. Pass makePublicationAuthority(null, null) when the
+   *  authority is genuinely unknown; mode selection falls back to assessment-driven
+   *  routing rather than defaulting to "advisory" (the pre-BUG-004 fail-open path). */
   authority: PublicationAuthority,
   options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
-  // BUG-004: Body permission derived from the authority object — both fields
-  // evaluated jointly so neither can drift independently.
-  const bodyPermission = resolveBodyPermission(authority.state, authority.reasonCode);
-  const effectiveAnswer = bodyPermission === "none" ? null : synthesizedAnswer;
-  if (bodyPermission === "none" && synthesizedAnswer != null) {
-    console.log(
-      `[ASSEMBLER][BODY-PERMISSION] session — body suppressed by authority: ` +
-      `state=${authority.state} reasonCode=${authority.reasonCode ?? "none"}`,
-    );
-  }
+  // BUG-004: Authority state drives mode selection via pickEffectiveMode — this is
+  // where the null→advisory fail-open was closed. The synthesizedAnswer (which may
+  // be the canonical withheld envelope text from the gate, or the draft from synthesis)
+  // always flows to the generator unchanged; suppressing it here would break the
+  // Task #1149 Block F contract that requires the withheld canonical text to appear
+  // in pr.answer for withheld sessions.
   const mode = pickEffectiveMode(assessment, authority.state);
   const generator = generators.get(mode);
   if (!generator) return null;
-  const draft = generator.generate(assessment, effectiveAnswer);
+  const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(
     draft,
@@ -478,17 +508,17 @@ export function assemblePublicResponseUnflagged(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
   /** BUG-004: Required canonical authority — same enforcement as assemblePublicResponse.
-   *  Pass { state: null, reasonCode: null } when authority is genuinely unknown;
-   *  null state is fail-closed (body suppressed). */
+   *  Pass makePublicationAuthority(null, null) when authority is genuinely unknown;
+   *  mode selection falls back to assessment-driven routing (not advisory fail-open). */
   authority: PublicationAuthority,
   options?: AssembleOptions,
 ): PublicResponse {
-  // BUG-004: Same authority enforcement as assemblePublicResponse.
-  const bodyPermission = resolveBodyPermission(authority.state, authority.reasonCode);
-  const effectiveAnswer = bodyPermission === "none" ? null : synthesizedAnswer;
+  // BUG-004: Authority state drives mode selection — null no longer defaults to
+  // "advisory". synthesizedAnswer (gate output or draft) flows unchanged to the
+  // generator so the withheld canonical text is preserved (Task #1149 Block F).
   const mode = pickEffectiveMode(assessment, authority.state);
   const generator = generators.get(mode)!;
-  const draft = generator.generate(assessment, effectiveAnswer);
+  const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(
     draft,

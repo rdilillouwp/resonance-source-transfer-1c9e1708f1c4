@@ -14,6 +14,7 @@ import {
   assemblePublicResponseUnflagged,
   applyCalibrationToDraft,
   __resetGeneratorsForTests,
+  makePublicationAuthority,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import type { InternalAssessment, PublicResponse } from "@shared/canonical-types";
 import type { CalibrationProfileSnapshot } from "../../shared/calibration-contract";
@@ -97,11 +98,11 @@ const stableProfile: CalibrationProfileSnapshot = {
 describe("calibration: assembler integration", () => {
   test("sparse profile is identical to no profile (default behavior preserved)", () => {
     const answer = "Reconcile the ledger today and lock the close on Friday.";
-    const baseline = assemblePublicResponseUnflagged(strongAssessment(), answer, { state: "certified", reasonCode: null });
+    const baseline = assemblePublicResponseUnflagged(strongAssessment(), answer, makePublicationAuthority("certified", null));
     const withSparse = assemblePublicResponseUnflagged(
       strongAssessment(),
       answer,
-      { state: "certified", reasonCode: null },
+      makePublicationAuthority("certified", null),
       { calibrationProfile: sparseProfile },
     );
     expect(withSparse).toEqual(baseline);
@@ -111,7 +112,7 @@ describe("calibration: assembler integration", () => {
     const r: PublicResponse = assemblePublicResponseUnflagged(
       strongAssessment(),
       "Reconciliation holds for the quarter under audit.",
-      { state: "certified", reasonCode: null },
+      makePublicationAuthority("certified", null),
       { calibrationProfile: highCautionProfile },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
@@ -124,7 +125,7 @@ describe("calibration: assembler integration", () => {
     const r: PublicResponse = assemblePublicResponseUnflagged(
       qualifiedAssessment(),
       "Likely on track but verify the latest invoices.",
-      { state: "certified", reasonCode: null },
+      makePublicationAuthority("certified", null),
       { calibrationProfile: highCautionProfile },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
@@ -132,11 +133,11 @@ describe("calibration: assembler integration", () => {
 
   test("stable profile is identical to no profile (no movement)", () => {
     const answer = "Reconcile the ledger today and lock the close on Friday.";
-    const baseline = assemblePublicResponseUnflagged(strongAssessment(), answer, { state: "certified", reasonCode: null });
+    const baseline = assemblePublicResponseUnflagged(strongAssessment(), answer, makePublicationAuthority("certified", null));
     const withStable = assemblePublicResponseUnflagged(
       strongAssessment(),
       answer,
-      { state: "certified", reasonCode: null },
+      makePublicationAuthority("certified", null),
       { calibrationProfile: stableProfile },
     );
     expect(withStable).toEqual(baseline);
@@ -202,7 +203,7 @@ describe("calibration: assembler integration", () => {
     const r = assemblePublicResponseUnflagged(
       assessment,
       answer,
-      { state: "certified", reasonCode: null },
+      makePublicationAuthority("certified", null),
       { calibrationProfile: highCautionProfile },
     );
     expect(JSON.parse(JSON.stringify(assessment))).toEqual(assessmentBefore);
@@ -216,7 +217,7 @@ describe("calibration: assembler integration", () => {
       "decisiveFactor",
       "falsifiability",
     ]);
-    const baseline = assemblePublicResponseUnflagged(assessment, answer, { state: "certified", reasonCode: null });
+    const baseline = assemblePublicResponseUnflagged(assessment, answer, makePublicationAuthority("certified", null));
     for (const k of Object.keys(baseline) as Array<keyof typeof baseline>) {
       if (allowedToChange.has(k as string)) continue;
       expect(r[k]).toEqual(baseline[k]);

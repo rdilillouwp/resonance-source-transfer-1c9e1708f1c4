@@ -10,6 +10,7 @@ import {
 } from "../../server/lib/runtime/phase-reuse-cache";
 import {
   resolveBodyPermission,
+  makePublicationAuthority,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import {
   resolveRouteFamily,
@@ -177,13 +178,31 @@ describe("BUG-004 resolveBodyPermission canonical authority object", () => {
     expect(resolveBodyPermission("withheld", "ADVISORY_VALIDATOR_DOWNGRADED")).toBe("none");
   });
 
-  it("returns 'none' for null/undefined state — fail-closed when authority unknown", () => {
+  it("returns 'none' for null/undefined state — fail-closed bodyPermission when authority unknown", () => {
     // BUG-004 behavioral contract: null/undefined state = authority cannot be verified.
-    // Fail-closed: body is suppressed when canonical state is genuinely unknown.
-    // Callers that cannot supply real state must pass { state: null, reasonCode: null }
-    // through PublicationAuthority; they receive a null-bodied honest-failure mode.
+    // resolveBodyPermission yields "none" so external consumers see the closed state.
+    // Note: the assembler itself does NOT suppress synthesizedAnswer based on bodyPermission
+    // (doing so would break the Task #1149 Block F contract for withheld canonical text);
+    // instead it falls back to assessment-driven mode selection when state is null.
+    // The pre-BUG-004 fail-open path defaulted null→"advisory" inside makePublicationAuthority,
+    // which forced advisory mode even when the session had no validated publication state.
     expect(resolveBodyPermission(null, null)).toBe("none");
     expect(resolveBodyPermission(undefined, null)).toBe("none");
+  });
+
+  it("makePublicationAuthority — null state does NOT silently become advisory (pre-BUG-004 regression guard)", () => {
+    // Before BUG-004: buildPublicResponseForSession used (_extractedCanonicalState ?? "advisory")
+    // when constructing the authority, so sessions with no publication_state had advisory mode
+    // forced on them, potentially leaking body content that should have been withheld.
+    // After BUG-004: the RAW extracted state (possibly null) is passed to makePublicationAuthority.
+    // This test pins that makePublicationAuthority(null, null).state === null — NOT "advisory".
+    const nullAuthority = makePublicationAuthority(null, null);
+    expect(nullAuthority.state).toBeNull();
+    // And the advisory authority has state === "advisory" (confirming null ≠ advisory).
+    const advisoryAuthority = makePublicationAuthority("advisory", null);
+    expect(advisoryAuthority.state).toBe("advisory");
+    // The two authorities must be distinct — null must NOT collapse to advisory.
+    expect(nullAuthority.state).not.toBe(advisoryAuthority.state);
   });
 
   it("returns 'none' for WITHHELD_xx reason codes even when state is advisory", () => {

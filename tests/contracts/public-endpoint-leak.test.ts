@@ -23,6 +23,7 @@ import type { InternalAssessment, PublicResponse } from "@shared/canonical-types
 import {
   assemblePublicResponseUnflagged,
   assemblePublicResponse,
+  makePublicationAuthority,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import { buildShadowAssessmentFields } from "../../server/lib/runtime/output/shadow-feature-emitters";
 import { evaluateAnswerability } from "../../server/lib/runtime/output/answerability-evaluator";
@@ -178,21 +179,21 @@ describe("Contract: public endpoint envelopes are leak-free (Task #816)", () => 
     const label = polluted ? "with-polluted-shadow-inputs" : "with-clean-inputs";
     for (const c of hostile) {
       it(`hostile case ${c.id} (${label}) — session view envelope is clean`, () => {
-        const pr = assemblePublicResponseUnflagged(buildAssessmentFromHostile(c, polluted), c.input, { state: "advisory", reasonCode: null });
+        const pr = assemblePublicResponseUnflagged(buildAssessmentFromHostile(c, polluted), c.input, makePublicationAuthority("advisory", null));
         const env = buildSessionViewEnvelope(pr);
         const leaks = findLeaks(JSON.stringify(env));
         expect(leaks, `session-view envelope leaked: ${leaks.join("\n")}`).toEqual([]);
       });
 
       it(`hostile case ${c.id} (${label}) — certificate verify envelope is clean`, () => {
-        const pr = assemblePublicResponseUnflagged(buildAssessmentFromHostile(c, polluted), c.input, { state: "advisory", reasonCode: null });
+        const pr = assemblePublicResponseUnflagged(buildAssessmentFromHostile(c, polluted), c.input, makePublicationAuthority("advisory", null));
         const env = buildCertVerifyEnvelope(pr);
         const leaks = findLeaks(JSON.stringify(env));
         expect(leaks, `cert-verify envelope leaked: ${leaks.join("\n")}`).toEqual([]);
       });
 
       it(`hostile case ${c.id} (${label}) — certificate JSON envelope is clean`, () => {
-        const pr = assemblePublicResponseUnflagged(buildAssessmentFromHostile(c, polluted), c.input, { state: "advisory", reasonCode: null });
+        const pr = assemblePublicResponseUnflagged(buildAssessmentFromHostile(c, polluted), c.input, makePublicationAuthority("advisory", null));
         const env = buildCertJsonEnvelope(pr);
         const leaks = findLeaks(JSON.stringify(env));
         expect(leaks, `cert-json envelope leaked: ${leaks.join("\n")}`).toEqual([]);
@@ -209,7 +210,7 @@ describe("Contract: public endpoint envelopes are leak-free (Task #816)", () => 
     __resetFeatureFlagCacheForTests();
     try {
       const c = hostile[0];
-      const pr = assemblePublicResponse(buildAssessmentFromHostile(c, false), c.input, { state: "advisory", reasonCode: null });
+      const pr = assemblePublicResponse(buildAssessmentFromHostile(c, false), c.input, makePublicationAuthority("advisory", null));
       expect(pr).toBeNull();
       const env = buildSessionViewEnvelope(pr);
       expect(env.publicResponse).toBeNull();

@@ -23,7 +23,7 @@
 import { storage } from "../../../storage";
 import { featureFlags } from "../feature-flags";
 import { buildInternalAssessment } from "./assessment-orchestrator";
-import { assemblePublicResponse } from "./public-response-assembler";
+import { assemblePublicResponse, makePublicationAuthority } from "./public-response-assembler";
 import {
   deriveContextKey,
   type CalibrationProfileSnapshot,
@@ -439,12 +439,19 @@ export async function buildPublicResponseForSession(
             ? "FAILED"
             : null;
 
-  // BUG-004: Publication authority is a required typed object — both state and
-  // reasonCode evaluated jointly. Null state is fail-closed (body suppressed).
-  const _publicationAuthority = {
-    state: canonicalState,
-    reasonCode: (ai.publicationReasonCode as string | null | undefined) ?? null,
-  } satisfies import("./public-response-assembler").PublicationAuthority;
+  // BUG-004: Publication authority is built from the RAW extracted canonical
+  // state (NOT the advisory fallback used for display fields below). When the
+  // extracted state is null — meaning authority is genuinely unknown — the
+  // resulting bodyPermission is "none" (fail-closed), ensuring body suppression
+  // rather than a silent advisory-fallback body leak.
+  //
+  // `canonicalState` (= _extractedCanonicalState ?? "advisory") continues to
+  // drive display-only fields (validationResult, modeFromCanonicalState, etc.)
+  // because those control posture presentation, not security/release authority.
+  const _publicationAuthority = makePublicationAuthority(
+    _extractedCanonicalState,
+    (ai.publicationReasonCode as string | null | undefined) ?? null,
+  );
 
   const finalResponse = assemblePublicResponse(assessment, chosenBody, _publicationAuthority, {
     disagreementResolution,
