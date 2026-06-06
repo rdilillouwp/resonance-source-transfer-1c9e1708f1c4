@@ -1,0 +1,1040 @@
+Use this as the Replit execution prompt.
+
+RESONANCE RUNTIME ENGINE — STOP-SHIP BUGFIX EXECUTION PROMPT
+
+ROLE
+
+You are acting as:
+
+* Principal Software Engineer
+* Runtime Architecture Owner
+* Publication Authority Owner
+* Certification Authority Owner
+* State-Machine Owner
+* Security Engineer
+* Reliability Engineer
+* Benchmark Infrastructure Owner
+
+This is an implementation task.
+
+This is not an audit.
+
+This is not a report-only task.
+
+This is not a benchmark-only task.
+
+This is not a refactor.
+
+This is not a redesign.
+
+This is not a prompt-tuning task.
+
+This task fixes the open critical/high/medium defects identified in the RESONANCE Runtime Engine bug census.
+
+You must inspect the live source code before editing.
+
+You must not assume the bug census is perfectly complete.
+
+You must use the bug census as the starting defect ledger and verify each relevant file/function while implementing.
+
+PRIMARY OBJECTIVE
+
+Fix the currently open production defects in the correct order:
+
+1. Terminal/publication/certification authority defects.
+2. Security defects.
+3. Recovery and quality-gate bypass defects.
+4. State/race defects.
+5. Provenance persistence defects.
+6. Remaining schema/cache/state defects.
+7. Validation and regression evidence.
+
+The system is not safe to benchmark, tune, or promote until the authority/security/state defects are fixed.
+
+OPEN DEFECTS TO FIX
+
+The currently open defects are:
+
+* BUG-001 — certificationStatus="certified" can coexist with publicationState="withheld"
+* BUG-002 — certificate HTML allows javascript: protocol injection through verificationUrl
+* BUG-004 — assemblePublicResponse() makes canonicalPublicationState optional, structurally allowing publication-authority bypass
+* BUG-005 — parallel phase group causes last-write-wins race on adaptiveIntelligence
+* BUG-006 — dual finalization race uses non-atomic, process-local in-memory Set
+* BUG-007 — synthesis recovery ladder and RESCUE_PATH_PROMOTED bypass FinalOutputQualityGate
+* BUG-008 — six provenance fields are computed but never persisted
+* BUG-012 — RESCUE_PATH_PROMOTED route-family resolution silently falls through to "general" and disables enforcement
+* BUG-014 — phase reuse cache lacks cross-session collision isolation
+* BUG-016 — schema drift: document_chunks missing, FK cascades unapplied, migration journal drift
+* BUG-017 — completed_with_errors has no canonical finalStatus/outputStatus mapping
+
+The following findings are confirmed fixed or stale and must not be reimplemented unless current code proves regression:
+
+* BUG-003 — adversarial verdict scenario_failure → conditional is confirmed fixed
+* BUG-009 — quality gate catch→true is unconfirmed/stale in current code
+* BUG-010 — Track 1 Family A hard restart bug is confirmed fixed
+* BUG-011 — Track 1 Family B closing phase context bug is confirmed fixed
+* BUG-013 — ECPE exception swallowing is confirmed fixed
+* BUG-015 — WHY enforcer evidence-backed sentence false positive is confirmed fixed
+
+If current source contradicts the census, document the contradiction and stop before making risky edits.
+
+GLOBAL RULES
+
+1. Do not loosen safety gates.
+2. Do not weaken withholding.
+3. Do not weaken certification criteria.
+4. Do not hide bugs by changing labels only.
+5. Do not treat UI suppression as a backend authority fix.
+6. Do not allow public response generation without canonical publication authority.
+7. Do not allow certified to coexist publicly or durably with withheld/failed/no-answer outcomes.
+8. Do not allow recovery output to bypass quality validation.
+9. Do not allow silent route-family fallthrough.
+10. Do not allow concurrent finalizers to write terminal state.
+11. Do not allow parallel phase writes to overwrite each other.
+12. Do not allow phase cache reuse without session/collision validation.
+13. Do not leave provenance fields memory-only.
+14. Do not declare complete without tests.
+15. Do not declare complete without before/after evidence.
+16. Do not rerun benchmarks as proof until stop-ship authority/state/security fixes pass tests.
+
+EXECUTION ORDER
+
+Execute in this exact order unless a technical dependency requires moving one fix earlier. If you change the order, explain why.
+
+1. BUG-004 — make publication authority structurally required in public response assembly.
+2. BUG-001 — enforce certification/publication tuple integrity.
+3. BUG-002 — sanitize certificate verification URLs against javascript: and non-HTTPS protocols.
+4. BUG-007 — force all recovery outputs through FinalOutputQualityGate.
+5. BUG-012 — eliminate route-family silent fallthrough in final-language sharpening / rescue path.
+6. BUG-006 — replace in-memory finalization Set with DB-backed atomic finalization claim.
+7. BUG-005 — serialize or atomically merge parallel adaptiveIntelligence writes.
+8. BUG-008 — persist provenance fields.
+9. BUG-017 — define canonical mapping for completed_with_errors.
+10. BUG-014 — harden phase reuse cache collision isolation.
+11. BUG-016 — reconcile schema/migration drift.
+12. Run full validation and produce completion report.
+
+BUG-004 — Public Response Assembler Publication-Authority Bypass
+
+Severity
+
+CRITICAL
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify as needed:
+
+* server/lib/runtime/output/public-response-assembler.ts
+* server/lib/runtime/output/public-response-for-session.ts
+* server/lib/runtime/output/artifact-for-session.ts
+* server/lib/runtime/output/canonical-publication-decision.ts
+* server/lib/runtime/output/derive-public-outcome.ts
+* server/lib/runtime/publication-state.ts
+* server/lib/validation/publication-contract.ts
+* server/routes.ts
+
+Problem
+
+assemblePublicResponse() accepts canonicalPublicationState through an optional options object.
+
+That makes publication authority structurally optional.
+
+Even if current primary call sites pass the canonical state, the function signature allows future or alternate callers to assemble public output without consulting publication authority.
+
+That is a publication bypass by API design.
+
+Required Fix
+
+Make canonical publication authority required.
+
+Do not rely on caller discipline.
+
+Do not leave canonicalPublicationState optional.
+
+Preferred implementation:
+
+Replace:
+
+assemblePublicResponse(
+  assessment: InternalAssessment,
+  synthesizedAnswer: string | null,
+  options?: AssembleOptions
+)
+
+with a signature that requires an authority decision:
+
+assemblePublicResponse(
+  assessment: InternalAssessment,
+  synthesizedAnswer: string | null,
+  authority: CanonicalPublicationDecision,
+  options?: AssembleOptionsWithoutAuthority
+)
+
+or equivalent.
+
+The important requirement is that public assembly cannot happen without the authority object.
+
+Required Behavior
+
+1. Every public response assembly must receive canonical publication authority.
+2. If authority says withheld, no body may be returned.
+3. If authority says failed, no body may be returned.
+4. If authority says advisory, advisory body may be returned only if tuple is valid.
+5. If authority says certified, certified body may be returned only if tuple is valid.
+6. Body existence must never imply release permission.
+7. Output bundle existence must never imply release permission.
+8. Certificate existence must never imply release permission.
+9. assemblePublicResponseUnflagged() must either be removed, made internal/test-only, or require the same authority object.
+
+Required Investigation
+
+Before editing:
+
+1. Search all call sites of assemblePublicResponse.
+2. Search all call sites of assemblePublicResponseUnflagged.
+3. Search all paths returning public output body.
+4. Search all artifact/public response/session output endpoints.
+5. Confirm which call sites already pass canonical authority.
+6. Identify any call site where authority is absent or derived locally.
+
+Required Tests
+
+Add or update tests for:
+
+1. assemblePublicResponse cannot be called without canonical authority.
+2. Withheld canonical state returns safe withheld envelope and no hidden body.
+3. Failed canonical state returns safe failure envelope and no answer body.
+4. Advisory canonical state returns advisory body only when tuple is valid.
+5. Certified canonical state returns certified body only when tuple is valid.
+6. assemblePublicResponseUnflagged cannot bypass authority.
+7. Public endpoint cannot return withheld body even if DB contains one.
+8. Artifact/public-response path cannot leak withheld body.
+
+Acceptance Criteria
+
+* TypeScript/API structure makes authority required.
+* No public response assembler path can bypass canonical publication state.
+* Withheld content cannot be returned by any public response path.
+* Tests prove the bypass is closed.
+
+BUG-001 — Certified Status Written Before Withheld Veto Executes
+
+Severity
+
+CRITICAL
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify as needed:
+
+* server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+* server/lib/runtime/certificate-generator.ts
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/output/canonical-publication-decision.ts
+* server/lib/runtime/canonical-tuple-preservation.ts
+* server/lib/validation/publication-contract.ts
+* any DTO/public status mapper that exposes certification status
+
+Problem
+
+certificationStatus and publicationState are computed and persisted by independent stages.
+
+A session can persist:
+
+certification_status = "certified"
+publication_state = "withheld"
+
+That is an impossible trust state.
+
+The certificate renderer reads certificationStatus === "certified" directly and can show CERTIFIED even when the answer is withheld.
+
+Required Fix
+
+Publication veto must dominate certification.
+
+If final publicationState is withheld, failed, hidden, or no-answer, then durable/public certification status must not be certified.
+
+Required Behavior
+
+1. A withheld answer cannot be certified.
+2. A failed answer cannot be certified.
+3. A hidden answer cannot be certified.
+4. A no-answer cannot be certified.
+5. Internal scoring may record that some checks passed, but public/durable certification status must be downgraded or separated from public certification.
+6. Certificate generator must not render CERTIFIED unless the answer is externally released and canonically certified.
+
+Required Implementation
+
+In terminal outcome persistence or final canonical outcome projection:
+
+1. After publication authority resolves final publication state, normalize certification status.
+2. If publicationState === "withheld", force certification status to non-certified value.
+3. If publicationState === "failed", force certification status to non-certified value.
+4. If answer body is not externally releasable, force public certificate label to non-certified.
+5. Add a cross-field assertion:
+
+if (
+  outcome.publicationState === "withheld" &&
+  outcome.certificationStatus === "certified"
+) {
+  throw new InvariantViolation(...)
+}
+
+or equivalent.
+
+6. Ensure assertion runs inside the same transaction/write boundary as persistence.
+7. Do not allow assert-then-write race.
+8. If two writers attempt finalization, this must be protected by BUG-006 locking work.
+
+Required Tests
+
+1. Withheld outcome with prior certified scoring persists as non-certified.
+2. Failed outcome with prior certified scoring persists as non-certified.
+3. Certificate HTML for withheld session does not show CERTIFIED.
+4. Admin readback does not present withheld session as certified.
+5. Public status DTO does not show certified for withheld/failed.
+6. Valid certified session still shows certified.
+7. Invalid certified + withheld tuple throws or is normalized before write.
+8. Persistence assertion and write occur atomically where possible.
+
+Acceptance Criteria
+
+* No DB row can persist public/durable certification_status="certified" with publication_state="withheld".
+* Certificate generator cannot show certified on withheld/failed/hidden answer.
+* Tests cover the exact impossible tuple.
+
+BUG-002 — Proof Certificate HTML javascript: Protocol Injection
+
+Severity
+
+CRITICAL
+
+Status
+
+CONFIRMED OPEN / LOCATION UNCERTAIN FOR BROADER XSS
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/certificate-generator.ts
+
+Also inspect related HTML rendering paths:
+
+* artifact HTML generators
+* report HTML generators
+* certificate download route
+* any utility containing escHtml
+
+Problem
+
+renderProofCertificateHtml() interpolates data.verificationUrl into an anchor href attribute.
+
+escHtml() escapes HTML characters but does not validate URL schemes.
+
+A value like:
+
+javascript:alert(document.cookie)
+
+remains a dangerous URL.
+
+Required Fix
+
+Sanitize URL attributes separately from HTML escaping.
+
+href values must be parsed and scheme-validated.
+
+Required Behavior
+
+1. Only https: URLs are allowed for certificate verification links.
+2. Optionally allow http: only in local development if current project conventions require it, but production must require https:.
+3. javascript:, data:, file:, vbscript:, relative malformed protocols, encoded protocol tricks, and whitespace-obfuscated protocols must be rejected or replaced with safe fallback.
+4. Visible text may still be escaped with escHtml, but href must use URL sanitizer.
+
+Required Implementation
+
+Add helper, for example:
+
+function sanitizeVerificationUrl(raw: string): string {
+  const url = new URL(raw);
+  if (url.protocol !== "https:") throw new Error("Invalid verification URL protocol");
+  return url.toString();
+}
+
+Or return "#" / omit link if invalid, depending on product behavior.
+
+Must handle invalid URL parse safely.
+
+Required Tests
+
+1. https://valid.example/path allowed.
+2. javascript:alert(1) rejected/neutralized.
+3. data:text/html,<script>alert(1)</script> rejected.
+4. file:///etc/passwd rejected.
+5. vbscript:msgbox(1) rejected.
+6. Whitespace-obfuscated URL rejected.
+7. HTML entity encoded protocol cannot bypass.
+8. Certificate HTML renders safe href.
+9. Existing valid certificate still renders.
+
+Acceptance Criteria
+
+* Certificate href cannot execute script.
+* URL scheme validation is separate from HTML escaping.
+* Tests include malicious URL schemes.
+
+BUG-007 — Recovery Ladder and RESCUE_PATH_PROMOTED Bypass FinalOutputQualityGate
+
+Severity
+
+CRITICAL
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/output/synthesis-recovery-ladder.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/finalization-rescue.ts
+* server/lib/runtime/final-output-quality-gate.ts
+* server/lib/runtime/synthesis-correction-layer.ts
+* server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+
+Problem
+
+Primary synthesis path goes through validation/quality gates.
+
+Recovery paths do not.
+
+Known bypass paths:
+
+1. Synthesis recovery ladder.
+2. RESCUE_PATH_PROMOTED.
+3. Possibly advisory recovery and verified-phase rescue depending on live code.
+
+Recovery content can become final answer without FinalOutputQualityGate.
+
+Required Fix
+
+Every path that produces externally visible answer content must pass through the final output quality/integrity gate or be explicitly withheld.
+
+Required Behavior
+
+1. Primary synthesis output: quality gated.
+2. Recovery ladder output: quality gated.
+3. RESCUE_PATH_PROMOTED output: quality gated.
+4. Finalization rescue output: quality gated.
+5. Advisory recovery output: at minimum integrity checked and provenance marked.
+6. If recovery output fails gate:
+    * do not certify
+    * do not publish as normal answer
+    * attempt next recovery rung if available
+    * otherwise withhold/fail safely
+7. Recovery output must carry durable provenance.
+
+Required Investigation
+
+1. Enumerate every final-answer-producing path.
+2. For each path, mark whether it passes through:
+    * correction layer
+    * quality gate
+    * banned language filter
+    * final-language sharpening
+    * coherence audit
+    * terminal outcome resolver
+3. Build a table before editing.
+
+Required Implementation
+
+1. Create shared helper for final answer validation if needed.
+2. Apply helper to recovery ladder outputs.
+3. Apply helper to RESCUE_PATH_PROMOTED.
+4. Ensure gate failure prevents publication.
+5. Ensure gate result is logged.
+6. Ensure recovery route is persisted once BUG-008 is implemented.
+7. Ensure recovery path cannot silently become certified.
+
+Required Tests
+
+1. Recovery ladder output passes gate before publish.
+2. Recovery ladder output failing gate is rejected.
+3. RESCUE_PATH_PROMOTED output passes gate before publish.
+4. RESCUE_PATH_PROMOTED output failing gate is withheld/fails safely.
+5. Recovery path cannot certify unless all required gates pass.
+6. Recovery path logs gate result.
+7. Primary synthesis still works.
+8. Existing fixed Track 1 outputs do not regress.
+
+Acceptance Criteria
+
+* No final visible answer path bypasses final output quality gate.
+* Recovery outputs are validated or withheld.
+* Tests cover every known recovery/fallback path.
+
+BUG-012 — RESCUE_PATH_PROMOTED Route-Family Silent Fallthrough Disables Enforcement
+
+Severity
+
+HIGH
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/final-language-sharpening.ts
+* route family type definitions
+* server/lib/runtime/route-families.ts
+* shared/canonical-types.ts if route family types live there
+
+Problem
+
+resolveRouteFamily() in final-language sharpening does not handle all route families.
+
+Unknown families silently fall through to "general".
+
+The "general" branch disables or weakens enforcement.
+
+Affected examples include personal_advisory_reflection and any route family added after resolver update.
+
+Required Fix
+
+Route family matching must be exhaustive.
+
+Unknown route family must produce loud failure or safe withhold, not silent general behavior.
+
+Required Behavior
+
+1. All known route families must be explicitly handled.
+2. Unknown route family must throw UnhandledRouteFamilyError or equivalent.
+3. Error must be logged.
+4. Error must not result in unvalidated publication.
+5. Tests must fail when new route family is added without resolver update.
+
+Required Implementation
+
+1. Locate route family union/source of truth.
+2. Update resolveRouteFamily() to handle every known route.
+3. Add exhaustive switch with assertNever pattern if TypeScript permits.
+4. Remove silent fallback to "general" for unknown values.
+5. If "general" is a valid explicit family, keep it only for explicit "general", not fallback.
+6. Add audit log event for unhandled route family.
+7. Ensure RESCUE_PATH_PROMOTED cannot use unknown family to bypass enforcement.
+
+Required Tests
+
+1. personal_advisory_reflection resolves explicitly.
+2. Every known route family resolves.
+3. Unknown route family throws/logs.
+4. Unknown family cannot publish through rescue path as general.
+5. Adding fake route in test fails exhaustive check.
+
+Acceptance Criteria
+
+* No silent route-family fallthrough.
+* Rescue path cannot disable enforcement by unknown family.
+* Tests prove exhaustive route handling.
+
+BUG-006 — Dual Finalization Race
+
+Severity
+
+CRITICAL
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/phase-controller.ts
+* server/lib/background/session-watchdog-alarms.ts
+* server/lib/runtime/session-state-guards.ts
+* server/lib/runtime/session-state-transitions.ts
+* server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+* server/storage.ts
+* migrations if new column required
+
+Problem
+
+finalizeSession() uses module-level in-memory Set:
+
+const _postDeliveryIifeStarted = new Set<number>();
+
+This is not atomic across async invocations and not safe across processes/workers/replicas.
+
+Multiple finalizers can write terminal state for the same session.
+
+Required Fix
+
+Implement DB-backed atomic finalization claim.
+
+Required Behavior
+
+1. Only one finalizer can claim a session.
+2. Claim must be atomic at DB level.
+3. If already claimed/terminal, later writers exit without mutation.
+4. Watchdog and normal execution must use same lock.
+5. Finalization write must be idempotent.
+6. Tuple validation and terminal write must occur under same transactional protection.
+
+Required Implementation
+
+Preferred:
+
+Add columns if absent:
+
+* finalization_claimed_at
+* finalization_claimed_by
+* optionally terminal_state_locked_at
+
+Atomic claim:
+
+UPDATE sessions
+SET finalization_claimed_at = NOW(),
+    finalization_claimed_by = $writer
+WHERE id = $sessionId
+  AND finalization_claimed_at IS NULL
+  AND status NOT IN ('completed', 'completed_with_errors', 'failed', 'knowledge_gap');
+
+If affected rows = 0, another writer won.
+
+Alternative acceptable implementation:
+
+* transaction + SELECT FOR UPDATE
+* advisory lock keyed by session ID
+* conditional update with terminal-state guard
+
+But it must be DB-backed and process-safe.
+
+Required Tests
+
+1. Two concurrent finalizers attempt same session.
+2. Only one writes terminal state.
+3. Second exits and logs skip.
+4. Watchdog cannot overwrite completed session.
+5. Finalization rescue cannot bypass claim.
+6. Tuple validation occurs under lock.
+7. Repeated finalization is idempotent.
+
+Acceptance Criteria
+
+* In-memory Set is not correctness authority.
+* Finalization is single-writer at DB level.
+* Watchdog/main finalization race closed.
+* Tests prove concurrent safety.
+
+BUG-005 — Parallel Phase Group Last-Write-Wins on adaptiveIntelligence
+
+Severity
+
+CRITICAL
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/phase-executor.ts
+* server/storage.ts
+* any helper that updates adaptiveIntelligence
+
+Problem
+
+Parallel phase group dispatch runs multiple phases concurrently.
+
+Each phase reads adaptiveIntelligence, merges its own data, and writes back.
+
+This is read-modify-write without serialization.
+
+Last write wins.
+
+Earlier phase updates can be silently lost.
+
+Required Fix
+
+All adaptiveIntelligence writes from parallel phases must be serialized or merged atomically.
+
+Acceptable Fix Options
+
+Option A — Per-session write queue:
+
+Extend existing _dsWriteQueues to cover all adaptiveIntelligence writes, not only DecisionState merges.
+
+Option B — Accumulate locally, write once:
+
+For parallel group:
+
+1. Read base state once.
+2. Run phases.
+3. Collect all phase deltas.
+4. Merge deterministically.
+5. Write once.
+
+Option C — JSONB patch with row lock:
+
+Use transaction/lock to merge each delta against latest DB state.
+
+Choose the lowest-risk option for current architecture.
+
+Required Behavior
+
+1. Parallel phase A and B updates both survive.
+2. No phase metadata disappears due to last writer.
+3. Merge order is deterministic.
+4. Lost update attempts are logged or prevented.
+5. No broad performance regression.
+
+Required Tests
+
+1. Simulate two parallel phases writing different AI fields.
+2. Verify both fields persist.
+3. Simulate delayed write order.
+4. Verify late writer does not erase early writer.
+5. Regression test for DecisionState queue still works.
+6. Test route/governor metadata survives parallel group.
+
+Acceptance Criteria
+
+* No last-write-wins loss for adaptiveIntelligence.
+* Tests reproduce and close race.
+* Parallel phase behavior remains functional.
+
+BUG-008 — Six Provenance Fields Never Persisted
+
+Severity
+
+HIGH
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+* server/lib/runtime/finalization-gate.ts
+* server/storage.ts
+* shared/schema.ts
+* benchmark harvester files
+* public/session status DTO files
+
+Fields
+
+Persist:
+
+1. synthesisRoute
+2. recommendationDirection
+3. recommendationStrength
+4. recommendationPosition
+5. advisoryRecoveryTriggered
+6. publicationRecoveryTriggered
+
+Problem
+
+These fields are computed in memory but lost after request completion.
+
+Auditors cannot reconstruct how a final output was produced.
+
+Required Fix
+
+Persist fields durably.
+
+Preferred:
+
+Add dedicated columns to sessions if these are first-class audit fields.
+
+Alternative:
+
+Persist in terminal finalized audit log payload, but if benchmark/status needs them, columns or stable JSON path are better.
+
+Required Behavior
+
+1. Primary synthesis route is persisted.
+2. Recovery ladder rung is persisted.
+3. Advisory recovery flag is persisted.
+4. Publication recovery flag is persisted.
+5. Recommendation direction/strength/position are persisted when available.
+6. Missing field at finalization is logged.
+7. Benchmark harvester captures fields.
+8. Status/output bundle exposes fields if needed for audit.
+
+Required Tests
+
+1. Primary output persists synthesisRoute.
+2. Recovery output persists recovery route.
+3. Advisory recovery sets persisted flag.
+4. Publication recovery sets persisted flag.
+5. Recommendation fields persist when generated.
+6. Benchmark capture includes fields.
+7. Data-quality gate marks missing critical fields.
+
+Acceptance Criteria
+
+* A completed session can prove which synthesis/recovery path produced the answer.
+* Benchmark/audit no longer relies on output text inference for these fields.
+
+BUG-017 — completed_with_errors Missing Canonical Mapping
+
+Severity
+
+MEDIUM
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+* server/lib/runtime/status-taxonomy.ts
+* shared/session-state-machine.ts
+* server/lib/runtime/session-state-transitions.ts
+* server/lib/runtime/canonical-tuple-preservation.ts
+
+Problem
+
+completed_with_errors has no explicit canonical mapping to finalStatus + outputStatus.
+
+It falls through to upstream caller values.
+
+This allows inconsistent terminal tuples.
+
+Required Fix
+
+Define canonical tuple mapping for completed_with_errors.
+
+Required Behavior
+
+Choose and document mapping.
+
+Likely mapping examples:
+
+* status = completed_with_errors
+* finalStatus = completed
+* outputStatus = advisory
+
+or whatever matches existing taxonomy.
+
+But it must be explicit and enforced.
+
+Required Implementation
+
+1. Identify all current completed_with_errors uses.
+2. Identify expected publication state combinations.
+3. Add explicit mapping.
+4. Add tuple validation.
+5. Update tests.
+
+Required Tests
+
+1. completed_with_errors + advisory maps consistently.
+2. Invalid combinations rejected.
+3. Existing advisory sessions remain valid.
+4. Withheld/failed paths unaffected.
+
+Acceptance Criteria
+
+* No caller-defined drift for completed_with_errors.
+* Canonical mapping documented and enforced.
+
+BUG-014 — Phase Reuse Cache Cross-Session Collision Isolation
+
+Severity
+
+MEDIUM
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/phase-reuse-cache.ts if present
+
+Problem
+
+Phase reuse cache is global module-level Map keyed by hash of sessionId/phaseId/input content.
+
+Even if collision probability is low, cache does not verify session ownership on read.
+
+A hash collision could return cached output across sessions.
+
+Required Fix
+
+Cache hit must validate ownership and fingerprint fields, not only hash key.
+
+Required Behavior
+
+1. Cache entry stores:
+    * sessionId
+    * phaseId
+    * input fingerprint
+    * routeAttemptId if available
+    * createdAt
+2. Cache read validates all fields.
+3. If hash key matches but metadata mismatches, treat as miss and log collision warning.
+4. Cross-session cache reuse impossible unless explicitly intended and safe.
+
+Required Tests
+
+1. Forced hash collision with different sessionId does not reuse.
+2. Forced hash collision with different phaseId does not reuse.
+3. Valid same-session cache hit still works.
+4. TTL still works.
+5. Max entries per session still works.
+
+Acceptance Criteria
+
+* Hash alone is not trusted.
+* Cross-session contamination closed.
+
+BUG-016 — Schema Drift / Migration Drift
+
+Severity
+
+MEDIUM
+
+Status
+
+CONFIRMED OPEN
+
+Files
+
+Inspect and modify:
+
+* shared/schema.ts
+* drizzle/migrations/
+* migration runner
+* schema health check
+
+Problem
+
+Application schema and migration state are out of sync:
+
+* document_chunks exists in schema but migration path incomplete/missing
+* 7 FK cascade constraints defined in schema are not applied
+* migration journal and DB migration table disagree
+* fresh DB provisioning from migrations is incomplete
+
+Required Fix
+
+Reconcile schema and migrations.
+
+Required Investigation
+
+1. Compare shared/schema.ts to actual DB.
+2. Compare drizzle/migrations/ journal to __drizzle_migrations.
+3. Identify missing migration for document_chunks.
+4. Identify unapplied FK cascades.
+5. Identify 8 manually applied migrations absent from journal.
+6. Determine safest forward-only migration path.
+
+Required Implementation
+
+1. Add forward migration for missing table/constraints if absent.
+2. Do not rewrite applied migration history unsafely.
+3. Add schema health check for document_chunks.
+4. Add schema health check for critical FK cascades if feasible.
+5. Document manual migration reconciliation.
+
+Required Tests / Verification
+
+1. Fresh DB from migrations includes document_chunks.
+2. Existing dev DB passes schema health.
+3. FK cascades are present.
+4. Migration runner does not double-apply.
+5. Schema health check passes.
+
+Acceptance Criteria
+
+* Fresh environment can boot from migrations alone.
+* Dev DB schema matches app schema.
+* Migration drift documented and reconciled.
+
+FINAL VALIDATION
+
+After all fixes:
+
+Run relevant tests:
+
+* unit tests for touched modules
+* contract tests
+* integration tests for terminal/publication
+* security tests for certificate URL sanitization
+* concurrency tests for finalization and phase writes
+* benchmark harvester/data-quality tests if touched
+* schema/migration verification
+
+Then run targeted runtime validation:
+
+1. Withheld session cannot leak body.
+2. Withheld session cannot show certified badge.
+3. Certificate cannot include dangerous href.
+4. Recovery output cannot bypass quality gate.
+5. Unknown route family cannot silently fall through to general.
+6. Dual finalization produces only one terminal writer.
+7. Parallel phase writes preserve all AI state.
+8. Provenance fields persist.
+9. completed_with_errors maps consistently.
+10. Cache collision cannot cross sessions.
+11. Schema health passes.
+
+FINAL REPORT REQUIRED
+
+Produce a final implementation report including:
+
+* bug IDs fixed
+* files changed
+* migrations added
+* tests added
+* tests run
+* test results
+* any bugs discovered while fixing
+* any bug not fixed and why
+* remaining risk
+* production deployment recommendation
+
+DO NOT CLAIM COMPLETE UNTIL
+
+* all open CRITICAL bugs are fixed or explicitly blocked
+* all open HIGH bugs are fixed or explicitly blocked
+* all touched paths have tests
+* no publication authority bypass remains
+* no certified+withheld durable/public state remains
+* no recovery output bypass remains
+* no finalization race remains
+* no XSS vector remains in certificate URL
+* provenance persistence is implemented
+* schema health passes

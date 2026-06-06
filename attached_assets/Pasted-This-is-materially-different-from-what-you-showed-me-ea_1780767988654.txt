@@ -1,0 +1,280 @@
+This is materially different from what you showed me earlier.
+
+The earlier package was a synthesis of audit claims.
+
+What you just posted is much closer to what I would actually trust as an implementation basis because it contains:
+
+* specific file paths
+* specific functions
+* specific code excerpts
+* causal chains
+* verification status
+* fixed vs open separation
+* false-positive elimination
+* provenance
+
+That’s the difference between:
+
+“there might be an XSS”
+
+and
+
+“this exact href interpolation accepts a javascript: protocol because escHtml() is not URL sanitization.”
+
+Those are not remotely equivalent findings.
+
+My reaction after reading the entire census:
+
+The most dangerous bug is not the XSS.
+
+The XSS is serious.
+
+But the system-integrity bugs are worse.
+
+Specifically:
+
+BUG-006
+Dual finalization race.
+
+This one scares me the most.
+
+Why?
+
+Because it can corrupt reality itself.
+
+Every other subsystem assumes terminal state is authoritative.
+
+If two writers can finalize simultaneously:
+
+* publication state can disagree with output state
+* certification can disagree with publication
+* audit logs can disagree with session row
+* benchmark captures become untrustworthy
+* proofs become untrustworthy
+
+Everything downstream depends on terminal authority being singular.
+
+The audit is basically describing:
+
+“there is no actual terminal authority lock.”
+
+That is a foundational bug.
+
+⸻
+
+BUG-007 is the second thing I’d fix.
+
+Not because of quality.
+
+Because it violates architecture.
+
+You spent months building gates.
+
+Then recovery bypasses them.
+
+That means:
+
+Normal path:
+
+answer
+ → validation
+ → quality gate
+ → publication
+
+Recovery path:
+
+answer
+ → publication
+
+That destroys the whole premise of the system.
+
+If recovery exists, it must be held to at least the same standard as primary synthesis.
+
+Otherwise recovery becomes the easiest path through the system.
+
+⸻
+
+BUG-004 is more serious than it looks.
+
+The wording matters:
+
+canonicalPublicationState is optional.
+
+Not:
+
+a caller forgot to pass it.
+
+Not:
+
+a bug in one endpoint.
+
+The architecture itself says:
+
+publication authority:
+optional
+
+That’s a design smell.
+
+Even if every current caller behaves.
+
+Future callers won’t.
+
+That’s exactly how bypasses get introduced six months later.
+
+The authority decision should be structurally required.
+
+⸻
+
+BUG-005 is probably larger than the census realizes.
+
+The adaptiveIntelligence race.
+
+This isn’t just lost state.
+
+This can create non-deterministic behavior.
+
+Meaning:
+
+same prompt
+
+different timing
+
+different state write order
+
+different reasoning state
+
+different output
+
+If true, that becomes:
+
+* benchmark instability
+* reproducibility problems
+* impossible forensic analysis
+
+because you can never fully reconstruct which write won.
+
+I’d investigate that one deeper before implementation.
+
+⸻
+
+BUG-001 is a symptom.
+
+Not the disease.
+
+The disease is:
+
+certification authority
+and
+publication authority
+are separate write domains
+
+The certified+withheld contradiction is just one manifestation.
+
+The bigger question is:
+
+How many other impossible tuples can exist?
+
+Examples:
+
+* certified + failed
+* certified + hidden
+* advisory + no body
+* completed_with_errors + certified
+* withheld + proof certificate
+
+I would not patch BUG-001 alone.
+
+I’d audit the entire tuple authority model.
+
+⸻
+
+The census also contains something important:
+
+The audit is proving some earlier findings were wrong.
+
+Specifically:
+
+* BUG-003 fixed
+* BUG-009 stale
+* BUG-010 fixed
+* BUG-011 fixed
+* BUG-013 fixed
+* BUG-015 fixed
+
+That’s valuable.
+
+Because it means the census is self-correcting instead of accumulating folklore.
+
+A lot of engineering organizations fail because every bug report becomes permanent truth.
+
+This document is actually pruning dead findings.
+
+That’s good.
+
+⸻
+
+If this were my codebase
+
+I would split the open findings into two categories:
+
+Category A — Authority/State Integrity
+
+These threaten correctness.
+
+* BUG-001
+* BUG-004
+* BUG-005
+* BUG-006
+* BUG-007
+* BUG-017
+
+Category B — Security/Infrastructure
+
+These threaten safety or maintainability.
+
+* BUG-002
+* BUG-008
+* BUG-012
+* BUG-014
+* BUG-016
+
+I would not begin benchmark optimization until Category A is resolved.
+
+Because right now there’s still evidence that:
+
+* state can race
+* publication can be bypassed
+* recovery can bypass gates
+* certification can disagree with publication
+
+Those are architecture-level trust issues.
+
+One thing I would add to this census before any implementation begins:
+
+BUG-018 (Candidate Audit)
+
+Question:
+
+Can assertCanonicalPublicationStateTuple() itself race?
+
+The census repeatedly assumes:
+
+assert tuple
+then write tuple
+
+If two writers run:
+
+Writer A:
+  assert valid
+Writer B:
+  assert valid
+Writer A writes
+Writer B writes
+
+Then both assertions pass and the DB still ends up invalid.
+
+If that is true, then BUG-006 is actually larger than described because the tuple validator is not operating under the same lock as the write.
+
+That is the first thing I would inspect before touching any fixes.
+
+Because if the validator and write are not atomic, then every publication-state invariant in the system is weaker than it appears.
