@@ -477,16 +477,35 @@ export function assemblePublicResponse(
   options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
-  // BUG-004: Authority state drives mode selection via pickEffectiveMode — this is
-  // where the null→advisory fail-open was closed. The synthesizedAnswer (which may
-  // be the canonical withheld envelope text from the gate, or the draft from synthesis)
-  // always flows to the generator unchanged; suppressing it here would break the
-  // Task #1149 Block F contract that requires the withheld canonical text to appear
-  // in pr.answer for withheld sessions.
+  // BUG-004: Enforce the reason-code dimension of authority.bodyPermission.
+  // Two causes of "none" permission must be handled differently:
+  //
+  //   (a) Blocking reason code (WITHHELD_* / HARDLOCK_*) — HARD suppress.
+  //       An advisory state with a blocking reason code MUST NOT emit a body
+  //       regardless of what synthesizedAnswer contains. This is the security
+  //       enforcement gap the bug identified.
+  //
+  //   (b) State-only restriction (withheld / null / failed, no blocking code) —
+  //       do NOT null out synthesizedAnswer here. For "withheld" state the
+  //       answer IS the canonical withheld envelope (Task #1149 Block F).
+  //       For null state, pickEffectiveMode falls back to assessment-driven
+  //       selection which already produces the correct restricted output.
+  //       Nulling it here would silently break both contracts.
+  //
+  // Reason code is what makes the suppression explicit, auditable, and
+  // independent of coarse state — satisfying the BUG-004 contract that
+  // "body permission, reason codes, and release authority cannot drift independently."
+  const effectiveAnswer = (() => {
+    if (authority.bodyPermission !== "none") return synthesizedAnswer;
+    const code = (authority.reasonCode ?? "").trim().toUpperCase();
+    return (code.startsWith("WITHHELD_") || code.startsWith("HARDLOCK_"))
+      ? null
+      : synthesizedAnswer;
+  })();
   const mode = pickEffectiveMode(assessment, authority.state);
   const generator = generators.get(mode);
   if (!generator) return null;
-  const draft = generator.generate(assessment, synthesizedAnswer);
+  const draft = generator.generate(assessment, effectiveAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(
     draft,
@@ -513,12 +532,18 @@ export function assemblePublicResponseUnflagged(
   authority: PublicationAuthority,
   options?: AssembleOptions,
 ): PublicResponse {
-  // BUG-004: Authority state drives mode selection — null no longer defaults to
-  // "advisory". synthesizedAnswer (gate output or draft) flows unchanged to the
-  // generator so the withheld canonical text is preserved (Task #1149 Block F).
+  // BUG-004: Same enforcement as assemblePublicResponse — reason-code-driven
+  // body suppression only. See inline comment above for full rationale.
+  const effectiveAnswer = (() => {
+    if (authority.bodyPermission !== "none") return synthesizedAnswer;
+    const code = (authority.reasonCode ?? "").trim().toUpperCase();
+    return (code.startsWith("WITHHELD_") || code.startsWith("HARDLOCK_"))
+      ? null
+      : synthesizedAnswer;
+  })();
   const mode = pickEffectiveMode(assessment, authority.state);
   const generator = generators.get(mode)!;
-  const draft = generator.generate(assessment, synthesizedAnswer);
+  const draft = generator.generate(assessment, effectiveAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(
     draft,

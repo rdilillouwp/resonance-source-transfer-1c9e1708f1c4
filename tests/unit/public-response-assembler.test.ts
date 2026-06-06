@@ -500,3 +500,87 @@ describe("benchmark corpus → response mode alignment", () => {
     });
   }
 });
+
+// ── BUG-004: reason-code body suppression enforcement ────────────────────────
+// The assembler must suppress synthesizedAnswer when authority.bodyPermission is
+// "none" because of a blocking reason code (WITHHELD_*/HARDLOCK_*), even when
+// the coarse state is advisory. State-only "none" (withheld/null state, no
+// blocking reason code) must NOT suppress — those paths are handled by
+// pickEffectiveMode (Task #1149 Block F preserved for withheld state).
+describe("assembler — BUG-004 body-permission reason-code enforcement", () => {
+  beforeEach(() => {
+    process.env.PUBLIC_RESPONSE_V2 = "1";
+    __resetGeneratorsForTests();
+  });
+  afterEach(() => {
+    delete process.env.PUBLIC_RESPONSE_V2;
+    __resetGeneratorsForTests();
+  });
+
+  test("advisory + WITHHELD_xx reason code → synthesizedAnswer suppressed (no body leak)", () => {
+    // This is the core BUG-004 security contract: an advisory session with a blocking
+    // reason code must NOT emit a body even though the coarse state is advisory.
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "This is a draft body that should be suppressed due to the blocking reason code.",
+      makePublicationAuthority("advisory", "WITHHELD_SAFETY_REFUSAL"),
+    );
+    // Answer must be suppressed — the blocking reason code wins over coarse state.
+    expect(r.answer).toBeUndefined();
+  });
+
+  test("advisory + HARDLOCK_xx reason code → synthesizedAnswer suppressed", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "Draft that should be suppressed by HARDLOCK reason code.",
+      makePublicationAuthority("advisory", "HARDLOCK_CONSTRAINT_VIOLATION"),
+    );
+    expect(r.answer).toBeUndefined();
+  });
+
+  test("advisory + WITHHELD_xx is case-insensitive (lower-case reason code)", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "Draft that must be suppressed regardless of case.",
+      makePublicationAuthority("advisory", "withheld_cross_phase_contradiction"),
+    );
+    expect(r.answer).toBeUndefined();
+  });
+
+  test("advisory + null reason code → body flows (no suppression without blocking code)", () => {
+    // Advisory with no blocking reason code must NOT suppress the body.
+    // bodyPermission is "partial" — body is allowed.
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "This advisory draft should reach the response.",
+      makePublicationAuthority("advisory", null),
+    );
+    expect(r.answer).toBeDefined();
+    expect(r.answer).toContain("This advisory draft");
+  });
+
+  test("withheld state + null reason code → canonical withheld text flows (Task #1149 Block F)", () => {
+    // "withheld" state has bodyPermission "none", but there is NO blocking reason code.
+    // The synthesizedAnswer (canonical withheld envelope) must NOT be suppressed —
+    // it's a system-generated notification, not an AI-generated body.
+    const withheldText = "I can't release a reliable answer for this.\n\nWhy: ...";
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "strong" }),
+      withheldText,
+      makePublicationAuthority("withheld", null),
+    );
+    // The canonical withheld text must appear in the response.
+    expect(r.answer).toBeDefined();
+    expect(r.answer).toContain("I can't release a reliable answer for this.");
+  });
+
+  test("certified + WITHHELD_xx reason code → body suppressed even for certified state", () => {
+    // Reason codes override even certified state — the authority tuple must be evaluated jointly.
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "strong" }),
+      "Certified-looking draft that should be blocked by the WITHHELD reason code.",
+      makePublicationAuthority("certified", "WITHHELD_DECISION_ENFORCEMENT"),
+    );
+    expect(r.answer).toBeUndefined();
+  });
+});
