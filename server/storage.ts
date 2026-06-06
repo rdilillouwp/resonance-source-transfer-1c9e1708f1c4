@@ -562,6 +562,13 @@ export interface IStorage {
      * or flag OFF), the column is written as null (pre-existing behavior).
      */
     r6OutcomeReason?: string | null;
+    /** BUG-008 — 6 provenance fields written atomically in Step 1 SET clause. */
+    synthesisRoute?: string | null;
+    recommendationDirection?: string | null;
+    recommendationStrength?: string | null;
+    recommendationPosition?: string | null;
+    advisoryRecoveryTriggered?: boolean | null;
+    publicationRecoveryTriggered?: boolean | null;
   }): Promise<void>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
