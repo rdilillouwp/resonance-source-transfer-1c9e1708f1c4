@@ -459,12 +459,14 @@ export async function buildPublicResponseForSession(
   //   value preserves the correct bodyPermission while passing modeState:null keeps
   //   mode selection assessment-driven (the correct routing for knowledge_gap).
   //
-  // For sessions without a stored publicationState (null column), authority falls
-  // back to _extractedCanonicalState, preserving the original fail-closed
-  // behavior: null → bodyPermission:"none" → body suppressed (unknown authority).
+  // For sessions without a stored publicationState (null column), authority is
+  // null — body suppressed (fail-closed). We deliberately do NOT fall back to
+  // _extractedCanonicalState: inferred state is not authoritative for body-
+  // permission decisions. An unknown publication authority must always fail
+  // closed (bodyPermission:"none"), never drift to advisory-body-allowed via
+  // an inferred fallback.
   const _columnPublicationState =
-    coerceTerminalState((session as Record<string, unknown>).publicationState)
-    ?? _extractedCanonicalState;
+    coerceTerminalState((session as Record<string, unknown>).publicationState);
 
   const _publicationAuthority = makePublicationAuthority(
     _columnPublicationState,

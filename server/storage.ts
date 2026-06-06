@@ -270,6 +270,16 @@ export interface IStorage {
    */
   reclaimStaleFinalization(sessionId: number, claimerId: string, staleMs?: number): Promise<boolean>;
   /**
+   * BUG-006 watchdog: Release a finalization claim that was just reclaimed by
+   * the watchdog, resetting finalization_claimed_at + finalization_claimed_by
+   * to NULL so that persistTerminalOutcome can re-claim normally via
+   * tryClaimFinalization. Only releases the claim if finalization_claimed_by
+   * still matches claimId (guards against a concurrent re-claim by another
+   * watchdog tick between reclaim and release).
+   * Returns true when the claim was cleared, false when it no longer matched.
+   */
+  clearFinalizationClaim(sessionId: number, claimId: string): Promise<boolean>;
+  /**
    * BUG-008: Persist the 6 provenance fields as schema-backed columns.
    */
   updateSessionProvenanceFields(sessionId: number, fields: {
@@ -1952,6 +1962,29 @@ export class DatabaseStorage implements IStorage {
       ));
     }
     return reclaimed;
+  }
+
+  // BUG-006 watchdog: Release a finalization claim so persistTerminalOutcome
+  // can re-claim via tryClaimFinalization. Only clears the row if
+  // finalization_claimed_by = claimId (prevents a concurrent watchdog tick
+  // from stomping a newer valid claim that arrived between reclaim and clear).
+  async clearFinalizationClaim(sessionId: number, claimId: string): Promise<boolean> {
+    const result = await db.execute(sql`
+      UPDATE sessions
+      SET finalization_claimed_at = NULL,
+          finalization_claimed_by = NULL
+      WHERE id = ${sessionId}
+        AND finalization_claimed_by = ${claimId}
+      RETURNING id
+    `);
+    const cleared = (result.rows?.length ?? 0) > 0;
+    if (cleared) {
+      console.warn(
+        `[BUG-006][WATCHDOG-CLEAR] session=${sessionId}: finalization claim cleared by watchdog ` +
+        `(claimId=${claimId}) — persistTerminalOutcome may now re-claim.`,
+      );
+    }
+    return cleared;
   }
 
   // BUG-008: Write 6 provenance fields to schema-backed columns.

@@ -29,11 +29,13 @@ vi.mock("../../server/storage", () => ({
   storage: {
     tryClaimFinalization: vi.fn(async () => true),
     reclaimStaleFinalization: vi.fn(async () => false),
+    clearFinalizationClaim: vi.fn(async () => true),
     getSession: vi.fn(async () => null),
   },
 }));
 
 import { persistTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
+import { reclaimStaleSessionFinalization } from "../../server/lib/runtime/terminal-outcome/finalization-watchdog";
 import type { IStorage } from "../../server/storage";
 import type { TerminalOutcome } from "@shared/terminal-outcome";
 import type { TruthIntegrityMetadata } from "@shared/truth-integrity";
@@ -116,15 +118,28 @@ function baseOutcome(overrides: Partial<TerminalOutcome> = {}): TerminalOutcome 
 function makeStorage(opts: {
   tryClaimResult: boolean;
   reclaimResult?: boolean;
+  clearResult?: boolean;
   onAtomicWrite?: () => void;
 }): IStorage {
   return {
     tryClaimFinalization: vi.fn(async () => opts.tryClaimResult),
     reclaimStaleFinalization: vi.fn(async () => opts.reclaimResult ?? false),
+    clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
     persistTerminalTruthAtomic: vi.fn(async () => {
       opts.onAtomicWrite?.();
     }),
     getSession: vi.fn(async () => null),
+  } as unknown as IStorage;
+}
+
+// Separate minimal storage mock for watchdog function tests.
+function makeWatchdogStorage(opts: {
+  reclaimResult: boolean;
+  clearResult?: boolean;
+}): IStorage {
+  return {
+    reclaimStaleFinalization: vi.fn(async () => opts.reclaimResult),
+    clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
   } as unknown as IStorage;
 }
 
@@ -227,5 +242,52 @@ describe("claim-or-skip — tryClaimFinalization denied", () => {
     expect(atomicWriteCalled).toBe(false);
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
     expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Watchdog: reclaimStaleSessionFinalization calls clearFinalizationClaim ──
+//
+// BUG-006 architectural contract for the watchdog path:
+//   · On successful reclaim, clearFinalizationClaim must be called with the
+//     watchdog's own claimId so persistTerminalOutcome can re-claim via
+//     tryClaimFinalization (which requires finalization_claimed_at IS NULL).
+//   · On failed reclaim (no stale claim), clearFinalizationClaim must NOT be
+//     called — there is nothing to clear.
+
+describe("reclaimStaleSessionFinalization — clears claim after successful reclaim", () => {
+  it("calls clearFinalizationClaim with watchdogClaimId after a successful reclaim", async () => {
+    const storage = makeWatchdogStorage({ reclaimResult: true });
+
+    const { claimed } = await reclaimStaleSessionFinalization(1, storage);
+
+    expect(claimed).toBe(true);
+    expect(storage.reclaimStaleFinalization).toHaveBeenCalledTimes(1);
+    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
+    // The claimId passed to clear must match the one used for reclaim.
+    const reclaimArg = (storage.reclaimStaleFinalization as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
+    const clearArg = (storage.clearFinalizationClaim as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
+    expect(clearArg).toBe(reclaimArg);
+    expect(clearArg).toMatch(/^watchdog_1_/);
+  });
+
+  it("does NOT call clearFinalizationClaim when reclaim returns false (no stale claim)", async () => {
+    const storage = makeWatchdogStorage({ reclaimResult: false });
+
+    const { claimed } = await reclaimStaleSessionFinalization(2, storage);
+
+    expect(claimed).toBe(false);
+    expect(storage.reclaimStaleFinalization).toHaveBeenCalledTimes(1);
+    expect(storage.clearFinalizationClaim).not.toHaveBeenCalled();
+  });
+
+  it("returns claimed:true even when clearFinalizationClaim fails (soft fault)", async () => {
+    // clearFinalizationClaim returning false (concurrent re-claim) must not
+    // crash the watchdog — reclaimStaleSessionFinalization catches it.
+    const storage = makeWatchdogStorage({ reclaimResult: true, clearResult: false });
+
+    const { claimed } = await reclaimStaleSessionFinalization(3, storage);
+
+    expect(claimed).toBe(true); // reclaim itself succeeded
+    expect(storage.clearFinalizationClaim).toHaveBeenCalledTimes(1);
   });
 });

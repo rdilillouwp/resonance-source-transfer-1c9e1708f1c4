@@ -33,8 +33,18 @@ export async function reclaimStaleSessionFinalization(
       console.warn(
         `[BUG-006][WATCHDOG] session=${sessionId}: stale finalization claim reclaimed ` +
         `(watchdogClaimId=${watchdogClaimId}, staleThresholdMs=${staleMs}). ` +
-        `Watchdog caller should now retry persistTerminalOutcome for this session.`,
+        `Releasing claim so persistTerminalOutcome can re-claim via tryClaimFinalization.`,
       );
+      // Release the claim immediately after the atomic reclaim. This two-step
+      // design provides atomicity (only one watchdog tick can win the reclaim
+      // UPDATE) while still allowing persistTerminalOutcome to proceed via the
+      // normal tryClaimFinalization path. Without the release, tryClaimFinalization
+      // would see a non-null finalization_claimed_at and skip, preventing retry.
+      //
+      // Race-safe: clearFinalizationClaim only clears WHERE finalization_claimed_by
+      // = watchdogClaimId, so a concurrent re-claim by another watchdog tick would
+      // use a different watchdogClaimId and prevent the clear from matching.
+      await storage.clearFinalizationClaim(sessionId, watchdogClaimId);
     }
   } catch (err: unknown) {
     console.warn(

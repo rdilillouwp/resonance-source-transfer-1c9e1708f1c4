@@ -4645,6 +4645,51 @@ export async function registerRoutes(
             },
           });
           if (!isLoopActive) {
+            // BUG-006: If the session is stuck in the finalization stage, try to
+            // reclaim a stale finalization claim (left by a crashed prior claimer)
+            // and retry finalization via ensureCanonicalTerminalClosure. If the
+            // reclaim succeeds, skip the generic restart path entirely — the session
+            // was not stuck in phase execution, it was stuck in finalization.
+            // reclaimStaleSessionFinalization atomically transfers the claim then
+            // immediately clears it, so persistTerminalOutcome (called inside
+            // ensureCanonicalTerminalClosure) can re-claim via tryClaimFinalization.
+            if (activeStage === "finalization") {
+              try {
+                const { reclaimStaleSessionFinalization } = await import("./lib/runtime/terminal-outcome/finalization-watchdog");
+                const { claimed } = await reclaimStaleSessionFinalization(s.id, storage);
+                if (claimed) {
+                  console.warn(`[WATCHDOG][BUG-006] Session ${s.id}: stale finalization claim reclaimed — retrying via ensureCanonicalTerminalClosure`);
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "watchdog_finalization_reclaim_retry",
+                    details: {
+                      sessionId: s.id,
+                      timestamp: now,
+                      activeStage,
+                      activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
+                    },
+                  }).catch((e: unknown) => console.warn(`[WATCHDOG][BUG-006] Audit log write failed for finalization reclaim (session ${s.id}):`, e instanceof Error ? e.message : String(e)));
+                  await ensureCanonicalTerminalClosure({
+                    sessionId: s.id,
+                    reason: "watchdog_timeout",
+                    source: "stuck_session_watchdog.finalization_reclaim",
+                    phaseIndex: s.currentPhaseIndex ?? 0,
+                  }).catch((closureErr: unknown) => console.error(
+                    `[WATCHDOG][BUG-006] ensureCanonicalTerminalClosure failed for session ${s.id} (finalization reclaim):`,
+                    closureErr instanceof Error ? closureErr.message : String(closureErr),
+                  ));
+                  continue; // skip generic restart — finalization retry was dispatched
+                } else {
+                  console.log(`[WATCHDOG][BUG-006] Session ${s.id}: finalization stage stuck but no stale claim to reclaim — falling through to generic restart`);
+                }
+              } catch (reclaimErr: unknown) {
+                console.warn(
+                  `[WATCHDOG][BUG-006] Finalization reclaim failed for session ${s.id}:`,
+                  reclaimErr instanceof Error ? reclaimErr.message : String(reclaimErr),
+                );
+              }
+            }
+
             const phaseIndex = s.currentPhaseIndex ?? 0;
             console.warn(`[WATCHDOG] Session ${s.id} loop died — restarting from phase ${phaseIndex}`);
 
