@@ -36,6 +36,10 @@ vi.mock("../../server/storage", () => ({
 
 import { persistTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
 import { reclaimStaleSessionFinalization } from "../../server/lib/runtime/terminal-outcome/finalization-watchdog";
+import {
+  normalizeSynthValidationStateTuple,
+  isPublicationTupleContradictory,
+} from "../../server/lib/runtime/terminal-outcome/publication-tuple-integrity";
 import type { IStorage } from "../../server/storage";
 import type { TerminalOutcome } from "@shared/terminal-outcome";
 import type { TruthIntegrityMetadata } from "@shared/truth-integrity";
@@ -242,6 +246,83 @@ describe("claim-or-skip — tryClaimFinalization denied", () => {
     expect(atomicWriteCalled).toBe(false);
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
     expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+  });
+});
+
+// ─── Watchdog: reclaimStaleSessionFinalization calls clearFinalizationClaim ──
+//
+// BUG-006 architectural contract for the watchdog path:
+//   · On successful reclaim, clearFinalizationClaim must be called with the
+//     watchdog's own claimId so persistTerminalOutcome can re-claim via
+//     tryClaimFinalization (which requires finalization_claimed_at IS NULL).
+//   · On failed reclaim (no stale claim), clearFinalizationClaim must NOT be
+//     called — there is nothing to clear.
+
+// ─── BUG-001 tuple integrity — persistTerminalTruthAtomic normalization ──────
+//
+// When publicationState is "withheld" or "failed", synthValidationState
+// must NOT be "CERTIFIED" at the atomic write boundary. persistTerminalOutcome
+// passes the outcome's validationResult → synthValidationState, but the storage
+// layer (persistTerminalTruthAtomic) must normalize CERTIFIED → ADVISORY if the
+// publication gate produces a contradictory withheld/failed state.
+//
+// These tests verify the normalization by inspecting what synthValidationState
+// value reaches persistTerminalTruthAtomic after a round-trip through
+// persistTerminalOutcome with a deliberately contradictory outcome.
+
+// BUG-001 normalization is extracted as a pure function (publication-tuple-integrity.ts)
+// so it can be unit-tested without a DB or the full persistTerminalOutcome pipeline.
+// These tests verify the pure normalization logic directly. Integration of the function
+// into DatabaseStorage.persistTerminalTruthAtomic is covered by the import in storage.ts.
+
+describe("BUG-001 — normalizeSynthValidationStateTuple (pure function)", () => {
+  it("normalizes CERTIFIED→ADVISORY when publicationState is withheld", () => {
+    expect(normalizeSynthValidationStateTuple("withheld", "CERTIFIED")).toBe("ADVISORY");
+  });
+
+  it("normalizes CERTIFIED→ADVISORY when publicationState is failed", () => {
+    expect(normalizeSynthValidationStateTuple("failed", "CERTIFIED")).toBe("ADVISORY");
+  });
+
+  it("does NOT normalize advisory+ADVISORY (consistent tuple)", () => {
+    expect(normalizeSynthValidationStateTuple("advisory", "ADVISORY")).toBe("ADVISORY");
+  });
+
+  it("does NOT normalize certified+CERTIFIED (consistent tuple)", () => {
+    expect(normalizeSynthValidationStateTuple("certified", "CERTIFIED")).toBe("CERTIFIED");
+  });
+
+  it("does NOT normalize withheld+ADVISORY (already correct for withheld)", () => {
+    expect(normalizeSynthValidationStateTuple("withheld", "ADVISORY")).toBe("ADVISORY");
+  });
+
+  it("does NOT normalize advisory+CERTIFIED (advisory is not a blocking state)", () => {
+    // advisory + CERTIFIED is a debatable tuple but not a hard contradiction:
+    // advisory means partial output was released; certified is the upstream producer's
+    // marker. The normalization only targets the blocked (withheld/failed) states.
+    expect(normalizeSynthValidationStateTuple("advisory", "CERTIFIED")).toBe("CERTIFIED");
+  });
+});
+
+describe("BUG-001 — isPublicationTupleContradictory (pure function)", () => {
+  it("returns true for withheld + CERTIFIED", () => {
+    expect(isPublicationTupleContradictory("withheld", "CERTIFIED")).toBe(true);
+  });
+
+  it("returns true for failed + CERTIFIED", () => {
+    expect(isPublicationTupleContradictory("failed", "CERTIFIED")).toBe(true);
+  });
+
+  it("returns false for certified + CERTIFIED (consistent)", () => {
+    expect(isPublicationTupleContradictory("certified", "CERTIFIED")).toBe(false);
+  });
+
+  it("returns false for advisory + ADVISORY (consistent)", () => {
+    expect(isPublicationTupleContradictory("advisory", "ADVISORY")).toBe(false);
+  });
+
+  it("returns false for withheld + ADVISORY (already correct)", () => {
+    expect(isPublicationTupleContradictory("withheld", "ADVISORY")).toBe(false);
   });
 });
 

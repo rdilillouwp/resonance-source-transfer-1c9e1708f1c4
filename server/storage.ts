@@ -130,6 +130,7 @@ import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionIn
 import { TERMINAL_GUARD_STATUS_SET, PROTECTED_TERMINAL_STATUS_SET } from "./lib/runtime/status-taxonomy";
 import { emitTerminalStateTransition, isTerminalStatusForAudit } from "./lib/runtime/terminal-state-transition-audit";
 import { isTerminalOutcomeV2Enabled } from "./lib/runtime/terminal-outcome/feature-flag";
+import { normalizeSynthValidationStateTuple, isPublicationTupleContradictory } from "./lib/runtime/terminal-outcome/publication-tuple-integrity";
 import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./lib/runtime/adaptive-intelligence-guards";
 import {
   deriveTerminalAssessmentFromSession,
@@ -4038,15 +4039,55 @@ export class DatabaseStorage implements IStorage {
       );
     }
 
+    // BUG-001 — Certification/publication tuple integrity gate.
+    //
+    // A `synthValidationState` of "CERTIFIED" is semantically incompatible
+    // with a `publicationState` of "withheld" or "failed". If this combination
+    // reaches the atomic write (possible when upstream synthesis marks output
+    // as certified but a downstream gate then withholds/fails the publication),
+    // persisting it creates a permanently contradictory row that cert-generator
+    // and public-response readers cannot safely interpret.
+    //
+    // Rule: normalize synthValidationState from "CERTIFIED" to "ADVISORY" when
+    // publicationState is withheld or failed. "ADVISORY" is the correct semantic
+    // — the session produced potentially valid output that was ultimately blocked,
+    // not a certified publication. If the contradiction is detected, emit a
+    // structured warning so operators can trace the upstream producer.
+    //
+    // This is an in-transaction normalization, not a hard throw: the write still
+    // succeeds (the publication authority is already correctly set to withheld/
+    // failed), but the certificationStatus column is kept honest. If a hard
+    // enforcement is preferred later, the only change needed is replacing the
+    // normalization with a throw() here.
+    // BUG-001: use the pure normalization helper (testable without DB).
+    // isPublicationTupleContradictory drives the warning; normalizeSynthValidationStateTuple
+    // computes the safe value for the DB write.
+    if (isPublicationTupleContradictory(payload.publicationState, payload.synthValidationState)) {
+      console.warn(
+        `[BUG-001][TUPLE-INTEGRITY] session=${payload.sessionId}: ` +
+        `synthValidationState=CERTIFIED conflicts with publicationState=${payload.publicationState}. ` +
+        `Normalizing to ADVISORY before atomic write. ` +
+        `Upstream producer should not emit CERTIFIED when publication gate withholds/fails.`,
+      );
+    }
+
+    const _safeValidationState = normalizeSynthValidationStateTuple(
+      payload.publicationState,
+      payload.synthValidationState,
+    );
+
     await db.transaction(async (tx) => {
       // ── Step 1 — publication-state columns. ───────────────────────
+      // BUG-001: Use _safeValidationState (normalized) instead of payload.synthValidationState.
+      // When publicationState is withheld/failed, _safeValidationState is "ADVISORY" regardless
+      // of what the upstream caller passed. The normalization guard above logs the correction.
       await tx
         .update(sessions)
         .set({
           publicationState: payload.publicationState,
           publicationReasonCode: payload.publicationReasonCode,
           r6OutcomeReason: payload.r6OutcomeReason ?? null,
-          synthValidationState: payload.synthValidationState,
+          synthValidationState: _safeValidationState,
           advisoryReason: payload.advisoryReason,
           withholdReason: payload.withholdReason,
         })
