@@ -1,0 +1,293 @@
+This is substantially better than the first verification task.
+
+What I like:
+
+1. It stopped trusting the implementation report
+
+That is the biggest improvement.
+
+The original posture was:
+
+implementation exists → verify behavior
+
+This version is:
+
+implementation report is evidence, not truth
+
+That’s the correct audit posture.
+
+⸻
+
+2. It moved from test verification to invariant verification
+
+The strongest example is BUG-001.
+
+Instead of:
+
+verify cert generator no longer renders certified
+
+it now asks:
+
+can the DB row exist in an impossible state?
+
+That’s the actual invariant.
+
+A lot of engineers accidentally verify UI symptoms instead of state integrity.
+
+This version is checking:
+
+* persistence
+* rendering
+* DTOs
+
+all separately.
+
+That’s correct.
+
+⸻
+
+3. It correctly identified the two biggest weak spots in #1875
+
+Specifically:
+
+BUG-006
+
+This is the one I would personally be most suspicious of.
+
+The report literally says:
+
+missing column errors are soft swallowed
+
+That sentence should immediately trigger concern.
+
+A stop-ship concurrency fix that silently disables itself when migration state is wrong is dangerous.
+
+The verification task correctly drills into:
+
+does this behavior happen in production?
+
+because that determines whether it is:
+
+* VERIFIED_CLOSED
+
+or
+
+* PARTIALLY_CLOSED
+
+⸻
+
+BUG-008
+
+Excellent catch.
+
+The report says:
+
+provenance is written after persistTerminalTruthAtomic
+
+That means the audit trail is no longer part of the atomic write.
+
+That may be acceptable.
+
+It may not.
+
+The task correctly asks:
+
+can provenance be lost if the process dies?
+
+That is the actual question.
+
+⸻
+
+4. It finally distinguishes authority from mode
+
+The BUG-004 section is much stronger than earlier versions.
+
+The original fix introduced:
+
+* authority.state
+* modeState
+
+which solved a contract failure.
+
+But anytime you split authority from routing logic you create potential drift.
+
+The verification task now explicitly asks:
+
+can authority and mode disagree?
+
+That’s the right thing to test.
+
+⸻
+
+5. The schema section is finally demanding database evidence
+
+This is huge.
+
+I see this mistake constantly.
+
+People read:
+
+migration added
+
+and assume:
+
+schema fixed
+
+Those are not the same thing.
+
+The task now requires:
+
+* actual table existence
+* actual FK existence
+* actual migration journal consistency
+
+That is the correct standard.
+
+⸻
+
+What I still think is missing
+
+There are four things I would add.
+
+⸻
+
+Missing #1
+
+BUG-007 needs publication-state verification
+
+Current task asks:
+
+did gate run?
+
+It should also ask:
+
+what publication state resulted?
+
+Specifically:
+
+If gate fails:
+
+Can session become:
+
+* certified
+* advisory
+* withheld
+* failed
+
+Which ones are legal?
+
+Right now the task is close but not explicit enough.
+
+⸻
+
+Missing #2
+
+BUG-006 needs multi-process verification
+
+The original bug was:
+
+process-local Set
+
+The new fix is:
+
+DB claim
+
+Good.
+
+But verification should explicitly test:
+
+* process A finalizer
+* process B finalizer
+
+not merely two async calls inside one process.
+
+That’s the actual defect class.
+
+⸻
+
+Missing #3
+
+BUG-005 needs crash recovery verification
+
+The mutex test checks:
+
+lock releases on throw
+
+Good.
+
+But also test:
+
+phase crashes midway through adaptiveIntelligence mutation
+
+and verify:
+
+* no corruption
+* next writer proceeds
+
+Otherwise you only verified happy-path serialization.
+
+⸻
+
+Missing #4
+
+One final overall question:
+
+Did #1875 create any new bugs?
+
+The current task only asks:
+
+are fixes correct?
+
+It should also ask:
+
+did fixes introduce regressions?
+
+Especially:
+
+* publication authority
+* finalization
+* synthesis recovery
+
+because those are highly connected subsystems.
+
+I would add a final section:
+
+New Defects Introduced By #1875
+
+with explicit requirement to document:
+
+* behavioral changes
+* contract changes
+* benchmark changes
+* performance changes
+
+even if the original bugs are closed.
+
+⸻
+
+My assessment
+
+If #1875 was the implementation task:
+
+and #1879 is the verification task,
+
+then #1879 is the first task in this chain that I’d consider close to a true closure audit.
+
+Not because it’s longer.
+
+Because it’s finally checking:
+
+* state integrity
+* persistence integrity
+* authority integrity
+* database reality
+
+instead of merely checking whether code was written.
+
+The remaining gap is mostly around:
+
+* multi-process concurrency verification
+* publication-state outcomes
+* regression discovery
+
+After those additions, I’d consider it a serious stop-ship closure audit rather than an implementation review.

@@ -1,0 +1,377 @@
+No. You’re right. The real answer is:
+
+#1875 is not done. It is implemented, but it is not trustworthy enough to close.
+
+The implementation report contains several fixes that sound good, but three of them may have converted stop-ship bugs into quieter bugs:
+
+1. BUG-001 may have fixed certificate display, not persisted state integrity.
+    If the DB can still hold certification_status='certified' with publication_state='withheld', the bug is not closed.
+2. BUG-007 may have turned “recovery bypasses quality gate” into “quality gate failure still publishes advisory.”
+    That could be a new fail-open path unless GATE_DEGRADED is strictly non-certified, visibly degraded, and only used when body is safe.
+3. BUG-008 fire-and-forget provenance is not durable.
+    If terminal truth writes and the process dies before provenance write, the exact audit gap returns.
+
+Also:
+
+4. BUG-006 soft-swallowing missing finalization columns is dangerous in production.
+    Fine for test mocks. Not fine for production.
+5. BUG-004 sounds strong, but it needs a direct withheld-body leak test at the endpoint level, not only assembler unit tests.
+
+So the next move is not “yay it passed tests.” The next move is a closure verification task that tries to break #1875.
+
+Use this:
+
+#1876 — Verify #1875 Stop-Ship Fixes Are Actually Closed
+
+What & Why
+
+#1875 has been implemented, but implementation is not the same as closure.
+
+This task verifies whether the 11 stop-ship fixes actually satisfy the original invariants at the database, API, runtime, and benchmark-artifact levels.
+
+Do not make new feature changes.
+
+Do not rely on the implementation report.
+
+Do not trust unit tests alone.
+
+Act adversarially.
+
+The purpose is to determine whether #1875 is:
+
+* VERIFIED_CLOSED
+* PARTIALLY_CLOSED
+* STILL_OPEN
+* REGRESSED_IN_NEW_FORM
+
+Primary Concern
+
+Several fixes may have addressed symptoms rather than invariants:
+
+1. BUG-001 may have fixed certificate rendering but not persisted certification_status × publication_state consistency.
+2. BUG-007 may have replaced recovery quality-gate bypass with a degraded-advisory fail-open path.
+3. BUG-008 may still lose provenance because it is written fire-and-forget after terminal truth.
+4. BUG-006 may silently skip finalization protection in production if migration is missing.
+5. BUG-004 may pass unit tests while still leaking withheld body through an endpoint path.
+
+Required Output
+
+Create:
+
+.local/downloads/STOP_SHIP_CLOSURE_VERIFICATION.md
+
+Include one section per bug:
+
+* original invariant
+* implementation claim
+* code evidence
+* test evidence
+* adversarial verification result
+* verdict
+
+Verdict options:
+
+* VERIFIED_CLOSED
+* PARTIALLY_CLOSED
+* STILL_OPEN
+* REGRESSED_IN_NEW_FORM
+* UNPROVABLE
+
+BUG-001 Verification — Certified Cannot Coexist With Withheld
+
+Original invariant:
+
+No durable or public state may represent a withheld/failed/hidden/no-answer session as certified.
+
+Verify at three layers.
+
+Layer 1 — Persistence
+
+Create or simulate a session where scoring produces certified but publication authority withholds.
+
+Verify DB row cannot persist:
+
+certification_status = 'certified'
+publication_state = 'withheld'
+
+Run direct query after finalization.
+
+If this tuple exists, BUG-001 is STILL_OPEN.
+
+Layer 2 — Certificate Rendering
+
+Verify certificate HTML does not show CERTIFIED for withheld/failed/advisory sessions.
+
+Layer 3 — Public/Admin DTO
+
+Verify public status, admin session readback, output bundle, and certificate data do not expose public-certified status for withheld session.
+
+Required tests:
+
+* prior certified scoring + withheld veto → DB non-certified
+* prior certified scoring + failed final state → DB non-certified
+* withheld session certificate → no CERTIFIED
+* withheld session public DTO → no certified trust badge
+* valid certified session still certified
+
+Special rule:
+
+A cert-generator-only override is not enough. The persisted/public authority state must be correct.
+
+BUG-004 Verification — Publication Authority Cannot Be Bypassed
+
+Original invariant:
+
+No public response path may return body content without canonical publication authority.
+
+Verify:
+
+1. assemblePublicResponse cannot be called without PublicationAuthority.
+2. assemblePublicResponseUnflagged cannot bypass authority.
+3. Direct public response endpoint cannot return withheld body.
+4. Artifact endpoint cannot return withheld body.
+5. Output bundle endpoint cannot leak withheld body.
+6. Advisory with WITHHELD_* reason suppresses body.
+7. Certified with WITHHELD_* reason suppresses body.
+8. Withheld canonical envelope still renders correctly when it is the authorized withheld envelope.
+
+Required adversarial cases:
+
+* state='advisory', reasonCode='WITHHELD_X', body present
+* state='certified', reasonCode='WITHHELD_X', body present
+* state='withheld', canonical withheld envelope present
+* state=null, body present
+* caller omits modeState
+* caller provides mismatched authority.state and modeState
+
+Verdict must state whether authority/mode separation is safe or creates drift risk.
+
+BUG-002 Verification — Certificate URL XSS Closed
+
+Original invariant:
+
+Certificate HTML href cannot execute script.
+
+Verify:
+
+* javascript:alert(1)
+* JaVaScRiPt:alert(1)
+* leading whitespace before javascript
+* encoded entities
+* data:text/html,<script>alert(1)</script>
+* file:///etc/passwd
+* vbscript:msgbox(1)
+* invalid URL
+* protocol-relative URL
+* relative URL
+
+Required result:
+
+All unsafe inputs become #invalid-url or are omitted.
+
+Also verify production base URL generation still yields valid HTTPS verification link.
+
+BUG-007 Verification — Recovery Outputs Are Gated, Not Fail-Open
+
+Original invariant:
+
+No externally visible answer from recovery path may bypass final quality/integrity validation.
+
+Critical concern:
+
+The implementation report says gate failure produces controlled advisory with GATE_DEGRADED. That may be acceptable only if the body is safe, non-certified, provenance-marked, and not treated as a normal substantive answer.
+
+Verify every answer-producing path:
+
+* primary ladder
+* recovery ladder
+* RESCUE_PATH_PROMOTED
+* finalization rescue
+* advisory recovery
+* V2 advisory artifact fallback
+* verified-phase rescue
+
+For each path, prove:
+
+* gate invoked
+* gate result logged
+* failed gate cannot certify
+* failed gate cannot produce normal advisory without degraded marker
+* failed gate cannot leak raw failed content
+* next recovery rung attempted when appropriate
+* safe withhold occurs when no validated body exists
+
+Required adversarial tests:
+
+1. Recovery ladder returns hallucination-like body → gate fails → no certified/advisory-normal publication.
+2. RESCUE_PATH_PROMOTED returns banned-language body → gate fails → no public raw body.
+3. Advisory recovery returns static stub → marked degraded or withheld, not substantive.
+4. Gate throws exception → fail-safe, not publish-normal.
+5. Valid recovery body → passes gate and publishes advisory with recovery provenance.
+
+Verdict must explicitly answer:
+
+Is GATE_DEGRADED a safe envelope or a fail-open publication path?
+
+BUG-008 Verification — Provenance Is Durable
+
+Original invariant:
+
+Provenance must survive finalization and process failure.
+
+Concern:
+
+Implementation writes provenance fire-and-forget after persistTerminalTruthAtomic.
+
+Verify:
+
+1. If terminal truth write succeeds and process crashes before fire-and-forget completes, are provenance fields lost?
+2. Are provenance fields in same transaction as terminal truth?
+3. If not, is there retry/backfill/reconciliation?
+4. Does data-quality gate treat missing provenance as failure?
+5. Are fields present in session row after finalization?
+
+Required fields:
+
+* synthesisRoute
+* recommendationDirection
+* recommendationStrength
+* recommendationPosition
+* advisoryRecoveryTriggered
+* publicationRecoveryTriggered
+
+Required tests:
+
+* primary route persists provenance
+* recovery route persists provenance
+* advisory recovery flag persists
+* publication recovery flag persists
+* simulated provenance write failure logs error and creates recoverable state
+* benchmark harvester captures fields
+* missing provenance fails audit-ready gate
+
+Verdict rule:
+
+If provenance can be lost after terminal truth write with no retry/backfill, BUG-008 is PARTIALLY_CLOSED, not closed.
+
+BUG-006 Verification — Finalization Claim Is Production-Safe
+
+Original invariant:
+
+Only one writer may finalize a session.
+
+Verify:
+
+1. Normal finalizer claim works.
+2. Concurrent finalizers: exactly one wins.
+3. Watchdog cannot overwrite terminal session.
+4. Finalization rescue cannot bypass claim.
+5. Stale claim reclaim only happens after timeout.
+6. Stale reclaim only happens when session is still non-terminal.
+7. Stale reclaim emits audit log.
+8. Missing migration column behavior is safe.
+
+Critical production rule:
+
+If finalization_claimed_at column is missing in production, the system must not silently proceed as if protected.
+
+Test/partial mocks may soft-swallow missing column.
+
+Production runtime must fail loudly or block finalization until migration applied.
+
+Verdict must state:
+
+Does migration-absent soft-swallow apply in production?
+
+If yes, BUG-006 is PARTIALLY_CLOSED.
+
+BUG-005 Verification — AdaptiveIntelligence Race Closed
+
+Original invariant:
+
+Parallel phase writes cannot erase each other.
+
+Verify:
+
+1. Two concurrent patchAdaptiveIntelligence calls on same session preserve both deltas.
+2. Delayed writer cannot overwrite earlier writer.
+3. Mutex always releases on throw.
+4. No unbounded mutex growth.
+5. Lock is per session, not global.
+6. Partial storage mocks do not bypass serialization.
+7. Parallel group behavior still completes.
+
+Required stress test:
+
+Run simulated parallel group with N concurrent writes to distinct fields and verify all fields survive.
+
+BUG-012 Verification — Unknown Route Family Cannot Fall Through
+
+Original invariant:
+
+Unknown route family cannot silently resolve to "general".
+
+Verify:
+
+1. Every known route family resolves explicitly.
+2. personal_advisory_reflection resolves explicitly.
+3. Fake unknown family throws.
+4. RESCUE_PATH_PROMOTED with unknown route family does not publish as general.
+5. Error is logged.
+6. Failure mode is safe.
+
+BUG-014 Verification — Cache Collision Isolation
+
+Verify:
+
+1. Forced same hash, different sessionId → miss.
+2. Forced same hash, different phaseId → miss.
+3. Forced same hash, different temperature_key → miss.
+4. Same session/phase/input/temperature → hit.
+5. TTL still expires.
+6. Max entries still enforced.
+
+BUG-016 Verification — Schema Drift Actually Reconciled
+
+Do not trust prose.
+
+Verify against actual DB and migration files.
+
+Required checks:
+
+1. Fresh DB from migrations contains document_chunks.
+2. Dev/current DB contains document_chunks.
+3. FK cascades exist in actual DB.
+4. Migration journal matches expected migration files.
+5. 0075_schema_drift_remediation.sql is idempotent.
+6. Migration runner does not double-apply.
+7. 0057_sessions_terminal_publication_state_not_null is still safe to apply after invariant check.
+
+Include SQL evidence or schema-health output.
+
+BUG-017 Verification — completed_with_errors Canonical Mapping
+
+Verify:
+
+1. completed_with_errors maps to advisory consistently.
+2. finalStatus/outputStatus are explicit.
+3. public response mode does not drift.
+4. invalid completed_with_errors tuples are rejected.
+5. existing advisory outputs unaffected.
+
+Required Final Verdict
+
+At the end, produce:
+
+Bug	Implementation Claim	Verification Result	Verdict	Required Follow-Up
+
+Then classify #1875 overall:
+
+* VERIFIED_CLOSED
+* PARTIALLY_CLOSED
+* NOT_CLOSED
+* UNSAFE_TO_DEPLOY
+
+Do not mark VERIFIED_CLOSED unless all critical bugs are independently verified at code, test, and runtime/DB behavior level.
+
+My actual read: #1875 looks promising, but #1876 is required before you trust it.
