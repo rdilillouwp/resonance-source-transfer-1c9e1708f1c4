@@ -814,10 +814,27 @@ export async function persistCanonicalTerminalState(
                     _sharpenedRescueBody = _sharpenResult.output;
                   }
                 } catch (_rescueSharpenErr) {
-                  console.warn(
-                    `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: sharpening failed (non-fatal, using unsharpen body):`,
-                    _rescueSharpenErr instanceof Error ? _rescueSharpenErr.message : String(_rescueSharpenErr),
-                  );
+                  // BUG-012: "Unknown route family" is a hard enforcement failure —
+                  // it means a new route family was added to the synthesizer but was
+                  // never registered in the sharpening resolver. Publishing unsharpened
+                  // output for an unknown family violates quality enforcement.
+                  // Fail-CLOSED: clear the rescue body so the gate below rejects it.
+                  const _sharpenErrMsg = _rescueSharpenErr instanceof Error
+                    ? _rescueSharpenErr.message : String(_rescueSharpenErr);
+                  const _isUnknownRouteFamily = _sharpenErrMsg.includes("Unknown route family");
+                  if (_isUnknownRouteFamily) {
+                    _sharpenedRescueBody = ""; // force integrity gate rejection
+                    console.error(
+                      `[BUG-012][RESCUE-SHARPEN-FAIL-CLOSED] Session ${sessionId}: ` +
+                      `rescue body REJECTED — route family not registered in sharpening resolver. ` +
+                      `error="${_sharpenErrMsg}"`,
+                    );
+                  } else {
+                    console.warn(
+                      `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: sharpening failed (non-fatal, using unsharpen body):`,
+                      _sharpenErrMsg,
+                    );
+                  }
                 }
                 // BUG-007: Gate the audit-log rescue body through checkOutputIntegrityGate
                 // before promoting it to advisory. Without this, a collapsed rescue body

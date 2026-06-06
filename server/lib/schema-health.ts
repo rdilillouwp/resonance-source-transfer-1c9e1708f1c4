@@ -16,10 +16,17 @@ interface MigrationHealthResult {
   healthy: boolean;
 }
 
+interface FKCascadeCheck {
+  constraintName: string;
+  table: string;
+  referencedTable: string;
+}
+
 interface SchemaHealthResult {
   valid: boolean;
   missingTables: string[];
   missingColumns: { table: string; column: string }[];
+  missingFKCascades: FKCascadeCheck[];
   migrationHealth: MigrationHealthResult;
   checkedAt: string;
 }
@@ -129,6 +136,31 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "auto_benchmark_cases", column: "diagnostic_payload" },
   // Document chunks full-text search
   { table: "document_chunks", column: "content" },
+  // BUG-006: Finalization claim gate columns (migration 0076)
+  { table: "sessions", column: "finalization_claimed_at" },
+  { table: "sessions", column: "finalization_claimed_by" },
+  // BUG-008: 6 provenance fields (migration 0077)
+  { table: "sessions", column: "synthesis_route" },
+  { table: "sessions", column: "recommendation_direction" },
+  { table: "sessions", column: "recommendation_strength" },
+  { table: "sessions", column: "recommendation_position" },
+  { table: "sessions", column: "advisory_recovery_triggered" },
+  { table: "sessions", column: "publication_recovery_triggered" },
+];
+
+// ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────
+// These are the 7 FK constraints from BUG-016 schema drift.
+// We verify that each exists in information_schema.referential_constraints
+// with DELETE_RULE = 'CASCADE'. A missing entry means the constraint was
+// added without CASCADE or was never applied (data corruption risk on parent delete).
+const REQUIRED_FK_CASCADES: FKCascadeCheck[] = [
+  { constraintName: "phase_executions_session_id_fkey", table: "phase_executions", referencedTable: "sessions" },
+  { constraintName: "audit_logs_session_id_fkey", table: "audit_logs", referencedTable: "sessions" },
+  { constraintName: "feedback_session_id_fkey", table: "feedback", referencedTable: "sessions" },
+  { constraintName: "symbol_extractions_session_id_fkey", table: "symbol_extractions", referencedTable: "sessions" },
+  { constraintName: "output_bundles_session_id_fkey", table: "output_bundles", referencedTable: "sessions" },
+  { constraintName: "document_chunks_session_id_fkey", table: "document_chunks", referencedTable: "sessions" },
+  { constraintName: "session_replay_session_id_fkey", table: "session_replay", referencedTable: "sessions" },
 ];
 
 // ─── Migration health check ────────────────────────────────────────────────
@@ -193,6 +225,7 @@ let lastResult: SchemaHealthResult | null = null;
 export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
   const missingTables: string[] = [];
   const missingColumns: { table: string; column: string }[] = [];
+  const missingFKCascades: FKCascadeCheck[] = [];
 
   const tableResult = await db.execute(sql`
     SELECT table_name FROM information_schema.tables 
@@ -224,12 +257,41 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
     }
   }
 
+  // ── BUG-016: FK cascade verification ──────────────────────────────────────
+  // Query information_schema.referential_constraints to confirm each required
+  // FK constraint exists AND has DELETE_RULE = 'CASCADE'. A missing or non-cascade
+  // constraint is reported in missingFKCascades for operator action.
+  try {
+    const fkResult = await db.execute(sql`
+      SELECT rc.constraint_name, tc.table_name, rc.delete_rule
+      FROM information_schema.referential_constraints rc
+      JOIN information_schema.table_constraints tc
+        ON rc.constraint_name = tc.constraint_name
+        AND tc.constraint_schema = 'public'
+      WHERE rc.constraint_schema = 'public'
+        AND rc.delete_rule = 'CASCADE'
+    `);
+    const cascadeConstraints = new Set(
+      (fkResult.rows as { constraint_name: string }[]).map(r => r.constraint_name)
+    );
+    for (const fk of REQUIRED_FK_CASCADES) {
+      if (!cascadeConstraints.has(fk.constraintName)) {
+        missingFKCascades.push(fk);
+      }
+    }
+  } catch {
+    // Non-fatal: information_schema query failure should not block schema health response.
+    // The missing-cascade list will be empty (optimistic), not false-positive.
+  }
+
   const migrationHealth = checkMigrationHealth();
 
   const result: SchemaHealthResult = {
-    valid: missingTables.length === 0 && missingColumns.length === 0 && migrationHealth.healthy,
+    valid: missingTables.length === 0 && missingColumns.length === 0 &&
+           missingFKCascades.length === 0 && migrationHealth.healthy,
     missingTables,
     missingColumns,
+    missingFKCascades,
     migrationHealth,
     checkedAt: new Date().toISOString(),
   };

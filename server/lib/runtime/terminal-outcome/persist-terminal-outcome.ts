@@ -531,16 +531,31 @@ export async function persistTerminalOutcome(
     const _claimId = `persistTerminalOutcome:${process.pid}:${Date.now()}`;
     const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
     if (!_claimed) {
-      // BUG-006: Non-fatal skip — another writer already claimed this session.
-      // The winner will complete finalization; the loser exits cleanly without
-      // writing anything. This is NOT an error — it is the correct single-writer
-      // behavior under concurrent invocations.
+      // The regular claim failed — either another writer is actively finalizing
+      // (concurrent invocation) or a prior claimer crashed and left a stale claim.
+      // BUG-006: Attempt stale-claim recovery: reclaimStaleFinalization() only
+      // succeeds if the existing claim is older than FINALIZATION_STALE_CLAIM_TIMEOUT_MS,
+      // which means the prior writer crashed or was killed before completing.
+      // If the existing claim is fresh (active concurrent writer), this returns false
+      // and we skip safely — the active writer will complete finalization.
+      const _watchdogClaimId = `persistTerminalOutcome:watchdog:${process.pid}:${Date.now()}`;
+      const _reclaimed = await storage.reclaimStaleFinalization(outcome.sessionId, _watchdogClaimId);
+      if (!_reclaimed) {
+        // BUG-006: Non-fatal skip — an active writer owns finalization.
+        // The winner will complete finalization; the loser exits cleanly.
+        // This is NOT an error — it is the correct single-writer behavior.
+        console.warn(
+          `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
+          `claim denied (active writer owns finalization) — skipping this invocation.`,
+        );
+        return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
+      }
+      // Stale claim reclaimed — prior claimer crashed. Proceed with finalization.
       console.warn(
-        `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
-        `finalization claim lost to another writer — skipping this invocation. ` +
-        `The winning writer will complete finalization.`,
+        `[BUG-006][STALE-RECLAIM] session=${outcome.sessionId}: ` +
+        `stale claim reclaimed by watchdog — prior claimer was killed before completing. ` +
+        `Proceeding with finalization. watchdogClaimId=${_watchdogClaimId}`,
       );
-      return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
     }
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
