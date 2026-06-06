@@ -192,7 +192,19 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     executionVersion: session.executionVersion || "legacy",
     executionMode,
     integrityScore,
-    certificationStatus: qualityGatePassed ? "certified" : "needs_review",
+    // BUG-001: certificationStatus must agree with the persisted publication state.
+    // When V2 is active, the canonical publication state is the source of truth.
+    // A session that is withheld or failed MUST NOT appear as "certified" in the
+    // proof certificate, regardless of what the local quality-gate score says.
+    certificationStatus: (() => {
+      if (v2On) {
+        const ps = (session.publicationState as string | null) ?? null;
+        if (ps === "withheld" || ps === "failed") return "needs_review";
+        if (ps === "advisory") return "advisory";
+        // ps === "certified" (or null/unknown): fall through to quality-gate score.
+      }
+      return qualityGatePassed ? "certified" : "needs_review";
+    })(),
     validationResult,
     qualityGatePassed,
     rootHash: proofChainResult?.rootHash || null,
@@ -216,6 +228,26 @@ function escHtml(str: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+/**
+ * BUG-002: Sanitize a verification URL so it can be safely embedded in an
+ * HTML href attribute. Allows only https: URLs — any other scheme (javascript:,
+ * data:, http:, etc.) is replaced with a safe placeholder so the certificate
+ * cannot be used as an XSS vector even when data.verificationUrl is attacker-
+ * controlled. escHtml() alone cannot prevent javascript: injection because it
+ * only escapes HTML entities, not URI schemes.
+ */
+function sanitizeVerificationUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") {
+      return "#invalid-url";
+    }
+    return escHtml(url);
+  } catch {
+    return "#invalid-url";
+  }
 }
 
 function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { filename: string; charCount: number } | null): string {
@@ -571,7 +603,7 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
       Verify this certificate independently by visiting the verification URL below.<br>
       The proof chain can be re-validated against the Resonance Protocol verification endpoint.
     </p>
-    <a href="${escHtml(data.verificationUrl)}" class="verify-url" target="_blank" rel="noopener">${escHtml(data.verificationUrl)}</a>
+    <a href="${sanitizeVerificationUrl(data.verificationUrl)}" class="verify-url" target="_blank" rel="noopener">${escHtml(data.verificationUrl)}</a>
     <div class="no-print">
       <button class="print-btn" onclick="window.print()">&#x1F5B6; Save as PDF</button>
     </div>

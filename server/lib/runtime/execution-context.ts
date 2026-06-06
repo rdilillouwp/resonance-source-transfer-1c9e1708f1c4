@@ -44,6 +44,15 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Session } from "@shared/schema";
 import { storage, ADAPTIVE_INTELLIGENCE_NARROW_FIELDS } from "../../storage";
 
+// BUG-005: Per-session mutex for the non-narrow patchAdaptiveIntelligence path.
+// Concurrent callers (phase executors, post-delivery IIFE, finalizeSession, watchdog)
+// all call patchAdaptiveIntelligence and can race on the JSONB read-modify-write cycle
+// inside updateSessionAdaptiveIntelligence — the second writer clobbers the first.
+// We serialise only the non-narrow path (the narrow path already uses atomic jsonb_set).
+// Implementation: a "promise chain" mutex: each session holds a reference to the latest
+// pending write promise; new callers append to the end of the chain.
+const _aiPatchMutex = new Map<number, Promise<void>>();
+
 export interface PhaseExecutionContext {
   sessionId: number;
   /** Mutable holder so wrappers can re-prime / invalidate the snapshot in place. */
@@ -147,7 +156,36 @@ export async function patchAdaptiveIntelligence(
     const field = keys[0];
     await storage.updateSessionAdaptiveIntelligenceField(sessionId, field, patch[field]);
   } else {
-    await storage.updateSessionAdaptiveIntelligence(sessionId, patch);
+    // BUG-005: serialise concurrent non-narrow writes via a per-session promise chain.
+    // Each caller waits for the previous chain entry to settle before starting its write,
+    // preventing last-write-wins clobbering of concurrent JSONB patches.
+    //
+    // Pattern: "resolve-on-finish" mutex
+    //   1. Grab the current tail of the chain (prev).
+    //   2. Create a new resolver (lock) and register it as the new tail immediately,
+    //      so the next concurrent caller will queue behind OUR lock (not prev).
+    //   3. Wait for prev to settle (may have failed; we swallow its error).
+    //   4. Do the actual write.
+    //   5. Release our lock in finally so the next queued caller can proceed.
+    const prev = _aiPatchMutex.get(sessionId) ?? Promise.resolve();
+    let resolveLock!: () => void;
+    const lock = new Promise<void>(res => { resolveLock = res; });
+    // Register lock as the new tail BEFORE awaiting prev.
+    _aiPatchMutex.set(sessionId, lock);
+    try {
+      await prev; // wait for previous holder to finish (swallow its error)
+    } catch {
+      // Previous holder failed; proceed anyway so we don't deadlock.
+    }
+    try {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, patch);
+    } finally {
+      resolveLock(); // unblock the next queued caller
+      // Cleanup: if we are still the tail (no new waiter queued after us), drop the entry.
+      if (_aiPatchMutex.get(sessionId) === lock) {
+        _aiPatchMutex.delete(sessionId);
+      }
+    }
   }
 
   // Snapshot mirror is identical regardless of the storage path taken.

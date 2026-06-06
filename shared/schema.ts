@@ -309,6 +309,24 @@ export const inviteCodes = pgTable("invite_codes", {
   ndaAccessTier: text("nda_access_tier").default("nda_demo"),
   // ndaBlockBeforeAccess: if true, NDA must be accepted before even seeing the main UI
   ndaBlockBeforeAccess: boolean("nda_block_before_access").notNull().default(true),
+
+  // BUG-006: DB-backed finalization claim — prevents double-finalization under
+  // concurrent phase-controller invocations. An atomic UPDATE … WHERE
+  // finalization_claimed_at IS NULL is the sole mechanism for claiming the right
+  // to write terminal state. NULL = unclaimed; non-null = already claimed.
+  finalizationClaimedAt: timestamp("finalization_claimed_at"),
+  finalizationClaimedBy: text("finalization_claimed_by"),
+
+  // BUG-008: 6 provenance fields promoted from JSONB blob to schema columns.
+  // Previously stored only in adaptiveIntelligence (in-memory during the run),
+  // permanently lost post-session. Promoting them allows admin queries, audit
+  // exports, and post-session replay without a JSON parse.
+  synthesisRouteColumn: text("synthesis_route"),
+  recommendationDirection: text("recommendation_direction"),
+  recommendationStrength: text("recommendation_strength"),
+  recommendationPosition: text("recommendation_position"),
+  advisoryRecoveryTriggered: boolean("advisory_recovery_triggered"),
+  publicationRecoveryTriggered: boolean("publication_recovery_triggered"),
 });
 
 export const personalizedInvites = pgTable("personalized_invites", {

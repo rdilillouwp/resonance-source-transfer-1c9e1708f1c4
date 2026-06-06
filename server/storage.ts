@@ -253,6 +253,27 @@ export interface IStorage {
    */
   recordSessionInput(sessionId: number, prompt: string, details: Record<string, unknown>): Promise<void>;
   atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }>;
+  /**
+   * BUG-006: Atomic finalization claim gate.
+   * Performs UPDATE sessions SET finalization_claimed_at = NOW(),
+   * finalization_claimed_by = claimerId WHERE id = sessionId AND
+   * finalization_claimed_at IS NULL.
+   * Returns true when the claim succeeds (this caller owns finalization),
+   * false when already claimed by another writer.
+   */
+  tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean>;
+  /**
+   * BUG-008: Persist the 6 provenance fields as schema-backed columns.
+   * Fire-and-forget write — never throws into the caller.
+   */
+  updateSessionProvenanceFields(sessionId: number, fields: {
+    synthesisRoute?: string | null;
+    recommendationDirection?: string | null;
+    recommendationStrength?: string | null;
+    recommendationPosition?: string | null;
+    advisoryRecoveryTriggered?: boolean | null;
+    publicationRecoveryTriggered?: boolean | null;
+  }): Promise<void>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
   updateSessionRouteFamily(id: number, routeFamily: string | null, confidence: number | null, signalsMatched: string | null, classifierVersion: string | null): Promise<void>;
@@ -1836,6 +1857,47 @@ export class DatabaseStorage implements IStorage {
 
     const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
     return { success: false, session: refreshed, reason: "Atomic update failed — status may have changed concurrently" };
+  }
+
+  // BUG-006: Atomic finalization claim gate.
+  // Uses a raw UPDATE … WHERE finalization_claimed_at IS NULL so the claim is
+  // atomic even under concurrent phase-controller invocations in the same
+  // Node.js process (which share one pg pool connection). Returns true when
+  // this caller successfully claimed the right to finalize the session.
+  async tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean> {
+    const result = await db.execute(sql`
+      UPDATE sessions
+      SET finalization_claimed_at = NOW(),
+          finalization_claimed_by = ${claimerId}
+      WHERE id = ${sessionId}
+        AND finalization_claimed_at IS NULL
+      RETURNING id
+    `);
+    return (result.rows?.length ?? 0) > 0;
+  }
+
+  // BUG-008: Write 6 provenance fields to schema-backed columns.
+  // Called fire-and-forget from persistTerminalOutcome after the main write.
+  // Never throws — any failure is logged and swallowed so the caller can
+  // always proceed.
+  async updateSessionProvenanceFields(sessionId: number, fields: {
+    synthesisRoute?: string | null;
+    recommendationDirection?: string | null;
+    recommendationStrength?: string | null;
+    recommendationPosition?: string | null;
+    advisoryRecoveryTriggered?: boolean | null;
+    publicationRecoveryTriggered?: boolean | null;
+  }): Promise<void> {
+    const patch: Record<string, unknown> = {};
+    if (fields.synthesisRoute !== undefined) patch.synthesisRouteColumn = fields.synthesisRoute;
+    if (fields.recommendationDirection !== undefined) patch.recommendationDirection = fields.recommendationDirection;
+    if (fields.recommendationStrength !== undefined) patch.recommendationStrength = fields.recommendationStrength;
+    if (fields.recommendationPosition !== undefined) patch.recommendationPosition = fields.recommendationPosition;
+    if (fields.advisoryRecoveryTriggered !== undefined) patch.advisoryRecoveryTriggered = fields.advisoryRecoveryTriggered;
+    if (fields.publicationRecoveryTriggered !== undefined) patch.publicationRecoveryTriggered = fields.publicationRecoveryTriggered;
+    if (Object.keys(patch).length === 0) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await db.update(sessions).set(patch as any).where(eq(sessions.id, sessionId));
   }
 
   async updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session> {

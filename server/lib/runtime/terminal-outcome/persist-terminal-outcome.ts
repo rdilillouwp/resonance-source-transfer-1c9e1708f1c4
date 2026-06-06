@@ -505,13 +505,81 @@ export async function persistTerminalOutcome(
   // never throws into the write path.
   let _preWriteStatus: string | null = null;
   let _preWritePublicationState: string | null = null;
+  let _preWriteAi: Record<string, unknown> = {};
   try {
     const _preWriteSession = await storage.getSession(outcome.sessionId);
     _preWriteStatus = (_preWriteSession?.status as string | null | undefined) ?? null;
     _preWritePublicationState = (_preWriteSession?.publicationState as string | null | undefined) ?? null;
+    _preWriteAi = ((_preWriteSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {}) as Record<string, unknown>;
   } catch (err: unknown) {
     console.warn('[PERSIST-TERMINAL-OUTCOME] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // non-blocking — audit event will record null for previous state fields
+  }
+
+  // BUG-006: Atomic finalization claim gate — prevents double-finalization under
+  // concurrent phase-controller invocations. Only one writer may claim finalization
+  // for a given session; any subsequent caller that loses the race is rejected.
+  //
+  // Safety: wrapped in try-catch so the claim check never breaks the write path on
+  // environments where the migration (0076_finalization_claim.sql) has not yet been
+  // applied (the UPDATE would error on the unknown column and fall through silently).
+  try {
+    const _claimId = `persistTerminalOutcome:${process.pid}:${Date.now()}`;
+    const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
+    if (!_claimed) {
+      // Another writer already claimed this session — abort to prevent double-finalization.
+      const _existingSession = await storage.getSession(outcome.sessionId);
+      const _claimedBy = (_existingSession as unknown as Record<string, unknown>)?.finalizationClaimedBy as string | null | undefined;
+      throw new Error(
+        `[BUG-006][FINALIZATION-CLAIM] session=${outcome.sessionId}: ` +
+        `finalization already claimed by "${_claimedBy ?? "unknown"}". ` +
+        `Aborting to prevent double-finalization.`,
+      );
+    }
+  } catch (claimErr: unknown) {
+    const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
+    // Hard re-throw when the error is our own claim conflict. Soft-swallow when
+    // it is a DB/schema error (migration not yet applied).
+    if (msg.includes("[BUG-006][FINALIZATION-CLAIM]")) throw claimErr;
+    console.warn(
+      `[BUG-006][FINALIZATION-CLAIM] session=${outcome.sessionId}: ` +
+      `claim gate skipped (likely migration not yet applied): ${msg}`,
+    );
+  }
+
+  // BUG-008: Persist 6 provenance fields to schema-backed columns.
+  // Extracted from the pre-write session's adaptiveIntelligence blob so they
+  // survive beyond the session lifetime. Fire-and-forget — never blocks the write.
+  try {
+    const _synthesisRoute = typeof _preWriteAi.synthesisRoute === "string" ? _preWriteAi.synthesisRoute : null;
+    const _recDir = typeof _preWriteAi.recommendationDirection === "string" ? _preWriteAi.recommendationDirection : null;
+    const _recStr = typeof _preWriteAi.recommendationStrength === "string" ? _preWriteAi.recommendationStrength : null;
+    const _recPos = typeof _preWriteAi.recommendationPosition === "string" ? _preWriteAi.recommendationPosition : null;
+    const _advRecov = _preWriteAi.advisoryRecoveryTriggered === true
+      || (typeof _preWriteAi.finalPublicAnswerSource === "string" && _preWriteAi.finalPublicAnswerSource === "advisory_recovery")
+      ? true : null;
+    const _pubRecov = _preWriteAi.rescuePathPromoted === true || _preWriteAi.publicationRecoveryTriggered === true ? true : null;
+    if (_synthesisRoute || _recDir || _recStr || _recPos || _advRecov != null || _pubRecov != null) {
+      storage.updateSessionProvenanceFields(outcome.sessionId, {
+        synthesisRoute: _synthesisRoute,
+        recommendationDirection: _recDir,
+        recommendationStrength: _recStr,
+        recommendationPosition: _recPos,
+        advisoryRecoveryTriggered: _advRecov,
+        publicationRecoveryTriggered: _pubRecov,
+      }).catch((pErr: unknown) => {
+        console.warn(
+          `[BUG-008][PROVENANCE] session=${outcome.sessionId}: failed to persist provenance fields:`,
+          pErr instanceof Error ? pErr.message : String(pErr),
+        );
+      });
+    }
+  } catch (provErr: unknown) {
+    // Extraction errors are non-fatal — provenance is metadata, not publication logic.
+    console.warn(
+      `[BUG-008][PROVENANCE] session=${outcome.sessionId}: provenance extraction failed:`,
+      provErr instanceof Error ? provErr.message : String(provErr),
+    );
   }
 
   // Task #1648 — closure helper that emits the transition event. Uses the

@@ -1260,6 +1260,36 @@ export async function persistCanonicalTerminalState(
         r.includes("candidate contract"),
       );
 
+      // BUG-007: Before deciding to promote withheld→advisory, run the rescue
+      // candidate body through checkOutputIntegrityGate. Without this check,
+      // rescue-path outputs bypass the integrity gate (which only fires at line
+      // ~895 when v2Pub is already "certified" or "advisory"). A collapsed rescue
+      // body must be blocked from promotion even when the resolver approved its
+      // substance. On breach, set _breachCollapseNonPromotable=true so the
+      // promotion gate below rejects the session.
+      if (v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable) {
+        const _rescueCandidateBody =
+          _synthSanitized || fpa || _stdSanitized || _pdoSanitized || _auditLogRescueBody || null;
+        if (_rescueCandidateBody) {
+          const _rescueGateResult = checkOutputIntegrityGate({
+            sessionId,
+            synthesizedOutput: _rescueCandidateBody,
+            baselineOutput: _stdSanitized || null,
+            publicationState: "advisory",
+            synthesisStatus: _synthStatusForGate,
+          });
+          if (_rescueGateResult.breach) {
+            console.error(
+              `[BUG-007][RESCUE-GATE] session=${sessionId}: ` +
+              `withheld→advisory rescue BLOCKED by integrity gate — body collapsed. ` +
+              `outputLen=${_rescueGateResult.outputLen} baselineLen=${_rescueGateResult.baselineLen} ` +
+              `breach: ${_rescueGateResult.breachDetail}`,
+            );
+            _breachCollapseNonPromotable = true;
+          }
+        }
+      }
+
       // When v2Pub is "withheld" and the resolver said "certified" (body safe,
       // Task #1277 original) OR "advisory" (Task #1282 answerability fallback,
       // Task #1306 Bug-G), promote the effective publication state to advisory.

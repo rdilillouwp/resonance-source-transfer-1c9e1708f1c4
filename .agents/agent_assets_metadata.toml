@@ -3216,3 +3216,9 @@ id = "ILKtdfUKVnyCiU3FDfyx1"
 uri = "file://.local/downloads/RESONANCE_FULL_BUG_CENSUS.md"
 type = "text"
 title = "RESONANCE Full Bug Census"
+
+[[outputs]]
+id = "iGQ4lKVMGhsGXq5X9ozIc"
+uri = "file://.local/downloads/STOP_SHIP_IMPLEMENTATION_REPORT.md"
+type = "text"
+title = "STOP-SHIP Implementation Report — 11 bugs closed"

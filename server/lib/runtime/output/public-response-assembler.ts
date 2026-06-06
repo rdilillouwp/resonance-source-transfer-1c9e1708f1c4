@@ -314,8 +314,12 @@ export interface AssembleOptions {
    *    advisory  → qualified / useful_but_conditional
    *    withheld  → honest_failure / not_enough_signal
    *    failed    → honest_failure / not_enough_signal
-   *  When omitted (or `null`) the answerability-driven mapping is used. */
-  canonicalPublicationState?: import("@shared/terminal-state").TerminalState | null;
+   *  BUG-004: This field is REQUIRED (not optional) — callers that provide an
+   *  AssembleOptions object MUST include the canonical publication state so the
+   *  assembler always uses the authoritative persisted value rather than
+   *  falling back to the answerability-driven mapping. Omitting this field
+   *  when options is provided is a compile-time error. */
+  canonicalPublicationState: import("@shared/terminal-state").TerminalState | null;
   /** Task #1149 — locked posture / confidence ceiling produced by the
    *  truth integrity arbitration layer (stage 6 of the pipeline). The
    *  assembler treats `postureCeiling` as a strict ceiling: an existing

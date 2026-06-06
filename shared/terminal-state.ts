@@ -56,6 +56,11 @@ export function coerceTerminalState(value: unknown): TerminalState | null {
   if (lower === "certified") return "certified";
   if (lower === "advisory" || lower === "provisional") return "advisory";
   if (lower === "withheld" || lower === "failed") return "withheld";
+  // BUG-017: completed_with_errors is a degraded session status (final_status=degraded,
+  // publication_state=advisory). When code uses session.status as a proxy for the
+  // publication state (e.g. in legacy reads), coerce it to advisory so the assembler
+  // and certificate generator pick the correct mode rather than falling back to null.
+  if (lower === "completed_with_errors") return "advisory";
   return null;
 }
 

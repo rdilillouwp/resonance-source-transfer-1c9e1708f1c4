@@ -18,3 +18,4 @@
 - [ECPE cap and benchmark guards](ecpe-cap-and-benchmark-guards.md) — ECPE error downgrades certified→advisory; benchmark_eligible protects from stale cleanup; terminalStateLocked watchdog guard; certified+failed pre-read throw; scoring excludes failed/withheld
 - [SynthesisInput uses originalUserInput not userInput](synthesis-input-field-name.md) — field is originalUserInput; code that wrote userInput caused a TS error; sanitization at synthesizeFinalAnswer entry must use originalUserInput
 - [Integration test crash-recovery must exclude in_progress sessions](integration-test-cleanup-guard.md) — crash-recovery cleanup query in setup-integration.ts must filter `AND s.status != 'in_progress'`; also mock research-data-service in full-protocol-suite.test.ts to prevent real HTTP calls causing FK violations
+- [Finalization claim gate](finalization-claim-gate.md) — tryClaimFinalization atomic UPDATE prevents double-finalization; soft-swallow if migration not applied

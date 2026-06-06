@@ -216,10 +216,13 @@ export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseC
     s.totalMisses++;
     return { hit: false, invalidationReason: "no_entry" };
   }
+  // BUG-014: temperature_key must be included in the formal-key comparison.
+  // A phase cached at temperature=0.0 must NOT be returned for a call at temperature=0.7
+  // — different temperatures produce different distributions and must not share an entry.
   const fields: (keyof PhaseCacheKey)[] = [
     "input_hash", "dependency_hash", "prompt_version",
     "validator_version", "phase_logic_version", "handoff_version",
-    "provider_key", "route_type",
+    "provider_key", "route_type", "temperature_key",
   ];
   for (const f of fields) {
     if (existing.key[f] !== key[f]) {
