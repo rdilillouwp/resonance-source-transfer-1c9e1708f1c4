@@ -439,17 +439,35 @@ export async function buildPublicResponseForSession(
             ? "FAILED"
             : null;
 
-  // BUG-004: Publication authority is built from the RAW extracted canonical
-  // state (NOT the advisory fallback used for display fields below). When the
-  // extracted state is null — meaning authority is genuinely unknown — the
-  // resulting bodyPermission is "none" (fail-closed), ensuring body suppression
-  // rather than a silent advisory-fallback body leak.
+  // BUG-004: Publication authority is built from `session.publicationState` (the
+  // persisted DB column — the explicit, stored publication decision), NOT from
+  // `_extractedCanonicalState` (which reads finalStatus/delivery_tier for mode
+  // selection). The two signals are intentionally separated:
   //
-  // `canonicalState` (= _extractedCanonicalState ?? "advisory") continues to
-  // drive display-only fields (validationResult, modeFromCanonicalState, etc.)
-  // because those control posture presentation, not security/release authority.
+  //   authority.state  = coerceTerminalState(session.publicationState) — governs
+  //                      body-permission enforcement (bodyPermission field).
+  //   modeState        = _extractedCanonicalState — governs pickEffectiveMode
+  //                      (canonical vs. assessment-driven routing).
+  //
+  // Why the split matters:
+  //   A session may have publicationState="withheld" (stored authority from a
+  //   previous finalization) with finalStatus="knowledge_gap" (a non-TerminalState
+  //   string that coerces to null via extractCanonicalPublicationState). If we
+  //   built authority from _extractedCanonicalState, the withheld body permission
+  //   would be lost (null state → bodyPermission:"none" without the withheld
+  //   exception), suppressing the canonical withheld envelope. Using the column
+  //   value preserves the correct bodyPermission while passing modeState:null keeps
+  //   mode selection assessment-driven (the correct routing for knowledge_gap).
+  //
+  // For sessions without a stored publicationState (null column), authority falls
+  // back to _extractedCanonicalState, preserving the original fail-closed
+  // behavior: null → bodyPermission:"none" → body suppressed (unknown authority).
+  const _columnPublicationState =
+    coerceTerminalState((session as Record<string, unknown>).publicationState)
+    ?? _extractedCanonicalState;
+
   const _publicationAuthority = makePublicationAuthority(
-    _extractedCanonicalState,
+    _columnPublicationState,
     (ai.publicationReasonCode as string | null | undefined) ?? null,
   );
 
@@ -457,6 +475,10 @@ export async function buildPublicResponseForSession(
     disagreementResolution,
     calibrationProfile,
     bestDecisionPayload,
+    // BUG-004: modeState = _extractedCanonicalState (from finalStatus/delivery_tier),
+    // separate from authority.state (from publicationState column). pickEffectiveMode
+    // uses modeState so that mode routing is not influenced by the column authority.
+    modeState: _extractedCanonicalState,
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,

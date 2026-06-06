@@ -501,13 +501,12 @@ describe("benchmark corpus → response mode alignment", () => {
   }
 });
 
-// ── BUG-004: reason-code body suppression enforcement ────────────────────────
-// The assembler must suppress synthesizedAnswer when authority.bodyPermission is
-// "none" because of a blocking reason code (WITHHELD_*/HARDLOCK_*), even when
-// the coarse state is advisory. State-only "none" (withheld/null state, no
-// blocking reason code) must NOT suppress — those paths are handled by
-// pickEffectiveMode (Task #1149 Block F preserved for withheld state).
-describe("assembler — BUG-004 body-permission reason-code enforcement", () => {
+// ── BUG-004: uniform bodyPermission enforcement ───────────────────────────────
+// bodyPermission === "none" → always suppress, except "withheld" state (canonical
+// withheld envelope must flow per Task #1149 Block F). All other "none" causes —
+// blocking reason code (WITHHELD_*/HARDLOCK_*), null state (unknown authority),
+// failed state — suppress the body. "full" and "partial" pass through unchanged.
+describe("assembler — BUG-004 body-permission uniform enforcement", () => {
   beforeEach(() => {
     process.env.PUBLIC_RESPONSE_V2 = "1";
     __resetGeneratorsForTests();
@@ -580,6 +579,18 @@ describe("assembler — BUG-004 body-permission reason-code enforcement", () => 
       baseAssessment({ answerability: "strong" }),
       "Certified-looking draft that should be blocked by the WITHHELD reason code.",
       makePublicationAuthority("certified", "WITHHELD_DECISION_ENFORCEMENT"),
+    );
+    expect(r.answer).toBeUndefined();
+  });
+
+  test("null state + null reason code → body suppressed (unknown authority = fail-closed)", () => {
+    // Null/unknown authority must never emit answer text. bodyPermission is "none"
+    // for null state; the assembler suppresses the body since null ≠ "withheld".
+    // Callers that cannot supply a real state must pass makePublicationAuthority(null, null).
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "This draft must be suppressed because authority is unknown.",
+      makePublicationAuthority(null, null),
     );
     expect(r.answer).toBeUndefined();
   });

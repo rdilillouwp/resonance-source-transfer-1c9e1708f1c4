@@ -350,6 +350,26 @@ export interface AssembleOptions {
     resolution?: string | null;
     decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null;
   };
+  /**
+   * BUG-004 authority separation — the canonical state used for BEHAVIOURAL
+   * mode selection (pickEffectiveMode), which may differ from authority.state.
+   *
+   * Background: `authority.state` is read from `session.publicationState` (the
+   * persisted DB column) and governs body-permission enforcement. `modeState` is
+   * read from `extractCanonicalPublicationState` (finalStatus / delivery_tier)
+   * and governs whether mode selection is canonical-override or assessment-driven.
+   *
+   * The two can diverge: a session with `publicationState: "withheld"` but
+   * `finalStatus: "knowledge_gap"` (non-terminal string) needs withheld body
+   * permission but assessment-driven mode (knowledge_gap is not a TerminalState
+   * so there is no canonical mode override). Passing `modeState: null` keeps the
+   * assessment as the sole routing signal, while `authority.state: "withheld"`
+   * correctly suppresses / passes the canonical withheld envelope.
+   *
+   * When omitted the assembler falls back to `authority.state` for both signals
+   * (backwards-compatible for all callers that do not need the separation).
+   */
+  modeState?: import("@shared/terminal-state").TerminalState | null;
   /** Task #967 — calibration profile for the current run's context_key.
    *  When provided AND the profile is non-sparse with consistent signals,
    *  the assembler applies internal-only caps (never user-visible). */
@@ -477,32 +497,26 @@ export function assemblePublicResponse(
   options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
-  // BUG-004: Enforce the reason-code dimension of authority.bodyPermission.
-  // Two causes of "none" permission must be handled differently:
-  //
-  //   (a) Blocking reason code (WITHHELD_* / HARDLOCK_*) — HARD suppress.
-  //       An advisory state with a blocking reason code MUST NOT emit a body
-  //       regardless of what synthesizedAnswer contains. This is the security
-  //       enforcement gap the bug identified.
-  //
-  //   (b) State-only restriction (withheld / null / failed, no blocking code) —
-  //       do NOT null out synthesizedAnswer here. For "withheld" state the
-  //       answer IS the canonical withheld envelope (Task #1149 Block F).
-  //       For null state, pickEffectiveMode falls back to assessment-driven
-  //       selection which already produces the correct restricted output.
-  //       Nulling it here would silently break both contracts.
-  //
-  // Reason code is what makes the suppression explicit, auditable, and
-  // independent of coarse state — satisfying the BUG-004 contract that
-  // "body permission, reason codes, and release authority cannot drift independently."
-  const effectiveAnswer = (() => {
-    if (authority.bodyPermission !== "none") return synthesizedAnswer;
-    const code = (authority.reasonCode ?? "").trim().toUpperCase();
-    return (code.startsWith("WITHHELD_") || code.startsWith("HARDLOCK_"))
-      ? null
-      : synthesizedAnswer;
-  })();
-  const mode = pickEffectiveMode(assessment, authority.state);
+  // BUG-004: Enforce bodyPermission uniformly at the assembler boundary.
+  // If bodyPermission is "none", suppress the answer UNLESS state is "withheld":
+  //   - "withheld" exception: synthesizedAnswer IS the canonical withheld envelope
+  //     (Task #1149 Block F); it must flow regardless of permission so callers
+  //     receive the standardized "cannot release" notification.
+  //   - All other "none" causes — blocking reason code (WITHHELD_*/HARDLOCK_*),
+  //     null state (unknown authority), failed state — suppress the body.
+  //     Null/unknown authority must never emit answer text (fail-closed).
+  // "full" and "partial" permission pass through unchanged.
+  const effectiveAnswer = (authority.bodyPermission === "none" && authority.state !== "withheld")
+    ? null
+    : synthesizedAnswer;
+  // BUG-004 modeState: use options.modeState for pickEffectiveMode when provided,
+  // so that body-permission authority (authority.state from publicationState column)
+  // and behavioural mode routing (modeState from finalStatus/delivery_tier) can
+  // diverge independently. Falls back to authority.state when not provided.
+  const effectiveModeState = "modeState" in (options ?? {})
+    ? (options!.modeState ?? null)
+    : authority.state;
+  const mode = pickEffectiveMode(assessment, effectiveModeState);
   const generator = generators.get(mode);
   if (!generator) return null;
   const draft = generator.generate(assessment, effectiveAnswer);
@@ -532,16 +546,14 @@ export function assemblePublicResponseUnflagged(
   authority: PublicationAuthority,
   options?: AssembleOptions,
 ): PublicResponse {
-  // BUG-004: Same enforcement as assemblePublicResponse — reason-code-driven
-  // body suppression only. See inline comment above for full rationale.
-  const effectiveAnswer = (() => {
-    if (authority.bodyPermission !== "none") return synthesizedAnswer;
-    const code = (authority.reasonCode ?? "").trim().toUpperCase();
-    return (code.startsWith("WITHHELD_") || code.startsWith("HARDLOCK_"))
-      ? null
-      : synthesizedAnswer;
-  })();
-  const mode = pickEffectiveMode(assessment, authority.state);
+  // BUG-004: Same uniform enforcement and modeState separation as assemblePublicResponse.
+  const effectiveAnswer = (authority.bodyPermission === "none" && authority.state !== "withheld")
+    ? null
+    : synthesizedAnswer;
+  const effectiveModeState = "modeState" in (options ?? {})
+    ? (options!.modeState ?? null)
+    : authority.state;
+  const mode = pickEffectiveMode(assessment, effectiveModeState);
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, effectiveAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];

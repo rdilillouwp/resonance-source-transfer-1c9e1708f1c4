@@ -203,11 +203,12 @@ beforeAll(async () => {
       standardOutput: QUALIFIED_DRAFT,
       hasUserInput: true,
       verificationId: `t820-qualified-${Date.now()}`,
-      // Task #1140: leave finalStatus as a non-canonical value so the
-      // canonical-publication-state override does not fire — this test
-      // is exercising the answerability-driven mapping (qualified band
-      // → useful_but_conditional). The canonical override is covered by
-      // a dedicated suite (tests/unit/canonical-posture-mapping.test.ts).
+      // Task #1140: leave finalStatus as a non-canonical value so that
+      // extractCanonicalPublicationState returns null → modeState:null →
+      // assessment-driven mode ("qualified" → "useful_but_conditional").
+      // BUG-004: authority is now built from session.publicationState ("certified")
+      // → bodyPermission:"full", so the answer is not suppressed even though
+      // modeState is null. Mode and body-permission are separated via modeState.
       finalStatus: "in_progress",
       outputStatus: "delivered",
     })

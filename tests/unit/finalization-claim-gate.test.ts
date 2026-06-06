@@ -1,19 +1,23 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// BUG-006 — Finalization claim gate (two-stage: claim-or-reclaim-if-stale-or-skip)
+// BUG-006 — Finalization claim gate (claim-or-skip)
 //
 // Integration tests that verify the PRODUCTION BEHAVIOUR of the finalization
-// claim gate inside persistTerminalOutcome:
+// claim gate inside persistTerminalOutcome.
 //
-//   Stage 1 — tryClaimFinalization: normal path; unclaimed session.
-//   Stage 2 — reclaimStaleFinalization: only reached when Stage 1 fails.
-//     · If the existing claim is STALE → reclaim + proceed.
-//     · If the existing claim is FRESH → skip (active writer owns it).
+// Protocol: claim-or-skip only.
+//   · tryClaimFinalization succeeds (common path) → proceed to atomic write.
+//   · tryClaimFinalization denied → skip immediately (return skipped:true).
 //
-// Additional invariants tested:
-//   · reclaimStaleFinalization is NEVER called when Stage 1 succeeds.
+// Stale-claim reclaim is NOT performed inside persistTerminalOutcome.
+// That responsibility belongs exclusively to the watchdog
+// (finalization-watchdog.ts / reclaimStaleSessionFinalization).
+//
+// Key invariants:
+//   · reclaimStaleFinalization is NEVER called from persistTerminalOutcome
+//     regardless of the tryClaimFinalization outcome.
 //   · persistTerminalTruthAtomic is NEVER called when the session is skipped.
-//   · A terminal-session guard in reclaimStaleFinalization prevents overwriting
-//     already-completed sessions.
+//   · A terminal-session guard in tryClaimFinalization prevents overwriting
+//     already-completed sessions (the DB predicate excludes terminal status).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -140,9 +144,9 @@ afterEach(() => {
   process.env.TERMINAL_OUTCOME_V2 = ORIGINAL_FLAG;
 });
 
-// ─── Stage 1: unclaimed session ──────────────────────────────────────────
+// ─── Claim granted: unclaimed session ────────────────────────────────────
 
-describe("Stage 1 — tryClaimFinalization succeeds (unclaimed session)", () => {
+describe("claim-or-skip — tryClaimFinalization succeeds (unclaimed session)", () => {
   it("proceeds to persistTerminalTruthAtomic when tryClaimFinalization returns true", async () => {
     let atomicWriteCalled = false;
     const storage = makeStorage({
@@ -155,10 +159,15 @@ describe("Stage 1 — tryClaimFinalization succeeds (unclaimed session)", () => 
     expect(atomicWriteCalled).toBe(true);
     expect((result as { skipped?: boolean }).skipped).not.toBe(true);
     expect(storage.tryClaimFinalization).toHaveBeenCalledTimes(1);
-    expect(storage.tryClaimFinalization).toHaveBeenCalledWith(42, expect.stringContaining("persistTerminalOutcome:"));
+    expect(storage.tryClaimFinalization).toHaveBeenCalledWith(
+      42,
+      expect.stringContaining("persistTerminalOutcome:"),
+    );
   });
 
-  it("never calls reclaimStaleFinalization when Stage 1 succeeds", async () => {
+  it("never calls reclaimStaleFinalization — stale reclaim is watchdog-only", async () => {
+    // BUG-006: reclaimStaleFinalization must NEVER be called from persistTerminalOutcome,
+    // regardless of the tryClaimFinalization outcome. Stale reclaim is watchdog-scoped.
     const storage = makeStorage({ tryClaimResult: true });
 
     await persistTerminalOutcome(storage, baseOutcome());
@@ -167,113 +176,56 @@ describe("Stage 1 — tryClaimFinalization succeeds (unclaimed session)", () => 
   });
 });
 
-// ─── Stage 2: existing claim present ─────────────────────────────────────
+// ─── Claim denied: another writer / terminal session ─────────────────────
 
-describe("Stage 2 — tryClaimFinalization fails, reclaimStaleFinalization attempted", () => {
-  it("reclaims and proceeds when existing claim is stale (reclaimStaleFinalization → true)", async () => {
+describe("claim-or-skip — tryClaimFinalization denied", () => {
+  it("skips immediately without calling persistTerminalTruthAtomic when claim is denied", async () => {
+    // Another active writer holds the claim (or the session is already terminal).
+    // persistTerminalOutcome must skip cleanly — no atomic write, no stale reclaim.
     let atomicWriteCalled = false;
     const storage = makeStorage({
-      tryClaimResult: false,        // Stage 1 denied
-      reclaimResult: true,          // Stage 2: stale — reclaimed
+      tryClaimResult: false,
       onAtomicWrite: () => { atomicWriteCalled = true; },
     });
 
     const result = await persistTerminalOutcome(storage, baseOutcome());
 
-    // Proceeds to atomic write after stale reclaim
-    expect(atomicWriteCalled).toBe(true);
-    expect((result as { skipped?: boolean }).skipped).not.toBe(true);
-
-    // Both gate methods called in sequence
-    expect(storage.tryClaimFinalization).toHaveBeenCalledTimes(1);
-    expect(storage.reclaimStaleFinalization).toHaveBeenCalledTimes(1);
-    expect(storage.reclaimStaleFinalization).toHaveBeenCalledWith(
-      42,
-      expect.stringContaining("persistTerminalOutcome:"),
-      expect.any(Number),
-    );
-  });
-
-  it("skips and does NOT call persistTerminalTruthAtomic when claim is fresh (reclaimStaleFinalization → false)", async () => {
-    let atomicWriteCalled = false;
-    const storage = makeStorage({
-      tryClaimResult: false,        // Stage 1 denied
-      reclaimResult: false,         // Stage 2: not stale — active writer
-      onAtomicWrite: () => { atomicWriteCalled = true; },
-    });
-
-    const result = await persistTerminalOutcome(storage, baseOutcome());
-
-    // Skip — another active writer owns finalization
     expect((result as { skipped?: boolean }).skipped).toBe(true);
     expect((result as { sessionId: number }).sessionId).toBe(42);
-
-    // Atomic write must never be reached
     expect(atomicWriteCalled).toBe(false);
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
-
-    // Both gate methods still called
     expect(storage.tryClaimFinalization).toHaveBeenCalledTimes(1);
-    expect(storage.reclaimStaleFinalization).toHaveBeenCalledTimes(1);
   });
-});
 
-// ─── Terminal-session guard ───────────────────────────────────────────────
+  it("never calls reclaimStaleFinalization even when claim is denied — watchdog-only contract", async () => {
+    // BUG-006 architectural contract: stale-claim reclaim lives exclusively in the
+    // watchdog path. persistTerminalOutcome must never call reclaimStaleFinalization
+    // even when tryClaimFinalization returns false.
+    const storage = makeStorage({ tryClaimResult: false });
 
-describe("Terminal-session guard — completed session cannot be re-finalized", () => {
-  it("skips without atomic write when both claim and reclaim are denied (simulates terminal guard)", async () => {
-    // When a session is already in a terminal state, the DB-level predicate in
-    // both tryClaimFinalization and reclaimStaleFinalization returns false (the
-    // UPDATE WHERE clause excludes terminal statuses). The finalization path
-    // must skip cleanly rather than writing.
+    await persistTerminalOutcome(storage, baseOutcome());
+
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
+  });
+
+  it("skips when session is already terminal (terminal guard via claim denial)", async () => {
+    // When a session is already terminal, the DB-level predicate in
+    // tryClaimFinalization returns false (the UPDATE WHERE clause excludes
+    // terminal statuses). The finalization path must skip cleanly.
     let atomicWriteCalled = false;
     const storage = makeStorage({
-      tryClaimResult: false,        // terminal → cannot claim
-      reclaimResult: false,         // terminal → cannot reclaim
+      tryClaimResult: false,
       onAtomicWrite: () => { atomicWriteCalled = true; },
     });
 
     const result = await persistTerminalOutcome(
       storage,
-      // Outcome reports completed but the DB already has the terminal state locked.
       baseOutcome({ sessionId: 99 }),
     );
 
     expect((result as { skipped?: boolean }).skipped).toBe(true);
     expect(atomicWriteCalled).toBe(false);
     expect(storage.persistTerminalTruthAtomic).not.toHaveBeenCalled();
-  });
-});
-
-// ─── Stale-claim timeout is sourced from env ─────────────────────────────
-
-describe("stale-claim timeout env var", () => {
-  it("passes FINALIZATION_STALE_CLAIM_TIMEOUT_MS value to reclaimStaleFinalization", async () => {
-    process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS = "30000";
-    const storage = makeStorage({ tryClaimResult: false, reclaimResult: false });
-
-    try {
-      await persistTerminalOutcome(storage, baseOutcome());
-      expect(storage.reclaimStaleFinalization).toHaveBeenCalledWith(
-        42,
-        expect.any(String),
-        30000,
-      );
-    } finally {
-      delete process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
-    }
-  });
-
-  it("falls back to 600000 ms default when env var is absent", async () => {
-    delete process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS;
-    const storage = makeStorage({ tryClaimResult: false, reclaimResult: false });
-
-    await persistTerminalOutcome(storage, baseOutcome());
-
-    expect(storage.reclaimStaleFinalization).toHaveBeenCalledWith(
-      42,
-      expect.any(String),
-      600000,
-    );
+    expect(storage.reclaimStaleFinalization).not.toHaveBeenCalled();
   });
 });
