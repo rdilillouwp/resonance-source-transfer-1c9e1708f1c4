@@ -81,7 +81,9 @@ vi.mock("../../server/storage", () => ({
     listSubscriptionPlans: vi.fn(),
     getOutcomeFeedbackByInviteCode: vi.fn(),
     updateSessionAdaptiveIntelligence: vi.fn(),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 import { storage } from "../../server/storage";

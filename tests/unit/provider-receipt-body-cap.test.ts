@@ -27,7 +27,9 @@ vi.mock("../../server/storage", () => ({
     getAuditLogs: vi.fn().mockResolvedValue([]),
     getSession: vi.fn().mockResolvedValue(null),
     createEnterpriseAuditEntry: vi.fn().mockResolvedValue(undefined),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 import {

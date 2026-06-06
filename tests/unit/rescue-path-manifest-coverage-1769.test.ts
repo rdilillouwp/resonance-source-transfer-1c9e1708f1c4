@@ -12,7 +12,9 @@ vi.mock("../../server/storage", () => ({
   storage: {
     createAuditLog: vi.fn().mockResolvedValue(undefined),
     getSession: vi.fn().mockResolvedValue(null),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 // ── Mock storage factory for emitRescuePathManifest tests ─────────────────────

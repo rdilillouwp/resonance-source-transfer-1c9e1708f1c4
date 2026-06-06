@@ -152,7 +152,7 @@ describe("Task #989 — assembler snapshot recovery prevents collapse", () => {
       inevitabilityNotes: [],
     } as unknown as InternalAssessment;
 
-    const out = assemblePublicResponseUnflagged(assessment, KNOWN_GOOD_SYNTHESIS, {
+    const out = assemblePublicResponseUnflagged(assessment, KNOWN_GOOD_SYNTHESIS, { state: "certified", reasonCode: null }, {
       bestDecisionPayload: snap,
     });
 

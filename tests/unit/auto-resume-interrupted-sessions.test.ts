@@ -36,7 +36,9 @@ vi.mock("../../server/storage", () => ({
     findActiveSessionByUserSession: vi.fn().mockResolvedValue(null),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
     recordSessionInput: vi.fn().mockResolvedValue(undefined),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 vi.mock("../../server/lib/runtime/audit-logger", () => ({

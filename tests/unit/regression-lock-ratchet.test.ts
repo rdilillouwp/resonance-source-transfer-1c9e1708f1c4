@@ -75,7 +75,9 @@ vi.mock("../../server/storage", () => ({
     getSession: mockGetSession,
     updateSessionSynthesizedOutput: mockUpdateSessionSynthesizedOutput,
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue({}),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 // Mock the terminal-outcome INDEX (not individual sub-modules) for Bug-H

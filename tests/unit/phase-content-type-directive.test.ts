@@ -22,7 +22,9 @@ vi.mock("../../server/storage", () => ({
     createAuditLog: vi.fn().mockResolvedValue(undefined),
     getPhaseExecutionBySessionAndPhase: vi.fn().mockResolvedValue(null),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 vi.mock("../../server/lib/runtime/providers", () => ({

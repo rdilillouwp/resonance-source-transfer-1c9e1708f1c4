@@ -86,6 +86,8 @@ vi.mock("../../server/storage", () => {
     async setSessionSynthValidationState() {},
     async setSessionAdvisoryReason() {},
     async setSessionWithholdReason() {},
+    async tryClaimFinalization() { return true; },
+    async reclaimStaleFinalization() { return 0; },
   };
   return { storage: mockStorage };
 });

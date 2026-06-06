@@ -86,6 +86,8 @@ vi.mock("../../server/storage", () => ({
     createAuditLog: vi.fn(async (payload: AuditLogPayload) => {
       auditLogCaptures.push({ ...payload });
     }),
+    tryClaimFinalization: vi.fn(async () => true),
+    reclaimStaleFinalization: vi.fn(async () => 0),
   },
 }));
 

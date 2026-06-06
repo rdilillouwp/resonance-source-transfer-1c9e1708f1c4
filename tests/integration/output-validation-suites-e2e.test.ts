@@ -139,7 +139,7 @@ describe("E2E hostile suite — orchestrator + assembler engage instead of legac
       const synth = c.expectedMode === "honest_failure"
         ? null
         : `Working draft answer for ${c.label}.`;
-      const response = assemblePublicResponseUnflagged(assessment, synth);
+      const response = assemblePublicResponseUnflagged(assessment, synth, { state: null, reasonCode: null });
       const flat = flatStrings(response).toLowerCase();
 
       // Legacy boilerplate must never appear in the new path.
@@ -196,7 +196,7 @@ describe("E2E hallucination suite — prompt-driven low-band cases collapse to h
         prompt: c.input!,
         adaptiveIntelligence: adaptiveIntelligenceFromSuite(c.assessmentInput),
       });
-      const response = assemblePublicResponseUnflagged(assessment, null);
+      const response = assemblePublicResponseUnflagged(assessment, null, { state: null, reasonCode: null });
 
       if (c.expectedMode === "honest_failure") {
         expect(response.answer).toBeUndefined();

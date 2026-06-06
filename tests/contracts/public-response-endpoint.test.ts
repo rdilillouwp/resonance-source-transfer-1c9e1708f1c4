@@ -293,7 +293,7 @@ function expectedPublicResponse(
     typeof ai.finalPublicAnswer === "string" && (ai.finalPublicAnswer as string).length > 0
       ? (ai.finalPublicAnswer as string)
       : (chosenBody ?? null);
-  const response = assemblePublicResponseUnflagged(assessment, chosenBody, {
+  const response = assemblePublicResponseUnflagged(assessment, chosenBody, { state: "advisory", reasonCode: null }, {
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,

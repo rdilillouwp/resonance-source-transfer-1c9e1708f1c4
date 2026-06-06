@@ -15,7 +15,9 @@ vi.mock("../../server/storage", () => ({
     createAuditLog: vi.fn().mockResolvedValue(undefined),
     upsertValidationCampaign: vi.fn().mockResolvedValue(undefined),
     upsertValidationArtifact: vi.fn().mockResolvedValue(undefined),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 vi.mock("../../server/lib/validation/registry", () => ({

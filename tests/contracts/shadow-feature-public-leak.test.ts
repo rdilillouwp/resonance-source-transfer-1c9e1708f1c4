@@ -147,7 +147,7 @@ const FIXTURES: Array<{ name: string; assessment: InternalAssessment; answer: st
 describe("Contract: shadow-feature emitters drop hidden-by-design strings", () => {
   for (const f of FIXTURES) {
     it(`fixture "${f.name}" assembles a leak-free PublicResponse`, () => {
-      const response = assemblePublicResponseUnflagged(f.assessment, f.answer);
+      const response = assemblePublicResponseUnflagged(f.assessment, f.answer, { state: "advisory", reasonCode: null });
       walk(response as unknown as Record<string, unknown>, f.name);
     });
   }

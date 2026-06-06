@@ -380,7 +380,23 @@ export async function buildPublicResponseForSession(
   console.log(formatTruthIntegrityLogLine(String(sessionId), tiMeta));
 
   // ── Task #1140: canonical posture override ───────────────────────────────
-  const canonicalState = extractCanonicalPublicationState(session);
+  // BUG-004 hardening: authority.state is required and null is fail-closed
+  // (body suppressed). For sessions where finalStatus is not a TerminalState
+  // (e.g. "knowledge_gap", "in_progress", "hardlocked") — i.e. sessions that
+  // pre-date the provenance field or have non-canonical finalStatus — default
+  // the AUTHORITY to "advisory". Advisory is the safe fallback: body
+  // permission is "partial" (body flows), posture is assessment-driven rather
+  // than forcing "strongly_supported" (which "certified" would do). This
+  // preserves the pre-BUG-004 behavior of letting the assessment determine
+  // the posture band while closing the null-fail-open gap on new code paths.
+  //
+  // The EXTRACTED state (may be null) is kept separately for the confidence-
+  // resolution layer, which uses null-state to signal "publication_state_unknown"
+  // rather than triggering advisory resolution logic. Using the fallback there
+  // would change resolutionMode + resolutionReasons for legacy sessions.
+  const _extractedCanonicalState = extractCanonicalPublicationState(session);
+  const canonicalState: import("@shared/terminal-state").TerminalState =
+    _extractedCanonicalState ?? "advisory";
 
   // Task #1149: the gate is the SOLE authority for the answer body
   // between source_selection and serialize — INCLUDING the WITHHOLD
@@ -441,7 +457,7 @@ export async function buildPublicResponseForSession(
     },
     confidenceResolution: {
       canonicalFinalAnswer: lockedFinalPublicAnswer,
-      publicationState: canonicalState ?? null,
+      publicationState: _extractedCanonicalState ?? null,
       publicationReasonCode:
         (ai.publicationReasonCode as string | null | undefined) ?? null,
       // v1-read-allow: Task #1260 — paired with the lockedFinalPublicAnswer

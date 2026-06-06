@@ -100,7 +100,9 @@ vi.mock("../../server/storage", () => ({
     getSourceDocument: vi.fn().mockResolvedValue(null),
     getChunksBySourceDocument: vi.fn().mockResolvedValue([]),
     getEvidenceItemsBySession: vi.fn().mockResolvedValue([]),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 // ── 6. Session lifecycle ──────────────────────────────────────────────────────

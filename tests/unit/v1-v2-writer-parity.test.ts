@@ -54,7 +54,9 @@ vi.mock("../../server/storage", () => ({
         });
       },
     ),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 beforeEach(() => {

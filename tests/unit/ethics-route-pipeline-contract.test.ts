@@ -58,7 +58,9 @@ vi.mock("../../server/storage", () => ({
     createRuntimeAttributionRecord: vi.fn().mockResolvedValue({ id: 1 }),
     tryAcquireSessionLock: vi.fn().mockResolvedValue(true),
     releaseSessionLock: vi.fn().mockResolvedValue(undefined),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 // ────────────────────────────────────────────────────────────────────────────

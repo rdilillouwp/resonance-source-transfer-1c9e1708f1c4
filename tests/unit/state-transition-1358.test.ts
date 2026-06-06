@@ -60,7 +60,9 @@ vi.mock("../../server/storage", () => ({
       if (s) s.status = status;
       return s ?? { id, status } as any;
     }),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 vi.mock("../../server/lib/runtime/terminal-outcome", () => ({

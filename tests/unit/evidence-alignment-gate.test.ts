@@ -34,7 +34,9 @@ vi.mock("../../server/storage", () => ({
     getAuditLogs: vi.fn().mockResolvedValue([]),
     createAuditLog: vi.fn().mockResolvedValue(undefined),
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 vi.mock("../../server/lib/runtime/evidence-alignment-gate", () => ({

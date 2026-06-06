@@ -41,7 +41,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "Paris is the capital of France.",
-      { canonicalPublicationState: "certified" },
+      { state: "certified", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("strongly_supported");
     expect(r.answer).toBeTruthy();
@@ -51,7 +51,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       "There are seven continents on Earth.",
-      { canonicalPublicationState: "certified" },
+      { state: "certified", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("strongly_supported");
     expect(r.answer).toBeTruthy();
@@ -61,7 +61,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       "Negotiate first; walking is the wrong default move.",
-      { canonicalPublicationState: "advisory" },
+      { state: "advisory", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("useful_but_conditional");
   });
@@ -78,7 +78,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       null,
-      { canonicalPublicationState: "withheld" },
+      { state: "withheld", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.answer).toBeUndefined();
@@ -96,7 +96,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       null,
-      { canonicalPublicationState: coerced },
+      { state: "withheld", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.answer).toBeUndefined();
@@ -106,7 +106,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "low" }),
       null,
-      { canonicalPublicationState: "withheld" },
+      { state: "withheld", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.answer).toBeUndefined();
@@ -116,7 +116,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "qualified" }),
       "Negotiate first.",
-      { canonicalPublicationState: null },
+      { state: null, reasonCode: null },
     );
     expect(r.confidencePosture).toBe("useful_but_conditional");
   });
@@ -125,6 +125,7 @@ describe("canonical publication state override (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       "Negotiate first.",
+      { state: null, reasonCode: null },
     );
     expect(r.confidencePosture).toBe("strongly_supported");
   });

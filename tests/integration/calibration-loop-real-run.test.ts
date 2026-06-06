@@ -322,6 +322,7 @@ describe("Task #970 — calibration loop affects a real follow-up run", () => {
     const baseline = assemblePublicResponseUnflagged(
       assessment,
       answer,
+      { state: "certified", reasonCode: null },
       { calibrationProfile: controlProfile },
     );
     expect(baseline.confidencePosture).toBe("strongly_supported");
@@ -333,6 +334,7 @@ describe("Task #970 — calibration loop affects a real follow-up run", () => {
     const calibrated = assemblePublicResponseUnflagged(
       assessment,
       answer,
+      { state: "certified", reasonCode: null },
       { calibrationProfile: seededProfile },
     );
     expect(calibrated.confidencePosture).toBe("not_enough_signal");
@@ -369,6 +371,7 @@ describe("Task #970 — calibration loop affects a real follow-up run", () => {
     const baseline = assemblePublicResponseUnflagged(
       qualifiedAssessment,
       answer,
+      { state: "certified", reasonCode: null },
       { calibrationProfile: controlProfile },
     );
     expect(baseline.confidencePosture).toBe("useful_but_conditional");
@@ -378,6 +381,7 @@ describe("Task #970 — calibration loop affects a real follow-up run", () => {
     const calibrated = assemblePublicResponseUnflagged(
       qualifiedAssessment,
       answer,
+      { state: "certified", reasonCode: null },
       { calibrationProfile: seededProfile },
     );
     expect(calibrated.confidencePosture).toBe("not_enough_signal");

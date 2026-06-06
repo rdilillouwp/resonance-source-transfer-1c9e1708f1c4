@@ -289,6 +289,7 @@ describe("assembler — no-forced-answer downgrade", () => {
         boundaryRequired: false,
       }),
       "Negotiate first; walking is the wrong default move.",
+      { state: null, reasonCode: null },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.answer).toBeUndefined();
@@ -302,6 +303,7 @@ describe("assembler — no-forced-answer downgrade", () => {
         recommendedActionReversibility: "costly_to_reverse",
       }),
       "Negotiate first; walking is the wrong default move.",
+      { state: "advisory", reasonCode: null },
     );
     expect(r.confidencePosture).toBe("useful_but_conditional");
     expect(r.decisiveFactor).toBeTruthy();
@@ -319,6 +321,7 @@ describe("assembler — evidence-vs-posture coherence", () => {
           "Strong evidence supports leaning toward immediate negotiation over delay.",
       }),
       "Negotiate now to lock terms.",
+      { state: "certified", reasonCode: null },
     );
     // Coherence drops strongly_supported → useful_but_conditional.
     expect(r.confidencePosture).toBe("useful_but_conditional");
@@ -334,6 +337,7 @@ describe("assembler — sanitization suppression of embedded signals", () => {
         recommendedActionReversibility: "reversible",
       }),
       "Negotiate first; do not walk yet.",
+      { state: null, reasonCode: null },
     );
     expect(r.decisiveFactor).toBeUndefined();
     // Once decisive factor is stripped, no-forced-answer downgrades the run.

@@ -1650,9 +1650,7 @@ function runAnswerProjectionEquality(
   let assembled: PublicResponse | null = null;
   let assemblerError: string | null = null;
   try {
-    assembled = assemblePublicResponseUnflagged(assessment, gateBody, {
-      canonicalPublicationState: canonicalState,
-    });
+    assembled = assemblePublicResponseUnflagged(assessment, gateBody, { state: canonicalState, reasonCode: null });
   } catch (err) {
     assemblerError = err instanceof Error ? err.message : String(err);
   }

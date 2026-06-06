@@ -190,7 +190,9 @@ vi.mock("../../server/storage", () => ({
     createResearchCitation: vi.fn().mockImplementation((data: Record<string, unknown>) =>
       Promise.resolve({ id: Math.floor(Math.random() * 10000), ...data })
     ),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 // ── 9. Session lifecycle / misc ───────────────────────────────────────────────

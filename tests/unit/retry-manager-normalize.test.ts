@@ -74,7 +74,9 @@ vi.mock("../../server/storage", () => ({
   storage: {
     getSession: (...args: unknown[]) => storageGetSessionMock(...args),
     updatePhaseExecution: (...args: unknown[]) => storageUpdatePhaseExecutionMock(...args),
-  },
+  tryClaimFinalization: vi.fn(async () => true),
+  reclaimStaleFinalization: vi.fn(async () => 0),
+    },
 }));
 
 import { executeWithRetry } from "../../server/lib/runtime/retry-manager";

@@ -11,6 +11,15 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../server/storage", () => ({
+  storage: {
+    tryClaimFinalization: vi.fn(async () => true),
+    reclaimStaleFinalization: vi.fn(async () => 0),
+    getSession: vi.fn(async () => null),
+  },
+}));
+
 import {
   assertPipelineInvariants,
   CANONICAL_WITHHOLD_BODY,
