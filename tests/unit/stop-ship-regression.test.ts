@@ -1,4 +1,4 @@
-// Stop-ship regression tests for BUG-002, BUG-014, BUG-017.
+// Stop-ship regression tests for BUG-002, BUG-004, BUG-014, BUG-017.
 // Covers the critical behavioral contracts that must hold in production.
 import { describe, it, expect, beforeEach } from "vitest";
 import { coerceTerminalState } from "../../shared/terminal-state";
@@ -8,6 +8,9 @@ import {
   clearSessionCache,
   type PhaseCacheKey,
 } from "../../server/lib/runtime/phase-reuse-cache";
+import {
+  resolveBodyPermission,
+} from "../../server/lib/runtime/output/public-response-assembler";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -149,6 +152,51 @@ describe("BUG-014 phase reuse cache metadata validation", () => {
     const result = tryLoadFromCache(SESSION_A, PHASE, key);
     expect(result.hit).toBe(false);
     expect(result.invalidationReason).toBe("session_id_mismatch");
+  });
+});
+
+// ── BUG-004: resolveBodyPermission authority enforcement ─────────────────
+describe("BUG-004 resolveBodyPermission canonical authority object", () => {
+  it("returns 'full' for certified state with no blocking reason code", () => {
+    expect(resolveBodyPermission("certified", null)).toBe("full");
+    expect(resolveBodyPermission("certified", "CERTIFIED_PRIMARY_AUTHORITY")).toBe("full");
+    expect(resolveBodyPermission("certified", "ADVISORY_VALIDATOR_DOWNGRADED")).toBe("full");
+  });
+
+  it("returns 'partial' for advisory state with no blocking reason code", () => {
+    expect(resolveBodyPermission("advisory", null)).toBe("partial");
+    expect(resolveBodyPermission("advisory", "ADVISORY_VALIDATOR_DOWNGRADED")).toBe("partial");
+    expect(resolveBodyPermission("advisory", "")).toBe("partial");
+  });
+
+  it("returns 'none' for withheld state regardless of reason code", () => {
+    expect(resolveBodyPermission("withheld", null)).toBe("none");
+    expect(resolveBodyPermission("withheld", "ADVISORY_VALIDATOR_DOWNGRADED")).toBe("none");
+  });
+
+  it("returns 'none' for null/undefined state (unknown session state)", () => {
+    expect(resolveBodyPermission(null, null)).toBe("none");
+    expect(resolveBodyPermission(undefined, null)).toBe("none");
+  });
+
+  it("returns 'none' for WITHHELD_xx reason codes even when state is advisory", () => {
+    // This is the key BUG-004 enforcement — reason code overrides advisory state.
+    expect(resolveBodyPermission("advisory", "WITHHELD_SAFETY_REFUSAL")).toBe("none");
+    expect(resolveBodyPermission("advisory", "WITHHELD_CROSS_PHASE_CONTRADICTION")).toBe("none");
+    expect(resolveBodyPermission("advisory", "WITHHELD_MISSING_CORE_OUTPUT")).toBe("none");
+    expect(resolveBodyPermission("advisory", "WITHHELD_EMPTY_OR_INVALID")).toBe("none");
+    expect(resolveBodyPermission("advisory", "WITHHELD_DECISION_ENFORCEMENT")).toBe("none");
+  });
+
+  it("returns 'none' for HARDLOCK_xx reason codes even when state is advisory", () => {
+    expect(resolveBodyPermission("advisory", "HARDLOCK_SAFETY")).toBe("none");
+    expect(resolveBodyPermission("advisory", "HARDLOCK_CONSTRAINT_VIOLATION")).toBe("none");
+  });
+
+  it("reason code comparison is case-insensitive", () => {
+    expect(resolveBodyPermission("advisory", "withheld_safety_refusal")).toBe("none");
+    expect(resolveBodyPermission("advisory", "Withheld_Missing_Core_Output")).toBe("none");
+    expect(resolveBodyPermission("certified", "withheld_safety_refusal")).toBe("none");
   });
 });
 

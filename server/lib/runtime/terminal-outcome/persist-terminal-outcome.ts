@@ -468,6 +468,10 @@ function deriveReasonColumns(outcome: TerminalOutcome): {
 export interface PersistTerminalOutcomeResult {
   sessionId: number;
   publicationState: TerminalOutcomePublicationState;
+  /** BUG-006: Set to true when this invocation lost the finalization claim race
+   *  and skipped all writes. The winning invocation will complete finalization.
+   *  Callers that need to distinguish skip from completion should check this flag. */
+  skipped?: true;
 }
 
 export async function persistTerminalOutcome(
@@ -527,19 +531,19 @@ export async function persistTerminalOutcome(
     const _claimId = `persistTerminalOutcome:${process.pid}:${Date.now()}`;
     const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
     if (!_claimed) {
-      // Another writer already claimed this session — abort to prevent double-finalization.
-      const _existingSession = await storage.getSession(outcome.sessionId);
-      const _claimedBy = (_existingSession as unknown as Record<string, unknown>)?.finalizationClaimedBy as string | null | undefined;
-      throw new Error(
-        `[BUG-006][FINALIZATION-CLAIM] session=${outcome.sessionId}: ` +
-        `finalization already claimed by "${_claimedBy ?? "unknown"}". ` +
-        `Aborting to prevent double-finalization.`,
+      // BUG-006: Non-fatal skip — another writer already claimed this session.
+      // The winner will complete finalization; the loser exits cleanly without
+      // writing anything. This is NOT an error — it is the correct single-writer
+      // behavior under concurrent invocations.
+      console.warn(
+        `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
+        `finalization claim lost to another writer — skipping this invocation. ` +
+        `The winning writer will complete finalization.`,
       );
+      return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
     }
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
-    // Hard re-throw for our own claim conflict (double-finalization attempt).
-    if (msg.includes("[BUG-006][FINALIZATION-CLAIM]")) throw claimErr;
     // Only soft-swallow when the migration (0076_finalization_claim.sql) has not
     // yet been applied — detected by a "column does not exist" PostgreSQL error.
     // All other unexpected failures (permissions, network, etc.) are hard re-thrown
@@ -567,24 +571,23 @@ export async function persistTerminalOutcome(
       ? true : null;
     const _pubRecov = _preWriteAi.rescuePathPromoted === true || _preWriteAi.publicationRecoveryTriggered === true ? true : null;
     if (_synthesisRoute || _recDir || _recStr || _recPos || _advRecov != null || _pubRecov != null) {
-      storage.updateSessionProvenanceFields(outcome.sessionId, {
+      // BUG-008: Awaited (not fire-and-forget) — provenance is durably written
+      // before the function returns so it is not lost on crash. Errors are caught
+      // and logged but do not abort the finalization (provenance is metadata,
+      // not publication logic; the terminal write has already completed above).
+      await storage.updateSessionProvenanceFields(outcome.sessionId, {
         synthesisRoute: _synthesisRoute,
         recommendationDirection: _recDir,
         recommendationStrength: _recStr,
         recommendationPosition: _recPos,
         advisoryRecoveryTriggered: _advRecov,
         publicationRecoveryTriggered: _pubRecov,
-      }).catch((pErr: unknown) => {
-        console.warn(
-          `[BUG-008][PROVENANCE] session=${outcome.sessionId}: failed to persist provenance fields:`,
-          pErr instanceof Error ? pErr.message : String(pErr),
-        );
       });
     }
   } catch (provErr: unknown) {
-    // Extraction errors are non-fatal — provenance is metadata, not publication logic.
+    // Non-fatal — provenance is metadata. Log and continue.
     console.warn(
-      `[BUG-008][PROVENANCE] session=${outcome.sessionId}: provenance extraction failed:`,
+      `[BUG-008][PROVENANCE] session=${outcome.sessionId}: provenance write failed:`,
       provErr instanceof Error ? provErr.message : String(provErr),
     );
   }

@@ -263,8 +263,14 @@ export interface IStorage {
    */
   tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean>;
   /**
+   * BUG-006 watchdog: Reclaim a stale finalization claim for a session whose
+   * prior claimer crashed or was killed. ONLY for watchdog/recovery paths —
+   * NOT for the regular persistTerminalOutcome finalization path.
+   * Returns true when a stale claim was reclaimed, false when no stale claim exists.
+   */
+  reclaimStaleFinalization(sessionId: number, claimerId: string, staleMs?: number): Promise<boolean>;
+  /**
    * BUG-008: Persist the 6 provenance fields as schema-backed columns.
-   * Fire-and-forget write — never throws into the caller.
    */
   updateSessionProvenanceFields(sessionId: number, fields: {
     synthesisRoute?: string | null;
@@ -1859,21 +1865,15 @@ export class DatabaseStorage implements IStorage {
     return { success: false, session: refreshed, reason: "Atomic update failed — status may have changed concurrently" };
   }
 
-  // BUG-006: Atomic finalization claim gate.
-  // Single-predicate UPDATE — the terminal-status guard and the stale-claim
-  // window are both evaluated inside the UPDATE WHERE clause so there is no
-  // pre-read TOCTOU race between the status check and the claim write.
-  // Returns true when this caller successfully claimed the right to finalize.
+  // BUG-006: Atomic finalization claim gate — REGULAR PATH ONLY.
+  // Claims finalization for a session that has NOT yet been claimed (finalization_claimed_at IS NULL).
+  // The terminal-status guard is in the UPDATE predicate (no TOCTOU race).
   //
-  // Stale timeout: configurable via FINALIZATION_STALE_CLAIM_TIMEOUT_MS env var
-  // (default 600 000 ms = 10 min). A stale claim indicates the prior claimer
-  // crashed or was killed before completing finalization and is safe to reclaim.
+  // IMPORTANT: This method does NOT reclaim stale claims. Stale-claim recovery
+  // is watchdog-scoped and must use reclaimStaleFinalization() — a separate method
+  // with an explicit audit trail. Keeping the paths separate prevents the regular
+  // finalization path from accidentally stomping a valid (non-stale) claim.
   async tryClaimFinalization(sessionId: number, claimerId: string): Promise<boolean> {
-    const _staleMsRaw = parseInt(process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS ?? "600000", 10);
-    const _staleMs = Number.isFinite(_staleMsRaw) && _staleMsRaw > 0 ? _staleMsRaw : 600000;
-
-    // Single atomic UPDATE: terminal-status guard + unclaimed-or-stale guard in
-    // one predicate. No SELECT precedes this, so there is no TOCTOU window.
     const result = await db.execute(sql`
       UPDATE sessions
       SET finalization_claimed_at = NOW(),
@@ -1883,34 +1883,75 @@ export class DatabaseStorage implements IStorage {
           'failed', 'completed', 'completed_with_errors',
           'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
         )
-        AND (
-          finalization_claimed_at IS NULL
-          OR finalization_claimed_at < NOW() - (${_staleMs} * interval '1 millisecond')
-        )
+        AND finalization_claimed_at IS NULL
       RETURNING id
     `);
     const claimed = (result.rows?.length ?? 0) > 0;
     if (!claimed) {
       console.warn(
-        `[BUG-006][CLAIM-DENIED] session=${sessionId}: claim denied — ` +
-        `session is already terminal or finalization_claimed_at is active. claimerId=${claimerId}`,
+        `[BUG-006][CLAIM-DENIED] session=${sessionId}: regular claim denied — ` +
+        `session is already terminal or already claimed. claimerId=${claimerId}`,
       );
     } else {
-      // Emit a fire-and-forget audit log for traceability.
       db.insert(auditLogs).values({
         sessionId,
         action: "finalization_claimed",
-        details: {
-          claimerId,
-          claimedAt: new Date().toISOString(),
-          staleTimeoutMs: _staleMs,
-        },
+        details: { claimerId, claimedAt: new Date().toISOString() },
       }).catch((e: unknown) => console.warn(
         `[BUG-006][CLAIM-AUDIT] session=${sessionId}: audit write failed:`,
         e instanceof Error ? e.message : String(e),
       ));
     }
     return claimed;
+  }
+
+  // BUG-006 watchdog path: Reclaim a finalization claim that has gone stale.
+  // ONLY for watchdog/recovery use — NOT for the regular finalization flow.
+  // A stale claim means the prior claimer crashed or was killed; a watchdog can
+  // reclaim it after the stale timeout to allow a new finalization attempt.
+  // Emits an explicit watchdog audit log for the reclaim event.
+  async reclaimStaleFinalization(
+    sessionId: number,
+    claimerId: string,
+    staleMs = parseInt(process.env.FINALIZATION_STALE_CLAIM_TIMEOUT_MS ?? "600000", 10),
+  ): Promise<boolean> {
+    const _staleMs = Number.isFinite(staleMs) && staleMs > 0 ? staleMs : 600000;
+    // Explicit WATCHDOG-SCOPED predicate: requires finalization_claimed_at to
+    // be non-null AND stale. Will NOT claim an unclaimed session (that's for
+    // tryClaimFinalization). Terminal-status guard is also included atomically.
+    const result = await db.execute(sql`
+      UPDATE sessions
+      SET finalization_claimed_at = NOW(),
+          finalization_claimed_by = ${claimerId}
+      WHERE id = ${sessionId}
+        AND status NOT IN (
+          'failed', 'completed', 'completed_with_errors',
+          'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
+        )
+        AND finalization_claimed_at IS NOT NULL
+        AND finalization_claimed_at < NOW() - (${_staleMs} * interval '1 millisecond')
+      RETURNING id
+    `);
+    const reclaimed = (result.rows?.length ?? 0) > 0;
+    if (reclaimed) {
+      console.warn(
+        `[BUG-006][WATCHDOG-RECLAIM] session=${sessionId}: stale claim reclaimed by watchdog. ` +
+        `newClaimerId=${claimerId} staleMs=${_staleMs}`,
+      );
+      db.insert(auditLogs).values({
+        sessionId,
+        action: "finalization_stale_claim_reclaimed",
+        details: {
+          watchdogClaimerId: claimerId,
+          reclaimedAt: new Date().toISOString(),
+          staleTimeoutMs: _staleMs,
+        },
+      }).catch((e: unknown) => console.warn(
+        `[BUG-006][WATCHDOG-AUDIT] session=${sessionId}: audit write failed:`,
+        e instanceof Error ? e.message : String(e),
+      ));
+    }
+    return reclaimed;
   }
 
   // BUG-008: Write 6 provenance fields to schema-backed columns.

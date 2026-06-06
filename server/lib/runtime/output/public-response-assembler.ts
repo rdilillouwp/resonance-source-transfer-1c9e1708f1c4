@@ -392,16 +392,59 @@ function modeFromCanonicalState(
   }
 }
 
+/**
+ * BUG-004: Resolve the body permission for a public-response assembly from the
+ * CANONICAL AUTHORITY OBJECT { state + reasonCode }.  Both signals are required
+ * for the correct decision — state alone is insufficient because an advisory
+ * state can still have a WITHHELD_* or HARDLOCK_* reason code that means the
+ * body must be withheld (e.g. a last-resort advisory fallback with a reason code
+ * that names an unsafe output). Publication-state and reason code must be
+ * evaluated jointly so neither can drift independently.
+ *
+ *   "full"    — certified session, no blocking reason code → full body allowed
+ *   "partial" — advisory session → advisory/conditional body allowed
+ *   "none"    — withheld/failed state OR any WITHHELD_xx/HARDLOCK_xx reason code
+ *               → body must be suppressed regardless of state
+ */
+export type BodyPermission = "full" | "partial" | "none";
+
+export function resolveBodyPermission(
+  state: import("@shared/terminal-state").TerminalState | null | undefined,
+  reasonCode: string | null | undefined,
+): BodyPermission {
+  if (!state || state === "withheld") return "none";
+  const code = (reasonCode ?? "").trim().toUpperCase();
+  // Any WITHHELD_xx or HARDLOCK_xx reason code forces suppression even when the
+  // state is advisory (last-resort fallback with an unsafe body).
+  if (code.startsWith("WITHHELD_") || code.startsWith("HARDLOCK_")) return "none";
+  if (state === "certified") return "full";
+  return "partial"; // advisory
+}
+
 export function assemblePublicResponse(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
   options: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
+  // BUG-004: Body permission is derived from the CANONICAL AUTHORITY OBJECT
+  // { state + reasonCode } — both fields are required and must be evaluated
+  // jointly so they cannot drift independently.
+  const bodyPermission = resolveBodyPermission(
+    options.canonicalPublicationState,
+    options.publicationReasonCode,
+  );
+  const effectiveAnswer = bodyPermission === "none" ? null : synthesizedAnswer;
+  if (bodyPermission === "none" && synthesizedAnswer != null) {
+    console.log(
+      `[ASSEMBLER][BODY-PERMISSION] session — body suppressed by authority: ` +
+      `state=${options.canonicalPublicationState} reasonCode=${options.publicationReasonCode ?? "none"}`,
+    );
+  }
   const mode = pickEffectiveMode(assessment, options.canonicalPublicationState);
   const generator = generators.get(mode);
   if (!generator) return null;
-  const draft = generator.generate(assessment, synthesizedAnswer);
+  const draft = generator.generate(assessment, effectiveAnswer);
   // Defensive: ensure posture matches mode regardless of generator output.
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(
@@ -425,9 +468,15 @@ export function assemblePublicResponseUnflagged(
   synthesizedAnswer: string | null,
   options: AssembleOptions,
 ): PublicResponse {
+  // BUG-004: Same authority enforcement as assemblePublicResponse.
+  const bodyPermission = resolveBodyPermission(
+    options.canonicalPublicationState,
+    options.publicationReasonCode,
+  );
+  const effectiveAnswer = bodyPermission === "none" ? null : synthesizedAnswer;
   const mode = pickEffectiveMode(assessment, options.canonicalPublicationState);
   const generator = generators.get(mode)!;
-  const draft = generator.generate(assessment, synthesizedAnswer);
+  const draft = generator.generate(assessment, effectiveAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(
     draft,
