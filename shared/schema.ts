@@ -199,6 +199,11 @@ export const sessions = pgTable("sessions", {
   // controlled migration in Task #1170 so admin / audit consumers can
   // attribute legacy WITHHELD bodies that never passed the gate.
   hasBypassBug: boolean("has_bypass_bug").notNull().default(false),
+  // Migration 0072: benchmark_eligible — sessions created via benchmark invite codes
+  // must be explicitly set to TRUE at creation time (the DB default is FALSE).
+  // Stale-cleanup in storage.ts filters NOT COALESCE(benchmark_eligible, FALSE),
+  // so only sessions where this flag is true are retained indefinitely.
+  benchmarkEligible: boolean("benchmark_eligible").notNull().default(false),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => ({
