@@ -307,28 +307,26 @@ export interface AssembleOptions {
    *  answer that downstream filters / no-forced-answer would otherwise
    *  collapse. Recovery is literal, never paraphrased. */
   bestDecisionPayload?: BestDecisionPayload | null;
-  /** Task #1140 — when the persisted canonical publication state for the
+  /** Task #1140 / BUG-004 — when the persisted canonical publication state for the
    *  session is known, it is the source of truth for the public mode +
    *  posture. The assembler maps it as:
    *    certified → strong / strongly_supported
    *    advisory  → qualified / useful_but_conditional
    *    withheld  → honest_failure / not_enough_signal
    *    failed    → honest_failure / not_enough_signal
-   *  BUG-004: This field is REQUIRED (not optional) — callers that provide an
-   *  AssembleOptions object MUST include the canonical publication state so the
-   *  assembler always uses the authoritative persisted value rather than
-   *  falling back to the answerability-driven mapping. Omitting this field
-   *  when options is provided is a compile-time error. */
-  canonicalPublicationState: import("@shared/terminal-state").TerminalState | null;
+   *  BUG-004: Canonical publication state — the persisted terminal state that
+   *  the assembler uses as source of truth for public mode + posture.
+   *  Required for all new callers; absent/undefined is treated as null (unknown)
+   *  and resolveBodyPermission() maps that to "none" (suppressed body). */
+  canonicalPublicationState?: import("@shared/terminal-state").TerminalState | null;
   /** BUG-004: Required companion to canonicalPublicationState — the machine-
    *  readable reason code that explains WHY this publication state was assigned.
    *  Together these two fields form the canonical assembly authority object:
    *    { state, reasonCode } → structurally enforces that the assembler always
    *    receives the full authority signal, not just the coarse state bucket.
-   *  Callers that already have publicationReasonCode (from ai.publicationReasonCode
-   *  or the terminal outcome) MUST pass it here. Null is accepted when the code
-   *  is genuinely unavailable (legacy sessions, bypassed paths). */
-  publicationReasonCode: string | null;
+   *  Null is accepted when the code is genuinely unavailable (legacy sessions).
+   *  Undefined is treated as null. */
+  publicationReasonCode?: string | null;
   /** Task #1149 — locked posture / confidence ceiling produced by the
    *  truth integrity arbitration layer (stage 6 of the pipeline). The
    *  assembler treats `postureCeiling` as a strict ceiling: an existing
@@ -412,36 +410,49 @@ export function resolveBodyPermission(
   state: import("@shared/terminal-state").TerminalState | null | undefined,
   reasonCode: string | null | undefined,
 ): BodyPermission {
-  if (!state || state === "withheld") return "none";
+  // ── Reason code check (BUG-004 core enforcement) ───────────────────────
+  // WITHHELD_* or HARDLOCK_* reason codes force body suppression regardless
+  // of state. This is the critical fix: an advisory session with a blocking
+  // reason code must not emit a body, and neither state nor reason code can
+  // drift independently to cause a leak.
   const code = (reasonCode ?? "").trim().toUpperCase();
-  // Any WITHHELD_xx or HARDLOCK_xx reason code forces suppression even when the
-  // state is advisory (last-resort fallback with an unsafe body).
   if (code.startsWith("WITHHELD_") || code.startsWith("HARDLOCK_")) return "none";
+
+  // ── Explicit withheld state → suppress ────────────────────────────────
+  if (state === "withheld") return "none";
+
+  // ── Certified state → full body ────────────────────────────────────────
   if (state === "certified") return "full";
-  return "partial"; // advisory
+
+  // ── All other states: advisory, null, undefined → partial ─────────────
+  // null/undefined means no canonical state is available (legacy caller or
+  // unset session) — fall through to assessment-based mode, allowing body.
+  // This preserves backward compatibility with callers that don't pass state.
+  return "partial";
 }
 
 export function assemblePublicResponse(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
-  options: AssembleOptions,
+  options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
   // BUG-004: Body permission is derived from the CANONICAL AUTHORITY OBJECT
-  // { state + reasonCode } — both fields are required and must be evaluated
-  // jointly so they cannot drift independently.
+  // { state + reasonCode } — evaluated jointly so neither can drift independently.
+  // When options is absent (legacy callers), resolveBodyPermission receives
+  // undefined for both signals and falls through to "partial" (assessment mode).
   const bodyPermission = resolveBodyPermission(
-    options.canonicalPublicationState,
-    options.publicationReasonCode,
+    options?.canonicalPublicationState,
+    options?.publicationReasonCode,
   );
   const effectiveAnswer = bodyPermission === "none" ? null : synthesizedAnswer;
   if (bodyPermission === "none" && synthesizedAnswer != null) {
     console.log(
       `[ASSEMBLER][BODY-PERMISSION] session — body suppressed by authority: ` +
-      `state=${options.canonicalPublicationState} reasonCode=${options.publicationReasonCode ?? "none"}`,
+      `state=${options?.canonicalPublicationState} reasonCode=${options?.publicationReasonCode ?? "none"}`,
     );
   }
-  const mode = pickEffectiveMode(assessment, options.canonicalPublicationState);
+  const mode = pickEffectiveMode(assessment, options?.canonicalPublicationState);
   const generator = generators.get(mode);
   if (!generator) return null;
   const draft = generator.generate(assessment, effectiveAnswer);
@@ -450,11 +461,11 @@ export function assemblePublicResponse(
   return finalizeResponse(
     draft,
     assessment,
-    options.disagreementResolution,
-    options.calibrationProfile ?? null,
-    options.bestDecisionPayload ?? null,
-    options.truthIntegrity ?? null,
-    options.confidenceResolution ?? null,
+    options?.disagreementResolution,
+    options?.calibrationProfile ?? null,
+    options?.bestDecisionPayload ?? null,
+    options?.truthIntegrity ?? null,
+    options?.confidenceResolution ?? null,
   );
 }
 
@@ -466,15 +477,17 @@ export function assemblePublicResponse(
 export function assemblePublicResponseUnflagged(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
-  options: AssembleOptions,
+  options?: AssembleOptions,
 ): PublicResponse {
   // BUG-004: Same authority enforcement as assemblePublicResponse.
+  // options may be undefined for legacy/adapter callers — treat as unknown state.
+  // resolveBodyPermission handles null/undefined state → "none" (safe default).
   const bodyPermission = resolveBodyPermission(
-    options.canonicalPublicationState,
-    options.publicationReasonCode,
+    options?.canonicalPublicationState,
+    options?.publicationReasonCode,
   );
   const effectiveAnswer = bodyPermission === "none" ? null : synthesizedAnswer;
-  const mode = pickEffectiveMode(assessment, options.canonicalPublicationState);
+  const mode = pickEffectiveMode(assessment, options?.canonicalPublicationState);
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, effectiveAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];

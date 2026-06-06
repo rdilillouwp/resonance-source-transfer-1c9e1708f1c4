@@ -821,7 +821,7 @@ export async function persistCanonicalTerminalState(
                   // Fail-CLOSED: clear the rescue body so the gate below rejects it.
                   const _sharpenErrMsg = _rescueSharpenErr instanceof Error
                     ? _rescueSharpenErr.message : String(_rescueSharpenErr);
-                  const _isUnknownRouteFamily = _sharpenErrMsg.includes("Unknown route family");
+                  const _isUnknownRouteFamily = _sharpenErrMsg.includes("Unregistered route family");
                   if (_isUnknownRouteFamily) {
                     _sharpenedRescueBody = ""; // force integrity gate rejection
                     console.error(

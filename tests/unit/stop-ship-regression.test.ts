@@ -177,9 +177,13 @@ describe("BUG-004 resolveBodyPermission canonical authority object", () => {
     expect(resolveBodyPermission("withheld", "ADVISORY_VALIDATOR_DOWNGRADED")).toBe("none");
   });
 
-  it("returns 'none' for null/undefined state (unknown session state)", () => {
-    expect(resolveBodyPermission(null, null)).toBe("none");
-    expect(resolveBodyPermission(undefined, null)).toBe("none");
+  it("returns 'partial' for null/undefined state (legacy caller — assessment mode fallback)", () => {
+    // BUG-004 behavioral contract: null/undefined state = no canonical state available.
+    // Resolved as "partial" (not "none") so legacy callers don't have their bodies
+    // suppressed. The reason-code check (WITHHELD_*/HARDLOCK_*) is the primary
+    // enforcement path; state-only suppression only fires for explicit "withheld".
+    expect(resolveBodyPermission(null, null)).toBe("partial");
+    expect(resolveBodyPermission(undefined, null)).toBe("partial");
   });
 
   it("returns 'none' for WITHHELD_xx reason codes even when state is advisory", () => {

@@ -149,18 +149,20 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────
-// These are the 7 FK constraints from BUG-016 schema drift.
+// These are the 7 FK constraints added by migration 0066_session_fk_cascade.sql.
+// Constraint names follow the Drizzle naming convention:
+//   "{table}_{column}_{referencedTable}_{referencedColumn}_fk"
 // We verify that each exists in information_schema.referential_constraints
-// with DELETE_RULE = 'CASCADE'. A missing entry means the constraint was
-// added without CASCADE or was never applied (data corruption risk on parent delete).
+// with DELETE_RULE = 'CASCADE'. A missing entry means the migration was not
+// applied or was rolled back — data corruption risk on parent-row delete.
 const REQUIRED_FK_CASCADES: FKCascadeCheck[] = [
-  { constraintName: "phase_executions_session_id_fkey", table: "phase_executions", referencedTable: "sessions" },
-  { constraintName: "audit_logs_session_id_fkey", table: "audit_logs", referencedTable: "sessions" },
-  { constraintName: "feedback_session_id_fkey", table: "feedback", referencedTable: "sessions" },
-  { constraintName: "symbol_extractions_session_id_fkey", table: "symbol_extractions", referencedTable: "sessions" },
-  { constraintName: "output_bundles_session_id_fkey", table: "output_bundles", referencedTable: "sessions" },
-  { constraintName: "document_chunks_session_id_fkey", table: "document_chunks", referencedTable: "sessions" },
-  { constraintName: "session_replay_session_id_fkey", table: "session_replay", referencedTable: "sessions" },
+  { constraintName: "audit_logs_session_id_sessions_id_fk", table: "audit_logs", referencedTable: "sessions" },
+  { constraintName: "phase_executions_session_id_sessions_id_fk", table: "phase_executions", referencedTable: "sessions" },
+  { constraintName: "feedback_session_id_sessions_id_fk", table: "feedback", referencedTable: "sessions" },
+  { constraintName: "symbol_extractions_session_id_sessions_id_fk", table: "symbol_extractions", referencedTable: "sessions" },
+  { constraintName: "generated_assets_session_id_sessions_id_fk", table: "generated_assets", referencedTable: "sessions" },
+  { constraintName: "evidence_items_session_id_sessions_id_fk", table: "evidence_items", referencedTable: "sessions" },
+  { constraintName: "evidence_objects_session_id_sessions_id_fk", table: "evidence_objects", referencedTable: "sessions" },
 ];
 
 // ─── Migration health check ────────────────────────────────────────────────
