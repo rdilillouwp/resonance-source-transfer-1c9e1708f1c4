@@ -568,6 +568,13 @@
       "when": 1781568000000,
       "tag": "0077_provenance_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1781654400000,
+      "tag": "0078_fix_fk_cascade_retry",
+      "breakpoints": true
     }
   ]
 }
