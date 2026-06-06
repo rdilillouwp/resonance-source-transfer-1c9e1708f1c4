@@ -22,8 +22,11 @@ echo "--- Step 3: phase registry duplicate check (Tasks #1382, #1386) ---"
 # TIER_ASSERTING_PHASE_IDS, ROUTE_PHASE_MAPPINGS, ETHICS_PHASE_GRAPH.
 timeout 30 npx tsx scripts/check-registry-duplicates.ts
 
-echo "--- Step 4: benchmark invite provisioning (Task #1433) ---"
-# Idempotent — creates BENCH-BASELINE with 50 uses if absent, tops up if low.
+echo "--- Step 4: benchmark invite provisioning (Task #1433, Task #1871) ---"
+# Idempotent — creates BENCH-BASELINE (1000 uses, 2-year expiry) if absent,
+# tops up when < 100 remaining or within 30 days of expiry.
+# Complementary to seedDatabase() in server/routes.ts which also provisions
+# this code on every server startup (including production deploys).
 timeout 30 npx tsx scripts/benchmarks/ensure-bench-invite.ts
 
 echo "--- Post-merge complete. npm install, typecheck, and full test suites run in dedicated workflows. ---"
