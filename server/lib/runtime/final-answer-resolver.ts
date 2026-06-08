@@ -1612,27 +1612,51 @@ function _resolveFinalPublicAnswerImpl(
         `non-deliverable artifact (${nonDeliverable})`,
       );
     } else {
-      const verdict = validateSynthesisCandidate({
-        originalUserInput: userInput || "",
-        candidate: phaseBody,
-        // routeFamily=null is conservative: the validator only uses
-        // routeFamily for the optional `route_prompt_mismatch` check, NOT
-        // for `boilerplate_abstain_generated` which is the failure class
-        // the rescue rung filters on. The synthesizer's own mapping helper
-        // is private and importing it would add a circular dependency.
-        routeFamily: null,
-      });
-      if (verdict.failureClass === "boilerplate_abstain_generated") {
+      // Task #1895 — Rescue cop-out gate: reject AI refusal language before
+      // the candidate-contract validator runs. Raw phase output that consists
+      // of model self-identification ("as an AI language model...") or an
+      // explicit inability statement ("I'm not able to help with this") is
+      // never a real advisory answer — it is the model declining to answer
+      // and must not be published as a legitimate result. detectRefusal() uses
+      // the same two-stage lexical + structural check applied to synthesized
+      // output candidates. Rescue bodies rarely carry the canonical BLOCK_CORE_READ
+      // shell, so the structural pass (Stage 2) is typically inconclusive and
+      // Stage 1 alone determines the outcome.
+      const rescueRefusal = detectRefusal(phaseBody);
+      if (rescueRefusal.isRefusal) {
+        _refusalRejectedTotal++;
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+          sessionId,
+          source: "verifiedPhaseOutput",
+          reason: `rescue rung: AI cop-out / refusal language detected — patterns: ${rescueRefusal.matchedPatterns.slice(0, 2).join(", ")}`,
+        });
         rejectCandidate(
           "verifiedPhaseOutput",
-          `candidate-contract: boilerplate_abstain_generated — ${verdict.failureDetail ?? "no detail"}`,
+          `rescue rung: refusal language detected — session fails cleanly instead of publishing cop-out (pattern: ${rescueRefusal.matchedPatterns[0] ?? "unknown"})`,
         );
       } else {
-        return returnDelivered(
-          phaseBody,
-          "verified_phase_output",
-          "rescue from last phase_passed audit log (synthesizedOutput empty)",
-        );
+        const verdict = validateSynthesisCandidate({
+          originalUserInput: userInput || "",
+          candidate: phaseBody,
+          // routeFamily=null is conservative: the validator only uses
+          // routeFamily for the optional `route_prompt_mismatch` check, NOT
+          // for `boilerplate_abstain_generated` which is the failure class
+          // the rescue rung filters on. The synthesizer's own mapping helper
+          // is private and importing it would add a circular dependency.
+          routeFamily: null,
+        });
+        if (verdict.failureClass === "boilerplate_abstain_generated") {
+          rejectCandidate(
+            "verifiedPhaseOutput",
+            `candidate-contract: boilerplate_abstain_generated — ${verdict.failureDetail ?? "no detail"}`,
+          );
+        } else {
+          return returnDelivered(
+            phaseBody,
+            "verified_phase_output",
+            "rescue from last phase_passed audit log (synthesizedOutput empty)",
+          );
+        }
       }
     }
   }

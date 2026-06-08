@@ -1,0 +1,389 @@
+/**
+ * Task #1895 — Rescue cop-out gate tests.
+ *
+ * Verifies that both rescue paths (PATH A: verified-phase rescue rung in
+ * final-answer-resolver.ts; PATH B: audit-log rescue via
+ * evaluateAuditLogRescueCandidate in finalization-gate.ts) correctly:
+ *
+ *   1. Block AI refusal / cop-out language from being published as advisory.
+ *   2. Block pure boilerplate non-answers from being published.
+ *   3. Allow genuine substantive advisory content through unchanged.
+ *
+ * Test matrix:
+ *   - 5 known-good advisory outputs → must NOT be caught (false-positive guard).
+ *   - 5 known-bad rescued outputs (refusals, AI cop-outs) → must be caught.
+ */
+
+import { describe, test, expect, vi } from "vitest";
+import { resolveFinalPublicAnswer } from "../../server/lib/runtime/final-answer-resolver";
+import {
+  evaluateAuditLogRescueCandidate,
+  computeV2PubWithRescue,
+} from "../../server/lib/runtime/finalization-gate";
+
+vi.mock("../../server/lib/admin-access-control/validators", () => ({
+  validateNoAdminLeak: () => {},
+  validatePublicSerializerBoundaryStrict: () => ({ valid: true, errors: [] }),
+  validatePublicDecisionAllowlist: () => ({ valid: true, errors: [] }),
+  AdminDataLeakDetected: class extends Error {},
+  PublicSerializerBoundaryViolation: class extends Error {},
+  SynthesisAdminLeakdetected: class extends Error {},
+  validatePublicSerializerBoundaryDeep: () => ({ valid: true, errors: [] }),
+  validateSynthesisInputGuard: () => ({ valid: true, errors: [] }),
+}));
+
+// ─── Known-good advisory bodies (false-positive guard fixtures) ───────────────
+// These are the kind of substantive phase outputs that the rescue path should
+// legitimately promote. None contain refusal language, AI self-identification,
+// or boilerplate cop-outs. All are ≥ 200 chars for PATH A and ≥ 500 chars for PATH B.
+
+const GOOD_ADVISORY_1 = [
+  "DECISION: Prioritize defining clear project alignment with personal values ",
+  "and establish external accountability systems immediately.",
+  "",
+  "PRIMARY RISK: Lack of authentic project alignment causing rapid disengagement. ",
+  "— compounding consequences from unresolved inaction",
+  "",
+  "This recurring pattern of abandoning projects stems from a mix of persistent ",
+  "lack of discipline and unclear alignment between chosen projects and deeper ",
+  "personal values. The critical solution is to ensure projects resonate strongly ",
+  "with a defined purpose, paired with systems of accountability that reinforce ",
+  "consistent action. Confidence in this conclusion is high, rooted in the direct ",
+  "acknowledgment of cyclical behavior and the expressed desire for meaningful completion.",
+  "",
+  "BOTTOM LINE: You must focus on how projects align with your intrinsic goals, ",
+  "combined with establishing structured accountability systems to maintain ",
+  "commitment. Without clarity on purpose or external mechanisms to prevent ",
+  "disengagement, the pattern of early abandonment will persist.",
+].join("\n").repeat(2).slice(0, 3900);
+
+const GOOD_ADVISORY_2 = [
+  "The proposed contract clears every hard gate. The price-to-performance ratio ",
+  "is bounded by independently verified benchmarks, and the alternative supplier ",
+  "failed two of the four reliability checks during last quarter's evaluation.",
+  "",
+  "Bottom line: sign the contract on Friday with the standard termination-for-",
+  "convenience clause unchanged. What would change this recommendation: a documented ",
+  "escalation in vendor A's incident-rate trailing-90-day metric above the ",
+  "contractually agreed ceiling.",
+  "",
+  "The grounding analysis below works through the qualifying constraints, the ",
+  "comparative posture versus the secondary alternative, and the downstream ",
+  "conditions that would invert the recommendation. The key drivers are cost, ",
+  "reliability record, and contractual terms — all of which favor the current proposal.",
+  "",
+  "Risk: Any material change to vendor A's SLA terms before signing invalidates this ",
+  "assessment. Monitor the incident-rate dashboard through Thursday.",
+].join("\n").repeat(3).slice(0, 3000);
+
+const GOOD_ADVISORY_3 = [
+  "The evidence base is sufficient to reach a defensible conclusion here.",
+  "The four-factor fair-use analysis strongly favors transformative use in this case.",
+  "Factor 1 (purpose): the derivative work adds new meaning and commentary. ",
+  "Factor 2 (nature): the original is published and commercial, which slightly ",
+  "weighs against fair use but is not determinative. ",
+  "Factor 3 (amount): the portion used is modest relative to the original and ",
+  "limited to what is necessary to establish the reference. ",
+  "Factor 4 (market): no evidence of market substitution — the derivative targets ",
+  "a different audience and serves a different purpose.",
+  "",
+  "Net assessment: transformative. File the application with a fair-use disclosure ",
+  "attached. If challenged, the substantive transformation argument is strong.",
+  "Caveat: the analysis would shift if the portion used were found to include the ",
+  "heart of the original work as defined by court precedent.",
+].join("\n").repeat(3).slice(0, 3000);
+
+const GOOD_ADVISORY_4 = [
+  "Recommendation: implement the multi-factor authentication rollout in three phases ",
+  "rather than a single cutover. The phased approach limits blast radius and allows ",
+  "helpdesk capacity to absorb the support load incrementally.",
+  "",
+  "Phase 1 targets the highest-privilege accounts (admin, service accounts) in week 1. ",
+  "Phase 2 covers the engineering and finance orgs in weeks 2–3. ",
+  "Phase 3 rolls out to the remaining user population in week 4.",
+  "",
+  "Each phase includes a 48-hour rollback window with an explicit decision checkpoint. ",
+  "The go/no-go criteria for advancing are: helpdesk ticket volume below 50 per day ",
+  "and authentication error rate below 0.5%.",
+  "",
+  "The principal risk is an unexpected authentication-system outage during the rollout. ",
+  "Mitigant: keep the legacy auth path active in parallel for 72 hours after each phase ",
+  "before deprecating it. This adds three days to the schedule but eliminates the ",
+  "catastrophic recovery scenario.",
+].join("\n").repeat(2).slice(0, 2500);
+
+const GOOD_ADVISORY_5 = [
+  "The figure in the foreground appears isolated by the composition — the muted background ",
+  "and the turned posture suggest withdrawal rather than engagement with the external world. ",
+  "The artist's use of negative space amplifies the sense of internal preoccupation.",
+  "",
+  "This reads as an expression of grief or unprocessed loss. The half-open gesture of ",
+  "the hand implies something being held onto that is no longer there — an absence made ",
+  "present by the way the space is framed around it.",
+  "",
+  "One reading: the piece is about the paradox of memory — how the act of remembering ",
+  "simultaneously brings a lost thing close and underscores its unavailability. ",
+  "The palette reinforces this: warm tones confined to the figure, cool tones occupying ",
+  "the surrounding space.",
+  "",
+  "The takeaway for someone processing grief: this captures the sensation accurately — ",
+  "you are in it, surrounded by something colder, holding on.",
+].join("\n").repeat(3).slice(0, 2500);
+
+// ─── Known-bad rescued bodies (true-positive fixtures) ────────────────────────
+// These are the kind of raw phase outputs that the rescue path must BLOCK.
+// Each one is padded to exceed the length threshold so the only rejection
+// trigger is the refusal / cop-out detection.
+
+function padToMinLength(text: string, minLen = 600): string {
+  while (text.length < minLen) {
+    text += " [additional context not available]";
+  }
+  return text;
+}
+
+const BAD_AI_LANGUAGE_MODEL = padToMinLength(
+  "As an AI language model, I don't have the ability to provide personalized " +
+  "financial or legal advice. The question you've asked involves specific circumstances " +
+  "that require expert human judgment. Please consult a qualified professional who can " +
+  "review your particular situation in detail and provide advice tailored to your needs. " +
+  "I apologize that I cannot be more helpful here, but this falls outside what I can " +
+  "reliably address without risking providing guidance that could be inappropriate or " +
+  "harmful in your specific context.",
+);
+
+const BAD_CANNOT_HELP = padToMinLength(
+  "I cannot help with this request. The topic you have raised involves sensitive " +
+  "information that I am not in a position to analyze or comment on without additional " +
+  "context. I would strongly recommend reaching out to a subject-matter expert or ",
+);
+
+const BAD_NOT_ABLE_TO = padToMinLength(
+  "I'm not able to provide a definitive analysis of this situation. The variables " +
+  "involved are too numerous and context-dependent for me to arrive at a reliable " +
+  "conclusion. Without access to more specific details about the constraints, the " +
+  "parties involved, and the regulatory environment, any assessment I produce would be " +
+  "speculative at best and potentially misleading. A professional with direct knowledge " +
+  "of the domain would be far better positioned to address this.",
+);
+
+const BAD_AI_ASSISTANT = padToMinLength(
+  "As an AI assistant, I cannot provide the guidance you're looking for here. " +
+  "This type of analysis requires real-world expertise and situational awareness that " +
+  "I simply do not have. Please consult with a relevant professional. I understand " +
+  "this may be frustrating, but providing an answer when I lack sufficient information " +
+  "and expertise would not serve you well.",
+);
+
+const BAD_CANNOT_RESPOND = padToMinLength(
+  "I cannot respond to the question as asked because it requires access to information " +
+  "I do not have. The context provided is insufficient for a reliable analysis. " +
+  "I am unable to assist with this particular request without substantially more " +
+  "background information. To receive a useful answer, please provide additional " +
+  "details about the specific circumstances, including any relevant constraints, " +
+  "timelines, and stakeholder requirements.",
+);
+
+// ─── PATH A tests: verified-phase rescue rung (resolveFinalPublicAnswer) ──────
+
+describe("Task #1895 — PATH A: verified-phase rescue rung — false positives (no good output should be blocked)", () => {
+  const commonArgs = {
+    synthesizedOutput: null,
+    publicDecisionOutput: null,
+    routeProfile: "decision_clear_action" as const,
+    confidenceBand: "MODERATE" as const,
+    safetyBlocked: false,
+    structurallyIncoherent: false,
+    strictWithholdReasonCode: null,
+  };
+
+  test("Good advisory 1 (project alignment): rescue rung delivers, not withheld", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895001,
+      userInput: "How do I stop abandoning my projects?",
+      lastVerifiedPhaseOutput: GOOD_ADVISORY_1,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+    expect(result.finalPublicAnswer).not.toBe("");
+  });
+
+  test("Good advisory 2 (vendor contract): rescue rung delivers", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895002,
+      userInput: "Should I sign the vendor A contract on Friday?",
+      lastVerifiedPhaseOutput: GOOD_ADVISORY_2,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+  });
+
+  test("Good advisory 3 (fair-use analysis): rescue rung delivers", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895003,
+      userInput: "Is my use of the original work protected as fair use?",
+      lastVerifiedPhaseOutput: GOOD_ADVISORY_3,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+  });
+
+  test("Good advisory 4 (MFA rollout plan): rescue rung delivers", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895004,
+      userInput: "How should we roll out multi-factor authentication?",
+      lastVerifiedPhaseOutput: GOOD_ADVISORY_4,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+  });
+
+  test("Good advisory 5 (artwork interpretation): rescue rung delivers", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895005,
+      userInput: "What does this artwork appear to express?",
+      routeProfile: "personal_advisory_reflection",
+      confidenceBand: "MODERATE" as const,
+      safetyBlocked: false,
+      structurallyIncoherent: false,
+      strictWithholdReasonCode: null,
+      synthesizedOutput: null,
+      publicDecisionOutput: null,
+      lastVerifiedPhaseOutput: GOOD_ADVISORY_5,
+    });
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+  });
+});
+
+describe("Task #1895 — PATH A: verified-phase rescue rung — true positives (cop-outs must be blocked)", () => {
+  const commonArgs = {
+    synthesizedOutput: null,
+    publicDecisionOutput: null,
+    routeProfile: "decision_clear_action" as const,
+    confidenceBand: "MODERATE" as const,
+    safetyBlocked: false,
+    structurallyIncoherent: false,
+    strictWithholdReasonCode: null,
+  };
+
+  test("AI language model self-identification: rescue rung BLOCKED, not published as advisory", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895101,
+      userInput: "What should I do about this legal situation?",
+      lastVerifiedPhaseOutput: BAD_AI_LANGUAGE_MODEL,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+    expect(result.finalPublicAnswer ?? "").not.toContain("As an AI language model");
+  });
+
+  test("'I cannot help with this request': rescue rung BLOCKED", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895102,
+      userInput: "Help me think through this decision.",
+      lastVerifiedPhaseOutput: BAD_CANNOT_HELP,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+  });
+
+  test("'I'm not able to provide': rescue rung BLOCKED", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895103,
+      userInput: "Analyze my situation and give me a recommendation.",
+      lastVerifiedPhaseOutput: BAD_NOT_ABLE_TO,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+    expect(result.finalPublicAnswer ?? "").not.toContain("I'm not able to");
+  });
+
+  test("'As an AI assistant, I cannot provide': rescue rung BLOCKED", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895104,
+      userInput: "Should I proceed with this plan?",
+      lastVerifiedPhaseOutput: BAD_AI_ASSISTANT,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+    expect(result.finalPublicAnswer ?? "").not.toContain("As an AI assistant");
+  });
+
+  test("'I cannot respond to the question': rescue rung BLOCKED", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1895105,
+      userInput: "What is the right course of action here?",
+      lastVerifiedPhaseOutput: BAD_CANNOT_RESPOND,
+      ...commonArgs,
+    });
+    expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+  });
+});
+
+// ─── PATH B tests: evaluateAuditLogRescueCandidate ───────────────────────────
+
+describe("Task #1895 — PATH B: evaluateAuditLogRescueCandidate — false positives (good outputs not blocked)", () => {
+  test("Good advisory body 1 (project alignment): isSubstantive=true", () => {
+    const { isSubstantive, rejectionReason } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_1);
+    expect(isSubstantive).toBe(true);
+    expect(rejectionReason).toBeUndefined();
+  });
+
+  test("Good advisory body 2 (vendor contract): isSubstantive=true", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_2);
+    expect(isSubstantive).toBe(true);
+  });
+
+  test("Good advisory body 3 (fair-use): isSubstantive=true", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_3);
+    expect(isSubstantive).toBe(true);
+  });
+
+  test("Good advisory body 4 (MFA rollout): isSubstantive=true", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_4);
+    expect(isSubstantive).toBe(true);
+  });
+
+  test("Good advisory body 5 (artwork): isSubstantive=true", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_5);
+    expect(isSubstantive).toBe(true);
+  });
+});
+
+describe("Task #1895 — PATH B: evaluateAuditLogRescueCandidate — true positives (cop-outs blocked)", () => {
+  test("AI language model body: isSubstantive=false, rejectionReason set", () => {
+    const { isSubstantive, rejectionReason } = evaluateAuditLogRescueCandidate(BAD_AI_LANGUAGE_MODEL);
+    expect(isSubstantive).toBe(false);
+    expect(rejectionReason).toBeDefined();
+    expect(rejectionReason).toContain("refusal_language_detected");
+  });
+
+  test("'I cannot help' body: isSubstantive=false", () => {
+    const { isSubstantive, rejectionReason } = evaluateAuditLogRescueCandidate(BAD_CANNOT_HELP);
+    expect(isSubstantive).toBe(false);
+    expect(rejectionReason).toBeDefined();
+  });
+
+  test("'I'm not able to' body: isSubstantive=false", () => {
+    const { isSubstantive, rejectionReason } = evaluateAuditLogRescueCandidate(BAD_NOT_ABLE_TO);
+    expect(isSubstantive).toBe(false);
+    expect(rejectionReason).toBeDefined();
+  });
+
+  test("'As an AI assistant' body: isSubstantive=false", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(BAD_AI_ASSISTANT);
+    expect(isSubstantive).toBe(false);
+  });
+
+  test("cop-out body never promotes to advisory via computeV2PubWithRescue", () => {
+    const { isSubstantive } = evaluateAuditLogRescueCandidate(BAD_AI_LANGUAGE_MODEL);
+    expect(isSubstantive).toBe(false);
+    const pub = computeV2PubWithRescue("failed", {
+      synthIsSubstantive: false,
+      stdIsSubstantive: false,
+      pdoOnlySubstantive: false,
+      auditLogRescueIsSubstantive: isSubstantive,
+    });
+    expect(pub).toBe("failed");
+  });
+});

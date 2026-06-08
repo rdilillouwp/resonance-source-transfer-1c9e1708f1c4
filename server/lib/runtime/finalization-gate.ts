@@ -62,7 +62,7 @@ import {
   containsNakedEstimate,
   repairNakedEstimates,
 } from "./output/banned-language-filter";
-import { containsNonDeliverableArtifact } from "./final-answer-resolver";
+import { containsNonDeliverableArtifact, detectRefusal } from "./final-answer-resolver";
 import { sanitizePublicOutput } from "../../../shared/sanitize-public-output";
 import {
   terminalStateFromFinalStatus,
@@ -798,6 +798,20 @@ export async function persistCanonicalTerminalState(
                   );
                   // Do not promote this body — fall through to the existing "body rejected" log below.
                 } else {
+                // ── Task #1895: Rescue cop-out gate ───────────────────────────────────────
+                // Before sharpening or promoting, verify the sanitized body is not an AI
+                // refusal / cop-out. Raw phase outputs that the model delivered as "I cannot
+                // help with this" or "as an AI language model..." must fail the session
+                // cleanly rather than being published as an advisory answer.
+                const _rescueRefusalResult = detectRefusal(_rescued);
+                if (_rescueRefusalResult.isRefusal) {
+                  console.warn(
+                    `[TASK1895-RESCUE-COPOUT-GATE] Session ${sessionId}: rescued body contains AI cop-out / refusal language ` +
+                    `(patterns: ${_rescueRefusalResult.matchedPatterns.slice(0, 2).join(", ")}) — rejecting rescue candidate. ` +
+                    `Session will fail cleanly instead of publishing a non-answer.`,
+                  );
+                  // Do not set _auditLogRescueIsSubstantive — session stays failed.
+                } else {
                 // ── Step 2: Language sharpening ───────────────────────────────────────────
                 let _sharpenedRescueBody = _rescued;
                 try {
@@ -881,6 +895,7 @@ export async function persistCanonicalTerminalState(
                     `from last phase_passed log — promoting to advisory instead of failed.`,
                   );
                 }
+                } // end: else (_rescueRefusalResult not a refusal)
                 } // end: else (_rescueBannedHit === null)
               } else {
                 console.log(
@@ -1995,11 +2010,26 @@ const REQUIRED_OUTPUT_SECTION_MARKERS = [
 export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefined): {
   rescued: string;
   isSubstantive: boolean;
+  rejectionReason?: string;
 } {
   if (!rawBody) return { rescued: "", isSubstantive: false };
   const rescued = sanitizePublicOutput(rawBody);
-  const isSubstantive = rescued.length >= 500 && containsNonDeliverableArtifact(rescued) === null;
-  return { rescued, isSubstantive };
+  if (rescued.length < 500 || containsNonDeliverableArtifact(rescued) !== null) {
+    return { rescued, isSubstantive: false };
+  }
+  // Task #1895 — Rescue cop-out gate: reject AI refusal / cop-out bodies before
+  // they can be promoted to advisory. A raw phase body that consists of "as an AI
+  // language model..." or "I'm not able to help with this..." is not a real advisory
+  // answer. The session must fail cleanly rather than publishing a non-answer.
+  const refusalResult = detectRefusal(rescued);
+  if (refusalResult.isRefusal) {
+    return {
+      rescued,
+      isSubstantive: false,
+      rejectionReason: `refusal_language_detected: ${refusalResult.matchedPatterns[0] ?? "unknown"}`,
+    };
+  }
+  return { rescued, isSubstantive: true };
 }
 
 /**
