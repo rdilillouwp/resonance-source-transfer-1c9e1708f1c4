@@ -124,7 +124,18 @@ export async function runFinalizationRescueTick(
           synthesizedOutput: s.synthesizedOutput || null,
           routeFamily: s.routeFamily ?? null,
         });
-        await persistTerminalOutcome(storage, outcome);
+        const _rescueResult = await persistTerminalOutcome(storage, outcome);
+        if (_rescueResult.skipped === true) {
+          // Claim denied: another writer holds the finalization claim or the
+          // session is already terminal. Do NOT emit finalization_rescue_completed
+          // — the session was not rescued by this call. The watchdog will handle
+          // stale-claim reclaim on the next cycle if the session is truly stuck.
+          console.warn(
+            `[FINALIZATION-RESCUE] Session ${s.id}: persistTerminalOutcome skipped (claim denied) — no finalization_rescue_completed audit log written`,
+          );
+          result.errors += 1;
+          continue;
+        }
         await storage.createAuditLog({
           sessionId: s.id,
           action: "finalization_rescue_completed",

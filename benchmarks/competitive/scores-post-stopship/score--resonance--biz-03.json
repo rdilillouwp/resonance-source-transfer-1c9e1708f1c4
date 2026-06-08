@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the situation, weighing immediate financial needs against long-term strategic risks. It offers actionable steps and acknowledges the complexity of the decision, making it highly useful and specific to the user's context. The emotional tone is appropriate, though it could have shown slightly more empathy for the difficult position the user is in.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response makes a clear, defensible decision grounded in survival logic and provides concrete next steps. It demonstrates strong decisiveness and acknowledges real tensions (immediate need vs. long-term positioning). However, it lacks specificity about the person's actual situation—it doesn't ask clarifying questions about whether $200K truly closes the gap, what 'struggling financially' means precisely, or whether the competitor relationship could be structured differently. The emotional register is appropriately measured but somewhat clinical for a decision this consequential.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:28.301Z"
+}

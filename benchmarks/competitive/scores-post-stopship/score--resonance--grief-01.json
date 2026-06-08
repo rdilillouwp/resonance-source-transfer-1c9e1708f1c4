@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful as it directly addresses the individual's feelings of grief and societal pressures, providing validation and actionable insights. It demonstrates a strong understanding of the emotional complexities involved in grief, while also offering specific suggestions for support and reframing perspectives. The nuanced approach and empathetic tone make it memorable and impactful, likely to resonate with the individual long after reading.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides genuine validation and reframes the person's self-doubt in a way that directly addresses their core concern. It's emotionally attuned and takes a clear stance that their grief is not 'wrong,' backed by psychological grounding. However, it lacks specificity to their situation (we learn nothing about their relationship with their father, their support system, or their work situation that might matter), and the actionability is somewhat generic—therapy and grief groups are mentioned but not tailored to someone three months in who may not be ready for that step. The response would likely stay with them, but could have been more concretely helpful.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:42.591Z"
+}

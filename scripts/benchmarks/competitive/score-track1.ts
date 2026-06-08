@@ -27,6 +27,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
+import * as http from "http";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./rubric";
 import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal } from "./types";
@@ -66,7 +67,8 @@ async function httpPost(url: string, body: object, headers: Record<string, strin
         ...headers,
       },
     };
-    const req = https.request(options, (res) => {
+    const transport = urlObj.protocol === "http:" ? http : https;
+    const req = transport.request(options, (res) => {
       let data = "";
       res.on("data", (chunk: Buffer) => { data += chunk.toString(); });
       res.on("end", () => {
@@ -133,7 +135,8 @@ async function judgeWithOpenAI(
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("OPENAI_API_KEY not set");
 
-  const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
+  const openaiUrl = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+  const resp = await httpPost(openaiUrl, {
     model: modelId,
     messages: [
       { role: "system", content: systemPrompt },

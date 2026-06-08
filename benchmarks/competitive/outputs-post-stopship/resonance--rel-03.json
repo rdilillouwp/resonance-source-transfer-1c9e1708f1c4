@@ -1,0 +1,24 @@
+{
+  "model": "resonance",
+  "fixture_id": "rel-03",
+  "collected_at_iso": "2026-06-08T04:51:43Z",
+  "output": "",
+  "duration_ms": 359000,
+  "commit_hash": "1e634554f789938bb1c2b91f41243e548e9ac93c",
+  "model_version": "1e634554f789938bb1c2b91f41243e548e9ac93c",
+  "resonance_diagnostics": {
+    "sessionId": 31001,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "withheld",
+    "canonicalOutput": null,
+    "renderedPublicOutput": "",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null
+  }
+}

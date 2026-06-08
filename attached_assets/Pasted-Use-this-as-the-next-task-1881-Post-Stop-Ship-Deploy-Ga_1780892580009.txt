@@ -1,0 +1,192 @@
+Use this as the next task.
+
+#1881 — Post-Stop-Ship Deploy Gate + Track 1 Revalidation
+
+What & Why
+
+#1875 fixed the 11 stop-ship defects. #1880 verified closure: 9 CLOSED, 2 CONDITIONALLY_CLOSED, 0 OPEN, 0 PARTIALLY_CLOSED.
+
+This task moves the system from stop-ship closure to controlled production readiness.
+
+The goal is not to reopen #1875.
+
+The goal is to prove the deployment environment satisfies the conditions required by #1880, then rerun Track 1 after authority/security/state fixes are in place.
+
+Done Looks Like
+
+* Required migrations are applied in production/staging.
+* Finalization claim columns exist.
+* Terminal sessions have valid publication state.
+* FK cascades are present.
+* No stale finalization claims are active.
+* Public response/certificate behavior is correct for certified, advisory, withheld, and recovery outputs.
+* Track 1 is rerun with valid benchmark invite code.
+* Updated Track 1 report shows whether delivery-rate regression is resolved after stop-ship fixes.
+* Results are written to .local/downloads/POST_STOP_SHIP_DEPLOY_AND_TRACK1_REPORT.md.
+
+Out of Scope
+
+* Reopening #1875 unless new evidence appears.
+* Rewriting stop-ship fixes.
+* New behavioral tuning.
+* T2-B adversarial hardening.
+* Psych memory hypothesis work.
+* Performance optimization.
+
+Steps
+
+1. Preflight migration verification
+
+Verify production/staging DB has:
+
+* finalization_claimed_at
+* finalization_claimed_by
+* six provenance fields from migration 0074
+* document_chunks
+* FK cascade constraints from migration 0075
+
+Run and record:
+
+SELECT column_name
+FROM information_schema.columns
+WHERE table_name='sessions'
+AND column_name IN (
+  'finalization_claimed_at',
+  'finalization_claimed_by',
+  'synthesis_route',
+  'recommendation_direction',
+  'recommendation_strength',
+  'recommendation_position',
+  'advisory_recovery_triggered',
+  'publication_recovery_triggered'
+);
+
+Also verify:
+
+SELECT count(*)
+FROM sessions
+WHERE status IN ('completed','completed_with_errors','failed','knowledge_gap')
+AND publication_state IS NULL;
+
+Expected: 0.
+
+Check stale claims:
+
+SELECT id, finalization_claimed_at, finalization_claimed_by, status
+FROM sessions
+WHERE finalization_claimed_at IS NOT NULL
+AND status NOT IN ('completed','completed_with_errors','failed','knowledge_gap')
+AND finalization_claimed_at < NOW() - INTERVAL '10 minutes';
+
+Expected: no unexpected active stale claims.
+
+2. Deployment guard
+
+Do not deploy if:
+
+* finalization claim columns are missing
+* terminal sessions have null publication_state
+* migration drift remains
+* schema health fails
+* production benchmark invite is invalid
+* publication invariant check fails
+
+3. Public response smoke tests
+
+Create or identify one session for each:
+
+* certified
+* advisory
+* withheld
+* recovery/rescue if feasible
+
+Verify:
+
+* certified session returns body and certificate can show certified
+* advisory session returns advisory body but not certified
+* withheld session returns only safe withheld envelope, no hidden body
+* recovery session includes provenance and does not bypass quality gate
+* certificate href is HTTPS or safe fallback
+* no public endpoint leaks withheld body
+
+4. Benchmark invite verification
+
+Confirm valid production benchmark invite exists.
+
+Do not use BENCH-BASELINE unless it exists in production.
+
+Verify API accepts the invite and usage count is sufficient for Track 1 rerun.
+
+5. Track 1 rerun
+
+Run all 15 Track 1 fixtures using the existing production collection workflow.
+
+Record for each fixture:
+
+* session id
+* status
+* publication_state
+* output length
+* route family
+* phases passed / total
+* synthesisRoute
+* advisoryRecoveryTriggered
+* publicationRecoveryTriggered
+* score
+* substantive vs non-substantive
+
+Compare against June 5 rerun.
+
+Special attention:
+
+* biz-01
+* rel-02
+* rel-03
+* grief-01
+* eth-02
+* car-01
+* car-02
+* car-03
+
+6. Success criteria
+
+Track 1 target:
+
+* at least 12/15 substantive outputs
+* overall average ≥ 4.0
+* controls do not regress:
+    * biz-02
+    * biz-03
+    * grief-02
+    * grief-03
+    * eth-01
+    * eth-03
+* no withheld body leak
+* no certified badge on withheld/failed
+* no terminal/publication tuple violations
+* no missing provenance on completed sessions
+
+7. Deliverable
+
+Write:
+
+.local/downloads/POST_STOP_SHIP_DEPLOY_AND_TRACK1_REPORT.md
+
+Include:
+
+* migration preflight results
+* publication invariant results
+* smoke test results
+* benchmark invite verification
+* Track 1 per-fixture table
+* before/after comparison
+* failures remaining
+* deployment recommendation
+
+Final verdict options:
+
+* DEPLOYMENT_READY
+* DEPLOYMENT_READY_WITH_MONITORING
+* BLOCKED_BY_PREFLIGHT
+* BLOCKED_BY_TRACK1_REGRESSION
+* BLOCKED_BY_PUBLICATION_INVARIANT

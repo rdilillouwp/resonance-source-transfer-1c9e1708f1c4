@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, providing a clear path forward for the user while addressing the complexities of forgiveness and trust. It effectively balances emotional considerations with actionable steps, demonstrating a nuanced understanding of the situation. The response is specific to the user's context, making it memorable and likely to influence their decision-making process.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides a clear, structured recommendation (conditional forgiveness) grounded in the specific details of the situation—the 15-year friendship, the sincerity of the apology, and the real damage caused. It identifies key assumptions and failure conditions, making it trustworthy and actionable. However, it reads somewhat clinical and formulaic in tone, missing the emotional weight of betrayal by a close friend, and the 'she didn't realize I was being serious' detail deserves deeper engagement about whether that explanation is actually adequate.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:35.766Z"
+}

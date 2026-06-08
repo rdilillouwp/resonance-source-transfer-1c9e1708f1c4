@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and actionable, providing a clear recommendation based on the user's specific situation. It effectively engages with the details of the prompt, addressing the growth metrics and hiring constraints. While it shows good emotional intelligence, it could have slightly better calibrated its tone to reflect the weight of the decision. Overall, it balances decisiveness with a nuanced understanding of the risks involved.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear, decisive stance ('take the investment') backed by sound reasoning about growth momentum and hiring constraints. It's specific to the numbers provided and gives concrete next steps. However, it's undermined by repetitive 'inferred estimate' language that damages trustworthiness, a clinical tone that misses the emotional weight of equity dilution, and nuance that feels mechanical rather than genuinely thought-through—it names counterarguments but doesn't deeply engage with the real tension between growth and ownership.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 3.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:22.554Z"
+}

@@ -539,6 +539,11 @@ export async function persistTerminalOutcome(
   //   1. Migration 0076 not yet applied — PostgreSQL "column does not exist".
   //   2. Method not implemented on the storage object — TypeError "is not a function"
   //      (occurs in test environments where a partial storage mock is injected).
+  //
+  // _persistClaimId: tracks the claim ID we acquired. Set to null when a
+  // successful terminal write completes so the error-cleanup catch below does not
+  // attempt a spurious clearFinalizationClaim on a successfully-written session.
+  let _persistClaimId: string | null = null;
   try {
     const _claimId = `persistTerminalOutcome:${process.pid}:${Date.now()}`;
     const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
@@ -550,6 +555,9 @@ export async function persistTerminalOutcome(
       );
       return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
     }
+    // Record the acquired claim ID so the error-cleanup catch can release it
+    // if any guard throws after this point (e.g. assertValidPublicationOutcome).
+    _persistClaimId = _claimId;
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
     const _isMigrationMissing =
@@ -573,6 +581,17 @@ export async function persistTerminalOutcome(
       `claim gate skipped (${_isMethodMissing ? "method not implemented" : "migration 0076 not yet applied"}): ${msg}`,
     );
   }
+
+  // ── Claim-release guard ───────────────────────────────────────────────────
+  // Wraps all post-claim logic. If any guard throws after the finalization
+  // claim was acquired (e.g. assertValidPublicationOutcome detects an invalid
+  // outcome tuple), the catch block releases the claim so the rescue/watchdog
+  // can retry on the next tick instead of waiting for the 5-min stale
+  // threshold. On successful terminal writes the function returns normally and
+  // this catch never fires — the claim remains held, but the session is already
+  // terminal so future tryClaimFinalization calls will fail the terminal-status
+  // guard anyway.
+  try {
 
   // BUG-008: Extract provenance fields from the pre-write AI runtime state.
   // All 6 are written atomically inside persistTerminalTruthAtomic's Step 1 SET clause
@@ -1424,6 +1443,22 @@ export async function persistTerminalOutcome(
     sessionId: outcome.sessionId,
     publicationState: outcome.publicationState,
   };
+
+  } catch (_persistInternalErr: unknown) {
+    // Release the finalization claim so the rescue/watchdog can retry on the
+    // next tick without waiting for the stale-claim reclaim threshold. This
+    // fires only when a guard throws after claim acquisition (e.g.
+    // assertValidPublicationOutcome). Normal success paths return above and
+    // never reach this catch.
+    if (_persistClaimId !== null) {
+      storage.clearFinalizationClaim(outcome.sessionId, _persistClaimId)
+        .catch((e: unknown) => console.warn(
+          `[persistTerminalOutcome] CLAIM-RELEASE-ON-ERROR (session=${outcome.sessionId}):`,
+          e instanceof Error ? e.message : String(e),
+        ));
+    }
+    throw _persistInternalErr;
+  }
 }
 
 // ─── Task #1334 — invariant reroute helper ────────────────────────────────

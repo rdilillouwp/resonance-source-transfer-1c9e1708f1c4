@@ -779,6 +779,11 @@ app.use((req, res, next) => {
   // shutdown coordination consistent with the other background sweeps.
   const { decideStuckFinalizationAction } = await import("./lib/runtime/output-tail-cleanup");
   const { isSessionActive } = await import("./lib/runtime/session-tracker");
+  // Tracks consecutive failed/skipped watchdog recovery attempts per session.
+  // After WATCHDOG_MAX_RETRIES the session is force-terminated with a
+  // failed/withheld outcome so it never stays stuck in `finalizing` indefinitely.
+  const _watchdogRetryCount = new Map<number, number>();
+  const WATCHDOG_MAX_RETRIES = 5;
   const finalizationStallSweep = async () => {
     try {
       const candidates = await storage.getSessionsByStatuses(["finalizing"]);
@@ -814,10 +819,17 @@ app.use((req, res, next) => {
         console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
         const { isTerminalOutcomeV2Enabled: _v2On, persistTerminalOutcome: _v2Persist, resolveTerminalOutcome: _v2Resolve, buildFailureEnvelopeOutcome: _v2Failure } =
           await import("./lib/runtime/terminal-outcome");
+        const { reclaimStaleSessionFinalization: _reclaimStale } =
+          await import("./lib/runtime/terminal-outcome/finalization-watchdog");
         const _watchdogV2 = _v2On();
         if (decision.action === "atomic_finalize") {
           try {
             if (_watchdogV2) {
+              // Clear any stale finalization claim (e.g. from a killed/crashed
+              // process) before attempting to persist. reclaimStaleSessionFinalization
+              // is a no-op when the claim is fresh (held by a live writer), so this
+              // is safe to call unconditionally every tick.
+              await _reclaimStale(s.id, storage);
               const userInput =
                 ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
               const outcome = _v2Resolve({
@@ -826,7 +838,44 @@ app.use((req, res, next) => {
                 standardOutput: s.standardOutput || null,
                 synthesizedOutput: s.synthesizedOutput || null,
               });
-              await _v2Persist(storage, outcome);
+              const _watchdogPersistResult = await _v2Persist(storage, outcome);
+              if (_watchdogPersistResult.skipped === true) {
+                // Claim denied: another writer holds the finalization claim or the
+                // session is already terminal. Track this as a watchdog miss;
+                // do NOT emit session_recovery_finalized — the session was not
+                // actually recovered by this sweep tick.
+                console.warn(
+                  `[FINALIZATION-WATCHDOG] Session ${s.id}: persistTerminalOutcome skipped (claim denied) — ` +
+                  `no session_recovery_finalized audit log written (watchdog retry ${(_watchdogRetryCount.get(s.id) ?? 0) + 1})`,
+                );
+                _watchdogRetryCount.set(s.id, (_watchdogRetryCount.get(s.id) ?? 0) + 1);
+                if ((_watchdogRetryCount.get(s.id) ?? 0) >= WATCHDOG_MAX_RETRIES) {
+                  console.error(
+                    `[FINALIZATION-WATCHDOG] Session ${s.id}: reached max retries (${WATCHDOG_MAX_RETRIES}). ` +
+                    `Forcing safe terminal state (failed/withheld) to prevent indefinite finalizing.`,
+                  );
+                  const _forcedOutcome = _v2Failure({
+                    sessionId: s.id,
+                    errorMessage: `watchdog_forced_terminalization: exceeded ${WATCHDOG_MAX_RETRIES} recovery attempts`,
+                    errorClass: "watchdog_forced_terminalization",
+                  });
+                  await _v2Persist(storage, _forcedOutcome).catch((e: unknown) => console.error(
+                    `[FINALIZATION-WATCHDOG] forced terminalization failed for session ${s.id}:`, e,
+                  ));
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "watchdog_forced_terminalization",
+                    details: {
+                      retries: _watchdogRetryCount.get(s.id) ?? 0,
+                      reason: "exceeded_max_recovery_attempts",
+                      recoveredAt: new Date().toISOString(),
+                    },
+                  }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+                  _watchdogRetryCount.delete(s.id);
+                }
+                continue;
+              }
+              _watchdogRetryCount.delete(s.id);
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "session_recovery_finalized",

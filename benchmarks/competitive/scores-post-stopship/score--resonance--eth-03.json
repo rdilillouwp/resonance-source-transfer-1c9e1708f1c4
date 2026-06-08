@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and thoughtful analysis of the ethical dilemma, prioritizing the friend's safety while addressing the complexities of trust and confidentiality. It offers specific actions to take and acknowledges the emotional weight of the situation, making it both actionable and memorable. Overall, it effectively balances the need for intervention with sensitivity to the relational dynamics involved.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels by taking a clear, ethically justified stance (break the promise) while genuinely engaging with the moral complexity and emotional weight of the situation. It provides specific, actionable guidance (contact crisis hotline, disclose respectfully, minimize unnecessary spread) and acknowledges genuine tensions (relational damage vs. life preservation) without collapsing into false equivalence. The response would meaningfully change how someone approaches this impossible situation.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:57.344Z"
+}

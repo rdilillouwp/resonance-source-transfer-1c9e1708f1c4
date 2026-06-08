@@ -3222,3 +3222,15 @@ id = "iGQ4lKVMGhsGXq5X9ozIc"
 uri = "file://.local/downloads/STOP_SHIP_IMPLEMENTATION_REPORT.md"
 type = "text"
 title = "Stop-Ship Implementation Report"
+
+[[outputs]]
+id = "A1gH1ebX8z57Vhq8LwHz4"
+uri = "file://.local/downloads/STOP_SHIP_CLOSURE_VERIFICATION.md"
+type = "text"
+title = "Stop-Ship Closure Verification Report"
+
+[[outputs]]
+id = "xus_6JNA6PEkK3JTQJJaX"
+uri = "file://.local/downloads/POST_STOP_SHIP_DEPLOY_AND_TRACK1_REPORT.md"
+type = "text"
+title = "Post-Stop-Ship Deploy Gate + Track 1 Revalidation Report"

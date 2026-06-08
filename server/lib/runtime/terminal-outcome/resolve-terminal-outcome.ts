@@ -739,13 +739,41 @@ export function resolveTerminalOutcome(
     });
   }
 
+  // ── 2b. Canned-envelope normalization ────────────────────────────────
+  // If synthesizedOutput IS the canonical "no usable answer" withhold
+  // sentinel, treat it as absent for all candidate-selection and gate
+  // purposes. The synthesis pipeline writes this sentinel into the synth
+  // column when it cannot produce content; it is NOT a substantive answer.
+  //
+  // Without this normalization the resolver would hand the canned body to
+  // the gate and classifier as if it were real synthesis output. The gate
+  // may then pick it as a non-withheld candidate, leading to:
+  //   • classification=clarification_request → advisory + canned body, OR
+  //   • classification=substantive_answer  → certified + canned body,
+  // both of which assertValidPublicationOutcome correctly throws on
+  // (CANNED_ENVELOPE_AS_ADVISORY / CANNED_ENVELOPE_AS_CERTIFIED). But
+  // that throw happens AFTER the finalization claim is acquired, leaving
+  // the session permanently stuck in `finalizing`.
+  //
+  // Normalizing here routes the canned-output session through the
+  // `empty_or_invalid` ladder: if `protocolOutput` carries a real body
+  // it is promoted as recovery; otherwise Task #1282 produces a structured
+  // conditional advisory (answerable prompts) or the canonical withhold
+  // envelope (non-answerable / safety-blocked prompts).
+  //
+  // `input.synthesizedOutput` is still used in `collectSuppressedCandidates`
+  // so the original canned text is preserved in audit/admin readback.
+  const _synthForCandidate = isCannedNoUsableAnswerEnvelope(input.synthesizedOutput)
+    ? null
+    : input.synthesizedOutput;
+
   // ── 3. Classify the source answer (or use caller-supplied) ───────────
   const classification: ClassifySourceAnswerResult =
     input.preClassified ??
     classifySourceAnswer({
       userInput: input.userInput,
       standardOutput: input.standardOutput,
-      synthesizedOutput: input.synthesizedOutput,
+      synthesizedOutput: _synthForCandidate,
     });
 
   // ── 4. Truth-integrity gate (single body authority) ─────────────────
@@ -761,7 +789,7 @@ export function resolveTerminalOutcome(
   // substantive candidate exists; the original is captured in
   // `suppressedCandidates[]`.
   const gate = runIntegrityGate({
-    synth: input.synthesizedOutput,
+    synth: _synthForCandidate,
     advisoryRecovery: input.protocolOutput,
   });
 
@@ -780,7 +808,7 @@ export function resolveTerminalOutcome(
     // substantive path then re-applies the single body-authority rule
     // (gate.body when non-withheld, picker body otherwise).
     const promoter = pickFinalAnswerCandidate(
-      input.synthesizedOutput,
+      _synthForCandidate,
       input.protocolOutput,
     );
     const gateHasBody =
@@ -849,7 +877,7 @@ export function resolveTerminalOutcome(
   // ── 6. Clarification request — NEVER certified ───────────────────────
   if (classification.type === "clarification_request") {
     const candidate = pickFinalAnswerCandidate(
-      input.synthesizedOutput,
+      _synthForCandidate,
       input.protocolOutput,
     );
     const draftBody =
@@ -1068,7 +1096,7 @@ export function resolveTerminalOutcome(
 
   // ── 6. From here we have a substantive answer candidate ──────────────
   const candidate = pickFinalAnswerCandidate(
-    input.synthesizedOutput,
+    _synthForCandidate,
     input.protocolOutput,
   );
 

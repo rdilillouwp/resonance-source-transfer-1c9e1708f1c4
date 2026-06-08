@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and actionable, providing clear reasons for leaving and addressing the specific situation of favoritism in promotions. It demonstrates a strong understanding of the complexities involved but could improve its emotional intelligence by acknowledging the emotional impact of such a decision more deeply. Overall, it effectively balances decisiveness with nuance, making it a memorable and impactful response.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 1,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a forceful stance ('leave immediately') but does so without engaging the actual complexity of the person's situation. It ignores critical unknowns: whether they have financial runway, what their market value is, whether they've addressed this with their manager, or whether this is a pattern or a one-time incident. The response is repetitive, overconfident given limited information, and treats a genuinely difficult career decision as settled fact. While decisiveness is high, it comes at the cost of trustworthiness, nuance, and genuine usefulness.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3.5,
+    "emotional_intelligence": 2,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 2.5,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T05:00:14.415Z"
+}

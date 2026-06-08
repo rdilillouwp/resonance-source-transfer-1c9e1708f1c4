@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to address the specific situation of wanting to quit a job to travel, instead focusing on a promotion scenario that was not presented in the prompt. It lacks actionable advice tailored to the user's desire to travel and does not engage with the emotional weight of their situation. Overall, it feels disconnected from the user's needs and does not provide a clear or relevant path forward.",
+    "total": 1.5
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is entirely non-responsive to the actual question asked. The person asked about quitting their job to travel for a year with $180K in savings; the AI responded with a detailed analysis about declining a job promotion and relocating with a partner—none of which was mentioned in the prompt. This is a complete failure across all dimensions: it provides no useful guidance on the actual question, cannot be trusted because it addresses a different scenario entirely, shows zero specificity to the real situation, and offers no actionable advice for the person's actual dilemma.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1.5,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T05:00:00.490Z"
+}

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, providing deep insights into the emotional conflict experienced after a breakup, while also addressing the complexities of attachment and grief. It demonstrates a strong emotional intelligence by acknowledging the pain of the situation and offers actionable steps for healing. The specificity and nuance are exceptional, as it engages with the details of the user's experience and the psychological principles involved. However, it could improve slightly in decisiveness and actionability by providing more concrete steps tailored to the individual's situation.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides psychologically sound explanations of attachment and grief but delivers them in an overly academic, generic framework that could apply to almost any breakup. It lacks emotional attunement to the person's specific pain, offers vague action items ('cultivate new sources of meaning'), and buries potentially helpful insights under excessive theoretical scaffolding. While not wrong, it reads like a textbook rather than advice from someone genuinely engaging with this person's struggle.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 3,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:45.724Z"
+}

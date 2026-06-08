@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and actionable plan tailored to the specific needs of the user's mother, addressing both safety and her desire to remain at home. It balances emotional considerations with practical steps, demonstrating a deep understanding of the complexities involved in caregiving for someone with Alzheimer's. The clarity and decisiveness of the recommendations make it memorable and impactful, ensuring the user feels supported in their decision-making process.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptionally strong across all dimensions. It takes a clear, decisive stance (in-home care now) while genuinely engaging with the competing values at stake—the mother's autonomy, her safety, the person's capacity, and the closing window for action. The response is specific to this situation, acknowledges real constraints and failure modes, and provides concrete next steps (contact agency within 48 hours). It avoids false certainty while being genuinely calibrated about what it knows and doesn't know. The emotional register matches the gravity of the situation without being maudlin, and the framing about communicating this as love rather than rejection is the kind of specific, memorable insight that would actually help someone navigate this conversation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:52.012Z"
+}

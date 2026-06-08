@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a clear and actionable plan for addressing the situation, emphasizing the importance of honesty while considering the emotional impact on the family. It engages with the specifics of the scenario, demonstrating an understanding of the complexities involved. The emotional intelligence is strong, though it could be slightly more empathetic in tone. Overall, it offers a well-rounded approach that balances ethical considerations with practical steps.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible stance (confront brother first, then disclose if needed) that actually helps the person move forward. It identifies real tensions and conditions that matter. However, the presentation is verbose and somewhat self-congratulatory about its own reasoning ('can be trusted to a high degree'), which undermines trustworthiness. The emotional weight of the situation—the person's internal conflict, their brother's fear, the parents' potential devastation—is acknowledged but not deeply felt in the prose.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 3.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:38.845Z"
+}

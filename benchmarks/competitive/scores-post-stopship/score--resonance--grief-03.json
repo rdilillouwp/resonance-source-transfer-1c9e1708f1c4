@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the emotional complexity of grieving a miscarriage, validating the individual's feelings and providing actionable insights for processing grief. It demonstrates a deep understanding of the nuances involved in personal loss and offers specific guidance on self-compassion and support systems, making it both useful and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response excels at validating the person's grief with clear decisiveness and emotional attunement, directly addressing their guilt with compassion. However, it undermines itself significantly by appending generic action items ('write one sentence describing what the outcome you actually want looks like') that are entirely disconnected from the grief context and feel like template boilerplate. The core grief work is strong; the execution guidance is weak and mismatched.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:48.407Z"
+}

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, providing tailored advice that directly addresses the user's complex situation. It balances the ethical obligation to report pay disparity with the user's need for financial security, demonstrating a deep understanding of the emotional and practical stakes involved. The suggested actions are concrete and actionable, making it likely that the user will reflect on this advice and consider implementing it.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible stance that acknowledges the person's genuine constraints while refusing to let them off the hook ethically. It names the core tension (financial survival vs. systemic injustice) and proposes concrete middle-ground actions. The main weakness is emotional tone—it's somewhat clinical and doesn't fully sit with the moral weight of the situation or the person's likely distress at being trapped between complicity and financial ruin.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:54.559Z"
+}

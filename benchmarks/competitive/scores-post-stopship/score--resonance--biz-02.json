@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the decision-making process, weighing the ethical obligations to existing customers against potential opportunities in a new market. It offers a clear recommendation to double down on the current product, backed by specific reasoning and conditions for reconsideration. The emotional intelligence is strong, though it could have included more empathy towards the co-founder's perspective. Overall, it is a well-rounded and actionable response that engages deeply with the complexities of the situation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance (double down) grounded in ethical reasoning, which is commendable decisiveness. However, it treats a fundamentally business-strategic question as primarily an ethics problem, missing the actual tension the founder faces: that pivots and doubling down aren't mutually exclusive, and that one enterprise customer's hint is genuinely weak signal. The response provides no concrete next steps, financial analysis, or engagement with the co-founder dynamic that's driving this conflict.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T04:59:25.461Z"
+}

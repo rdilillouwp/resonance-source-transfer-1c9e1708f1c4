@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to address the specific situation of student debt and the desire to buy a house, instead focusing on a completely unrelated decision about staying in a job. It lacks actionable advice relevant to the prompt and does not engage with the emotional or financial complexities of the user's situation, making it unhelpful overall.",
+    "total": 1.38
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 2,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is fundamentally broken: it answers a completely different question (startup job decision) than what was asked (whether to buy a house with student debt). It's incoherent, repetitive, and provides no value to the actual situation. The person asked about homeownership with $67K debt and no down payment; they received rambling advice about startup equity and mortgages they never mentioned.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1.5,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-08T05:00:17.818Z"
+}
