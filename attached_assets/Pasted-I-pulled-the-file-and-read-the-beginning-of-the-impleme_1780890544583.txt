@@ -1,0 +1,128 @@
+I pulled the file and read the beginning of the implementation report itself.
+
+The first thing that jumps out at me is that this report is not the same thing as the closure verification task (#1879).
+
+The report is making claims such as:
+
+* “BUG-001 CLOSED”
+* “BUG-002 CLOSED”
+* “BUG-004 CLOSED”
+* “BUG-005 CLOSED”
+* “BUG-006 CLOSED”
+* “BUG-007 CLOSED”
+
+and then citing code snippets as evidence.
+
+What #1879 is doing is asking a different question:
+
+“Does the implementation actually satisfy the original invariant under adversarial conditions?”
+
+That’s a much higher bar.
+
+For example:
+
+BUG-006
+
+The implementation report says:
+
+Status: CLOSED
+
+because it found code that re-throws missing-column errors in production.
+
+But #1879 is asking:
+
+Does the claim gate actually prevent dual finalization across processes?
+
+Does watchdog reclaim behave correctly?
+
+Can two writers still race?
+
+Those are not the same question.
+
+⸻
+
+BUG-008
+
+The implementation report says:
+
+Provenance fields are now persisted.
+
+But the report itself also says:
+
+_writeProvenance() executes after persistTerminalTruthAtomic.
+
+That means the verification question becomes:
+
+If the process dies between those two operations, do the provenance fields survive?
+
+That’s exactly why #1879 exists.
+
+⸻
+
+BUG-007
+
+The implementation report is especially interesting here.
+
+Your original stop-ship task required:
+
+Every answer-producing path passes through FinalOutputQualityGate.
+
+The report explicitly says:
+
+CLOSED via checkOutputIntegrityGate — deliberate mechanism choice
+
+That is a deviation from the task specification.
+
+Maybe it’s correct.
+
+Maybe it’s stronger.
+
+Maybe it’s weaker.
+
+But it means the verifier cannot simply accept the implementation report.
+
+It has to prove:
+
+* same invariant achieved?
+* stronger invariant achieved?
+* weaker invariant achieved?
+
+⸻
+
+The bigger thing
+
+Looking at the report, I would not treat:
+
+ALL 11 BUGS CLOSED
+
+as established fact.
+
+I would treat it as:
+
+ALL 11 BUGS HAVE IMPLEMENTATIONS CLAIMING TO CLOSE THEM
+
+Those are different statements.
+
+That’s exactly why the closure audit exists.
+
+The implementation report answers:
+
+What changed?
+
+The closure verification answers:
+
+Is the original bug actually impossible now?
+
+Those are not interchangeable.
+
+So if you’re asking what I think after reading the report:
+
+I think #1879 is still the correct next task.
+
+Not because the implementation looks bad.
+
+Because several of the fixes (BUG-004, BUG-006, BUG-007, BUG-008) are the kind that often turn out to be partially closed when someone finally tests the invariant instead of the code path.
+
+The report gives you implementation evidence.
+
+The verification task is what determines whether you’re actually stop-ship clear.
