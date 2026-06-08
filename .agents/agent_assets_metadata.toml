@@ -3246,3 +3246,9 @@ id = "kGvJTmInOAzXPOVE6mDcN"
 uri = "file://.local/downloads/RESONANCE-CTO-AUDIT.md"
 type = "text"
 title = "RESONANCE CTO Audit — Backlog Consolidation & Strategic Prioritization"
+
+[[outputs]]
+id = "89AHB1vwCtlUjN4AyNAma"
+uri = "file://.local/downloads/phase1a-advisory-dominance-findings.md"
+type = "text"
+title = "Phase 1A Advisory Dominance Findings"
