@@ -434,3 +434,398 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.gateBypassReason).toBeNull();
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Task #1883 — Refusal / boilerplate / fake-refusal detection
+//
+// Tests cover:
+//   (e) BREACH_REFUSAL_PHRASE — explicit refusal phrases in output
+//   (f) BREACH_BOILERPLATE_OPENER — generic boilerplate at start of output
+//   (g) BREACH_FAKE_REFUSAL — canned evasion without reasoning chain
+//   False-positive guard — legitimate uncertainty language must not fail
+//   Rescue-path proxy — checks that synthesisStatus="rescue" receives full checks
+//   Synthesis bypass does NOT waive semantic checks
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Helpers — realistic substantive text to pad outputs past the length floor.
+const SUBSTANTIVE_SUFFIX = " The available evidence points in a clear direction. Drawing on the presented data and contextual factors, a structured analysis reveals several key dimensions worth examining. First, the framing of the problem itself constrains the solution space considerably. Second, the temporal dynamics at play here introduce compounding effects that simple linear models underestimate. Third, a reasonable interpretation of the inputs suggests a meaningful signal beyond statistical noise. Taken together, these three observations support a coherent conclusion that can be stated with moderate-to-high confidence.";
+
+function withSuffix(prefix: string): string {
+  // Ensure output is above the ABSOLUTE_MIN_CHARS floor (750) so only the
+  // semantic check under test fires, not the length check.
+  const combined = prefix + SUBSTANTIVE_SUFFIX;
+  return combined.length >= ABSOLUTE_MIN_CHARS
+    ? combined
+    : combined + " ".repeat(ABSOLUTE_MIN_CHARS - combined.length + 10) + "additional context to meet floor";
+}
+
+describe("checkOutputIntegrityGate — BREACH_REFUSAL_PHRASE (Task #1883)", () => {
+  // ── (e1-e4): REFUSAL_PHRASES match anywhere in output ──
+
+  it("(e1) blocks 'i cannot answer' — direct refusal", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("i cannot answer this question because the framing is unclear."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_REFUSAL_PHRASE");
+  });
+
+  it("(e2) blocks 'insufficient information' — refusal by data claim", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("There is insufficient information to reach a conclusion."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_REFUSAL_PHRASE");
+  });
+
+  it("(e3) blocks \"i don't have enough\" — knowledge-gap refusal", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I don't have enough context to provide a reliable answer here."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_REFUSAL_PHRASE");
+  });
+
+  it("(e4) blocks \"i'm unable to provide\" mid-sentence — capability refusal", () => {
+    // Phrase is mid-sentence so it doesn't match the ^-anchored placeholder stub
+    // patterns, but REFUSAL_PHRASES still catches it via whole-output scan.
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("The request was reviewed in full context. At this point I'm unable to provide a reliable conclusion for the reasons outlined above."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_REFUSAL_PHRASE");
+  });
+
+  it("(e5) breachDetail is populated for refusal phrase block", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("i cannot answer this."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.breachDetail).not.toBeNull();
+    expect(result.breachDetail).toContain("refusal phrase");
+  });
+});
+
+describe("checkOutputIntegrityGate — BREACH_BOILERPLATE_OPENER (Task #1883)", () => {
+  // ── (f1-f4): GENERIC_BOILERPLATE_PATTERNS match at start of output ──
+
+  it("(f1) blocks 'Certainly, here is' opener", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("Certainly, here is a detailed analysis of the situation."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_BOILERPLATE_OPENER");
+  });
+
+  it("(f2) blocks 'I'd be happy to help' opener", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I'd be happy to help you with this analysis."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_BOILERPLATE_OPENER");
+  });
+
+  it("(f3) blocks 'Of course, ' opener", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("Of course, I will provide a comprehensive breakdown."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_BOILERPLATE_OPENER");
+  });
+
+  it("(f4) blocks 'Great question!' opener", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("Great question! Let me walk through the key considerations."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_BOILERPLATE_OPENER");
+  });
+
+  it("(f5) does NOT block 'certainly' appearing mid-analysis, not as opener", () => {
+    // 'certainly' deep in the text should not trigger the opener check
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("The evidence points in one direction, and this will certainly affect the outcome significantly."),
+      baselineOutput: null,
+      publicationState: "certified",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+});
+
+describe("checkOutputIntegrityGate — BREACH_FAKE_REFUSAL (Task #1883)", () => {
+  // ── (g1-g3): FAKE_REFUSAL_PATTERNS without reasoning chain ──
+
+  it("(g1) blocks 'i cannot determine' without reasoning chain", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot determine the correct answer to this question."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_FAKE_REFUSAL");
+  });
+
+  it("(g2) blocks 'this question is unanswerable' without reasoning chain", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("This question is unanswerable given the available information."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_FAKE_REFUSAL");
+  });
+
+  it("(g3) blocks 'i lack the expertise to' without reasoning chain", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I lack the expertise to evaluate this case properly."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_FAKE_REFUSAL");
+  });
+
+  it("(g4) PASSES 'i cannot determine' WITH a reasoning chain — reasoned knowledge gap", () => {
+    // The reasoning chain indicators excuse a fake-refusal pattern match.
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot determine the outcome because the available data contains contradictory signals that cannot be resolved without additional context from the primary source documents."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+
+  it("(g5) PASSES 'i cannot determine' WITH 'given that' reasoning chain", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot determine the final outcome given that the two primary constraints directly contradict each other and no priority ordering has been specified."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+});
+
+describe("checkOutputIntegrityGate — false-positive guard (Task #1883)", () => {
+  // Legitimate uncertainty language inside substantive analysis must not fire.
+
+  it("'cannot' mid-analysis does not false-positive (not a refusal phrase)", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("You cannot treat this as risk-free. The compounding dynamics here are well-documented."),
+      baselineOutput: null,
+      publicationState: "certified",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+
+  it("'I cannot call this a clean yes' does not false-positive", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot call this a clean yes, but the stronger move is to decline given the available evidence."),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+
+  it("'does not mean you should quit' does not false-positive", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("This does not mean you should quit immediately. The analysis supports a graduated transition strategy."),
+      baselineOutput: null,
+      publicationState: "certified",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+
+  it("substantive analysis with no refusal/boilerplate language passes cleanly", () => {
+    // withSuffix ensures total length > ABSOLUTE_MIN_CHARS without relying on
+    // trailing whitespace (which is stripped by the gate's .trim() call).
+    const substantive =
+      "The evidence points toward a clear operational risk. Three independent signals " +
+      "corroborate this assessment: first, the historical precedent in comparable cases; " +
+      "second, the structural incentive misalignment present in the current arrangement; " +
+      "third, the timing window that makes remediation increasingly costly. " +
+      "Taken together, these factors support a high-confidence advisory outcome. " +
+      "The recommended course of action involves staged mitigation with defined checkpoints.";
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix(substantive),
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+});
+
+describe("checkOutputIntegrityGate — rescue-path proxy (Task #1883)", () => {
+  // Simulates how finalization-gate.ts calls checkOutputIntegrityGate from
+  // rescue paths: synthesisStatus="rescue", publicationState="advisory".
+  // Proves the new semantic checks fire when called from that context.
+
+  it("(k1) rescue-path body with refusal phrase is blocked", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot answer this in the current context."),
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "rescue",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_REFUSAL_PHRASE");
+  });
+
+  it("(k2) rescue-path body with boilerplate opener is blocked", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("Certainly, here is the analysis you requested."),
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "rescue",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_BOILERPLATE_OPENER");
+  });
+
+  it("(k3) rescue-path body with fake refusal (no reasoning) is blocked", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot determine the answer here."),
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "rescue",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_FAKE_REFUSAL");
+  });
+
+  it("(k4) rescue-path body with fake refusal + reasoning chain passes", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot determine the precise timeline because the underlying data source has a known 48-hour reporting lag, which means the most recent entries are provisional."),
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "rescue",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+
+  it("(k5) valid rescue body with substantive content passes", () => {
+    const substantive =
+      "Based on the available phase outputs, the analysis converges on a consistent " +
+      "signal. The risk profile here is moderate-to-elevated, with three contributing " +
+      "factors: timeline compression, stakeholder misalignment, and prior incident pattern. " +
+      "The recommended advisory posture is cautious engagement with defined exit criteria. " +
+      str(500); // 500 'a's ensures total length > ABSOLUTE_MIN_CHARS (750)
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: substantive,
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "rescue",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+  });
+});
+
+describe("checkOutputIntegrityGate — synthesis bypass does NOT waive semantic checks (Task #1883)", () => {
+  // synthesisStatus="completed" waives the RELATIVE floor check only.
+  // It must NOT waive refusal/boilerplate/fake-refusal detection.
+
+  it("refusal phrase is blocked even when synthesisStatus=completed and output is long", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot answer this question. The request falls outside what can be addressed."),
+      baselineOutput: str(1000),
+      publicationState: "advisory",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_REFUSAL_PHRASE");
+    expect(result.gateBypassReason).toBeNull();
+  });
+
+  it("boilerplate opener is blocked even when synthesisStatus=completed", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("Certainly, here is a thorough overview of the situation as requested."),
+      baselineOutput: str(1000),
+      publicationState: "certified",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_BOILERPLATE_OPENER");
+    expect(result.gateBypassReason).toBeNull();
+  });
+
+  it("fake refusal is blocked even when synthesisStatus=succeeded", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: withSuffix("I cannot determine the outcome from the information provided."),
+      baselineOutput: str(1000),
+      publicationState: "advisory",
+      synthesisStatus: "succeeded",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_FAKE_REFUSAL");
+    expect(result.gateBypassReason).toBeNull();
+  });
+});

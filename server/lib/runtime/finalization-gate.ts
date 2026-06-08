@@ -856,9 +856,9 @@ export async function persistCanonicalTerminalState(
                     _rescueGatePassed = false;
                     console.error(
                       `[BUG-007][AUDIT-LOG-RESCUE-GATE] session=${sessionId}: ` +
-                      `audit-log rescue body BLOCKED by integrity gate — body collapsed. ` +
+                      `audit-log rescue body BLOCKED — breachType=${_auditRescueGateResult.breachType} ` +
                       `outputLen=${_auditRescueGateResult.outputLen} baselineLen=${_auditRescueGateResult.baselineLen} ` +
-                      `breach: ${_auditRescueGateResult.breachDetail}`,
+                      `detail: ${_auditRescueGateResult.breachDetail}`,
                     );
                   }
                 } catch (_rescueGateErr) {
@@ -1337,9 +1337,9 @@ export async function persistCanonicalTerminalState(
           if (_rescueGateResult.breach) {
             console.error(
               `[BUG-007][RESCUE-GATE] session=${sessionId}: ` +
-              `withheld→advisory rescue BLOCKED by integrity gate — body collapsed. ` +
+              `withheld→advisory rescue BLOCKED — breachType=${_rescueGateResult.breachType} ` +
               `outputLen=${_rescueGateResult.outputLen} baselineLen=${_rescueGateResult.baselineLen} ` +
-              `breach: ${_rescueGateResult.breachDetail}`,
+              `detail: ${_rescueGateResult.breachDetail}`,
             );
             _breachCollapseNonPromotable = true;
           }

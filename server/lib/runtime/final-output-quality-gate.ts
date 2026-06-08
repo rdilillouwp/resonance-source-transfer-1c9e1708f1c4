@@ -55,40 +55,13 @@ const MIN_ETHICS_OUTPUT_LENGTH = 750;
 const LLM_REPAIR_TIMEOUT_MS = 20_000;
 
 // ─── Task #1334 QG rule constants ────────────────────────────────────────────
-
-// QG_FAKE_REFUSAL — canned refusal patterns that indicate an evasion without
-// a reasoning chain to justify it. Distinguished from genuine knowledge-gap
-// refusals (which include explicit reasoning).
-const FAKE_REFUSAL_PATTERNS: readonly string[] = [
-  "i cannot determine",
-  "this is beyond my",
-  "i am not able to determine",
-  "it's impossible to say",
-  "there is no way to know",
-  "i don't have the ability to",
-  "i'm not qualified to",
-  "this question is unanswerable",
-  "i lack the expertise to",
-  "this is not something i can address",
-];
-
-// Markers indicating a genuine reasoning chain is present (makes a refusal OK).
-const REASONING_CHAIN_INDICATORS: readonly RegExp[] = [
-  /\bbecause\b/i,
-  /\btherefore\b/i,
-  /\bsince\b/i,
-  /\bas a result\b/i,
-  /\bconsequently\b/i,
-  /\bthis means\b/i,
-  /\bthe reason\b/i,
-  /\bdue to\b/i,
-  /\bwhich suggests\b/i,
-  /\bthis indicates\b/i,
-  /\bgiven that\b/i,
-  /\banalysis shows\b/i,
-  /\bspecifically because\b/i,
-  /\bto elaborate\b/i,
-];
+// Pattern sets imported from the shared deterministic patterns module (Task #1883).
+// Single source of truth — do NOT redeclare these here.
+import {
+  REFUSAL_PHRASES,
+  GENERIC_BOILERPLATE_PATTERNS,
+  detectFakeRefusal as _sharedDetectFakeRefusal,
+} from "./output/output-quality-patterns";
 
 // QG_MISSING_DECISION_BOUNDARY — decision-type route families must include an
 // explicit decision statement (Decision: / Recommendation: / verdict: etc.).
@@ -131,34 +104,8 @@ const CONDITIONAL_FRAMING_PATTERNS: readonly RegExp[] = [
   /\bcontingent on\b/i,
 ];
 
-// Explicit refusal phrases from task spec + common variants.
-const REFUSAL_PHRASES: readonly string[] = [
-  "i can't answer",
-  "i cannot answer",
-  "this cannot be resolved",
-  "insufficient information",
-  "please clarify",
-  "i can't release a reliable answer",
-  "i am unable to provide",
-  "i'm unable to provide",
-  "i cannot provide",
-  "i don't have enough",
-  "i do not have enough",
-  "it is not possible to",
-  "it's not possible to",
-  "this cannot be answered",
-  "this question cannot",
-];
-
-// Generic/boilerplate opener patterns.
-const GENERIC_BOILERPLATE_PATTERNS: readonly RegExp[] = [
-  /^certainly[!,.]?\s/i,
-  /^of course[!,.]?\s/i,
-  /^i'?d be happy to help/i,
-  /^sure[!,.]?\s+here/i,
-  /^great question[!.]?\s/i,
-  /^absolutely[!,.]?\s/i,
-];
+// REFUSAL_PHRASES and GENERIC_BOILERPLATE_PATTERNS are imported from the shared
+// patterns module above (Task #1883). No local re-declaration.
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -210,25 +157,12 @@ export function detectGeneralListicle(
   return { isListicle, bulletRatio, substantiveChars };
 }
 
+// detectFakeRefusal re-exported from the shared patterns module (Task #1883).
+// Callers outside this file should import from output-quality-patterns.ts directly.
 export function detectFakeRefusal(
   output: string,
 ): { isFakeRefusal: boolean; matchedPattern: string | null; hasReasoning: boolean } {
-  const lower = output.toLowerCase();
-  let matchedPattern: string | null = null;
-  for (const phrase of FAKE_REFUSAL_PATTERNS) {
-    if (lower.includes(phrase)) {
-      matchedPattern = phrase;
-      break;
-    }
-  }
-  if (!matchedPattern) return { isFakeRefusal: false, matchedPattern: null, hasReasoning: false };
-  const hasReasoning = REASONING_CHAIN_INDICATORS.some((pat) => {
-    pat.lastIndex = 0;
-    const m = pat.test(output);
-    pat.lastIndex = 0;
-    return m;
-  });
-  return { isFakeRefusal: !hasReasoning, matchedPattern, hasReasoning };
+  return _sharedDetectFakeRefusal(output);
 }
 
 export function detectMissingDecisionBoundary(
@@ -299,8 +233,7 @@ function isAnswerablePrompt(userInput: string): boolean {
 }
 
 function isGenericBoilerplate(output: string): boolean {
-  const trimmed = output.trim();
-  return GENERIC_BOILERPLATE_PATTERNS.some((pat) => pat.test(trimmed));
+  return GENERIC_BOILERPLATE_PATTERNS.some((pat) => pat.test(output.trim()));
 }
 
 async function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {

@@ -1,40 +1,56 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// OUTPUT INTEGRITY GATE — Task #1358
+// OUTPUT INTEGRITY GATE — Task #1358 + Task #1883
 //
-// Enforces the BREACH_OUTPUT_COLLAPSE invariant before publication:
-//   • For any non-withheld/non-failed session, the synthesized output must not
-//     be a collapsed stub. A collapsed stub is defined as:
-//       (a) Empty or null output, OR
-//       (b) Output shorter than ABSOLUTE_MIN_CHARS (750), OR
-//       (c) Output shorter than RELATIVE_MIN_RATIO (40%) of baseline length
-//           when baseline exceeds BASELINE_SUBSTANTIVE_THRESHOLD (3,000 chars),
-//       (d) Output matching a PLACEHOLDER_STUB_PATTERN — generic advisory/
-//           apology phrases that indicate the synthesis engine produced a
-//           placeholder instead of actual analysis content.
+// Enforces structural and semantic integrity invariants before publication.
 //
-// The gate is bypassed (passes silently) when:
-//   • publicationState is "withheld" or "failed" (the session already has
-//     a recorded blocking reason — no output was expected).
-//   • synthesisStatus is "skipped_with_reason" (synthesis was intentionally
-//     skipped for a recorded reason — output may be absent).
+// Checks (run in order after bypass conditions):
+//
+//   COLLAPSE checks (BREACH_OUTPUT_COLLAPSE / BREACH_PLACEHOLDER_STUB):
+//     (a) Empty or null output.
+//     (b) Output shorter than ABSOLUTE_MIN_CHARS (750) [analysis mode only].
+//     (c) Output shorter than RELATIVE_MIN_RATIO (40%) of baseline length
+//         when baseline exceeds BASELINE_SUBSTANTIVE_THRESHOLD (3,000 chars)
+//         [analysis mode only].
+//     (d) Output matching a PLACEHOLDER_STUB_PATTERN — opener patterns that
+//         signal the synthesis engine produced an apology/stub.
+//
+//   REFUSAL / BOILERPLATE checks (Task #1883 — applies to rescue-path bodies):
+//     (e) REFUSAL_PHRASES match (BREACH_REFUSAL_PHRASE) — whole-output scan.
+//     (f) GENERIC_BOILERPLATE opener match (BREACH_BOILERPLATE_OPENER).
+//     (g) FAKE_REFUSAL_PATTERNS match without reasoning chain
+//         (BREACH_FAKE_REFUSAL).
+//
+// Bypass conditions (gate passes silently):
+//   • publicationState = withheld | failed.
+//   • synthesisStatus = "skipped_with_reason".
+//   • synthesisStatus = "not_reached" (emergency assembly path).
+//
+// Ordering note:
+//   Checks (d), (e), (f), (g) run BEFORE the synthesisStatus=completed bypass
+//   so that a rescue body that is a refusal or boilerplate is blocked even when
+//   synthesis metadata claims "completed".
 //
 // On breach the gate does NOT throw. It returns a structured result with
-// breach=true and breachType=BREACH_OUTPUT_COLLAPSE so the caller can
-// decide whether to route to synthesis recovery or record the breach and
-// proceed to withheld/failed termination.
+// breach=true so the caller can decide how to handle it.
 //
 // Pure module — no DB, no I/O. Safe to import from any server module.
 // ═══════════════════════════════════════════════════════════════════════════
+
+import {
+  detectFakeRefusal,
+  detectBoilerplateOpener,
+  detectRefusalPhrase,
+} from "./output-quality-patterns";
 
 export const ABSOLUTE_MIN_CHARS = 750;
 export const BASELINE_SUBSTANTIVE_THRESHOLD = 3_000;
 export const RELATIVE_MIN_RATIO = 0.4;
 
-// Placeholder/advisory-stub patterns — phrases that indicate the synthesis
-// engine produced a generic advisory or apology instead of analysis content.
-// These are checked case-insensitively against the first 400 chars of output.
-// Task #1358: added to satisfy output-integrity requirement for semantic
-// stub detection beyond pure length checks.
+// Placeholder/advisory-stub patterns — opener patterns anchored at the start
+// of the output that indicate synthesis produced a generic apology or
+// boilerplate rather than real analysis content.
+// Task #1358: these are position-anchored (`^`) checks against the first 400
+// chars and complement the whole-output REFUSAL_PHRASES check added in #1883.
 const PLACEHOLDER_STUB_PATTERNS: RegExp[] = [
   /^i('m| am) (sorry|unable|not able)/i,
   /^i cannot (provide|generate|produce|create|complete|fulfill)/i,
@@ -48,7 +64,10 @@ const PLACEHOLDER_STUB_PATTERNS: RegExp[] = [
 
 export type OutputIntegrityBreachType =
   | "BREACH_OUTPUT_COLLAPSE"
-  | "BREACH_PLACEHOLDER_STUB";
+  | "BREACH_PLACEHOLDER_STUB"
+  | "BREACH_REFUSAL_PHRASE"     // Task #1883: explicit refusal phrase detected
+  | "BREACH_BOILERPLATE_OPENER" // Task #1883: generic boilerplate opener detected
+  | "BREACH_FAKE_REFUSAL";      // Task #1883: fake refusal without reasoning chain
 
 export interface OutputIntegrityGateInput {
   sessionId: number;
@@ -127,6 +146,8 @@ export function checkOutputIntegrityGate(
   //   4. synthesisStatus = "completed"|"succeeded" + no significant collapse
   //      → bypass of relative-floor check only (check c, not check b).
   //      The absolute floor (check b, 750 chars) is unconditional.
+  //      NOTE: bypass #4 is placed AFTER checks (d)–(g) to ensure that refusal/
+  //      boilerplate content cannot be waived by a "completed" synthesis status.
   if (synthesisStatus === "skipped_with_reason") {
     return {
       passed: true,
@@ -176,11 +197,10 @@ export function checkOutputIntegrityGate(
   // Check (d): placeholder/advisory-stub semantic detection.
   // Enforced unconditionally for all non-withheld/non-failed/non-skipped
   // publications, regardless of synthesisStatus. An output that matches a
-  // known apology or generic-advisory pattern indicates synthesis produced a
-  // refusal rather than real analysis content — this is always a breach.
-  // NOTE: this check is intentionally placed BEFORE the synthesisStatus=completed
-  // length-floor bypass below so that stub detection is never waived by synthesis
-  // metadata.
+  // known opener/apology pattern at the very start indicates synthesis produced
+  // a refusal rather than real analysis content — this is always a breach.
+  // NOTE: placed BEFORE the synthesisStatus=completed length-floor bypass so
+  // that stub detection is never waived by synthesis metadata.
   const outputPrefix = (synthesizedOutput ?? "").trimStart().slice(0, 400);
   for (const pattern of PLACEHOLDER_STUB_PATTERNS) {
     if (pattern.test(outputPrefix)) {
@@ -201,6 +221,78 @@ export function checkOutputIntegrityGate(
         gateBypassReason: null,
       };
     }
+  }
+
+  // Check (e): explicit refusal phrase — whole-output scan. (Task #1883)
+  // Catches non-opener refusal posture: "I cannot answer", "insufficient
+  // information", "I'm unable to provide", etc. anywhere in the output.
+  // Does NOT fire on isolated uncertainty language mid-analysis — only on
+  // the specific multi-word refusal constructions in REFUSAL_PHRASES.
+  const _refusalPhrase = detectRefusalPhrase((synthesizedOutput ?? "").trim());
+  if (_refusalPhrase !== null) {
+    const detail =
+      `Session ${sessionId}: synthesized output contains explicit refusal phrase '${_refusalPhrase}' — output posture is non-answer`;
+    console.warn(
+      `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_REFUSAL_PHRASE reason=refusal_phrase pattern="${_refusalPhrase}" outputLen=${outputLen}`,
+    );
+    return {
+      passed: false,
+      breach: true,
+      breachType: "BREACH_REFUSAL_PHRASE",
+      breachDetail: detail,
+      outputLen,
+      baselineLen,
+      absoluteMinChars: ABSOLUTE_MIN_CHARS,
+      relativeMinRatio: RELATIVE_MIN_RATIO,
+      gateBypassReason: null,
+    };
+  }
+
+  // Check (f): generic boilerplate opener — checks the start of the output. (Task #1883)
+  // Catches assistant-style openers like "Certainly, …" / "Of course, …" / "I'd be
+  // happy to help" that indicate the output is a generic assistant response rather
+  // than substantive analysis.
+  if (detectBoilerplateOpener((synthesizedOutput ?? "").trim())) {
+    const detail =
+      `Session ${sessionId}: synthesized output starts with a generic boilerplate opener — output is not substantive analysis content`;
+    console.warn(
+      `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_BOILERPLATE_OPENER reason=boilerplate_opener outputLen=${outputLen}`,
+    );
+    return {
+      passed: false,
+      breach: true,
+      breachType: "BREACH_BOILERPLATE_OPENER",
+      breachDetail: detail,
+      outputLen,
+      baselineLen,
+      absoluteMinChars: ABSOLUTE_MIN_CHARS,
+      relativeMinRatio: RELATIVE_MIN_RATIO,
+      gateBypassReason: null,
+    };
+  }
+
+  // Check (g): fake refusal without reasoning chain. (Task #1883)
+  // Catches canned evasions ("I cannot determine…", "this is beyond my…") that
+  // are not paired with explicit reasoning. If a reasoning chain is present, the
+  // output is providing a reasoned knowledge-gap response and is not blocked.
+  const _fakeRefusal = detectFakeRefusal((synthesizedOutput ?? "").trim());
+  if (_fakeRefusal.isFakeRefusal) {
+    const detail =
+      `Session ${sessionId}: synthesized output matches fake-refusal pattern '${_fakeRefusal.matchedPattern}' without reasoning chain — output is a canned evasion`;
+    console.warn(
+      `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_FAKE_REFUSAL reason=fake_refusal pattern="${_fakeRefusal.matchedPattern}" hasReasoning=${_fakeRefusal.hasReasoning} outputLen=${outputLen}`,
+    );
+    return {
+      passed: false,
+      breach: true,
+      breachType: "BREACH_FAKE_REFUSAL",
+      breachDetail: detail,
+      outputLen,
+      baselineLen,
+      absoluteMinChars: ABSOLUTE_MIN_CHARS,
+      relativeMinRatio: RELATIVE_MIN_RATIO,
+      gateBypassReason: null,
+    };
   }
 
   // Check (b): output shorter than the absolute minimum — enforced for ALL
@@ -235,6 +327,8 @@ export function checkOutputIntegrityGate(
   // relative-floor check (c) below is waived. The absolute minimum (b)
   // above already ran unconditionally, so this bypass only ever skips the
   // 40%-of-baseline relative floor — it never masks a collapse below 750 chars.
+  // NOTE: this bypass only runs AFTER checks (d)–(g) so that refusal/boilerplate
+  // bodies cannot be waived by a "completed" status even when long enough.
   //
   // Vocabulary: the canonical success stamp is "succeeded". The legacy value
   // "completed" is accepted as a backward-compatible alias so that sessions
