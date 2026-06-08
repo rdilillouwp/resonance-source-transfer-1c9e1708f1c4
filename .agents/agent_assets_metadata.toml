@@ -3234,3 +3234,15 @@ id = "xus_6JNA6PEkK3JTQJJaX"
 uri = "file://.local/downloads/POST_STOP_SHIP_DEPLOY_AND_TRACK1_REPORT.md"
 type = "text"
 title = "Post-Stop-Ship Deploy Gate + Track 1 Revalidation Report"
+
+[[outputs]]
+id = "pXuYltaChUxgowJH_awPK"
+uri = "file://.local/downloads/RESONANCE-task-plans.md"
+type = "text"
+title = "RESONANCE Task Plans — All 21"
+
+[[outputs]]
+id = "kGvJTmInOAzXPOVE6mDcN"
+uri = "file://.local/downloads/RESONANCE-CTO-AUDIT.md"
+type = "text"
+title = "RESONANCE CTO Audit — Backlog Consolidation & Strategic Prioritization"
