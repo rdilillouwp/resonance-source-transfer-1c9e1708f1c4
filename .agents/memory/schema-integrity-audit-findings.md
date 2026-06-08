@@ -30,17 +30,19 @@ description: Results of the Task #1824 migration gap audit — which of the 9 un
 
 These were applied manually or via inline boot code, but the tracking table was never updated.
 
-### NOT applied to live DB (3 files — DRIFTED):
+### Applied (this session — previously DRIFTED):
 
-**`0045_document_chunks`** (HIGH RISK)
+**`0045_document_chunks`** (HIGH RISK — NOW FIXED)
 - `CREATE TABLE document_chunks (id, source_document_id, chunk_index, content, char_count, byte_range_start, byte_range_end, created_at)`
-- Live DB: table **DOES NOT EXIST** (confirmed via `information_schema.tables`)
-- Active code referencing it: `server/storage.ts:107,4288-4310`, `server/lib/attachment/retriever.ts`
-- Runtime impact: `storeDocumentChunks()` and `getDocumentChunks()` throw `relation "document_chunks" does not exist`
+- Live DB: ✅ Table created and verified via `information_schema.columns`
+- Tracking hash `5c2d50b9450df0ef1176377cf6e5b7b7df0e7ac09bbdb96b1f77686091b00fab` recorded in `drizzle.__drizzle_migrations`
 
-**`0047_document_chunks_unique_index`** (HIGH, depends on 0045)
+**`0047_document_chunks_unique_index`** (NOW FIXED)
 - `CREATE UNIQUE INDEX document_chunks_source_chunk_unique ON document_chunks (source_document_id, chunk_index)`
-- Not applied because the table doesn't exist
+- Live DB: ✅ Index created and verified via `pg_indexes`
+- Tracking hash `c38280cea2b80bed5ba931286a948b674a1436ad9f2595a018bf2c2f45df3a4d` recorded
+
+### Still NOT applied to live DB (DRIFTED):
 
 **`0066_session_fk_cascade`** (MEDIUM RISK)
 - Drops and re-creates 7 FK constraints with `ON DELETE CASCADE`:
@@ -58,7 +60,7 @@ These were applied manually or via inline boot code, but the tracking table was 
 
 **source_documents:** All 11 ORM columns present (including 8 provenance columns). ✅
 
-**document_chunks:** Table MISSING. ❌
+**document_chunks:** Table present with all 8 columns + unique index. ✅ (Fixed)
 
 **phase_executions:** All ORM columns + unique index present. ✅
 
@@ -69,19 +71,14 @@ These were applied manually or via inline boot code, but the tracking table was 
 - Benchmark tables (`benchmark_cases`, `benchmark_case_items`, `benchmark_case_results`, `regression_benchmark_runs`, etc.): **UNAFFECTED** by any of the 10 untracked migrations. All exist and are clean.
 - `audit_logs.event_category` IS present → Live Input Telemetry aggregation is safe
 - `phase_executions_session_phase_unique` IS present → Phase deduplication for benchmark runs is safe
-- `document_chunks` MISSING → ATTACHMENT_INGESTION chunking pipeline fails at runtime before completion
+- `document_chunks` NOW PRESENT → attachment ingestion chunking pipeline operational
 
 ## Orphan Hash
 
 Hash `b1b60829...` (timestamp 2026-03-20T08:14:21Z) = old version of `0048_phase_executions_session_phase_unique.sql`. The migration was originally an inline boot-time block in `server/index.ts`; when promoted to a versioned SQL file, the content differed slightly, changing the hash. The underlying schema change (unique index) IS present.
 
-## Verdict: DRIFTED
+## Remaining Drift
 
-Safe to proceed only after applying:
-1. `0045_document_chunks.sql` — creates the missing table
-2. `0047_document_chunks_unique_index.sql` — creates the unique index
-3. `0066_session_fk_cascade.sql` — converts 7 FKs to ON DELETE CASCADE
+Only `0066_session_fk_cascade.sql` remains unapplied: 7 FKs without ON DELETE CASCADE. Session deletion will fail with FK violation. This is medium risk and should be addressed in a follow-up.
 
-And recording those 3 migrations in `drizzle.__drizzle_migrations` (or via `drizzle-kit migrate`).
-
-**Why this matters for future agents:** Any agent touching document attachment features or session deletion must first verify `document_chunks` exists and the FK cascade is applied. The tracking-table reconciliation must happen before the next `drizzle-kit migrate` run or it will attempt to re-apply already-applied migrations.
+**Why this matters for future agents:** Any agent touching document attachment features can now assume `document_chunks` exists. The `0066_session_fk_cascade` gap means session row deletion is blocked — any feature that deletes sessions must handle FK violations or wait until that migration is applied.
