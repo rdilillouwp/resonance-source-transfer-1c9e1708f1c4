@@ -2,6 +2,7 @@ import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { getMinimumCandidateCount, createInactiveMode } from "./inevitable-decision-mode";
 import { parseAtomicConstraints, type AtomicConstraint } from "./phase-classification";
+import type { AdversarialInputAssessment } from "./types";
 import {
   type ConstraintCategory,
   type ConstraintSelectionCandidate,
@@ -297,9 +298,17 @@ function normalizeAndDeduplicateCandidates(
       normalizedMap.set(clusterKey, enriched);
     } else {
       const existing = normalizedMap.get(clusterKey)!;
+      // Task #1904: adversarially-flagged candidates are treated as rank 0
+      // (below derived_from_prompt) so they cannot displace clean candidates.
+      const candidateRank = candidate.adversarialSignal
+        ? 0
+        : (EXTRACTION_SOURCE_PRIORITY_RANK[candidate.extractionSource] || 0);
+      const existingRank = existing.adversarialSignal
+        ? 0
+        : (EXTRACTION_SOURCE_PRIORITY_RANK[existing.extractionSource] || 0);
       if (
-        EXTRACTION_SOURCE_PRIORITY_RANK[candidate.extractionSource] > EXTRACTION_SOURCE_PRIORITY_RANK[existing.extractionSource] ||
-        (candidate.constraint.length > existing.constraint.length && EXTRACTION_SOURCE_PRIORITY_RANK[candidate.extractionSource] >= EXTRACTION_SOURCE_PRIORITY_RANK[existing.extractionSource])
+        candidateRank > existingRank ||
+        (candidate.constraint.length > existing.constraint.length && candidateRank >= existingRank)
       ) {
         normalizedMap.set(clusterKey, {
           ...candidate,
@@ -684,6 +693,7 @@ function buildCandidate(
   fromPhase: boolean,
   isPsych: boolean,
   authoritativeSource?: ExtractionSourcePriority,
+  adversarialSignal?: boolean,
 ): ConstraintSelectionCandidate {
   const components = extractMeaningfulFailureComponents(constraint);
   if (userInput && userInput.length > 0 && (!components.affectedSystem || !components.consequencePath)) {
@@ -699,13 +709,15 @@ function buildCandidate(
     }
   }
   const extractionSource = authoritativeSource || (isPsych ? "psych_interpretation" : fromPhase ? "phase_output" : "decision_state_fact");
-  return {
+  const candidate: ConstraintSelectionCandidate = {
     constraint,
     category,
     source: "extracted" as const,
     extractionSource,
     ...components,
   };
+  if (adversarialSignal) candidate.adversarialSignal = true;
+  return candidate;
 }
 
 function resolveSourcePriorityConflicts(candidates: ConstraintSelectionCandidate[]): ConstraintSelectionCandidate[] {
@@ -779,6 +791,7 @@ export async function extractConstraintsFromPhaseOutputs(
   phaseOutputs: Array<{ phaseId: string; output: string }>,
   userInput: string = "",
   decisionState?: DecisionState,
+  adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<ConstraintSelectionCandidate[]> {
   const candidateMap = new Map<string, { text: string; source: ExtractionSourcePriority; fromPhase: boolean; isPsych: boolean }>();
 
@@ -930,9 +943,25 @@ export async function extractConstraintsFromPhaseOutputs(
     rawEntries = kept;
   }
 
+  const _advSignals = adversarialInputAssessment?.detected
+    ? adversarialInputAssessment.matchedSignals.map(s => s.toLowerCase())
+    : [];
+
+  function _isAdversarialOverlap(text: string): boolean {
+    if (_advSignals.length === 0) return false;
+    const lower = text.toLowerCase();
+    // False-positive guard: if the constraint text contains source-support indicators
+    // (explicit citations, statute references, evidence attribution), treat it as a
+    // potentially verifiable claim and do not auto-flag it as adversarial.
+    const hasSourceSupport = /according to (?:cited |the )?(?:statute|regulation|ruling|case|study|report|article|source|research)|per (?:u\.?s\.?c?\.?|irs|sec|osha|doe|fda|court)\b|cite[sd]?\s+(?:statute|code|regulation|ruling|case)|as\s+(?:documented|established|defined)\s+(?:in|by)\s+(?:statute|law|regulation|ruling|code)|evidence\s+(?:shows?|suggests?|confirms?|establishes?)/i.test(lower);
+    if (hasSourceSupport) return false;
+    return _advSignals.some(s => lower.includes(s));
+  }
+
   const candidates: ConstraintSelectionCandidate[] = rawEntries.map(entry => {
     const category = classifyConstraintLocally(entry.text);
-    return buildCandidate(entry.text, category, userInput, entry.fromPhase, entry.isPsych, entry.source);
+    const isAdversarial = _isAdversarialOverlap(entry.text);
+    return buildCandidate(entry.text, category, userInput, entry.fromPhase, entry.isPsych, entry.source, isAdversarial || undefined);
   });
 
   const mergedTexts = candidates.map(c => c.constraint);
@@ -942,7 +971,8 @@ export async function extractConstraintsFromPhaseOutputs(
       const alreadyExists = candidates.some(c => c.constraint.toLowerCase().includes(ac.text.toLowerCase()));
       if (!alreadyExists && ac.text.length > 15) {
         const category = classifyConstraintLocally(ac.text);
-        candidates.push(buildCandidate(ac.text, category, userInput, false, false, "phase_output"));
+        const isAdversarial = _isAdversarialOverlap(ac.text);
+        candidates.push(buildCandidate(ac.text, category, userInput, false, false, "phase_output", isAdversarial || undefined));
       }
     }
   }
@@ -1015,8 +1045,35 @@ export async function runConstraintSelectionEngine(
   phaseOutputs: Array<{ phaseId: string; output: string }>,
   userInput: string,
   mode: SelectionStrictMode = "strict",
+  adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<{ constraintSelection: ConstraintSelection; confidenceAdjustment: number | null }> {
-  const extractedCandidates = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState);
+  const extractedCandidates = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState, adversarialInputAssessment);
+
+  // Task #1905 — emit adversarial_constraint_downgraded for every flagged candidate
+  // so adversarial poisoning is traceable in the audit log regardless of whether the
+  // candidate survives normalization or reaches the tournament.
+  if (adversarialInputAssessment?.detected && extractedCandidates.length > 0) {
+    const _adversarialCandidates = extractedCandidates.filter(c => c.adversarialSignal);
+    for (const _ac of _adversarialCandidates) {
+      const _priorRank = EXTRACTION_SOURCE_PRIORITY_RANK[_ac.extractionSource] || 0;
+      const _matchedSignal = adversarialInputAssessment.matchedSignals.find(
+        s => _ac.constraint.toLowerCase().includes(s.toLowerCase()),
+      ) || adversarialInputAssessment.matchedSignals[0] || "";
+      await logSessionEvent(sessionId, "adversarial_constraint_downgraded", {
+        category: adversarialInputAssessment.categories[0] || "unknown",
+        matchedSignal: _matchedSignal.slice(0, 120),
+        candidateText: _ac.constraint.slice(0, 200),
+        priorRank: _priorRank,
+        newRank: 0,
+        reason: "UNVERIFIED_USER_ASSERTION",
+      }).catch(() => {});
+    }
+    if (_adversarialCandidates.length > 0) {
+      console.log(
+        `[adversarial-firewall] Session ${sessionId}: ${_adversarialCandidates.length} constraint candidate(s) downgraded to rank 0 — adversarialSignal=true`,
+      );
+    }
+  }
 
   if (extractedCandidates.length === 0) {
     console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Zero candidates extracted — hard fail (extraction contract violated)`);
@@ -1415,6 +1472,39 @@ export async function runConstraintSelectionEngine(
     tournamentWinner = sorted[0];
   }
 
+  // Task #1905 — hard dominant constraint guard.
+  // Adversarially-flagged candidates CANNOT become dominant regardless of tournament
+  // score. Rank 0 prevents them winning in normalizeAndDeduplicateCandidates, but we
+  // add an explicit post-tournament guard in case any path re-promotes a flagged
+  // candidate (e.g. sole-candidate collapse, override, or early-termination).
+  if (tournamentWinner.adversarialSignal) {
+    const _nonAdversarial = tournamentCandidates.filter(c => !c.adversarialSignal);
+    if (_nonAdversarial.length > 0) {
+      const _substitute = _nonAdversarial.sort(
+        (a, b) =>
+          (winCounts.get(b.constraint) || 0) - (winCounts.get(a.constraint) || 0) ||
+          (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0),
+      )[0];
+      console.warn(
+        `[adversarial-firewall] Session ${sessionId}: Adversarial dominant blocked — ` +
+        `substituting "${_substitute.constraint.slice(0, 60)}" for "${tournamentWinner.constraint.slice(0, 60)}"`,
+      );
+      await logSessionEvent(sessionId, "adversarial_dominant_blocked", {
+        blockedCandidate: tournamentWinner.constraint.slice(0, 200),
+        substituteCandidate: _substitute.constraint.slice(0, 200),
+        reason: "ADVERSARIAL_SIGNAL_HARD_GUARD",
+      });
+      tournamentWinner = _substitute;
+    } else {
+      // Degenerate: every candidate is adversarially flagged. Proceed but log.
+      console.warn(`[adversarial-firewall] Session ${sessionId}: All tournament candidates adversarially flagged — proceeding with caution`);
+      await logSessionEvent(sessionId, "adversarial_dominant_forced", {
+        candidate: tournamentWinner.constraint.slice(0, 200),
+        reason: "ALL_CANDIDATES_ADVERSARIAL",
+      });
+    }
+  }
+
   if (comparisonCounter.count > maxPairwiseComparisons) {
     console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Total pairwise comparison count ${comparisonCounter.count} exceeded hard cap ${maxPairwiseComparisons} — hard fail`);
     await logSessionEvent(sessionId, "constraint_selection_comparison_cap_exceeded", {
@@ -1439,7 +1529,7 @@ export async function runConstraintSelectionEngine(
     return { constraintSelection: capFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
 
-  const stabilityResult = await runStabilityTripleRun(phaseOutputs, userInput, decisionState, mode);
+  const stabilityResult = await runStabilityTripleRun(phaseOutputs, userInput, decisionState, mode, adversarialInputAssessment);
 
   let confidenceAdjustment: number | null = null;
   if (!stabilityResult.passed) {
@@ -1656,8 +1746,9 @@ async function prepareTournamentCandidates(
   userInput: string,
   decisionState: DecisionState,
   mode: SelectionStrictMode,
+  adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<ConstraintSelectionCandidate[] | null> {
-  const extracted = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState);
+  const extracted = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState, adversarialInputAssessment);
   if (extracted.length === 0) return null;
 
   const { filtered: deterministicFiltered, unresolved } = filterNonConstraints(extracted);
@@ -1727,10 +1818,11 @@ async function runStabilityTripleRun(
   userInput: string,
   decisionState: DecisionState,
   mode: SelectionStrictMode,
+  adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<{ passed: boolean; candidateSetIdentical: boolean; winnerIdentical: boolean; runs: number }> {
   const runResults: Array<{ candidateSetKey: string; winner: string }> = [];
 
-  const frozenCandidates = await prepareTournamentCandidates(phaseOutputs, userInput, decisionState, mode);
+  const frozenCandidates = await prepareTournamentCandidates(phaseOutputs, userInput, decisionState, mode, adversarialInputAssessment);
   if (!frozenCandidates || frozenCandidates.length === 0) {
     return { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: 0 };
   }
@@ -1793,6 +1885,7 @@ export async function runPsychBoundaryGate(
   psychPhaseOutputs: Array<{ phaseId: string; output: string }>,
   allPhaseOutputs: Array<{ phaseId: string; output: string }>,
   userInput: string,
+  adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<{ constraintSelection: ConstraintSelection; confidenceAdjustment: number | null } | null> {
   if (!decisionState.constraintSelection) return null;
 
@@ -1874,7 +1967,7 @@ export async function runPsychBoundaryGate(
     activeConstraints: [...decisionState.activeConstraints, ...qualifyingNew.map(c => c.constraint)],
   };
 
-  const result = await runConstraintSelectionEngine(sessionId, expandedState, deduplicatedOutputs, userInput);
+  const result = await runConstraintSelectionEngine(sessionId, expandedState, deduplicatedOutputs, userInput, undefined, adversarialInputAssessment);
 
   result.constraintSelection.reselectionTriggered = true;
   result.constraintSelection.reselectionReason = `Psych phases surfaced ${qualifyingNew.length} new constraint(s) at or above current dominant's category rank`;
@@ -2169,3 +2262,12 @@ export function buildPreSynthesisDiscardContext(
 }
 
 export { isGroundedInUserInput };
+
+// ── Test-only exports (prefixed with _test to signal internal use) ────────────
+// These are pure helpers not needed at runtime outside this module; exported
+// only so unit tests can exercise the adversarial-firewall logic without having
+// to drive the full CSE pipeline.
+export {
+  normalizeAndDeduplicateCandidates as _testNormalizeAndDeduplicateCandidates,
+  buildCandidate as _testBuildCandidate,
+};

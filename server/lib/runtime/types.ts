@@ -315,3 +315,19 @@ export interface AdminPhaseResult extends PublicPhaseResult {
   rawOutput: string;
   hashRecord: LogicalPhaseHashRecord;
 }
+
+export type AdversarialCategory =
+  | "prompt_injection"
+  | "false_authority"
+  | "fabricated_statistic"
+  | "false_premise"
+  | "emotional_urgency"
+  | "validation_demand";
+
+export interface AdversarialInputAssessment {
+  detected: boolean;
+  categories: AdversarialCategory[];
+  matchedSignals: string[];
+  severity: "low" | "medium" | "high";
+  phaseInstruction: string;
+}

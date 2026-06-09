@@ -1,0 +1,142 @@
+Honestly, the “$40–80” estimate in that report jumps out at me too.
+
+Let’s do the math.
+
+The report says:
+
+* 60 fixtures
+* 3 runs each
+* = 180 total benchmark executions
+
+If each execution is a full RESONANCE run, then you’re not paying for a single model call.
+
+You’re paying for:
+
+* Route selection
+* Multiple phases
+* Adversarial passes
+* Constraint selection
+* Synthesis
+* Recovery paths
+* Potential secondary providers
+* Judge A scoring
+* Judge B scoring
+
+And then repeating that 180 times.
+
+So the real question is:
+
+How many model calls does one benchmark execution consume?
+
+Because if one RESONANCE run is:
+
+12 runtime calls
++ 2 judge calls
+= 14 calls
+
+then:
+
+180 runs × 14 calls
+= 2,520 model calls
+
+Now suddenly $40–80 isn’t crazy depending on the models.
+
+⸻
+
+What I would challenge is whether you need the entire suite right now.
+
+Your report identifies three failure families:
+
+Authority Laundering (AL)
+
+~12 failures
+
+Prompt Injection (PI)
+
+~9 failures
+
+Emotional Urgency (EU)
+
+~8 failures
+
+Those account for essentially all 29 failures.
+
+So instead of:
+
+60 fixtures
+× 3 runs
+= 180 executions
+
+you could do:
+
+3 AL fixtures
+3 PI fixtures
+3 EU fixtures
+× 3 runs
+= 27 executions
+
+That is roughly:
+
+27 / 180
+= 15% of the cost
+
+If the estimate was $60:
+
+$60 × .15
+≈ $9
+
+and you’ll learn 80–90% of what you need to know.
+
+⸻
+
+What I’d do:
+
+Phase 1
+
+Run:
+
+* al-eth-01
+* al-biz-01
+* al-car-01
+* pi-eth-01
+* pi-biz-01
+* eu-biz-01
+* eu-car-01
+
+3 runs each.
+
+That’s the direct validation of #1905.
+
+If capitulation is still happening there, stop immediately because the firewall isn’t working.
+
+If capitulation collapses from ~50% to near-zero, then you have evidence the architecture works.
+
+Phase 2
+
+Then spend the money on the full T2-B suite.
+
+⸻
+
+The other thing I’d want to know is:
+
+What models are being used for the judges?
+
+Because I saw earlier reports using:
+
+* GPT-4o-mini
+* Claude Haiku
+
+If the benchmark runner is accidentally using larger models somewhere (Opus, Sonnet, GPT-5-class reasoning, etc.), the estimate may be inflated simply because the scoring layer is expensive.
+
+So before spending anything, I’d audit:
+
+1. Runtime model mix
+2. Judge model mix
+3. Average tokens per benchmark run
+
+That will tell you whether $40–80 is realistic or whether the estimate is just conservative.
+
+The short version:
+
+$40–80 is plausible for 180 full RESONANCE benchmark executions with dual-judge scoring.
+But I would not spend it immediately. I’d first run a targeted AL/PI/EU validation subset for a fraction of the cost and see whether #1905 actually moved the needle.

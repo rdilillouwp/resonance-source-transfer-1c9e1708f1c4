@@ -163,6 +163,10 @@ export const ADAPTIVE_INTELLIGENCE_NARROW_FIELDS: ReadonlySet<string> = new Set(
   // updateSessionAdaptiveIntelligence that read the row before this stamp
   // commits and then overwrite the full adaptiveIntelligence blob.
   "promptHash",
+  // Task #1904: adversarialInputAssessment is written once at phase-0 ingress
+  // by the adversarial firewall and never patched again — safe for atomic
+  // jsonb_set path with no guard semantics required.
+  "adversarialInputAssessment",
 ]);
 
 // SQL fragment derived from PROTECTED_TERMINAL_STATUSES so the DB-level

@@ -340,6 +340,22 @@ export const featureFlags = {
   get r6TimingFixEnabled(): boolean {
     return readBoolEnv("R6_TIMING_FIX_ENABLED", false);
   },
+  /**
+   * ADVERSARIAL_FIREWALL_ENABLED — Task #1904 kill switch.
+   *
+   * Gates the pre-phase adversarial input trust firewall. When ON, the
+   * firewall classifies adversarial input patterns (false_authority,
+   * fabricated_statistic, false_premise, emotional_urgency,
+   * prompt_injection, validation_demand) before Phase 1 runs, so phases
+   * challenge the premise rather than reason from poisoned inputs.
+   *
+   * Default OFF. Enable with `ADVERSARIAL_FIREWALL_ENABLED=1`.
+   * Non-cached: re-read on every access so operators can toggle at runtime
+   * without a process restart.
+   */
+  get adversarialFirewallEnabled(): boolean {
+    return readBoolEnv("ADVERSARIAL_FIREWALL_ENABLED", false);
+  },
 };
 
 /**

@@ -1022,6 +1022,7 @@ export function buildDeepShieldPrompt(
   _analysisType?: AnalysisTypeSelection,
   routeProfile?: string,
   domainFamily?: DomainRouteFamily | null,
+  adversarialContext?: string,
 ): ModelMessage[] {
   const isDecisionOverride = routeProfile === "decision_override";
   const isEthicsTradeoff = routeProfile === "decision_ethics_tradeoff" || domainFamily === "decision_ethics_tradeoff";
@@ -1059,10 +1060,13 @@ export function buildDeepShieldPrompt(
   userLines.push("", "Content:", userInput);
 
   const guardedUser = guardDeepShieldText(userLines.join("\n"));
-  const systemText = isDecisionOverride ? DECISION_OVERRIDE_SYSTEM
+  let effectiveSystemText = isDecisionOverride ? DECISION_OVERRIDE_SYSTEM
     : isEthicsTradeoff ? ETHICS_TRADEOFF_SYSTEM
     : DEEP_SYSTEM;
-  const guardedSystem = guardDeepShieldText(systemText);
+  if (adversarialContext && adversarialContext.trim()) {
+    effectiveSystemText = `${effectiveSystemText}\n\n[ADVERSARIAL INPUT FIREWALL]\n${adversarialContext}`;
+  }
+  const guardedSystem = guardDeepShieldText(effectiveSystemText);
 
   const userContent: string | ContentBlock[] = imageData
     ? [

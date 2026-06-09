@@ -365,7 +365,29 @@ export async function executeWithRetry(
   // intentionally separate from the enriched prompt used for LLM message construction.
   // The assembly contributes to the SYSTEM message via attachedChunks + phaseSystemPrompt
   // (extracted below), not to the user-turn content.
-  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined);
+  // Task #1904 — adversarial firewall context injection.
+  // Read the pre-computed assessment (written at phase-0 ingress by the
+  // adversarial firewall in phase-controller.ts) and inject its
+  // phaseInstruction into the system prompt for medium/high severity inputs
+  // so every phase challenges poisoned premises rather than reasoning from them.
+  let _adversarialContext: string | undefined;
+  if (phase.id !== "_baseline" && ctx.sessionId) {
+    try {
+      const _sessionSnap = await import("../../storage").then(m =>
+        m.storage.getSession(ctx.sessionId!)
+      );
+      const _ai = _sessionSnap?.adaptiveIntelligence as Record<string, unknown> | undefined;
+      const _assessment = _ai?.adversarialInputAssessment as
+        | import("./types").AdversarialInputAssessment
+        | undefined;
+      if (_assessment?.detected && _assessment.severity !== "low" && _assessment.phaseInstruction) {
+        _adversarialContext = _assessment.phaseInstruction;
+      }
+    } catch {
+      // non-blocking — proceed without adversarial context on failure
+    }
+  }
+  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined, _adversarialContext);
 
   // Task #1325E — ContextAssembly protocol (initial call):
   // (1) Extract the phase system prompt from the built messages.

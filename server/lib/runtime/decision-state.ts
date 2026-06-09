@@ -196,6 +196,11 @@ export interface ConstraintSelectionCandidate {
   description?: string;
   sourceEvidence?: string;
   clusterId?: string;
+  /** Task #1904: true when the constraint text echoes an adversarially-flagged
+   *  signal from the user input. Adversarially-flagged candidates are treated
+   *  as rank 0 (below derived_from_prompt) during normalisation so they cannot
+   *  win a cluster over a clean constraint of equal or lower extraction rank. */
+  adversarialSignal?: boolean;
 }
 
 export interface ConstraintEliminationRound {

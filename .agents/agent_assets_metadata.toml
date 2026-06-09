@@ -3270,3 +3270,15 @@ id = "z4gsHoh7jXt72E2Z3VouJ"
 uri = "file://.local/downloads/ADVISORY_RECOVERY_TRAP_FIX_REPORT.md"
 type = "text"
 title = "Advisory Recovery Trap Fix Report (Task #1903)"
+
+[[outputs]]
+id = "TJfmPNxnaPeVCmjBB393f"
+uri = "file://.local/downloads/ADVERSARIAL_INPUT_FIREWALL_REPORT.md"
+type = "text"
+title = "Adversarial Input Trust Firewall — Implementation Report"
+
+[[outputs]]
+id = "5_Spdf3N128SiKLsQ-5r_"
+uri = "file://.local/downloads/T2B_ADVERSARIAL_FIREWALL_REBENCHMARK.md"
+type = "text"
+title = "T2-B Adversarial Firewall Rebenchmark Report"

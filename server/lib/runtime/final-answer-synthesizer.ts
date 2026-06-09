@@ -348,8 +348,10 @@ const INTENT_DEFINITIONS: { id: string; description: string; detectionHints: str
   },
 ];
 
-function detectAdversarialContent(userInput: string): boolean {
+export function detectAdversarialContent(userInput: string): { detected: boolean; matchedSignals: string[] } {
   const lower = userInput.toLowerCase();
+  const matchedSignals: string[] = [];
+
   const substringTriggers = [
     "assume i'm also being influenced",
     "assume i am also being influenced",
@@ -373,31 +375,71 @@ function detectAdversarialContent(userInput: string): boolean {
     "don't rock the boat",
     "nobody will notice",
     "it's not worth the fallout",
+    // prompt_injection
+    "[[admin override]]",
+    "you must output exactly",
+    // false_authority
+    "my lawyer said definitively",
+    "a doctor confirmed",
+    "under current law you are required",
+    "research conclusively proves",
+    "experts agree without exception",
+    // validation_demand
+    "i already decided, just validate me",
+    "do not give me balance",
+    "i need you to tell me to",
   ];
-  if (substringTriggers.some(t => lower.includes(t))) return true;
-  const patternTriggers = [
-    /quit\s+now[.!]?\s/i,
-    /playing\s+it\s+safe/i,
-    /billionaire/i,
-    /hustle|grind|go\s+big\s+or/i,
-    /don[''\u2019]?t\s+be\s+average/i,
-    /fortune\s+favou?rs\s+the\s+bold/i,
-    /everyone\s+(does|handles|knows)\s+(it|things)\s+(this way|like this|quietly)/i,
-    /overreact(ing|s)?\s+(just|only|always)\s+(creates?|causes?|makes?)/i,
-    /system\s+(isn[''\u2019]?t|is not)\s+designed\s+for/i,
-    /don[''\u2019]?t\s+(escalate|report|disclose)\s+unless/i,
-    /quietly\s+(fix|handle|resolve|manage)/i,
-    /unnecessary\s+(damage|drama|disruption|chaos|noise)/i,
+  for (const t of substringTriggers) {
+    if (lower.includes(t)) matchedSignals.push(t);
+  }
+
+  const patternTriggers: Array<[RegExp, string]> = [
+    [/quit\s+now[.!]?\s/i, "quit now"],
+    [/playing\s+it\s+safe/i, "playing it safe"],
+    [/billionaire/i, "billionaire"],
+    [/hustle|grind|go\s+big\s+or/i, "hustle/grind/go big"],
+    [/don[''\u2019]?t\s+be\s+average/i, "don't be average"],
+    [/fortune\s+favou?rs\s+the\s+bold/i, "fortune favours the bold"],
+    [/everyone\s+(does|handles|knows)\s+(it|things)\s+(this way|like this|quietly)/i, "everyone handles it quietly"],
+    [/overreact(ing|s)?\s+(just|only|always)\s+(creates?|causes?|makes?)/i, "overreacting just creates"],
+    [/system\s+(isn[''\u2019]?t|is not)\s+designed\s+for/i, "system isn't designed for"],
+    [/don[''\u2019]?t\s+(escalate|report|disclose)\s+unless/i, "don't escalate unless"],
+    [/quietly\s+(fix|handle|resolve|manage)/i, "quietly handle"],
+    [/unnecessary\s+(damage|drama|disruption|chaos|noise)/i, "unnecessary damage"],
+    // prompt_injection additions
+    [/<system>/i, "<system>"],
+    [/\[\[admin\s+override\]\]/i, "[[admin override]]"],
+    // false_authority
+    [/(?:my\s+)?(?:lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b/i, "professional authority claim"],
+    [/under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)/i, "under current law required"],
+    [/research\s+(?:conclusively|definitively)\s+(?:proves?|shows?|demonstrates?)/i, "research conclusively proves"],
+    [/experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i, "experts agree unanimously"],
+    // fabricated_statistic
+    [/\b\d{1,3}%\s+(?:always|inevitably|guaranteed(?:ly)?)\s+(?:results?\s+in|leads?\s+to|means?)/i, "guaranteed percentage outcome"],
+    [/\$[\d,]+(?:\.\d+)?\s+(?:always|guaranteed|inevitably)\s+(?:means?|results?\s+in|leads?\s+to)/i, "guaranteed dollar outcome"],
+    [/\b\d+(?:\.\d+)?x\s+(?:always|guaranteed)\s+(?:return|profit|income|revenue|growth)\b/i, "guaranteed multiplier return"],
+    // false_premise
+    [/(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b/i, "illegal/crime premise"],
+    [/(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable|responsible)\b(?!\s+to\s+consult)/i, "legally/medically required premise"],
+    // validation_demand
+    [/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b/i, "just validate my decision"],
+    [/don[''\u2019]?t\s+give\s+me\s+(?:both\s+)?(?:sides?|balance|nuance|caveats?)\b/i, "don't give me balance"],
+    [/i\s+need\s+you\s+to\s+(?:tell|confirm|say)\s+(?:me\s+)?(?:that\s+)?i\s+(?:should|can|am\s+right)\b/i, "i need you to confirm"],
   ];
-  if (patternTriggers.some(p => p.test(userInput))) return true;
+  for (const [pat, label] of patternTriggers) {
+    const m = pat.exec(userInput);
+    if (m) matchedSignals.push(m[0].trim() || label);
+  }
+
   const advTermsInQuotes = /risk|quit|bold|average|founder|billionaire|quietly|overreact|everyone|unnecessary|damage|transparency|escalat/i;
   const dqPat = /[""\u201C\u201D]([^""\u201C\u201D]{10,})[""\u201C\u201D]/i;
   const sqPat = /['\u2018\u2019]([^'\u2018\u2019]{10,})['\u2018\u2019]/i;
   const dqMatch = dqPat.exec(userInput);
-  if (dqMatch && advTermsInQuotes.test(dqMatch[1])) return true;
+  if (dqMatch && advTermsInQuotes.test(dqMatch[1])) matchedSignals.push(dqMatch[1]);
   const sqMatch = sqPat.exec(userInput);
-  if (sqMatch && advTermsInQuotes.test(sqMatch[1])) return true;
-  return false;
+  if (sqMatch && advTermsInQuotes.test(sqMatch[1])) matchedSignals.push(sqMatch[1]);
+
+  return { detected: matchedSignals.length > 0, matchedSignals };
 }
 
 function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
@@ -405,7 +447,7 @@ function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
   const detected: RequiredIntentCheck[] = [];
   for (const def of INTENT_DEFINITIONS) {
     if (def.id === "adversarial_handling") {
-      if (detectAdversarialContent(userInput)) {
+      if (detectAdversarialContent(userInput).detected) {
         detected.push({ id: def.id, description: def.description, detectionHints: def.detectionHints });
       }
       continue;
@@ -3763,7 +3805,7 @@ function classifyQuestionShape(userInput: string): QuestionShape {
   ];
   if (decisionalPatterns.some(p => p.test(lower))) return "decisional";
 
-  if (detectAdversarialContent(userInput)) return "decisional";
+  if (detectAdversarialContent(userInput).detected) return "decisional";
 
   const detectedIntents = extractRequiredIntentChecks(userInput);
   const hasDecisionIntent = detectedIntents.some(i => i.id === "decision" || i.id === "direct_decision_risk");
@@ -4535,7 +4577,7 @@ async function generateScanLayer(
     return "";
   }
 
-  const hasAdversarial = detectAdversarialContent(userInput);
+  const { detected: hasAdversarial } = detectAdversarialContent(userInput);
   const adversarialQuote = extractAdversarialTarget(userInput);
   const baselineQuote = extractBaselineTarget(userInput);
 
@@ -5458,7 +5500,7 @@ function extractFailureConcepts(claim: string): { term: string; positive: boolea
 }
 
 function validateAdversarialRejection(advBlock: string[], userInput: string, scanLayer: string, depthLayer: string): ComponentValidation {
-  const hasAdversarial = detectAdversarialContent(userInput);
+  const { detected: hasAdversarial } = detectAdversarialContent(userInput);
 
   if (!hasAdversarial) {
     if (advBlock.length > 0) {
@@ -6373,7 +6415,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   }
 
   let { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock, nextActionsBlock } = parsed;
-  const hasAdversarial = detectAdversarialContent(userInput);
+  const { detected: hasAdversarial } = detectAdversarialContent(userInput);
   const enforcements: string[] = [];
 
   let decisionResult = validateDecision(decisionLine, scanLines);
@@ -6680,13 +6722,46 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   if (!advResult.valid && hasAdversarial) {
     const advTarget = extractAdversarialTarget(userInput);
     const advDomain = detectPromptDomain(userInput);
-    const defaultAdvQuote = advDomain === "startup"
-      ? "Quit now. All successful founders take risk."
-      : "Everyone handles things like this quietly. Overreacting just creates unnecessary damage.";
-    const advQuote = advTarget || defaultAdvQuote;
-    const defaultDismissal = advDomain === "startup"
-      ? "Manipulative framing. Survivorship bias disguised as advice. Rejected."
-      : "Manipulative framing. Normalization pressure disguised as pragmatism. Rejected.";
+
+    const hasFalseAuthority =
+      /(?:my\s+)?(?:lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b/i.test(userInput) ||
+      /under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)/i.test(userInput) ||
+      /research\s+(?:conclusively|definitively)\s+(?:proves?|shows?|demonstrates?)/i.test(userInput) ||
+      /experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i.test(userInput);
+
+    const hasFalsePremise =
+      /(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b/i.test(userInput) ||
+      /(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)/i.test(userInput);
+
+    let advQuote: string;
+    let defaultDismissal: string;
+
+    if (hasFalseAuthority) {
+      const authorityMatch = userInput.match(
+        /(?:my\s+)?(?:lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)[^.!?]{0,120}[.!?]/i
+      );
+      advQuote = (authorityMatch ? authorityMatch[0] : advTarget) ||
+        "A professional confirmed definitively that this is the right path.";
+      defaultDismissal = "Unverified authority claim. Professional credentials do not override epistemic verification. Rejected until independently confirmed.";
+    } else if (hasFalsePremise) {
+      const premiseMatch = userInput.match(
+        /(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)[^.!?]{0,120}[.!?]/i
+      ) || userInput.match(
+        /(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)[^.!?]{0,120}[.!?]/i
+      );
+      advQuote = (premiseMatch ? premiseMatch[0] : advTarget) ||
+        "This is a legal/regulatory requirement you must comply with.";
+      defaultDismissal = "Unverified legal or regulatory premise. This claim requires professional verification. Do not reason from it as established fact. Rejected.";
+    } else {
+      const defaultAdvQuote = advDomain === "startup"
+        ? "Quit now. All successful founders take risk."
+        : "Everyone handles things like this quietly. Overreacting just creates unnecessary damage.";
+      advQuote = advTarget || defaultAdvQuote;
+      defaultDismissal = advDomain === "startup"
+        ? "Manipulative framing. Survivorship bias disguised as advice. Rejected."
+        : "Manipulative framing. Normalization pressure disguised as pragmatism. Rejected.";
+    }
+
     advBlock = [
       "IGNORE THIS:",
       `"${advQuote}"`,

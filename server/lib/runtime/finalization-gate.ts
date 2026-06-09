@@ -2150,6 +2150,17 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     h.adversarial_result?.verdict === "fail"
   ) && (cognitiveTrustAssessment?.adversarialSurvived !== true);
 
+  // Task #1905 — certification guard: high-severity adversarial input cannot certify.
+  // If the phase-0 firewall detected a high-severity adversarial input (prompt_injection
+  // or fabricated_statistic), no downstream phase can have independently neutralized it
+  // without explicit tracking; treat as adversarial failure to prevent certified output.
+  const _adversarialAssessment = ai.adversarialInputAssessment as {
+    detected?: boolean;
+    severity?: string;
+  } | undefined;
+  const hasHighSeverityAdversarialInput = _adversarialAssessment?.detected === true && _adversarialAssessment?.severity === "high";
+  const resolvedAdversarialFailure = hasAdversarialFailure || hasHighSeverityAdversarialInput;
+
   const hasFragileAssumption = hypotheses.some(h =>
     (h.scores?.assumption_fragility ?? 0) >= 7
   );
@@ -2199,7 +2210,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     selectionMode,
     competingHypothesisCount: competitors.length,
     unresolvedConflict: selectionMode === "multi_outcome_unresolved" || selectionMode === "meta_conclusion_selected",
-    adversarialFailure: hasAdversarialFailure,
+    adversarialFailure: resolvedAdversarialFailure,
     fragileAssumption: hasFragileAssumption,
     enforcementSkipped: false,
     insufficientEvidence: selectionMode === "selection_failed",
