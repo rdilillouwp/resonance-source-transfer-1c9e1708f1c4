@@ -21,6 +21,7 @@ import {
   type CrossPhaseEvaluationContext,
 } from "../../server/lib/runtime/cross-phase-contradiction-referee";
 import { runDeliveryGate } from "../../server/lib/runtime/delivery-gate";
+import { projectCertificateRequiredFields } from "../../server/lib/runtime/certificate-required-fields";
 import type { PhaseFamily } from "../../server/lib/runtime/decision-route-authority";
 
 const ALLOWED_DEFAULT: Set<PhaseFamily> = new Set<PhaseFamily>([
@@ -414,6 +415,100 @@ describe("Task #835 — cross-phase referee integration", () => {
     expect(r6).toBeDefined();
     const det = ((r6!.matchedEvidence?.details ?? {}) as { fieldFailures?: Array<{ field: string; reason: string }> });
     expect(det.fieldFailures?.some(f => f.field === "decision" && /must be non-empty/.test(f.reason))).toBe(true);
+  });
+
+  it("Task #1902 — repair-cycle session: stale pre-repair certificateRequiredFields; re-projection from post-repair decisionState makes R6 pass", async () => {
+    // Simulates the exact sequence phase-controller executes on the R6 timing fix path:
+    // (1) Initial certFields are stale (pre-repair: decision field empty).
+    // (2) repair cycle ran: crossPhaseRefereeRerunAttempts has an entry.
+    // (3) After re-projection from the complete post-repair decisionState, R6 passes.
+    const COMPLETE_DECISION_STATE = {
+      sessionId: -1,
+      inputType: "decision",
+      decisionMode: "binary",
+      userInstructionFlags: {
+        noOptions: false, noHedging: false, directOnly: false,
+        shortAnswerPreferred: false, hiddenCognitionRequired: false,
+      },
+      finalDecision: "Walk away from the deal",
+      rejectedAlternative: null,
+      dominantConstraint: "Monthly rent must not exceed $2,500",
+      dominantConstraintCanonical: null,
+      activeConstraints: [],
+      resolvedConstraints: [],
+      primaryRisk: "Year-3 rent exceeds stated ceiling",
+      why: "Escalator pushes year-3 monthly rent to $2,799, violating the cap",
+      constraintSelection: null,
+      baselineContrastLine: null,
+      assumptionStatus: { assumptions: [] },
+      stability: {
+        confidenceScore: 78, stabilityVerdict: "stable" as const,
+        volatilityLevel: "low", reversalThreshold: "If landlord caps year-3 at $2,500",
+        contradictionCount: 0,
+      },
+      pressure: {
+        pressureVerdict: "resilient", resilienceScore: 0.72,
+        criticalFailureMode: "Landlord refuses cap rider",
+        breakpoint: "Year-3 monthly exceeds $2,500 without cap rider",
+      },
+      execution: {
+        executionObjective: null,
+        criticalActions: ["Send walk-away letter to broker"],
+        commitmentVerdict: "executable", executionReadinessScore: 0.88,
+        doThisNow: "Send walk-away letter today",
+        doThisNext: "Contact alternative landlords tomorrow",
+        doNotDo: null, checkpoint: null,
+      },
+      monitoring: {
+        decisionStatus: "valid", requiredAction: "continue",
+        timeSensitivity: "high", systemState: "stable",
+        liveSignals: [], alertConditions: [], nextCheckpoint: null,
+      },
+      authority: {
+        decisionLocked: true, lockPhase: "phase_16",
+        overrideTriggered: false, overrideReason: null, overrideSourcePhase: null,
+      },
+      metadata: {
+        routeProfile: null, phasesExecuted: 16, phasesBlocked: 0,
+        repairsApplied: ["phase_3_tone_repair"],
+        hiddenCognitionStored: false, publicDeliveryGenerated: true,
+      },
+      overrideAuditTrail: [],
+    };
+
+    const sessionId = await makeSession({
+      // Stale pre-repair certificate fields (decision field empty — R6 fires).
+      certificateRequiredFields: { decision: "", primary_risk: "", why: "", reversal_condition: "", next_action: "", confidence: 0.78 },
+      // Repair cycle ran — phase_3 was repaired once.
+      crossPhaseRefereeRerunAttempts: { phase_3: 1 },
+      // Post-repair decisionState is complete.
+      decisionState: COMPLETE_DECISION_STATE,
+      terminalState: "VALID_DECISION",
+    });
+
+    // (1) Build initial snapshot (pre-fix): R6 fires because certFields are stale.
+    const staleSnapshot = await buildSnapshotFromSession({
+      sessionId, authoritativeTier: "decision", allowedPhaseFamilies: ALLOWED_DEFAULT,
+      failedCertificatePreconditions: [],
+    });
+    const staleR6 = runCrossPhaseReferee(staleSnapshot).firings.find(f => f.shortRuleId === "R6");
+    expect(staleR6, "R6 should fire on stale pre-repair certificate fields").toBeDefined();
+
+    // (2) Re-project from post-repair decisionState (what the timing fix does).
+    const freshFields = projectCertificateRequiredFields(COMPLETE_DECISION_STATE as never);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      certificateRequiredFields: freshFields,
+    });
+
+    // (3) Build a fresh snapshot after re-projection: R6 must pass.
+    const freshSnapshot = await buildSnapshotFromSession({
+      sessionId, authoritativeTier: "decision", allowedPhaseFamilies: ALLOWED_DEFAULT,
+      failedCertificatePreconditions: [],
+    });
+    const freshR6 = runCrossPhaseReferee(freshSnapshot).firings.find(f => f.shortRuleId === "R6");
+    expect(freshR6, "R6 must NOT fire after re-projection from complete post-repair decisionState").toBeUndefined();
+    expect(freshSnapshot.certificateFields.decision).toBeTruthy();
+    expect(freshSnapshot.certificateFields.next_action).toBeTruthy();
   });
 
   it("certificate suppression: persisted withhold outcome is observable to cert generator", async () => {

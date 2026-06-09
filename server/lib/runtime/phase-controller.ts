@@ -4675,6 +4675,160 @@ Return ONLY the question text, nothing else.`,
   deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || deliveryAI;
   deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
 
+  // ── Task #1902: R6 TIMING FIX — Post-repair-cycle re-evaluation ────────────
+  // Root cause: when a repair cycle ran (R3/R4 tonal drift detected),
+  // `certificateRequiredFields` in the DB still holds the PRE-repair projection
+  // computed at the initial referee snapshot. The repair cycle only writes phase
+  // outputs and the updated decisionState — not certificateRequiredFields. After
+  // the DB refresh above, deliveryAI.decisionState is the post-repair state but
+  // deliveryAI.certificateRequiredFields is still the stale pre-repair snapshot.
+  //
+  // Fix: re-project from the now-correct decisionState, persist fresh fields to
+  // DB (so the FOQG's buildSnapshotFromSession also sees correct fields), then
+  // re-evaluate R6 in isolation. If R6 now passes, remove the blocker from
+  // publicationDecisionRefereeBlockers so decidePublicationState and the
+  // coherence resolver see the correct state.
+  //
+  // Gates: R6_TIMING_FIX_ENABLED=1; repair cycle ran (rerunAttempts > 0);
+  //        R6_CERTIFICATE_PRECONDITION_VIOLATION is in blockers.
+  // Wrapped in try/catch — failure degrades gracefully (pre-fix behavior).
+  if (
+    featureFlags.r6TimingFixEnabled &&
+    publicationDecisionRefereeBlockers.includes("R6_CERTIFICATE_PRECONDITION_VIOLATION")
+  ) {
+    try {
+      const rerunAttempts = deliveryAI.crossPhaseRefereeRerunAttempts as Record<string, number> | undefined;
+      const repairCycleRan = rerunAttempts != null && Object.keys(rerunAttempts).length > 0;
+      if (repairCycleRan && deliveryAI.decisionState) {
+        const {
+          projectCertificateRequiredFields,
+          CERTIFICATE_REQUIRED_FIELD_KEYS,
+        } = await import("./certificate-required-fields");
+        const { normalizeCertificateFields } = await import("./certificate-normalizer");
+        const {
+          buildSnapshotFromSession: buildFreshR6Snapshot,
+          evaluateR6,
+        } = await import("./cross-phase-contradiction-referee");
+
+        // (a) Re-project from the post-repair decisionState (same pipeline as
+        //     the initial projection at the start of the referee block above).
+        const freshProjected = projectCertificateRequiredFields(
+          deliveryAI.decisionState as import("./decision-state").DecisionState,
+        );
+        const existingCertFields = (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? {};
+        const freshMerged: Record<string, unknown> = { ...existingCertFields, ...freshProjected };
+        for (const key of CERTIFICATE_REQUIRED_FIELD_KEYS) {
+          if (!(key in freshProjected)) delete freshMerged[key];
+        }
+        const freshNormalized = normalizeCertificateFields(freshMerged);
+        const freshFields = freshNormalized.fields;
+
+        // (b) Persist fresh fields to DB BEFORE the FOQG call below so the
+        //     FOQG's internal buildSnapshotFromSession (which reads from DB)
+        //     also sees the corrected fields.
+        await patchAdaptiveIntelligence(sessionId, {
+          certificateRequiredFields: freshFields,
+          r6TimingFixApplied: true,
+        });
+        // Mirror to in-memory deliveryAI so decidePublicationState at line ~4895
+        // also uses the fresh fields (it reads deliveryAI.certificateRequiredFields).
+        deliveryAI = { ...deliveryAI, certificateRequiredFields: freshFields };
+
+        // (c) Build a fresh CrossPhaseEvaluationContext (reads from DB, sees the
+        //     just-persisted fields), then evaluate R6 ONLY — no R1–R5 re-run,
+        //     no AI calls. This is the correct isolation boundary.
+        const allowedFamiliesForFix = (deliveryAI.allowedPhaseFamilies as string[] | undefined);
+        const allowedSetForFix = allowedFamiliesForFix && allowedFamiliesForFix.length > 0
+          ? new Set(allowedFamiliesForFix as Array<import("./decision-route-authority").PhaseFamily>)
+          : null;
+        const authoritativeTierForFix = (deliveryAI.authoritativeTier as string | null | undefined)
+          ?? (deliveryIsDecision ? "decision" : null);
+        const failedPreconditionsForFix: string[] = [];
+        if (deliveryIsDecision && deliveryAI.terminalState && deliveryAI.terminalState !== "VALID_DECISION") {
+          failedPreconditionsForFix.push(`terminalState=${String(deliveryAI.terminalState)}`);
+        }
+        const freshR6Context = await buildFreshR6Snapshot({
+          sessionId,
+          authoritativeTier: authoritativeTierForFix,
+          allowedPhaseFamilies: allowedSetForFix,
+          failedCertificatePreconditions: failedPreconditionsForFix,
+        });
+        const freshR6Verdict = evaluateR6(freshR6Context);
+
+        if (!freshR6Verdict.fired) {
+          // (d) R6 passes on fresh projection. Before clearing the blocker,
+          // verify that the projected fields are semantically present in the
+          // final answer body (Task #1902 closure patch). A repair cycle may
+          // have updated decisionState to a new decision meaning while the
+          // synthesized answer reflects different content — R6 clearing would
+          // then be technically correct but publicly misleading.
+          const { verifyR6FieldsInPublicOutput } = await import("./certificate-required-fields");
+          const synthesizedForCheck = typeof deliverySession?.synthesizedOutput === "string"
+            ? (deliverySession.synthesizedOutput as string)
+            : "";
+          const alignmentCheck = verifyR6FieldsInPublicOutput(
+            freshFields as Record<string, unknown>,
+            synthesizedForCheck,
+          );
+
+          if (!alignmentCheck.aligned) {
+            // Fields are complete in decisionState but their core content is
+            // absent from the public answer. Classify as DESYNC — keep the
+            // R6 blocker so the session stays advisory rather than certifying
+            // on misleading fields. Do NOT add or change any blockers; just
+            // leave R6_CERTIFICATE_PRECONDITION_VIOLATION in place.
+            console.warn(
+              `[R6-TIMING-FIX] Session ${sessionId}: R6_PROJECTION_OUTPUT_DESYNC — fields absent from answer: ${alignmentCheck.missingFields.join(", ")}`,
+            );
+            await logSessionEvent(sessionId, "r6_projection_output_desync", {
+              sessionId,
+              missingFields: alignmentCheck.missingFields,
+              fieldResults: alignmentCheck.fieldResults,
+              routeFamily: deliveryAI.lockedRouteFamily ?? deliveryAI.routeFamily ?? null,
+              routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,
+              repairCycleAttempts: rerunAttempts,
+            } as unknown as Record<string, unknown>).catch(logNonFatal(sessionId, "r6_projection_output_desync"));
+          } else {
+            // R6 passes AND output alignment passes — safe to remove the blocker.
+            publicationDecisionRefereeBlockers = publicationDecisionRefereeBlockers.filter(
+              r => r !== "R6_CERTIFICATE_PRECONDITION_VIOLATION",
+            );
+            console.log(
+              `[R6-TIMING-FIX] Session ${sessionId}: R6 re-evaluation PASSED and output-aligned after repair cycle — blocker removed`,
+            );
+            await logSessionEvent(sessionId, "r6_timing_fix_blocker_cleared", {
+              sessionId,
+              repairCycleAttempts: rerunAttempts,
+              freshFieldKeys: Object.keys(freshFields as Record<string, unknown>),
+              alignmentResults: alignmentCheck.fieldResults,
+            } as unknown as Record<string, unknown>).catch(logNonFatal(sessionId, "r6_timing_fix_blocker_cleared"));
+          }
+        } else {
+          // R6 still fires on the fresh projection — emit structured debug output.
+          console.warn(
+            `[R6-TIMING-FIX] Session ${sessionId}: R6 re-evaluation still FAILED after repair cycle`,
+          );
+          await logSessionEvent(sessionId, "r6_timing_fix_still_failed", {
+            sessionId,
+            projectedFields: freshFields,
+            failureReason: freshR6Verdict.reason,
+            evidence: freshR6Verdict.evidence,
+            routeFamily: deliveryAI.lockedRouteFamily ?? deliveryAI.routeFamily ?? null,
+            routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,
+            repairCycleAttempts: rerunAttempts,
+            reEvaluationAttempted: true,
+          } as unknown as Record<string, unknown>).catch(logNonFatal(sessionId, "r6_timing_fix_still_failed"));
+        }
+      }
+    } catch (r6FixErr) {
+      // Degrade gracefully: keep existing publicationDecisionRefereeBlockers as-is.
+      console.warn(
+        `[R6-TIMING-FIX] Session ${sessionId}: post-repair R6 re-evaluation failed (non-fatal, keeping pre-fix state):`,
+        r6FixErr instanceof Error ? r6FixErr.message : String(r6FixErr),
+      );
+    }
+  }
+
   const refereeHoldForGate = (() => {
     const oc = (deliveryAI.crossPhaseRefereeOutcome as { actionKind?: string; skipCode?: string | null; blockingRules?: string[] } | undefined);
     if (!oc) return null;
@@ -4885,6 +5039,27 @@ Return ONLY the question text, nothing else.`,
         infrastructureFailed: isInfraFailure,
         strictWithholdReasonCode: gateFailStrictWithholdCode,
       });
+
+      // ── Task #1902: Structured R6 debug output ─────────────────────────
+      // Emit a structured audit log whenever an R6 failure survives to the
+      // publication decision — covering both the pre-fix and the post-fix
+      // path where R6 still fires on genuine field gaps. This makes R6
+      // failures diagnosable without full session reconstruction.
+      if (publicationDecisionRefereeBlockers.includes("R6_CERTIFICATE_PRECONDITION_VIOLATION")) {
+        const certFieldsForDebug = (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? {};
+        const rerunAttemptsForDebug = deliveryAI.crossPhaseRefereeRerunAttempts as Record<string, number> | undefined;
+        await logSessionEvent(sessionId, "r6_failure_at_publication_decision", {
+          sessionId,
+          certificateFields: certFieldsForDebug,
+          refereeBlockers: publicationDecisionRefereeBlockers,
+          routeFamily: deliveryAI.lockedRouteFamily ?? deliveryAI.routeFamily ?? null,
+          routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,
+          repairCycleRan: rerunAttemptsForDebug != null && Object.keys(rerunAttemptsForDebug).length > 0,
+          repairCycleAttempts: rerunAttemptsForDebug ?? null,
+          r6TimingFixEnabled: featureFlags.r6TimingFixEnabled,
+          r6TimingFixApplied: (deliveryAI.r6TimingFixApplied as boolean | undefined) ?? false,
+        } as unknown as Record<string, unknown>).catch(logNonFatal(sessionId, "r6_failure_at_publication_decision"));
+      }
 
       publicationDecision = decidePublicationState({
         refereeBlockingRules: publicationDecisionRefereeBlockers,

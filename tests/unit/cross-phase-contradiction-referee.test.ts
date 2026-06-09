@@ -22,6 +22,9 @@ import {
   type CrossPhaseRuleId,
 } from "../../server/lib/runtime/cross-phase-contradiction-referee";
 import { createInactiveMode } from "../../server/lib/runtime/inevitable-decision-mode";
+import { assertCoherenceInvariant } from "../../shared/coherence-contract";
+import { projectCertificateRequiredFields } from "../../server/lib/runtime/certificate-required-fields";
+import { decidePublicationState } from "../../server/lib/runtime/publication-state";
 
 const idmInactive = createInactiveMode();
 const idmActive = { ...createInactiveMode(), active: true };
@@ -617,6 +620,180 @@ describe("Cross-Phase Contradiction Referee — repair execution flow", () => {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Backward-compat scenarios (preserve coverage from initial pass)
+// ═══════════════════════════════════════════════════════════════════════════
+// Task #1902 — R6 timing fix: repair-cycle + R6 re-evaluation scenarios.
+// These tests verify the pure-function boundary:
+//   - Fresh projection produces fields that pass R6 → blocker can be cleared.
+//   - Genuinely incomplete fields still fail R6 → blocker stays.
+//   - Non-repair session: R6 evaluation unchanged.
+//   - assertCoherenceInvariant does not throw on certified+null+null.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const SUBSTANTIVE_OUTPUT_1902 = "x".repeat(300);
+
+const fullDecisionState1902 = {
+  sessionId: 99,
+  inputType: "decision",
+  decisionMode: "binary",
+  userInstructionFlags: {
+    noOptions: false, noHedging: false, directOnly: false,
+    shortAnswerPreferred: false, hiddenCognitionRequired: false,
+  },
+  finalDecision: "Walk away from the deal",
+  rejectedAlternative: null,
+  dominantConstraint: "Cap-rate floor must hold",
+  dominantConstraintCanonical: null,
+  activeConstraints: [],
+  resolvedConstraints: [],
+  primaryRisk: "Year-3 NOI declines below debt service",
+  why: "Debt-service coverage falls under 1.10 by year 3",
+  constraintSelection: null,
+  baselineContrastLine: null,
+  assumptionStatus: { assumptions: [] },
+  stability: {
+    confidenceScore: 80,
+    stabilityVerdict: "stable" as const,
+    volatilityLevel: "low",
+    reversalThreshold: "If seller drops price 8%+",
+    contradictionCount: 0,
+  },
+  pressure: {
+    pressureVerdict: "resilient",
+    resilienceScore: 0.7,
+    criticalFailureMode: "Roof replacement before year 5",
+    breakpoint: "Cap rate < 6.5%",
+  },
+  execution: {
+    executionObjective: null,
+    criticalActions: ["Send walk-away letter"],
+    commitmentVerdict: "executable",
+    executionReadinessScore: 0.9,
+    doThisNow: "Send walk-away letter today",
+    doThisNext: "Notify broker tomorrow",
+    doNotDo: null,
+    checkpoint: null,
+  },
+  monitoring: {
+    decisionStatus: "valid",
+    requiredAction: "continue",
+    timeSensitivity: "high",
+    systemState: "stable",
+    liveSignals: [],
+    alertConditions: [],
+    nextCheckpoint: null,
+  },
+  authority: {
+    decisionLocked: true, lockPhase: "phase_16", overrideTriggered: false,
+    overrideReason: null, overrideSourcePhase: null,
+  },
+  metadata: {
+    routeProfile: null, phasesExecuted: 16, phasesBlocked: 0, repairsApplied: [],
+    hiddenCognitionStored: false, publicDeliveryGenerated: true,
+  },
+  overrideAuditTrail: [],
+} as const;
+
+describe("Task #1902 — R6 timing fix: repair-cycle re-evaluation", () => {
+  it("(a) repair cycle path: fresh projection from complete post-repair decisionState passes R6 → publication eligible", () => {
+    const freshFields = projectCertificateRequiredFields(fullDecisionState1902 as never);
+
+    const snap = buildSnapshotForTest({
+      certificateApplicable: true,
+      certificateFields: freshFields as Record<string, unknown>,
+      decisionValidationResults: {},
+    });
+    const r6 = evaluateR6(snap);
+    expect(r6.fired).toBe(false);
+
+    const decision = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT_1902,
+      certificateFields: freshFields as Record<string, unknown>,
+    });
+    expect(decision.state).toBe("certified");
+    expect(decision.reasonCode).toBe("CERTIFIED");
+  });
+
+  it("(b) repair cycle path: genuinely incomplete post-repair state → R6 still fires → blockers remain → session withheld", () => {
+    // R6 fires AND core fields are truly empty → publication-state engine correctly
+    // withholds (no minimum core fields means no advisory escape either).
+    // The fix must NOT clear the blocker in this case.
+    const incompleteState = {
+      ...fullDecisionState1902,
+      finalDecision: null,
+      execution: { ...fullDecisionState1902.execution, doThisNow: null, doThisNext: null, criticalActions: [] },
+    };
+    const freshFields = projectCertificateRequiredFields(incompleteState as never);
+
+    const snap = buildSnapshotForTest({
+      certificateApplicable: true,
+      certificateFields: freshFields as Record<string, unknown>,
+      decisionValidationResults: {},
+    });
+    const r6 = evaluateR6(snap);
+    expect(r6.fired).toBe(true);
+
+    // When core fields are genuinely empty, the publication-state engine
+    // correctly withholds (no minimum cert fields → no advisory escape).
+    const decision = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT_1902,
+      certificateFields: freshFields as Record<string, unknown>,
+    });
+    expect(decision.state).toBe("withheld");
+    expect(decision.reasonCode).not.toBe("CERTIFIED");
+  });
+
+  it("(c) non-repair path: R6 evaluation on pre-existing clean fields is unchanged", () => {
+    const snap = buildSnapshotForTest({
+      certificateApplicable: true,
+      certificateFields: {
+        decision: "Proceed", primary_risk: "Risk A", why: "Because X",
+        reversal_condition: "If Y", next_action: "Do Z", confidence: 0.8,
+      },
+      decisionValidationResults: {},
+    });
+    const r6 = evaluateR6(snap);
+    expect(r6.fired).toBe(false);
+  });
+
+  it("(d) feature flag OFF: R6 blocker in publicationDecisionRefereeBlockers → advisory (not certified) — pre-fix baseline unchanged", () => {
+    const freshFields = projectCertificateRequiredFields(fullDecisionState1902 as never);
+    const decision = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT_1902,
+      certificateFields: freshFields as Record<string, unknown>,
+    });
+    expect(decision.state).toBe("advisory");
+    expect(decision.reasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+  });
+
+  it("(e) assertCoherenceInvariant does not throw when certified+null+null (post-fix corrected state)", () => {
+    expect(() => assertCoherenceInvariant({
+      publicationState: "certified",
+      advisoryReason: null,
+      withholdReason: null,
+    })).not.toThrow();
+  });
+
+  it("(e) assertCoherenceInvariant does not throw for advisory+structural_validation_only+null", () => {
+    expect(() => assertCoherenceInvariant({
+      publicationState: "advisory",
+      advisoryReason: "structural_validation_only",
+      withholdReason: null,
+    })).not.toThrow();
+  });
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 describe("Cross-Phase Contradiction Referee — backward-compat scenarios", () => {
   test("clean session: no firings, no certificate withhold, action = pass", () => {

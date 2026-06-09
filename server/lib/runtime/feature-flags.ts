@@ -320,6 +320,26 @@ export const featureFlags = {
   get semanticVerifierUsesByok(): boolean {
     return readBoolEnv("SEMANTIC_VERIFIER_USES_BYOK", true);
   },
+  /**
+   * R6_TIMING_FIX_ENABLED — Task #1902 kill switch.
+   *
+   * Gates the post-repair-cycle R6 re-evaluation fix. When ON, after a
+   * repair cycle (R3/R4 tonal drift) the system re-projects
+   * `certificateRequiredFields` from the post-repair `decisionState`,
+   * persists the fresh fields, re-evaluates R6 in isolation, and removes
+   * `R6_CERTIFICATE_PRECONDITION_VIOLATION` from the publication blockers
+   * if R6 now passes. Prevents ~55 sessions per audit window from being
+   * incorrectly held as advisory due to stale pre-repair field projections.
+   *
+   * Default OFF. Enable with `R6_TIMING_FIX_ENABLED=1`.
+   *
+   * Non-cached: re-read on every access (live kill switch) so operators can
+   * flip the switch at runtime without a process restart — mirroring the
+   * synthesisNormalizationV1 / deliveryTiersV1 pattern.
+   */
+  get r6TimingFixEnabled(): boolean {
+    return readBoolEnv("R6_TIMING_FIX_ENABLED", false);
+  },
 };
 
 /**

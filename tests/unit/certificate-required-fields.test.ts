@@ -24,8 +24,11 @@ import {
   projectCertificateRequiredFields,
   normalizeConfidenceToFraction,
   CERTIFICATE_REQUIRED_FIELD_KEYS,
+  verifyR6FieldsInPublicOutput,
+  type R6OutputAlignmentResult,
 } from "../../server/lib/runtime/certificate-required-fields";
 import { CERTIFICATE_FIELD_VALIDATORS } from "../../server/lib/runtime/cross-phase-contradiction-referee";
+import { decidePublicationState } from "../../server/lib/runtime/publication-state";
 import type { DecisionState } from "../../server/lib/runtime/decision-state";
 
 function baseState(overrides: Partial<DecisionState> = {}): DecisionState {
@@ -334,5 +337,218 @@ describe("Task #895 — confidence scale normalization", () => {
     for (const v of CERTIFICATE_FIELD_VALIDATORS) {
       expect(v.validate((m as Record<string, unknown>)[v.field]).ok).toBe(true);
     }
+  });
+});
+
+/**
+ * Task #1902 — Repair-cycle re-projection scenario.
+ *
+ * When a repair cycle ran (R3/R4 tonal drift), the decisionState in the DB
+ * reflects the post-repair state. Re-projecting from this state produces
+ * fresh fields. This describe block verifies that re-projection from a
+ * complete post-repair DecisionState produces fields that pass ALL R6
+ * validators (the key invariant the timing fix relies on).
+ */
+describe("Task #1902 — repair-cycle re-projection produces R6-passing fields", () => {
+  it("complete post-repair decisionState produces fields that pass ALL R6 validators", () => {
+    const postRepairState = baseState({
+      finalDecision: "Proceed with phased rollout",
+      primaryRisk: "Supply chain disruption in Q3",
+      dominantConstraint: "Launch must not exceed $2M budget",
+      stability: {
+        ...baseState().stability,
+        confidenceScore: 75,
+        reversalThreshold: "If cost overrun exceeds 15%",
+      },
+      execution: {
+        ...baseState().execution,
+        doThisNow: "Secure vendor contracts this week",
+        doThisNext: "Schedule Q3 milestone review",
+      },
+    });
+    const m = projectCertificateRequiredFields(postRepairState);
+
+    expect(m.decision).toBeTruthy();
+    expect(m.primary_risk).toBeTruthy();
+    expect(m.why).toBeTruthy();
+    expect(m.reversal_condition).toBeTruthy();
+    expect(m.next_action).toBeTruthy();
+    expect(typeof m.confidence).toBe("number");
+
+    for (const v of CERTIFICATE_FIELD_VALIDATORS) {
+      const r = v.validate((m as Record<string, unknown>)[v.field]);
+      expect(r.ok, `validator ${v.field} should pass on re-projected fields`).toBe(true);
+    }
+  });
+
+  it("pre-repair state with stale/missing decisionState produces empty projection (R6 fires)", () => {
+    const preRepairState = baseState({
+      finalDecision: null as unknown as string,
+      execution: {
+        ...baseState().execution,
+        doThisNow: null,
+        doThisNext: null,
+        criticalActions: [],
+      },
+    });
+    const m = projectCertificateRequiredFields(preRepairState);
+    expect(m.decision).toBe("");
+    expect(m.next_action).toBe("");
+
+    const decisionValidator = CERTIFICATE_FIELD_VALIDATORS.find(v => v.field === "decision")!;
+    expect(decisionValidator.validate(m.decision).ok).toBe(false);
+  });
+
+  it("re-projection is pure — same decisionState always yields same fields (no side effects)", () => {
+    const s = baseState();
+    const run1 = projectCertificateRequiredFields(s);
+    const run2 = projectCertificateRequiredFields(s);
+    expect(run1).toEqual(run2);
+    expect(run1).not.toBe(run2);
+  });
+});
+
+/**
+ * Task #1902 closure patch — verifyR6FieldsInPublicOutput unit tests.
+ *
+ * The output-alignment gate blocks R6 blocker removal when the projected
+ * certificate fields are complete in decisionState but absent from the
+ * public synthesized answer (R6_PROJECTION_OUTPUT_DESYNC scenario).
+ *
+ * Covers:
+ *  (1) Complete fields + answer that contains them → aligned: true
+ *  (2) Complete fields + answer that is semantically disconnected → aligned: false
+ *  (3) Empty / too-short output → aligned: false for present fields
+ *  (4) Regression: post-repair decisionState complete, R6 passes, but answer
+ *      omits a required field → verifyR6FieldsInPublicOutput catches it →
+ *      blocker must NOT be cleared → publication must not certify
+ *  (5) Fields with too-few content words are skipped (no false positives)
+ *  (6) Confidence (numeric) is excluded from the text-alignment check
+ *  (7) Pure: same inputs yield same output
+ */
+describe("Task #1902 closure patch — verifyR6FieldsInPublicOutput (output-alignment gate)", () => {
+  const ALIGNED_FIELDS = {
+    decision: "Walk away from the lease deal immediately",
+    why: "Year-three rent escalator exceeds the stated budget ceiling of twenty-five hundred",
+    next_action: "Send walk-away letter to broker today",
+    primary_risk: "Escalator pushes monthly payment above budget",
+    reversal_condition: "If landlord agrees to cap year-three rent",
+    confidence: 0.78,
+  };
+
+  // Synthesized output that contains the key content words from all fields.
+  const ALIGNED_OUTPUT =
+    "BOTTOM LINE: Walk away from the lease deal immediately. " +
+    "WHAT MATTERS: The escalator pushes monthly payment above budget by year three, " +
+    "exceeding the stated ceiling. " +
+    "REVERSAL: If landlord agrees to cap year-three rent, reconsider. " +
+    "NEXT STEP: Send walk-away letter to broker today. " +
+    "The reasoning is that the escalator exceeds the budget ceiling of twenty-five hundred.";
+
+  it("(1) fields present in output → aligned: true, no missing fields", () => {
+    const result = verifyR6FieldsInPublicOutput(ALIGNED_FIELDS, ALIGNED_OUTPUT);
+    expect(result.aligned).toBe(true);
+    expect(result.missingFields).toHaveLength(0);
+    expect(Object.keys(result.fieldResults).length).toBeGreaterThan(0);
+  });
+
+  it("(2) complete fields but answer is about a completely different topic → aligned: false", () => {
+    const disconnectedOutput =
+      "The history of Roman architecture spans several centuries. The Colosseum " +
+      "was built in AD 70-80. Roman engineers pioneered concrete construction. " +
+      "Aqueducts supplied water to major cities across the empire.";
+    const result = verifyR6FieldsInPublicOutput(ALIGNED_FIELDS, disconnectedOutput);
+    expect(result.aligned).toBe(false);
+    expect(result.missingFields.length).toBeGreaterThan(0);
+    expect(result.missingFields).toContain("decision");
+  });
+
+  it("(3) empty output → aligned: false for all present text fields", () => {
+    const result = verifyR6FieldsInPublicOutput(ALIGNED_FIELDS, "");
+    expect(result.aligned).toBe(false);
+    expect(result.missingFields.length).toBeGreaterThan(0);
+  });
+
+  it("(3) short output below threshold → aligned: false", () => {
+    const result = verifyR6FieldsInPublicOutput(ALIGNED_FIELDS, "Short.");
+    expect(result.aligned).toBe(false);
+  });
+
+  it("(4) REGRESSION — post-repair decisionState complete + R6 passes but answer omits decision field → desync detected → blocker must stay → publication advisory not certified", () => {
+    // This is the exact failure mode the closure patch guards against:
+    // A repair cycle produces a new decisionState with a different decision
+    // ("Walk away") but the synthesized answer still reflects the original
+    // recommendation ("Sign the lease").
+    const DESYNC_FIELDS = {
+      decision: "Walk away from the lease immediately and reject the offer",
+      why: "Year-three escalator violates the budget ceiling",
+      next_action: "Send rejection letter to broker today",
+      primary_risk: "Rent escalator pushes payment above stated budget",
+      reversal_condition: "If landlord caps year-three rent at budget ceiling",
+      confidence: 0.80,
+    };
+    // Synthesized answer still reflects pre-repair recommendation — omits
+    // the post-repair decision content entirely.
+    const STALE_ANSWER =
+      "BOTTOM LINE: Sign the lease with a year-three escalator rider. " +
+      "The monthly cost in years one and two remains within budget. " +
+      "Negotiate a cap rider before signing. " +
+      "The risk is manageable if the rider is in place.";
+
+    const alignResult = verifyR6FieldsInPublicOutput(DESYNC_FIELDS, STALE_ANSWER);
+    // "Walk away" is not in the stale "Sign the lease" answer.
+    expect(alignResult.aligned).toBe(false);
+    expect(alignResult.missingFields).toContain("decision");
+
+    // Consequence: blocker stays → decidePublicationState with R6 in blockers →
+    // advisory (not certified), even though R6's field-completeness check passes.
+    const SUBSTANTIVE = "x".repeat(300);
+    const pubDecision = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE,
+      certificateFields: DESYNC_FIELDS,
+    });
+    expect(pubDecision.state).not.toBe("certified");
+  });
+
+  it("(5) field with only stop words / short tokens → skipped, no false-positive desync", () => {
+    // "ok" is 2 chars — below the 4-char content-word minimum, so the field is
+    // effectively empty of content words and the check is skipped.
+    const fields = {
+      decision: "ok",
+      why: "ok",
+      next_action: "ok",
+      primary_risk: "ok",
+      reversal_condition: "ok",
+      confidence: 0.5,
+    };
+    const result = verifyR6FieldsInPublicOutput(fields, "Something completely different is here.");
+    // Fields with too-few content words are skipped, so no desync is reported.
+    expect(result.aligned).toBe(true);
+    expect(result.missingFields).toHaveLength(0);
+  });
+
+  it("(6) confidence (numeric) is excluded from text-alignment check", () => {
+    const fieldsWithOnlyConfidence = {
+      decision: "ok",
+      why: "ok",
+      next_action: "ok",
+      primary_risk: "ok",
+      reversal_condition: "ok",
+      confidence: 0.99,
+    };
+    const result = verifyR6FieldsInPublicOutput(fieldsWithOnlyConfidence, "Totally unrelated output text here.");
+    // confidence is numeric — never added to missingFields
+    expect(result.missingFields).not.toContain("confidence");
+  });
+
+  it("(7) pure — same inputs always produce the same result", () => {
+    const r1 = verifyR6FieldsInPublicOutput(ALIGNED_FIELDS, ALIGNED_OUTPUT);
+    const r2 = verifyR6FieldsInPublicOutput(ALIGNED_FIELDS, ALIGNED_OUTPUT);
+    expect(r1).toEqual(r2);
+    expect(r1).not.toBe(r2);
   });
 });

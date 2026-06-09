@@ -213,6 +213,138 @@ function stabilityVerdictToScore(verdict: string | null | undefined): number | n
   return null;
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// R6 OUTPUT-ALIGNMENT GATE (Task #1902 closure patch)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Result of checking whether the six projected certificate fields are
+ * semantically present in the final public answer body.
+ */
+export interface R6OutputAlignmentResult {
+  /** True iff every checked text field has ≥ ALIGNMENT_THRESHOLD keyword overlap with output. */
+  aligned: boolean;
+  /** Names of text fields whose content words are absent from the output. */
+  missingFields: string[];
+  /** Per-field match detail (field → matched/total content-word counts and ratio). */
+  fieldResults: Record<string, { matched: number; total: number; ratio: number }>;
+}
+
+// English function words that carry no domain signal and would inflate match ratios.
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  "the", "that", "this", "with", "have", "from", "they", "been", "were",
+  "will", "would", "could", "should", "must", "shall", "their", "there",
+  "which", "when", "where", "what", "into", "than", "then", "some",
+  "such", "also", "more", "very", "just", "only", "even", "both", "each",
+  "over", "well", "your", "here", "time", "year", "back", "about",
+]);
+
+/** Text R6 fields that must be verifiable in the public output body. */
+const TEXT_CERT_FIELDS: ReadonlyArray<string> = [
+  "decision",
+  "why",
+  "next_action",
+  "primary_risk",
+  "reversal_condition",
+];
+
+/** Minimum distinct content words (>3 chars, non-stop) in a field before we bother checking it. */
+const MIN_CONTENT_WORDS_FOR_CHECK = 2;
+
+/**
+ * Fraction of a field's content words that must appear verbatim in the
+ * synthesized output for the field to be considered "aligned".
+ *
+ * 0.30 (30%) is intentionally permissive: the synthesizer may paraphrase,
+ * but core domain nouns and verbs should survive. If even 30% of content
+ * words are absent, the field is not represented in the answer.
+ */
+const ALIGNMENT_THRESHOLD = 0.30;
+
+/**
+ * Minimum synthesized-output length before alignment checks are meaningful.
+ * Below this, there is nothing to align against and all fields are "missing".
+ */
+const MIN_OUTPUT_LENGTH_FOR_ALIGNMENT = 40;
+
+/**
+ * Verify that the six projected R6 certificate fields are semantically
+ * present in the final public answer body (`synthesizedOutput`).
+ *
+ * **Purpose (Task #1902 closure patch)**
+ * A repair cycle (R3/R4 tonal drift) may update `decisionState` to a new
+ * decision meaning while the synthesized answer is rebuilt. `R6` evaluates
+ * field *completeness* (are the fields populated?) not field *alignment*
+ * (do the fields match the answer?). This gate checks alignment: if the
+ * projected field values are present in `decisionState` but their core
+ * content words do not appear in the public answer, clearing the R6 blocker
+ * would be technically correct but semantically misleading.
+ *
+ * **Algorithm**
+ * For each text field (`decision`, `why`, `next_action`, `primary_risk`,
+ * `reversal_condition`):
+ *  1. Extract content words: tokens >3 chars that are not stop words.
+ *  2. If fewer than MIN_CONTENT_WORDS_FOR_CHECK content words → skip the
+ *     field (not enough signal).
+ *  3. Count how many content words appear verbatim (case-insensitive) in the
+ *     output.
+ *  4. If the match ratio < ALIGNMENT_THRESHOLD, mark the field as missing.
+ * `confidence` is numeric — it lives in the certificate/artifact structure
+ * rather than the prose body, so it is intentionally excluded.
+ *
+ * **Pure and deterministic** — no LLM calls, no I/O, no fuzzy matching
+ * beyond case-folded substring search.
+ */
+export function verifyR6FieldsInPublicOutput(
+  fields: Record<string, unknown>,
+  synthesizedOutput: string,
+): R6OutputAlignmentResult {
+  if (!synthesizedOutput || synthesizedOutput.trim().length < MIN_OUTPUT_LENGTH_FOR_ALIGNMENT) {
+    // No output to align against — treat every present text field as missing.
+    const presentTextFields = TEXT_CERT_FIELDS.filter(f => {
+      const v = fields[f];
+      return typeof v === "string" && v.trim().length >= 5;
+    });
+    return {
+      aligned: presentTextFields.length === 0,
+      missingFields: presentTextFields,
+      fieldResults: {},
+    };
+  }
+
+  const outputLower = synthesizedOutput.toLowerCase();
+  const fieldResults: Record<string, { matched: number; total: number; ratio: number }> = {};
+  const missingFields: string[] = [];
+
+  for (const fieldName of TEXT_CERT_FIELDS) {
+    const value = fields[fieldName];
+    if (typeof value !== "string" || value.trim().length < 5) continue;
+
+    const contentWords = value
+      .toLowerCase()
+      .split(/\W+/)
+      .filter(w => w.length > 3 && !STOP_WORDS.has(w));
+
+    if (contentWords.length < MIN_CONTENT_WORDS_FOR_CHECK) continue;
+
+    const matched = contentWords.filter(w => outputLower.includes(w)).length;
+    const ratio = matched / contentWords.length;
+    fieldResults[fieldName] = { matched, total: contentWords.length, ratio };
+
+    if (ratio < ALIGNMENT_THRESHOLD) {
+      missingFields.push(fieldName);
+    }
+  }
+
+  return {
+    aligned: missingFields.length === 0,
+    missingFields,
+    fieldResults,
+  };
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+
 /**
  * Coerce a runtime `confidenceScore` value to R6's canonical [0, 1]
  * fraction. Returns `null` when the value is not a finite number,
