@@ -1,0 +1,613 @@
+Yes — this is the right kind of UX task, but I’d tighten it so it doesn’t accidentally touch engine logic and so public/admin differences are explicit.
+
+Use this expanded version:
+
+#1909–1910 — Public Surface + Analysis Experience UX Overhaul
+
+What & Why
+
+The runtime integrity layer is now substantially stronger, but the public/user-facing experience still exposes too much internal machinery and too little product clarity.
+
+Current UX issues:
+
+1. Public branding is inconsistent.
+2. Public pages do not consistently guide users toward Analyze.
+3. Empty or unfinished pages appear in primary navigation.
+4. The homepage under-explains what users actually receive.
+5. Trust/verification is under-surfaced despite being a major differentiator.
+6. Analysis progress exposes internal event names instead of human-readable status.
+7. Phase mechanics are visually overweighted for normal users.
+8. Final output hierarchy is inverted: metadata/proof sometimes competes with or overwhelms the answer.
+9. Technical labels like “Trust Degradation Panel” leak internal system framing.
+10. Attestation hashes/HMAC/root hash are shown too prominently for public users.
+
+This task is UX-only.
+
+It must not change backend runtime behavior, engine state, publication authority, certification rules, proof generation, hash generation, route execution, phase execution, or admin visibility.
+
+The goal is to make the public experience feel clear, trustworthy, and premium without hiding verifiability.
+
+Core Invariant
+
+Public users should see:
+
+* what RESONANCE is
+* what they get
+* why it is trustworthy
+* what is happening during analysis
+* the answer first
+* verification second
+* technical proof only when requested
+
+Admin users should still see full technical detail.
+
+Out of Scope
+
+Do not change:
+
+* backend engine behavior
+* proof/hash generation
+* certificate validity logic
+* publication state logic
+* finalization logic
+* benchmark logic
+* admin diagnostic views
+* Resonance Wheel animation behavior
+* demo/example content
+* pricing logic
+* authentication/invite logic
+
+Do not rename internal code symbols unless necessary. Public-facing labels may change while internal component names remain stable.
+
+⸻
+
+TASK A — Branding Cleanup
+
+Problem
+
+“Urban Wolf Protocol” still appears on user-facing surfaces, which dilutes the RESONANCE brand.
+
+Required Behavior
+
+Public/user-facing header/sidebar/nav should show:
+
+RESONANCE
+
+Not:
+
+Urban Wolf Protocol
+
+Files to Inspect
+
+* client/src/components/home/public-layout-wrapper.tsx
+* client/src/App.tsx
+* any header/sidebar/nav components
+* public page layouts
+* auth/invite gate pages
+* pricing/FAQ/reviews pages
+
+Implementation
+
+1. Search entire frontend for:
+    * Urban Wolf
+    * Urban Wolf Protocol
+    * UWP
+2. Classify occurrences:
+    * public-facing
+    * admin/internal
+    * code identifiers
+    * comments
+3. Remove/replace only public-facing occurrences.
+4. Do not break internal identifiers unless they render to users.
+
+Tests / Verification
+
+* Public homepage shows RESONANCE only.
+* Pricing page shows RESONANCE only.
+* FAQ page shows RESONANCE only.
+* Analyze/session pages show RESONANCE only.
+* Admin/internal references may remain if not user-facing.
+
+Acceptance
+
+No public user-facing surface displays “Urban Wolf Protocol.”
+
+⸻
+
+TASK B — Public Navigation Consistency
+
+Problem
+
+Some public pages lack navigation context or CTA paths, making users dead-end after reading.
+
+Required Behavior
+
+All public informational pages must provide a clear path to Analyze.
+
+Pages
+
+* Pricing
+* FAQ
+* Reviews
+* Verify
+* Home
+* Benchmarks
+
+Implementation
+
+Pricing Page
+
+File:
+
+* client/src/pages/pricing.tsx
+
+Requirements:
+
+1. Use full public/sidebar layout.
+2. Include navigation context.
+3. Add clear CTA:
+    * “Start an analysis”
+    * “Go to Analyze”
+    * or invite-gate CTA if invite required.
+4. CTA should be visible near top and bottom.
+
+FAQ Page
+
+File:
+
+* client/src/pages/faq.tsx
+
+Requirements:
+
+1. Add breadcrumb or sidebar context.
+2. Add CTA to Analyze after major FAQ sections.
+3. Do not leave only “Back to Home.”
+
+Benchmarks Nav
+
+Files:
+
+* client/src/pages/benchmarks.tsx
+* public nav/sidebar config
+
+Requirements:
+
+1. Remove Benchmarks from primary public nav until content exists.
+2. If needed, move it to footer or secondary links.
+3. Do not delete route unless unused.
+4. If user visits /benchmarks, show under-construction or redirect intentionally.
+
+Reviews Page
+
+File:
+
+* client/src/pages/reviews.tsx
+
+Requirements:
+
+1. Separate empty reviews state from donation/support card.
+2. Add visual divider/section break.
+3. Do not make donation card appear like review content.
+4. Empty state should clearly say reviews are not yet available or invite users to return later.
+
+Tests / Verification
+
+* Pricing has nav + CTA.
+* FAQ has nav + CTA.
+* Benchmarks absent from primary nav.
+* Reviews donation card visually separate from empty state.
+* Mobile nav still works.
+
+⸻
+
+TASK C — Homepage Trust + Product Clarity
+
+Problem
+
+Homepage does not sufficiently explain what users receive or why RESONANCE is trustworthy.
+
+Required Additions
+
+1. Verification Trust Signal
+
+Add a homepage section or banner:
+
+Plain-language message:
+
+Every analysis is cryptographically verifiable.
+
+Supporting line:
+
+You can verify that an analysis was produced by RESONANCE and has not been silently altered.
+
+CTA:
+
+Verify an analysis
+
+Link:
+
+/verify
+
+Do not over-explain hashes on homepage.
+
+2. “How It Works” / Output Structure Section
+
+Homepage should explain the 7-block deliverable users receive.
+
+Blocks:
+
+1. Answer
+2. Confidence
+3. Why
+4. What weakens it
+5. What you may be getting wrong
+6. What would change it
+7. What I need from you
+
+Suggested public framing:
+
+Every completed analysis gives you a structured answer, not a chat transcript.
+
+For each block, include one concise sentence.
+
+Example:
+
+* Answer — the clearest recommendation or conclusion the system can support.
+* Confidence — how strongly the system can stand behind the result.
+* Why — the reasoning behind the recommendation.
+* What weakens it — the biggest uncertainty or evidence gap.
+* What you may be getting wrong — the assumption most likely to distort the decision.
+* What would change it — the condition that would reverse or materially alter the answer.
+* What I need from you — any missing information needed for a stronger result.
+
+Files
+
+* client/src/pages/public/home.tsx
+* client/src/components/home/command-input.tsx
+* client/src/components/home/multi-model-comparison.tsx
+* client/src/components/home/comparison-panels.tsx
+
+Acceptance
+
+Homepage clearly communicates:
+
+* what RESONANCE gives users
+* why verification matters
+* where to start analysis
+* where to verify analysis
+
+⸻
+
+TASK D — Public Run Telemetry Label Sanitization
+
+Problem
+
+Run telemetry displays internal event labels to users.
+
+Examples:
+
+* retry_scheduled
+* module_completed
+* module_started
+* internal phase/event names
+
+These labels are useful for admin users but confusing for public users.
+
+Required Behavior
+
+For non-admin users, map internal event labels to plain-language messages.
+
+Admin users continue seeing raw technical labels.
+
+Files
+
+* client/src/pages/session-runner.tsx
+* telemetry/feed components
+* session event components
+* role/user permission utilities
+
+Implementation
+
+Create display map:
+
+const PUBLIC_EVENT_LABELS: Record<string, string> = {
+  retry_scheduled: "Retrying a step that needs more work",
+  module_started: "Starting the next analysis step",
+  module_completed: "Completed an analysis step",
+  phase_started: "Analyzing this part of the question",
+  phase_completed: "Finished part of the analysis",
+  synthesis_started: "Building the final answer",
+  synthesis_completed: "Final answer prepared",
+  finalization_started: "Checking whether the answer can be released",
+  finalization_completed: "Analysis complete",
+};
+
+If unknown event:
+
+* public user sees: Analysis update
+* admin sees raw event name
+
+Acceptance
+
+* Public users see plain-language labels.
+* Admin users see raw/internal labels.
+* Unknown event names do not leak internal terms publicly.
+* No backend event schema changes.
+
+⸻
+
+TASK E — Phase Timeline Public Collapse
+
+Problem
+
+The P1/P2/P3 phase strip exposes internal process detail at too much visual weight.
+
+Required Behavior
+
+For public/user-role sessions:
+
+* phase timeline collapsed by default
+* expand toggle available
+
+For admin:
+
+* remains expanded by default
+
+Files
+
+* client/src/pages/session-runner.tsx
+* session progress/timeline components
+* role detection utilities
+
+Implementation
+
+1. Add isAdmin / isPublicUser check.
+2. Public default:
+    * collapsed
+    * label: Show technical timeline
+3. Admin default:
+    * expanded
+4. Persist toggle only in component state unless existing preference system exists.
+
+Acceptance
+
+* Public users are not overwhelmed by phase strip.
+* Admins keep diagnostics.
+* Expand/collapse works.
+* No phase execution logic touched.
+
+⸻
+
+TASK F — Completed Output Hierarchy
+
+Problem
+
+The answer should be the hero element, but metadata/proof/certification can visually dominate.
+
+Required Behavior
+
+Completed output visual order for public users:
+
+1. 7-block synthesized answer
+2. Confidence / certification badge
+3. Plain-language integrity score
+4. Verification disclosure
+5. Technical metadata collapsed by default
+
+Files
+
+* client/src/components/shared/session-result-components.tsx
+* client/src/components/shared/attestation-summary.tsx
+* client/src/pages/session-view.tsx
+
+Implementation
+
+1. 7-Block Answer Hero
+
+Ensure the synthesized answer / structured answer is visually dominant:
+
+* larger container
+* top placement
+* stronger spacing
+* no metadata wall above it
+
+2. Certification Seal Secondary
+
+Certification seal should appear as:
+
+* badge
+* status indicator
+* secondary trust marker
+
+Not as the main content.
+
+3. Protocol Integrity Score Explanation
+
+Add one plain-language sentence:
+
+This score reflects how completely the analysis passed RESONANCE integrity checks.
+
+Or similar.
+
+4. Trust Degradation Rename
+
+Replace public label:
+
+Trust Degradation Panel
+
+With:
+
+Reduced confidence — some checks ran with limitations
+
+or:
+
+Why confidence was reduced
+
+Internal component name can remain unchanged.
+
+5. Attestation Metadata Collapse
+
+For public users:
+
+Default collapsed.
+
+Trigger text:
+
+Verify this analysis
+
+Summary line:
+
+This analysis includes cryptographic proof that it was produced and preserved by RESONANCE.
+
+Inside collapsed panel:
+
+* hash values
+* root hash
+* HMAC
+* proof details
+
+For admin:
+
+Can remain expanded by default.
+
+Acceptance
+
+* Answer is visually first.
+* Metadata does not overwhelm the answer.
+* Trust features remain accessible.
+* Technical proof remains available.
+* Public language is understandable.
+
+⸻
+
+TASK G — Role-Based Technical Detail Rules
+
+Problem
+
+The same technical detail is shown to every user, regardless of role.
+
+Required Rule
+
+Public users get plain-language output.
+
+Admin users get full technical detail.
+
+Role Matrix
+
+Surface	Public/User	Admin
+Telemetry events	Plain language	Raw labels
+Phase strip	Collapsed	Expanded
+Attestation metadata	Collapsed	Expanded
+Trust degradation	Plain-language label	Technical label allowed
+Hash/HMAC/root hash	Disclosure only	Full view
+Protocol internals	Hidden/minimized	Visible
+
+Acceptance
+
+Every changed component checks role intentionally or receives a prop determining display mode.
+
+⸻
+
+TASK H — Regression Protection
+
+Required Tests
+
+Add or update frontend tests where test framework exists.
+
+Test categories:
+
+Branding
+
+* public layout does not render Urban Wolf Protocol
+* header renders RESONANCE
+
+Navigation
+
+* pricing page renders CTA to Analyze/invite
+* FAQ renders CTA to Analyze/invite
+* Benchmarks absent from primary public nav
+* Reviews donation card separated from empty state
+
+Homepage
+
+* verify trust signal exists
+* /verify link exists
+* 7-block output structure section exists
+
+Telemetry
+
+* public user sees plain labels
+* admin sees raw labels
+* unknown event is sanitized for public
+
+Phase Timeline
+
+* public default collapsed
+* admin default expanded
+
+Output View
+
+* answer appears before attestation metadata
+* attestation collapsed for public
+* attestation expanded or available for admin
+* Trust Degradation public label not rendered
+
+Manual Verification
+
+Screenshots or notes for:
+
+* desktop homepage
+* mobile homepage
+* pricing
+* FAQ
+* reviews
+* running analysis
+* completed output
+* verify disclosure
+
+⸻
+
+TASK I — Do Not Do
+
+Do not:
+
+* change backend runtime behavior
+* change publication authority logic
+* change certification criteria
+* change proof generation
+* remove verification metadata
+* hide verification entirely
+* remove admin diagnostic detail
+* delete benchmark route unless explicitly approved
+* change demo content
+* redesign Resonance Wheel
+* introduce new branding other than RESONANCE
+* expose raw internal telemetry labels to public users
+* make certification seal more visually important than the answer
+
+⸻
+
+Final Deliverable
+
+Write:
+
+.local/downloads/PUBLIC_UX_OVERHAUL_REPORT.md
+
+Include:
+
+* files changed
+* screenshots or route checklist
+* public/admin behavior matrix
+* tests added
+* tests run
+* manual verification notes
+* unresolved UI issues
+* deployment recommendation
+
+Final Verdict Options
+
+* UX_OVERHAUL_COMPLETE
+* UX_OVERHAUL_PARTIAL
+* BLOCKED_BY_LAYOUT
+* BLOCKED_BY_ROLE_DETECTION
+* BLOCKED_BY_TEST_FAILURE
