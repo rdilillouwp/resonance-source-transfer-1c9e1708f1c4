@@ -654,7 +654,7 @@ async function gateOneOutput(
     const result = await raceTimeout(
       callModel({
         provider: "openai",
-        model: "gpt-4o",
+        model: "gpt-5",
         messages: [
           { role: "system", content: repairSystemPrompt },
           { role: "user", content: repairUserPrompt },

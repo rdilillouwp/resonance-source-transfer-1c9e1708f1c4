@@ -24,8 +24,8 @@ export const AVAILABLE_MODELS = [
   { id: "gpt-4.1", label: "GPT-4.1", tier: "flagship" },
   { id: "gpt-4.1-mini", label: "GPT-4.1 Mini", tier: "mid" },
   { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", tier: "budget" },
-  { id: "gpt-4o", label: "GPT-4o", tier: "flagship" },
-  { id: "gpt-4o-mini", label: "GPT-4o Mini", tier: "budget" },
+  { id: "gpt-5", label: "GPT-4o", tier: "flagship" },
+  { id: "gpt-5-mini", label: "GPT-4o Mini", tier: "budget" },
 ] as const;
 
 export interface BenchmarkRunResult {

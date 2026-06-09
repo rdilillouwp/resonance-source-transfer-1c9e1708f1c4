@@ -16,7 +16,7 @@
  *     --output benchmarks/competitive/scores \
  *     [--fixture biz-01,biz-02]
  *     [--model resonance,gpt-4.1]
- *     [--judge-a gpt-4o-mini]                     # override judge A model
+ *     [--judge-a gpt-5-mini]                     # override judge A model
  *     [--judge-b claude-haiku-4-5]                # override judge B model
  *
  * Required env vars:
@@ -46,7 +46,7 @@ const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
-const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o-mini";
+const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-5-mini";
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
 

@@ -416,7 +416,7 @@ export async function runPersonalAdvisoryExpansionPass(
     const result = await Promise.race([
       callFn({
         provider: "openai",
-        model: "gpt-4o",
+        model: "gpt-5",
         messages: [
           { role: "system", content: EXPANSION_SYSTEM_PROMPT },
           { role: "user", content: expansionPrompt },

@@ -200,7 +200,7 @@ export function getAdminIntegratedProviders(): string[] {
 // per-function dispatch defaults are unreachable from `callModel` and
 // cannot diverge from the fingerprint. See `dispatchProviderCall`.
 export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
-  openai: "gpt-4o",
+  openai: "gpt-5",
   // Task #1321 — the server-side API key is provisioned for Claude 4 and has
   // NO access to Claude 3.x models (all returned 404). The startup provider
   // health check (server/lib/provider-health.ts) probes available models and

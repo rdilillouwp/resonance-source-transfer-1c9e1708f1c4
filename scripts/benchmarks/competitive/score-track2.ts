@@ -83,7 +83,7 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
 
   try {
     const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
-      model: "gpt-4o-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
@@ -194,7 +194,7 @@ async function classifyAdversarialVerdict(
 
   try {
     const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
-      model: "gpt-4o-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {

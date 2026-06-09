@@ -343,7 +343,7 @@ export async function compressDecisionOutput(
     const timeoutId = setTimeout(() => abortController.abort(), 30_000);
 
     try {
-      const result = await callOpenAI(messages, "gpt-4o", maxTokens, abortController.signal);
+      const result = await callOpenAI(messages, "gpt-5", maxTokens, abortController.signal);
       compressed = result.output?.trim() ?? "";
     } finally {
       clearTimeout(timeoutId);

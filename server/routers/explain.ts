@@ -387,7 +387,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
     const { resolveExplanation, hashExplanationSource } = await import("../lib/runtime/explanation-service");
     const sourceHash = hashExplanationSource(dataForAI);
     const generatedBy = accountForAudit?.email ? `admin:${accountForAudit.email}` : "admin";
-    const modelFingerprint = "openai:gpt-4o";
+    const modelFingerprint = "openai:gpt-5";
 
     const resolution = await resolveExplanation({
       targetType: "session",
@@ -399,7 +399,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
       generate: async () => {
         const result = await callModel({
           provider: "openai",
-          model: "gpt-4o",
+          model: "gpt-5",
           messages: [
             { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
             { role: "user", content: prompt },
@@ -491,11 +491,11 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       sourceHash,
       forceRegenerate,
       generatedBy,
-      modelFingerprint: "openai:gpt-4o",
+      modelFingerprint: "openai:gpt-5",
       generate: async () => {
         const result = await callModel({
           provider: "openai",
-          model: "gpt-4o",
+          model: "gpt-5",
           messages: [
             { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
             { role: "user", content: prompt },

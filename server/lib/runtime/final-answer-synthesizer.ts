@@ -3515,7 +3515,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
   const openaiCallSignal = buildSynthesisCallSignal(timeoutMs);
   try {
     const result = await withConcurrencyThrottle(
-      () => callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal),
+      () => callOpenAI(messages, "gpt-5", maxTokens, openaiCallSignal.signal),
       { sessionId: sessionId ?? undefined },
     );
     pushSynthesisReceipt(result.providerRequestId);
