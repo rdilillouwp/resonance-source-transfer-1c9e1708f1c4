@@ -99,6 +99,15 @@ const TOP_LAYER_HEADINGS: Array<{ key: string; patterns: RegExp[] }> = [
       /\*\*what\s+actually\s+matters\*\*/i,
       /^what\s+actually\s+matters[:\s]/im,
       /^#+\s*what\s+actually\s+matters/im,
+      // Task #1903: DECISION_LABELS.field2 = "WHAT MATTERS MOST" — the synthesizer produces
+      // this heading via buildCanonicalResponseShell("decision_ethics_tradeoff"). These four
+      // aliases match the same syntactic forms as the "What Actually Matters" patterns above.
+      // Do NOT remove the "What Actually Matters" patterns — they remain valid for the
+      // phase-executor.ts line 241 injection into phase_9 output (truth-integrity rescue path).
+      /##\s*what\s+matters\s+most/i,
+      /\*\*what\s+matters\s+most\*\*/i,
+      /^what\s+matters\s+most[:\s]?/im,
+      /^#+\s*what\s+matters\s+most/im,
     ],
   },
   {

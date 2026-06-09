@@ -2921,6 +2921,25 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For aestheticization / moderation / harm-tradeoff prompts, name the competing principles (e.g., dignity vs. awareness, expression vs. harm), commit to a recommended decision frame, and state under what circumstances that frame would reverse.
+- BLOCK_FULL_ANALYSIS STRUCTURED HEADINGS (MANDATORY — ETHICS TRADEOFF): BLOCK_FULL_ANALYSIS MUST contain all six of the following headings in this exact order. Each heading must be followed by substantive content of at least 2 sentences. Do NOT place these headings in BLOCK_CORE_READ (which has its own fixed structure). Do NOT reorder or merge sections.
+
+  Decision Procedure
+  [Step-by-step reasoning chain from constraints to a defensible decision. Every logical step must be shown. Minimum 3 sentences.]
+
+  Competing Principles
+  [Each moral principle or obligation that is active and in tension. Name at least 2 specific ethical frameworks by their tradition name — you MUST use specific terms such as: utilitarian, deontological, virtue ethics, Kantian, consequentialist, contractualist, care ethics, or rights-based. Do NOT use generic labels like "two frameworks" or "ethical considerations" without naming the specific tradition.]
+
+  Uncertainties
+  [All unresolved empirical or normative uncertainties that could change the conclusion. List at least 2 concrete, specific uncertainties — not vague hedges. State the direction each uncertainty would push the conclusion.]
+
+  Moral Assumptions
+  [The foundational ethical assumptions being made. Distinguish widely shared from contested assumptions. Include explicit normative priority language: which value is being prioritized and why.]
+
+  Recommendation
+  [The decision stated directly. Identify the dominant constraint that drives it and name the cost being accepted. Include conditionality markers — state what the recommendation depends on.]
+
+  Conditions That Would Reverse the Recommendation
+  [The precise, concrete, testable conditions under which this recommendation should be reversed. At least 1 specific trigger — not generic uncertainty language.]
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 

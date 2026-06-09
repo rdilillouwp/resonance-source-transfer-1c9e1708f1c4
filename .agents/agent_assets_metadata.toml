@@ -3264,3 +3264,9 @@ id = "61h5aJQnucQLjiepODx5v"
 uri = "file://.local/downloads/R6_FIELD_PROJECTION_FIX_REPORT.md"
 type = "text"
 title = "R6 Field Projection Fix Report — Task #1902 + Closure Patch"
+
+[[outputs]]
+id = "z4gsHoh7jXt72E2Z3VouJ"
+uri = "file://.local/downloads/ADVISORY_RECOVERY_TRAP_FIX_REPORT.md"
+type = "text"
+title = "Advisory Recovery Trap Fix Report (Task #1903)"
