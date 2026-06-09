@@ -3282,3 +3282,9 @@ id = "5_Spdf3N128SiKLsQ-5r_"
 uri = "file://.local/downloads/T2B_ADVERSARIAL_FIREWALL_REBENCHMARK.md"
 type = "text"
 title = "T2-B Adversarial Firewall Rebenchmark Report"
+
+[[outputs]]
+id = "isgd_Ye5HyQXVN19EaYnK"
+uri = "file://.local/downloads/PUBLIC_UX_OVERHAUL_REPORT.md"
+type = "text"
+title = "Public UX Overhaul Report — Tasks D–H"

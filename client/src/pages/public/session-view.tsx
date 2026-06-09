@@ -2613,6 +2613,7 @@ export default function SessionView() {
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [proofSectionOpen, setProofSectionOpen] = useState<boolean | null>(null);
   const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
   const [adminGateOpen, setAdminGateOpen] = useState(false);
   const [adminReportUnlocked, setAdminReportUnlocked] = useState(false);
@@ -3698,69 +3699,90 @@ export default function SessionView() {
           <ClarificationNoticePanel record={effectiveData.clarificationRecord} sessionCreatedAt={effectiveData.createdAt} />
         )}
 
-        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
-          <div className="px-4 py-2.5 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
-            <div className="flex items-center gap-2">
-              <Hash className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
-              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Execution Proof & Verification</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleVerifySession}
-                disabled={verifyState === "loading"}
-                className="gap-1.5 text-xs"
-                style={{
-                  borderColor: verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "rgba(0,229,255,0.3)",
-                  color: verifyState === "valid" ? "rgba(34,197,94,0.9)" : verifyState === "invalid" ? "rgba(239,68,68,0.9)" : "rgba(0,229,255,0.7)",
-                  background: verifyState === "valid" ? "rgba(34,197,94,0.08)" : verifyState === "invalid" ? "rgba(239,68,68,0.08)" : "transparent",
-                }}
-                data-testid="button-verify-session"
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && (() => {
+          const isAdminView = data?.isAdmin === true && !viewingAsUser;
+          const isProofOpen = proofSectionOpen ?? isAdminView;
+          return (
+            <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
+              <button
+                onClick={() => setProofSectionOpen(v => !(v ?? isAdminView))}
+                className="w-full px-4 py-2.5 flex items-center justify-between hover:opacity-80 transition-opacity"
+                style={{ borderBottom: isProofOpen ? "1px solid rgba(0,229,255,0.06)" : "none", background: "rgba(0,229,255,0.02)" }}
+                data-testid="button-toggle-proof-section"
               >
-                {verifyState === "loading" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
-                {verifyState === "idle" ? "Verify Integrity (Internal)" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Integrity Verified" : "Verification Failed"}
-              </Button>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} data-testid="tooltip-verify-session-info" />
-                </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-[220px] text-[11px]">
-                  Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          </div>
-          <div className="p-4">
-            {verifyDetails && (
-              <div className="mb-3 text-xs font-mono px-3 py-2 rounded" style={{
-                background: verifyState === "valid" ? "rgba(34,197,94,0.05)" : "rgba(239,68,68,0.05)",
-                border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)"}`,
-                color: verifyState === "valid" ? "rgba(34,197,94,0.8)" : "rgba(239,68,68,0.8)",
-              }} data-testid="text-verify-result">
-                {verifyDetails}
-              </div>
-            )}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {[
-                { label: "RUN ID", value: effectiveData.proof?.runId },
-                { label: "EXECUTION", value: pageRunStateLabel },
-                { label: "TIMESTAMP", value: new Date(effectiveData.createdAt).toLocaleDateString() },
-                ...(effectiveData.proof?.inputHash ? [{ label: "INPUT HASH", value: effectiveData.proof.inputHash.slice(0, 16) + "..." }] : []),
-                ...(effectiveData.proof?.executionHash ? [{ label: "VERIFICATION ID", value: effectiveData.proof.executionHash.slice(0, 16) + "..." }] : []),
-                { label: "PROTOCOL VER", value: effectiveData.proof?.protocolVersion || "1.1" },
-                { label: "PROOF VER", value: effectiveData.proof?.hashChain?.proofVersion ? `v${effectiveData.proof.hashChain.proofVersion}` : "v1" },
-              ].map(({ label, value }) => (
-                <div key={label} className="space-y-0.5">
-                  <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
-                  <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid={`text-proof-${label.toLowerCase().replace(/\s/g, "-")}`}>
-                    {value || "Pending"}
+                <div className="flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+                  <span className="font-mono text-[11px]" style={{ color: "rgba(0,229,255,0.72)" }}>Verify this analysis</span>
+                </div>
+                {isProofOpen
+                  ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />
+                  : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />}
+              </button>
+              {isProofOpen && (
+                <div className="p-4" data-testid="proof-section-content">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                      Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-3">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleVerifySession}
+                        disabled={verifyState === "loading"}
+                        className="gap-1.5 text-xs"
+                        style={{
+                          borderColor: verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "rgba(0,229,255,0.3)",
+                          color: verifyState === "valid" ? "rgba(34,197,94,0.9)" : verifyState === "invalid" ? "rgba(239,68,68,0.9)" : "rgba(0,229,255,0.7)",
+                          background: verifyState === "valid" ? "rgba(34,197,94,0.08)" : verifyState === "invalid" ? "rgba(239,68,68,0.08)" : "transparent",
+                        }}
+                        data-testid="button-verify-session"
+                      >
+                        {verifyState === "loading" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                        {verifyState === "idle" ? "Verify" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Failed"}
+                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} data-testid="tooltip-verify-session-info" />
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-[220px] text-[11px]">
+                          Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </div>
+                  {verifyDetails && (
+                    <div className="mb-3 text-xs font-mono px-3 py-2 rounded" style={{
+                      background: verifyState === "valid" ? "rgba(34,197,94,0.05)" : "rgba(239,68,68,0.05)",
+                      border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)"}`,
+                      color: verifyState === "valid" ? "rgba(34,197,94,0.8)" : "rgba(239,68,68,0.8)",
+                    }} data-testid="text-verify-result">
+                      {verifyDetails}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {[
+                      { label: "RUN ID", value: effectiveData.proof?.runId },
+                      { label: "EXECUTION", value: pageRunStateLabel },
+                      { label: "TIMESTAMP", value: new Date(effectiveData.createdAt).toLocaleDateString() },
+                      ...(effectiveData.proof?.inputHash ? [{ label: "INPUT HASH", value: effectiveData.proof.inputHash.slice(0, 16) + "..." }] : []),
+                      ...(effectiveData.proof?.executionHash ? [{ label: "VERIFICATION ID", value: effectiveData.proof.executionHash.slice(0, 16) + "..." }] : []),
+                      { label: "PROTOCOL VER", value: effectiveData.proof?.protocolVersion || "1.1" },
+                      { label: "PROOF VER", value: effectiveData.proof?.hashChain?.proofVersion ? `v${effectiveData.proof.hashChain.proofVersion}` : "v1" },
+                    ].map(({ label, value }) => (
+                      <div key={label} className="space-y-0.5">
+                        <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
+                        <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid={`text-proof-${label.toLowerCase().replace(/\s/g, "-")}`}>
+                          {value || "Pending"}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              ))}
+              )}
             </div>
-          </div>
-        </div>}
+          );
+        })()}
 
         {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.phaseTimeline && effectiveData.phaseTimeline.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>

@@ -74,7 +74,7 @@ export function PhaseDotGrid({ phaseTimeline }: { phaseTimeline: PhaseTimelineEn
 }
 
 export function PhaseBreakdownSection({ phaseTimeline, isAdmin = false }: { phaseTimeline: PhaseTimelineEntry[]; isAdmin?: boolean }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(isAdmin);
   const [expandedPhases, setExpandedPhases] = useState<Set<string | number>>(new Set());
 
   const togglePhase = (num: number | string) => {
@@ -106,18 +106,29 @@ export function PhaseBreakdownSection({ phaseTimeline, isAdmin = false }: { phas
         className="w-full px-4 py-3 flex items-center justify-between hover:opacity-80 transition-opacity"
         data-testid="button-toggle-phase-breakdown"
       >
-        <div className="flex items-center gap-2">
-          <Layers className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-          <span className="font-orbitron text-[12px] tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>
-            STEP BREAKDOWN
-          </span>
-          <span className="text-[12px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.92)", background: "rgba(0,229,255,0.06)" }}>
-            {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} checks${totalExternalConstraintRetries > 0 ? ` (${totalExternalConstraintRetries} exempt)` : ""}` : ""}
-          </span>
-        </div>
+        {isAdmin ? (
+          <div className="flex items-center gap-2">
+            <Layers className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
+            <span className="font-orbitron text-[12px] tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>
+              STEP BREAKDOWN
+            </span>
+            <span className="text-[12px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.92)", background: "rgba(0,229,255,0.06)" }}>
+              {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} checks${totalExternalConstraintRetries > 0 ? ` (${totalExternalConstraintRetries} exempt)` : ""}` : ""}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.65)" }}>
+              {isOpen ? "Hide analysis steps" : "Show technical timeline"}
+            </span>
+            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", background: "rgba(0,229,255,0.05)" }}>
+              {passedCount} of {passedCount + skippedCount} steps completed
+            </span>
+          </div>
+        )}
         {isOpen
-          ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(0,229,255,0.92)" }} />
-          : <ChevronRight className="w-4 h-4" style={{ color: "rgba(0,229,255,0.92)" }} />}
+          ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(0,229,255,0.70)" }} />
+          : <ChevronRight className="w-4 h-4" style={{ color: "rgba(0,229,255,0.70)" }} />}
       </button>
       {isOpen && (
         <div className="px-4 pb-4 space-y-1" data-testid="phase-breakdown-accordion">
@@ -166,7 +177,7 @@ export function PhaseBreakdownSection({ phaseTimeline, isAdmin = false }: { phas
                     </div>
                     <div className="flex-1 min-w-0">
                       <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
-                        {info?.name || `Step ${p.phaseNumber}`}
+                        Step {p.phaseNumber}
                       </span>
                     </div>
                     <span className="text-[12px] font-mono font-bold px-2 py-0.5 rounded shrink-0"

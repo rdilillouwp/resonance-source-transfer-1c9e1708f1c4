@@ -1,20 +1,6 @@
 import { useState } from "react";
-import { ChevronRight, ChevronDown, Download, RefreshCw, Loader2, Shield } from "lucide-react";
+import { ChevronRight, ChevronDown, Download, RefreshCw, Loader2, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-
-const INSTITUTIONAL_CONTEXTS = ["legal", "compliance", "research", "medical", "financial", "academic"];
-
-function isInstitutionalContext(calibrationProfile: {
-  contextPrimary: string;
-  contextSecondary: string[] | null;
-} | null | undefined): boolean {
-  if (!calibrationProfile) return false;
-  const primary = calibrationProfile.contextPrimary?.toLowerCase() ?? "";
-  const secondaries = (calibrationProfile.contextSecondary ?? []).map(s => s.toLowerCase());
-  return [primary, ...secondaries].some(ctx =>
-    INSTITUTIONAL_CONTEXTS.some(inst => ctx.includes(inst))
-  );
-}
 
 interface VerificationDisclosurePanelProps {
   sessionId: number | null;
@@ -29,6 +15,7 @@ interface VerificationDisclosurePanelProps {
     userGoalText: string | null;
   } | null | undefined;
   onReproduce?: () => void;
+  isAdmin?: boolean;
 }
 
 export function VerificationDisclosurePanel({
@@ -37,17 +24,15 @@ export function VerificationDisclosurePanel({
   verificationHash,
   completedStepCount,
   publicState,
-  calibrationProfile,
+  calibrationProfile: _calibrationProfile,
   onReproduce,
+  isAdmin = false,
 }: VerificationDisclosurePanelProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(isAdmin);
   const [downloadingCert, setDownloadingCert] = useState(false);
   const { toast } = useToast();
 
   if (publicState !== "certified" && publicState !== "advisory") return null;
-
-  const institutional = isInstitutionalContext(calibrationProfile);
-  const triggerLabel = institutional ? "Verification details" : "How was this produced?";
 
   const stepCount = Math.max(0, completedStepCount);
   const steps = Array.from({ length: stepCount }, (_, i) => `Step ${i + 1}`);
@@ -88,33 +73,42 @@ export function VerificationDisclosurePanel({
 
   return (
     <div className="px-1" data-testid="verification-disclosure-panel">
+      <p
+        className="text-[10px] font-mono leading-relaxed px-3 mb-1"
+        style={{ color: "rgba(255,255,255,0.32)" }}
+        data-testid="text-verification-summary-line"
+      >
+        This analysis includes cryptographic proof that it was produced and preserved by RESONANCE.
+      </p>
       <button
         onClick={() => setOpen(v => !v)}
         className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded transition-colors hover:bg-white/[0.02]"
         style={{
           background: "transparent",
-          border: "none",
-          color: institutional ? "rgba(250,204,21,0.70)" : "rgba(255,255,255,0.32)",
+          border: "1px solid rgba(0,229,255,0.12)",
+          color: "rgba(0,229,255,0.72)",
           fontFamily: "ui-monospace, monospace",
           fontSize: "11px",
-          fontWeight: institutional ? 500 : 400,
-          letterSpacing: institutional ? "0.01em" : undefined,
+          fontWeight: 500,
+          letterSpacing: "0.01em",
+          borderRadius: "6px",
         }}
         data-testid="toggle-verification-disclosure"
       >
         <span className="flex items-center gap-1.5">
-          {institutional && <Shield className="w-3 h-3 opacity-60" />}
-          {triggerLabel} →
+          <Lock className="w-3 h-3 opacity-70" style={{ color: "rgba(0,229,255,0.80)" }} />
+          Verify this analysis
         </span>
-        {open ? <ChevronDown className="w-3 h-3 opacity-40" /> : <ChevronRight className="w-3 h-3 opacity-40" />}
+        {open ? <ChevronDown className="w-3 h-3 opacity-50" /> : <ChevronRight className="w-3 h-3 opacity-50" />}
       </button>
 
       {open && (
         <div
-          className="mt-1 mx-1 mb-2 rounded-lg p-3 space-y-3"
+          className="mt-1.5 mx-0.5 mb-2 rounded-lg p-3 space-y-3"
           style={{
-            background: "rgba(0,229,255,0.022)",
-            border: "1px solid rgba(0,229,255,0.08)",
+            background: "rgba(0,229,255,0.018)",
+            border: "1px solid rgba(0,229,255,0.12)",
+            boxShadow: "inset 0 0 0 1px rgba(0,229,255,0.04)",
           }}
           data-testid="verification-disclosure-content"
         >

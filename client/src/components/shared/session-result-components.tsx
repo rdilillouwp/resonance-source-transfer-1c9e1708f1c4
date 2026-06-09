@@ -485,7 +485,7 @@ export function CertificationSeal({
             data-testid="degradation-heading"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
-            Trust degraded — {data.fallenBackLayers?.length ?? 0} required check{(data.fallenBackLayers?.length ?? 0) === 1 ? "" : "s"} fell back
+            Confidence reduced — some checks ran with limitations
           </div>
           {data.degradationSummary && data.degradationSummary.length > 0 ? (
             <ul className="list-disc list-inside space-y-0.5" data-testid="degradation-summary-list">
@@ -570,6 +570,9 @@ export function CertificationSeal({
           </span>
           <span className="text-xs font-bold font-mono tracking-wide" style={{ color: score >= 75 ? "#22c55e" : score >= 50 ? "#f59e0b" : "#ef4444" }}>
             {score}<span className="font-normal opacity-50">/100</span>
+          </span>
+          <span className="text-[9px] font-mono leading-tight mt-0.5" style={{ color: "rgba(255,255,255,0.22)" }}>
+            How completely this analysis passed RESONANCE integrity checks
           </span>
         </div>
       </div>

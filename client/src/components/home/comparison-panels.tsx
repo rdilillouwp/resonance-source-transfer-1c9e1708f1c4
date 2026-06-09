@@ -1049,7 +1049,25 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                       )}
                     </div>
                   </div>
-                  <ProtocolMarkdown text={normalizedOutput} textColor="rgba(255,255,255,0.75)" fontSize="12.5px" testId="protocol-output-completed" />
+                  <div
+                    className="rounded-xl mb-3"
+                    style={{
+                      background: "rgba(0,229,255,0.025)",
+                      border: "1px solid rgba(0,229,255,0.18)",
+                      borderLeft: "3px solid rgba(0,229,255,0.75)",
+                      padding: "20px 18px 20px 20px",
+                      boxShadow: "0 0 20px rgba(0,229,255,0.04)",
+                    }}
+                    data-testid="hero-validated-output"
+                  >
+                    <div className="flex items-center gap-2 mb-3">
+                      <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.80)" }} />
+                      <span className="font-orbitron text-[11px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.80)" }}>
+                        Validated Analysis
+                      </span>
+                    </div>
+                    <ProtocolMarkdown text={normalizedOutput} textColor="rgba(255,255,255,0.82)" fontSize="13px" testId="protocol-output-completed" />
+                  </div>
                   {depthBullets.length > 0 && (
                     <HomeDepthPreviewPanel bullets={depthBullets} userInput={userInput} sessionId={sessionId} />
                   )}
@@ -1460,6 +1478,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           }
           publicState={status?.publicState}
           calibrationProfile={status?.calibrationProfile}
+          isAdmin={!!isAdmin}
           onReproduce={() => {
             setReproduceForceOpen(true);
             setTimeout(() => {

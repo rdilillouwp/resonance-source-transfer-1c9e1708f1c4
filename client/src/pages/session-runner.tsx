@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "wouter";
+import { useAuth } from "@/lib/auth";
+import { sanitizeEventLabel, sanitizePhaseName } from "@/lib/telemetry-labels";
 import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import type { ProtocolDefinition } from "@shared/schema";
 import { useProtocol } from "@/hooks/use-protocols";
@@ -216,6 +218,7 @@ interface InviteCodeInfo { id: number; code: string; label: string | null; useCo
 export default function SessionRunner() {
   const { id } = useParams<{ id: string }>();
   const sessionId = parseInt(id || "0");
+  const { isAdmin } = useAuth();
   // V2-session detection — gates legacy attestation/seal reads.
   const { data: publicResponseEnvelope, isLoading: isPublicResponseLoading } =
     usePublicResponse(isNaN(sessionId) || sessionId === 0 ? null : sessionId);
@@ -1492,31 +1495,35 @@ export default function SessionRunner() {
                 )}
               </div>
               <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
-                {autoRunStatus.progress.events.slice(-12).reverse().map((evt, idx) => (
-                  <div
-                    key={`${evt.monotonicMs}-${idx}`}
-                    className="flex items-center gap-2 text-[11px] font-mono text-cyan-100/70"
-                    data-testid={`row-progress-event-${idx}`}
-                  >
-                    <span className="text-cyan-400/60 w-12 shrink-0">
-                      {(evt.monotonicMs / 1000).toFixed(1)}s
-                    </span>
-                    <span className="text-cyan-200/80 shrink-0" data-testid={`text-event-type-${idx}`}>
-                      {evt.eventType}
-                    </span>
-                    {evt.phaseName && (
-                      <span className="text-cyan-100/50 truncate">· {evt.phaseName}</span>
-                    )}
-                    {typeof evt.attempt === "number" && evt.attempt > 1 && (
-                      <span className="text-amber-400/70 shrink-0">attempt {evt.attempt}</span>
-                    )}
-                    {typeof evt.timingMs === "number" && (
-                      <span className="text-cyan-300/40 shrink-0 ml-auto">
-                        {(evt.timingMs / 1000).toFixed(1)}s
+                {autoRunStatus.progress.events.slice(-12).reverse().map((evt, idx) => {
+                  const displayLabel = sanitizeEventLabel(evt.eventType, isAdmin);
+                  const displayPhaseName = sanitizePhaseName(evt.phaseName, isAdmin);
+                  return (
+                    <div
+                      key={`${evt.monotonicMs}-${idx}`}
+                      className="flex items-center gap-2 text-[11px] font-mono text-cyan-100/70"
+                      data-testid={`row-progress-event-${idx}`}
+                    >
+                      <span className="text-cyan-400/60 w-12 shrink-0">
+                        {(evt.monotonicMs / 1000).toFixed(1)}s
                       </span>
-                    )}
-                  </div>
-                ))}
+                      <span className="text-cyan-200/80 shrink-0" data-testid={`text-event-type-${idx}`}>
+                        {displayLabel}
+                      </span>
+                      {displayPhaseName && (
+                        <span className="text-cyan-100/50 truncate">· {displayPhaseName}</span>
+                      )}
+                      {isAdmin && typeof evt.attempt === "number" && evt.attempt > 1 && (
+                        <span className="text-amber-400/70 shrink-0">attempt {evt.attempt}</span>
+                      )}
+                      {typeof evt.timingMs === "number" && (
+                        <span className="text-cyan-300/40 shrink-0 ml-auto">
+                          {(evt.timingMs / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               {autoRunStatus.draftSynthesis && autoRunStatus.draftSynthesis.preparedFromPhases.length > 0 && (
                 <div

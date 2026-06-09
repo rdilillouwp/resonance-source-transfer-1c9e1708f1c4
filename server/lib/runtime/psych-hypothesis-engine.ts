@@ -725,7 +725,7 @@ export async function processPsychHypotheses(
               domainFamily: existing.domainFamily,
               sourcePhase: existing.sourcePhase,
               decayRate: existing.decayRate,
-              lastExercisedAt: corr.outcome !== "unrelated" ? now : existing.lastExercisedAt,
+              lastExercisedAt: (corr.outcome as CorroborationOutcome) !== "unrelated" ? now : existing.lastExercisedAt,
             },
           );
 
