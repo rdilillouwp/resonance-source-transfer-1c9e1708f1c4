@@ -3,12 +3,16 @@ import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, Check, Zap, Layers, Shield, ArrowLeft, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
+import { Loader2, Check, Zap, Layers, Shield, ArrowLeft, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban, ArrowRight } from "lucide-react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
+import { PublicSidebar } from "@/components/home/public-sidebar";
+import { InviteGate } from "@/components/home/invite-gate";
+import type { Section } from "@/components/home/types";
 
 type PaypalHealth = {
   configured: boolean;
@@ -438,6 +442,7 @@ export default function PricingPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [subscribingPlan, setSubscribingPlan] = useState<string | null>(null);
+  const [showInviteGateModal, setShowInviteGateModal] = useState(false);
 
   const { data: plans = [], isLoading } = useQuery<SubscriptionPlan[]>({
     queryKey: ["/api/public/subscription-plans"],
@@ -467,6 +472,23 @@ export default function PricingPage() {
     retry: false,
   });
   const termsAccepted = termsStatus?.accepted === true;
+
+  const handleAnalyzeCta = () => {
+    if (hasSession) {
+      setLocation("/");
+    } else {
+      setShowInviteGateModal(true);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      const csrfMatch = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
+      const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : undefined;
+      await fetch("/api/public/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" });
+    } catch {}
+    setLocation("/");
+  };
 
   const [capturingPaypal, setCapturingPaypal] = useState(false);
   const paypalReturnProcessed = useRef(false);
@@ -597,115 +619,166 @@ export default function PricingPage() {
   }
 
   return (
-    <div
-      className="min-h-screen"
-      style={{ background: "linear-gradient(180deg, #06080c 0%, #0a0e14 40%, #0d1117 100%)" }}
-      data-testid="page-pricing"
-    >
-      <div className="max-w-6xl mx-auto px-4 py-12">
-        <button
-          onClick={() => setLocation("/")}
-          className="flex items-center gap-1.5 text-[12px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
-          data-testid="button-back-home"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Home
-        </button>
+    <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
+      <div className="flex min-h-screen w-full" style={{ background: "linear-gradient(180deg, #06080c 0%, #0a0e14 40%, #0d1117 100%)" }}>
+        <PublicSidebar
+          activeSection={"runtime" as Section}
+          onSelect={() => setLocation("/")}
+          onCogClick={() => setLocation("/")}
+          onApiAccessClick={() => {}}
+          isAuthenticated={hasSession}
+          onLogout={handleLogout}
+        />
 
-        <div className="text-center mb-12">
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <Shield className="w-5 h-5" style={{ color: "rgba(0,229,255,0.6)" }} />
-            <span className="text-[12px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.5)" }}>
-              Pricing Plans
-            </span>
-          </div>
-          <h1
-            className="text-2xl sm:text-4xl font-mono font-bold mb-3"
-            style={{ color: "rgba(255,255,255,0.9)" }}
-            data-testid="text-pricing-title"
-          >
-            Use this when getting it wrong would cost you.
-          </h1>
-          <div className="text-sm font-mono text-white/45 max-w-lg mx-auto text-left mt-4 space-y-1">
-            <p className="text-white/55 mb-2">Use this before decisions like:</p>
-            <ul className="space-y-1 ml-4">
-              <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>moving forward with a deal</span></li>
-              <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>taking a role or walking away</span></li>
-              <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>handling a situation with no obvious right answer</span></li>
-            </ul>
-            <p className="mt-3">If the outcome matters, this is where you check your thinking before you commit.</p>
-          </div>
-        </div>
+        <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden" data-testid="page-pricing">
+          <header className="flex items-center justify-between px-4 pr-[6.5rem] sm:pr-4 py-2.5 shrink-0 backdrop-blur-sm"
+            style={{ background: "rgba(8,11,16,0.90)", borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
+            <div className="flex items-center gap-3">
+              <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="hover:text-[#00e5ff]/60 transition-colors" data-testid="button-sidebar-toggle" />
+              <div className="h-4 w-px" style={{ background: "rgba(0,229,255,0.12)" }} />
+              <div className="font-orbitron text-[12px] uppercase tracking-[0.2em] hidden sm:block" style={{ color: "rgba(0,229,255,0.95)" }}>
+                Pricing
+              </div>
+            </div>
+            <button
+              onClick={handleAnalyzeCta}
+              data-testid="button-analyze-cta-header"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-mono text-[12px] font-semibold tracking-wide transition-all duration-200"
+              style={{ border: "1px solid rgba(0,229,255,0.25)", color: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.06)" }}
+              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(0,229,255,0.12)"; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(0,229,255,0.06)"; }}
+            >
+              Analyze <ArrowRight className="w-3 h-3" />
+            </button>
+          </header>
 
-        {subscriptionStatus?.plan && (
-          <CurrentPlanBanner status={subscriptionStatus} />
-        )}
+          <main className="flex-1 overflow-y-auto scrollbar-thin">
+            <div className="max-w-6xl mx-auto px-4 py-12">
+              <div className="text-center mb-12">
+                <div className="flex items-center justify-center gap-2 mb-3">
+                  <Shield className="w-5 h-5" style={{ color: "rgba(0,229,255,0.6)" }} />
+                  <span className="text-[12px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.5)" }}>
+                    Pricing Plans
+                  </span>
+                </div>
+                <h1
+                  className="text-2xl sm:text-4xl font-mono font-bold mb-3"
+                  style={{ color: "rgba(255,255,255,0.9)" }}
+                  data-testid="text-pricing-title"
+                >
+                  Use this when getting it wrong would cost you.
+                </h1>
+                <div className="text-sm font-mono text-white/45 max-w-lg mx-auto text-left mt-4 space-y-1">
+                  <p className="text-white/55 mb-2">Use this before decisions like:</p>
+                  <ul className="space-y-1 ml-4">
+                    <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>moving forward with a deal</span></li>
+                    <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>taking a role or walking away</span></li>
+                    <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>handling a situation with no obvious right answer</span></li>
+                  </ul>
+                  <p className="mt-3">If the outcome matters, this is where you check your thinking before you commit.</p>
+                </div>
+              </div>
 
-        {isLoading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(0,229,255,0.5)" }} data-testid="loader-pricing" />
-          </div>
-        ) : plans.length === 0 ? (
-          <div className="text-center py-20">
-            <p className="text-sm font-mono text-white/35" data-testid="text-no-plans">No plans available at the moment.</p>
-          </div>
-        ) : (
-          <>
-            {paypalUnavailable && (
-              <Card
-                className="glass-panel mb-8 overflow-hidden"
-                style={{ border: "1px solid rgba(239,68,68,0.25)" }}
-                data-testid="card-paypal-unavailable"
-              >
-                <CardContent className="p-4 flex items-center gap-3">
-                  <AlertCircle className="w-5 h-5 shrink-0" style={{ color: "rgba(239,68,68,0.7)" }} />
-                  <div>
-                    <p className="text-sm font-mono font-bold" style={{ color: "rgba(239,68,68,0.85)" }}>
-                      Payments temporarily unavailable
-                    </p>
-                    <p className="text-xs font-mono text-white/45 mt-0.5">
-                      Our payment system is currently experiencing issues. Please try again later.
-                    </p>
+              {subscriptionStatus?.plan && (
+                <CurrentPlanBanner status={subscriptionStatus} />
+              )}
+
+              {isLoading ? (
+                <div className="flex justify-center py-20">
+                  <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(0,229,255,0.5)" }} data-testid="loader-pricing" />
+                </div>
+              ) : plans.length === 0 ? (
+                <div className="text-center py-20">
+                  <p className="text-sm font-mono text-white/35" data-testid="text-no-plans">No plans available at the moment.</p>
+                </div>
+              ) : (
+                <>
+                  {paypalUnavailable && (
+                    <Card
+                      className="glass-panel mb-8 overflow-hidden"
+                      style={{ border: "1px solid rgba(239,68,68,0.25)" }}
+                      data-testid="card-paypal-unavailable"
+                    >
+                      <CardContent className="p-4 flex items-center gap-3">
+                        <AlertCircle className="w-5 h-5 shrink-0" style={{ color: "rgba(239,68,68,0.7)" }} />
+                        <div>
+                          <p className="text-sm font-mono font-bold" style={{ color: "rgba(239,68,68,0.85)" }}>
+                            Payments temporarily unavailable
+                          </p>
+                          <p className="text-xs font-mono text-white/45 mt-0.5">
+                            Our payment system is currently experiencing issues. Please try again later.
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                    {plans.map(plan => (
+                      <PlanCard
+                        key={plan.id}
+                        plan={plan}
+                        currentPlanSlug={subscriptionStatus?.org?.subscriptionPlanSlug}
+                        onSubscribe={handleSubscribe}
+                        isSubscribing={subscribingPlan === plan.slug}
+                        paypalUnavailable={paypalUnavailable}
+                      />
+                    ))}
                   </div>
-                </CardContent>
-              </Card>
-            )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-              {plans.map(plan => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
-                  currentPlanSlug={subscriptionStatus?.org?.subscriptionPlanSlug}
-                  onSubscribe={handleSubscribe}
-                  isSubscribing={subscribingPlan === plan.slug}
-                  paypalUnavailable={paypalUnavailable}
-                />
-              ))}
+                  <ComparisonTable plans={plans} />
+
+                  <div className="mt-10 flex flex-col items-center gap-4">
+                    <button
+                      onClick={handleAnalyzeCta}
+                      data-testid="button-analyze-cta-bottom"
+                      className="inline-flex items-center gap-2 px-8 py-3 rounded-lg font-mono text-[13px] font-semibold tracking-wide transition-all duration-200 hover:scale-[1.02]"
+                      style={{
+                        background: "rgba(0,229,255,0.08)",
+                        border: "1px solid rgba(0,229,255,0.30)",
+                        color: "rgba(0,229,255,0.92)",
+                        boxShadow: "0 0 20px rgba(0,229,255,0.06)",
+                      }}
+                      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(0,229,255,0.14)"; }}
+                      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(0,229,255,0.08)"; }}
+                    >
+                      Start an analysis <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <div className="text-center space-y-2">
+                      <p className="text-[12px] font-mono text-white/35">
+                        All plans include automatic overage billing via PayPal.
+                        Credits reset monthly. Overages are auto-charged at your plan's rate.
+                      </p>
+                      <button
+                        onClick={() => setLocation("/terms")}
+                        className="text-[12px] font-mono hover:underline transition-colors"
+                        style={{ color: "rgba(0,229,255,0.5)" }}
+                        data-testid="link-terms"
+                      >
+                        View Terms of Use
+                      </button>
+                    </div>
+                  </div>
+
+                  <LegalFooterLinks />
+                  <PatentNoticeFooter />
+                </>
+              )}
             </div>
-
-            <ComparisonTable plans={plans} />
-
-            <div className="mt-8 text-center space-y-3">
-              <p className="text-[12px] font-mono text-white/35">
-                All plans include automatic overage billing via PayPal.
-                Credits reset monthly. Overages are auto-charged at your plan's rate.
-              </p>
-              <button
-                onClick={() => setLocation("/terms")}
-                className="text-[12px] font-mono hover:underline transition-colors"
-                style={{ color: "rgba(0,229,255,0.5)" }}
-                data-testid="link-terms"
-              >
-                View Terms of Use
-              </button>
-            </div>
-
-            <LegalFooterLinks />
-            <PatentNoticeFooter />
-          </>
-        )}
+          </main>
+        </SidebarInset>
       </div>
-    </div>
+
+      {showInviteGateModal && !hasSession && (
+        <InviteGate
+          onUnlocked={() => {
+            setShowInviteGateModal(false);
+            setLocation("/");
+          }}
+          onClose={() => setShowInviteGateModal(false)}
+          showTermsConsent={true}
+        />
+      )}
+    </SidebarProvider>
   );
 }

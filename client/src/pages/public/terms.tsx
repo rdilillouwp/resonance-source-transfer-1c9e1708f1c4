@@ -99,7 +99,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-overview">1. Service Overview</h2>
             <p className="mb-3">
-              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase AI protocol system developed under the Urban Wolf Protocol. RESONANCE is not a generic AI tool. It is a structured, multi-stage analytical engine that processes content through a series of independent phases including content reading, structural analysis, voice detection, pattern matching, verification, and synthesis.
+              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase AI protocol system. RESONANCE is not a generic AI tool. It is a structured, multi-stage analytical engine that processes content through a series of independent phases including content reading, structural analysis, voice detection, pattern matching, verification, and synthesis.
             </p>
             <p>
               By accessing or using any part of the service, including all subscription plans (Spark, Arc, and Resonance) and associated features, you agree to be bound by these Terms. If you do not agree, do not use the service.
@@ -230,7 +230,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ip">10. Intellectual Property & Output Ownership</h2>
             <p className="mb-3">
-              The Urban Wolf Protocol: RESONANCE and all associated systems, architectures,
+              RESONANCE and all associated systems, architectures,
               methods, processes, and outputs are the exclusive intellectual property of
               their creator(s) and are protected under applicable intellectual property laws.
             </p>

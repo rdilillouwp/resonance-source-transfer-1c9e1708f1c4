@@ -133,7 +133,7 @@ export default function InvitePreviewPage() {
 
           <div className="px-6 py-4 sm:px-8" style={{ borderTop: "1px solid rgba(0,229,255,0.08)", background: "rgba(4,7,12,0.40)" }}>
             <div className="text-[10px] font-mono text-center" style={{ color: "rgba(229,233,240,0.35)" }}>
-              Urban Wolf Protocol: Resonance v1.1 — Private Access
+              RESONANCE — Private Access
             </div>
           </div>
         </div>

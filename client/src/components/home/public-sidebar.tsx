@@ -20,10 +20,11 @@ const ICON_MAP: Record<string, typeof Activity> = {
   faq: HelpCircle,
 };
 
-const EXTERNAL_NAV_KEYS = new Set(["reviews", "benchmarks", "pricing", "faq"]);
+const EXTERNAL_NAV_KEYS = new Set(["reviews", "pricing", "faq"]);
+const HIDDEN_NAV_KEYS = new Set(["benchmarks"]);
 
 export const NAV_ITEMS = NAV_ITEMS_DATA
-  .filter(item => !EXTERNAL_NAV_KEYS.has(item.key))
+  .filter(item => !EXTERNAL_NAV_KEYS.has(item.key) && !HIDDEN_NAV_KEYS.has(item.key))
   .map(item => ({
     key: item.key as Section,
     icon: ICON_MAP[item.key] || Activity,

@@ -29,7 +29,7 @@ const ICON_MAP: Record<string, typeof Activity> = {
   reviews: Star,
 };
 
-const NAV_ITEMS = NAV_ITEMS_DATA.map(item => ({
+const NAV_ITEMS = NAV_ITEMS_DATA.filter(item => item.key !== "benchmarks").map(item => ({
   ...item,
   icon: ICON_MAP[item.key] || Activity,
 }));
@@ -364,6 +364,13 @@ function ReviewsContent() {
             )}
           </div>
         ))}
+      </div>
+
+      <div className="pt-2" data-testid="section-support-divider">
+        <div className="h-px mb-4" style={{ background: "rgba(0,229,255,0.10)" }} />
+        <div className="text-[10px] font-mono uppercase tracking-[0.2em] mb-4" style={{ color: "rgba(0,229,255,0.40)" }}>
+          Support Development
+        </div>
       </div>
 
       <div className="glass-panel rounded-xl p-5 text-center space-y-3" data-testid="panel-support">

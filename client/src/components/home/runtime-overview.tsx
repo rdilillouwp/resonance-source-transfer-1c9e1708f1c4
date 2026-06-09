@@ -32,9 +32,6 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
 
           {/* ── Value Proposition Hero (above the fold) ── */}
           <div className="text-center space-y-4 sm:space-y-5" data-testid="section-hero-value-prop">
-            <div className="text-xs sm:text-sm tracking-[0.3em] uppercase font-orbitron" style={{ color: "rgba(0,229,255,0.75)" }} data-testid="text-urban-wolf-protocol">
-              URBAN WOLF PROTOCOL
-            </div>
             <h1 className="font-orbitron text-[24px] sm:text-[32px] lg:text-[38px] tracking-[0.10em] leading-tight" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(0,229,255,0.15)" }}>
               RESONANCE
             </h1>
@@ -80,6 +77,87 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               >
                 Have questions? Read the FAQ →
               </Link>
+            </div>
+          </div>
+
+          {/* ── Verification Trust Bar ── */}
+          <div
+            className="rounded-xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center gap-4"
+            style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
+            data-testid="section-verification-trust-bar"
+          >
+            <div className="shrink-0 flex items-center justify-center w-9 h-9 rounded-lg" style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <ShieldCheck className="w-5 h-5" style={{ color: "rgba(0,229,255,0.80)" }} />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="font-orbitron text-[12px] tracking-[0.12em] uppercase leading-snug" style={{ color: "rgba(0,229,255,0.90)" }}>
+                Every analysis is cryptographically verifiable
+              </div>
+              <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+                You can verify that an analysis was produced by RESONANCE and has not been silently altered.
+              </p>
+            </div>
+            <Link
+              href="/verify"
+              data-testid="link-verify-trust-bar"
+              className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-[12px] font-medium tracking-wide transition-all duration-200 whitespace-nowrap"
+              style={{
+                border: "1px solid rgba(0,229,255,0.25)",
+                color: "rgba(0,229,255,0.85)",
+                background: "transparent",
+              }}
+              onMouseOver={e => {
+                (e.currentTarget as HTMLAnchorElement).style.background = "rgba(0,229,255,0.08)";
+                (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(0,229,255,0.40)";
+              }}
+              onMouseOut={e => {
+                (e.currentTarget as HTMLAnchorElement).style.background = "transparent";
+                (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(0,229,255,0.25)";
+              }}
+            >
+              Verify an analysis →
+            </Link>
+          </div>
+
+          {/* ── 7-Block Output Section ── */}
+          <div data-testid="section-7block-output">
+            <div className="text-center mb-5 space-y-1">
+              <h2 className="font-orbitron text-[13px] sm:text-[15px] tracking-[0.10em] uppercase leading-snug" style={{ color: "rgba(229,233,240,0.88)" }}>
+                Every completed analysis gives you a structured answer, not a chat transcript
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {([
+                { n: 1, name: "Answer", desc: "The clearest recommendation or conclusion the system can support." },
+                { n: 2, name: "Confidence", desc: "How strongly the system can stand behind the result." },
+                { n: 3, name: "Why", desc: "The reasoning behind the recommendation." },
+                { n: 4, name: "What weakens it", desc: "The biggest uncertainty or evidence gap." },
+                { n: 5, name: "What you may be getting wrong", desc: "The assumption most likely to distort the decision." },
+                { n: 6, name: "What would change it", desc: "The condition that would reverse or materially alter the answer." },
+                { n: 7, name: "What I need from you", desc: "Any missing information needed for a stronger result." },
+              ] as { n: number; name: string; desc: string }[]).map(({ n, name, desc }) => (
+                <div
+                  key={n}
+                  className="rounded-lg p-3.5 flex items-start gap-3"
+                  style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}
+                  data-testid={`card-output-block-${n}`}
+                >
+                  <div
+                    className="shrink-0 w-6 h-6 rounded flex items-center justify-center text-[11px] font-mono font-bold leading-none mt-0.5"
+                    style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(0,229,255,0.90)" }}
+                  >
+                    {n}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-orbitron text-[11px] tracking-[0.08em] uppercase mb-1 leading-tight" style={{ color: "rgba(0,229,255,0.80)" }}>
+                      {name}
+                    </div>
+                    <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+                      {desc}
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 

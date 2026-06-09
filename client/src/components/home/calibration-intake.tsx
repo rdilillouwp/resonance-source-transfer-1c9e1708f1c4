@@ -988,7 +988,7 @@ export function PersonalizedLanding({ data, onSelectPrompt, onExplore }: Persona
 
           <div className="mt-4 text-center">
             <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
-              Urban Wolf Protocol: Resonance v1.1
+              RESONANCE
             </div>
           </div>
         </div>

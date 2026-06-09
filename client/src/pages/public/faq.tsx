@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown, ArrowRight } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
 
@@ -425,14 +425,18 @@ export default function FAQPage() {
       data-testid="page-faq"
     >
       <div className="max-w-3xl mx-auto px-4 py-12">
-        <button
-          onClick={() => setLocation("/")}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
-          data-testid="button-back-home-faq"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Home
-        </button>
+        <nav className="flex items-center gap-1.5 text-[11px] font-mono mb-8" aria-label="Breadcrumb" data-testid="faq-breadcrumb">
+          <button
+            onClick={() => setLocation("/")}
+            className="text-white/40 hover:text-white/65 transition-colors flex items-center gap-1"
+            data-testid="button-back-home-faq"
+          >
+            <ArrowLeft className="w-3 h-3" />
+            Home
+          </button>
+          <span className="text-white/20">/</span>
+          <span style={{ color: "rgba(0,229,255,0.65)" }}>FAQ</span>
+        </nav>
 
         <div className="mb-10">
           <h1
@@ -476,6 +480,19 @@ export default function FAQPage() {
                 openItems={openItems}
                 onToggle={handleToggle}
               />
+              <div className="flex justify-end mt-2 mb-1">
+                <button
+                  onClick={() => setLocation("/")}
+                  data-testid={`faq-analyze-cta-${section.id}`}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-mono transition-colors"
+                  style={{ color: "rgba(0,229,255,0.50)" }}
+                  onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+                  onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.50)")}
+                >
+                  Analyze with RESONANCE
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

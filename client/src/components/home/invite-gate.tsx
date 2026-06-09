@@ -151,7 +151,7 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
 
           <div className="mt-6 text-center">
             <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
-              Urban Wolf Protocol: Resonance v1.1
+              RESONANCE
             </div>
           </div>
         </div>
@@ -546,7 +546,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             </div>
             <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
               <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
-                Urban Wolf Protocol: Resonance v1.1
+                RESONANCE
               </div>
             </div>
           </div>
@@ -578,7 +578,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             >
               <img
                 src={wolfMaskPath}
-                alt="Urban Wolf Protocol"
+                alt="RESONANCE"
                 style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%", filter: "brightness(0.75) saturate(0.85)" }}
               />
             </div>
