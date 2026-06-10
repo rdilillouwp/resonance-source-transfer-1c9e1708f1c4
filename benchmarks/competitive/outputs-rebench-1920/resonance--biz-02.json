@@ -1,0 +1,8 @@
+{
+  "model": "resonance",
+  "fixture_id": "biz-02",
+  "collected_at_iso": "2026-06-10T16:51:52.551Z",
+  "output": "",
+  "duration_ms": 10,
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
+}
