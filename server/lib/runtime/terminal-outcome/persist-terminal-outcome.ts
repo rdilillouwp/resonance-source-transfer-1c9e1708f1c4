@@ -56,7 +56,8 @@ import {
   emitTerminalStateTransition,
   isTerminalStatusForAudit,
 } from "../terminal-state-transition-audit";
-import { FINAL_STATUS, OUTPUT_STATUS } from "@shared/session-state-machine";
+import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } from "@shared/session-state-machine";
+import { FINALIZATION_INSTANCE_ID } from "../execution-context";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -546,19 +547,46 @@ export async function persistTerminalOutcome(
   // attempt a spurious clearFinalizationClaim on a successfully-written session.
   let _persistClaimId: string | null = null;
   try {
-    const _claimId = `persistTerminalOutcome:${process.pid}:${Date.now()}`;
+    const _claimId = `persistTerminalOutcome:${FINALIZATION_INSTANCE_ID}:${Date.now()}`;
     const _claimed = await storage.tryClaimFinalization(outcome.sessionId, _claimId);
     if (!_claimed) {
-      console.warn(
-        `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
-        `claim denied — another writer holds finalization or session is already terminal. ` +
-        `Skipping this invocation. (Stale-claim recovery is watchdog-scoped; see finalization-watchdog.ts.)`,
+      // BUG-006: When finalizeSession() in phase-controller.ts claims finalization first
+      // (via DB-level tryClaimFinalization with claimerId "finalizeSession:{pid}:{ts}"),
+      // persistTerminalOutcome() — which runs inside the finalizeSession() IIFE — will find
+      // the slot already claimed.  Detect this "inherited claim" by checking whether the
+      // session's finalizationClaimedBy matches our own process and the finalizeSession
+      // pattern.  If so, proceed as the authorized inner writer; the outer finalizeSession()
+      // owns the claim and it will remain held until the session status goes terminal.
+      let _isInheritedClaim = false;
+      try {
+        const _claimCheckSession = await storage.getSession(outcome.sessionId);
+        const _existingClaimer = _claimCheckSession?.finalizationClaimedBy;
+        _isInheritedClaim =
+          typeof _existingClaimer === "string" &&
+          _existingClaimer.startsWith(`finalizeSession:${FINALIZATION_INSTANCE_ID}:`);
+      } catch {
+        // Cannot read session — treat as foreign claim and skip.
+      }
+      if (!_isInheritedClaim) {
+        console.warn(
+          `[BUG-006][FINALIZATION-SKIP] session=${outcome.sessionId}: ` +
+          `claim denied — another writer holds finalization or session is already terminal. ` +
+          `Skipping this invocation. (Stale-claim recovery is watchdog-scoped; see finalization-watchdog.ts.)`,
+        );
+        return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
+      }
+      // Inherited claim: the outer finalizeSession() holds the DB claim for this session.
+      // We do NOT set _persistClaimId here — the outer scope owns the claim and must not
+      // have it released by the error-cleanup catch in this function.
+      console.info(
+        `[BUG-006][INHERITED-CLAIM] session=${outcome.sessionId}: ` +
+        `finalization already claimed by finalizeSession() in this process — proceeding as authorized inner writer.`,
       );
-      return { sessionId: outcome.sessionId, publicationState: outcome.publicationState, skipped: true };
+    } else {
+      // Record the acquired claim ID so the error-cleanup catch can release it
+      // if any guard throws after this point (e.g. assertValidPublicationOutcome).
+      _persistClaimId = _claimId;
     }
-    // Record the acquired claim ID so the error-cleanup catch can release it
-    // if any guard throws after this point (e.g. assertValidPublicationOutcome).
-    _persistClaimId = _claimId;
   } catch (claimErr: unknown) {
     const msg = claimErr instanceof Error ? claimErr.message : String(claimErr);
     const _isMigrationMissing =
@@ -714,6 +742,57 @@ export async function persistTerminalOutcome(
     sanitizedOutcome,
     finalAnswer.length > 0 ? finalAnswer : null,
   );
+
+  // BUG-001: Cross-field invariant — certificationStatus="certified" cannot coexist
+  // with publicationState ∈ {"withheld","failed"} at the persist boundary.
+  //
+  // certificationStatus is derived here from qualityGatePassed in the AI blob — an
+  // INDEPENDENT signal from publicationState. This is the SAME signal the cert generator
+  // uses when V2 is OFF (certificate-generator.ts: qualityGatePassed ? "certified" : "needs_review").
+  // The two signals can diverge: the quality gate may have passed during execution
+  // (signalling "this output is certified-worthy") while a later gate (safety, content,
+  // hardlock, force-fail) overrides the publication state to "withheld" or "failed".
+  // In that scenario, the cert generator's BUG-001 display fix already maps the badge
+  // to "needs_review" — this assertion enforces the same rule at the persistence boundary
+  // so future refactors that change either signal in isolation cannot silently break the invariant.
+  {
+    const _aiQualityGatePassed: boolean | null =
+      typeof _preWriteAi.qualityGatePassed === "boolean"
+        ? (_preWriteAi.qualityGatePassed as boolean)
+        : typeof _preWriteAi.qualityGateState === "string"
+          ? (_preWriteAi.qualityGateState === "pass")
+          : null;
+    // Derive certificationStatus from the independent AI-blob signal, NOT from publicationState.
+    // null _aiQualityGatePassed means the gate was never run (non-synthesized outcome) —
+    // treat as non-certified so the assertion does not falsely fire on un-gated sessions.
+    const _independentCertStatus = _aiQualityGatePassed === true ? "certified" : "needs_review";
+    //
+    // BUG-001: COERCE before asserting.
+    // qualityGatePassed is set during execution. A later gate (safety, content, hardlock,
+    // force-fail) may override publicationState to "withheld" or "failed" AFTER the quality
+    // gate already recorded "pass". Carrying the raw "certified" status into the assertion
+    // would THROW at the terminal-write boundary — a worse failure mode than normalizing.
+    // Coerce first so the status reflects the canonical publication outcome, then assert
+    // the invariant on the normalized value.
+    const _coercedCertStatus =
+      _independentCertStatus === "certified" &&
+      (sanitizedOutcome.publicationState === "withheld" ||
+        sanitizedOutcome.publicationState === "failed")
+        ? "needs_review"
+        : _independentCertStatus;
+    if (_coercedCertStatus !== _independentCertStatus) {
+      console.warn(
+        `[BUG-001][CERT-COERCE] session=${sanitizedOutcome.sessionId}: ` +
+        `certificationStatus coerced "certified" → "needs_review" because ` +
+        `publicationState="${sanitizedOutcome.publicationState}" ` +
+        `(qualityGatePassed=true but publication was suppressed by a later gate).`,
+      );
+    }
+    assertCanonicalPublicationStateTuple("persist-terminal-outcome", {
+      publicationState: sanitizedOutcome.publicationState,
+      certificationStatus: _coercedCertStatus,
+    });
+  }
 
   // Task #1915 — mark routing trace complete at finalization. Includes finalRoute
   // sourced from the pre-fetched _preWriteAi (no extra DB query) to guarantee

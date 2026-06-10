@@ -41,8 +41,16 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import type { Session } from "@shared/schema";
 import { storage, ADAPTIVE_INTELLIGENCE_NARROW_FIELDS } from "../../storage";
+
+// BUG-006: Per-process-instance unique ID for finalization claim tokens.
+// Using process.pid alone is unsafe in containerised/multi-replica environments
+// where different processes commonly share PID 1. A UUID generated at module-load
+// time is unique to this process instance for its entire lifetime, making inherited-
+// claim detection in persistTerminalOutcome() unambiguous and unforgeable.
+export const FINALIZATION_INSTANCE_ID: string = randomUUID();
 
 // BUG-005: Per-session mutex for the non-narrow patchAdaptiveIntelligence path.
 // Concurrent callers (phase executors, post-delivery IIFE, finalizeSession, watchdog)

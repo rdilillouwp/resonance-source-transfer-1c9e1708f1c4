@@ -497,6 +497,17 @@ export function assemblePublicResponse(
   options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
+  // BUG-004: Runtime null-guard for authority — belt-and-suspenders for callers that
+  // bypass TypeScript (e.g. JS interop, deserialized JSON, or test mocks).
+  // Fail-closed: a missing authority must never silently publish output.
+  if (authority == null || typeof authority !== "object") {
+    console.error(
+      `[BUG-004][ASSEMBLER-GUARD] assemblePublicResponse called without a valid ` +
+      `authority object — failing closed (returning null). ` +
+      `Callers must pass makePublicationAuthority(null, null) for unknown authority.`,
+    );
+    return null;
+  }
   // BUG-004: Enforce bodyPermission uniformly at the assembler boundary.
   // If bodyPermission is "none", suppress the answer UNLESS state is "withheld":
   //   - "withheld" exception: synthesizedAnswer IS the canonical withheld envelope

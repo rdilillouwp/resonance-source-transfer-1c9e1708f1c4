@@ -422,6 +422,7 @@ export function isOutputStatusLegalForPublicationState(
 //   certified + missing publication_reason_code
 //   withheld  + missing withheld_reason
 //   Any non-terminal status with a locked terminal publication_state
+//   BUG-001: certificationStatus='certified' + publication_state ∈ {withheld, failed}
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface PublicationStateTupleCheck {
@@ -435,8 +436,13 @@ export function isCanonicalPublicationStateTuple(opts: {
   finalStatus?: string | null | undefined;
   outputStatus?: string | null | undefined;
   publicationReasonCode?: string | null | undefined;
+  /** BUG-001: the derived certification badge value ("certified" | "advisory" | "needs_review").
+   *  When present, enforces that certificationStatus="certified" cannot coexist with
+   *  publicationState ∈ {"withheld","failed"} — a cert badge that says "CERTIFIED" while
+   *  the canonical state says the output was withheld or failed is a lie. */
+  certificationStatus?: string | null | undefined;
 }): PublicationStateTupleCheck {
-  const { publicationState, status, finalStatus, outputStatus, publicationReasonCode } = opts;
+  const { publicationState, status, finalStatus, outputStatus, publicationReasonCode, certificationStatus } = opts;
 
   // No publication_state set — skip (non-terminal rows legitimately have null).
   if (!publicationState) return { valid: true };
@@ -483,6 +489,25 @@ export function isCanonicalPublicationStateTuple(opts: {
       return {
         valid: false,
         reason: `publication_state='withheld' is incompatible with final_status='${finalStatus}'`,
+      };
+    }
+    // BUG-001: certificationStatus="certified" must never coexist with publicationState="withheld".
+    // A proof certificate that shows "CERTIFIED" while the canonical publication state is
+    // "withheld" is factually incorrect. Fail-hard so callers cannot silently emit a lying badge.
+    if (certificationStatus === "certified") {
+      return {
+        valid: false,
+        reason: `certificationStatus='certified' is incompatible with publication_state='withheld' — cert badge would lie about canonical outcome`,
+      };
+    }
+  }
+
+  if (publicationState === "failed") {
+    // BUG-001: certificationStatus="certified" must never coexist with publicationState="failed".
+    if (certificationStatus === "certified") {
+      return {
+        valid: false,
+        reason: `certificationStatus='certified' is incompatible with publication_state='failed' — cert badge would lie about canonical outcome`,
       };
     }
   }

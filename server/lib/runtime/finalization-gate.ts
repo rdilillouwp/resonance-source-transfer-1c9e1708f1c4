@@ -933,18 +933,60 @@ export async function persistCanonicalTerminalState(
         );
       }
       // Task #1334 — emit RESCUE_PATH_PROMOTED when Bug-B (failed → advisory) fires.
+      // BUG-007: Before emitting the rescue-path promotion audit event, run the full
+      // quality gate (validateAndGateOutput) on the rescue body. The output integrity
+      // gate above (checkOutputIntegrityGate) only checks structural collapse; it cannot
+      // detect refusal language, missing advisory structure, or substance padding.
+      // If the quality gate withholds, revert v2Pub to "failed" so the session is NOT
+      // published as advisory via a rescue path that carries disqualified content.
       if (_v2PubBase === "failed" && v2Pub === "advisory") {
-        const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : _auditLogRescueIsSubstantive ? "audit-log-rescue" : "Bug-B";
-        emitRescuePathPromoted(storage, {
-          rescueType: _rescueType,
-          fromState: "failed",
-          toState: "advisory",
-          sessionId,
-          detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive} auditLogRescue=${_auditLogRescueIsSubstantive}`,
-        });
-        // Task #1769 — ensure rescue-path sessions always produce a manifest entry
-        // so channel-diagnostic coverage is not gapped by bypassed synthesizeFinalAnswer.
-        emitRescuePathManifest(storage, sessionId);
+        let _foqgFailedPromoApproved = true;
+        const _rescueBodyForFoqgFailed = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
+        if (_rescueBodyForFoqgFailed && userInput.trim().length > 0) {
+          try {
+            const { validateAndGateOutput: _foqgFailedFn } = await import("./final-output-quality-gate");
+            const _foqgFailedResult = await _foqgFailedFn({
+              synthesizedOutput: _rescueBodyForFoqgFailed,
+              publicDecisionOutput: null,
+              userInput,
+              routeFamily: (ai.lockedRouteFamily as string | null) ?? (session?.routeFamily as string | null) ?? (ai.domainFamily as string | null) ?? null,
+              sessionId,
+            });
+            if (_foqgFailedResult.action === "withhold") {
+              _foqgFailedPromoApproved = false;
+              v2Pub = _v2PubBase;
+              console.warn(
+                `[BUG-007][FOQG-FAILED-PROMO] session=${sessionId}: quality gate WITHHELD ` +
+                `rescue body — reverting failed→advisory promotion. ` +
+                `reason=${_foqgFailedResult.reason} failedChecks=[${_foqgFailedResult.failedChecks.join(",")}]`,
+              );
+            }
+          } catch (_foqgFailedErr) {
+            // BUG-007: Fail-CLOSED — if validateAndGateOutput throws, block the promotion.
+            // An answer that cannot be quality-gated must not be published as advisory
+            // via the failed→advisory rescue path.
+            _foqgFailedPromoApproved = false;
+            v2Pub = _v2PubBase;
+            console.error(
+              `[BUG-007][FOQG-FAILED-PROMO] session=${sessionId}: quality gate threw — ` +
+              `failed→advisory promotion BLOCKED (fail-closed):`,
+              _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
+            );
+          }
+        }
+        if (_foqgFailedPromoApproved) {
+          const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : _auditLogRescueIsSubstantive ? "audit-log-rescue" : "Bug-B";
+          emitRescuePathPromoted(storage, {
+            rescueType: _rescueType,
+            fromState: "failed",
+            toState: "advisory",
+            sessionId,
+            detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive} auditLogRescue=${_auditLogRescueIsSubstantive}`,
+          });
+          // Task #1769 — ensure rescue-path sessions always produce a manifest entry
+          // so channel-diagnostic coverage is not gapped by bypassed synthesizeFinalAnswer.
+          emitRescuePathManifest(storage, sessionId);
+        }
       }
       // ─── Task #1358: OUTPUT INTEGRITY GATE — runtime enforcement ──────
       // Before routing to the resolver, check BREACH_OUTPUT_COLLAPSE for any
@@ -1011,6 +1053,17 @@ export async function persistCanonicalTerminalState(
               );
               return callSynthesisForRecovery(prompt, RECOVERY_SYSTEM_PROMPT, maxTokens, timeoutMs, sessionId);
             },
+            // BUG-007: Thread userInput and routeFamily so the ladder's quality gate
+            // (validateAndGateOutput in _checkAndReturn) can detect refusal language,
+            // missing advisory structure, and substance padding on recovered bodies.
+            // _effectiveRouteFamily is not yet computed here (it is resolved after this
+            // block); use the same fallback ladder the resolver uses at line ~1170+.
+            userInput,
+            routeFamily:
+              (ai.lockedRouteFamily as string | null)
+              ?? (session?.routeFamily as string | null)
+              ?? (ai.domainFamily as string | null)
+              ?? null,
           });
           if (_recoveryResult.recovered && _recoveryResult.recoveredBody) {
             console.info(
@@ -1370,8 +1423,49 @@ export async function persistCanonicalTerminalState(
       // exhausted recovery must never be published, regardless of what the resolver
       // returns. The resolver operates on the (collapsed) body and would incorrectly
       // return "certified" or "advisory" for it, which is structurally wrong.
+      //
+      // BUG-007: Before finalizing the withheld→advisory promotion, run the full
+      // quality gate (validateAndGateOutput) on the rescue body. The resolver only
+      // checks truth-integrity and structural candidacy; it cannot detect refusal
+      // language, missing advisory structure, or substance padding. If the quality
+      // gate withholds, block the promotion (_foqgWithheldPromoApproved = false)
+      // so the session remains "withheld" instead of publishing disqualified content.
+      let _foqgWithheldPromoApproved = true;
+      if (v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable) {
+        const _rescueBodyForFoqgWithheld = _synthRecovered || _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
+        if (_rescueBodyForFoqgWithheld && userInput.trim().length > 0) {
+          try {
+            const { validateAndGateOutput: _foqgWithheldFn } = await import("./final-output-quality-gate");
+            const _foqgWithheldResult = await _foqgWithheldFn({
+              synthesizedOutput: _rescueBodyForFoqgWithheld,
+              publicDecisionOutput: null,
+              userInput,
+              routeFamily: _effectiveRouteFamily,
+              sessionId,
+            });
+            if (_foqgWithheldResult.action === "withhold") {
+              _foqgWithheldPromoApproved = false;
+              console.warn(
+                `[BUG-007][FOQG-WITHHELD-PROMO] session=${sessionId}: quality gate WITHHELD ` +
+                `rescue body — blocking withheld→advisory promotion. ` +
+                `reason=${_foqgWithheldResult.reason} failedChecks=[${_foqgWithheldResult.failedChecks.join(",")}]`,
+              );
+            }
+          } catch (_foqgWithheldErr) {
+            // BUG-007: Fail-CLOSED — if validateAndGateOutput throws, block the promotion.
+            // An answer that cannot be quality-gated must not be published as advisory
+            // via the withheld→advisory rescue path.
+            _foqgWithheldPromoApproved = false;
+            console.error(
+              `[BUG-007][FOQG-WITHHELD-PROMO] session=${sessionId}: quality gate threw — ` +
+              `withheld→advisory promotion BLOCKED (fail-closed):`,
+              _foqgWithheldErr instanceof Error ? _foqgWithheldErr.message : String(_foqgWithheldErr),
+            );
+          }
+        }
+      }
       const v2PubEffective: TerminalOutcomePublicationState =
-        v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable
+        v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable && _foqgWithheldPromoApproved
           ? "advisory"
           : v2Pub;
       // Task #1334 — emit RESCUE_PATH_PROMOTED for withheld → advisory promotion.

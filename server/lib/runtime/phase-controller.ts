@@ -14,6 +14,7 @@ import {
   patchAdaptiveIntelligence,
   runWithPhaseContext,
   invalidatePhaseSnapshot,
+  FINALIZATION_INSTANCE_ID,
 } from "./execution-context";
 import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
@@ -178,9 +179,25 @@ import {
 // not at module load, so DISABLE_PARALLEL_PHASE_GROUPS can be toggled without
 // a process restart. The helper below keeps the two paths in sync.
 
-// Per-session mutex for progressiveDecisionStateMerge.  Parallel phases in the
-// same group may call this concurrently; the mutex serialises the
-// read-modify-write on decisionState so no delta is lost.
+// BUG-005: Two-tier write-serialization strategy for JSONB fields on the sessions row.
+//
+// Tier 1 — adaptiveIntelligence JSONB (covers the vast majority of phase writes):
+//   All writes go through patchAdaptiveIntelligence() in server/lib/runtime/execution-context.ts.
+//   That function maintains _aiPatchMutex (a per-session promise-chain mutex) for non-narrow
+//   patches and routes narrow single-key patches through the atomic jsonb_set writer
+//   (updateSessionAdaptiveIntelligenceField).  Every patchAdaptiveIntelligence() call site in
+//   this file — including all parallel-phase-group call sites — is serialised through that mutex.
+//   No direct updateSessionAdaptiveIntelligence() calls exist in parallel phase groups.
+//
+// Tier 2 — decisionState sub-key (nested JSONB merge, decision-route phases only):
+//   progressiveDecisionStateMerge() performs a read-modify-write on the decisionState key
+//   inside adaptiveIntelligence.  Because this sub-merge cannot be expressed as a single
+//   atomic jsonb_set (it requires a full read to compute the merge), it uses its own
+//   per-session lock (_dsWriteQueues / _withDecisionStateLock) to serialise concurrent
+//   calls from parallel phases in the same group.
+//
+// These two tiers are distinct and complementary.  _dsWriteQueues handles decisionState only;
+// _aiPatchMutex in execution-context.ts handles all other adaptiveIntelligence keys.
 const _dsWriteQueues = new Map<number, Promise<void>>();
 
 // ── Silent-catch observability helper ────────────────────────────────────────
@@ -6367,8 +6384,42 @@ Return ONLY the question text, nothing else.`,
   // certifyDecisionOutput (decision-validity-certifier) → REMOVED, Task #522 replaces
   // ──────────────────────────────────────────────────────────────────────────
   //
-  // IDEMPOTENCY: _postDeliveryIifeStarted guards against duplicate execution if
-  // finalizeSession is invoked more than once for the same session.
+  // BUG-006: DB-level atomic finalization claim — the authoritative cross-process guard.
+  // The in-memory _postDeliveryIifeStarted Set (below) is kept as a same-process fast-path
+  // dedup, but it cannot protect against crash-recovery scenarios where a second process
+  // starts and calls finalizeSession() for the same session.  The DB-level claim survives
+  // restarts and is the sole ground truth for whether finalization has been claimed.
+  //
+  // Claim ID format: "finalizeSession:{FINALIZATION_INSTANCE_ID}:{timestamp}" where
+  // FINALIZATION_INSTANCE_ID is a UUID generated once at module-load (execution-context.ts).
+  // This allows persistTerminalOutcome() — which runs inside this IIFE — to detect that the
+  // session is already claimed by THIS process instance and proceed as an authorized inner
+  // writer rather than returning skipped. Unlike process.pid, the UUID is unique across
+  // container replicas that commonly share PID 1.
+  const _fsClaim = `finalizeSession:${FINALIZATION_INSTANCE_ID}:${Date.now()}`;
+  try {
+    const _fsDbClaimAcquired = await storage.tryClaimFinalization(sessionId, _fsClaim);
+    if (!_fsDbClaimAcquired) {
+      console.warn(
+        `[BUG-006][FINALIZE-GUARD] Session ${sessionId}: DB-level finalization claim denied ` +
+        `— session already claimed or terminal. Skipping duplicate invocation.`,
+      );
+      if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+      return { ecpeSummary };
+    }
+  } catch (_claimGuardErr: unknown) {
+    // Non-fatal: migration 0076 (finalization_claimed_at column) may not yet be applied.
+    // Fall through to the in-memory guard; persistTerminalOutcome's own claim gate
+    // remains active as the fallback dedup mechanism.
+    console.warn(
+      `[BUG-006][FINALIZE-GUARD] Session ${sessionId}: DB finalization claim check failed ` +
+      `(non-fatal — likely migration 0076 not applied): `,
+      _claimGuardErr instanceof Error ? _claimGuardErr.message : String(_claimGuardErr),
+    );
+  }
+
+  // IDEMPOTENCY: _postDeliveryIifeStarted guards against duplicate execution within
+  // the same process (fast path, no extra DB round-trip for in-process duplicates).
   if (_postDeliveryIifeStarted.has(sessionId)) {
     console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background IIFE already started — skipping duplicate invocation.`);
     if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
@@ -10031,7 +10082,10 @@ async function advanceSessionInner(
       selectionReason: undefined,
       suppressionReason,
     };
-    // Persist skip record (best-effort, uses updateSessionAdaptiveIntelligence)
+    // Persist skip record (best-effort).
+    // BUG-005: uses patchAdaptiveIntelligence (NOT storage.updateSessionAdaptiveIntelligence
+    // directly) so the write is serialised through _aiPatchMutex in execution-context.ts —
+    // consistent with all other adaptiveIntelligence writes in this file.
     try {
       const skipSessionForDomain = await getCachedSession(sessionId);
       const skipAIForDomain = (skipSessionForDomain?.adaptiveIntelligence as Record<string, unknown>) || {};

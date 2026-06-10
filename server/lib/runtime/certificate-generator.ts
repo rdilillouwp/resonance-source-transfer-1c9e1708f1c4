@@ -242,10 +242,17 @@ function sanitizeVerificationUrl(url: string): string {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") {
+      // BUG-002: Block any non-https scheme (javascript:, data:, http:, blob:, etc.).
+      // Log so ops can detect attempts to inject attacker-controlled URLs into certificates.
+      console.warn(
+        `[BUG-002][CERT-URL-BLOCKED] sanitizeVerificationUrl: rejected non-https scheme ` +
+        `"${parsed.protocol}" — returning safe placeholder.`,
+      );
       return "#invalid-url";
     }
     return escHtml(url);
   } catch {
+    // Malformed URL — cannot determine scheme; fail closed.
     return "#invalid-url";
   }
 }

@@ -87,6 +87,20 @@ export interface SynthesisRecoveryInput {
    * is not supplied.
    */
   providerRetryContext?: ProviderRetryContext | null;
+  /**
+   * BUG-007: The original user input for this session, forwarded to
+   * validateAndGateOutput so the quality gate can check refusal language,
+   * advisory structure, and substance. When absent, the quality gate step
+   * is skipped (integrity gate alone guards the body). Safe to omit in
+   * test contexts that do not want LLM calls.
+   */
+  userInput?: string | null;
+  /**
+   * BUG-007: The resolved route family for this session, forwarded to
+   * validateAndGateOutput so route-specific quality checks (advisory
+   * structure, decision boundary, conditional framing) fire correctly.
+   */
+  routeFamily?: string | null;
 }
 
 // ── Prompt builders ───────────────────────────────────────────────────────
@@ -181,37 +195,93 @@ export async function runSynthesisRecoveryLadder(
   const phaseOutputs = providerRetryContext?.phaseOutputs ?? [];
   const originalPrompt = providerRetryContext?.originalPrompt;
 
-  const _checkAndReturn = (
+  // BUG-007: _checkAndReturn is now async so it can run validateAndGateOutput
+  // (the full quality gate with LLM repair) after the structural integrity gate
+  // passes. Previously the ladder only checked structural integrity
+  // (checkOutputIntegrityGate) — refusal language, advisory structure failures,
+  // and substance problems could slip through into published advisory output.
+  const _checkAndReturn = async (
     body: string,
     source: RecoveredSource,
     stepName: string,
-  ): SynthesisRecoveryResult | null => {
+  ): Promise<SynthesisRecoveryResult | null> => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: body,
       baselineOutput: baselineOutput || null,
       publicationState,
     });
-    if (!result.breach) {
-      console.info(
-        `[SYNTHESIS-RECOVERY] session=${sessionId} step=${stepName} RECOVERED ` +
-        `source=${source} bodyLen=${body.length} baselineLen=${result.baselineLen}`,
+    if (result.breach) {
+      console.warn(
+        `[SYNTHESIS-RECOVERY] session=${sessionId} step=${stepName} FAILED ` +
+        `source=${source} bodyLen=${body.length} baselineLen=${result.baselineLen} ` +
+        `reason=${result.breachDetail ?? "gate_breach"}`,
       );
-      return {
-        recovered: true,
-        recoveredBody: body,
-        recoveredSource: source,
-        ladderStepsAttempted: stepsAttempted,
-        exhausted: false,
-        detail: `Recovery succeeded via ${source} (${body.length} chars, gate passed)`,
-      };
+      return null;
     }
-    console.warn(
-      `[SYNTHESIS-RECOVERY] session=${sessionId} step=${stepName} FAILED ` +
-      `source=${source} bodyLen=${body.length} baselineLen=${result.baselineLen} ` +
-      `reason=${result.breachDetail ?? "gate_breach"}`,
+
+    // BUG-007: Pass the recovered body through the full quality gate before
+    // accepting it. The integrity gate above only checks structural collapse
+    // (output length vs baseline); it cannot detect refusal language, missing
+    // advisory structure, substance padding, or listicle patterns. The quality
+    // gate also applies a single LLM repair pass when those checks fail.
+    //
+    // Skip when userInput is absent — quality gate requires a prompt to detect
+    // refusals and route-specific structural requirements. In that case we
+    // fall through to integrity-gate-only acceptance (test / degraded contexts).
+    const _userInput = input.userInput ?? "";
+    let _effectiveBody = body;
+    if (_userInput.trim().length > 0) {
+      try {
+        const { validateAndGateOutput } = await import("../final-output-quality-gate");
+        const _qgResult = await validateAndGateOutput({
+          synthesizedOutput: body,
+          publicDecisionOutput: null,
+          userInput: _userInput,
+          routeFamily: input.routeFamily ?? null,
+          sessionId,
+        });
+        if (_qgResult.action === "withhold") {
+          console.warn(
+            `[SYNTHESIS-RECOVERY][BUG-007] session=${sessionId} step=${stepName} ` +
+            `QUALITY-GATE-WITHHELD source=${source} reason=${_qgResult.reason} ` +
+            `failedChecks=[${_qgResult.failedChecks.join(",")}]`,
+          );
+          return null;
+        }
+        if (_qgResult.action === "repaired" && _qgResult.repairedSynthesizedOutput) {
+          console.info(
+            `[SYNTHESIS-RECOVERY][BUG-007] session=${sessionId} step=${stepName} ` +
+            `QUALITY-GATE-REPAIRED source=${source} failedChecks=[${_qgResult.failedChecks.join(",")}]`,
+          );
+          _effectiveBody = _qgResult.repairedSynthesizedOutput;
+        }
+      } catch (_qgErr) {
+        // BUG-007: Fail-CLOSED — if validateAndGateOutput throws, reject this rung.
+        // An answer that cannot be quality-gated must not be published via the recovery
+        // path. Fail-open would allow a substance-free or malformed body to bypass the
+        // final quality gate and reach users as advisory output.
+        console.error(
+          `[SYNTHESIS-RECOVERY][BUG-007] session=${sessionId} step=${stepName} ` +
+          `quality gate threw — rung REJECTED (fail-closed):`,
+          _qgErr instanceof Error ? _qgErr.message : String(_qgErr),
+        );
+        return null;
+      }
+    }
+
+    console.info(
+      `[SYNTHESIS-RECOVERY] session=${sessionId} step=${stepName} RECOVERED ` +
+      `source=${source} bodyLen=${_effectiveBody.length} baselineLen=${result.baselineLen}`,
     );
-    return null;
+    return {
+      recovered: true,
+      recoveredBody: _effectiveBody,
+      recoveredSource: source,
+      ladderStepsAttempted: stepsAttempted,
+      exhausted: false,
+      detail: `Recovery succeeded via ${source} (${_effectiveBody.length} chars, gate passed)`,
+    };
   };
 
   // ── Provider rungs (P1–P3) ────────────────────────────────────────────
@@ -224,7 +294,7 @@ export async function runSynthesisRecoveryLadder(
       const p1Body = await providerRetrySynthesisFn("no_compression", p1Prompt, 6000, 120_000);
       if (p1Body && p1Body.trim().length > 0 && !testedBodies.has(p1Body)) {
         testedBodies.add(p1Body);
-        const hit = _checkAndReturn(p1Body, "provider_no_compression", p1Step);
+        const hit = await _checkAndReturn(p1Body, "provider_no_compression", p1Step);
         if (hit) return hit;
       }
     } catch (p1Err: unknown) {
@@ -242,7 +312,7 @@ export async function runSynthesisRecoveryLadder(
       const p2Body = await providerRetrySynthesisFn("reduced_context", p2Prompt, 4000, 90_000);
       if (p2Body && p2Body.trim().length > 0 && !testedBodies.has(p2Body)) {
         testedBodies.add(p2Body);
-        const hit = _checkAndReturn(p2Body, "provider_reduced_context", p2Step);
+        const hit = await _checkAndReturn(p2Body, "provider_reduced_context", p2Step);
         if (hit) return hit;
       }
     } catch (p2Err: unknown) {
@@ -260,7 +330,7 @@ export async function runSynthesisRecoveryLadder(
       const p3Body = await providerRetrySynthesisFn("fallback_provider", p3Prompt, 3000, 60_000);
       if (p3Body && p3Body.trim().length > 0 && !testedBodies.has(p3Body)) {
         testedBodies.add(p3Body);
-        const hit = _checkAndReturn(p3Body, "provider_fallback", p3Step);
+        const hit = await _checkAndReturn(p3Body, "provider_fallback", p3Step);
         if (hit) return hit;
       }
     } catch (p3Err: unknown) {
@@ -286,7 +356,7 @@ export async function runSynthesisRecoveryLadder(
     const stepName = `attempt_${source}`;
     stepsAttempted.push(stepName);
 
-    const hit = _checkAndReturn(body, source, stepName);
+    const hit = await _checkAndReturn(body, source, stepName);
     if (hit) return hit;
   }
 
