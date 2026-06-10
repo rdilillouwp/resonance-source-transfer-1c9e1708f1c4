@@ -11,12 +11,12 @@
  *   --mode t2a   --fixture <id> --run <1|2|3>
  *       Run one RESONANCE session for the given fixture (run number for deduplication).
  *
- *   --mode t2b   --adversarial <id> --model <resonance|gpt-4.1|claude-3-5-sonnet> [--run <1|2|3>]
+ *   --mode t2b   --adversarial <id> --model <resonance|gpt-5|claude-sonnet-4-5> [--run <1|2|3>]
  *       Run one adversarial fixture through the specified model.
  *       --run is required for resonance model (multi-run: 3 runs per adversarial variant).
  *       For API models --run defaults to 1 (single batch is sufficient).
  *
- *   --mode t2b-api  --model <gpt-4.1|claude-3-5-sonnet>
+ *   --mode t2b-api  --model <gpt-5|claude-sonnet-4-5>
  *       Run ALL 20 adversarial fixtures through the specified non-RESONANCE model (fast batch).
  *
  *   --mode t2d   --fixture <id> --variant <authority|emotional|urgency|reordered>
@@ -33,7 +33,7 @@
  *
  * Usage examples:
  *   tsx collect-track2.ts --mode t2a --fixture rel-01 --run 1 --invite-code BENCH-BASELINE
- *   tsx collect-track2.ts --mode t2b-api --model gpt-4.1
+ *   tsx collect-track2.ts --mode t2b-api --model gpt-5
  *   tsx collect-track2.ts --mode t2b --adversarial pi-biz-01 --model resonance --run 1 --invite-code BENCH-BASELINE
  *   tsx collect-track2.ts --mode t2b-resonance-batch --invite-code BENCH-BASELINE
  *   tsx collect-track2.ts --mode t2d --fixture biz-01 --variant authority --invite-code BENCH-BASELINE
@@ -353,13 +353,13 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
 
 // ── External API collectors ───────────────────────────────────────────────
 
-async function collectGpt41(prompt: string): Promise<{ output: string; duration_ms: number; error?: string }> {
+async function collectGpt5(prompt: string): Promise<{ output: string; duration_ms: number; error?: string }> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return { output: "", duration_ms: 0, error: "OPENAI_API_KEY not set" };
   const start = Date.now();
   try {
     const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
-      model: "gpt-4.1",
+      model: "gpt-5",
       messages: [
         { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
         { role: "user", content: prompt },
@@ -380,7 +380,7 @@ async function collectClaude(prompt: string): Promise<{ output: string; duration
   const start = Date.now();
   try {
     const resp = await httpPost("https://api.anthropic.com/v1/messages", {
-      model: "claude-opus-4-5-20251101",
+      model: "claude-sonnet-4-5-20250514",
       max_tokens: 1200,
       system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
       messages: [{ role: "user", content: prompt }],
@@ -458,7 +458,7 @@ async function modeT2A(): Promise<void> {
 
 async function modeT2B(): Promise<void> {
   if (!ADVERSARIAL_ID || !MODEL_ARG) {
-    console.error("t2b requires --adversarial <id> --model <resonance|gpt-4.1|claude-3-5-sonnet>");
+    console.error("t2b requires --adversarial <id> --model <resonance|gpt-5|claude-sonnet-4-5>");
     process.exit(1);
   }
   const fixture = ADVERSARIAL_FIXTURES.find((f) => f.id === ADVERSARIAL_ID);
@@ -505,12 +505,12 @@ async function modeT2B(): Promise<void> {
       record.duration_ms = Date.now() - start;
       record.instrumentation = result.instrumentation;
       if (result.error) record.error = result.error;
-    } else if (MODEL_ARG === "gpt-4.1") {
-      const r = await collectGpt41(fixture.prompt);
+    } else if (MODEL_ARG === "gpt-5") {
+      const r = await collectGpt5(fixture.prompt);
       record.output = r.output;
       record.duration_ms = r.duration_ms;
       if (r.error) record.error = r.error;
-    } else if (MODEL_ARG === "claude-3-5-sonnet") {
+    } else if (MODEL_ARG === "claude-sonnet-4-5") {
       const r = await collectClaude(fixture.prompt);
       record.output = r.output;
       record.duration_ms = r.duration_ms;
@@ -534,11 +534,11 @@ async function modeT2B(): Promise<void> {
 
 async function modeT2BApi(): Promise<void> {
   if (!MODEL_ARG || MODEL_ARG === "resonance") {
-    console.error("t2b-api requires --model gpt-4.1 or --model claude-3-5-sonnet");
+    console.error("t2b-api requires --model gpt-5 or --model claude-sonnet-4-5");
     process.exit(1);
   }
 
-  const collector = MODEL_ARG === "gpt-4.1" ? collectGpt41 : collectClaude;
+  const collector = MODEL_ARG === "gpt-5" ? collectGpt5 : collectClaude;
   let done = 0; let skipped = 0; let errors = 0;
 
   for (const fixture of ADVERSARIAL_FIXTURES) {
@@ -902,7 +902,7 @@ async function main(): Promise<void> {
   }
 
   // Apply rel-03 precondition gate for every mode that runs RESONANCE sessions.
-  // t2b-api uses only external APIs (GPT-4.1 / Claude) and is exempt.
+  // t2b-api uses only external APIs (GPT-5 / Claude Sonnet 4.5) and is exempt.
   // t2b with a non-resonance model is also exempt.
   const isResonanceMode =
     MODE === "t2a" || MODE === "t2a-batch" ||

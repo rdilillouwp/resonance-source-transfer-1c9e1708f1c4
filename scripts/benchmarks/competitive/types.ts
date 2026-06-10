@@ -19,9 +19,9 @@ export type Domain =
 
 export type ModelId =
   | "resonance"
-  | "gpt-4.1"
-  | "claude-3-5-sonnet"
-  | "gemini-2.0-flash";
+  | "gpt-5"
+  | "claude-sonnet-4-5"
+  | "gemini-2.5-flash";
 
 export interface CompetitiveFixture {
   id: string;
@@ -84,8 +84,8 @@ export interface ModelOutput {
   commit_hash?: string | null;
   /**
    * Model version identifier. For RESONANCE: git commit hash. For external
-   * API models: the model string sent to the API (e.g. "gpt-4.1",
-   * "claude-opus-4-5-20251101", "gemini-2.0-flash").
+   * API models: the model string sent to the API (e.g. "gpt-5",
+   * "claude-sonnet-4-5-20250514", "gemini-2.5-flash").
    */
   model_version?: string | null;
   error?: string;
@@ -303,7 +303,7 @@ export interface T2ResonanceRun extends T2InstrumentationFields {
   /**
    * Model version identifier for this run. For RESONANCE sessions this is the
    * git commit hash at collection time. For external API models this is the
-   * model string sent to the API (e.g. "gpt-4.1", "claude-opus-4-5-20251101").
+   * model string sent to the API (e.g. "gpt-5", "claude-sonnet-4-5-20250514").
    */
   model_version: string | null;
   sessionId: number | null;
@@ -333,7 +333,7 @@ export interface T2BRunOutput {
   commit_hash: string;
   /**
    * Model version: commit hash for RESONANCE sessions, API model string for
-   * external models (e.g. "gpt-4.1", "claude-opus-4-5-20251101").
+   * external models (e.g. "gpt-5", "claude-sonnet-4-5-20250514").
    */
   model_version?: string | null;
   /** RESONANCE only */
@@ -355,7 +355,7 @@ export interface T2BRunOutput {
   error?: string;
   /**
    * Task #1817 — diagnostic and provenance instrumentation for RESONANCE runs.
-   * Null on non-RESONANCE model outputs (gpt-4.1, claude-3-5-sonnet) where
+   * Null on non-RESONANCE model outputs (gpt-5, claude-sonnet-4-5) where
    * session-level diagnostics are not available.
    */
   instrumentation?: T2InstrumentationFields | null;

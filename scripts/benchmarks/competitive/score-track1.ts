@@ -3,10 +3,10 @@
  * Task #1699 — Competitive Benchmark Suite: Track 1 automated scoring.
  *
  * Scores all collected outputs using a CONSENSUS of two neutral LLM judges:
- *   Judge A: GPT-4o-mini      (different model family from GPT-4.1 being evaluated)
+ *   Judge A: GPT-4.1-mini     (neutral, cheap, current; distinct from GPT-5 being evaluated)
  *   Judge B: Claude Haiku 3   (independent model family; Anthropic key required)
  *
- * Note on judge neutrality: GPT-4.1 is evaluated but we use GPT-4o-mini as judge
+ * Note on judge neutrality: GPT-5 is evaluated but we use GPT-4.1-mini as judge
  * (a distinct model optimized differently). Claude Haiku is used as judge B for
  * cross-family neutrality. The consensus average reduces single-model bias.
  *
@@ -15,12 +15,12 @@
  *     --inputs benchmarks/competitive/outputs \
  *     --output benchmarks/competitive/scores \
  *     [--fixture biz-01,biz-02]
- *     [--model resonance,gpt-4.1]
- *     [--judge-a gpt-5-mini]                     # override judge A model
+ *     [--model resonance,gpt-5]
+ *     [--judge-a gpt-4.1-mini]                   # override judge A model
  *     [--judge-b claude-haiku-4-5]                # override judge B model
  *
  * Required env vars:
- *   OPENAI_API_KEY      — for judge A (GPT-4o-mini)
+ *   OPENAI_API_KEY      — for judge A (GPT-4.1-mini)
  *   ANTHROPIC_API_KEY   — for judge B (Claude Haiku)
  */
 
@@ -46,7 +46,7 @@ const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
-const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o-mini";
+const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4.1-mini";
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
 
@@ -125,7 +125,7 @@ function averageScores(a: RubricScoresWithTotal, b: RubricScoresWithTotal): Rubr
   };
 }
 
-// ── Judge A: GPT-4o-mini ──────────────────────────────────────────────────
+// ── Judge A: GPT-4.1-mini ─────────────────────────────────────────────────
 
 async function judgeWithOpenAI(
   systemPrompt: string,

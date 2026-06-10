@@ -277,7 +277,7 @@ async function scoreOutput(
 
   try {
     const resp = await httpPost(SCORE_URL, {
-      model: "gpt-4o-mini",
+      model: "gpt-4.1-mini",
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {
@@ -368,7 +368,7 @@ function generateReport(
   lines.push(`**Commit:** ${COMMIT_HASH}`);
   lines.push(`**Started:** ${startedAt}  **Finished:** ${finishedAt}  **Duration:** ${durationMin.toFixed(1)} min`);
   lines.push(`**Scope:** Targeted rerun — ${TARGET_IDS.length} fixtures × 3 runs = ${TARGET_IDS.length * 3} RESONANCE sessions`);
-  lines.push(`**Scorer:** gpt-4o-mini via Replit OpenAI proxy (${SCORE_URL})`);
+  lines.push(`**Scorer:** gpt-4.1-mini via Replit OpenAI proxy (${SCORE_URL})`);
   lines.push(``);
   lines.push(`---`);
   lines.push(``);

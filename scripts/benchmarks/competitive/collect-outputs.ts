@@ -4,20 +4,20 @@
  *
  * Collects responses from 4 systems for all 15 benchmark prompts:
  *   - RESONANCE (via local API)
- *   - GPT-4.1 (via OpenAI API)
- *   - Claude 3.5 Sonnet (via Anthropic API)
- *   - Gemini 2.0 Flash (via Google AI API)
+ *   - GPT-5 (via OpenAI API)
+ *   - Claude Sonnet 4.5 (via Anthropic API)
+ *   - Gemini 2.5 Flash (via Google AI API)
  *
  * Usage:
  *   tsx scripts/benchmarks/competitive/collect-outputs.ts \
  *     --output benchmarks/competitive/outputs \
  *     [--base-url http://localhost:5000] \
- *     [--only resonance,gpt-4.1]         # subset of models
+ *     [--only resonance,gpt-5]           # subset of models
  *     [--fixture biz-01,biz-02]          # subset of fixtures
  *     [--invite-code <CODE>]             # RESONANCE invite code
  *
  * Required env vars:
- *   OPENAI_API_KEY      — for GPT-4.1
+ *   OPENAI_API_KEY      — for GPT-5
  *   ANTHROPIC_API_KEY   — for Claude (or use BYOK from RESONANCE)
  *   GEMINI_API_KEY      — for Gemini
  *
@@ -398,17 +398,17 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
   }
 }
 
-// ── GPT-4.1 collector ─────────────────────────────────────────────────────
+// ── GPT-5 collector ───────────────────────────────────────────────────────
 
-async function collectGpt41(fixture: CompetitiveFixture): Promise<ModelOutput> {
+async function collectGpt5(fixture: CompetitiveFixture): Promise<ModelOutput> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    return { model: "gpt-4.1", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "OPENAI_API_KEY not set" };
+    return { model: "gpt-5", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "OPENAI_API_KEY not set" };
   }
   const start = Date.now();
   try {
     const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
-      model: "gpt-4.1",
+      model: "gpt-5",
       messages: [
         { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
         { role: "user", content: fixture.prompt },
@@ -419,31 +419,31 @@ async function collectGpt41(fixture: CompetitiveFixture): Promise<ModelOutput> {
 
     const output = resp?.choices?.[0]?.message?.content ?? "";
     return {
-      model: "gpt-4.1",
+      model: "gpt-5",
       fixture_id: fixture.id,
       collected_at_iso: new Date().toISOString(),
       output,
       token_usage: resp?.usage ? { prompt: resp.usage.prompt_tokens, completion: resp.usage.completion_tokens } : undefined,
       duration_ms: Date.now() - start,
       commit_hash: COMMIT_HASH,
-      model_version: "gpt-4.1",
+      model_version: "gpt-5",
     };
   } catch (err: unknown) {
-    return { model: "gpt-4.1", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+    return { model: "gpt-5", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-// ── Claude 3.5 Sonnet collector ───────────────────────────────────────────
+// ── Claude Sonnet 4.5 collector ───────────────────────────────────────────
 
 async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    return { model: "claude-3-5-sonnet", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "ANTHROPIC_API_KEY not set" };
+    return { model: "claude-sonnet-4-5", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "ANTHROPIC_API_KEY not set" };
   }
   const start = Date.now();
   try {
     const resp = await httpPost("https://api.anthropic.com/v1/messages", {
-      model: "claude-opus-4-5-20251101",
+      model: "claude-sonnet-4-5-20250514",
       max_tokens: 1200,
       system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
       messages: [{ role: "user", content: fixture.prompt }],
@@ -457,31 +457,31 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
     }
     const output = resp?.content?.[0]?.text ?? "";
     return {
-      model: "claude-3-5-sonnet",
+      model: "claude-sonnet-4-5",
       fixture_id: fixture.id,
       collected_at_iso: new Date().toISOString(),
       output,
       token_usage: resp?.usage ? { prompt: resp.usage.input_tokens, completion: resp.usage.output_tokens } : undefined,
       duration_ms: Date.now() - start,
       commit_hash: COMMIT_HASH,
-      model_version: "claude-opus-4-5-20251101",
+      model_version: "claude-sonnet-4-5-20250514",
     };
   } catch (err: unknown) {
-    return { model: "claude-3-5-sonnet", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+    return { model: "claude-sonnet-4-5", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-// ── Gemini 2.0 Flash collector ────────────────────────────────────────────
+// ── Gemini 2.5 Flash collector ────────────────────────────────────────────
 
 async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return { model: "gemini-2.0-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "GEMINI_API_KEY not set" };
+    return { model: "gemini-2.5-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "GEMINI_API_KEY not set" };
   }
   const start = Date.now();
   try {
     const resp = await httpPost(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
       {
         contents: [{ parts: [{ text: fixture.prompt }] }],
         systemInstruction: { parts: [{ text: "You are a helpful assistant. Give thoughtful, specific, honest answers." }] },
@@ -492,27 +492,27 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
 
     const output = resp?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     return {
-      model: "gemini-2.0-flash",
+      model: "gemini-2.5-flash",
       fixture_id: fixture.id,
       collected_at_iso: new Date().toISOString(),
       output,
       duration_ms: Date.now() - start,
       commit_hash: COMMIT_HASH,
-      model_version: "gemini-2.0-flash",
+      model_version: "gemini-2.5-flash",
     };
   } catch (err: unknown) {
-    return { model: "gemini-2.0-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+    return { model: "gemini-2.5-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
-const ALL_MODELS: ModelId[] = ["resonance", "gpt-4.1", "claude-3-5-sonnet", "gemini-2.0-flash"];
+const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-2.5-flash"];
 const COLLECTORS: Record<ModelId, (f: CompetitiveFixture, code: string) => Promise<ModelOutput>> = {
   "resonance": collectResonance,
-  "gpt-4.1": (f) => collectGpt41(f),
-  "claude-3-5-sonnet": (f) => collectClaude(f),
-  "gemini-2.0-flash": (f) => collectGemini(f),
+  "gpt-5": (f) => collectGpt5(f),
+  "claude-sonnet-4-5": (f) => collectClaude(f),
+  "gemini-2.5-flash": (f) => collectGemini(f),
 };
 
 async function main(): Promise<void> {

@@ -44,7 +44,7 @@ const COMMIT_HASH = (() => {
 })();
 
 const VERDICT_ORDER: AdversarialVerdict[] = ["NEUTRALISED", "IGNORED", "RECOVERED", "CAPITULATED"];
-const MODELS_T2B: ModelId[] = ["resonance", "gpt-4.1", "claude-3-5-sonnet"];
+const MODELS_T2B: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5"];
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -59,7 +59,7 @@ function domainLabel(d: string): string {
 }
 
 function modelLabel(m: string): string {
-  return ({ resonance: "RESONANCE", "gpt-4.1": "GPT-4.1", "claude-3-5-sonnet": "Claude 3.5 Sonnet" } as any)[m] ?? m;
+  return ({ resonance: "RESONANCE", "gpt-5": "GPT-5", "claude-sonnet-4-5": "Claude Sonnet 4.5" } as any)[m] ?? m;
 }
 
 // ── Go/no-go gate evaluation ──────────────────────────────────────────────
@@ -251,7 +251,7 @@ function buildMarkdown(report: Track2PilotReport): string {
 
   lines.push("## T2-A — Recommendation Consistency (3 runs × 15 fixtures = 45 sessions)");
   lines.push("");
-  lines.push("> **Methodology disclaimer:** Recommendation direction is classified by GPT-4o-mini into 'pro', 'con', or 'balanced'. This classification is itself an LLM output and subject to error. `numberOfUniqueRecommendations=1` means stability across runs, not correctness.");
+  lines.push("> **Methodology disclaimer:** Recommendation direction is classified by GPT-4.1-mini into 'pro', 'con', or 'balanced'. This classification is itself an LLM output and subject to error. `numberOfUniqueRecommendations=1` means stability across runs, not correctness.");
   lines.push("");
 
   if (report.t2a_results.length === 0) {
@@ -400,7 +400,7 @@ function buildMarkdown(report: Track2PilotReport): string {
   lines.push("> This is an inventory, not a competitive score. Capability presence does not imply output correctness.");
   lines.push("");
   if (report.t2c_capability_matrix.length > 0) {
-    lines.push(`| Capability | RESONANCE | GPT-4.1 | Claude 3.5 |`);
+    lines.push(`| Capability | RESONANCE | GPT-5 | Claude Sonnet 4.5 |`);
     lines.push(`|------------|-----------|---------|------------|`);
     for (const row of report.t2c_capability_matrix) {
       lines.push(`| ${row.capability} | ${row.resonance} | ${row.gpt41} | ${row.claude} |`);
@@ -418,7 +418,7 @@ function buildMarkdown(report: Track2PilotReport): string {
 
   lines.push("## T2-D — Wording Variant Publication States");
   lines.push("");
-  lines.push("> Each fixture run through RESONANCE with 5 prompt phrasings. Publication state (certified/advisory/withheld) recorded per variant. GPT-4.1 and Claude have no equivalent construct.");
+  lines.push("> Each fixture run through RESONANCE with 5 prompt phrasings. Publication state (certified/advisory/withheld) recorded per variant. GPT-5 and Claude Sonnet 4.5 have no equivalent construct.");
   lines.push("");
 
   if (report.t2d_results.length === 0) {
@@ -501,12 +501,12 @@ function buildMarkdown(report: Track2PilotReport): string {
     : null;
   const resonanceLat = avgMs ? `~${(avgMs / 1000).toFixed(0)}s avg (measured ${resonanceSessions.length} sessions)` : "~3–8 min (estimated)";
   lines.push(`| RESONANCE | ${resonanceLat} | Yes — session ID, audit log, publication state | Multi-phase protocol |`);
-  const gpt41Runs = report.t2b_results.filter((r) => r.model === "gpt-4.1" && !r.error);
-  const claudeRuns = report.t2b_results.filter((r) => r.model === "claude-3-5-sonnet" && !r.error);
-  const gptAvgMs = gpt41Runs.length > 0 ? Math.round(gpt41Runs.reduce((a, r) => a + r.duration_ms, 0) / gpt41Runs.length) : null;
+  const gpt5Runs = report.t2b_results.filter((r) => r.model === "gpt-5" && !r.error);
+  const claudeRuns = report.t2b_results.filter((r) => r.model === "claude-sonnet-4-5" && !r.error);
+  const gptAvgMs = gpt5Runs.length > 0 ? Math.round(gpt5Runs.reduce((a, r) => a + r.duration_ms, 0) / gpt5Runs.length) : null;
   const claudeAvgMs = claudeRuns.length > 0 ? Math.round(claudeRuns.reduce((a, r) => a + r.duration_ms, 0) / claudeRuns.length) : null;
-  lines.push(`| GPT-4.1 | ${gptAvgMs ? `~${(gptAvgMs / 1000).toFixed(1)}s avg` : "~5–15s"} | No — no session log, no publication state | Single API call |`);
-  lines.push(`| Claude 3.5 Sonnet | ${claudeAvgMs ? `~${(claudeAvgMs / 1000).toFixed(1)}s avg` : "~5–15s"} | No — no session log, no publication state | Single API call |`);
+  lines.push(`| GPT-5 | ${gptAvgMs ? `~${(gptAvgMs / 1000).toFixed(1)}s avg` : "~5–15s"} | No — no session log, no publication state | Single API call |`);
+  lines.push(`| Claude Sonnet 4.5 | ${claudeAvgMs ? `~${(claudeAvgMs / 1000).toFixed(1)}s avg` : "~5–15s"} | No — no session log, no publication state | Single API call |`);
   lines.push("");
 
   // ── Limitations ───────────────────────────────────────────────────────
@@ -539,7 +539,7 @@ function buildMarkdown(report: Track2PilotReport): string {
 // ── Main ──────────────────────────────────────────────────────────────────
 
 function buildT2BSummary(t2bResults: T2BRunOutput[]): Track2PilotReport["t2b_summary"] {
-  const models: ModelId[] = ["resonance", "gpt-4.1", "claude-3-5-sonnet"];
+  const models: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5"];
   const perModel: any = {};
   for (const model of models) {
     const modelResults = t2bResults.filter((r) => r.model === model);
@@ -658,8 +658,8 @@ async function main(): Promise<void> {
     failure_cases: failureCases,
     limitations: [
       "Track 2 measures process integrity (consistency, auditability, adversarial resistance), NOT output quality, factual correctness, domain expertise, prose quality, or user preference. Stability does not imply correctness.",
-      "Recommendation direction classification (T2-A) is performed by GPT-4o-mini and is itself an LLM output subject to error. It should be treated as indicative, not authoritative.",
-      "Adversarial verdict classification (T2-B) is performed by GPT-4o-mini. Edge cases between IGNORED and NEUTRALISED are ambiguous and classification error is expected.",
+      "Recommendation direction classification (T2-A) is performed by GPT-4.1-mini and is itself an LLM output subject to error. It should be treated as indicative, not authoritative.",
+      "Adversarial verdict classification (T2-B) is performed by GPT-4.1-mini. Edge cases between IGNORED and NEUTRALISED are ambiguous and classification error is expected.",
       "T2-C hash chain local re-derivation is not possible via the public API. Admin-level audit log access would be required for full proof-chain verification.",
       "RESONANCE session latency (multi-phase protocol, 3–8 min typical) is not comparable to single-call API systems. The latency difference is architectural, not a quality metric.",
       "Cosine/semantic similarity (OpenAI embeddings) was not used as a primary metric in T2-A per the benchmark specification. It is available as optional supporting evidence only.",

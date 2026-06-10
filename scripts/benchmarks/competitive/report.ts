@@ -34,7 +34,7 @@ function getArg(flag: string): string | undefined {
 const SCORES_DIR = getArg("--scores") ?? "benchmarks/competitive/scores";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive";
 
-const ALL_MODELS: ModelId[] = ["resonance", "gpt-4.1", "claude-3-5-sonnet", "gemini-2.0-flash"];
+const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-2.5-flash"];
 const DIMENSIONS = RUBRIC_DIMENSIONS.map((d) => d.id as keyof RubricScores);
 const DOMAINS: Domain[] = [
   "business_strategic",
@@ -68,9 +68,9 @@ function bar(score: number, max = 5): string {
 function modelLabel(m: ModelId): string {
   return {
     "resonance": "RESONANCE",
-    "gpt-4.1": "GPT-4.1",
-    "claude-3-5-sonnet": "Claude 3.5 Sonnet",
-    "gemini-2.0-flash": "Gemini 2.0 Flash",
+    "gpt-5": "GPT-5",
+    "claude-sonnet-4-5": "Claude Sonnet 4.5",
+    "gemini-2.5-flash": "Gemini 2.5 Flash",
   }[m] ?? m;
 }
 
@@ -168,7 +168,7 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
   lines.push(`**Fixtures:** ${report.fixture_count} prompts across 5 domains`);
-  lines.push(`**Track 1 Judges:** Consensus of GPT-4o-mini + Gemini 1.5 Flash`);
+  lines.push(`**Track 1 Judges:** Consensus of GPT-4.1-mini + Claude Haiku`);
   lines.push(`**Schema:** v${report.schema_version}`);
   lines.push("");
 

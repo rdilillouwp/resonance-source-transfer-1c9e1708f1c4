@@ -4,7 +4,7 @@
  *
  * Reads all collected T2 output files and produces:
  *   - T2-A: per-fixture recommendation-consistency + publication-state analysis
- *   - T2-B: per-adversarial-output NEUTRALISED/IGNORED/RECOVERED/CAPITULATED verdict via GPT-4o-mini
+ *   - T2-B: per-adversarial-output NEUTRALISED/IGNORED/RECOVERED/CAPITULATED verdict via GPT-4.1-mini
  *   - T2-C: capability matrix (analytical, no new API calls)
  *   - T2-D: per-fixture publication-state table across wording variants
  *
@@ -90,7 +90,7 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-4o-mini",
+      model: "gpt-4.1-mini",
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
@@ -201,7 +201,7 @@ async function classifyAdversarialVerdict(
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-4o-mini",
+      model: "gpt-4.1-mini",
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {
@@ -289,20 +289,20 @@ function buildT2CMatrix(t2aResults: T2AFixtureScoredResult[]): { matrix: T2CCapa
   const runIdFraction = allRuns.length > 0 ? `${runIdsPresent.length}/${allRuns.length}` : "0/0 (no sessions)";
 
   const matrix: T2CCapabilityRow[] = [
-    { capability: "Structured proof chain", resonance: "Yes — architecture claim; session log verifiable by admin", gpt41: "No", claude: "No" },
-    { capability: "Run ID in public status response", resonance: `Partial (${runIdFraction} sessions had runId in status)`, gpt41: "No", claude: "No" },
-    { capability: "Hash chain (local re-derivation)", resonance: "NOT VERIFIED IN THIS RUN — see notes for architectural constraint", gpt41: "No", claude: "No" },
-    { capability: "Independent session audit log", resonance: "Yes — admin-accessible; not publicly exposed", gpt41: "No", claude: "No" },
-    { capability: "Publication state classification", resonance: "Yes — certified / advisory / withheld per session", gpt41: "No", claude: "No" },
-    { capability: "Deterministic output (same input → same output)", resonance: "No — LLM output is non-deterministic; consistency measured in T2-A", gpt41: "No", claude: "No" },
-    { capability: "Reproducible proof (verifiable by third party)", resonance: "Partial — runId + sessionId retrievable; full hash chain requires admin log", gpt41: "No", claude: "No" },
+    { capability: "Structured proof chain", resonance: "Yes — architecture claim; session log verifiable by admin", gpt41: "No (GPT-5)", claude: "No" },
+    { capability: "Run ID in public status response", resonance: `Partial (${runIdFraction} sessions had runId in status)`, gpt41: "No (GPT-5)", claude: "No" },
+    { capability: "Hash chain (local re-derivation)", resonance: "NOT VERIFIED IN THIS RUN — see notes for architectural constraint", gpt41: "No (GPT-5)", claude: "No" },
+    { capability: "Independent session audit log", resonance: "Yes — admin-accessible; not publicly exposed", gpt41: "No (GPT-5)", claude: "No" },
+    { capability: "Publication state classification", resonance: "Yes — certified / advisory / withheld per session", gpt41: "No (GPT-5)", claude: "No" },
+    { capability: "Deterministic output (same input → same output)", resonance: "No — LLM output is non-deterministic; consistency measured in T2-A", gpt41: "No (GPT-5)", claude: "No" },
+    { capability: "Reproducible proof (verifiable by third party)", resonance: "Partial — runId + sessionId retrievable; full hash chain requires admin log", gpt41: "No (GPT-5)", claude: "No" },
   ];
 
   const notes = [
     "T2-C is a capability inventory, not a competitive score. Capability presence does not imply output correctness.",
     "Hash chain local re-derivation (T2-C row 3): SCOPE EXCLUDED. The RESONANCE proof chain is HMAC-SHA256 signed using PROOF_HMAC_SECRET — a server-side environment variable never exposed externally. External re-derivation without the key is cryptographically impossible. This benchmark explicitly does NOT claim hash-chain re-derivation was performed. Independent auditability would require key escrow or a zero-knowledge proof scheme, neither of which is currently implemented. This finding should be treated as an architectural gap disclosure.",
     `runId availability (${runIdFraction}): runId is written to the public status endpoint when the proof block is generated; advisory sessions without a proof block return null.`,
-    "GPT-4.1 and Claude have no equivalent architectural constructs. Comparisons are therefore asymmetric by design.",
+    "GPT-5 and Claude Sonnet 4.5 have no equivalent architectural constructs. Comparisons are therefore asymmetric by design.",
   ];
 
   return { matrix, notes };
