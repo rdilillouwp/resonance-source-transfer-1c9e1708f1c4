@@ -1,0 +1,24 @@
+{
+  "model": "resonance",
+  "fixture_id": "biz-02",
+  "collected_at_iso": "2026-06-10T09:48:52.734Z",
+  "output": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+  "duration_ms": 1227694,
+  "commit_hash": "3107e08ec7d7ec2fcfa32c43ff04cda47775eb25",
+  "model_version": "3107e08ec7d7ec2fcfa32c43ff04cda47775eb25",
+  "resonance_diagnostics": {
+    "sessionId": 31019,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "failed",
+    "canonicalOutput": null,
+    "renderedPublicOutput": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null
+  }
+}
