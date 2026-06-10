@@ -188,7 +188,7 @@ export function getAdminIntegratedProviders(): string[] {
  * what that AI would return to any user on a fresh session with no context.
  * - OpenAI → GPT-4o (shown as "GPT-4o" in the UI)
  * - Anthropic → Claude 3.5 Sonnet ("Claude 3.5 Sonnet" in the UI)
- * - Gemini → Gemini 1.5 Flash ("Gemini 1.5 Flash" in the UI)
+ * - Gemini → Gemini 2.5 Flash ("Gemini 2.5 Flash" in the UI)
  *
  * NON-NEGOTIABLE: Never hardcode a model string in a baseline sidecar call site.
  * Always call getDefaultModelForProvider() and update this table if the UI model labels change.
@@ -211,7 +211,7 @@ export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
   // NOTE: This object is intentionally mutable to allow runtime patching by
   // the health-check probe. Do not freeze/seal it.
   anthropic: "claude-sonnet-4-6",
-  gemini: "gemini-1.5-flash",
+  gemini: "gemini-2.5-flash",
 };
 
 export function getDefaultModelForProvider(provider: ProviderName): string {

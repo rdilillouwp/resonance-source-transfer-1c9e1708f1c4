@@ -6,7 +6,7 @@ import { logSessionEvent } from "./audit-logger";
 const LIGHTWEIGHT_MODELS: Record<ProviderName, string> = {
   openai: "gpt-4.1-mini",
   anthropic: "claude-3-5-sonnet-20241022",
-  gemini: "gemini-1.5-flash",
+  gemini: "gemini-2.5-flash",
 };
 
 export interface PerspectiveType {

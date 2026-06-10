@@ -67,9 +67,18 @@ export async function callAnthropic(
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
 
-  const system = systemMessages
+  const systemText = systemMessages
     .map(m => typeof m.content === "string" ? m.content : "")
     .join("\n\n") || undefined;
+
+  // Prompt caching: wrap the system prompt as an array of content blocks with
+  // cache_control on the last (and only) block. Anthropic caches the prefix up
+  // to this breakpoint after the first call, reducing repeated system-prompt
+  // tokens to ~10% of normal input cost for all subsequent calls in the session.
+  // Requires the anthropic-beta: prompt-caching-2024-07-31 header (added below).
+  const system = systemText
+    ? [{ type: "text" as const, text: systemText, cache_control: { type: "ephemeral" as const } }]
+    : undefined;
 
   const anthropicMessages = conversationMessages.map(m => ({
     role: m.role === "assistant" ? "assistant" : "user",
@@ -136,6 +145,7 @@ export async function callAnthropic(
           headers: {
             "x-api-key": userApiKey,
             "anthropic-version": "2023-06-01",
+            "anthropic-beta": "prompt-caching-2024-07-31",
             "content-type": "application/json",
           },
           body: requestBody,

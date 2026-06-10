@@ -42,7 +42,7 @@ function isTransientHttpStatus(status: number): boolean {
 export async function callGemini(
   messages: ModelMessage[],
   userApiKey: string,
-  model: string = "gemini-1.5-flash",
+  model: string = "gemini-2.5-flash",
   // Task #1104 — accept optional caller signal symmetric with
   // callOpenAI / callAnthropic so the synthesizer's rung wall-clock
   // kill (or watchdog stall reap) can cancel an in-flight Gemini call

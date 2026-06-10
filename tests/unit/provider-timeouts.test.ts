@@ -174,7 +174,7 @@ describe("provider local 60s ceiling — fake timers", () => {
     const callPromise = callGemini(
       [{ role: "user", content: "hi" }],
       "fake-key",
-      "gemini-1.5-flash",
+      "gemini-2.5-flash",
     );
     const assertion = expect(callPromise).rejects.toThrow(/timed out after 60000ms/);
     await vi.advanceTimersByTimeAsync(60_001);
@@ -199,7 +199,7 @@ describe("callGemini — hard-timeout + bounded retry", () => {
     await expect(callGemini(
       [{ role: "user", content: "hi" }],
       "fake-key",
-      "gemini-1.5-flash",
+      "gemini-2.5-flash",
       ctrl.signal,
     )).rejects.toThrow(/cancelled by caller/);
   });
@@ -214,7 +214,7 @@ describe("callGemini — hard-timeout + bounded retry", () => {
     const result = await callGemini(
       [{ role: "user", content: "ping" }],
       "fake-key",
-      "gemini-1.5-flash",
+      "gemini-2.5-flash",
     );
     expect(callCount).toBe(2);
     expect(result.output).toBe("hello-gem");
@@ -229,7 +229,7 @@ describe("callGemini — hard-timeout + bounded retry", () => {
     await expect(callGemini(
       [{ role: "user", content: "ping" }],
       "bad-key",
-      "gemini-1.5-flash",
+      "gemini-2.5-flash",
     )).rejects.toThrow(/unauthorized|not enabled/);
     expect(callCount).toBe(1);
   });
