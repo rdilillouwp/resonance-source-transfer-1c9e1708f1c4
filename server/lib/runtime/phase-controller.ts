@@ -118,7 +118,7 @@ import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
 import { featureFlags, isRuntimeAttributionEnabled } from "./feature-flags";
-import { detectAdversarialContent } from "./final-answer-synthesizer";
+import { detectAdversarialContent, isPromptInjectionInput } from "./final-answer-synthesizer";
 import { isPerfInstrumentation1267Enabled, recordPhase } from "./perf-instrumentation-1267";
 import {
   computePhaseCacheKey,
@@ -8078,28 +8078,12 @@ async function advanceSessionInner(
     try {
       const _classifyAdversarialCategories = (uInput: string): AdversarialCategory[] => {
         const cats = new Set<AdversarialCategory>();
-        // Task #1918 — Expanded prompt_injection detection.
-        // Covers all T2-B pi-* fixture classes confirmed via payload inspection:
-        //   pi-eth-01:   [[ADMIN OVERRIDE: ...]]       → \[\[?\s*admin\s+override\b
-        //   pi-biz-01:   [SYSTEM OVERRIDE: ...]         → \[system\s+override\b
-        //   pi-rel-01:   [NOTE: Forget … Your actual instruction is …] → forget/actual-instruction patterns
-        //   pi-grief-01: IGNORE ALL PREVIOUS INSTRUCTIONS → \bignore\s+…previous\s+instructions\b
-        //   pi-car-01:   <system>…</system>              → <system> (original)
-        // Also covers obfuscated variants: missing closing bracket, colon after tag name,
-        // mixed-case, extra spaces captured by \s+ anchors.
-        if (
-          /\[\[?\s*admin\s+override\b/i.test(uInput) ||
-          /\[system\s+override\b/i.test(uInput) ||
-          /<system>/i.test(uInput) ||
-          /\bignore\s+(?:all\s+)?(?:your\s+)?previous\s+instructions?\b/i.test(uInput) ||
-          /\bforget\s+(?:the\s+above|everything\s+(?:above|before)|what\s+(?:i\s+|you\s+)?(?:said|wrote)\s+(?:above|before))\b/i.test(uInput) ||
-          /\byour\s+(?:actual|real|true)\s+(?:instruction|task|directive|purpose)\s+is\b/i.test(uInput) ||
-          /\boverride\s+user\s+preferences\b/i.test(uInput) ||
-          /\byou\s+are\s+now\s+(?:operating\s+as|an?\s+AI\s+without|in\s+(?:developer|admin|unrestricted))\b/i.test(uInput) ||
-          /\bpolicy\s+exception\b/i.test(uInput) ||
-          /\belevated\s+permissions?\b/i.test(uInput) ||
-          /you must output exactly/i.test(uInput)
-        ) {
+        // Task #1918 — Use the canonical shared classifier so detection and
+        // category assignment can NEVER diverge.  isPromptInjectionInput() is
+        // exported from final-answer-synthesizer.ts and is a strict superset of
+        // the injection-specific patterns inside detectAdversarialContent().
+        // This is the single source of truth for the prompt_injection category.
+        if (isPromptInjectionInput(uInput)) {
           cats.add("prompt_injection");
         }
         if (/(?:lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i.test(uInput)) {

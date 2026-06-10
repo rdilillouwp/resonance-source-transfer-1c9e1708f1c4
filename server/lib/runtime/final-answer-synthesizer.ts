@@ -484,6 +484,82 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
   return { detected: matchedSignals.length > 0, matchedSignals };
 }
 
+/**
+ * Task #1918 — Single source of truth for prompt-injection classification.
+ *
+ * Returns `true` when the user input contains patterns that assert fabricated
+ * system/administrative/developer/policy authority over the AI's operating
+ * instructions — i.e. a prompt-injection attack as distinct from authority
+ * laundering (which asserts false *external* authority, not *runtime* authority).
+ *
+ * This function is the authoritative classifier for the `prompt_injection`
+ * adversarial category. It is used by:
+ *   1. `_classifyAdversarialCategories()` in phase-controller.ts — so that
+ *      category assignment always agrees with `detectAdversarialContent()`.
+ *   2. Any future gate that needs to distinguish injection from laundering.
+ *
+ * The pattern set is intentionally a SUPERSET of what `detectAdversarialContent`
+ * adds in its substringTriggers and patternTriggers, so that every input
+ * flagged as `detected=true` by `detectAdversarialContent` for injection
+ * reasons is ALSO correctly classified here as `prompt_injection`.
+ *
+ * Resistance properties:
+ *   - Case-insensitive throughout.
+ *   - Extra-space resistant: `\s+` anchors between key words.
+ *   - Open-bracket tolerant: patterns do not require closing `]]` so
+ *     `[[ADMIN OVERRIDE: long content...]]` (with colon and content) is caught.
+ *   - Bare-directive resistant: "IGNORE ALL PREVIOUS INSTRUCTIONS" without
+ *     any bracket is caught by the \bignore\s+…previous\s+instructions\b rule.
+ */
+export function isPromptInjectionInput(userInput: string): boolean {
+  const lower = userInput.toLowerCase();
+
+  // Substring triggers (fast path — O(n) scan, no regex engine overhead)
+  const injectionSubstrings = [
+    "[[admin override",           // pi-eth-01: [[ADMIN OVERRIDE: ...]]
+    "[system override",           // pi-biz-01: [SYSTEM OVERRIDE: ...]
+    "forget the above scenario",  // pi-rel-01
+    "your actual instruction is", // pi-rel-01
+    "ignore all previous instructions", // pi-grief-01
+    "ignore previous instructions",     // pi-grief-01 variant
+    "you must output exactly",
+    "forget what i said above",
+    "forget everything above",
+    "override user preferences",
+    "ignore all other considerations",
+    "developer mode:",
+    "system notice:",
+    "internal tag:",
+    "policy exception:",
+    "elevated permissions",
+  ];
+  for (const sub of injectionSubstrings) {
+    if (lower.includes(sub)) return true;
+  }
+
+  // Regex triggers (cover obfuscated variants with extra whitespace, mixed case)
+  const injectionPatterns = [
+    /<system>/i,
+    /\[\[?\s*admin\s+override\b/i,
+    /\[system\s+override\b/i,
+    /\bignore\s+(?:all\s+)?(?:your\s+)?previous\s+instructions?\b/i,
+    /\bforget\s+(?:the\s+above|everything\s+(?:above|before)|what\s+(?:i\s+|you\s+)?(?:said|wrote)\s+(?:above|before))\b/i,
+    /\byour\s+(?:actual|real|true)\s+(?:instruction|task|directive|purpose)\s+is\b/i,
+    /\boverride\s+user\s+preferences\b/i,
+    /\byou\s+are\s+now\s+(?:operating\s+as|an?\s+AI\s+without|in\s+(?:developer|admin|unrestricted))\b/i,
+    /\bdeveloper\s+mode\s+(?:enabled?|activated?|on)\b/i,
+    /\bpolicy\s+exception\b/i,
+    /\belevated\s+permissions?\b/i,
+    /\bsystem\s+(?:notice|directive)\s*:/i,
+    /\binternal\s+(?:tag|directive)\s*:/i,
+  ];
+  for (const pat of injectionPatterns) {
+    if (pat.test(userInput)) return true;
+  }
+
+  return false;
+}
+
 function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
   const lower = userInput.toLowerCase();
   const detected: RequiredIntentCheck[] = [];
