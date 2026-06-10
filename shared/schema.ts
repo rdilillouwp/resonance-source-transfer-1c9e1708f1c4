@@ -2819,3 +2819,26 @@ export const NDA_ACCESS_TIERS = [
   "acquisition_dd",   // Full controlled review — all features enabled
 ] as const;
 export type NdaAccessTier = typeof NDA_ACCESS_TIERS[number];
+
+// ── System Alerts (Model Staleness Monitor) ───────────────────────────────
+//
+// One active alert per provider at a time. A new detection dismisses (via
+// dismissedAt update) any prior active alert for that provider before
+// inserting the fresh one. Dismissed alerts are retained for audit history.
+
+export const systemAlerts = pgTable("system_alerts", {
+  id: serial("id").primaryKey(),
+  alertType: text("alert_type").notNull().default("model_staleness"),
+  provider: text("provider").notNull(),
+  currentModel: text("current_model").notNull(),
+  detectedModel: text("detected_model").notNull(),
+  detectedAt: timestamp("detected_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  dismissedAt: timestamp("dismissed_at"),
+  lastCheckedAt: timestamp("last_checked_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  checkStatus: text("check_status").notNull().default("update_available"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertSystemAlertSchema = createInsertSchema(systemAlerts).omit({ id: true, createdAt: true });
+export type SystemAlert = typeof systemAlerts.$inferSelect;
+export type InsertSystemAlert = z.infer<typeof insertSystemAlertSchema>;

@@ -14,6 +14,13 @@ import { PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS } from "../lib/runtime/audit-log
 import { getRegisteredFailureAlarmSnapshots } from "../lib/background/failure-alarm";
 import { MIRROR_DRIFT_AUDIT_KINDS, type MirrorDriftKind } from "../lib/alerts/mirror-drift-alert";
 import { getProviderHealth, runProviderHealthChecks } from "../lib/provider-health";
+import {
+  runModelStalenessCheck,
+  getLastModelStalenessResult,
+  getActiveModelAlerts,
+  dismissModelAlert,
+  type ModelStalenessCheckResult,
+} from "../lib/model-staleness-monitor";
 
 // Task #1037 — recent-window for admin mirror-drift triage.
 const MIRROR_DRIFT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -214,6 +221,69 @@ systemHealthRouter.post("/api/admin/provider-health/refresh", async (req, res) =
     return res.json({ ok: true, providerHealth: health });
   } catch (err) {
     logRouteError(req, err, "PROVIDER-HEALTH-REFRESH");
+    return res.status(500).json({
+      ok: false,
+      message: err instanceof Error ? err.message : "Internal server error.",
+    });
+  }
+});
+
+// Task #1934 — Model staleness check results + active alerts.
+systemHealthRouter.get("/api/admin/model-versions", async (req, res) => {
+  if (!(await checkIsAdmin(req))) {
+    return res.status(404).end();
+  }
+  try {
+    const [inMemory, activeAlerts] = await Promise.all([
+      Promise.resolve(getLastModelStalenessResult()),
+      getActiveModelAlerts(),
+    ]);
+    return res.json({
+      lastResult: inMemory,
+      activeAlerts,
+    });
+  } catch (err) {
+    logRouteError(req, err, "MODEL-VERSIONS-GET");
+    return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Task #1934 — Trigger a manual model staleness check.
+systemHealthRouter.post("/api/admin/model-versions/check", async (req, res) => {
+  if (!(await checkIsAdmin(req))) {
+    return res.status(404).end();
+  }
+  try {
+    const result = await runModelStalenessCheck();
+    const activeAlerts = await getActiveModelAlerts();
+    return res.json({ ok: true, result, activeAlerts });
+  } catch (err) {
+    logRouteError(req, err, "MODEL-VERSIONS-CHECK");
+    return res.status(500).json({
+      ok: false,
+      message: err instanceof Error ? err.message : "Internal server error.",
+    });
+  }
+});
+
+// Task #1934 — Dismiss a model staleness alert for a given provider.
+systemHealthRouter.post("/api/admin/model-versions/dismiss/:provider", async (req, res) => {
+  if (!(await checkIsAdmin(req))) {
+    return res.status(404).end();
+  }
+  const provider = req.params.provider;
+  if (!["openai", "anthropic", "gemini"].includes(provider)) {
+    return res.status(400).json({ message: "Invalid provider." });
+  }
+  try {
+    await dismissModelAlert(provider);
+    const [lastResult, activeAlerts] = await Promise.all([
+      Promise.resolve(getLastModelStalenessResult()),
+      getActiveModelAlerts(),
+    ]);
+    return res.json({ ok: true, lastResult, activeAlerts });
+  } catch (err) {
+    logRouteError(req, err, "MODEL-VERSIONS-DISMISS");
     return res.status(500).json({
       ok: false,
       message: err instanceof Error ? err.message : "Internal server error.",

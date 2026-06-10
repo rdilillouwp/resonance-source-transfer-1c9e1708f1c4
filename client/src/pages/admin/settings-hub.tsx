@@ -4,7 +4,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive, ShieldAlert, Wifi, WifiOff, Loader2 } from "lucide-react";
+import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive, ShieldAlert, Wifi, WifiOff, Loader2, Cpu, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "wouter";
 
@@ -955,6 +955,276 @@ function ReceiptArchivePanel() {
   );
 }
 
+// ─── Model Versions Panel ──────────────────────────────────────────────────
+
+interface ModelStalenessProviderResult {
+  provider: string;
+  currentModel: string;
+  status: "up_to_date" | "update_available" | "unknown" | "error";
+  detectedNewerModel: string | null;
+  availableModels: string[];
+  checkedAt: string;
+  error?: string | null;
+}
+
+interface ModelStalenessCheckResult {
+  openai: ModelStalenessProviderResult;
+  anthropic: ModelStalenessProviderResult;
+  gemini: ModelStalenessProviderResult;
+  lastCheckedAt: string;
+}
+
+interface SystemAlert {
+  id: number;
+  alertType: string;
+  provider: string;
+  currentModel: string;
+  detectedModel: string | null;
+  detectedAt: string;
+  dismissedAt: string | null;
+  lastCheckedAt: string;
+  checkStatus: string;
+  createdAt: string;
+}
+
+interface ModelVersionsResponse {
+  lastResult: ModelStalenessCheckResult | null;
+  activeAlerts: SystemAlert[];
+}
+
+const MODEL_PROVIDER_LABEL: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  gemini: "Google Gemini",
+};
+
+const MODEL_PROVIDER_CONSTANT: Record<string, string> = {
+  openai: "OPENAI_MODEL in PROVIDER_DEFAULT_MODELS",
+  anthropic: "ANTHROPIC_MODEL in PROVIDER_DEFAULT_MODELS",
+  gemini: "GEMINI_MODEL in PROVIDER_DEFAULT_MODELS",
+};
+
+function ModelVersionsPanel() {
+  const { toast } = useToast();
+
+  const { data, isLoading } = useQuery<ModelVersionsResponse>({
+    queryKey: ["/api/admin/model-versions"],
+    refetchInterval: 60_000,
+  });
+
+  const checkNow = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/admin/model-versions/check"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/model-versions"] });
+      toast({ title: "Model check complete", description: "Staleness status refreshed." });
+    },
+    onError: () => {
+      toast({ title: "Check failed", description: "Could not complete model version check.", variant: "destructive" });
+    },
+  });
+
+  const dismiss = useMutation({
+    mutationFn: (provider: string) => apiRequest("POST", `/api/admin/model-versions/dismiss/${provider}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/model-versions"] });
+    },
+    onError: () => {
+      toast({ title: "Dismiss failed", description: "Could not dismiss the alert.", variant: "destructive" });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div
+        className="glass-panel rounded-xl p-6"
+        style={{ border: "1px solid rgba(0,229,255,0.10)" }}
+        data-testid="model-versions-panel"
+      >
+        <div className="text-sm font-mono text-white/40">Loading model version status...</div>
+      </div>
+    );
+  }
+
+  const result = data?.lastResult ?? null;
+  const activeAlerts = data?.activeAlerts ?? [];
+  const hasAlerts = activeAlerts.length > 0;
+
+  const providers: (keyof Pick<ModelStalenessCheckResult, "openai" | "anthropic" | "gemini">)[] = [
+    "openai",
+    "anthropic",
+    "gemini",
+  ];
+
+  return (
+    <div
+      className="glass-panel rounded-xl p-6 space-y-5"
+      style={{ border: `1px solid ${hasAlerts ? "rgba(234,179,8,0.30)" : "rgba(0,229,255,0.15)"}` }}
+      data-testid="model-versions-panel"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Cpu
+            className="w-4 h-4"
+            style={{ color: hasAlerts ? "rgba(234,179,8,0.85)" : "rgba(0,229,255,0.85)" }}
+          />
+          <span
+            className="font-orbitron text-sm tracking-wider font-bold"
+            style={{ color: hasAlerts ? "rgba(234,179,8,0.85)" : "rgba(0,229,255,0.85)" }}
+          >
+            Model Versions
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => checkNow.mutate()}
+            disabled={checkNow.isPending}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono transition-colors hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed border border-white/10 text-white/70"
+            data-testid="btn-model-versions-check-now"
+            title="Trigger a manual model staleness check"
+          >
+            <RefreshCw className={`w-3 h-3 ${checkNow.isPending ? "animate-spin" : ""}`} />
+            {checkNow.isPending ? "Checking..." : "Check Now"}
+          </button>
+          <Badge
+            className={
+              hasAlerts
+                ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
+                : result
+                ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                : "bg-white/10 text-white/60 border-white/20"
+            }
+            data-testid="model-versions-status-badge"
+          >
+            {hasAlerts ? (
+              <span className="flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" /> {activeAlerts.length} update{activeAlerts.length !== 1 ? "s" : ""} available
+              </span>
+            ) : result ? (
+              <span className="flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" /> Up to date
+              </span>
+            ) : (
+              <span className="flex items-center gap-1">Never checked</span>
+            )}
+          </Badge>
+        </div>
+      </div>
+
+      {result && (
+        <div className="text-xs font-mono text-white/35" data-testid="model-versions-last-checked">
+          Last checked: {new Date(result.lastCheckedAt).toLocaleString()}
+        </div>
+      )}
+
+      {/* Per-provider rows */}
+      <div className="space-y-3">
+        {providers.map((key) => {
+          const pr = result?.[key] ?? null;
+          const alert = activeAlerts.find((a) => a.provider === key) ?? null;
+          const status = pr?.status ?? "unknown";
+          const isUpdateAvailable = status === "update_available" || !!alert;
+
+          return (
+            <div
+              key={key}
+              className="rounded-lg p-3 space-y-2"
+              style={{
+                background: isUpdateAvailable
+                  ? "rgba(234,179,8,0.05)"
+                  : "rgba(255,255,255,0.02)",
+                border: `1px solid ${isUpdateAvailable ? "rgba(234,179,8,0.20)" : "rgba(255,255,255,0.06)"}`,
+              }}
+              data-testid={`model-versions-provider-${key}`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-semibold text-white/80">
+                    {MODEL_PROVIDER_LABEL[key] ?? key}
+                  </span>
+                  <Badge
+                    className={
+                      status === "up_to_date"
+                        ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/25 text-[10px] py-0"
+                        : status === "update_available"
+                        ? "bg-yellow-500/10 text-yellow-400 border-yellow-500/25 text-[10px] py-0"
+                        : status === "error"
+                        ? "bg-red-500/10 text-red-400 border-red-500/25 text-[10px] py-0"
+                        : "bg-white/5 text-white/40 border-white/10 text-[10px] py-0"
+                    }
+                    data-testid={`model-versions-status-${key}`}
+                  >
+                    {status === "up_to_date"
+                      ? "Up to date"
+                      : status === "update_available"
+                      ? "Update available"
+                      : status === "error"
+                      ? "Error"
+                      : "—"}
+                  </Badge>
+                </div>
+                {alert && (
+                  <button
+                    onClick={() => dismiss.mutate(key)}
+                    disabled={dismiss.isPending}
+                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono text-white/50 hover:text-white/80 border border-white/10 hover:border-white/20 transition-colors disabled:opacity-40"
+                    data-testid={`btn-dismiss-model-alert-${key}`}
+                    title={`Dismiss update alert for ${MODEL_PROVIDER_LABEL[key] ?? key}`}
+                  >
+                    <X className="w-3 h-3" /> Dismiss
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
+                <div data-testid={`model-versions-current-${key}`}>
+                  <span className="text-white/35">Configured: </span>
+                  <span className="text-white/75">{pr?.currentModel ?? "—"}</span>
+                </div>
+                {isUpdateAvailable && (pr?.detectedNewerModel ?? alert?.detectedModel) && (
+                  <div data-testid={`model-versions-newer-${key}`}>
+                    <span className="text-yellow-400/60">Newer: </span>
+                    <span className="text-yellow-300/80">{pr?.detectedNewerModel ?? alert?.detectedModel}</span>
+                  </div>
+                )}
+                {pr?.checkedAt && (
+                  <div className="text-white/30">
+                    Checked: {new Date(pr.checkedAt).toLocaleString()}
+                  </div>
+                )}
+                {pr?.error && (
+                  <div className="text-red-400/70 col-span-2" data-testid={`model-versions-error-${key}`}>
+                    Error: {pr.error}
+                  </div>
+                )}
+              </div>
+
+              {isUpdateAvailable && (
+                <div
+                  className="text-[11px] font-mono rounded px-2 py-1"
+                  style={{ background: "rgba(234,179,8,0.06)", border: "1px solid rgba(234,179,8,0.12)" }}
+                  data-testid={`model-versions-update-hint-${key}`}
+                >
+                  <span className="text-white/40">To upgrade: update </span>
+                  <code className="text-yellow-300/70">{MODEL_PROVIDER_CONSTANT[key]}</code>
+                  <span className="text-white/40"> in </span>
+                  <code className="text-yellow-300/70">server/lib/runtime/providers/index.ts</code>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {!result && (
+        <div className="text-xs font-mono text-white/40" data-testid="model-versions-no-data">
+          No check has been run yet. Click <strong>Check Now</strong> to fetch model availability from each provider.
+        </div>
+      )}
+    </div>
+  );
+}
+
 const TABS = [
   { value: "general", label: "General", icon: Settings },
   { value: "rules", label: "Run Rules", icon: BookOpen },
@@ -1037,6 +1307,7 @@ export default function SettingsHub() {
         <TabsContent value="schema" className="mt-6 space-y-6">
           <SchemaHealthPanel />
           <ProviderHealthPanel />
+          <ModelVersionsPanel />
           <MirrorDriftPanel />
           <ReceiptArchivePanel />
         </TabsContent>

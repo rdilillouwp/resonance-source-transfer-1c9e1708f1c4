@@ -4404,6 +4404,14 @@ export async function registerRoutes(
     }).catch(err => console.warn("[BOOT-BG] provider-health import failed:", err instanceof Error ? err.message : String(err)));
   });
 
+  // Task #1934 — Model staleness monitor (daily check, delayed 30s after bind).
+  bindGate.then(() => {
+    console.log("[BOOT-BG] starting: model staleness monitor");
+    import("./lib/model-staleness-monitor").then(({ scheduleModelStalenessCheck }) => {
+      scheduleModelStalenessCheck(30_000);
+    }).catch(err => console.warn("[BOOT-BG] model-staleness-monitor import failed:", err instanceof Error ? err.message : String(err)));
+  });
+
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   // Started after bindGate so the HTTP listener binds before background work runs.
   bindGate.then(() => {
