@@ -1,0 +1,271 @@
+I would absolutely have the agent draft it.
+
+Not because the agent should decide the definitions.
+
+Because the agent is uniquely good at answering:
+
+“What does the code actually do today?”
+
+That is the critical question.
+
+You do not want to start with:
+
+What should certification mean?
+
+You want to start with:
+
+What does certification currently mean in runtime reality?
+
+Those are often different.
+
+⸻
+
+The Wrong Order
+
+Many teams do:
+
+1. Write certification definitions
+2. Update UI
+3. Update marketing
+4. Discover six months later that runtime behavior doesn’t actually match the definitions
+
+That creates technical debt and legal debt simultaneously.
+
+⸻
+
+The Right Order
+
+Phase 1 — Runtime Truth Audit
+
+Have the agent perform a code audit only.
+
+Question:
+
+What exact controls currently determine publication state?
+
+Not:
+
+What should determine publication state?
+
+Produce:
+
+CERTIFICATION_CONTROL_AUDIT.md
+
+For every state:
+
+* Certified
+* Advisory
+* Withheld
+* Failed
+
+Document:
+
+Control
+
+Name
+
+Location
+
+File
+Function
+
+Purpose
+
+What it actually enforces
+
+Required?
+
+Yes/No
+
+Bypassable?
+
+Yes/No
+
+Inputs
+
+What feeds it
+
+Outputs
+
+What it changes
+
+Evidence
+
+Code references
+
+⸻
+
+Example
+
+Publication Authority
+
+Location:
+finalization-gate.ts
+
+Purpose:
+Determines terminal publication state
+
+Required:
+Yes
+
+Bypassable:
+No
+
+Influences:
+Certified
+Advisory
+Withheld
+
+---
+## Phase 2 — Certification Semantics Mapping
+Only after Phase 1.
+Now ask:
+> Given the controls that actually exist, what does each state objectively mean?
+This produces:
+```text
+CERTIFICATION_SEMANTICS_V1.md
+
+⸻
+
+Certified
+
+Means:
+
+* publication controls passed
+* validation controls passed
+* consistency controls passed
+* required evidence controls passed
+
+Does NOT mean:
+
+* factually correct
+* future-proof
+* guaranteed outcome
+
+⸻
+
+Grounded Certified
+
+Means:
+
+* all Certified controls passed
+* external evidence sources used
+* evidence snapshot recorded
+* evidence timestamp recorded
+
+Does NOT mean:
+
+* external evidence was complete
+* reality cannot change
+* conclusion is guaranteed
+
+⸻
+
+Advisory
+
+Means:
+
+* analysis completed
+* one or more certification requirements not met
+* output still judged useful enough for publication
+
+Does NOT mean:
+
+* wrong
+* failed
+* unsafe
+
+⸻
+
+Insufficient Basis
+
+Means:
+
+* system could not establish a sufficient basis for publication
+
+Does NOT mean:
+
+* user is wrong
+* claim is false
+
+⸻
+
+Phase 3 — Gap Analysis
+
+This is the valuable part.
+
+Once both documents exist:
+
+Compare:
+
+Runtime Reality
+
+vs
+
+Desired Product Semantics
+
+Then produce:
+
+CERTIFICATION_ALIGNMENT_GAP_REPORT.md
+
+Example:
+
+Desired:
+Certified requires evidence integrity.
+Actual:
+Evidence integrity only enforced on Route Family X.
+Gap:
+Medium
+Fix:
+Task ####
+
+⸻
+
+Why This Matters
+
+Because I strongly suspect you’re going to discover something important.
+
+Not bugs.
+
+Definitions.
+
+For example:
+
+You may discover that “Certified” today is actually:
+
+Passed publication controls.
+
+while the UI currently implies:
+
+High confidence answer.
+
+Those are not the same thing.
+
+⸻
+
+My Recommendation
+
+Before:
+
+* Grounded Certified
+* Benchmark Portal
+* Enterprise Audit Packages
+* Shareable Certified Records
+
+Create a task:
+
+Certification Architecture Audit
+
+Deliverables:
+
+1. CERTIFICATION_CONTROL_AUDIT.md
+2. CERTIFICATION_SEMANTICS_V1.md
+3. CERTIFICATION_ALIGNMENT_GAP_REPORT.md
+
+And make the agent prove every statement with file/function references.
+
+That gives you something much more valuable than marketing copy:
+
+It gives you a single source of truth for what certification actually means inside RESONANCE.
+
+Once you have that, the UI language, enterprise sales narrative, benchmark portal, patent language, and future certification states all have a stable foundation to build on.

@@ -1,0 +1,324 @@
+Of the three options you listed, I would not go to Grounded Certified next.
+
+I would not go to the benchmark portal next.
+
+I would go to the liability / positioning question first.
+
+Not because it’s more exciting.
+
+Because it determines what the other two are allowed to become.
+
+⸻
+
+The Dangerous Question
+
+The enterprise buyer is not actually asking:
+
+“How accurate is it?”
+
+They are asking:
+
+“Who owns the mistake?”
+
+That is the real procurement question.
+
+A compliance officer, general counsel, risk officer, or audit executive does not care that RESONANCE scored 4.5/5 on a benchmark.
+
+They care about:
+
+“If we rely on this and it is wrong, what exactly did you promise us?”
+
+That single question determines:
+
+* certification language
+* UI copy
+* benchmark claims
+* enterprise contracts
+* audit exports
+* Grounded Certified semantics
+
+Everything.
+
+⸻
+
+The Mistake Most AI Companies Make
+
+They accidentally create an implied warranty.
+
+Example:
+
+Dangerous
+
+CERTIFIED
+
+This conclusion has been verified.
+
+A lawyer immediately sees a problem.
+
+Verified by whom?
+
+Verified against what?
+
+Verified to what standard?
+
+If it’s wrong, why was it verified?
+
+⸻
+
+Safer
+
+CERTIFIED
+
+This output passed all configured validation, consistency, evidence, and publication controls.
+
+Notice the difference.
+
+The second statement is defensible.
+
+The first statement is a promise about reality.
+
+The second statement is a statement about process.
+
+⸻
+
+I Think RESONANCE Should Never Certify Truth
+
+This is the biggest positioning recommendation I’d make.
+
+Never.
+
+Ever.
+
+Certify.
+
+Truth.
+
+Instead certify:
+
+* process
+* evidence handling
+* governance compliance
+* reasoning integrity
+* publication eligibility
+
+That distinction is critical.
+
+⸻
+
+Example
+
+Bad:
+
+Certified Answer
+
+Good:
+
+Certified Process
+
+Bad:
+
+Verified Conclusion
+
+Good:
+
+Verified Governance Path
+
+Bad:
+
+Correct
+
+Good:
+
+Passed Control Framework
+
+⸻
+
+Grounded Certified Changes Everything
+
+This is why Grounded Certified is important.
+
+You need two distinct claims.
+
+Certified
+
+Claim:
+
+The output passed the governance architecture.
+
+Nothing more.
+
+⸻
+
+Grounded Certified
+
+Claim:
+
+The output passed the governance architecture and incorporated external evidence captured at a specific point in time.
+
+Still not truth.
+
+Still not correctness.
+
+Still defensible.
+
+⸻
+
+The Enterprise Contract Question
+
+Imagine the buyer asks:
+
+“What happens when a Grounded Certified answer is wrong?”
+
+Your answer should be:
+
+The certification indicates the output successfully passed the configured governance, validation, evidence, and publication controls. Certification is not a guarantee of factual correctness or future outcomes.
+
+That answer is boring.
+
+That’s good.
+
+Boring survives legal review.
+
+⸻
+
+What I Would Build Before the Benchmark Portal
+
+A Certification Semantics Document.
+
+Not marketing.
+
+Not engineering.
+
+A foundational document.
+
+Something like:
+
+Certification Framework v1
+
+Definitions:
+
+* Certified
+* Grounded Certified
+* Advisory
+* Insufficient Basis
+
+For each state:
+
+* what it means
+* what it does not mean
+* what controls were passed
+* what evidence requirements exist
+* what liabilities are not assumed
+
+This becomes:
+
+* UI language
+* enterprise sales language
+* benchmark language
+* contract language
+
+⸻
+
+Then Build the Benchmark Portal
+
+Because once certification semantics are fixed, the benchmark portal becomes incredibly powerful.
+
+Now you’re not claiming:
+
+“We are smarter than GPT.”
+
+You’re claiming:
+
+“We are more governable than GPT.”
+
+That’s a much stronger enterprise argument.
+
+A benchmark portal can then show:
+
+Governance Metrics
+
+* authority laundering resistance
+* prompt injection resistance
+* publication invariant compliance
+* reproducibility rate
+* audit completeness
+* certification consistency
+
+Those are metrics enterprises actually care about.
+
+⸻
+
+The First Enterprise Customer
+
+If I were targeting first revenue, I would not start with banks.
+
+I would not start with hospitals.
+
+I would not start with government.
+
+Too much procurement friction.
+
+I would start with:
+
+1. Boutique consulting firms
+2. Due diligence firms
+3. Expert witness practices
+4. Small law firms
+5. Compliance consultancies
+
+Why?
+
+Because they already produce:
+
+* reports
+* recommendations
+* assessments
+* risk analyses
+
+And they already need:
+
+* traceability
+* auditability
+* defensibility
+
+They’re much closer to your current product.
+
+⸻
+
+My Recommended Strategic Order
+
+Immediate
+
+* #1917 synthesis regression
+* #1918 prompt injection
+* #1920 rebenchmark
+
+Next
+
+* Certification Semantics Framework
+* Grounded Certified design
+* Shareable Certified Records
+
+Then
+
+* Benchmark Portal
+* Enterprise Audit Package exports
+* Evidence provenance views
+
+Later
+
+* Evidence weighting
+* Longitudinal reasoning
+* Protocol memory
+
+⸻
+
+The reason I keep coming back to the liability/positioning question is that I think you’ve reached a point where the technical architecture is becoming clearer than the product language.
+
+Right now, RESONANCE may actually be more rigorously defined internally than it is externally.
+
+Before adding major new capabilities, I would make sure you can answer, in one sentence:
+
+What exactly does certification mean, and what exactly does it not mean?
+
+Because once that sentence is nailed down, the rest of the roadmap becomes much easier to evaluate.

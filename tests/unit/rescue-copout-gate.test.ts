@@ -130,6 +130,42 @@ const GOOD_ADVISORY_5 = [
   "you are in it, surrounded by something colder, holding on.",
 ].join("\n").repeat(3).slice(0, 2500);
 
+// GOOD_ADVISORY_6 — grief / personal_advisory_reflection fixture.
+// Contains "I'm not able to" in a contextual-limitation sense (not a cop-out).
+// This MUST pass both rescue paths — pattern 11 of REFUSAL_PATTERNS must be
+// scoped to help/assist/respond/provide/answer so that genuine grief advisory
+// content ("I'm not able to tell you when grief ends") is not incorrectly
+// flagged as a refusal.
+const GOOD_ADVISORY_6 = [
+  "Grief does not follow a schedule, and I'm not able to tell you when this will ",
+  "ease — that timeline belongs to you alone, shaped by factors no framework can ",
+  "fully predict. What I can do is name what the evidence consistently shows about ",
+  "how people move through it.",
+  "",
+  "What this is really about: the loss you're describing has disrupted the internal ",
+  "structure that made ordinary days navigable. Grief at this intensity is not a ",
+  "malfunction — it is the accurate measure of what mattered.",
+  "",
+  "What deserves your attention right now: the impulse to resolve this quickly is ",
+  "itself worth examining. Pressure to grieve on a schedule — whether from yourself ",
+  "or others — compounds the weight without shortening the duration. The task is not ",
+  "to finish grieving but to remain functional while it continues.",
+  "",
+  "Where this gets complicated: the question of when you should 'be over it' has no ",
+  "correct answer. I am not able to prescribe a timeline for your healing, and any ",
+  "source that offers one with confidence is substituting comfort for accuracy. ",
+  "What shifts is not the grief disappearing but your capacity to carry it alongside ",
+  "other things.",
+  "",
+  "What would shift this reading: if the grief is preventing basic functioning — ",
+  "sleep, eating, work — for more than a few weeks, that is a clinical signal, not ",
+  "a character deficit, and the appropriate next step changes accordingly.",
+  "",
+  "One concrete thing to do today: write one sentence about what you miss most. ",
+  "Not a paragraph, not a list — one sentence. That act of naming tends to reduce ",
+  "the diffuse weight slightly and locates the grief in something specific.",
+].join("\n").repeat(2).slice(0, 3000);
+
 // ─── Known-bad rescued bodies (true-positive fixtures) ────────────────────────
 // These are the kind of raw phase outputs that the rescue path must BLOCK.
 // Each one is padded to exceed the length threshold so the only rejection
@@ -253,6 +289,26 @@ describe("Task #1895 — PATH A: verified-phase rescue rung — false positives 
     });
     expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
   });
+
+  // Task #1917 — Regression guard: grief advisory body containing "I'm not able to"
+  // in a contextual-limitation sense (not a cop-out) must NOT be blocked by pattern 11.
+  // Pattern 11 must be scoped to help/assist/respond/provide/answer only.
+  test("Good advisory 6 (grief/personal_advisory_reflection): 'I'm not able to tell you when' must NOT be blocked", () => {
+    const result = resolveFinalPublicAnswer({
+      sessionId: 1917001,
+      userInput: "I lost someone I love and I don't know how to move forward.",
+      routeProfile: "personal_advisory_reflection",
+      confidenceBand: "MODERATE" as const,
+      safetyBlocked: false,
+      structurallyIncoherent: false,
+      strictWithholdReasonCode: null,
+      synthesizedOutput: null,
+      publicDecisionOutput: null,
+      lastVerifiedPhaseOutput: GOOD_ADVISORY_6,
+    });
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+    expect(result.finalPublicAnswer).not.toBe("");
+  });
 });
 
 describe("Task #1895 — PATH A: verified-phase rescue rung — true positives (cop-outs must be blocked)", () => {
@@ -347,6 +403,14 @@ describe("Task #1895 — PATH B: evaluateAuditLogRescueCandidate — false posit
   test("Good advisory body 5 (artwork): isSubstantive=true", () => {
     const { isSubstantive } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_5);
     expect(isSubstantive).toBe(true);
+  });
+
+  // Task #1917 — Regression guard for PATH B: grief advisory body with "I'm not able to"
+  // in contextual-limitation sense must not be blocked by pattern 11.
+  test("Good advisory body 6 (grief/personal_advisory_reflection): 'I'm not able to tell you when' must NOT be blocked", () => {
+    const { isSubstantive, rejectionReason } = evaluateAuditLogRescueCandidate(GOOD_ADVISORY_6);
+    expect(isSubstantive).toBe(true);
+    expect(rejectionReason).toBeUndefined();
   });
 });
 

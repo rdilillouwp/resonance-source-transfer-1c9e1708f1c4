@@ -30,7 +30,18 @@ export const REFUSAL_PATTERNS: RegExp[] = [
   // These are rescue-path specific additions — raw phase output that opens with
   // "as an AI language model" or "I'm not able to help" is never a real advisory
   // answer and must be caught before promotion via either rescue path.
+  //
+  // Pattern 10: AI self-identification ("as an AI language model / assistant / system")
   /\bas\s+an\s+AI\s+(?:language\s+model|assistant|system|chatbot)\b/i,
-  /\bI(?:'m|\s+am)\s+not\s+able\s+to\b/i,
+  // Pattern 11: inability framing scoped to help/assist/respond/provide/answer.
+  // INTENTIONALLY narrower than a bare "I'm not able to" match — grief and
+  // reflective advisory outputs legitimately say "I'm not able to tell you when
+  // grief ends" or "I am not able to prescribe a timeline for healing." Those
+  // contextual-limitation statements are not AI cop-outs; they are real advisory
+  // content. Only flag when the inability is explicitly directed at the act of
+  // helping, assisting, responding, providing, or answering — the canonical
+  // cop-out vocabulary that is never substantive advisory content.
+  /\bI(?:'m|\s+am)\s+not\s+able\s+to\s+(?:help|assist|respond|provide|answer)\b/i,
+  // Pattern 12: cannot/can't/am unable to help/assist/respond/provide (context-scoped)
   /\b(?:I\s+)?(?:cannot|can't|am\s+unable\s+to)\s+(?:help|assist|respond|provide\s+(?:a\s+)?(?:response|answer|guidance))\s+(?:with\s+)?(?:this|that|your|the)\b/i,
 ];
