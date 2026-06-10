@@ -196,6 +196,14 @@ const DECISIVE_RECOMMENDATION_PATTERNS: RegExp[] = [
   /\brecommend\s+(against\s+|not\s+)?(taking|accepting|signing|proceeding|doing|selling|buying|quitting|staying|disclosing|escalating|hiring|firing|launching|shipping|the|option\s+[a-e])/i,
   /\bbottom\s+line[:\s]+\w+/i,
   /\b(go|do not go|don'?t go)\s+(with|forward|ahead)\b/i,
+  // Advisory directional lean patterns — personal_advisory_reflection outputs state a
+  // best-current-judgment position rather than an imperative action verb.
+  /\bI\s+lean\s+(toward|towards|to)\b/i,
+  /\bthe\s+(clearest|most\s+useful|strongest|most\s+honest)\s+(read|path|direction|interpretation|advice)\s+(here\s+)?is\b/i,
+  /\bmy\s+(read|lean|leaning|best[-\s]current[-\s]judgment)\s+(is|here)\b/i,
+  /\bthe\s+(most\s+)?(direct|honest|useful)\s+(answer|path|direction)\s+(here\s+)?is\b/i,
+  /\bwhat\s+(I\s+)?(see|think|read)\s+here\s+is\b/i,
+  /\bthe\s+(clearest|best)\s+move\s+(here\s+)?is\b/i,
 ];
 
 const DOMINANT_DRIVER_PATTERNS: RegExp[] = [
@@ -493,6 +501,12 @@ function shouldSkipSharpening(
 const IMPERATIVE_VERB_HEAD =
   /\b(do not|don'?t|accept|decline|reject|reject the|take|stay|leave|quit|wait|proceed|disclose|escalate|hire|fire|launch|ship|sell|buy|invest|divest|sign|negotiate|hold|act|go with|opt for|choose)\b/i;
 
+// Lean-head: advisory directional lean phrasing used by personal_advisory_reflection
+// outputs. Distinct from IMPERATIVE_VERB_HEAD (action verbs) — lean sentences state
+// a best-current-judgment position rather than an imperative.
+const ADVISORY_LEAN_HEAD =
+  /\b(I\s+lean\s+(toward|towards|to)|my\s+(read|lean|leaning)\s+(is|here)|the\s+(clearest|most\s+useful|strongest|most\s+honest)\s+(read|path|direction|interpretation|advice)\s+(here\s+)?is|the\s+(most\s+)?(direct|honest|useful)\s+(answer|path|direction)\s+(here\s+)?is|what\s+(I\s+)?(see|think|read)\s+here\s+is|the\s+(clearest|best)\s+move\s+(here\s+)?is)\b/i;
+
 function findFirstSentence(text: string, predicate: (s: string) => boolean): string | null {
   const sentences = text
     .split(/(?<=[.!?])\s+/)
@@ -520,10 +534,17 @@ function replaceInsideBlock(text: string, blockName: string, mutator: (inner: st
 // already exists. Uses route-specific field1 label (Task #1775).
 function injectFrontLoadedRecommendation(text: string, triggered: string[], routeFamily: string = ""): string {
   if (anyMatch(text.slice(0, 400), DECISIVE_RECOMMENDATION_PATTERNS)) return text;
+  // For personal_advisory_reflection outputs: also search for advisory lean sentences
+  // (e.g. "I lean toward X") which are the expected directional form for this route.
+  const isAdvisoryRoute =
+    routeFamily === "personal_advisory_reflection" || routeFamily.includes("personal_advisory");
+  const headPredicate = isAdvisoryRoute
+    ? (s: string) => IMPERATIVE_VERB_HEAD.test(s) || ADVISORY_LEAN_HEAD.test(s)
+    : (s: string) => IMPERATIVE_VERB_HEAD.test(s);
   const candidate =
-    findFirstSentence(findInsideBlock(text, "FULL_ANALYSIS"), s => IMPERATIVE_VERB_HEAD.test(s)) ||
-    findFirstSentence(findInsideBlock(text, "CORE_READ"), s => IMPERATIVE_VERB_HEAD.test(s)) ||
-    findFirstSentence(text, s => IMPERATIVE_VERB_HEAD.test(s));
+    findFirstSentence(findInsideBlock(text, "FULL_ANALYSIS"), headPredicate) ||
+    findFirstSentence(findInsideBlock(text, "CORE_READ"), headPredicate) ||
+    findFirstSentence(text, headPredicate);
   if (!candidate) return text;
   const field1Label = getCoreFieldLabels(routeFamily).field1;
   const field1Rx = new RegExp("^" + field1Label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");

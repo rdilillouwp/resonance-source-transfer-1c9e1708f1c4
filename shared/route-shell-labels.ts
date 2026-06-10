@@ -35,16 +35,16 @@ const DECISION_LABELS: CoreFieldLabels = {
 const PERSONAL_ADVISORY_LABELS: CoreFieldLabels = {
   field1: "WHAT THIS IS REALLY ABOUT",
   field1Desc:
-    "The core of what\u2019s actually happening in 2\u20134 sentences. Name the real dynamic \u2014 emotional, relational, or situational. Be direct without being clinical.",
+    "The core of what\u2019s actually happening AND a clear directional lean in 2\u20134 sentences. Name the real dynamic \u2014 emotional, relational, or situational. Then commit to your best-current-judgment direction: state it explicitly (e.g. \u201cI lean toward X because Y\u201d, \u201cthe most useful path here is X\u201d, or \u201cthe clearest read is X\u201d). Even under genuine uncertainty a lean is required \u2014 keep uncertainty acknowledgment for WHERE THIS GETS COMPLICATED, not here.",
   field2: "WHAT DESERVES YOUR ATTENTION",
   field2Desc:
-    '3\u20135 bullets \u2014 the specific things that matter most in this situation. Each bullet names one thing and states why it deserves attention. Use "- " prefix for each bullet. Do NOT use prose paragraphs here.',
+    '3\u20135 bullets \u2014 the specific factors that most drive the directional lean above. Each bullet names one factor and states why it matters to the lean. Use "- " prefix for each bullet. Do NOT use prose paragraphs here.',
   field3: "WHERE THIS GETS COMPLICATED",
   field3Desc:
-    "The specific tension, constraint, or ambiguity that makes this harder than it looks. 1\u20133 sentences. Name it directly.",
+    "The specific tension, constraint, or genuine uncertainty that qualifies the lean. 1\u20133 sentences. Name it directly \u2014 this is where explicit uncertainty lives, not in the lean itself.",
   field4: "WHAT WOULD SHIFT THIS",
   field4Desc:
-    "The specific change \u2014 internal or external \u2014 that would alter this reading or make different advice apply. 1\u20133 sentences. Be concrete about what would have to be different.",
+    "The specific change \u2014 internal or external \u2014 that would reverse or materially alter the directional lean. 1\u20133 sentences. Be concrete: name the exact condition or new information that would make different advice apply.",
 };
 
 const RESEARCH_LABELS: CoreFieldLabels = {

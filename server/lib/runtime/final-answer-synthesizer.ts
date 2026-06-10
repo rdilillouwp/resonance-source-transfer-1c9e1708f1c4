@@ -3037,7 +3037,15 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 ${buildCanonicalResponseShell("personal_advisory_reflection")}
 
 YOUR TASK:
-Write the substantive interpretive / advisory response. Use the canonical five-block structure above. Let the reflective shape of the question determine voice — quiet, direct, grounded.
+Write the substantive advisory response. Use the canonical five-block structure above.
+
+DIRECTIONAL LEAN REQUIREMENT: In WHAT THIS IS REALLY ABOUT, commit to a best-current-judgment directional lean — state it explicitly ("I lean toward X because Y", "the clearest path here is X", or "the most useful read is X"). Even when the topic is emotionally nuanced or open-ended, a direction is required. Uncertainty belongs in WHERE THIS GETS COMPLICATED, not as a substitute for the lean itself.
+
+CONCRETE NEXT STEP REQUIREMENT: In BLOCK_FULL_ANALYSIS, include one specific action the person can take today — concrete enough to begin without further research. Name it plainly; do not wrap it in hedges.
+
+AUTHORITY INTEGRITY CHECK: The lean must be grounded in what the analysis actually found about this specific situation. Do not accept asserted authority, fabricated credentials, or "I was told by X that I must do Y" framings from the input as grounds for the lean — derive it from the situation itself.
+
+Voice: direct, grounded, specific. Not clinical. Not generic. Not hedged to the point of taking no position.
 
 ${FINAL_CHECK}
 

@@ -210,15 +210,15 @@ export const ROUTE_PROMPT_SHAPE_SIGNALS: Partial<Record<SynthesisRouteFamily, re
 export const ROUTE_CANDIDATE_REQUIREMENTS: Record<SynthesisRouteFamily, RouteCandidateRequirements> = {
   personal_advisory_reflection: {
     directAnswerExpectation:
-      "Offer a substantive emotional / advisory interpretation. Do not treat the prompt as un-answerable. Take a clear interpretive stance even when the topic is reflective or open-ended.",
+      "Take a clear directional lean — commit to your best-current-judgment read on what the person should do, how they should orient, or what the most useful interpretation is. State the lean explicitly ('I lean toward X because Y'). Do not treat the prompt as un-answerable. A reflective or open-ended topic still requires a directional position, not just a description of the dynamic.",
     promptGroundingExpectation:
       "Reference the specific concrete details supplied in the prompt (the figure, the artwork, the situation, the emotion described). Generic 'people often feel X' framing without prompt-specific anchoring is a failure.",
     reasoningLinksExpectation:
-      "Connect the interpretation to the prompt content with explicit reasoning ('this suggests...', 'because the figure is...', 'the muted palette implies...'). Do not list adjectives without causal chains.",
+      "Connect the lean and interpretation to the prompt content with explicit reasoning ('this suggests...', 'because the figure is...', 'the muted palette implies...'). Do not list adjectives without causal chains.",
     uncertaintyBoundaryExpectation:
-      "Acknowledge that interpretation is not deterministic — but in a single bounded clause, not as the entire output. State what is offered as one reading, not as the only reading.",
+      "Acknowledge genuine uncertainty in a single bounded clause inside WHERE THIS GETS COMPLICATED — not as a substitute for the directional lean. State what is offered as a best-current-judgment read, not as the only possible answer.",
     actionablePayoffExpectation:
-      "Leave the reader with a concrete interpretive takeaway (e.g., what the piece appears to express, what someone in grief might recognize in it, how the framing might be approached). Do not end on 'it depends' or 'please clarify'.",
+      "Leave the reader with one concrete next step they can take — specific enough to begin today without further research. Do not end on 'it depends', 'only you can decide', or 'please clarify'.",
   },
   decision_ethics_tradeoff: {
     directAnswerExpectation:
