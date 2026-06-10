@@ -110,12 +110,25 @@ export interface ModelCallResult {
   error?: string;
 }
 
+// Structured output response format for synthesis calls.
+// Used by callSynthesis to enforce JSON schema at the OpenAI API level,
+// replacing regex-based parseCanonicalShell with Zod validation.
+export interface SynthesisJsonResponseFormat {
+  type: "json_schema";
+  json_schema: {
+    name: string;
+    schema: Record<string, unknown>;
+    strict: boolean;
+  };
+}
+
 async function doCall(
   client: OpenAI,
   messages: ModelMessage[],
   model: string,
   maxTokens: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  responseFormat?: SynthesisJsonResponseFormat
 ): Promise<ModelCallResult> {
   // Task #852: capture upstream OpenAI request id from response headers so
   // each phase carries a verifiable provider receipt. Use .withResponse() to
@@ -126,6 +139,8 @@ async function doCall(
         model,
         messages: messages as ChatCompletionMessageParam[],
         max_completion_tokens: maxTokens,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ...(responseFormat ? { response_format: responseFormat as any } : {}),
       },
       { signal }
     )
@@ -166,11 +181,12 @@ async function doCallWithRetry(
   signal: AbortSignal,
   attempts: number,
   baseDelayMs: number,
+  responseFormat?: SynthesisJsonResponseFormat
 ): Promise<ModelCallResult> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      return await doCall(client, messages, model, maxTokens, signal);
+      return await doCall(client, messages, model, maxTokens, signal, responseFormat);
     } catch (err) {
       if (signal.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
       lastErr = err;
@@ -203,6 +219,10 @@ export async function callOpenAI(
   // integration/fallback routing. Only passed when the session provider is
   // "openai" and the user supplied their own key via BYOK.
   userApiKey?: string,
+  // Structured output schema for synthesis calls. When provided, enforces
+  // JSON schema at the API level so the model cannot produce malformed output.
+  // Replaces regex-based parseCanonicalShell with Zod validation at call sites.
+  responseFormat?: SynthesisJsonResponseFormat
 ): Promise<ModelCallResult> {
   // Task #1752 — BYOK fast path: if the caller supplied a user OpenAI key,
   // create a per-call client and use it directly. This bypasses the operator
@@ -224,7 +244,7 @@ export async function callOpenAI(
     }
     const byokClient = new OpenAI({ apiKey: userApiKey, maxRetries: 0, timeout: CALL_TIMEOUT_MS });
     try {
-      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
+      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
     } catch (error: unknown) {
       if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         if (externalSignal?.aborted) {
@@ -266,7 +286,7 @@ export async function callOpenAI(
         let lastErr: unknown = null;
         for (let retry = 0; retry < REPLIT_RETRY_ATTEMPTS; retry++) {
           try {
-            return await doCall(replitClient, messages, model, maxTokens, controller.signal);
+            return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat);
           } catch (err: unknown) {
             if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
               throw new Error(`Phase execution timed out after ${CALL_TIMEOUT_MS / 1000}s`);
@@ -287,13 +307,13 @@ export async function callOpenAI(
               }
               if (fallbackClient) {
                 console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
+                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
               }
             }
 
             if (isQuotaOrAuthError(err) && fallbackClient) {
               console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
+              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
             }
 
             throw err;
@@ -303,15 +323,15 @@ export async function callOpenAI(
       } else {
         if (fallbackClient) {
           console.log(`[AI] Replit integration in cooldown (${Math.round((replitCooldownUntil - Date.now()) / 1000)}s remaining) — using direct key`);
-          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
+          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
         }
         console.log(`[AI] Replit integration in cooldown but no fallback — attempting Replit anyway`);
-        return await doCall(replitClient, messages, model, maxTokens, controller.signal);
+        return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat);
       }
     }
 
     if (fallbackClient) {
-      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
+      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
     }
 
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");

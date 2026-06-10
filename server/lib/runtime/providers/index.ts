@@ -297,6 +297,19 @@ export interface ProviderCallOptions {
    * session tier information is unavailable — standard models are used.
    */
   governorTier?: "LOW" | "MEDIUM" | "HIGH";
+  /**
+   * Structured output schema for synthesis calls. When provided, the schema is
+   * passed to each provider to enforce JSON structure at the API level.
+   * Replaces regex-based parseCanonicalShell validation with Zod validation.
+   * For OpenAI: JSON Schema strict mode. For Anthropic: forced tool use.
+   * For Gemini: responseMimeType + responseSchema in generationConfig.
+   */
+  structuredOutputSchema?: {
+    name: string;
+    description: string;
+    schema: Record<string, unknown>;
+    inputSchema?: Record<string, unknown>;
+  };
 }
 
 // Task #907 — `effectiveModel` is the single source of truth: callers may
@@ -310,7 +323,7 @@ async function dispatchProviderCall(
   options: ProviderCallOptions,
   effectiveModel: string,
 ): Promise<ModelCallResult> {
-  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey, governorTier } = options;
+  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey, governorTier, structuredOutputSchema } = options;
   switch (provider) {
     case "openai": {
       // Task #1924 — o3 escalation is resolved BEFORE fingerprinting in
@@ -324,7 +337,10 @@ async function dispatchProviderCall(
       // generic `userApiKey` field carries the session's primary provider
       // key (Anthropic/Gemini for non-OpenAI BYOK sessions) and must never
       // be forwarded to callOpenAI — that would break failover auth.
-      return callOpenAI(messages, effectiveModel, maxTokens, signal, openAiUserApiKey);
+      return callOpenAI(messages, effectiveModel, maxTokens, signal, openAiUserApiKey,
+        structuredOutputSchema
+          ? { type: "json_schema" as const, json_schema: { name: structuredOutputSchema.name, schema: structuredOutputSchema.schema, strict: true } }
+          : undefined);
     }
     case "anthropic": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
@@ -332,12 +348,16 @@ async function dispatchProviderCall(
       // Task #1924 — pass governorTier to enable extended thinking for HIGH
       // complexity sessions. callAnthropic handles the thinking block and
       // response parsing internally.
-      return callAnthropic(messages, apiKey, effectiveModel, signal, governorTier);
+      return callAnthropic(messages, apiKey, effectiveModel, signal, governorTier,
+        structuredOutputSchema
+          ? { name: structuredOutputSchema.name, description: structuredOutputSchema.description, input_schema: structuredOutputSchema.inputSchema ?? structuredOutputSchema.schema }
+          : undefined);
     }
     case "gemini": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
       if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
-      return callGemini(messages, apiKey, effectiveModel, signal);
+      return callGemini(messages, apiKey, effectiveModel, signal,
+        structuredOutputSchema?.schema);
     }
     default:
       throw new Error(`Provider not configured: ${provider}`);

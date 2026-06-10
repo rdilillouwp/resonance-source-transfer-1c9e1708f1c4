@@ -48,6 +48,10 @@ export async function callGemini(
   // kill (or watchdog stall reap) can cancel an in-flight Gemini call
   // for real. Backwards compatible with all existing callers.
   externalSignal?: AbortSignal,
+  // Structured output schema for synthesis calls. When provided, adds
+  // responseMimeType: "application/json" and responseSchema to generationConfig,
+  // forcing the model to return valid JSON matching the schema.
+  responseSchema?: Record<string, unknown>
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -69,7 +73,15 @@ export async function callGemini(
   const requestBody = JSON.stringify({
     ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
     contents,
-    generationConfig: { maxOutputTokens: 8192 },
+    generationConfig: {
+      maxOutputTokens: 8192,
+      // When a responseSchema is provided, enable JSON mode so the model always
+      // returns a valid JSON object. responseMimeType must be set alongside the schema.
+      ...(responseSchema ? {
+        responseMimeType: "application/json",
+        responseSchema,
+      } : {}),
+    },
   });
 
   // Task #1543 — read fresh per-call so a runtime PROVIDER_CALL_TIMEOUT_MS

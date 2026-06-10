@@ -60,6 +60,14 @@ function resolveThinkingBudget(): number {
   return 8_000;
 }
 
+// Tool definition used when structuredOutputTool is provided (synthesis JSON mode).
+// The tool input is extracted from the tool_use content block in the response.
+interface AnthropicStructuredTool {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
+
 export async function callAnthropic(
   messages: ModelMessage[],
   userApiKey: string,
@@ -85,6 +93,10 @@ export async function callAnthropic(
   // block is surfaced. Callers that do not supply a tier receive standard
   // (non-thinking) behaviour, preserving backward compatibility.
   governorTier?: "LOW" | "MEDIUM" | "HIGH",
+  // Structured output tool for synthesis calls. When provided, forces the model
+  // to call this tool so output is always a valid JSON object matching the schema.
+  // The tool_use input block is returned as the serialized output string.
+  structuredOutputTool?: AnthropicStructuredTool,
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -126,6 +138,13 @@ export async function callAnthropic(
     messages: anthropicMessages,
     // Task #1924 — extended thinking block. Only present when enabled.
     ...(thinkingEnabled ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
+    // When a structured output tool is provided, force the model to call it.
+    // This guarantees the response is always a valid JSON object — the tool_use
+    // content block input is serialized and returned as the output string.
+    ...(structuredOutputTool ? {
+      tools: [structuredOutputTool],
+      tool_choice: { type: "tool", name: structuredOutputTool.name },
+    } : {}),
   });
 
   // Task #1924 — extended thinking requires the interleaved-thinking beta header.
@@ -237,6 +256,7 @@ export async function callAnthropic(
         content: Array<
           | { type: "text"; text: string }
           | { type: "thinking"; thinking: string }
+          | { type: "tool_use"; name: string; input: unknown }
           | { type: string; [key: string]: unknown }
         >;
         model: string;
@@ -244,13 +264,33 @@ export async function callAnthropic(
         usage: { input_tokens: number; output_tokens: number };
       };
 
-      // Filter to only text blocks — thinking blocks are intentionally
-      // discarded here before phase validation (they are never surfaced
-      // to the certification pipeline or any public output path).
-      const text = data.content
-        .filter((b): b is { type: "text"; text: string } => b.type === "text")
-        .map(b => b.text)
-        .join("");
+      // When a structured output tool is forced, the response carries a tool_use block.
+      // Extract its input as the serialized output string. Thinking blocks are always
+      // discarded — they are never surfaced to the certification pipeline or public output.
+      let text: string;
+      if (structuredOutputTool) {
+        const toolUse = data.content.find(
+          b => b.type === "tool_use" && (b as { type: "tool_use"; name: string; input: unknown }).name === structuredOutputTool.name
+        ) as { type: "tool_use"; name: string; input: unknown } | undefined;
+        if (toolUse && toolUse.input !== undefined) {
+          text = JSON.stringify(toolUse.input);
+        } else {
+          // Fallback: if tool_use block is absent (unexpected), emit text blocks if any
+          text = data.content
+            .filter((b): b is { type: "text"; text: string } => b.type === "text")
+            .map(b => b.text)
+            .join("");
+          console.warn("[anthropic] structured output tool use block missing in response — falling back to text blocks");
+        }
+      } else {
+        // Filter to only text blocks — thinking blocks are intentionally discarded here
+        // before phase validation (they are never surfaced to the certification pipeline
+        // or any public output path).
+        text = data.content
+          .filter((b): b is { type: "text"; text: string } => b.type === "text")
+          .map(b => b.text)
+          .join("");
+      }
 
       if (thinkingEnabled) {
         const thinkingBlockCount = data.content.filter(b => b.type === "thinking").length;

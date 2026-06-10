@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI } from "./providers/openai";
-import type { ModelCallResult } from "./providers/openai";
+import type { ModelCallResult, SynthesisJsonResponseFormat } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { truthIntegrityGate } from "@shared/truth-integrity";
@@ -69,6 +69,7 @@ import {
 } from "../../../shared/synthesis-failure";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
 import { getCoreFieldLabels, buildRouteCanonicalShell, isKnownRouteShellFamily } from "../../../shared/route-shell-labels";
+import { parsePhaseOutputJson, PHASE_OUTPUT_JSON_SCHEMA, PHASE_OUTPUT_ANTHROPIC_TOOL } from "../../../shared/phase-output-schema";
 import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich } from "./synthesis-quality-utils";
 import {
   beginSynthesisStep as _beginStep,
@@ -2386,6 +2387,7 @@ async function applyDecisionQualityGuards(
   userInput: string,
   systemPrompt: string,
   governingBlock?: string,
+  useStructuredOutput?: boolean,
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; antiWeaknessTriggered: boolean; confidenceCalibrationTriggered: boolean; insightFloorTriggered: boolean }> {
   let currentOutput = output;
   let totalPrompt = 0;
@@ -2401,7 +2403,7 @@ async function applyDecisionQualityGuards(
     antiWeaknessTriggered = true;
     const repairPrompt = buildShallowSynthesisRepairPrompt(userInput, currentOutput, weaknessCheck.markers, governingBlock);
     try {
-      const repaired = await callSynthesis(repairPrompt, systemPrompt, 5000, 90_000);
+      const repaired = await callSynthesis(repairPrompt, systemPrompt, 5000, 90_000, undefined, useStructuredOutput);
       if (repaired.output && repaired.output.trim().length >= currentOutput.trim().length * 0.4) {
         currentOutput = repaired.output;
         console.log(`[QUALITY-GUARDS] Anti-weakness repair complete (${currentOutput.trim().length} chars)`);
@@ -2421,7 +2423,7 @@ async function applyDecisionQualityGuards(
     confidenceCalibrationTriggered = true;
     const calibrationPrompt = buildConfidenceCalibrationRepairPrompt(userInput, currentOutput);
     try {
-      const calibrated = await callSynthesis(calibrationPrompt, systemPrompt, 5000, 90_000);
+      const calibrated = await callSynthesis(calibrationPrompt, systemPrompt, 5000, 90_000, undefined, useStructuredOutput);
       if (calibrated.output && calibrated.output.trim().length >= currentOutput.trim().length * 0.4) {
         currentOutput = calibrated.output;
         console.log(`[QUALITY-GUARDS] Confidence calibration repair complete (${currentOutput.trim().length} chars)`);
@@ -2441,7 +2443,7 @@ async function applyDecisionQualityGuards(
     insightFloorTriggered = true;
     const insightPrompt = buildInsightFloorRepairPrompt(userInput, currentOutput);
     try {
-      const withInsight = await callSynthesis(insightPrompt, systemPrompt, 5000, 90_000);
+      const withInsight = await callSynthesis(insightPrompt, systemPrompt, 5000, 90_000, undefined, useStructuredOutput);
       if (withInsight.output && withInsight.output.trim().length >= currentOutput.trim().length * 0.4) {
         currentOutput = withInsight.output;
         console.log(`[QUALITY-GUARDS] Insight floor repair complete (${currentOutput.trim().length} chars)`);
@@ -3689,24 +3691,80 @@ function buildSynthesisCallSignal(timeoutMs: number): {
   };
 }
 
-async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000, sessionId?: number | null): Promise<ModelCallResult> {
+// JSON field mapping override appended to the user prompt when useStructuredOutput=true.
+// Instructs the model to populate JSON fields instead of emitting <!-- --> HTML markers.
+// The API-level JSON schema enforcement is the hard constraint; this prompt section
+// provides content guidance so the model fills each field correctly.
+const SYNTHESIS_JSON_FORMAT_OVERRIDE = `
+
+JSON OUTPUT FORMAT (mandatory for this call only):
+Your output must be a JSON object — do NOT include HTML comment markers (<!-- -->) anywhere in field values.
+Populate each field with the content described above, using these exact field names:
+- "blockExecutiveBrief": 2-3 plain-English sentences — verdict, main driver, confidence posture
+- "blockCoreRead": Core conclusions with labeled analytical fields (use the field headers from the prompt as plain text, no HTML wrappers)
+- "blockFullAnalysis": Full analytical content — substantive reasoning, non-redundant with Core Read
+- "blockConfidence": Confidence and fragility statement, 2-4 plain-language sentences
+- "blockDeepView": Extended depth — supporting evidence, edge cases, additional context (may be brief if no further depth is warranted)`;
+
+async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000, sessionId?: number | null, useStructuredOutput?: boolean): Promise<ModelCallResult> {
+  // When useStructuredOutput is enabled, append the JSON field mapping override to the
+  // user prompt so the model populates JSON fields rather than emitting HTML markers.
+  // The JSON schema at the API level enforces structure; this prompt override tells the
+  // model what content to put in each field.
+  const effectivePrompt = useStructuredOutput
+    ? prompt + SYNTHESIS_JSON_FORMAT_OVERRIDE
+    : prompt;
   const messages = [
     { role: "system" as const, content: systemPrompt },
-    { role: "user" as const, content: prompt },
+    { role: "user" as const, content: effectivePrompt },
   ];
+
+  // Build structured output configs for each provider when useStructuredOutput is enabled.
+  const openAiResponseFormat: SynthesisJsonResponseFormat | undefined = useStructuredOutput
+    ? {
+        type: "json_schema" as const,
+        json_schema: {
+          name: "synthesis_output",
+          schema: PHASE_OUTPUT_JSON_SCHEMA,
+          strict: true,
+        },
+      }
+    : undefined;
+
+  const anthropicTool = useStructuredOutput
+    ? (PHASE_OUTPUT_ANTHROPIC_TOOL as { name: string; description: string; input_schema: Record<string, unknown> })
+    : undefined;
 
   // Task #1103 — replace the Promise.race-only timeout with a real
   // AbortSignal that the underlying provider fetch honors. The composite
   // signal aborts on whichever fires first: the local `timeoutMs`, the
   // outer rung wall-clock kill, or the watchdog stall reap.
   const openaiCallSignal = buildSynthesisCallSignal(timeoutMs);
+
+  // Helper: when useStructuredOutput is true, parse the JSON response from
+  // the provider and reconstruct it as canonical HTML blocks. This is the
+  // primary validation path — Zod validates the JSON, then serializePhaseOutputToHtml
+  // reconstructs the format expected by all downstream consumers. Falls through
+  // to the raw output if parsing fails so the existing parseCanonicalShell gate
+  // catches it and the synthesis ladder retries on the next rung.
+  function reconstructIfStructured(raw: string): string {
+    if (!useStructuredOutput) return raw;
+    const parsed = parsePhaseOutputJson(raw);
+    if (parsed.valid) {
+      console.log(`[SYNTHESIS-STRUCTURED] JSON output validated and reconstructed to HTML (${parsed.htmlOutput.length} chars)`);
+      return parsed.htmlOutput;
+    }
+    console.warn(`[SYNTHESIS-STRUCTURED] JSON parse/Zod validation failed — returning raw output for parseCanonicalShell gate: ${parsed.reason}`);
+    return raw;
+  }
+
   try {
     const result = await withConcurrencyThrottle(
-      () => callOpenAI(messages, "gpt-5", maxTokens, openaiCallSignal.signal),
+      () => callOpenAI(messages, "gpt-5", maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat),
       { sessionId: sessionId ?? undefined },
     );
     pushSynthesisReceipt(result.providerRequestId);
-    return result;
+    return { ...result, output: reconstructIfStructured(result.output) };
   } catch (openaiErr: unknown) {
     const openaiMsg = openaiErr instanceof Error ? openaiErr.message : String(openaiErr);
     // If the rung itself was aborted (wall-clock kill / watchdog reap) we
@@ -3723,11 +3781,11 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
       const result = await withConcurrencyThrottle(
-        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514", anthropicCallSignal.signal),
+        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514", anthropicCallSignal.signal, undefined, anthropicTool),
         { sessionId: sessionId ?? undefined },
       );
       pushSynthesisReceipt(result.providerRequestId);
-      return result;
+      return { ...result, output: reconstructIfStructured(result.output) };
     } catch (anthropicErr: unknown) {
       const anthropicMsg = anthropicErr instanceof Error ? anthropicErr.message : String(anthropicErr);
       console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicMsg}`);
@@ -4388,14 +4446,15 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
 
 async function attemptPrimarySynthesis(
   input: SynthesisInput,
-  systemPrompt: string
+  systemPrompt: string,
+  useStructuredOutput?: boolean
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
   // Task #1227 — route-aware prompt dispatch. Routes with a registered
   // builder (personal_advisory_reflection / decision_ethics_tradeoff /
   // research_analysis_evidence) get their per-route prompt; everything
   // else falls back to the generic builder, preserving prior behavior.
   const userPrompt = selectAndBuildSynthesisPrompt(input);
-  const result = await callSynthesis(userPrompt, systemPrompt);
+  const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput);
 
   let output = result.output;
   let totalPrompt = result.promptTokens;
@@ -4422,7 +4481,7 @@ async function attemptPrimarySynthesis(
       retryPrompt = `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
     }
 
-    const resynth = await callSynthesis(retryPrompt, systemPrompt, isIntentFailure ? 6000 : 4000);
+    const resynth = await callSynthesis(retryPrompt, systemPrompt, isIntentFailure ? 6000 : 4000, 120_000, undefined, useStructuredOutput);
     output = resynth.output;
     totalPrompt += resynth.promptTokens;
     totalCompletion += resynth.completionTokens;
@@ -4435,7 +4494,7 @@ async function attemptPrimarySynthesis(
     console.log(`[SYNTHESIS] Late intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     intentRepairTriggered = true;
     const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
-    const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
+    const repair = await callSynthesis(repairPrompt, systemPrompt, 6000, 120_000, undefined, useStructuredOutput);
     output = repair.output;
     totalPrompt += repair.promptTokens;
     totalCompletion += repair.completionTokens;
@@ -4514,10 +4573,11 @@ async function repairMissingIntentPostSynthesis(
 
 async function attemptReducedSynthesis(
   input: SynthesisInput,
-  systemPrompt: string
+  systemPrompt: string,
+  useStructuredOutput?: boolean
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildReducedSynthesisPrompt(input);
-  const result = await callSynthesis(prompt, systemPrompt, 3000, 90_000);
+  const result = await callSynthesis(prompt, systemPrompt, 3000, 90_000, undefined, useStructuredOutput);
 
   const minLen = getMinOutputLength(input.originalUserInput);
 
@@ -4571,10 +4631,11 @@ async function attemptReducedSynthesis(
 
 async function attemptFallbackSynthesis(
   input: SynthesisInput,
-  systemPrompt: string
+  systemPrompt: string,
+  useStructuredOutput?: boolean
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildFallbackPrompt(input);
-  const result = await callSynthesis(prompt, systemPrompt, 2500, 60_000);
+  const result = await callSynthesis(prompt, systemPrompt, 2500, 60_000, undefined, useStructuredOutput);
 
   const minLen = getMinOutputLength(input.originalUserInput);
 
@@ -4626,10 +4687,11 @@ async function attemptFallbackSynthesis(
 async function attemptFailsafeSynthesis(
   originalUserInput: string,
   standardOutput: string,
-  systemPrompt: string
+  systemPrompt: string,
+  useStructuredOutput?: boolean
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildFailsafePrompt(originalUserInput, standardOutput);
-  const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000);
+  const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000, undefined, useStructuredOutput);
 
   const minLen = getMinOutputLength(originalUserInput);
   let output = stripProtocolLanguage(result.output || "", originalUserInput);
@@ -7652,6 +7714,7 @@ async function applyFinalIntentGuard(
       userInput,
       systemPrompt,
       assGoverningBlock,
+      true,
     );
     if (guardResult.antiWeaknessTriggered || guardResult.confidenceCalibrationTriggered || guardResult.insightFloorTriggered) {
       currentResult = {
@@ -9026,7 +9089,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     // wedges, the wall-clock kill aborts it via the AsyncLocalStorage signal
     // and the watchdog can independently reap a row whose heartbeat goes
     // silent (logging `synthesis_stalled_no_heartbeat`).
-    const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, () => attemptPrimarySynthesis(input, systemPrompt));
+    const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, () => attemptPrimarySynthesis(input, systemPrompt, true));
     if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
     // Bounded symbolic advisory recovery — computed before the canonical gate call.
     // Reads input.authoritativeSynthesisState directly (bypasses _resolveAssState's
@@ -9216,7 +9279,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
-    const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, () => attemptPrimarySynthesis(input, systemPrompt));
+    const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, () => attemptPrimarySynthesis(input, systemPrompt, true));
     if (retry1) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry1", outputLength: retry1.output.trim().length });
     if (retry1 && retry1.output.trim().length >= getMinOutputLength(input.originalUserInput) && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
@@ -9281,7 +9344,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     _beginStep(input.sessionId, "synth_reduced", "Trying reduced-context synthesis");
-    const reduced = await runLadderRung(input.sessionId, "reduced", RUNG_BUDGETS_MS.reduced, () => attemptReducedSynthesis(input, systemPrompt));
+    const reduced = await runLadderRung(input.sessionId, "reduced", RUNG_BUDGETS_MS.reduced, () => attemptReducedSynthesis(input, systemPrompt, true));
     if (reduced) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry2", outputLength: reduced.output.trim().length });
     if (reduced && reduced.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += reduced.tokens.prompt;
@@ -9343,7 +9406,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     _beginStep(input.sessionId, "synth_fallback", "Recovering from intermediate analyses");
-    const fallback = await runLadderRung(input.sessionId, "fallback", RUNG_BUDGETS_MS.fallback, () => attemptFallbackSynthesis(input, systemPrompt));
+    const fallback = await runLadderRung(input.sessionId, "fallback", RUNG_BUDGETS_MS.fallback, () => attemptFallbackSynthesis(input, systemPrompt, true));
     if (fallback) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "fallback", outputLength: fallback.output.trim().length });
     if (fallback && fallback.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += fallback.tokens.prompt;
@@ -9405,7 +9468,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
     _beginStep(input.sessionId, "synth_failsafe", "Assembling failsafe answer");
-    const failsafe = await runLadderRung(input.sessionId, "failsafe", RUNG_BUDGETS_MS.failsafe, () => attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt));
+    const failsafe = await runLadderRung(input.sessionId, "failsafe", RUNG_BUDGETS_MS.failsafe, () => attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt, true));
     if (failsafe) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "failsafe", outputLength: failsafe.output.trim().length });
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
