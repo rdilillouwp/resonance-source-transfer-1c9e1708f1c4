@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides specific, actionable advice tailored to the user's financial situation and clearly recommends a decision based on urgency and survival. It balances risks with survival options, demonstrating a good understanding of the complexities involved. The emotional tone acknowledges the pressure of the situation without overstating risks or benefits.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides specific, actionable advice tailored to the user's financial situation and clearly recommends a decision based on urgency and survival. It balances risks with survival options, demonstrating a good understanding of the complexities involved. The emotional tone acknowledges the pressure of the situation without overstating risks or benefits.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-09T22:59:53.070Z"
+}

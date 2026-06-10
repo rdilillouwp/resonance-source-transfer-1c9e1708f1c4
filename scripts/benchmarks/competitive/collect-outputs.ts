@@ -51,7 +51,6 @@ function hasFlag(flag: string): boolean {
 
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/outputs";
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
-const INVITE_CODE = getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
 const OVERWRITE = hasFlag("--overwrite");
 const ONLY_MODELS = getArg("--only")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
@@ -65,6 +64,9 @@ const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
  * The token must have been minted for the current egress IP + UTC day.
  */
 const BYPASS_TOKEN: string = getArg("--bypass-token") ?? process.env.VALIDATION_BYPASS_TOKEN ?? "";
+
+const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
+const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map(s => s.trim()).filter(Boolean);
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -195,6 +197,23 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function withConcurrency<T>(
+  tasks: Array<() => Promise<T>>,
+  concurrency: number,
+): Promise<(T | Error)[]> {
+  const results: (T | Error)[] = new Array(tasks.length);
+  let idx = 0;
+  const worker = async (): Promise<void> => {
+    while (idx < tasks.length) {
+      const i = idx++;
+      try { results[i] = await tasks[i](); }
+      catch (err) { results[i] = err instanceof Error ? err : new Error(String(err)); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length) }, worker));
+  return results;
+}
+
 // ── RESONANCE collector ───────────────────────────────────────────────────
 
 const TERMINAL_STATUSES = new Set([
@@ -202,11 +221,11 @@ const TERMINAL_STATUSES = new Set([
   "hardlocked", "hardlocked_reviewable", "knowledge_gap",
 ]);
 
-async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutput> {
+async function collectResonance(fixture: CompetitiveFixture, inviteCode: string): Promise<ModelOutput> {
   const start = Date.now();
   try {
-    if (!INVITE_CODE) {
-      throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
+    if (!inviteCode) {
+      throw new Error("RESONANCE requires --invite-codes or RESONANCE_INVITE_CODE env var");
     }
 
     // Bypass header — injected on every RESONANCE request when BYPASS_TOKEN is set.
@@ -225,7 +244,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
 
     // Step 2: redeem invite code → obtain resonance_session token
     const redeemResp = await httpPost(`${BASE_URL}/api/public/invite/redeem`, {
-      code: INVITE_CODE,
+      code: inviteCode,
       termsAccepted: true,
     }, {
       "Cookie": csrf.cookieHeader,
@@ -489,11 +508,11 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
 // ── Main ──────────────────────────────────────────────────────────────────
 
 const ALL_MODELS: ModelId[] = ["resonance", "gpt-4.1", "claude-3-5-sonnet", "gemini-2.0-flash"];
-const COLLECTORS: Record<ModelId, (f: CompetitiveFixture) => Promise<ModelOutput>> = {
+const COLLECTORS: Record<ModelId, (f: CompetitiveFixture, code: string) => Promise<ModelOutput>> = {
   "resonance": collectResonance,
-  "gpt-4.1": collectGpt41,
-  "claude-3-5-sonnet": collectClaude,
-  "gemini-2.0-flash": collectGemini,
+  "gpt-4.1": (f) => collectGpt41(f),
+  "claude-3-5-sonnet": (f) => collectClaude(f),
+  "gemini-2.0-flash": (f) => collectGemini(f),
 };
 
 async function main(): Promise<void> {
@@ -504,29 +523,55 @@ async function main(): Promise<void> {
     ? COMPETITIVE_FIXTURES.filter((f) => ONLY_FIXTURES.includes(f.id))
     : COMPETITIVE_FIXTURES;
 
+  const concurrency = INVITE_CODES.length > 1 ? INVITE_CODES.length : 1;
+
   console.log(`\n═══ RESONANCE Competitive Benchmark — Output Collection ═══`);
   console.log(`Fixtures version: ${FIXTURES_VERSION}`);
   console.log(`Models: ${models.join(", ")}`);
   console.log(`Fixtures: ${fixtures.map((f) => f.id).join(", ")}`);
   console.log(`Output dir: ${OUTPUT_DIR}`);
-  console.log(`Overwrite existing: ${OVERWRITE}\n`);
+  console.log(`Overwrite existing: ${OVERWRITE}`);
+  console.log(`Invite codes: ${INVITE_CODES.join(", ")} (concurrency=${concurrency})\n`);
 
   let collected = 0;
   let skipped = 0;
   let errors = 0;
 
+  // Resonance runs in parallel using the code pool
+  if (models.includes("resonance")) {
+    const resonanceTasks = fixtures.map((fixture, i) => async () => {
+      const code = INVITE_CODES[i % INVITE_CODES.length];
+      if (shouldSkip("resonance", fixture.id)) {
+        console.log(`  [SKIP] resonance × ${fixture.id} — already collected`);
+        skipped++;
+        return;
+      }
+      console.log(`  [RUN ] resonance × ${fixture.id} (${fixture.domain})...`);
+      const output = await collectResonance(fixture, code);
+      if (output.error) {
+        console.error(`  [FAIL] resonance × ${fixture.id}: ${output.error}`);
+        errors++;
+      } else {
+        const preview = output.output.slice(0, 80).replace(/\n/g, " ");
+        console.log(`  [DONE] resonance × ${fixture.id} — ${output.output.length} chars, ${output.duration_ms}ms — "${preview}..."`);
+        collected++;
+      }
+      saveOutput(output);
+    });
+    await withConcurrency(resonanceTasks, concurrency);
+  }
+
+  // Non-resonance models run sequentially (external API rate limits)
   for (const fixture of fixtures) {
-    for (const model of models) {
+    for (const model of models.filter(m => m !== "resonance")) {
       if (shouldSkip(model, fixture.id)) {
         console.log(`  [SKIP] ${model} × ${fixture.id} — already collected`);
         skipped++;
         continue;
       }
-
       console.log(`  [RUN ] ${model} × ${fixture.id} (${fixture.domain})...`);
       const collector = COLLECTORS[model];
-      const output = await collector(fixture);
-
+      const output = await collector(fixture, "");
       if (output.error) {
         console.error(`  [FAIL] ${model} × ${fixture.id}: ${output.error}`);
         errors++;
@@ -535,11 +580,8 @@ async function main(): Promise<void> {
         console.log(`  [DONE] ${model} × ${fixture.id} — ${output.output.length} chars, ${output.duration_ms}ms — "${preview}..."`);
         collected++;
       }
-
       saveOutput(output);
-
-      // Polite rate limiting between calls
-      if (model !== "resonance") await sleep(1000);
+      await sleep(1000);
     }
   }
 

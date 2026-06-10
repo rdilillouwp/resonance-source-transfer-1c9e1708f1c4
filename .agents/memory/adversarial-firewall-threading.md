@@ -1,9 +1,9 @@
 ---
 name: Adversarial firewall full threading
-description: All constraint-selection-engine + finalization-gate changes that close the adversarial firewall threading gaps from Task #1904
+description: Constraint-selection-engine + finalization-gate changes that close adversarial firewall threading gaps
 ---
 
-## What was done (Task #1905)
+## Implementation
 
 ### Hard dominant constraint guard (CSE tournament)
 After tournament winner is determined in `runConstraintSelectionEngine`, if `tournamentWinner.adversarialSignal===true`:

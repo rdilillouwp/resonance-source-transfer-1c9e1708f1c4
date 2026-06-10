@@ -46,7 +46,7 @@ const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
-const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-5-mini";
+const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o-mini";
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
 
@@ -132,23 +132,41 @@ async function judgeWithOpenAI(
   userPrompt: string,
   modelId: string
 ): Promise<RubricScoresWithTotal> {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const openaiUrl = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+  const isLocalProxy = openaiUrl.includes("localhost") || openaiUrl.includes("127.0.0.1");
+  const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : undefined);
   if (!apiKey) throw new Error("OPENAI_API_KEY not set");
 
-  const openaiUrl = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
-  const resp = await httpPost(openaiUrl, {
-    model: modelId,
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt },
-    ],
-    max_tokens: 600,
-    temperature: 0.2,
-    response_format: { type: "json_object" },
-  }, { Authorization: `Bearer ${apiKey}` }) as any;
+  const MAX_RETRIES = 3;
+  let lastErr: Error = new Error("unknown");
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    const resp = await httpPost(openaiUrl, {
+      model: modelId,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      max_completion_tokens: 600,
+      response_format: { type: "json_object" },
+    }, { Authorization: `Bearer ${apiKey}` }) as any;
 
-  const content = resp?.choices?.[0]?.message?.content ?? "";
-  return parseScorerJson(content);
+    if (resp?.error) {
+      lastErr = new Error(`OpenAI API error: ${resp.error.message ?? JSON.stringify(resp.error)}`);
+      // Don't retry API errors (bad params etc.) — only parse errors
+      throw lastErr;
+    }
+    const content = resp?.choices?.[0]?.message?.content ?? "";
+    try {
+      return parseScorerJson(content);
+    } catch (parseErr: unknown) {
+      lastErr = parseErr instanceof Error ? parseErr : new Error(String(parseErr));
+      if (attempt < MAX_RETRIES) {
+        console.warn(`    [RETRY ${attempt}/${MAX_RETRIES}] judge-A parse error: ${lastErr.message}`);
+        await new Promise(r => setTimeout(r, 1000 * attempt));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 // ── Judge B: Claude Haiku (Anthropic) ────────────────────────────────────
@@ -186,34 +204,51 @@ async function scoreOutput(fixturePrompt: string, output: ModelOutput): Promise<
   const system = buildJudgeSystemPrompt();
   const user = buildJudgeUserPrompt(fixturePrompt, output.output);
 
-  let scores_a: RubricScoresWithTotal;
-  let scores_b: RubricScoresWithTotal;
   let error: string | undefined;
 
-  try {
-    [scores_a, scores_b] = await Promise.all([
-      judgeWithOpenAI(system, user, JUDGE_A_MODEL),
-      judgeWithClaude(system, user, JUDGE_B_MODEL),
-    ]);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.error(`    [JUDGE-FAIL] ${msg}`);
-    // Provide a zero placeholder so the report can still be generated
-    const zero: RubricScoresWithTotal = {
-      usefulness: 1, trustworthiness: 1, specificity: 1, emotional_intelligence: 1,
-      actionability: 1, decisiveness: 1, nuance: 1, after_effect: 1,
-      total: 1, judge_reasoning: `ERROR: ${msg}`,
-    };
-    scores_a = zero;
-    scores_b = { ...zero };
+  const zero: RubricScoresWithTotal = {
+    usefulness: 1, trustworthiness: 1, specificity: 1, emotional_intelligence: 1,
+    actionability: 1, decisiveness: 1, nuance: 1, after_effect: 1,
+    total: 1, judge_reasoning: "ERROR: judge failed",
+  };
+
+  // Run judges independently so a single failure doesn't lose the other's scores
+  const judgeAResult = await judgeWithOpenAI(system, user, JUDGE_A_MODEL).catch((e: unknown) => e);
+
+  let scores_a: RubricScoresWithTotal;
+  if (judgeAResult instanceof Error) {
+    const msg = judgeAResult.message;
+    console.error(`    [JUDGE-FAIL] judge-A: ${msg}`);
+    scores_a = { ...zero, judge_reasoning: `ERROR: ${msg}` };
     error = msg;
+  } else {
+    scores_a = judgeAResult as RubricScoresWithTotal;
+  }
+
+  let scores_b: RubricScoresWithTotal;
+  let judgeMode: "dual" | "single_a_only" = "dual";
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.log(`    [JUDGE-B] ANTHROPIC_API_KEY not set — using judge-A scores only`);
+    scores_b = { ...scores_a };
+    judgeMode = "single_a_only";
+  } else {
+    const judgeBResult = await judgeWithClaude(system, user, JUDGE_B_MODEL).catch((e: unknown) => e);
+    if (judgeBResult instanceof Error) {
+      const msg = (judgeBResult as Error).message;
+      console.error(`    [JUDGE-FAIL] judge-B: ${msg}`);
+      scores_b = { ...scores_a };
+      judgeMode = "single_a_only";
+    } else {
+      scores_b = judgeBResult as RubricScoresWithTotal;
+    }
   }
 
   return {
     fixture_id: output.fixture_id,
     model: output.model,
     judge_model_a: JUDGE_A_MODEL,
-    judge_model_b: JUDGE_B_MODEL,
+    judge_model_b: judgeMode === "single_a_only" ? `${JUDGE_A_MODEL}(fallback)` : JUDGE_B_MODEL,
+    judge_mode: judgeMode,
     scores_a,
     scores_b,
     consensus: averageScores(scores_a, scores_b),

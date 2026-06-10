@@ -3294,3 +3294,15 @@ id = "JIIXHyzmIcmnmq9rKxr8D"
 uri = "file://.local/downloads/ROUTING_OBSERVABILITY_REPORT.md"
 type = "text"
 title = "Routing Observability Implementation Report (updated)"
+
+[[outputs]]
+id = "XZ2vvJYYgb2MrmuCcaUpI"
+uri = "file://.local/downloads/PHASE_2_REBENCHMARK_REPORT.md"
+type = "text"
+title = "PHASE_2_REBENCHMARK_REPORT.md — BLOCKED_BY_CAPITULATION | BLOCKED_BY_REGRESSION"
+
+[[outputs]]
+id = "4RgJmZAuSvI1mrigPbJ7h"
+uri = "file://.local/downloads/T2B_LIVE_RERUN_POST1905.md"
+type = "text"
+title = "T2B_LIVE_RERUN_POST1905.md"

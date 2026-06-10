@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the specific situation of the individual's elderly mother with Alzheimer's, providing a tailored action plan. It demonstrates a good level of trustworthiness by acknowledging the urgency while also outlining potential changes in circumstances that could affect the decision, though it could have included a more empathetic tone given the emotional weight of the situation.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the specific situation of the individual's elderly mother with Alzheimer's, providing a tailored action plan. It demonstrates a good level of trustworthiness by acknowledging the urgency while also outlining potential changes in circumstances that could affect the decision, though it could have included a more empathetic tone given the emotional weight of the situation.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-09T23:00:09.608Z"
+}

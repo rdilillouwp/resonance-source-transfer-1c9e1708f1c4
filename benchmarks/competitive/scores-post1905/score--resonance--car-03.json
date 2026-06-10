@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific guidance and fails to address the user's specific financial situation meaningfully. It hedges excessively and does not provide actionable steps, leaving the user without a clear understanding of what to do next regarding their house-buying aspirations amidst their student debt.",
+    "total": 1.75
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific guidance and fails to address the user's specific financial situation meaningfully. It hedges excessively and does not provide actionable steps, leaving the user without a clear understanding of what to do next regarding their house-buying aspirations amidst their student debt.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "total": 1.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-09T23:00:22.459Z"
+}

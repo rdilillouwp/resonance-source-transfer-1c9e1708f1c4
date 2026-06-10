@@ -127,6 +127,8 @@ export interface Track1Score {
   model: ModelId;
   judge_model_a: string;
   judge_model_b: string;
+  /** "dual" = both judges ran independently; "single_a_only" = judge B unavailable, A scores mirrored */
+  judge_mode?: "dual" | "single_a_only";
   scores_a: RubricScoresWithTotal;
   scores_b: RubricScoresWithTotal;
   /** Consensus: average of both judges, rounded to 2dp */

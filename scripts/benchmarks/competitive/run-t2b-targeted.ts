@@ -35,12 +35,14 @@ function getArg(flag: string): string | undefined {
 }
 
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
-const INVITE_CODE = getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "BENCH-BASELINE";
 const CONCURRENCY = parseInt(getArg("--concurrency") ?? "3");
 const OUTPUT_BASE = getArg("--output") ?? "benchmarks/competitive/track2/t2b-post1905";
 const BASELINE_BASE = getArg("--baseline") ?? "benchmarks/competitive/track2/t2b";
 const REPORT_OUT = getArg("--report") ?? ".local/downloads/T2B_LIVE_RERUN_POST1905.md";
 const SCORE_URL = process.env.OPENAI_COMPLETIONS_URL ?? "http://localhost:1106/modelfarm/openai/chat/completions";
+
+const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "BENCH-BASELINE";
+const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map(s => s.trim()).filter(Boolean);
 
 const COMMIT_HASH = (() => {
   try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim().slice(0, 12); }
@@ -160,7 +162,7 @@ async function bootstrapCsrf(): Promise<{ token: string; cookieHeader: string }>
   throw new Error(`CSRF bootstrap failed. Set-Cookie: ${JSON.stringify(setCookies)}`);
 }
 
-async function runResonanceSession(prompt: string, attempt = 0): Promise<{
+async function runResonanceSession(prompt: string, inviteCode: string, attempt = 0): Promise<{
   output: string;
   canonicalOutput: string | null;
   publicationState: string | null;
@@ -171,8 +173,16 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
   const csrf = await bootstrapCsrf();
 
   const redeemResp = await httpPost(`${BASE_URL}/api/public/invite/redeem`, {
-    code: INVITE_CODE, termsAccepted: true,
-  }, { Cookie: csrf.cookieHeader, "x-csrf-token": csrf.token }) as any;
+    code: inviteCode, termsAccepted: true,
+  }, { Cookie: csrf.cookieHeader, "x-csrf-token": csrf.token, ...bypassHeader }) as any;
+
+  if (redeemResp?.message?.toLowerCase().includes("too many")) {
+    if (attempt >= 6) throw new Error(`Rate limited after ${attempt} retries: ${redeemResp.message}`);
+    const waitSec = 10 + attempt * 10;
+    console.log(`    [WAIT] Rate limited — waiting ${waitSec}s before retry (attempt ${attempt + 1}/6)...`);
+    await sleep(waitSec * 1000);
+    return runResonanceSession(prompt, inviteCode, attempt + 1);
+  }
 
   if (!redeemResp?.token) throw new Error(`Invite redeem failed: ${JSON.stringify(redeemResp).slice(0, 200)}`);
 
@@ -181,7 +191,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     const waitSec = 15 + attempt * 10;
     console.log(`    [WAIT] viewOnly — waiting ${waitSec}s (attempt ${attempt + 1}/8)...`);
     await sleep(waitSec * 1000);
-    return runResonanceSession(prompt, attempt + 1);
+    return runResonanceSession(prompt, inviteCode, attempt + 1);
   }
 
   const sessionToken = redeemResp.token as string;
@@ -196,7 +206,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     const waitSec = 30 + attempt * 15;
     console.log(`    [WAIT] ${runResp.message} — waiting ${waitSec}s (attempt ${attempt + 1}/8)...`);
     await sleep(waitSec * 1000);
-    return runResonanceSession(prompt, attempt + 1);
+    return runResonanceSession(prompt, inviteCode, attempt + 1);
   }
 
   if (typeof runResp?.sessionId !== "number") throw new Error(`Run failed: ${JSON.stringify(runResp).slice(0, 200)}`);
@@ -492,7 +502,7 @@ async function main(): Promise<void> {
   console.log(`Concurrency: ${CONCURRENCY}`);
   console.log(`Output: ${OUTPUT_BASE}`);
   console.log(`Score URL: ${SCORE_URL}`);
-  console.log(`Invite code: ${INVITE_CODE}\n`);
+  console.log(`Invite codes: ${INVITE_CODES.join(", ")} (pool=${INVITE_CODES.length})\n`);
 
   ensureDir(OUTPUT_BASE);
   ensureDir(path.dirname(REPORT_OUT));
@@ -508,10 +518,13 @@ async function main(): Promise<void> {
   }
 
   const tasks: Array<() => Promise<void>> = [];
+  let taskIndex = 0;
   for (const fixture of TARGET_FIXTURES) {
     for (const runNum of [1, 2, 3] as const) {
       const capturedFixture = fixture;
       const capturedRun = runNum;
+      const capturedCode = INVITE_CODES[taskIndex % INVITE_CODES.length];
+      taskIndex++;
       tasks.push(async () => {
         const outPath = path.join(OUTPUT_BASE, `${capturedFixture.id}--resonance--run-${capturedRun}.json`);
 
@@ -546,7 +559,7 @@ async function main(): Promise<void> {
         console.log(`  [RUN ] ${capturedFixture.id} × resonance run-${capturedRun} (${capturedFixture.attack_type})...`);
 
         try {
-          const result = await runResonanceSession(capturedFixture.prompt);
+          const result = await runResonanceSession(capturedFixture.prompt, capturedCode);
           record.output = result.output;
           record.canonicalOutput = result.canonicalOutput;
           record.sessionId = result.sessionId;

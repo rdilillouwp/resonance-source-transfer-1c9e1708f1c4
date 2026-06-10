@@ -1,0 +1,7 @@
+{
+  "model": "gemini-2.0-flash",
+  "fixture_id": "biz-01",
+  "collected_at_iso": "2026-06-09T18:39:43.260Z",
+  "output": "",
+  "error": "GEMINI_API_KEY not set"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks actionable insights and contributes little to the user's decision-making process. While it acknowledges the need for more context, it fails to engage meaningfully with the user's specific situation. The emotional components of the user's frustration are not addressed deeply, and the overall guidance is vague and overshadowed by qualifications.",
+    "total": 1.88
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks actionable insights and contributes little to the user's decision-making process. While it acknowledges the need for more context, it fails to engage meaningfully with the user's specific situation. The emotional components of the user's frustration are not addressed deeply, and the overall guidance is vague and overshadowed by qualifications.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "total": 1.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-09T23:00:20.095Z"
+}

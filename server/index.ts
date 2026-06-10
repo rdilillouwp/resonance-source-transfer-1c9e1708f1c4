@@ -13,6 +13,7 @@ import { isEmailConfigured } from "./lib/email-service";
 import type { Socket } from "net";
 import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
 import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STATUS_TO_PUBLICATION_STATE } from "./lib/runtime/status-taxonomy";
+import fs from "fs";
 
 // Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
 // helpers in server/lib/config/infra-timeouts.ts (exported, unit-tested).
@@ -554,7 +555,6 @@ app.use((req, res, next) => {
       // 1. Read /proc/net/tcp (IPv4) and /proc/net/tcp6 (IPv6) to find the inode
       //    for the listening socket on targetPort.
       // 2. Walk /proc/<pid>/fd to find which process owns that inode.
-      const fs = require("fs") as typeof import("fs");
       const hexPort = targetPort.toString(16).toUpperCase().padStart(4, "0");
       const inodes = new Set<string>();
 

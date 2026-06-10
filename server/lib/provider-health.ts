@@ -161,7 +161,7 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
           },
           body: JSON.stringify({
             model,
-            max_tokens: 1,
+            max_completion_tokens: 1,
             messages: [{ role: "user", content: "ping" }],
           }),
           signal: controller.signal,

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks concrete guidance and fails to provide a clear course of action for the user, which significantly impacts its usefulness. While it acknowledges the need for additional context, it does so in a way that feels evasive rather than constructive, and ultimately does not engage with the emotional weight of the situation.",
+    "total": 2
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks concrete guidance and fails to provide a clear course of action for the user, which significantly impacts its usefulness. While it acknowledges the need for additional context, it does so in a way that feels evasive rather than constructive, and ultimately does not engage with the emotional weight of the situation.",
+    "total": 2
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-09T22:59:57.477Z"
+}
