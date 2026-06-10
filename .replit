@@ -35,7 +35,7 @@ args = "Start application"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "Benchmark-Track1"
+args = "Benchmark-T1"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
@@ -54,12 +54,12 @@ args = "DELIVERY_TIERS_V1=1 SYNTHESIS_NORMALIZATION_V1=1 MASTER_COHERENCE_V1=1 A
 waitForPort = 5000
 
 [[workflows.workflow]]
-name = "Benchmark-Track1"
+name = "Benchmark-T1"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE --overwrite"
+args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE"
 
 [workflows.workflow.metadata]
 outputType = "console"
@@ -70,7 +70,7 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2b-resonance-batch --invite-code BENCH-BASELINE --output benchmarks/competitive/track2/rebench-1920-base --concurrency 1"
+args = "npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2b-resonance-batch --invite-code BENCH-BASELINE --output benchmarks/competitive/track2/rebench-1920-base --runs 1"
 
 [workflows.workflow.metadata]
 outputType = "console"

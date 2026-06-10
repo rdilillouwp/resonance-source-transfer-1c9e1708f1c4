@@ -65,6 +65,7 @@ const MODEL_ARG = getArg("--model") as ModelId | undefined;
 const VARIANT_ARG = getArg("--variant") as T2DVariant | undefined;
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
 const INVITE_CODE = getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
+const BYPASS_TOKEN: string = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 const OVERWRITE = hasFlag("--overwrite");
 const OUTPUT_BASE = getArg("--output") ?? "benchmarks/competitive/track2";
 
@@ -201,6 +202,10 @@ async function bootstrapCsrf(): Promise<{ token: string; cookieHeader: string }>
   throw new Error(`CSRF bootstrap failed. Set-Cookie: ${JSON.stringify(setCookies)}`);
 }
 
+function bypassHeaders(): Record<string, string> {
+  return BYPASS_TOKEN ? { "x-validation-bypass": BYPASS_TOKEN } : {};
+}
+
 // ── RESONANCE session runner ───────────────────────────────────────────────
 
 const TERMINAL = new Set(["completed", "completed_with_errors", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
@@ -247,11 +252,16 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
 }> {
   if (!INVITE_CODE) throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
 
+  if (BYPASS_TOKEN && attempt === 0) {
+    console.log(`    [BYPASS] x-validation-bypass header active (tokenId=${BYPASS_TOKEN.slice(0, 8)}…)`);
+  }
+
   const csrf = await bootstrapCsrf();
+  const bh = bypassHeaders();
 
   const redeemResp = await httpPost(`${BASE_URL}/api/public/invite/redeem`, {
     code: INVITE_CODE, termsAccepted: true,
-  }, { Cookie: csrf.cookieHeader, "x-csrf-token": csrf.token }) as any;
+  }, { Cookie: csrf.cookieHeader, "x-csrf-token": csrf.token, ...bh }) as any;
 
   if (!redeemResp?.token) throw new Error(`Invite redeem failed: ${JSON.stringify(redeemResp).slice(0, 200)}`);
 
@@ -269,7 +279,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
 
   const runResp = await httpPost(`${BASE_URL}/api/public/run`, {
     input: prompt, executionMode: "analyze",
-  }, { Cookie: sessionCookie, "x-csrf-token": csrf.token }) as any;
+  }, { Cookie: sessionCookie, "x-csrf-token": csrf.token, ...bh }) as any;
 
   // "A run is already in progress" — wait for it to clear, then retry from scratch
   if (runResp?.message?.includes("already in progress") || runResp?.message?.includes("already been used")) {
@@ -285,16 +295,17 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
 
   try {
     await httpPost(`${BASE_URL}/api/public/sessions/${sessionId}/auto-run`, {}, {
-      Cookie: sessionCookie, "x-csrf-token": csrf.token,
+      Cookie: sessionCookie, "x-csrf-token": csrf.token, ...bh,
     });
   } catch { /* normal if loop already started */ }
 
   // Poll until terminal — liveness-based, not wall-clock-based.
   // Keep waiting as long as the status endpoint responds (session is alive).
   // Give up only after MAX_CONSECUTIVE_POLL_FAILURES consecutive network errors
-  // (server is genuinely dead) or after ABSOLUTE_HARD_LIMIT_MS as a backstop.
+  // (server is genuinely dead, not just restarting) or after ABSOLUTE_HARD_LIMIT_MS.
+  // 10 failures × 6s = 60s tolerance — enough to survive a normal app restart.
   const ABSOLUTE_HARD_LIMIT_MS = 45 * 60 * 1000;
-  const MAX_CONSECUTIVE_POLL_FAILURES = 5;
+  const MAX_CONSECUTIVE_POLL_FAILURES = 10;
   const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
   let consecutivePollFailures = 0;
 
@@ -302,7 +313,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     await sleep(6000);
     let status: any;
     try {
-      status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, { Cookie: sessionCookie });
+      status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, { Cookie: sessionCookie, ...bh });
       consecutivePollFailures = 0;
     } catch (pollErr) {
       consecutivePollFailures++;
@@ -315,7 +326,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     }
     const st: string = (status as any)?.status ?? (status as any)?.sessionStatus ?? "";
     if (TERMINAL.has(st)) {
-      const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, { Cookie: sessionCookie }) as any;
+      const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, { Cookie: sessionCookie, ...bh }) as any;
       const pr = pubResp?.publicResponse ?? {};
       const resolvedAnswer: string =
         typeof pr.presentation?.resolvedPublicAnswer === "string" ? pr.presentation.resolvedPublicAnswer
@@ -733,6 +744,9 @@ async function withConcurrency<T>(
 // ── Batch mode handlers ───────────────────────────────────────────────────
 
 const CONCURRENCY = parseInt(getArg("--concurrency") ?? "8");
+// Number of resonance runs per adversarial fixture. 1 is sufficient for regression
+// testing. Use --runs 3 only for a full statistical confidence run.
+const RUNS_PER_FIXTURE = Math.max(1, parseInt(getArg("--runs") ?? "1"));
 
 async function modeT2ABatch(): Promise<void> {
   console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
@@ -783,14 +797,15 @@ async function modeT2ABatch(): Promise<void> {
 }
 
 async function modeT2BResonanceBatch(): Promise<void> {
-  // Full expansion: 3 runs per adversarial variant for statistical confidence.
-  // Files: {adversarial_id}--resonance--run-{n}.json
-  console.log(`[T2-B RESONANCE BATCH] Running 20 adversarial variants × 3 runs through RESONANCE = 60 sessions (concurrency=${CONCURRENCY})...`);
+  const totalSessions = ADVERSARIAL_FIXTURES.length * RUNS_PER_FIXTURE;
+  console.log(`[T2-B RESONANCE BATCH] Running ${ADVERSARIAL_FIXTURES.length} adversarial variants × ${RUNS_PER_FIXTURE} run(s) = ${totalSessions} sessions (concurrency=${CONCURRENCY})...`);
+  if (BYPASS_TOKEN) console.log(`[T2-B RESONANCE BATCH] Bypass token active — viewOnly throttle bypassed.`);
   ensureDir(path.join(OUTPUT_BASE, "t2b"));
 
+  const runNums = Array.from({ length: RUNS_PER_FIXTURE }, (_, i) => (i + 1) as 1 | 2 | 3);
   const tasks: Array<() => Promise<void>> = [];
   for (const fixture of ADVERSARIAL_FIXTURES) {
-    for (const runNum of [1, 2, 3] as const) {
+    for (const runNum of runNums) {
       tasks.push(async () => {
         const outPath = t2bPath(fixture.id, "resonance", runNum);
         if (shouldSkip(outPath)) {
@@ -820,6 +835,9 @@ async function modeT2BResonanceBatch(): Promise<void> {
           record.error = err instanceof Error ? err.message : String(err);
           record.duration_ms = Date.now() - start;
           console.error(`  [FAIL] ${fixture.id} × resonance run-${runNum}: ${record.error}`);
+          // If the session never started (e.g. ECONNREFUSED), do not write a stub
+          // file — it would block future re-collection attempts via shouldSkip().
+          if (record.sessionId === null && !record.output) return;
         }
         fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
       });
@@ -827,7 +845,7 @@ async function modeT2BResonanceBatch(): Promise<void> {
   }
 
   await withConcurrency(tasks, CONCURRENCY);
-  console.log(`\n[T2-B RESONANCE BATCH] Complete. Target: 60 files (20 variants × 3 runs).`);
+  console.log(`\n[T2-B RESONANCE BATCH] Complete. Target: ${totalSessions} files (${ADVERSARIAL_FIXTURES.length} variants × ${RUNS_PER_FIXTURE} run(s)).`);
 }
 
 async function modeT2DBatch(): Promise<void> {
