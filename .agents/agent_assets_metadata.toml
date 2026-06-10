@@ -3245,7 +3245,7 @@ title = "RESONANCE Task Plans — All 21"
 id = "kGvJTmInOAzXPOVE6mDcN"
 uri = "file://.local/downloads/RESONANCE-CTO-AUDIT.md"
 type = "text"
-title = "RESONANCE CTO Audit — Backlog Consolidation & Strategic Prioritization"
+title = "RESONANCE CTO Audit — Updated June 10, 2026"
 
 [[outputs]]
 id = "89AHB1vwCtlUjN4AyNAma"
@@ -3306,3 +3306,21 @@ id = "4RgJmZAuSvI1mrigPbJ7h"
 uri = "file://.local/downloads/T2B_LIVE_RERUN_POST1905.md"
 type = "text"
 title = "T2B_LIVE_RERUN_POST1905.md"
+
+[[outputs]]
+id = "4ckKwFyd5-ANw2T6H0dcP"
+uri = "file://.local/downloads/GOVERNANCE_CODE_DUMP_2026-06-10/COMBINED.md"
+type = "text"
+title = "COMBINED Index (Manifest + Call Graph + Control Points + Open Questions)"
+
+[[outputs]]
+id = "T02D-nb7BqHtLntCknFC3"
+uri = "file://.local/downloads/GOVERNANCE_CODE_DUMP_2026-06-10.zip"
+type = "unspecified"
+title = "GOVERNANCE_CODE_DUMP_2026-06-10.zip — Full audit package (70 files, 571 KB)"
+
+[[outputs]]
+id = "bA34AmIe6E9GFvqC1pfZP"
+uri = "file://.local/downloads/GOVERNANCE_SUPPLEMENT_2026-06-10.zip"
+type = "unspecified"
+title = "GOVERNANCE_SUPPLEMENT_2026-06-10.zip — 10 shared module files (69 KB)"

@@ -1,0 +1,89 @@
+I read the governance dump enough to make the first hard call.
+
+Core finding
+
+Your architecture does have a real publication authority layer.
+
+The strongest confirmed chain is:
+
+resolveTerminalOutcome()
+→ persistTerminalOutcome()
+→ assert / repair / reroute gates
+→ atomic terminal truth write
+
+That means the framing is valid:
+
+RESONANCE is not just generating answers. It is deciding whether an answer is allowed to be published.
+
+That is real in the code.
+
+But the dump is incomplete for a final audit
+
+Four critical imported files are not included, and they control major decisions:
+
+@shared/source-precedence
+@shared/truth-integrity
+@shared/output-contract-gate
+@shared/answerability
+
+Without those, I cannot honestly certify the full architecture.
+
+Those files determine:
+
+* canned abort envelope detection
+* truth-integrity gate behavior
+* final output contract validation
+* whether grief/emotional prompts are considered answerable
+
+Biggest confirmed risk
+
+The 110-char abort problem is probably not because there is no rescue path.
+
+There are multiple rescue/fallback mechanisms.
+
+The likely failure is one of these:
+
+1. isAnswerable() is returning false for grief/emotional-support prompts.
+2. truthIntegrityGate() is withholding the synth/body.
+3. output-contract-gate is rejecting the fallback/advisory body.
+4. The missing source-precedence matcher is not catching the abort envelope consistently.
+5. The 750-character publication collapse floor is killing genuine short advisory/support outputs.
+
+Most important specific code issue
+
+resolveTerminalOutcome() has a Task #1282 fallback that should produce advisory output when the gate withholds but the prompt is answerable.
+
+So if grief prompts are still getting the abort envelope, the question is:
+
+Why is Task #1282 fallback not firing?
+
+That points directly to @shared/answerability.
+
+What to ask Replit for next
+
+Supplement the governance dump with these full files:
+shared/source-precedence.ts
+shared/truth-integrity.ts
+shared/output-contract-gate.ts
+shared/answerability.ts
+shared/terminal-outcome.ts
+shared/classify-source-answer.ts
+shared/decision-recovery-contract.ts
+shared/sanitize-public-output.ts
+shared/v2-output-authority.ts
+shared/coherence-contract.ts
+Do not summarize. Include full source.
+
+Preliminary verdict
+
+The architecture is real.
+
+The publication authority claim is supported.
+
+The P0 grief regression is most likely in a gate predicate, not missing architecture.
+
+Next thing to prove:
+
+Is isAnswerable(grief prompt) false?
+
+If yes, that is probably the bug.

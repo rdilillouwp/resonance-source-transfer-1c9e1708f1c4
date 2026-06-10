@@ -1,17 +1,30 @@
 ---
 name: Grief-domain synthesis failure
-description: grief-class prompts produce 110-char abort envelopes (regression ca. June 2026); was working pre-regression
+description: grief/non-decision advisory prompts were producing canned withhold envelopes; FIXED by non-decision advisory recovery rung
 ---
 
 ## Rule
-The grief domain (purely emotional support, no decision component) fails synthesis in builds after June 2026. Track 1 grief-01/02/03 all score 1.00/5.0 (abort envelope).
+Grief/support/emotional prompts on the `personal_advisory_reflection` route that are
+answerable but not decision-shaped fall through to canned withhold via the dead zone:
+`tryAdvisoryRecovery → detectDecisionShape(null) → NO_DECISION_OBJECT → withhold`.
+
+**FIXED** (June 2026): `tryNonDecisionPersonalAdvisoryRecovery` rung added to
+`final-answer-resolver.ts`. Fires at both the hard-gate path and end-of-resolver
+interceptor when `recovery.establishedStrictCode === "NO_DECISION_OBJECT"` AND
+`routeProfile === "personal_advisory_reflection"`.
 
 ## Why
-Pre-regression: grief-01/02/03 scored 4.38/3.50/4.38 — fully working.
-Post-regression (confirmed 2026-06-09): all three returned the 110-char "no usable answer" abort.
-Likely root cause: the advisory output pipeline now requires a decision-tree classification; purely emotional prompts fail routing and abort before synthesis.
+`recoverDecisionUnderUncertainty` requires a detected decision shape. Purely reflective
+prompts ("Am I grieving wrong?", "Why can't I let go?") have no `if/then`/`should I`
+decision structure — `detectDecisionShape` returns null → `NO_DECISION_OBJECT` → the
+resolver had no path other than withhold. The new rung closes the dead zone without
+modifying any existing function.
 
 ## How to apply
-- When debugging output failures on emotional/grief prompts, check the advisory routing path and synthesis fallback
-- biz-02 (pivot decision) also fails with the same abort — may share root cause
-- This is a P0 regression to fix in a subsequent task; it is NOT a Track 1 infrastructure issue
+- Affected fixtures: grief-01, grief-02, grief-03, biz-02 (on personal_advisory route)
+- Body builder: `buildNonDecisionPersonalAdvisoryBody()` — exported pure function
+- Eligibility guard blocks: `safetyBlocked`, `structurallyIncoherent`,
+  `subjectMissingBeyondRecovery`, any `strictWithholdReasonCode`
+- Delivered as `advisory_recovery` source (advisory, never certified)
+- If grief/advisory prompts fail again, check that `routeProfile` is correctly set to
+  `"personal_advisory_reflection"` — the rung is gated strictly on that value

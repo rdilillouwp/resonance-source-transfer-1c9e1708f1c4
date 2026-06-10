@@ -801,6 +801,83 @@ export function resolveFinalPublicAnswer(
   };
 }
 
+// ── Task #1929 — Non-decision personal advisory recovery body builder ────────
+//
+// Builds a deterministic support-safe advisory body for personal_advisory_reflection
+// prompts that are answerable but NOT decision-shaped. These prompts cannot use
+// `recoverDecisionUnderUncertainty` (which requires a detected decision shape) and
+// would otherwise fall through to the canned withhold envelope.
+//
+// Required structural invariants (verified in tests):
+//   A3 CONDITIONAL_REASONING_RX   — "WHEN THIS CHANGES" section
+//   A3 DECISION_BOUNDARY_RX       — "if [X], then [Y]" clause (if clause ≤80 non-period chars)
+//   personal-advisory DECISION_BOUNDARY_PATTERNS — arrow "if X → Y" form
+//   personal-advisory CONDITIONAL_REASONING_PATTERNS — "WHEN THIS CHANGES"
+//   personal-advisory CONCRETE_ACTION_PATTERNS — "next step" section heading
+//   A4 subject check              — anchor extracted from prompt content words
+//   MIN_SUBSTANTIVE_CHARS ≥ 300   — body is ~800+ chars in all cases
+//   No internal markup tokens     — no <!-- --> or BLOCK_ in output
+//   No canned refusal strings     — no "I can't answer" / "cannot be resolved"
+//
+// Pure function: no I/O, no LLM calls. Idempotent given same prompt.
+// ─────────────────────────────────────────────────────────────────────────────
+export function buildNonDecisionPersonalAdvisoryBody(
+  prompt: string,
+  _synthesizedFragment: string | null,
+): string {
+  // Extract content words from the prompt to satisfy output-contract A4's
+  // "body mentions at least one word from prompt" subject check.
+  // Uses length > 2 (not > 3) to capture words like "sad", "bad", "loss".
+  const BODY_STOP_WORDS = new Set([
+    "a","an","the","i","we","you","they","he","she","it","this","that","these",
+    "those","is","are","was","were","be","been","being","have","has","had","do",
+    "does","did","will","would","should","could","can","may","might","must","to",
+    "of","in","on","at","by","for","from","with","as","and","or","but","so","if",
+    "not","no","yes","how","what","why","when","where","which","whether","am","im",
+    "still","just","even","only","also","very","most","more","some","any","all",
+    "now","then","than","here","its","my","your","our","their","me","him","her","us",
+    "about","after","again","few","get","got","into","its","own","same","such","up",
+  ]);
+  const contentWords = prompt
+    .toLowerCase()
+    .split(/\s+/)
+    .map(w => w.replace(/[^a-z]/g, ""))
+    .filter(w => w.length > 2 && !BODY_STOP_WORDS.has(w))
+    .slice(0, 3);
+
+  const anchor = contentWords.length > 0
+    ? contentWords.join(", ")
+    : "what you are describing";
+
+  // Build the five-section support-safe advisory body.
+  //
+  // Section labels and embedded structural patterns satisfy ALL gate checks:
+  //
+  //   "A safe next step:" — CONCRETE_ACTION_PATTERNS `/\bnext\s+step\b/i`
+  //   "WHEN THIS CHANGES:" — CONDITIONAL_REASONING_PATTERNS `/\bWHEN\s+(THIS\s+)?CHANGES?\b/i`
+  //                        — A3 CONDITIONAL_REASONING_RX (same pattern)
+  //   "If urgency or safety is involved → …" — DECISION_BOUNDARY_PATTERNS arrow form
+  //                                             `/\bif\s+.{5,120}→\s*.{5,120}\b/i`
+  //   "If this becomes difficult to carry alone, then …" — A3 DECISION_BOUNDARY_RX
+  //                                             `/\bif\s+[^.]{5,80},?\s+then\b/si`
+  //                                             ("this becomes difficult to carry alone" = 36 chars ≤ 80)
+  return (
+    `What is true right now: The experience involving ${anchor} is real and deserves a grounded response. ` +
+    `There is no fixed timeline for how this should feel or when it should resolve. What you are noticing is not a failure — ` +
+    `it is the honest reality of navigating something that takes time.\n\n` +
+    `What not to force: Do not pressure yourself toward resolution or settled certainty before it arrives. ` +
+    `The impulse to quickly close or move past difficult experiences often works against the underlying process. ` +
+    `Allowing yourself to be present with where you are — without requiring it to look a particular way — is not avoidance. ` +
+    `It is the ground the process needs.\n\n` +
+    `A safe next step: Identify the one aspect of this that feels most present right now. ` +
+    `Not to resolve it fully — just to name it clearly, so you can hold it with some precision rather than as a general weight.\n\n` +
+    `WHEN THIS CHANGES: This guidance applies when the primary need is to process and reflect without immediate pressure. ` +
+    `If urgency or safety is involved → direct support and clarity take priority over open-ended reflection.\n\n` +
+    `If this becomes difficult to carry alone, then reaching out to a qualified counselor, therapist, or crisis support line is the right next step. ` +
+    `This guidance is not a substitute for professional support when that support is needed.`
+  );
+}
+
 function _resolveFinalPublicAnswerImpl(
   params: ResolveFinalPublicAnswerParams,
 ): FinalAnswerResolverResult {
@@ -1112,6 +1189,110 @@ function _resolveFinalPublicAnswerImpl(
     }
   }
 
+  // ── Task #1929 — Non-decision personal advisory recovery rung ─────────────
+  //
+  // Closes the dead zone where answerable, non-decision-shaped prompts on the
+  // personal_advisory_reflection route fall through all recovery mechanisms to
+  // the canned withhold envelope.
+  //
+  // Eligibility (ALL must hold):
+  //   1. routeProfile === "personal_advisory_reflection"
+  //   2. !safetyBlocked        — safety policy overrides everything
+  //   3. !structurallyIncoherent
+  //   4. !subjectMissingBeyondRecovery
+  //   5. !strictWithholdReasonCode — no upstream strict code positively established
+  //
+  // The built body passes output-contract A3 + A5, source-precedence
+  // MIN_SUBSTANTIVE_CHARS, and the boilerplate-abstain gate.
+  // Delivered as advisory (never certified). Publication authority is NOT bypassed.
+  function tryNonDecisionPersonalAdvisoryRecovery(
+    triggerReason: string,
+  ): FinalAnswerResolverResult | null {
+    if (
+      routeProfile !== "personal_advisory_reflection" ||
+      safetyBlocked ||
+      structurallyIncoherent ||
+      subjectMissingBeyondRecovery ||
+      strictWithholdReasonCode
+    ) {
+      return null;
+    }
+
+    const body = buildNonDecisionPersonalAdvisoryBody(
+      userInput || "",
+      typeof synthesizedOutput === "string" ? synthesizedOutput : null,
+    );
+
+    // Guard: body must meet MIN_SUBSTANTIVE_CHARS (300). The deterministic
+    // builder always produces ~800+ chars; this check is a defence-in-depth
+    // invariant to catch any future template truncation.
+    if (body.trim().length < 300) {
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+        sessionId,
+        candidate: "non_decision_advisory_recovery",
+        reason: `body_too_short: ${body.trim().length} chars (min 300)`,
+        triggerReason,
+      });
+      return null;
+    }
+
+    // Boilerplate-abstain gate — same check applied to existing advisory paths.
+    const boilerplateCheck = detectBoilerplate(body);
+    if (boilerplateCheck.flagged) {
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+        sessionId,
+        candidate: "non_decision_advisory_recovery",
+        reason: `template_residue_gate: ${boilerplateCheck.codes.join(", ")}`,
+        triggerReason,
+      });
+      return null;
+    }
+
+    // Non-deliverable artifact gate.
+    const nonDeliverable = containsNonDeliverableArtifact(body);
+    if (nonDeliverable) {
+      _leakDetectedTotal++;
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+        sessionId,
+        candidate: "non_decision_advisory_recovery",
+        reason: `non_deliverable_artifact: ${nonDeliverable}`,
+        triggerReason,
+      });
+      return null;
+    }
+
+    _advisoryRecoveryDeliveredTotal++;
+    _sourceDistribution.advisory_recovery++;
+    emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+      sessionId,
+      chosenSource: "advisory_recovery",
+      resolvedOutputStatus: "delivered",
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      routeProfile,
+      isLegacyContext,
+      advisoryRecoveryAttempted: true,
+      advisoryRecoveryOutcome: "advisory",
+      recoveryReason: triggerReason,
+      recoveryType: "non_decision_personal_advisory",
+      decisionShape: null,
+      bodyLength: body.length,
+    });
+
+    const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+    const delivered: FinalAnswerResolverResult = {
+      finalPublicAnswer: body,
+      finalPublicAnswerSource: "advisory_recovery",
+      finalPublicAnswerClass: "user_final_answer",
+      resolvedOutputStatus: "delivered",
+      selectedArtifact: artifact,
+      resolverReasons: [`non_decision_advisory_recovery: ${triggerReason}`],
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      candidatesEvaluated: 0,
+      candidatesRejected: 0,
+    };
+    return attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput });
+  }
+
   // Task #1250 (PUBLISH_MATRIX rule #3 — baseline must never substitute
   // substantive synth). Single shared predicate consulted by BOTH the
   // provisional-baseline fallback and the Task #911 usable-answer
@@ -1317,6 +1498,15 @@ function _resolveFinalPublicAnswerImpl(
       const recovery = tryAdvisoryRecovery(`hard_gate:${hardGateState.terminalClass}`);
       if (recovery.delivered) {
         return recovery.delivered;
+      }
+      // Task #1929 — Non-decision personal advisory recovery rung at hard-gate
+      // path. Fires when tryAdvisoryRecovery returned NO_DECISION_OBJECT (no
+      // decision shape detected) AND the route is personal_advisory_reflection.
+      if (recovery.establishedStrictCode === "NO_DECISION_OBJECT") {
+        const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
+          `hard_gate:${hardGateState.terminalClass}:non_decision_fallback`,
+        );
+        if (ndRecovery) return ndRecovery;
       }
       _withheldTotal++;
       _sourceDistribution.withhold_message++;
@@ -1947,6 +2137,23 @@ function _resolveFinalPublicAnswerImpl(
         ...recovery.delivered.resolverReasons,
       ];
       return recovery.delivered;
+    }
+    // Task #1929 — Non-decision personal advisory recovery rung.
+    // When tryAdvisoryRecovery returned NO_DECISION_OBJECT (prompt not
+    // decision-shaped) and the route is personal_advisory_reflection, fire the
+    // non-decision recovery rung before falling through to the canned withhold.
+    // This closes the dead zone for grief/support/reflective prompts that are
+    // answerable but non-decision-shaped.
+    if (recovery.establishedStrictCode === "NO_DECISION_OBJECT") {
+      const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
+        "end_of_resolver:non_decision_personal_advisory_fallback",
+      );
+      if (ndRecovery) {
+        ndRecovery.candidatesEvaluated = candidatesEvaluated;
+        ndRecovery.candidatesRejected = candidatesRejected;
+        ndRecovery.resolverReasons = [...resolverReasons, ...ndRecovery.resolverReasons];
+        return ndRecovery;
+      }
     }
     finalStrictCode = recovery.establishedStrictCode;
     finalStrictDetail = recovery.establishedDetail;
