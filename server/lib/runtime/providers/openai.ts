@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { resolveProviderCallTimeoutMs } from "./keepalive-transport";
+import { OPENAI_DEFAULT_MODEL } from "./model-defaults";
 
 const replitApiKey  = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -189,7 +190,7 @@ async function doCallWithRetry(
 
 export async function callOpenAI(
   messages: ModelMessage[],
-  model: string = "gpt-5.1",
+  model: string = OPENAI_DEFAULT_MODEL,
   maxTokens: number = 8192,
   // Task #1103 — opt-in caller signal so the synthesis ladder can really
   // cancel a wedged provider call when the rung's wall-clock kill fires.

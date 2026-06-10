@@ -1,11 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI, type ModelMessage, type ModelCallResult, type ContentBlock } from "./openai";
 import { callAnthropic } from "./anthropic";
+import { featureFlags } from "../feature-flags";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
 import { withConcurrencyThrottle, tryAcquireBatchToken } from "../concurrency-throttle";
 import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
 import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
+import { OPENAI_DEFAULT_MODEL, ANTHROPIC_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL } from "./model-defaults";
 
 // Task #907 — re-export the coalescer surface so observability consumers
 // (admin telemetry, benchmark harness) have one canonical import path.
@@ -199,8 +201,10 @@ export function getAdminIntegratedProviders(): string[] {
 // (using this table) and passing it EXPLICITLY into dispatch, so the
 // per-function dispatch defaults are unreachable from `callModel` and
 // cannot diverge from the fingerprint. See `dispatchProviderCall`.
+// Task #1924 — initial values are sourced from model-defaults.ts; that file
+// is the single source of truth shared with individual provider modules.
 export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
-  openai: "gpt-5",
+  openai: OPENAI_DEFAULT_MODEL,
   // Task #1321 — the server-side API key is provisioned for Claude 4 and has
   // NO access to Claude 3.x models (all returned 404). The startup provider
   // health check (server/lib/provider-health.ts) probes available models and
@@ -210,8 +214,8 @@ export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
   // the server-side key reports a different accessible model family.
   // NOTE: This object is intentionally mutable to allow runtime patching by
   // the health-check probe. Do not freeze/seal it.
-  anthropic: "claude-sonnet-4-6",
-  gemini: "gemini-2.5-flash",
+  anthropic: ANTHROPIC_DEFAULT_MODEL,
+  gemini: GEMINI_DEFAULT_MODEL,
 };
 
 export function getDefaultModelForProvider(provider: ProviderName): string {
@@ -284,6 +288,15 @@ export interface ProviderCallOptions {
    * to callOpenAI as the BYOK key. Retry/failover paths must never set this.
    */
   openAiUserApiKey?: string;
+  /**
+   * Governor complexity tier for the session — threaded from PhaseExecutionContext
+   * so the dispatch layer can activate model-tier upgrades:
+   *   - "HIGH" + Anthropic → Claude extended thinking block enabled
+   *   - "HIGH" + OpenAI + REASONING_ESCALATION_ENABLED → o3 substitution
+   * Omit for one-off helper calls (baseline sidecar, semantic verifier) where
+   * session tier information is unavailable — standard models are used.
+   */
+  governorTier?: "LOW" | "MEDIUM" | "HIGH";
 }
 
 // Task #907 — `effectiveModel` is the single source of truth: callers may
@@ -297,9 +310,13 @@ async function dispatchProviderCall(
   options: ProviderCallOptions,
   effectiveModel: string,
 ): Promise<ModelCallResult> {
-  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey } = options;
+  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey, governorTier } = options;
   switch (provider) {
-    case "openai":
+    case "openai": {
+      // Task #1924 — o3 escalation is resolved BEFORE fingerprinting in
+      // callModel. By the time execution reaches here, `effectiveModel` is
+      // already "o3" for HIGH-complexity + REASONING_ESCALATION_ENABLED
+      // sessions, and unchanged for everything else.
       // Task #1104 — callOpenAI's externalSignal is the 4th parameter.
       // Threading `signal` here lets a synthesizer rung kill the fetch.
       // Task #1752 — pass openAiUserApiKey (5th param, NOT userApiKey) so
@@ -308,10 +325,14 @@ async function dispatchProviderCall(
       // key (Anthropic/Gemini for non-OpenAI BYOK sessions) and must never
       // be forwarded to callOpenAI — that would break failover auth.
       return callOpenAI(messages, effectiveModel, maxTokens, signal, openAiUserApiKey);
+    }
     case "anthropic": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
       if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
-      return callAnthropic(messages, apiKey, effectiveModel, signal);
+      // Task #1924 — pass governorTier to enable extended thinking for HIGH
+      // complexity sessions. callAnthropic handles the thinking block and
+      // response parsing internally.
+      return callAnthropic(messages, apiKey, effectiveModel, signal, governorTier);
     }
     case "gemini": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
@@ -325,6 +346,9 @@ async function dispatchProviderCall(
 
 export async function callModel(options: ProviderCallOptions): Promise<ModelCallResult> {
   const { provider, messages, model, maxTokens, userApiKey, skipInspection, phaseId, subcallType, attempt, noCoalesce, openAiUserApiKey } = options;
+  // Task #1924 — governorTier stays in `options` and is forwarded intact to
+  // dispatchProviderCall; it does not need to be destructured here because
+  // the dispatch function reads it directly from the options object.
 
   if (!skipInspection) {
     inspectOutgoingPrompt(messages);
@@ -358,17 +382,31 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   // Single-source-of-truth model resolution — used by BOTH the
   // fingerprint and the dispatcher so they cannot disagree.
   const effectiveModel = model ?? getDefaultModelForProvider(provider);
+  // Task #1924 — resolve the FINAL model (including any tier-based escalation)
+  // BEFORE fingerprinting so the coalescer and dispatcher see the same model
+  // string. For OpenAI HIGH + REASONING_ESCALATION_ENABLED → "o3". All other
+  // combinations are unchanged. Doing this here prevents a class of cross-tier
+  // coalescing where a MEDIUM call could receive an o3-generated HIGH response.
+  const finalModel = (
+    provider === "openai" &&
+    options.governorTier === "HIGH" &&
+    featureFlags.reasoningEscalationEnabled
+  ) ? "o3" : effectiveModel;
   const fingerprint = noCoalesce
     ? null
     : computeRequestFingerprint({
         provider,
-        model: effectiveModel,
+        model: finalModel,
         maxTokens,
         messages,
         phaseId,
         subcallType,
         credentialScope,
         attempt,
+        // Task #1924 — tier alters the upstream request body (Anthropic extended
+        // thinking) so two calls with identical prompts but different tiers MUST
+        // NOT coalesce. Including it here ensures distinct fingerprints.
+        governorTier: options.governorTier,
       });
 
   // Coalesce BEFORE the throttle so that:
@@ -388,8 +426,10 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
     const outcome: CoalesceOutcome = await coalesceInFlight(
       fingerprint,
       _batchTokenRelease !== null
-        ? () => dispatchProviderCall(options, effectiveModel)
-        : () => withConcurrencyThrottle(() => dispatchProviderCall(options, effectiveModel), { sessionId: options.sessionId }),
+        // Task #1924 — pass finalModel (pre-escalated; may be "o3") so
+        // dispatchProviderCall does not need to re-derive the model.
+        ? () => dispatchProviderCall(options, finalModel)
+        : () => withConcurrencyThrottle(() => dispatchProviderCall(options, finalModel), { sessionId: options.sessionId }),
     );
     return outcome.result;
   } finally {

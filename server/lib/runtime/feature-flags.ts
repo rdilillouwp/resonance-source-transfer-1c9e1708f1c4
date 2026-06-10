@@ -341,6 +341,23 @@ export const featureFlags = {
     return readBoolEnv("R6_TIMING_FIX_ENABLED", false);
   },
   /**
+   * REASONING_ESCALATION_ENABLED — gates optional o3 escalation for the
+   * highest-complexity (GovernorTier "HIGH") OpenAI sessions.
+   *
+   * When ON and the session's GovernorTier is "HIGH", the OpenAI dispatch
+   * path substitutes "o3" for the default model. o3 is optimised for hard
+   * multi-step reasoning and leads on the most demanding analytical tasks.
+   * STANDARD and MEDIUM sessions are unaffected — they continue to use the
+   * PROVIDER_DEFAULT_MODELS.openai value.
+   *
+   * Default OFF. Enable with `REASONING_ESCALATION_ENABLED=1`.
+   * Non-cached: re-read on every access so operators can enable/disable at
+   * runtime without a process restart.
+   */
+  get reasoningEscalationEnabled(): boolean {
+    return readBoolEnv("REASONING_ESCALATION_ENABLED", false);
+  },
+  /**
    * ADVERSARIAL_FIREWALL_ENABLED — Task #1904 kill switch.
    *
    * Gates the pre-phase adversarial input trust firewall. When ON, the

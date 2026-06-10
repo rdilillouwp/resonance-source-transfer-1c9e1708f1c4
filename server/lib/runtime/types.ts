@@ -57,6 +57,15 @@ export interface PhaseExecutionContext {
   signal?: AbortSignal;
   hardeningContextBlock?: string;
   /**
+   * Governor complexity tier for the session. When set, the provider dispatch
+   * layer uses this to activate model-tier upgrades:
+   *   - "HIGH" + Anthropic  → extended thinking block enabled
+   *   - "HIGH" + OpenAI + REASONING_ESCALATION_ENABLED flag → o3 substitution
+   * Absent for sessions where tier classification is unavailable (e.g. referee
+   * re-runs) — providers fall back to the default model in that case.
+   */
+  governorTier?: "LOW" | "MEDIUM" | "HIGH";
+  /**
    * Task #1325E — Structured retrieval-aware context assembly.
    * When an attachment is present, this replaces the legacy `sourceDocumentText`
    * scalar. The retry manager assembles the final message array from its parts.

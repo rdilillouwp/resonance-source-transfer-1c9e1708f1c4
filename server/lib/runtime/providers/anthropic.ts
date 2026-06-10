@@ -45,6 +45,21 @@ function isTransientHttpStatus(status: number): boolean {
   return false;
 }
 
+// Task #1924 — configurable thinking token budget. Read fresh per-call so
+// an operator can tune the budget via env var without a process restart.
+// The budget must be strictly less than max_tokens, so max_tokens is
+// set to budget + 8192 when extended thinking is enabled (giving the model
+// 8192 tokens of headroom for the visible text response after the thinking
+// chain). Default budget: 8000 tokens.
+function resolveThinkingBudget(): number {
+  const raw = process.env.ANTHROPIC_THINKING_BUDGET_TOKENS;
+  if (raw) {
+    const parsed = parseInt(raw.trim(), 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 8_000;
+}
+
 export async function callAnthropic(
   messages: ModelMessage[],
   userApiKey: string,
@@ -63,6 +78,13 @@ export async function callAnthropic(
   // The optional caller signal is wired straight into fetch() so the rung
   // wall-clock kill (or watchdog stall reap) can cancel it for real.
   externalSignal?: AbortSignal,
+  // Task #1924 — governor complexity tier. When "HIGH", the extended
+  // thinking block is added to the request so Claude produces a visible
+  // reasoning chain before the final answer. Thinking content blocks are
+  // discarded from the response before phase validation — only the text
+  // block is surfaced. Callers that do not supply a tier receive standard
+  // (non-thinking) behaviour, preserving backward compatibility.
+  governorTier?: "LOW" | "MEDIUM" | "HIGH",
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -89,12 +111,25 @@ export async function callAnthropic(
     throw new Error("Anthropic requires at least one non-system message");
   }
 
+  // Task #1924 — extended thinking for HIGH-complexity sessions.
+  // budget_tokens must be strictly less than max_tokens, so we bump max_tokens
+  // to budget + 8192 when thinking is enabled (providing 8192 tokens of
+  // headroom for the visible text response after the thinking chain).
+  const thinkingEnabled = governorTier === "HIGH";
+  const thinkingBudget = thinkingEnabled ? resolveThinkingBudget() : 0;
+  const maxTokens = thinkingEnabled ? thinkingBudget + 8192 : 8192;
+
   const requestBody = JSON.stringify({
     model,
-    max_tokens: 8192,
+    max_tokens: maxTokens,
     ...(system ? { system } : {}),
     messages: anthropicMessages,
+    // Task #1924 — extended thinking block. Only present when enabled.
+    ...(thinkingEnabled ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
   });
+
+  // Task #1924 — extended thinking requires the interleaved-thinking beta header.
+  const betaHeader = thinkingEnabled ? "interleaved-thinking-2025-05-14" : undefined;
 
   // Task #1104 — bounded single-attempt retry. Wrapped in a small loop
   // so transient-only errors (5xx, network blip, 429 race with backoff)
@@ -147,6 +182,9 @@ export async function callAnthropic(
             "anthropic-version": "2023-06-01",
             "anthropic-beta": "prompt-caching-2024-07-31",
             "content-type": "application/json",
+            // Task #1924 — beta header required for extended thinking.
+            // Absent when thinking is not enabled so standard calls are unaffected.
+            ...(betaHeader ? { "anthropic-beta": betaHeader } : {}),
           },
           body: requestBody,
           ...sharedFetchInit(),
@@ -187,15 +225,39 @@ export async function callAnthropic(
         throw new Error(`Anthropic API error ${status}: request failed`);
       }
 
+      // Task #1924 — extended thinking response shape. When thinking is
+      // enabled, the content array contains interleaved blocks:
+      //   { "type": "thinking", "thinking": "<reasoning chain>" }
+      //   { "type": "text",     "text":    "<visible answer>"  }
+      // We extract only the text block(s) so the thinking chain never
+      // leaks into phase validation or public output. The type union
+      // covers both block shapes; unknown block types are silently dropped.
       const data = await response.json() as {
         id?: string;
-        content: { type: string; text: string }[];
+        content: Array<
+          | { type: "text"; text: string }
+          | { type: "thinking"; thinking: string }
+          | { type: string; [key: string]: unknown }
+        >;
         model: string;
         stop_reason: string;
         usage: { input_tokens: number; output_tokens: number };
       };
 
-      const text = data.content.filter(b => b.type === "text").map(b => b.text).join("");
+      // Filter to only text blocks — thinking blocks are intentionally
+      // discarded here before phase validation (they are never surfaced
+      // to the certification pipeline or any public output path).
+      const text = data.content
+        .filter((b): b is { type: "text"; text: string } => b.type === "text")
+        .map(b => b.text)
+        .join("");
+
+      if (thinkingEnabled) {
+        const thinkingBlockCount = data.content.filter(b => b.type === "thinking").length;
+        const textBlockCount = data.content.filter(b => b.type === "text").length;
+        console.log(`[anthropic] extended thinking: ${thinkingBlockCount} thinking block(s), ${textBlockCount} text block(s), budget=${thinkingBudget}`);
+      }
+
       // Task #852: capture upstream Anthropic request id (header is the truth;
       // body id is a useful fallback for proof-of-response).
       const headerRequestId = response.headers.get("request-id") ?? response.headers.get("x-request-id");

@@ -44,6 +44,14 @@ export interface FingerprintInput {
    * counter; one-off callers default to 0.
    */
   attempt?: number;
+  /**
+   * Task #1924 — governor complexity tier. Included in the fingerprint
+   * because tier can alter the upstream request body (e.g. Anthropic
+   * extended-thinking block is added for HIGH, absent for MEDIUM/LOW).
+   * Two calls with identical prompts but different tiers MUST NOT
+   * coalesce — they will produce materially different request bodies.
+   */
+  governorTier?: string;
 }
 
 export interface ProviderRequestFingerprint {
@@ -125,6 +133,11 @@ export function computeRequestFingerprint(
     sc: input.subcallType ?? null,
     cs: input.credentialScope,
     a: attempt,
+    // Task #1924 — tier alters the upstream request body for some providers
+    // (Anthropic thinking block, o3 substitution). Include it so calls
+    // with differing tiers but identical prompts get distinct fingerprints
+    // and are never coalesced into the wrong-tier response.
+    gt: input.governorTier ?? null,
     h: promptHash,
   });
   const hash = sha256Hex(compositeCanonical);

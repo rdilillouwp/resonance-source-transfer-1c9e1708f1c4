@@ -541,6 +541,11 @@ async function rerunPhaseForReferee(args: {
     userApiKey,
     routeProfile: (session.routeProfile as string | undefined) ?? undefined,
     contextAssembly: refereeAssembly,
+    // Task #1924 — thread the persisted tier so the provider dispatch layer
+    // activates the same model upgrades for referee re-runs as normal phases.
+    governorTier: typeof ai.governorTier === "string"
+      ? (ai.governorTier as "LOW" | "MEDIUM" | "HIGH")
+      : undefined,
   };
   try {
     const result = await executePhase(ctx);
@@ -10032,6 +10037,12 @@ async function advanceSessionInner(
     signal,
     hardeningContextBlock: hardeningCtxBlock,
     contextAssembly: phaseContextAssembly,
+    // Task #1924 — thread complexity tier so the provider dispatch layer can
+    // activate model upgrades (extended thinking on Anthropic HIGH, o3 on
+    // OpenAI HIGH with REASONING_ESCALATION_ENABLED). `governorTier` is
+    // computed at the top of runSessionToCompletionInner from the persisted
+    // adaptive intelligence value or a fresh classification of userInput.
+    governorTier,
   };
 
   // Task #601/607: Runtime hard block — three-tier enforcement:
