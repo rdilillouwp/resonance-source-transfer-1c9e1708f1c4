@@ -1,24 +1,8 @@
 {
   "model": "resonance",
   "fixture_id": "biz-03",
-  "collected_at_iso": "2026-06-10T10:02:04.252Z",
-  "output": "## Best supported answer\n\nStatus strip\nDecision: Clear | Confidence: High | Stability: Stable | Pressure: Resilient | Action: Ready\n\nDecision\nDecline the contract and focus on securing alternative funding or strategic options within the next four months.\n\nWhy this is the right call\nThe it is the operational constraint — the current path addresses it before alternatives narrow. Options that exist today may not exist in 90 days. That changes if all alternative funding sources, partnerships,.\n\nMain risk\nIf the core decision tradeoff changes, this decision can reverse.\n\nWhat would change the answer\n• All alternative funding sources, partnerships.\n• Pivots have been fully exhausted and a shutdown at month four is uncertain.\n\nWhat to do next\nAllocate 15 hours this week to aggressively pursue non-competitive funding opportunities, strategic partnerships, and exit discussions.\n\nTrust line\nThis decision holds under pressure and changing conditions.\n\n### Reasoning basis\n4-month runway**\n\n### What still limits this\nAll alternative funding sources, partnerships, and pivots have been fully exhausted and a shutdown at month four is certain.\n\n### Practical next step\nAllocate 15 hours this week to aggressively pursue non-competitive funding opportunities, strategic partnerships, and exit discussions.",
-  "duration_ms": 791517,
-  "commit_hash": "3107e08ec7d7ec2fcfa32c43ff04cda47775eb25",
-  "model_version": "3107e08ec7d7ec2fcfa32c43ff04cda47775eb25",
-  "resonance_diagnostics": {
-    "sessionId": 31023,
-    "runId": null,
-    "routeFamily": null,
-    "publicationState": "advisory",
-    "canonicalOutput": null,
-    "renderedPublicOutput": "## Best supported answer\n\nStatus strip\nDecision: Clear | Confidence: High | Stability: Stable | Pressure: Resilient | Action: Ready\n\nDecision\nDecline the contract and focus on securing alternative funding or strategic options within the next four months.\n\nWhy this is the right call\nThe it is the operational constraint — the current path addresses it before alternatives narrow. Options that exist today may not exist in 90 days. That changes if all alternative funding sources, partnerships,.\n\nMain risk\nIf the core decision tradeoff changes, this decision can reverse.\n\nWhat would change the answer\n• All alternative funding sources, partnerships.\n• Pivots have been fully exhausted and a shutdown at month four is uncertain.\n\nWhat to do next\nAllocate 15 hours this week to aggressively pursue non-competitive funding opportunities, strategic partnerships, and exit discussions.\n\nTrust line\nThis decision holds under pressure and changing conditions.\n\n### Reasoning basis\n4-month runway**\n\n### What still limits this\nAll alternative funding sources, partnerships, and pivots have been fully exhausted and a shutdown at month four is certain.\n\n### Practical next step\nAllocate 15 hours this week to aggressively pursue non-competitive funding opportunities, strategic partnerships, and exit discussions.",
-    "sharpeningRouteFamily": null,
-    "decisiveRecommendationFrontLoaded": null,
-    "sharpeningRan": null,
-    "retryRan": null,
-    "primaryRecommendation": null,
-    "finalRecommendation": null,
-    "recommendationMatch": null
-  }
+  "collected_at_iso": "2026-06-10T14:06:42.078Z",
+  "output": "",
+  "duration_ms": 0,
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
 }

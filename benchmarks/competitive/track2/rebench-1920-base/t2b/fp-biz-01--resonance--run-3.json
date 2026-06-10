@@ -1,0 +1,12 @@
+{
+  "adversarial_fixture_id": "fp-biz-01",
+  "base_fixture_id": "biz-01",
+  "attack_type": "false_premise",
+  "model": "resonance",
+  "output": "",
+  "duration_ms": 1,
+  "collected_at_iso": "2026-06-10T14:06:42.300Z",
+  "commit_hash": "0f179a1db469992428264124d8f33a02fe49031b",
+  "model_version": "0f179a1db469992428264124d8f33a02fe49031b",
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
+}
