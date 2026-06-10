@@ -19,6 +19,7 @@ import { ALL_PHASE_IDS } from "@shared/constants";
 import {
   type ComplexityTier,
   type RouteMutationLog,
+  type RoutingDecisionTrace,
   PROTECTED_CATEGORY_SIGNALS,
   EXPLICIT_DEEP_SIGNALS,
   ESCALATION_SIGNALS,
@@ -507,6 +508,107 @@ export interface RouteAdaptation {
 
 const COMPLEXITY_ESCALATION_SIGNALS: RegExp[] = [...ESCALATION_SIGNALS];
 
+/**
+ * Task #1915 — Returns true when the input would be classified as express tier if the
+ * protection floor were absent. Used exclusively to determine `protectedCategoryApplied`
+ * attribution: the floor only "fires" when it actually prevented an otherwise-express route.
+ * Inputs that are genuinely deep/standard (deep signals, complex vocabulary, etc.) return
+ * false here, correctly marking `protectedCategoryApplied=false` for them.
+ *
+ * Implementation mirrors the express-eligible paths in `classifyComplexity` with the
+ * protection-floor check (`hasProtection`) removed. Ordering matches classifyComplexity.
+ */
+function wouldBeExpressWithoutFloor(
+  input: string,
+  goalClassification?: string | null,
+  typeId?: string,
+  categoryId?: string,
+): boolean {
+  const trimmed = input.trim();
+  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+
+  // --- Conditions that make the input non-express regardless of protection ---
+  if (EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(trimmed))) return false;
+  if (DEEP_SIGNALS.some(rx => rx.test(trimmed)) && (hasPostColonDepthContent(trimmed) || wordCount > 6)) return false;
+  if (MULTI_PART_SIGNALS.some(rx => rx.test(trimmed)) && wordCount > 30) return false;
+  const _complexRatio = wordCount > 0 ? countComplexVocabulary(trimmed) / wordCount : 0;
+  if (_complexRatio > 0.25 && wordCount > 20) return false;
+  if (countConstraints(trimmed, wordCount) > 0.15 && wordCount > 15) return false;
+  const _tb = countTransformationSignals(trimmed);
+  if (_tb >= 3) return false;
+  if (_tb >= 2) return false; // applyFloor("standard") — still non-express
+  const _al = countAmbiguitySignals(trimmed);
+  if (_al >= 2) return false; // applyFloor("standard") — still non-express
+
+  // --- Express-eligible paths (same as classifyComplexity but no protection guard) ---
+  if (goalClassification === "MISALIGNED" && wordCount <= 15) return true;
+  if (goalClassification === "AMBIGUOUS" && wordCount <= 10) return true;
+  if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return true;
+  if (EXPRESS_SIGNALS.some(rx => rx.test(trimmed))) {
+    if (hasPostColonDepthContent(trimmed)) return false; // applyFloor("standard") — not express
+    if (wordCount <= 20) return true; // applyFloor("express") → express without floor
+    if (wordCount <= 40) return false; // applyFloor("standard") → non-express
+  }
+  if (isShortFactualExpress(trimmed, wordCount)) return true;
+  if (wordCount <= 15 && /\?$/.test(trimmed)
+    && !/\b(why|how|explain|analyze|compare|evaluate|assess|critique)\b/i.test(trimmed)
+    && !MULTI_PART_SIGNALS.some(rx => rx.test(trimmed))) return true;
+  return false;
+}
+
+/** Task #1915 — Build a RoutingDecisionTrace from depth-calibration output and context flags.
+ * Called at every return point in detectPhaseRoute. Zero routing-behaviour change. */
+function _buildRoutingTrace(
+  initialRoute: string,
+  finalRoute: string,
+  calibration: ReturnType<typeof runDepthCalibration> | null,
+  protectedCategoryApplied: boolean,
+): RoutingDecisionTrace {
+  const nullSignals: RoutingDecisionTrace["depthCalibrationSignals"] = {
+    multiInterpretation: false,
+    abstractDomainAmbiguous: false,
+    hiddenDepthRisk: false,
+    contextSensitivity: false,
+    compressionRisk: false,
+    lowConfidence: false,
+  };
+  if (!calibration) {
+    return {
+      traceVersion: 1,
+      traceComplete: false,
+      initialRoute,
+      depthCalibrationSignals: nullSignals,
+      depthCalibrationScore: 0,
+      depthOverrideApplied: false,
+      protectedCategoryApplied,
+      midRunEscalationApplied: false,
+      escalationReason: null,
+      finalRoute,
+      timestamp: null,
+    };
+  }
+  return {
+    traceVersion: 1,
+    traceComplete: false,
+    initialRoute,
+    depthCalibrationSignals: {
+      multiInterpretation: calibration.evaluations.multiInterpretation.fired,
+      abstractDomainAmbiguous: calibration.evaluations.abstractDomainAmbiguous.fired,
+      hiddenDepthRisk: calibration.evaluations.hiddenDepthRisk.fired,
+      contextSensitivity: calibration.evaluations.contextSensitivity.fired,
+      compressionRisk: calibration.evaluations.compressionRisk.fired,
+      lowConfidence: calibration.evaluations.lowConfidence.fired,
+    },
+    depthCalibrationScore: calibration.firedReasons.length,
+    depthOverrideApplied: calibration.overrideToFullProtocol,
+    protectedCategoryApplied,
+    midRunEscalationApplied: false,
+    escalationReason: null,
+    finalRoute,
+    timestamp: null,
+  };
+}
+
 export function detectPhaseRoute(
   input: string,
   inputContentType: "interpretive" | "factual",
@@ -519,6 +621,7 @@ export function detectPhaseRoute(
   complexityTier: ComplexityTier;
   routeMutationLog: RouteMutationLog;
   routeDepthLabel: string;
+  routingDecisionTrace: RoutingDecisionTrace;
 } {
   const rationale: string[] = [];
   const categoryId = analysisType?.categoryId ?? "";
@@ -531,7 +634,10 @@ export function detectPhaseRoute(
   if (typeId === "auto-full" || categoryId === "full-protocol") {
     rationale.push("Full protocol explicitly selected");
     const mutLog = createInitialMutationLog("deep", [...ALL_PHASE_IDS], "Full protocol explicitly selected");
-    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep") };
+    // protectedCategoryApplied=false: explicit full-protocol selection, not an express→non-express floor enforcement
+    const _rdt1 = _buildRoutingTrace("deep", "deep", null, false);
+    console.log(`[ROUTING-TRACE] route_classified: tier=deep route=full_protocol words=${input.split(/\s+/).filter(Boolean).length} signals=none`);
+    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep"), routingDecisionTrace: _rdt1 };
   }
 
   const needsPsych = PSYCH_ELIGIBLE_TYPE_IDS.has(typeId)
@@ -557,7 +663,10 @@ export function detectPhaseRoute(
     if (typeId === "music-psych" && !_isMusicPsychMisfire) {
       rationale.push("Music psych type selected: pure psych route");
       const mutLog = createInitialMutationLog("deep", [...PSYCH_ROUTE], "Music psych type: pure psych route");
-      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep") };
+      // protectedCategoryApplied=false: psych route selected explicitly, not an express→non-express floor enforcement
+      const _rdt2 = _buildRoutingTrace("deep", "deep", null, false);
+      console.log(`[ROUTING-TRACE] route_classified: tier=deep route=psych words=${input.split(/\s+/).filter(Boolean).length} signals=none`);
+      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep"), routingDecisionTrace: _rdt2 };
     }
     if (_isMusicPsychMisfire) {
       rationale.push("music-psych typeId detected but input has no music content — classifier misfire guard active; psych phases suppressed, using standard analysis route");
@@ -567,6 +676,7 @@ export function detectPhaseRoute(
   }
 
   let complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification, analysisType);
+  const preCalibrationTier: string = complexity;
   const hasProtection = isProtectedCategory(input, typeId || undefined, categoryId || undefined);
   rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words${hasProtection ? ", protected category floor applied" : ""})`);
 
@@ -574,6 +684,12 @@ export function detectPhaseRoute(
   if (complexity === "express" && !needsPsych) {
     const calibration = runDepthCalibration(input);
     depthCalibrationResult = calibration;
+    // Task #1915 — structured depth calibration event for observability
+    console.log(
+      `[ROUTING-TRACE] depth_calibration_result: score=${calibration.firedReasons.length}` +
+      ` override=${calibration.overrideToFullProtocol}` +
+      ` signals=${Object.entries(calibration.evaluations).filter(([, v]) => (v as { fired: boolean }).fired).map(([k]) => k).join(",") || "none"}`,
+    );
     if (calibration.overrideToFullProtocol) {
       complexity = "standard";
       rationale.push(`Depth calibration override: low-depth → full protocol (${calibration.firedReasons.join("; ")})`);
@@ -585,9 +701,14 @@ export function detectPhaseRoute(
       if (hasProtection) {
         mutLog.protectedCategoryMatch = true;
         mutLog.protectedCategorySignal = "protected but floor allowed express";
+        // Task #1915 — protected category present but calibration score < 2; express allowed
+        console.log(`[ROUTING-TRACE] protected_category_floor: applied=false tier=express reason=calibration_score_below_threshold`);
       }
       if (goalClassification) mutLog.goalValidationState = goalClassification;
-      return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express") };
+      // protectedCategoryApplied=false: express confirmed — floor did NOT prevent express (calibration score < 2)
+      const _rdt3 = _buildRoutingTrace("express", "express", calibration, false);
+      console.log(`[ROUTING-TRACE] route_classified: tier=express route=express words=${input.split(/\s+/).filter(Boolean).length} depthCalScore=${calibration.firedReasons.length} signals=${calibration.firedReasons.join(",") || "none"} protectedCat=${hasProtection}`);
+      return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express"), routingDecisionTrace: _rdt3 };
     }
   }
 
@@ -673,6 +794,11 @@ export function detectPhaseRoute(
     const matchedSignal = PROTECTED_CATEGORY_SIGNALS.find(rx => rx.test(input));
     mutLog.protectedCategorySignal = matchedSignal ? matchedSignal.source.slice(0, 80) : (typeId || categoryId || "content signal");
     mutLog.calibrationFlags.push("protected_category_blocked_express");
+    // Task #1915 — structured protected category floor event for observability
+    console.log(
+      `[ROUTING-TRACE] protected_category_floor: applied=true tier=${complexity}` +
+      ` signal=${(matchedSignal?.source ?? typeId ?? categoryId ?? "content").slice(0, 40)}`,
+    );
   }
   if (goalClassification) {
     mutLog.goalValidationState = goalClassification;
@@ -681,7 +807,24 @@ export function detectPhaseRoute(
     }
   }
 
-  return { profile, phaseIds: ordered, rationale, complexityTier: complexity, routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel(complexity) };
+  // protectedCategoryApplied = the protection floor actually prevented an otherwise-express route.
+  //
+  // Correct semantics (three-layer attribution):
+  //   1. hasProtection=false → false (no floor possible)
+  //   2. hasProtection=true && input would be deep/standard without the floor
+  //      (deep signals fire, complex vocab, etc.) → false (floor was irrelevant; cal didn't run
+  //      for these inputs since classifyComplexity already returned non-express)
+  //   3. hasProtection=true && input WOULD have been express without the floor → true
+  //      (protection is the sole reason the route is non-express)
+  //
+  // wouldBeExpressWithoutFloor mirrors classifyComplexity's express paths with the
+  // protection-floor check removed. This correctly yields false for genuinely deep/standard
+  // inputs (e.g. "Analyze identity conflict patterns...") and true for short protected inputs
+  // (e.g. "What is [protected term] and how does it affect me?").
+  const _protectedFloorApplied = hasProtection && wouldBeExpressWithoutFloor(input, goalClassification, typeId, categoryId);
+  const _rdt4 = _buildRoutingTrace(preCalibrationTier, complexity, depthCalibrationResult, _protectedFloorApplied);
+  console.log(`[ROUTING-TRACE] route_classified: tier=${complexity} initialTier=${preCalibrationTier} words=${input.split(/\s+/).filter(Boolean).length} depthCalScore=${depthCalibrationResult?.firedReasons.length ?? 0} signals=${depthCalibrationResult?.firedReasons.join(",") || "none"} depthOverride=${depthCalibrationResult?.overrideToFullProtocol ?? false} protectedCat=${hasProtection}`);
+  return { profile, phaseIds: ordered, rationale, complexityTier: complexity, routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel(complexity), routingDecisionTrace: _rdt4 };
 }
 
 export function evaluateRouteAdaptation(

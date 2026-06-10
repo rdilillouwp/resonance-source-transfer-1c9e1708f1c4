@@ -3288,3 +3288,9 @@ id = "isgd_Ye5HyQXVN19EaYnK"
 uri = "file://.local/downloads/PUBLIC_UX_OVERHAUL_REPORT.md"
 type = "text"
 title = "Public UX Overhaul Report — Tasks D–H"
+
+[[outputs]]
+id = "JIIXHyzmIcmnmq9rKxr8D"
+uri = "file://.local/downloads/ROUTING_OBSERVABILITY_REPORT.md"
+type = "text"
+title = "Routing Observability Implementation Report (updated)"

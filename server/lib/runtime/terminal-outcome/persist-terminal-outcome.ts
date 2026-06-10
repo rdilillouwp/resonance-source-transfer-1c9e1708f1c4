@@ -51,6 +51,7 @@ import {
 } from "../publication-lifecycle-audit";
 import { featureFlags } from "../feature-flags";
 import { assertCoherenceInvariant } from "../../../../shared/coherence-contract";
+import { buildMissingTraceSeed } from "../../route-governance";
 import {
   emitTerminalStateTransition,
   isTerminalStatusForAudit,
@@ -713,6 +714,31 @@ export async function persistTerminalOutcome(
     sanitizedOutcome,
     finalAnswer.length > 0 ? finalAnswer : null,
   );
+
+  // Task #1915 — mark routing trace complete at finalization. Includes finalRoute
+  // sourced from the pre-fetched _preWriteAi (no extra DB query) to guarantee
+  // finalRoute is explicitly set at the single terminal chokepoint.
+  // Fire-and-forget: missing trace is non-critical. Covers both sequential and
+  // IIFE execution paths since both ultimately call persistTerminalOutcome.
+  //
+  // Hardening: if no initial trace was written (traceVersion !== 1 — e.g. the
+  // session went through the low-depth branch before Task #1915 fully landed,
+  // or an initial write was skipped), seed all required base fields so the
+  // stored trace is never a partial object missing traceVersion, signals, etc.
+  const _preWriteRdt = (_preWriteAi.routingDecisionTrace as Record<string, unknown> | null | undefined) ?? {};
+  const _traceHasBase = _preWriteRdt.traceVersion === 1;
+  const _terminalFinalRoute = (_preWriteRdt.finalRoute as string | null | undefined) ?? null;
+  storage.mergeRoutingDecisionTrace(sanitizedOutcome.sessionId, {
+    ...(_traceHasBase ? {} : buildMissingTraceSeed()),
+    traceComplete: true,
+    timestamp: new Date().toISOString(),
+    ...(typeof _terminalFinalRoute === "string" && _terminalFinalRoute.length > 0
+      ? { finalRoute: _terminalFinalRoute }
+      : {}),
+  }).catch((e: unknown) => console.warn(
+    `[ROUTING-TRACE] traceComplete write failed for session ${sanitizedOutcome.sessionId}:`,
+    e instanceof Error ? e.message : String(e),
+  ));
 
   // CRITICAL (Task #1048 round-4 fix): derive advisory_reason / withhold_reason
   // from the SANITIZED envelope, not the raw outcome. These columns are

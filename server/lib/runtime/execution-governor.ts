@@ -36,6 +36,7 @@ import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthorit
 import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
 import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation } from "./route-detection";
+import { type RoutingDecisionTrace, inferTierFromPhaseCount } from "../route-governance";
 
 // Local copy for sync access in governorAdaptRoute
 const _domainHardExclusions: Record<string, string[]> = DOMAIN_HARD_EXCLUSIONS;
@@ -775,6 +776,8 @@ export interface GovernorRouteSelection {
   preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>;
   /** Deferred audit events — caller must emit these once a session ID is available */
   pendingAuditEvents?: PendingAuditEvent[];
+  /** Task #1915 — routing decision audit trace; undefined for low-depth/manual routes */
+  routingDecisionTrace?: RoutingDecisionTrace;
 }
 
 export function governorDetectRoute(
@@ -961,6 +964,7 @@ export function governorDetectRoute(
     domainFamilyClassifierVersion: domainClassification.classifierVersion,
     preSkipRecords,
     pendingAuditEvents: pendingAuditEvents.length > 0 ? pendingAuditEvents : undefined,
+    routingDecisionTrace: detected.routingDecisionTrace,
   };
 }
 
@@ -972,7 +976,7 @@ export function governorAdaptRoute(
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
   options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null },
-): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> } {
+): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
   const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
 
   // --- TASK T002: Adaptive Routing Enhancement ---
@@ -1035,7 +1039,7 @@ export function governorAdaptRoute(
   }
 
   if (adaptation.added.length === 0 && adaptation.removed.length === 0) {
-    return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor", preSkipRecords: [] };
+    return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor", preSkipRecords: [], midRunEscalation: null };
   }
 
   const budget = TIER_BUDGETS[tier];
@@ -1047,6 +1051,25 @@ export function governorAdaptRoute(
     console.warn(`[GOVERNOR] Route adaptation: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} — approved without trimming`);
   }
 
+  // Derive escalatedRouteLabel from the ACTUAL adapted route, not the governor tier.
+  // Governor tier (LOW/MEDIUM/HIGH) is the authority level, not the route depth.
+  // A LOW-tier session that gains phases via adaptation should report the actual
+  // route depth (e.g. "standard" if newRoute.length > 3), not "express".
+  const _escalatedTier = inferTierFromPhaseCount(newRoute.length);
+  const _tierLabelMap = { express: "express", "low-depth": "express", standard: "standard", deep: "deep" } as const;
+  const _escalatedRouteLabel = _tierLabelMap[_escalatedTier];
+
+  const _midRunEscalation = adaptation.added.length > 0
+    ? {
+        fired: true as const,
+        triggerPhase: completedPhaseId,
+        reason: adaptation.reasons
+          .filter(r => !r.includes("[CONTAMINATION-BLOCKED]"))
+          .join("; ") || "Route adapted mid-run",
+        escalatedRouteLabel: _escalatedRouteLabel,
+      }
+    : null;
+
   return {
     adaptation,
     approved: true,
@@ -1054,6 +1077,7 @@ export function governorAdaptRoute(
     reason: `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
     authority: "governor",
     preSkipRecords: [],
+    midRunEscalation: _midRunEscalation,
   };
 }
 

@@ -935,6 +935,12 @@ export interface IStorage {
     value: unknown,
   ): Promise<void>;
   /**
+   * Task #1915 — Atomic nested JSONB merge for `adaptive_intelligence.routingDecisionTrace`.
+   * Merges `fields` into the sub-object without touching any other key in
+   * adaptiveIntelligence. Pure SQL — no application-level read-modify-write.
+   */
+  mergeRoutingDecisionTrace(sessionId: number, fields: Record<string, unknown>): Promise<void>;
+  /**
    * Task #1376 Fix-C — TASK521 transactional withhold writer.
    *
    * Atomically writes `withheldContent` to `synthesized_output` AND merges
@@ -6760,6 +6766,30 @@ export class DatabaseStorage implements IStorage {
             ARRAY[${sql.raw(`'${field.replace(/'/g, "''")}'`)}]::text[],
             ${jsonValue}::jsonb,
             true
+          )::json,
+          updated_at = NOW()
+      WHERE id = ${sessionId}
+    `);
+  }
+
+  // Task #1915 — atomic nested JSONB merge for routingDecisionTrace sub-object.
+  // Uses a pure SQL expression: no application-level read-modify-write, so
+  // concurrent callers cannot race. The outer || merges at the top level of
+  // adaptive_intelligence; the inner || merges within the routingDecisionTrace
+  // sub-object, creating it from '{}' if it does not yet exist.
+  async mergeRoutingDecisionTrace(sessionId: number, fields: Record<string, unknown>): Promise<void> {
+    const jsonFields = JSON.stringify(fields);
+    await db.execute(sql`
+      UPDATE sessions
+      SET adaptive_intelligence = (
+            COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb)
+            || jsonb_build_object(
+                 'routingDecisionTrace',
+                 COALESCE(
+                   (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb))->'routingDecisionTrace',
+                   '{}'::jsonb
+                 ) || ${jsonFields}::jsonb
+               )
           )::json,
           updated_at = NOW()
       WHERE id = ${sessionId}

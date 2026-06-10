@@ -1603,6 +1603,14 @@ async function runSequentialLoop(
         if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
           if (govAdapt.approved && govAdapt.newRoute) {
             routePhases = govAdapt.newRoute;
+            // Task #1915 — trace mid-run escalation when phases were added (sequential path)
+            if (govAdapt.midRunEscalation?.fired) {
+              storage.mergeRoutingDecisionTrace(sessionId, {
+                midRunEscalationApplied: true,
+                escalationReason: govAdapt.midRunEscalation.reason,
+                finalRoute: govAdapt.midRunEscalation.escalatedRouteLabel,
+              }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${sessionId}:`, err));
+            }
             await storage.updateSessionPhaseRoute(sessionId, routePhases);
             for (const reason of govAdapt.adaptation.reasons) {
               console.log(`[SEQ] Session ${sessionId} route adaptation: ${reason}`);
@@ -7819,7 +7827,12 @@ export async function registerRoutes(
         uploadedAt: sourceDoc.uploadedAt,
       } : null;
 
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, decisionStackDetail, auditLogReconstruction, runtimeCandidate, sourceDocumentMeta, session: sessionObservability });
+      const routingDecisionTrace = ai.routingDecisionTrace ?? null;
+      // Task #1915: routingTraceAvailable distinguishes sessions that predate the observability
+      // layer (null trace) from sessions that ran with tracing enabled. Admin UI should display
+      // "Predates observability layer" when routingTraceAvailable is false.
+      const routingTraceAvailable = routingDecisionTrace !== null;
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, decisionStackDetail, auditLogReconstruction, runtimeCandidate, sourceDocumentMeta, session: sessionObservability, routingDecisionTrace, routingTraceAvailable });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -13628,6 +13641,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let _govPendingAuditEvents: Array<{ action: string; details: Record<string, unknown> }> = [];
 
       let complexityWarning: string | null = null;
+      // Task #1915 — holds the routing decision trace from detectPhaseRoute;
+      // written to adaptiveIntelligence after session creation.
+      let _initialRoutingTrace: unknown = null;
 
       if (lowDepthCandidate) {
         const lowDepthPhases = ["phase_1", "phase_24"];
@@ -13641,6 +13657,29 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           complexityTier: "express" as ComplexityTier,
           routeMutationLog: mutLog,
           routeDepthLabel: getPublicRouteLabel("low-depth"),
+        };
+        // Task #1915 — low-depth branch bypasses detectPhaseRoute so no govResult exists.
+        // Seed a structurally complete v1 trace directly so the session is never missing
+        // a traceVersion: 1 object in adaptive_intelligence.
+        _initialRoutingTrace = {
+          traceVersion: 1 as const,
+          traceComplete: false,
+          initialRoute: "express",
+          depthCalibrationSignals: {
+            multiInterpretation: false,
+            abstractDomainAmbiguous: false,
+            hiddenDepthRisk: false,
+            contextSensitivity: false,
+            compressionRisk: false,
+            lowConfidence: false,
+          },
+          depthCalibrationScore: 0,
+          depthOverrideApplied: false,
+          protectedCategoryApplied: false,
+          midRunEscalationApplied: false,
+          escalationReason: null,
+          finalRoute: "express",
+          timestamp: null,
         };
       } else if (executionModeUser === "express") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
@@ -13661,6 +13700,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (govResult.detectionResult.phaseIds.length > 6) {
           complexityWarning = "This input has significant depth. EXPRESS mode may miss important nuances. Consider ANALYZE for thorough results.";
         }
+        _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       } else if (executionModeUser === "analyze") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
@@ -13676,6 +13716,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             detected.rationale.push(`[GOVERNOR] ${adj}`);
           }
         }
+        _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       } else {
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
@@ -13691,6 +13732,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
           console.log(`[GOVERNOR] Initial route: tier=${govResult.tier}, adjustments=${govResult.adjustments.length} (${govResult.adjustments.join("; ")})`);
         }
+        _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       }
 
       let routeProfile = detected.profile;
@@ -14291,6 +14333,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           addedPhases: decisionRouteAuth.addedPhases,
         },
       }).catch(err => console.error(`[GOVERNOR] Failed to persist governor state for session ${session.id}:`, err));
+
+      // Task #1915 — persist initial routing decision trace after session creation.
+      // Uses mergeRoutingDecisionTrace (atomic JSONB merge) not updateSessionAdaptiveIntelligence
+      // (read-modify-write) to prevent clobbering any concurrent adaptive-intelligence writers.
+      if (_initialRoutingTrace) {
+        storage.mergeRoutingDecisionTrace(session.id, _initialRoutingTrace as Record<string, unknown>)
+          .catch(err => console.warn(`[ROUTING-TRACE] Initial trace write failed for session ${session.id}:`, err));
+      }
 
       logRouteAuthorityEventFn(session.id, decisionRouteAuth).catch(err =>
         console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for session ${session.id}:`, err)
@@ -15072,6 +15122,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                             });
                             if ((_govAdapt.adaptation.added.length > 0 || _govAdapt.adaptation.removed.length > 0) && _govAdapt.approved && _govAdapt.newRoute) {
                               liveRoute = _govAdapt.newRoute;
+                              // Task #1915 — trace mid-run escalation (IIFE parallel-dispatch path)
+                              if (_govAdapt.midRunEscalation?.fired) {
+                                storage.mergeRoutingDecisionTrace(session.id, {
+                                  midRunEscalationApplied: true,
+                                  escalationReason: _govAdapt.midRunEscalation.reason,
+                                  finalRoute: _govAdapt.midRunEscalation.escalatedRouteLabel,
+                                }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${session.id}:`, err));
+                              }
                               await storage.updateSessionPhaseRoute(session.id, liveRoute);
                               await storage.createAuditLog({
                                 sessionId: session.id,
@@ -15201,6 +15259,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                   if (govAdapt.approved && govAdapt.newRoute) {
                     liveRoute = govAdapt.newRoute;
+                    // Task #1915 — trace mid-run escalation (IIFE main-run path)
+                    if (govAdapt.midRunEscalation?.fired) {
+                      storage.mergeRoutingDecisionTrace(session.id, {
+                        midRunEscalationApplied: true,
+                        escalationReason: govAdapt.midRunEscalation.reason,
+                        finalRoute: govAdapt.midRunEscalation.escalatedRouteLabel,
+                      }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${session.id}:`, err));
+                    }
                     await storage.updateSessionPhaseRoute(session.id, liveRoute);
                     for (const reason of govAdapt.adaptation.reasons) {
                       console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
@@ -16089,6 +16155,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                     if (govAdapt.approved && govAdapt.newRoute) {
                       liveRoute = govAdapt.newRoute;
+                      // Task #1915 — trace mid-run escalation (IIFE comparison-run path)
+                      if (govAdapt.midRunEscalation?.fired) {
+                        storage.mergeRoutingDecisionTrace(currentSid, {
+                          midRunEscalationApplied: true,
+                          escalationReason: govAdapt.midRunEscalation.reason,
+                          finalRoute: govAdapt.midRunEscalation.escalatedRouteLabel,
+                        }).catch(err => console.warn(`[ROUTING-TRACE] Mid-run escalation trace failed for session ${currentSid}:`, err));
+                      }
                       await storage.updateSessionPhaseRoute(currentSid, liveRoute);
                       await storage.createAuditLog({
                         sessionId: currentSid,

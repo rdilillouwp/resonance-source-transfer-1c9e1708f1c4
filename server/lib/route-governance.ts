@@ -185,6 +185,14 @@ export const ESCALATION_CONSTANTS = {
   maxEscalationsPerSession: 2,
 } as const;
 
+/**
+ * Depth calibration fires the express→standard upgrade when this many or
+ * more signals fire. Value is "2-of-6": any 2 of the 6 depthCalibrationSignal
+ * dimensions are sufficient to override the express tier.
+ * Exported so tests can lock this constant and catch unintended drift.
+ */
+export const DEPTH_CALIBRATION_OVERRIDE_THRESHOLD = 2;
+
 export const ESCALATION_SIGNALS: readonly RegExp[] = [
   /\b(requires?\s+deeper|warrants?\s+further|needs?\s+additional|complex\s+interplay|multi-?faceted|layered\s+analysis)\b/i,
   /\b(multiple\s+dimensions?|conflicting\s+signals?|contradictory|nuanced|ambiguous\s+intent)\b/i,
@@ -245,6 +253,35 @@ export interface RouteMutationLog {
   lowDepthEntry?: boolean;
   depthCalibration: DepthCalibrationLogEntry | null;
   [key: string]: unknown;
+}
+
+/**
+ * Task #1915 — Routing decision audit trace.
+ * Persisted to `adaptive_intelligence.routingDecisionTrace` for all sessions.
+ * Written in up to three atomic JSONB merges: initial detection, mid-run
+ * escalation (when fired), and finalization (traceComplete: true + timestamp).
+ * Zero routing behaviour change — purely observational.
+ */
+export interface RoutingDecisionTrace {
+  traceVersion: 1;
+  traceComplete: boolean;
+  initialRoute: string;
+  depthCalibrationSignals: {
+    multiInterpretation: boolean;
+    abstractDomainAmbiguous: boolean;
+    hiddenDepthRisk: boolean;
+    contextSensitivity: boolean;
+    compressionRisk: boolean;
+    lowConfidence: boolean;
+  };
+  /** Number of depth-calibration signals that fired (0–6). Override threshold: ≥ 2. */
+  depthCalibrationScore: number;
+  depthOverrideApplied: boolean;
+  protectedCategoryApplied: boolean;
+  midRunEscalationApplied: boolean;
+  escalationReason: string | null;
+  finalRoute: string;
+  timestamp: string | null;
 }
 
 export function createInitialMutationLog(
@@ -374,6 +411,33 @@ export function getRouteAwareCertificationLabel(
   if (answerQuality === "provisional") return `PROVISIONAL - ${depthLabel}`;
   if (autoCorrected) return `Validated — ${depthLabel} (Auto-Corrected)`;
   return `Validated — ${depthLabel}`;
+}
+
+/**
+ * Returns a structurally complete RoutingDecisionTrace base object with all
+ * required v1 fields set to safe defaults. Used by the finalization merge to
+ * ensure the stored trace is never partial when the initial trace write was
+ * skipped (e.g. low-depth branch failure or session predating this feature).
+ */
+export function buildMissingTraceSeed(): Omit<RoutingDecisionTrace, "traceComplete" | "timestamp"> {
+  return {
+    traceVersion: 1,
+    initialRoute: "unknown",
+    depthCalibrationSignals: {
+      multiInterpretation: false,
+      abstractDomainAmbiguous: false,
+      hiddenDepthRisk: false,
+      contextSensitivity: false,
+      compressionRisk: false,
+      lowConfidence: false,
+    },
+    depthCalibrationScore: 0,
+    depthOverrideApplied: false,
+    protectedCategoryApplied: false,
+    midRunEscalationApplied: false,
+    escalationReason: null,
+    finalRoute: "unknown",
+  };
 }
 
 export type CertificationTier = "certified" | "provisional" | "review_required";

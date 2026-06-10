@@ -24,3 +24,4 @@
 - [score-track1.ts requires OPENAI_COMPLETIONS_URL for Replit proxy](score-track1-openai-proxy.md) — scorer hardcodes api.openai.com; Replit integration is at localhost:1106/modelfarm/openai/chat/completions (no /v1/ prefix); set OPENAI_COMPLETIONS_URL to full endpoint; also needs http transport (not https)
 - [Planning sessions require active dialogue](planning-dialogue-preference.md) — always push back, flag risks, raise sequencing issues, and challenge assumptions during any planning work; silent execution is not acceptable
 - [Fix bugs found during task execution](fix-bugs-during-tasks.md) — TypeScript errors or bugs found while running a task must be fixed inline, not skipped because they are outside the task scope
+- [Routing observability IIFE gap](routing-observability-iife-gap.md) — All 4 govAdapt call sites now instrumented (sequential + 3 IIFE paths); mergeRoutingDecisionTrace is fire-and-forget; traceComplete covers both paths at finalization
