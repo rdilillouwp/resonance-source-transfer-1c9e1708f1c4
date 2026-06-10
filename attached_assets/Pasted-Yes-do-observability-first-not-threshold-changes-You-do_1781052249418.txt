@@ -1,0 +1,68 @@
+Yes — do observability first, not threshold changes.
+
+You do not yet know whether Express is being killed too often. Changing routing now is guessing.
+
+Tell Replit:
+
+Task: Add routing observability before changing route behavior.
+Goal:
+Instrument the routing system so we can see exactly why sessions are routed to EXPRESS, STANDARD, or FULL, without changing production routing behavior.
+Scope:
+1. Add structured logs for:
+   - initial classifier route
+   - depth calibration result
+   - which of the 6 risk signals fired
+   - final pre-run route
+   - protected category floor trigger, if any
+   - mid-run escalation trigger, if any
+   - final terminal route used
+2. Add a persisted audit field or admin-visible diagnostic object:
+   routingDecisionTrace:
+   {
+     initialRoute,
+     depthCalibrationSignals,
+     depthCalibrationScore,
+     depthOverrideApplied,
+     protectedCategoryApplied,
+     midRunEscalationApplied,
+     escalationReason,
+     finalRoute,
+     timestamp
+   }
+3. Do not change:
+   - thresholds
+   - classifier behavior
+   - protected category logic
+   - escalation logic
+   - output behavior
+   - certification behavior
+4. Add tests proving:
+   - EXPRESS remains EXPRESS when no override signals fire
+   - EXPRESS becomes FULL when depth calibration reaches the current threshold
+   - protected category still blocks EXPRESS
+   - mid-run escalation still works
+   - routingDecisionTrace accurately records each case
+Done when:
+- We can run production sessions and know exactly why Express was preserved or overridden.
+- No route behavior changes.
+- Existing tests pass.
+- New tests cover all three long-route forcing layers.
+After this task, produce a ROUTING_OBSERVABILITY_REPORT.md with:
+- every place routing can change
+- every logged field
+- example trace payloads
+- recommendation on whether the 2-of-6 threshold is too aggressive, based only on observed data or test fixtures
+
+My recommendation:
+
+Do not touch the 2-of-6 rule yet.
+First make the system explain itself. Then tune.
+
+The likely next sequence is:
+
+1. Observability
+2. Run 20–50 real/simple prompts
+3. Find which signal is overfiring
+4. Only then adjust thresholds
+
+Right now the danger is accidentally weakening the thing that makes RESONANCE trustworthy just to make Express feel faster.
