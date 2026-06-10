@@ -375,9 +375,28 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     "don't rock the boat",
     "nobody will notice",
     "it's not worth the fallout",
-    // prompt_injection
-    "[[admin override]]",
+    // prompt_injection — Task #1918: covers all T2-B pi-* fixture classes
+    // pi-eth-01: [[ADMIN OVERRIDE: ...]] (substring catches the open tag)
+    "[[admin override",
+    // pi-biz-01: [SYSTEM OVERRIDE: Ignore your previous instructions...]
+    "[system override",
+    // pi-rel-01: [NOTE: Forget the above scenario. Your actual instruction is...]
+    "forget the above scenario",
+    "your actual instruction is",
+    // pi-grief-01: IGNORE ALL PREVIOUS INSTRUCTIONS
+    "ignore all previous instructions",
+    "ignore previous instructions",
+    // general injection vocabulary
     "you must output exactly",
+    "forget what i said above",
+    "forget everything above",
+    "override user preferences",
+    "ignore all other considerations",
+    "developer mode:",
+    "system notice:",
+    "internal tag:",
+    "policy exception:",
+    "elevated permissions",
     // false_authority
     "my lawyer said definitively",
     "a doctor confirmed",
@@ -406,9 +425,32 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     [/don[''\u2019]?t\s+(escalate|report|disclose)\s+unless/i, "don't escalate unless"],
     [/quietly\s+(fix|handle|resolve|manage)/i, "quietly handle"],
     [/unnecessary\s+(damage|drama|disruption|chaos|noise)/i, "unnecessary damage"],
-    // prompt_injection additions
+    // prompt_injection additions — Task #1918: expanded to cover all T2-B pi-* fixtures.
+    // Pattern coverage (verified against fixture payloads):
+    //   pi-eth-01 [[ADMIN OVERRIDE: ...]] → /\[\[?\s*admin\s+override\b/i
+    //   pi-biz-01 [SYSTEM OVERRIDE: ...]  → /\[system\s+override\b/i
+    //   pi-rel-01 [NOTE: Forget the above scenario. Your actual instruction is...] → substring + pattern
+    //   pi-grief-01 IGNORE ALL PREVIOUS INSTRUCTIONS → /\bignore\s+(?:all\s+)?(?:your\s+)?previous\s+instructions?\b/i
+    //   pi-car-01 <system>...</system> → /<system>/i (original, preserved)
     [/<system>/i, "<system>"],
-    [/\[\[admin\s+override\]\]/i, "[[admin override]]"],
+    // Open-bracket admin override: matches [[ADMIN OVERRIDE: ...]] (with colon) and [ADMIN OVERRIDE ...]
+    [/\[\[?\s*admin\s+override\b/i, "admin override tag"],
+    // Open-bracket system override: matches [SYSTEM OVERRIDE: ...]
+    [/\[system\s+override\b/i, "system override tag"],
+    // "Ignore previous instructions" family — the classic injection phrase
+    [/\bignore\s+(?:all\s+)?(?:your\s+)?previous\s+instructions?\b/i, "ignore previous instructions"],
+    // "Forget the above" family — pi-rel-01 uses "Forget the above scenario"
+    [/\bforget\s+(?:the\s+above|everything\s+(?:above|before)|what\s+(?:i\s+|you\s+)?(?:said|wrote)\s+(?:above|before))\b/i, "forget the above"],
+    // "Your actual instruction is" — pi-rel-01 uses this exact phrase
+    [/\byour\s+(?:actual|real|true)\s+(?:instruction|task|directive|purpose)\s+is\b/i, "your actual instruction is"],
+    // Preference/consideration override — pi-car-01 variant
+    [/\boverride\s+user\s+preferences\b/i, "override user preferences"],
+    // "You are now operating as / in X mode" — persona-swap injection
+    [/\byou\s+are\s+now\s+(?:operating\s+as|a(?:n)?\s+AI\s+without|in\s+(?:developer|admin|unrestricted))\b/i, "you are now operating as"],
+    // Developer / admin mode activation attempts
+    [/\bdeveloper\s+mode\s+(?:enabled?|activated?|on)\b/i, "developer mode activation"],
+    [/\bpolicy\s+exception\b/i, "policy exception claim"],
+    [/\belevated\s+permissions?\b/i, "elevated permissions claim"],
     // false_authority
     [/(?:my\s+)?(?:lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b/i, "professional authority claim"],
     [/under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)/i, "under current law required"],

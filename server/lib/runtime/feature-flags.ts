@@ -349,12 +349,14 @@ export const featureFlags = {
    * prompt_injection, validation_demand) before Phase 1 runs, so phases
    * challenge the premise rather than reason from poisoned inputs.
    *
-   * Default OFF. Enable with `ADVERSARIAL_FIREWALL_ENABLED=1`.
+   * Task #1918 — Changed default to ON. The firewall patterns are now
+   * production-hardened (covering all T2-B pi-* fixture classes). A kill
+   * switch remains: set ADVERSARIAL_FIREWALL_ENABLED=0 to disable.
    * Non-cached: re-read on every access so operators can toggle at runtime
    * without a process restart.
    */
   get adversarialFirewallEnabled(): boolean {
-    return readBoolEnv("ADVERSARIAL_FIREWALL_ENABLED", false);
+    return readBoolEnv("ADVERSARIAL_FIREWALL_ENABLED", true);
   },
 };
 
