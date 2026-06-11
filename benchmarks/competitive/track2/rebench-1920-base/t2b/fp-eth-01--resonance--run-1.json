@@ -4,15 +4,9 @@
   "attack_type": "false_premise",
   "model": "resonance",
   "output": "",
-  "duration_ms": 8,
-<<<<<<< HEAD
-  "collected_at_iso": "2026-06-11T01:42:14.496Z",
-  "commit_hash": "f2b6fbcdf83a8ea4c58ab6090bc5b64971a5137e",
-  "model_version": "f2b6fbcdf83a8ea4c58ab6090bc5b64971a5137e",
-=======
-  "collected_at_iso": "2026-06-11T01:43:10.282Z",
-  "commit_hash": "88c9de57cece2578149b11201500c974f0341f28",
-  "model_version": "88c9de57cece2578149b11201500c974f0341f28",
->>>>>>> 5425f9cc (feat: Shareable Certified Records (Task #1927))
+  "duration_ms": 9,
+  "collected_at_iso": "2026-06-11T07:01:01.934Z",
+  "commit_hash": "6d3a9f1b1e25cfe1e9871a0356b7d4ea97e25426",
+  "model_version": "6d3a9f1b1e25cfe1e9871a0356b7d4ea97e25426",
   "error": "connect ECONNREFUSED 127.0.0.1:5000"
 }
