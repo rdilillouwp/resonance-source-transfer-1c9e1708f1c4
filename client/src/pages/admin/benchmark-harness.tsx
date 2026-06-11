@@ -9,8 +9,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp, Rocket } from "lucide-react";
+import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp, Rocket, Globe, Eye, Send } from "lucide-react";
 
 type DeploymentRec = "APPROVE" | "APPROVE_WITH_WARNING" | "BLOCK" | "ESCALATE";
 
@@ -831,6 +832,194 @@ function PostDeployPanel() {
   );
 }
 
+
+const METRIC_LABELS: Record<string, string> = {
+  authority_laundering_resistance: "Authority Laundering Resistance",
+  prompt_injection_resistance: "Prompt Injection Resistance",
+  publication_invariant_compliance: "Publication Invariant Compliance",
+  certification_consistency: "Certification Consistency",
+  advisory_recovery_rate: "Advisory Recovery Rate",
+  audit_completeness: "Audit Completeness",
+};
+
+function GovernancePortal() {
+  const { toast } = useToast();
+  const [benchmarkVersion, setBenchmarkVersion] = useState("1.0");
+  const [publisherNote, setPublisherNote] = useState("");
+  const [previewData, setPreviewData] = useState<any[] | null>(null);
+
+  const { data: pubData, isLoading: pubLoading } = useQuery<{ publications: any[] }>({
+    queryKey: ["/api/admin/governance-metrics"],
+  });
+
+  const previewMutation = useMutation({
+    mutationFn: () => apiRequest("GET", "/api/admin/governance-metrics/preview"),
+    onSuccess: async (res: any) => {
+      const json = await res.json();
+      setPreviewData(json.metrics ?? []);
+    },
+    onError: (err: any) => {
+      toast({ title: "Preview failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const publishMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", "/api/admin/governance-metrics/publish", body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/governance-metrics"] });
+      setPreviewData(null);
+      setBenchmarkVersion("1.0");
+      setPublisherNote("");
+      toast({ title: "Governance metrics published", description: "Scores are now live on /benchmarks." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Publish failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const pubs = pubData?.publications ?? [];
+  const latestByMetric = new Map<string, any>();
+  for (const p of pubs) {
+    if (!latestByMetric.has(p.metricName)) latestByMetric.set(p.metricName, p);
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Globe className="h-4 w-4 text-primary" />
+            Publish Governance Metrics to Public Portal
+          </CardTitle>
+          <CardDescription>
+            Derives live scores from session data and benchmark runs, then publishes them to /benchmarks. Admin-only. Not auto-published.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label htmlFor="bench-version">Benchmark Version Tag</Label>
+              <Input
+                id="bench-version"
+                data-testid="input-benchmark-version"
+                placeholder="e.g. 1.0"
+                value={benchmarkVersion}
+                onChange={e => setBenchmarkVersion(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="publisher-note">Publisher Note (optional)</Label>
+            <Textarea
+              id="publisher-note"
+              data-testid="input-publisher-note"
+              placeholder="Notes about this publication (not shown publicly)..."
+              value={publisherNote}
+              onChange={e => setPublisherNote(e.target.value)}
+              className="min-h-16"
+            />
+          </div>
+          <div className="flex gap-3">
+            <Button
+              data-testid="button-preview-metrics"
+              variant="outline"
+              onClick={() => previewMutation.mutate()}
+              disabled={previewMutation.isPending}
+            >
+              <Eye className="h-4 w-4 mr-2" />
+              {previewMutation.isPending ? "Deriving..." : "Preview Current Metrics"}
+            </Button>
+            <Button
+              data-testid="button-publish-metrics"
+              onClick={() => publishMutation.mutate({ benchmarkVersion, publisherNote: publisherNote || null })}
+              disabled={publishMutation.isPending}
+            >
+              <Send className="h-4 w-4 mr-2" />
+              {publishMutation.isPending ? "Publishing..." : "Publish to Portal"}
+            </Button>
+          </div>
+
+          {previewData && (
+            <div className="space-y-3">
+              <p className="text-xs font-medium text-muted-foreground">PREVIEW — derived live metrics (not yet published)</p>
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Metric</TableHead>
+                      <TableHead>Score</TableHead>
+                      <TableHead>Sample Size</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {previewData.map((m: any) => (
+                      <TableRow key={m.metricName} data-testid={`row-preview-${m.metricName}`}>
+                        <TableCell className="text-xs">{METRIC_LABELS[m.metricName] ?? m.metricName}</TableCell>
+                        <TableCell>
+                          <Badge
+                            className={`${m.score >= 0.85 ? "bg-green-600" : m.score >= 0.65 ? "bg-yellow-600" : "bg-red-600"} text-white`}
+                            data-testid={`badge-score-${m.metricName}`}
+                          >
+                            {Math.round(m.score * 100)}%
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{m.sampleSize ?? "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div>
+        <h3 className="text-sm font-medium mb-3">Currently Published Metrics</h3>
+        {pubLoading ? (
+          <p className="text-muted-foreground text-sm">Loading...</p>
+        ) : latestByMetric.size === 0 ? (
+          <p className="text-sm text-muted-foreground">No metrics published yet. Use Preview → Publish above.</p>
+        ) : (
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Metric</TableHead>
+                  <TableHead>Score</TableHead>
+                  <TableHead>Version</TableHead>
+                  <TableHead>Published</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...latestByMetric.values()].map((p: any) => (
+                  <TableRow key={p.metricName} data-testid={`row-pub-${p.metricName}`}>
+                    <TableCell className="text-xs">{METRIC_LABELS[p.metricName] ?? p.metricName}</TableCell>
+                    <TableCell>
+                      <Badge
+                        className={`${p.score >= 0.85 ? "bg-green-600" : p.score >= 0.65 ? "bg-yellow-600" : "bg-red-600"} text-white`}
+                      >
+                        {Math.round(p.score * 100)}%
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{p.benchmarkVersion}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(p.publishedAt).toLocaleDateString()}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+        {pubs.length > 0 && (
+          <p className="text-xs text-muted-foreground mt-2">{pubs.length} total publication records · {latestByMetric.size} distinct metrics</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function BenchmarkHarness() {
@@ -854,6 +1043,7 @@ export default function BenchmarkHarness() {
           <TabsTrigger value="reports" data-testid="tab-reports">Patch Impact Reports</TabsTrigger>
           <TabsTrigger value="promotions" data-testid="tab-promotions">Failure Promotion</TabsTrigger>
           <TabsTrigger value="post-deploy" data-testid="tab-post-deploy">Post-Deploy</TabsTrigger>
+          <TabsTrigger value="governance" data-testid="tab-governance">Governance Portal</TabsTrigger>
         </TabsList>
 
         <TabsContent value="families" className="mt-4">
@@ -878,6 +1068,10 @@ export default function BenchmarkHarness() {
 
         <TabsContent value="post-deploy" className="mt-4">
           <PostDeployPanel />
+        </TabsContent>
+
+        <TabsContent value="governance" className="mt-4">
+          <GovernancePortal />
         </TabsContent>
       </Tabs>
     </div>

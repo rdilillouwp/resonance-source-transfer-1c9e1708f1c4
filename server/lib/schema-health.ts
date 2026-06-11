@@ -114,8 +114,10 @@ const REQUIRED_TABLES = [
   "evaluation_responses",
   // Documents
   "document_chunks",
-  // Shareable certified records (migration 0080)
+  // Shareable certified records (migration 0082)
   "shared_records",
+  // Governance Portal
+  "benchmark_publications",
 ];
 
 // ─── Critical columns whose absence would break core runtime paths ─────────

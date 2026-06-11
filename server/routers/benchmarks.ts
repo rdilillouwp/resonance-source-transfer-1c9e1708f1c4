@@ -1846,5 +1846,97 @@ router.get("/api/report/waste-pdf", async (_req, res) => {
   }
 });
 
+// ── Governance Metrics Portal ─────────────────────────────────────────────────
+
+// Public endpoint — no auth required
+router.get("/api/public/governance-metrics", async (req, res) => {
+  try {
+    const latest = await storage.getLatestBenchmarkPublications();
+    const all = await storage.listBenchmarkPublications();
+
+    const historyByMetric: Record<string, Array<{ score: number; publishedAt: string; runDate: string }>> = {};
+    for (const row of all) {
+      if (!historyByMetric[row.metricName]) historyByMetric[row.metricName] = [];
+      if (historyByMetric[row.metricName].length < 10) {
+        historyByMetric[row.metricName].push({
+          score: row.score,
+          publishedAt: row.publishedAt instanceof Date ? row.publishedAt.toISOString() : String(row.publishedAt),
+          runDate: row.runDate instanceof Date ? row.runDate.toISOString() : String(row.runDate),
+        });
+      }
+    }
+
+    const metrics = latest.map(row => ({
+      metricName: row.metricName,
+      score: row.score,
+      benchmarkVersion: row.benchmarkVersion,
+      methodologySummary: row.methodologySummary,
+      publishedAt: row.publishedAt instanceof Date ? row.publishedAt.toISOString() : String(row.publishedAt),
+      runDate: row.runDate instanceof Date ? row.runDate.toISOString() : String(row.runDate),
+      history: historyByMetric[row.metricName] ?? [],
+    }));
+
+    res.json({ metrics, publishedCount: latest.length });
+  } catch (err: unknown) {
+    logRoute("error", "[GOVERNANCE] Public metrics error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Admin — preview current live metrics without publishing
+router.get("/api/admin/governance-metrics/preview", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { deriveGovernanceMetrics } = await import("../lib/benchmark/governance-metrics");
+    const metrics = await deriveGovernanceMetrics();
+    res.json({ metrics });
+  } catch (err: unknown) {
+    logRoute("error", "[GOVERNANCE] Preview error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Admin — publish current live metrics to the portal
+router.post("/api/admin/governance-metrics/publish", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { benchmarkVersion = "1.0", publisherNote = null, sourceRunId = null } = req.body ?? {};
+    const { deriveGovernanceMetrics } = await import("../lib/benchmark/governance-metrics");
+    const metrics = await deriveGovernanceMetrics();
+
+    const now = new Date();
+    const created = [];
+    for (const m of metrics) {
+      const row = await storage.createBenchmarkPublication({
+        metricName: m.metricName,
+        score: m.score,
+        runDate: m.runDate ?? now,
+        benchmarkVersion: benchmarkVersion ?? "1.0",
+        methodologySummary: m.methodologySummary,
+        sourceRunId: sourceRunId ?? null,
+        publisherNote: publisherNote ?? null,
+      });
+      created.push(row);
+    }
+
+    logRoute("info", `[GOVERNANCE] Published ${created.length} governance metrics`);
+    res.json({ message: `Published ${created.length} governance metrics`, count: created.length, metrics: created });
+  } catch (err: unknown) {
+    logRoute("error", "[GOVERNANCE] Publish error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Admin — list all published governance metric snapshots
+router.get("/api/admin/governance-metrics", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const all = await storage.listBenchmarkPublications();
+    res.json({ publications: all });
+  } catch (err: unknown) {
+    logRoute("error", "[GOVERNANCE] List error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
 
 export default router;

@@ -2828,6 +2828,34 @@ export type NdaAccessTier = typeof NDA_ACCESS_TIERS[number];
 // dismissedAt update) any prior active alert for that provider before
 // inserting the fresh one. Dismissed alerts are retained for audit history.
 
+// ── Benchmark Governance Portal ───────────────────────────────────────────────
+//
+// Each row is an admin-published snapshot of a governance metric.
+// Multiple rows per metricName = historical trend data for sparklines.
+// Published manually by admin — never auto-published.
+
+export const benchmarkPublications = pgTable("benchmark_publications", {
+  id: serial("id").primaryKey(),
+  metricName: text("metric_name").notNull(),
+  score: real("score").notNull(),
+  runDate: timestamp("run_date").notNull(),
+  benchmarkVersion: text("benchmark_version").notNull().default("1.0"),
+  methodologySummary: text("methodology_summary").notNull(),
+  sourceRunId: integer("source_run_id"),
+  publisherNote: text("publisher_note"),
+  publishedAt: timestamp("published_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBenchmarkPublicationSchema = createInsertSchema(benchmarkPublications).omit({ id: true, publishedAt: true });
+export type BenchmarkPublication = typeof benchmarkPublications.$inferSelect;
+export type InsertBenchmarkPublication = z.infer<typeof insertBenchmarkPublicationSchema>;
+
+// ── System Alerts (Model Staleness Monitor) ───────────────────────────────
+//
+// One active alert per provider at a time. A new detection dismisses (via
+// dismissedAt update) any prior active alert for that provider before
+// inserting the fresh one. Dismissed alerts are retained for audit history.
+
 export const systemAlerts = pgTable("system_alerts", {
   id: serial("id").primaryKey(),
   alertType: text("alert_type").notNull().default("model_staleness"),

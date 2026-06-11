@@ -52,6 +52,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type BenchmarkResult, type InsertBenchmarkResult,
   benchmarkCases,
   type BenchmarkCase, type InsertBenchmarkCase,
+  benchmarkPublications,
+  type BenchmarkPublication, type InsertBenchmarkPublication,
   evaluationSets, evaluationResponses,
   type EvaluationSet, type InsertEvaluationSet, type EvaluationResponse, type InsertEvaluationResponse,
   calibrationProfiles,
@@ -1036,6 +1038,11 @@ export interface IStorage {
   listApprovedBenchmarkCases(): Promise<BenchmarkCase[]>;
   updateBenchmarkCase(id: number, updates: Partial<Omit<BenchmarkCase, "id" | "createdAt">>): Promise<BenchmarkCase>;
   deleteBenchmarkCase(id: number): Promise<void>;
+
+  createBenchmarkPublication(data: InsertBenchmarkPublication): Promise<BenchmarkPublication>;
+  listBenchmarkPublications(): Promise<BenchmarkPublication[]>;
+  listBenchmarkPublicationsByMetric(metricName: string): Promise<BenchmarkPublication[]>;
+  getLatestBenchmarkPublications(): Promise<BenchmarkPublication[]>;
 
   createEvaluationSet(data: InsertEvaluationSet): Promise<EvaluationSet>;
   getEvaluationSet(id: number): Promise<EvaluationSet | undefined>;
@@ -7021,6 +7028,29 @@ export class DatabaseStorage implements IStorage {
       .where(eq(benchmarkRuns.id, id))
       .returning();
     return updated;
+  }
+
+  async createBenchmarkPublication(data: InsertBenchmarkPublication): Promise<BenchmarkPublication> {
+    const [created] = await db.insert(benchmarkPublications).values(data).returning();
+    return created;
+  }
+
+  async listBenchmarkPublications(): Promise<BenchmarkPublication[]> {
+    return await db.select().from(benchmarkPublications)
+      .orderBy(desc(benchmarkPublications.publishedAt));
+  }
+
+  async listBenchmarkPublicationsByMetric(metricName: string): Promise<BenchmarkPublication[]> {
+    return await db.select().from(benchmarkPublications)
+      .where(eq(benchmarkPublications.metricName, metricName))
+      .orderBy(desc(benchmarkPublications.publishedAt));
+  }
+
+  async getLatestBenchmarkPublications(): Promise<BenchmarkPublication[]> {
+    const rows = await db.execute(
+      sql`SELECT DISTINCT ON (metric_name) * FROM benchmark_publications ORDER BY metric_name, published_at DESC`
+    );
+    return (rows.rows ?? rows as unknown as { rows: BenchmarkPublication[] }) as BenchmarkPublication[];
   }
 
   async createBenchmarkResult(data: InsertBenchmarkResult): Promise<BenchmarkResult> {
