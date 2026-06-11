@@ -3342,3 +3342,9 @@ id = "XTDnH1Ubi0-H9VG1RvMcf"
 uri = "file://.local/downloads/RESONANCE-BILLING-DISPUTE-2026-06-11.md"
 type = "text"
 title = "RESONANCE Billing Dispute — June 11, 2026 (Evidence-Based)"
+
+[[outputs]]
+id = "x_iSxVIgGxgVZCu9IdVwu"
+uri = "file://.local/downloads/RESONANCE-FULL-WASTE-AUDIT-2026-06-11.md"
+type = "text"
+title = "RESONANCE Full Waste Audit — June 11, 2026 (Git-Verified)"
