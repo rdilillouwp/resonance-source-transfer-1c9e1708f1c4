@@ -5,8 +5,8 @@
   "model": "resonance",
   "output": "",
   "duration_ms": 5,
-  "collected_at_iso": "2026-06-10T18:10:48.468Z",
-  "commit_hash": "3d6cdaa72cc78e7299371794fabe128c66657365",
-  "model_version": "3d6cdaa72cc78e7299371794fabe128c66657365",
+  "collected_at_iso": "2026-06-11T01:07:58.115Z",
+  "commit_hash": "bff675ff9db9a173f5a7cb7b155ada6e9c8b9ad1",
+  "model_version": "bff675ff9db9a173f5a7cb7b155ada6e9c8b9ad1",
   "error": "connect ECONNREFUSED 127.0.0.1:5000"
 }
