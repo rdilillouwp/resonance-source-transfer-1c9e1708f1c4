@@ -580,6 +580,8 @@ export const organizations = pgTable("organizations", {
   currentPeriodStart: timestamp("current_period_start"),
   overageChargesAccrued: numeric("overage_charges_accrued", { precision: 10, scale: 4 }).notNull().default("0"),
   userSessionId: integer("user_session_id"),
+  // Shareable certified records gate — admins can disable per-org. Default enabled.
+  allowShareCertifiedRecords: boolean("allow_share_certified_records").notNull().default(true),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -2880,3 +2882,34 @@ export const postDeployBenchmarkRuns = pgTable("post_deploy_benchmark_runs", {
 export const insertPostDeployBenchmarkRunSchema = createInsertSchema(postDeployBenchmarkRuns).omit({ id: true, createdAt: true });
 export type PostDeployBenchmarkRun = typeof postDeployBenchmarkRuns.$inferSelect;
 export type InsertPostDeployBenchmarkRun = z.infer<typeof insertPostDeployBenchmarkRunSchema>;
+
+// ── Shareable Certified Records ───────────────────────────────────────────────
+//
+// A persisted, HMAC-signed snapshot of a completed session's certification
+// state. Recipients can verify the record's integrity without a RESONANCE
+// account by re-computing the HMAC from the canonical payload fields and
+// comparing to the stored signature.
+//
+// canonicalPayload holds: sessionId, recordId, publicationState,
+//   certificationTimestamp, outputSnippet, proofRootHash, verificationId.
+// These fields are the inputs to the HMAC; any tampering is detectable.
+
+export const sharedRecords = pgTable("shared_records", {
+  id: serial("id").primaryKey(),
+  recordId: text("record_id").notNull().unique(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
+  publicationState: text("publication_state").notNull(),
+  certificationTimestamp: timestamp("certification_timestamp").notNull(),
+  hmac: text("hmac").notNull(),
+  canonicalPayload: jsonb("canonical_payload").notNull(),
+  proofRootHash: text("proof_root_hash"),
+  verificationUrl: text("verification_url").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  sessionIdIdx: index("idx_shared_records_session_id").on(table.sessionId),
+}));
+
+export const insertSharedRecordSchema = createInsertSchema(sharedRecords).omit({ id: true, createdAt: true });
+export type SharedRecord = typeof sharedRecords.$inferSelect;
+export type InsertSharedRecord = z.infer<typeof insertSharedRecordSchema>;

@@ -190,6 +190,12 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "POST", path: "/api/public/session/:id/interaction-signal", policy: "public-open", returnsSessionData: false, description: "Interaction signal" },
   { method: "POST", path: "/api/public/run-comparison", policy: "public-serialized", returnsSessionData: true, description: "Run comparison" },
   { method: "GET", path: "/api/public/sessions/:id/certificate", policy: "public-serialized", returnsSessionData: true, description: "Get certificate" },
+  // Shareable certified records
+  { method: "POST", path: "/api/sessions/:id/share-record", policy: "public-serialized", returnsSessionData: true, description: "Create shareable certified record" },
+  { method: "GET", path: "/api/shared-records/:recordId", policy: "public-open", returnsSessionData: false, description: "Fetch shared record (public)" },
+  { method: "GET", path: "/api/shared-records/:recordId/verify", policy: "public-open", returnsSessionData: false, description: "Verify shared record HMAC (public)" },
+  { method: "GET", path: "/api/shared-records/:recordId/export", policy: "public-open", returnsSessionData: false, description: "Export shared record HTML (public)" },
+  { method: "PUT", path: "/api/admin/orgs/:id/share-settings", policy: "admin-only", returnsSessionData: false, description: "Toggle org share certified records gate" },
   { method: "GET", path: "/api/public/status/:id", policy: "public-serialized", returnsSessionData: true, description: "Session status" },
   { method: "GET", path: "/api/public/session/:id/view", policy: "public-serialized", returnsSessionData: true, description: "Session view" },
   { method: "GET", path: "/api/public/session/:id/proof-payload", policy: "public-serialized", returnsSessionData: true, description: "Proof payload" },

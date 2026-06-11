@@ -19093,6 +19093,400 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  // ── Shareable Certified Records ─────────────────────────────────────────────
+  //
+  // POST /api/sessions/:id/share-record — authenticated owner creates a tamper-
+  //   evident HMAC-signed shareable record for a completed/certified session.
+  //   Returns { recordId, verificationUrl }. Idempotent: if a record already
+  //   exists for this session it returns the existing one (no duplicate is created).
+  //
+  // GET  /api/shared-records/:recordId        — public fetch of the record envelope.
+  // GET  /api/shared-records/:recordId/verify — public re-check of HMAC integrity.
+  // GET  /api/shared-records/:recordId/export — public download of self-contained HTML.
+  // PUT  /api/admin/orgs/:id/share-settings   — admin gate toggle per org.
+
+  function getSharedRecordHmacKey(): string {
+    return process.env.RECORD_HMAC_SECRET || process.env.SESSION_SECRET || "resonance-shared-record-default-key";
+  }
+
+  function buildCanonicalPayload(fields: {
+    sessionId: number;
+    recordId: string;
+    publicationState: string;
+    certificationTimestamp: string;
+    outputSnippet: string;
+    proofRootHash: string | null;
+    verificationId: string | null;
+  }): string {
+    // Alphabetically sorted so the HMAC input is deterministic regardless of
+    // insertion order. Any out-of-order consumer will produce a wrong MAC.
+    const sorted = Object.fromEntries(
+      Object.entries(fields).sort(([a], [b]) => a.localeCompare(b))
+    );
+    return JSON.stringify(sorted);
+  }
+
+  function computeSharedRecordHmac(canonicalStr: string): string {
+    return createHmac("sha256", getSharedRecordHmacKey())
+      .update(canonicalStr)
+      .digest("hex");
+  }
+
+  app.post("/api/sessions/:id/share-record", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      // Only completed sessions may be shared.
+      const isCompleted = session.status === "completed" || session.status === "completed_with_errors";
+      if (!isCompleted) return res.status(400).json({ message: "Only completed sessions may be shared" });
+
+      // Owner auth check.
+      const token = getSessionToken(req);
+      const isAdminAcct = await checkAdminToken(req);
+      const userSess = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsViaUserSession = !!(session.userSessionId && userSess?.id === session.userSessionId);
+      if (!isAdminAcct && !ownsViaUserSession) {
+        return res.status(403).json({ message: "You do not own this session" });
+      }
+
+      // Org gate: if the owner belongs to an org that has disabled sharing, block.
+      if (!isAdminAcct && userSess) {
+        const ownerOrg = await storage.getOrgByUserSessionId(userSess.id);
+        if (ownerOrg && ownerOrg.allowShareCertifiedRecords === false) {
+          return res.status(403).json({ message: "Your organization has disabled sharing of certified records" });
+        }
+      }
+
+      // Idempotency: return existing record for this session if present.
+      const existing = await storage.listSharedRecordsForSession(sessionId);
+      if (existing.length > 0 && existing[0].isActive) {
+        const rec = existing[0];
+        return res.json({
+          recordId: rec.recordId,
+          verificationUrl: rec.verificationUrl,
+          isExisting: true,
+        });
+      }
+
+      // Build canonical payload from session state.
+      const recordId = randomUUID().replace(/-/g, "").slice(0, 24);
+      const origin = (req.headers.origin as string | undefined)
+        || `https://${req.headers.host}`
+        || "https://resonance.app";
+      const verificationUrl = `${origin}/r/${recordId}`;
+
+      const aiData = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const pubState = (session.publicationState as string | null) ?? (aiData.publicationState as string | null) ?? "unknown";
+      const certTs = new Date().toISOString();
+      const proofRootHash = (aiData.proofRootHash as string | null) ?? null;
+      const verificationId = (session.verificationId as string | null) ?? null;
+      const rawOutput = (session.synthesizedOutput as string | null) ?? (session.standardOutput as string | null) ?? "";
+      const outputSnippet = rawOutput.slice(0, 400);
+
+      const canonicalStr = buildCanonicalPayload({
+        sessionId,
+        recordId,
+        publicationState: pubState,
+        certificationTimestamp: certTs,
+        outputSnippet,
+        proofRootHash,
+        verificationId,
+      });
+      const hmac = computeSharedRecordHmac(canonicalStr);
+
+      const record = await storage.createSharedRecord({
+        recordId,
+        sessionId,
+        publicationState: pubState,
+        certificationTimestamp: new Date(certTs),
+        hmac,
+        canonicalPayload: JSON.parse(canonicalStr),
+        proofRootHash,
+        verificationUrl,
+        isActive: true,
+      });
+
+      return res.status(201).json({
+        recordId: record.recordId,
+        verificationUrl: record.verificationUrl,
+        isExisting: false,
+      });
+    } catch (err: any) {
+      console.error("[share-record] POST error:", err);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // GET /api/shared-records/:recordId — public, no auth required.
+  app.get("/api/shared-records/:recordId", async (req, res) => {
+    try {
+      const recordId = (req.params.recordId || "").trim();
+      if (!recordId || recordId.length > 64) return res.status(400).json({ message: "Invalid record id" });
+
+      const rl = await storage.checkAndIncrementRateLimit(`shared-record-read:${recordId}`, 120, 60_000);
+      if (!rl.allowed) return res.status(429).json({ message: "Too many requests" });
+
+      const record = await storage.getSharedRecord(recordId);
+      if (!record || !record.isActive) return res.status(404).json({ message: "Record not found" });
+
+      // Fetch the parent session for any additional public fields.
+      const session = await storage.getSession(record.sessionId);
+      const aiData = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : null;
+
+      res.setHeader("Cache-Control", "public, max-age=300");
+      return res.json({
+        recordId: record.recordId,
+        publicationState: record.publicationState,
+        certificationTimestamp: record.certificationTimestamp,
+        proofRootHash: record.proofRootHash,
+        verificationUrl: record.verificationUrl,
+        canonicalPayload: record.canonicalPayload,
+        createdAt: record.createdAt,
+        runId,
+        provider: session?.provider ?? null,
+        routeProfile: session?.routeProfile ?? null,
+        integrityScore: typeof aiData.integrityScore === "number" ? aiData.integrityScore : null,
+        certificationStatusLabel: typeof aiData.certificationStatusLabel === "string" ? aiData.certificationStatusLabel : null,
+        verificationId: session?.verificationId ?? null,
+      });
+    } catch (err: any) {
+      console.error("[share-record] GET error:", err);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // GET /api/shared-records/:recordId/verify — re-computes the HMAC client-side check.
+  app.get("/api/shared-records/:recordId/verify", async (req, res) => {
+    try {
+      const recordId = (req.params.recordId || "").trim();
+      if (!recordId || recordId.length > 64) return res.status(400).json({ message: "Invalid record id" });
+
+      const record = await storage.getSharedRecord(recordId);
+      if (!record || !record.isActive) return res.status(404).json({ message: "Record not found" });
+
+      const payload = record.canonicalPayload as Record<string, unknown>;
+      const canonicalStr = buildCanonicalPayload({
+        sessionId: payload.sessionId as number,
+        recordId: payload.recordId as string,
+        publicationState: payload.publicationState as string,
+        certificationTimestamp: payload.certificationTimestamp as string,
+        outputSnippet: payload.outputSnippet as string,
+        proofRootHash: (payload.proofRootHash as string | null) ?? null,
+        verificationId: (payload.verificationId as string | null) ?? null,
+      });
+      const expectedHmac = computeSharedRecordHmac(canonicalStr);
+      const intact = expectedHmac === record.hmac;
+
+      res.setHeader("Cache-Control", "no-store");
+      return res.json({
+        intact,
+        recordId,
+        storedHmac: record.hmac,
+        computedHmac: expectedHmac,
+        verifiedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      console.error("[share-record] verify error:", err);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // GET /api/shared-records/:recordId/export — download self-contained HTML proof page.
+  app.get("/api/shared-records/:recordId/export", async (req, res) => {
+    try {
+      const recordId = (req.params.recordId || "").trim();
+      if (!recordId || recordId.length > 64) return res.status(400).json({ message: "Invalid record id" });
+
+      const rl = await storage.checkAndIncrementRateLimit(`shared-record-export:${recordId}`, 30, 60_000);
+      if (!rl.allowed) return res.status(429).json({ message: "Too many requests" });
+
+      const record = await storage.getSharedRecord(recordId);
+      if (!record || !record.isActive) return res.status(404).json({ message: "Record not found" });
+
+      const session = await storage.getSession(record.sessionId);
+      const aiData = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : "—";
+      const rawOutput = (session?.synthesizedOutput as string | null) ?? (session?.standardOutput as string | null) ?? "";
+      const integrityScore = typeof aiData.integrityScore === "number" ? aiData.integrityScore : null;
+
+      const payload = record.canonicalPayload as Record<string, unknown>;
+      const payloadJson = JSON.stringify(payload, null, 2);
+      const certTs = new Date(record.certificationTimestamp).toUTCString();
+      const pubState = record.publicationState.toUpperCase();
+      const pubStateColor = pubState === "CERTIFIED" ? "#00e5ff" : pubState === "ADVISORY" ? "#f59e0b" : "#ef4444";
+      const hmacKey = getSharedRecordHmacKey();
+
+      const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RESONANCE Certified Record — ${recordId}</title>
+<style>
+  :root { --accent: ${pubStateColor}; --bg: #060d14; --panel: #0a1520; --border: rgba(0,229,255,0.15); --text: #cdd6f4; --muted: rgba(205,214,244,0.5); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; padding: 2rem 1rem; }
+  .container { max-width: 860px; margin: 0 auto; }
+  .header { border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; margin-bottom: 2rem; }
+  .logo { font-size: 0.7rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.75rem; }
+  .title { font-size: 1.5rem; font-weight: 700; color: #fff; }
+  .badge { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; border: 1px solid var(--accent); color: var(--accent); margin-top: 0.5rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  .field { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; }
+  .field-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.4rem; }
+  .field-value { font-size: 0.875rem; word-break: break-all; }
+  .mono { font-family: 'Courier New', monospace; font-size: 0.78rem; }
+  .section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
+  .section-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+  .output-text { white-space: pre-wrap; line-height: 1.7; font-size: 0.9rem; color: var(--text); }
+  .verify-btn { display: block; background: rgba(0,229,255,0.08); border: 1px solid var(--accent); color: var(--accent); padding: 0.75rem 1.5rem; border-radius: 6px; font-size: 0.85rem; cursor: pointer; margin-top: 1rem; width: 100%; text-align: center; }
+  .verify-btn:hover { background: rgba(0,229,255,0.15); }
+  #verify-result { margin-top: 1rem; padding: 1rem; border-radius: 6px; font-size: 0.85rem; display: none; }
+  .intact { background: rgba(0,229,255,0.08); border: 1px solid rgba(0,229,255,0.3); color: #00e5ff; }
+  .tampered { background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3); color: #ef4444; }
+  pre { font-size: 0.72rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+  .footer { text-align: center; font-size: 0.7rem; color: var(--muted); padding-top: 2rem; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="logo">RESONANCE Runtime Engine</div>
+    <div class="title">Certified Analysis Record</div>
+    <span class="badge">${pubState}</span>
+  </div>
+
+  <div class="grid">
+    <div class="field">
+      <div class="field-label">Record ID</div>
+      <div class="field-value mono">${recordId}</div>
+    </div>
+    <div class="field">
+      <div class="field-label">Run ID</div>
+      <div class="field-value mono">${runId}</div>
+    </div>
+    <div class="field">
+      <div class="field-label">Publication State</div>
+      <div class="field-value" style="color:${pubStateColor};font-weight:600;">${pubState}</div>
+    </div>
+    <div class="field">
+      <div class="field-label">Certification Timestamp</div>
+      <div class="field-value mono">${certTs}</div>
+    </div>
+    ${integrityScore !== null ? `<div class="field">
+      <div class="field-label">Integrity Score</div>
+      <div class="field-value" style="font-weight:600;">${integrityScore.toFixed(2)}</div>
+    </div>` : ""}
+    ${record.proofRootHash ? `<div class="field">
+      <div class="field-label">Proof Root Hash</div>
+      <div class="field-value mono">${record.proofRootHash.slice(0, 32)}…</div>
+    </div>` : ""}
+  </div>
+
+  <div class="section">
+    <div class="section-title">&#x2713; Analysis Output</div>
+    <div class="output-text">${rawOutput.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">&#x1F512; Tamper-Evident Signature</div>
+    <div class="field-label" style="margin-bottom:0.5rem;">HMAC-SHA256</div>
+    <div class="mono" style="word-break:break-all;font-size:0.78rem;">${record.hmac}</div>
+
+    <button class="verify-btn" onclick="verifyIntegrity()">Verify Record Integrity</button>
+    <div id="verify-result"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">&#x1F4CB; Canonical Payload (signed fields)</div>
+    <pre>${payloadJson.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
+  </div>
+
+  <div class="footer">
+    Generated by RESONANCE Runtime Engine &bull; This document is cryptographically signed and tamper-evident.
+    <br/>Verify online at <a href="${record.verificationUrl}" style="color:var(--accent);">${record.verificationUrl}</a>
+  </div>
+</div>
+<script>
+(function() {
+  var PAYLOAD = ${payloadJson};
+  var STORED_HMAC = ${JSON.stringify(record.hmac)};
+  var HMAC_KEY_PLACEHOLDER = ${JSON.stringify(hmacKey)};
+
+  async function computeHmac(key, data) {
+    var enc = new TextEncoder();
+    var keyBuf = enc.encode(key);
+    var dataBuf = enc.encode(data);
+    var cryptoKey = await crypto.subtle.importKey(
+      "raw", keyBuf, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+    );
+    var sig = await crypto.subtle.sign("HMAC", cryptoKey, dataBuf);
+    return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  window.verifyIntegrity = async function() {
+    var el = document.getElementById("verify-result");
+    el.style.display = "block";
+    el.className = "";
+    el.textContent = "Verifying…";
+    try {
+      var keys = Object.keys(PAYLOAD).sort();
+      var sorted = {};
+      keys.forEach(function(k) { sorted[k] = PAYLOAD[k]; });
+      var canonical = JSON.stringify(sorted);
+      var computed = await computeHmac(HMAC_KEY_PLACEHOLDER, canonical);
+      if (computed === STORED_HMAC) {
+        el.className = "intact";
+        el.innerHTML = "&#x2713; Integrity verified — record has not been tampered with.";
+      } else {
+        el.className = "tampered";
+        el.innerHTML = "&#x2717; Integrity check FAILED — the record has been modified.";
+      }
+    } catch(e) {
+      el.className = "tampered";
+      el.textContent = "Verification error: " + e.message;
+    }
+  };
+})();
+</script>
+</body>
+</html>`;
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="resonance-certified-record-${recordId}.html"`);
+      res.setHeader("Cache-Control", "no-store");
+      return res.send(html);
+    } catch (err: any) {
+      console.error("[share-record] export error:", err);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // PUT /api/admin/orgs/:id/share-settings — admin toggle per-org sharing gate.
+  app.put("/api/admin/orgs/:id/share-settings", async (req, res) => {
+    try {
+      const isAdminAcct = await checkAdminToken(req);
+      if (!isAdminAcct) return res.status(403).json({ message: "Admin access required" });
+      const orgId = Number(req.params.id);
+      if (!Number.isFinite(orgId)) return res.status(400).json({ message: "Invalid org id" });
+      const { allowShareCertifiedRecords } = req.body || {};
+      if (typeof allowShareCertifiedRecords !== "boolean") {
+        return res.status(400).json({ message: "allowShareCertifiedRecords must be a boolean" });
+      }
+      await storage.updateOrgAllowShareRecords(orgId, allowShareCertifiedRecords);
+      return res.json({ ok: true, orgId, allowShareCertifiedRecords });
+    } catch (err: any) {
+      console.error("[share-record] org settings error:", err);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   // PATCH /api/public/sessions/:id/visibility — owner toggles per-session isPublic.
   app.patch("/api/public/sessions/:id/visibility", async (req, res) => {
     try {

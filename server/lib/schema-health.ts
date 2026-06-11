@@ -114,6 +114,8 @@ const REQUIRED_TABLES = [
   "evaluation_responses",
   // Documents
   "document_chunks",
+  // Shareable certified records (migration 0080)
+  "shared_records",
 ];
 
 // ─── Critical columns whose absence would break core runtime paths ─────────
@@ -146,6 +148,8 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "sessions", column: "recommendation_position" },
   { table: "sessions", column: "advisory_recovery_triggered" },
   { table: "sessions", column: "publication_recovery_triggered" },
+  // Shareable certified records org gate (migration 0080)
+  { table: "organizations", column: "allow_share_certified_records" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

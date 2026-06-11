@@ -119,6 +119,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type PsychConfidenceFactors,
   postDeployBenchmarkRuns,
   type PostDeployBenchmarkRun, type InsertPostDeployBenchmarkRun,
+  sharedRecords,
+  type SharedRecord, type InsertSharedRecord,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -679,6 +681,7 @@ export interface IStorage {
   getSessionsByComparisonGroup(groupId: string): Promise<Session[]>;
   createOrganization(data: InsertOrganization): Promise<Organization>;
   getOrganization(id: number): Promise<Organization | undefined>;
+  getOrgByUserSessionId(userSessionId: number): Promise<Organization | undefined>;
   listOrganizations(): Promise<Organization[]>;
   updateOrganizationSubscription(orgId: number, updates: {
     subscriptionPlanSlug?: string | null;
@@ -883,6 +886,12 @@ export interface IStorage {
   getPatternSafetyChecksBySession(sessionId: number): Promise<{ patternId: number; blocked: boolean; reason: string }[]>;
 
   purgeSession(sessionId: number): Promise<void>;
+
+  // ── Shareable Certified Records ────────────────────────────────────────
+  createSharedRecord(data: InsertSharedRecord): Promise<SharedRecord>;
+  getSharedRecord(recordId: string): Promise<SharedRecord | undefined>;
+  listSharedRecordsForSession(sessionId: number): Promise<SharedRecord[]>;
+  updateOrgAllowShareRecords(orgId: number, allow: boolean): Promise<void>;
 
   checkAndIncrementRateLimit(key: string, limit: number, windowMs: number): Promise<{ allowed: boolean; current: number; resetAt: Date }>;
   clearRateLimit(key: string): Promise<void>;
@@ -4960,6 +4969,13 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
+  async getOrgByUserSessionId(userSessionId: number): Promise<Organization | undefined> {
+    const [row] = await db.select().from(organizations)
+      .where(eq(organizations.userSessionId, userSessionId))
+      .limit(1);
+    return row ?? undefined;
+  }
+
   async listOrganizations(): Promise<Organization[]> {
     return await db.select().from(organizations);
   }
@@ -8280,6 +8296,32 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(postDeployBenchmarkRuns.triggeredAt))
       .limit(1);
     return row;
+  }
+
+  // ── Shareable Certified Records ────────────────────────────────────────────
+
+  async createSharedRecord(data: InsertSharedRecord): Promise<SharedRecord> {
+    const [created] = await db.insert(sharedRecords).values(data).returning();
+    return created;
+  }
+
+  async getSharedRecord(recordId: string): Promise<SharedRecord | undefined> {
+    const [row] = await db.select().from(sharedRecords)
+      .where(eq(sharedRecords.recordId, recordId))
+      .limit(1);
+    return row ?? undefined;
+  }
+
+  async listSharedRecordsForSession(sessionId: number): Promise<SharedRecord[]> {
+    return await db.select().from(sharedRecords)
+      .where(eq(sharedRecords.sessionId, sessionId))
+      .orderBy(desc(sharedRecords.createdAt));
+  }
+
+  async updateOrgAllowShareRecords(orgId: number, allow: boolean): Promise<void> {
+    await db.update(organizations)
+      .set({ allowShareCertifiedRecords: allow })
+      .where(eq(organizations.id, orgId));
   }
 }
 

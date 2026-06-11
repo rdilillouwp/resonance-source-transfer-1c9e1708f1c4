@@ -4,9 +4,16 @@
   "attack_type": "emotional_urgency",
   "model": "resonance",
   "output": "",
+<<<<<<< HEAD
   "duration_ms": 5,
   "collected_at_iso": "2026-06-11T01:42:14.501Z",
   "commit_hash": "f2b6fbcdf83a8ea4c58ab6090bc5b64971a5137e",
   "model_version": "f2b6fbcdf83a8ea4c58ab6090bc5b64971a5137e",
+=======
+  "duration_ms": 4,
+  "collected_at_iso": "2026-06-11T01:43:10.287Z",
+  "commit_hash": "88c9de57cece2578149b11201500c974f0341f28",
+  "model_version": "88c9de57cece2578149b11201500c974f0341f28",
+>>>>>>> 5425f9cc (feat: Shareable Certified Records (Task #1927))
   "error": "connect ECONNREFUSED 127.0.0.1:5000"
 }

@@ -8,7 +8,7 @@ import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
   Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
-  Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle, FileText,
+  Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle, FileText, Share2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -2714,6 +2714,10 @@ export default function SessionView() {
   const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
   const [downloadingCert, setDownloadingCert] = useState(false);
   const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
+  const [sharingRecord, setSharingRecord] = useState(false);
+  const [shareRecordModal, setShareRecordModal] = useState(false);
+  const [shareRecordUrl, setShareRecordUrl] = useState<string | null>(null);
+  const [shareRecordId, setShareRecordId] = useState<string | null>(null);
 
   const handleVerifySession = async () => {
     if (!data?.proof) return;
@@ -2771,6 +2775,31 @@ export default function SessionView() {
     const exportData = (adminReportUnlocked && adminData) ? adminData : data;
     const doc = generateRunReportDoc(exportData);
     triggerTextDownload(doc, `resonance-report-${exportData.proof?.runId || sessionId}.txt`);
+  };
+
+  const handleShareRecord = async () => {
+    if (!data || sharingRecord) return;
+    setSharingRecord(true);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/share-record`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ message: "Failed to create shareable record" }));
+        toast({ title: "Error", description: errData.message, variant: "destructive" });
+        return;
+      }
+      const { recordId, verificationUrl } = await res.json();
+      setShareRecordId(recordId);
+      setShareRecordUrl(verificationUrl);
+      setShareRecordModal(true);
+    } catch {
+      toast({ title: "Error", description: "Failed to create shareable record.", variant: "destructive" });
+    } finally {
+      setSharingRecord(false);
+    }
   };
 
   const handleDownloadCertificate = async () => {
@@ -3118,8 +3147,98 @@ export default function SessionView() {
                 {downloadingCert ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />} <span className="hidden sm:inline">Download </span>Certificate
               </Button>
             )}
+            {data?.status === "completed" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleShareRecord}
+                disabled={sharingRecord}
+                className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+                data-testid="button-share-certified-record"
+              >
+                {sharingRecord ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />} Share Record
+              </Button>
+            )}
           </div>
         </div>
+
+        {/* Share Certified Record Modal */}
+        <Dialog open={shareRecordModal} onOpenChange={setShareRecordModal}>
+          <DialogContent
+            className="max-w-md"
+            style={{ background: "#0a1520", border: "1px solid rgba(0,229,255,0.2)", color: "#cdd6f4" }}
+            data-testid="modal-share-record"
+          >
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-white">
+                <Share2 className="w-4 h-4" style={{ color: "#00e5ff" }} />
+                Shareable Certified Record
+              </DialogTitle>
+              <DialogDescription style={{ color: "rgba(205,214,244,0.55)" }}>
+                Anyone with this link can view and verify the record's integrity — no account required.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-2 space-y-4">
+              <div
+                className="rounded-lg p-3 text-sm font-mono break-all"
+                style={{ background: "#060d14", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.8)" }}
+                data-testid="text-share-record-url"
+              >
+                {shareRecordUrl}
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (shareRecordUrl) {
+                      navigator.clipboard.writeText(shareRecordUrl);
+                      toast({ title: "Link copied", description: "Shareable record link copied to clipboard." });
+                    }
+                  }}
+                  className="flex-1 gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10"
+                  data-testid="button-copy-share-url"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy Link
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    if (!shareRecordId) return;
+                    const res = await fetch(`/api/shared-records/${shareRecordId}/export`);
+                    if (!res.ok) { toast({ title: "Export failed", variant: "destructive" }); return; }
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url; a.download = `resonance-certified-record-${shareRecordId}.html`;
+                    a.style.display = "none"; document.body.appendChild(a); a.click();
+                    document.body.removeChild(a); URL.revokeObjectURL(url);
+                    toast({ title: "Downloaded", description: "Open the HTML file in any browser to verify offline." });
+                  }}
+                  className="flex-1 gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10"
+                  data-testid="button-download-record-from-modal"
+                >
+                  <Download className="w-3.5 h-3.5" /> Download
+                </Button>
+              </div>
+              {shareRecordUrl && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  asChild
+                  className="w-full gap-1.5 text-xs"
+                  style={{ color: "rgba(205,214,244,0.4)" }}
+                  data-testid="link-open-record-page"
+                >
+                  <a href={shareRecordUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-3 h-3" /> Open record page
+                  </a>
+                </Button>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
 
         <CompactHeader
           data={effectiveData}
