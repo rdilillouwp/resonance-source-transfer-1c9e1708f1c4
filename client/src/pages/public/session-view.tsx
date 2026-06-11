@@ -9,6 +9,7 @@ import {
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
   Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
   Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle, FileText, Share2,
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -154,7 +155,7 @@ interface PublicSessionViewData {
   // Task #992: canonical Public Outcome attached by /view payload. When
   // present this is the authoritative source for banner + refusal copy.
   publicOutcome?: {
-    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    kind: "delivered_certified" | "delivered_grounded_certified" | "delivered_advisory" | "withheld_refused";
     title: string;
     summary: string;
     advisoryCauses: string[];
@@ -2613,6 +2614,7 @@ export default function SessionView() {
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [proofSectionOpen, setProofSectionOpen] = useState<boolean | null>(null);
   const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
   const [adminGateOpen, setAdminGateOpen] = useState(false);
@@ -2936,7 +2938,7 @@ export default function SessionView() {
   const v2PublicationState = (getCanonicalPublicationState(
     effectiveData as unknown as Record<string, unknown>,
   ) ?? undefined) as
-    | "certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
+    | "certified" | "grounded_certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
   const canonicalSourceLabel = getCanonicalFinalAnswerSource(
     effectiveData as unknown as Record<string, unknown>,
   );
@@ -3897,6 +3899,80 @@ export default function SessionView() {
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Web evidence panel — visible only for grounded_certified sessions */}
+        {v2PublicationState === "grounded_certified" && (() => {
+          const webEvidence = (effectiveData as unknown as Record<string, unknown>).webEvidence as Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null | undefined;
+          if (!webEvidence || webEvidence.length === 0) return null;
+          const groundedAt = (effectiveData as unknown as Record<string, unknown>).groundedAt as string | null | undefined;
+          /** Allow only http/https URLs; anything else (javascript:, data:, etc.) is replaced with "#". */
+          const sanitizeEvidenceUrl = (url: string): string => {
+            try {
+              const parsed = new URL(url);
+              return parsed.protocol === "http:" || parsed.protocol === "https:" ? url : "#";
+            } catch {
+              return "#";
+            }
+          };
+          const groundedAtLabel = groundedAt
+            ? new Date(groundedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+            : null;
+          return (
+            <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(34,197,94,0.04)", border: "1px solid rgba(34,197,94,0.18)" }}>
+              <button
+                onClick={() => setEvidenceOpen(!evidenceOpen)}
+                className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+                data-testid="button-evidence-toggle"
+              >
+                <Globe className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.7)" }} />
+                <span className="text-sm font-semibold flex-1" style={{ color: "rgba(74,222,128,0.85)" }}>
+                  Web Evidence Sources <span style={{ fontWeight: 400, opacity: 0.7 }}>({webEvidence.length})</span>
+                  {groundedAtLabel && (
+                    <span
+                      className="ml-2 text-[11px] font-normal"
+                      style={{ color: "rgba(74,222,128,0.55)" }}
+                      data-testid="text-grounded-at"
+                    >
+                      · Grounded as of {groundedAtLabel}
+                    </span>
+                  )}
+                </span>
+                {evidenceOpen
+                  ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.4)" }} />
+                  : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.4)" }} />}
+              </button>
+              {evidenceOpen && (
+                <div className="border-t px-4 py-3 space-y-3" style={{ borderColor: "rgba(34,197,94,0.12)" }}>
+                  {webEvidence.map((item, idx) => (
+                    <div key={idx} className="p-3 rounded-lg" style={{ background: "rgba(34,197,94,0.06)", border: "1px solid rgba(34,197,94,0.12)" }}>
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <a
+                          href={sanitizeEvidenceUrl(item.url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-semibold hover:underline truncate flex-1"
+                          style={{ color: "rgba(74,222,128,0.9)" }}
+                          data-testid={`link-evidence-source-${idx}`}
+                        >
+                          {item.title || item.url}
+                        </a>
+                        <ExternalLink className="w-3 h-3 shrink-0" style={{ color: "rgba(74,222,128,0.4)" }} />
+                      </div>
+                      {item.snippet && (
+                        <p className="text-xs leading-relaxed line-clamp-3" style={{ color: "rgba(255,255,255,0.5)" }}>
+                          {item.snippet}
+                        </p>
+                      )}
+                      <div className="mt-1.5 text-[10px] font-mono" style={{ color: "rgba(74,222,128,0.4)" }}>
+                        Retrieved {item.retrievedAt ? new Date(item.retrievedAt).toLocaleString() : "unknown"}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

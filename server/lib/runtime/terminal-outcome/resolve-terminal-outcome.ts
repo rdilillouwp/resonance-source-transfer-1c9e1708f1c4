@@ -395,6 +395,7 @@ function mapSourceTypeToConfidence(
 ): ConfidencePosture {
   switch (publicationState) {
     case "certified":
+    case "grounded_certified":
       return "high_confidence";
     case "advisory":
       return "useful_but_conditional";

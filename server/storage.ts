@@ -517,6 +517,18 @@ export interface IStorage {
     withholdReason?: string | null;
   }): Promise<PublicationStateWriteReceipt>;
   /**
+   * Task #1926 — web grounding promotion writer.
+   * Upgrades a "certified" session to "grounded_certified" and stores
+   * the web evidence snapshot. Called only from the finalization gate
+   * after a successful web grounding attempt. Bypasses the complex guards
+   * in updateSessionPublicationState intentionally — the promotion is a
+   * direct targeted upgrade of an already-certified session.
+   */
+  updateSessionWebGrounding(
+    sessionId: number,
+    evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }>,
+  ): Promise<void>;
+  /**
    * Task #1048 — V2 atomic terminal-truth writer. Performs every write
    * required to land a TerminalOutcome (publication-state columns,
    * synthesized output, finalization status, status, AI mirror) inside
@@ -4021,6 +4033,19 @@ export class DatabaseStorage implements IStorage {
       publicationReasonCode: fields.publicationReasonCode,
       synthValidationState: fields.synthValidationState,
     };
+  }
+
+  async updateSessionWebGrounding(
+    sessionId: number,
+    evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }>,
+  ): Promise<void> {
+    await db.update(sessions)
+      .set({
+        publicationState: "grounded_certified",
+        publicationReasonCode: "GROUNDED_CERTIFIED",
+        webEvidenceSnapshot: evidence as unknown as Record<string, unknown>,
+      })
+      .where(eq(sessions.id, sessionId));
   }
 
   // ── Task #1048 — V2 atomic terminal-truth writer ─────────────────────

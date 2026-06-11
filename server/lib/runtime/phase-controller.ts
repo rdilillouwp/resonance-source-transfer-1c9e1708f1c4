@@ -3106,6 +3106,10 @@ Return ONLY the question text, nothing else.`,
       // is in scope for the post-synthesis metadata stamp at the write site
       // below (patchAdaptiveIntelligence call after the try/finally).
       let _1701CognitiveMode: import("./cognitive-mode").CognitiveMode | null = null;
+      // Task #1926 — declared outside the synthesis try-block so both variables
+      // are in scope for the post-synthesis patchAdaptiveIntelligence call.
+      let _1926GroundingContext: string | null = null;
+      let _1926WebEvidence: import("./web-grounding").WebEvidenceItem[] = [];
       try {
         const { withSynthesisReceiptCollection } = await import("./final-answer-synthesizer");
         // Task #1237: pass the session's lockedRouteFamily so the synthesis
@@ -3187,6 +3191,40 @@ Return ONLY the question text, nothing else.`,
           );
         }
 
+        // Task #1926 — pre-synthesis web grounding.
+        // Fetch live web evidence BEFORE the model call so the synthesiser
+        // incorporates external facts into its chain-of-thought. Evidence is
+        // also stored in adaptiveIntelligence for the finalization gate to
+        // promote certified → grounded_certified without a second fetch.
+        // NOTE: _1926GroundingContext and _1926WebEvidence are declared BEFORE
+        // the outer try-block so they survive into the post-synthesis scope.
+        {
+          const { isWebGroundingEnabled: _isGrounding1926 } = await import("./feature-flags");
+          if (_isGrounding1926()) {
+          try {
+            const { fetchWebEvidence: _fetchEvidence1926, formatEvidenceForContext: _formatEvidence1926, MIN_WEB_GROUNDING_THRESHOLD: _minThreshold1926 } =
+              await import("./web-grounding");
+            const _byok1926 = {
+              openai: (synthCurrentAI.byokOpenaiKey as string | undefined) ?? null,
+              anthropic: (synthCurrentAI.byokAnthropicKey as string | undefined) ?? null,
+            };
+            const _evidence1926 = await _fetchEvidence1926(synthOriginalInput, _byok1926);
+            if (_evidence1926.length >= _minThreshold1926) {
+              _1926GroundingContext = _formatEvidence1926(_evidence1926);
+              _1926WebEvidence = _evidence1926;
+              console.info(
+                `[WEB-GROUNDING] session=${sessionId}: collected ${_evidence1926.length} evidence item(s) for synthesis`,
+              );
+            }
+          } catch (_groundErr1926: unknown) {
+            console.warn(
+              `[WEB-GROUNDING] session=${sessionId}: pre-synthesis fetch failed (non-fatal): `,
+              _groundErr1926 instanceof Error ? _groundErr1926.message : String(_groundErr1926),
+            );
+          }
+          } // end if (_isGrounding1926())
+        } // end grounding block
+
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: _1701SynthInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
@@ -3209,6 +3247,8 @@ Return ONLY the question text, nothing else.`,
           // scaffold predicate doesn't rely solely on phase-output-size heuristic.
           // Hoisted before the call — await is not allowed in an object-literal arg.
           hasSourceDocument: _synthHasSourceDocument,
+          // Task #1926: live web evidence context injected before the LLM call.
+          groundingContext: _1926GroundingContext,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -3227,6 +3267,21 @@ Return ONLY the question text, nothing else.`,
       }
 
       _synthSucceeded = true;
+
+      // Task #1926 — register pre-collected web evidence in the synchronous
+      // in-process registry so the finalization gate can claim it without any
+      // DB roundtrip or async timing race.
+      if (_1926WebEvidence.length > 0) {
+        try {
+          const { registerPreSynthesisEvidence: _register1926 } = await import("./web-grounding");
+          _register1926(sessionId, _1926WebEvidence);
+        } catch (_regErr1926: unknown) {
+          console.warn(
+            `[WEB-GROUNDING] session=${sessionId}: in-process registry write failed (non-fatal):`,
+            _regErr1926 instanceof Error ? _regErr1926.message : String(_regErr1926),
+          );
+        }
+      }
 
       // ── Task #1622 — Governing-State Drift Detection ──────────────────────
       // Runs deterministically after synthesis, before any terminal-outcome

@@ -2,13 +2,13 @@
 // PUBLIC OUTCOME — Task #992 (Public Truth Surface)
 //
 // One canonical resolver that collapses every completed run to exactly one
-// of three user-visible outcomes:
+// of four user-visible outcomes:
 //
-//   delivered_certified  — substantive answer + full certification path passed
-//   delivered_advisory   — substantive answer present, but a non-answer-critical
-//                          check did not fully pass (preserved synthesis,
-//                          softened confidence, secondary layer incomplete, …)
-//   withheld_refused     — no substantive answer is being shown to the user
+//   delivered_certified          — substantive answer + full certification path
+//   delivered_grounded_certified — certified + confirmed by live web evidence
+//   delivered_advisory           — substantive answer present, but a non-answer-
+//                                  critical check did not fully pass
+//   withheld_refused             — no substantive answer is being shown
 //
 // Every UI surface, exporter, JSON consumer, and admin view MUST read from
 // this resolver — never reinvent terminal-state mapping from raw fields.
@@ -27,9 +27,10 @@
 //
 // PRECEDENCE (do not reorder)
 //   Step 1 — substantiveAnswerPresent === false           → withheld_refused
-//   Step 2 — DeliveryTier=CERTIFIED && publicationState=certified
+//   Step 2 — publicationState=grounded_certified          → delivered_grounded_certified
+//   Step 3 — DeliveryTier=CERTIFIED && publicationState=certified
 //            && no advisoryCauses                         → delivered_certified
-//   Step 3 — otherwise                                    → delivered_advisory
+//   Step 4 — otherwise                                    → delivered_advisory
 //
 // ADVISORY CAUSE TAXONOMY (fixed, ≤6 codes)
 //   partial_certification     — DeliveryTier=PROVISIONAL (cert path didn't fully pass)
@@ -56,6 +57,7 @@ import {
 
 export const PUBLIC_OUTCOME_KINDS = [
   "delivered_certified",
+  "delivered_grounded_certified",
   "delivered_advisory",
   "withheld_refused",
 ] as const;
@@ -97,6 +99,9 @@ export interface PublicOutcome {
   /** When kind === "withheld_refused", the user-facing "why we held this
    *  back" line resolved through `withholdReasonLine`. */
   refusalSummary?: string;
+  /** When kind === "delivered_grounded_certified", the SHA-256 hex digest
+   *  of the serialised web evidence snapshot. Null for all other kinds. */
+  evidenceHash?: string | null;
 }
 
 export interface ResolvePublicOutcomeInput {
@@ -104,6 +109,9 @@ export interface ResolvePublicOutcomeInput {
   terminalAssessment?: TerminalAssessment | null;
   /** Persisted publication-gate verdict. */
   publicationState?: PublicationState | string | null;
+  /** SHA-256 hex digest of the web evidence snapshot. Populated by the
+   *  view-projector for grounded_certified sessions. */
+  evidenceHash?: string | null;
   /** Canonical withhold reason key (from coherence-contract or 403 codes). */
   withholdReason?: WithholdReasonKey | string | null;
   /** The exact string the user is seeing (or would see). */
@@ -230,6 +238,18 @@ export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOu
   const publicationState = input.publicationState ?? null;
   const advisoryCauses = deriveAdvisoryCauses(input);
 
+  // ── Grounded certified — highest-trust delivery tier ─────────────────
+  // Must come before the certified branch so the grounded badge always wins.
+  if (publicationState === "grounded_certified") {
+    return assertNonNegotiableRule(input, {
+      kind: "delivered_grounded_certified",
+      title: PUBLICATION_TRUST_COPY.grounded_certified.badge,
+      summary: PUBLICATION_TRUST_COPY.grounded_certified.line,
+      advisoryCauses: [],
+      evidenceHash: input.evidenceHash ?? null,
+    });
+  }
+
   // ── Task #1016 primary path — persisted publicationState wins ────────
   if (publicationState === "certified") {
     // Persisted state says certified. If trust-derived advisory causes
@@ -331,6 +351,7 @@ export function publicOutcomeToExportBlock(outcome: PublicOutcome): {
   provenance_note?: string;
   refusal_reason_code?: string | null;
   refusal_summary?: string;
+  evidence_hash?: string | null;
 } {
   const block: ReturnType<typeof publicOutcomeToExportBlock> = {
     kind: outcome.kind,
@@ -342,6 +363,9 @@ export function publicOutcomeToExportBlock(outcome: PublicOutcome): {
   if (outcome.kind === "withheld_refused") {
     block.refusal_reason_code = outcome.refusalReasonCode ?? null;
     if (outcome.refusalSummary) block.refusal_summary = outcome.refusalSummary;
+  }
+  if (outcome.kind === "delivered_grounded_certified" && outcome.evidenceHash) {
+    block.evidence_hash = outcome.evidenceHash;
   }
   return block;
 }

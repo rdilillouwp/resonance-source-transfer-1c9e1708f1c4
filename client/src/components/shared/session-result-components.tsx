@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
+import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw, ChevronDown, ChevronUp, Globe } from "lucide-react";
 import type { RunState } from "@/lib/buildFullRunReport";
 import { getDeliveryTierBanner } from "@shared/delivery-tier";
 
@@ -74,14 +74,35 @@ export function CertificationBadge({
    *  that pre-date the resolver wiring. Three kinds map directly to the
    *  three badge surfaces: certified / advisory / refused. */
   publicOutcome?: {
-    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    kind: "delivered_certified" | "delivered_grounded_certified" | "delivered_advisory" | "withheld_refused";
     title: string;
+    groundedAt?: string | null;
   } | null;
   testId?: string;
 }) {
   // Task #992 — canonical Public Outcome wins. Legacy heuristics below
   // are only consulted when the resolver did not attach an outcome.
   if (publicOutcome) {
+    if (publicOutcome.kind === "delivered_grounded_certified") {
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+          style={{
+            background: "rgba(34,197,94,0.15)",
+            border: "1px solid rgba(34,197,94,0.4)",
+            color: "rgba(74,222,128,0.95)",
+          }}
+          data-testid={testId}
+        >
+          <Globe className="w-3.5 h-3.5" /> {publicOutcome.title}
+          {publicOutcome.groundedAt && (
+            <span style={{ fontSize: "10px", fontWeight: 400, opacity: 0.8, marginLeft: 4 }}>
+              {new Date(publicOutcome.groundedAt).toLocaleDateString()}
+            </span>
+          )}
+        </span>
+      );
+    }
     if (publicOutcome.kind === "delivered_certified") {
       return (
         <span
@@ -255,7 +276,7 @@ interface CertificationSealData {
   /** Task #911 — when present, banner tier and copy come from this canonical
    *  assessment instead of the legacy heuristic. */
   terminalAssessment?: {
-    delivery_tier: "certified" | "advisory" | "withheld";
+    delivery_tier: "certified" | "grounded_certified" | "advisory" | "withheld";
     usable_answer_exists: boolean;
     certification_passed: boolean;
   } | null;
@@ -264,7 +285,7 @@ interface CertificationSealData {
    *  the optional provenance line. Every non-canonical fallback is kept
    *  only for runs that pre-date the resolver wiring. */
   publicOutcome?: {
-    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    kind: "delivered_certified" | "delivered_grounded_certified" | "delivered_advisory" | "withheld_refused";
     title: string;
     summary: string;
     advisoryCauses: string[];
@@ -335,6 +356,7 @@ export function CertificationSeal({
   const outcomeKind = data.publicOutcome?.kind;
   const runState: RunState = (
     outcomeKind === "delivered_certified" ? "certified" :
+    outcomeKind === "delivered_grounded_certified" ? "certified" :
     outcomeKind === "delivered_advisory" ? "advisory" :
     outcomeKind === "withheld_refused" ? "withheld" :
     null

@@ -152,6 +152,8 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "sessions", column: "publication_recovery_triggered" },
   // Shareable certified records org gate (migration 0080)
   { table: "organizations", column: "allow_share_certified_records" },
+  // Task #1926: Web evidence snapshot for grounded_certified promotion (migration 0083)
+  { table: "sessions", column: "web_evidence_snapshot" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

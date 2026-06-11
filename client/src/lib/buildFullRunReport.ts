@@ -256,7 +256,7 @@ export interface FullRunReport {
    *  of three kinds (delivered_certified | delivered_advisory |
    *  withheld_refused). null only on legacy runs (no resolver wired). */
   publicOutcome: {
-    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    kind: "delivered_certified" | "delivered_grounded_certified" | "delivered_advisory" | "withheld_refused";
     title: string;
     summary: string;
     advisoryCauses: string[];

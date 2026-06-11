@@ -31,7 +31,7 @@
 //   diagnostic finalStatus marker on the session row.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const TERMINAL_STATES = ["certified", "advisory", "withheld"] as const;
+export const TERMINAL_STATES = ["certified", "grounded_certified", "advisory", "withheld"] as const;
 export type TerminalState = (typeof TERMINAL_STATES)[number];
 
 export function isTerminalState(s: unknown): s is TerminalState {
@@ -54,6 +54,7 @@ export function coerceTerminalState(value: unknown): TerminalState | null {
   if (typeof value !== "string") return null;
   const lower = value.trim().toLowerCase();
   if (lower === "certified") return "certified";
+  if (lower === "grounded_certified") return "grounded_certified";
   if (lower === "advisory" || lower === "provisional") return "advisory";
   if (lower === "withheld" || lower === "failed") return "withheld";
   // BUG-017: completed_with_errors is a degraded session status (final_status=degraded,
@@ -78,6 +79,11 @@ export const TERMINAL_STATE_BANNERS: Record<TerminalState, TerminalStateBanner> 
     headline: "Certified result",
     explanation:
       "A complete answer was reached and passed full protocol validation.",
+  },
+  grounded_certified: {
+    headline: "Grounded certified result",
+    explanation:
+      "A complete answer was reached, passed full protocol validation, and was confirmed against live web sources.",
   },
   advisory: {
     headline: "Provisional result",

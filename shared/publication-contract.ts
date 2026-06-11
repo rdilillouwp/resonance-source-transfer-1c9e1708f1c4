@@ -84,6 +84,10 @@ export const PUBLICATION_TRUST_COPY = {
     badge: "Strongly Supported",
     line: "Available evidence strongly favors a specific conclusion.",
   },
+  grounded_certified: {
+    badge: "Grounded & Confirmed",
+    line: "Available evidence strongly favors a specific conclusion, confirmed against live web sources.",
+  },
   advisory: {
     badge: "Decision Support",
     line:

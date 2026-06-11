@@ -1,4 +1,6 @@
 import { storage } from "../../storage";
+import { isWebGroundingEnabled } from "./feature-flags";
+import { fetchWebEvidence } from "./web-grounding";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
 type _V2Env = { finalAnswer?: string | null; sourceAnswerType?: string | null; publicationState?: string | null } | null | undefined;
 const _readV2 = (ai: Record<string, unknown> | null | undefined, key: keyof Exclude<_V2Env, null | undefined>): string | null => {
@@ -113,6 +115,13 @@ export function defaultColumnFieldsFor(publicationState: string): {
     case "certified":
       return {
         publicationReasonCode: "CERTIFIED",
+        synthValidationState: "passed",
+        withholdReason: null,
+        advisoryReason: null,
+      };
+    case "grounded_certified":
+      return {
+        publicationReasonCode: "GROUNDED_CERTIFIED",
         synthValidationState: "passed",
         withholdReason: null,
         advisoryReason: null,
@@ -1613,7 +1622,7 @@ export async function persistCanonicalTerminalState(
       // Map actual persisted publicationState back to the legacy InternalTerminalState
       // so the function's legacy return contract remains unchanged.
       const v2Internal: InternalTerminalState =
-        _actualPersistedPub === "certified" ? "VALID_DECISION" :
+        _actualPersistedPub === "certified" || _actualPersistedPub === "grounded_certified" ? "VALID_DECISION" :
         _actualPersistedPub === "advisory" ? "DEGRADED_DECISION" :
         _actualPersistedPub === "withheld" ? "FAILED" : "HARDLOCK";
       // Governance fields (terminalState, terminalStateLocked,
@@ -1646,9 +1655,60 @@ export async function persistCanonicalTerminalState(
           },
         });
       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
+      // Task #1926 — web grounding promotion.
+      // Evidence was collected BEFORE synthesis in the phase-controller and
+      // registered in the in-process registry (web-grounding.ts). The finalization
+      // gate ALWAYS claims the registry entry here — regardless of publication
+      // state — to prevent indefinite memory leaks for advisory/withheld/failed
+      // sessions that never reach the certified promotion path. Promotion to
+      // grounded_certified only happens when the session is certified and the
+      // evidence count meets MIN_WEB_GROUNDING_THRESHOLD.
+      let _finalPublicationState = _actualPersistedPub;
+      if (isWebGroundingEnabled()) {
+        try {
+          const { MIN_WEB_GROUNDING_THRESHOLD: _minThreshold, claimPreSynthesisEvidence: _claimEvidence } = await import("./web-grounding");
+          // Always claim to guarantee registry cleanup regardless of outcome.
+          const _preCollected = _claimEvidence(sessionId);
+          if (_actualPersistedPub === "certified" && _preCollected.length >= _minThreshold) {
+            try {
+              await storage.updateSessionWebGrounding(sessionId, _preCollected);
+              _finalPublicationState = "grounded_certified";
+              console.info(
+                `[WEB-GROUNDING] session=${sessionId}: promoted certified→grounded_certified ` +
+                `(${_preCollected.length} evidence items, pre-collected at synthesis)`,
+              );
+              try {
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "web_grounding_promoted",
+                  details: {
+                    evidenceCount: _preCollected.length,
+                    fromState: "certified",
+                    toState: "grounded_certified",
+                    via: "pre_synthesis_collection",
+                  },
+                });
+              } catch (_auditErr: unknown) {
+                console.warn("[WEB-GROUNDING] audit log failed (non-fatal):", (_auditErr as Error).message);
+              }
+            } catch (_dbErr: unknown) {
+              console.warn(
+                `[WEB-GROUNDING] session=${sessionId}: DB promotion write failed (non-fatal): ` +
+                `${(_dbErr as Error).message}`,
+              );
+            }
+          }
+        } catch (_groundErr: unknown) {
+          console.warn(
+            `[WEB-GROUNDING] session=${sessionId}: grounding promotion check failed (non-fatal): ` +
+            `${(_groundErr as Error).message}`,
+          );
+        }
+      }
+
       return {
         terminalState: v2Internal,
-        publicationState: _actualPersistedPub,
+        publicationState: _finalPublicationState,
       };
     } catch (e) {
       // V2 fail-loud: caller (watchdog/rescue) retries with proper envelope.

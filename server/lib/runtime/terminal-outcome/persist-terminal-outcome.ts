@@ -400,6 +400,7 @@ function publicationStateToSessionStatus(
 ): string {
   switch (p) {
     case "certified":
+    case "grounded_certified":
       return "completed";
     case "advisory":
       return "completed_with_errors";
@@ -415,6 +416,7 @@ function publicationStateToFinalStatus(
 ): { finalStatus: string; outputStatus: string } {
   switch (p) {
     case "certified":
+    case "grounded_certified":
       return { finalStatus: "certified", outputStatus: "delivered" };
     case "advisory":
       return { finalStatus: "degraded", outputStatus: "degraded" };

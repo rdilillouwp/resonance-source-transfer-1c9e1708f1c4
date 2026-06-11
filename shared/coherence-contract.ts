@@ -136,6 +136,7 @@ export function assertCoherenceInvariant(d: {
 }): void {
   switch (d.publicationState) {
     case "certified":
+    case "grounded_certified":
       if (d.advisoryReason !== null || d.withholdReason !== null) {
         throw new Error(
           `[coherence-contract] certified state cannot carry advisoryReason='${d.advisoryReason}' or withholdReason='${d.withholdReason}'`,

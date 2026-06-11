@@ -224,6 +224,10 @@ export const sessions = pgTable("sessions", {
   recommendationPosition: text("recommendation_position"),
   advisoryRecoveryTriggered: boolean("advisory_recovery_triggered"),
   publicationRecoveryTriggered: boolean("publication_recovery_triggered"),
+  // Task #1926: Web grounding evidence snapshot — stored when grounded_certified
+  // promotion is applied. Array of { url, title, snippet, retrievedAt } items
+  // captured at finalization time. NULL for non-grounded sessions.
+  webEvidenceSnapshot: jsonb("web_evidence_snapshot"),
 }, (table) => ({
   statusIdx: index("idx_sessions_status").on(table.status),
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),

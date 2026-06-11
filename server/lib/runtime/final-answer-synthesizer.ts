@@ -158,6 +158,14 @@ export interface SynthesisInput {
    * When null/absent, no cognitive-mode block is injected (pre-v1 behavior).
    */
   cognitiveMode?: CognitiveMode | null;
+  /**
+   * Task #1926: Live web evidence context injected before the synthesis model
+   * call. When present, the synthesizer prepends an evidence block so the
+   * model incorporates external facts into its reasoning. Collected by the
+   * phase-controller immediately before synthesizeFinalAnswer is called.
+   * Null/absent means no grounding context was available.
+   */
+  groundingContext?: string | null;
 }
 
 export interface BreachTrace {
@@ -3254,6 +3262,18 @@ function collectPhaseContentForRoutePrompt(input: SynthesisInput): { phaseConten
  * that don't carry a route family id (legacy / non-classified) keep their
  * pre-Task-1227 behavior exactly.
  */
+/** Builds the grounding evidence preamble block that is prepended to the
+ *  synthesis prompt when live web evidence was collected for this session.
+ *  The preamble is injected BEFORE the route-specific synthesis scaffold so
+ *  the model encounters external facts first during chain-of-thought. */
+function buildGroundingPreamble(groundingContext: string): string {
+  return (
+    "[LIVE WEB EVIDENCE — retrieved and incorporated before synthesis]\n" +
+    groundingContext +
+    "\n[END WEB EVIDENCE]\n"
+  );
+}
+
 export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
   // Task #1237: prefer the locked route family (set from
   // adaptiveIntelligence.lockedRouteFamily by the pre-execution classifier)
@@ -3278,28 +3298,45 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
     lockedId === "diagnostic_software_architecture"
       ? lockedId
       : fallbackId;
+
+  let corePrompt: string;
   switch (dispatchId) {
     case "personal_advisory_reflection":
-      return buildPersonalAdvisoryReflectionPrompt(input);
+      corePrompt = buildPersonalAdvisoryReflectionPrompt(input);
+      break;
     case "decision_ethics_tradeoff":
-      return buildDecisionEthicsTradeoffPrompt(input);
+      corePrompt = buildDecisionEthicsTradeoffPrompt(input);
+      break;
     case "research_analysis_evidence":
-      return buildResearchAnalysisEvidencePrompt(input);
+      corePrompt = buildResearchAnalysisEvidencePrompt(input);
+      break;
     case "symbolic_creative_platform":
-      return buildSymbolicCreativePlatformPrompt(input);
+      corePrompt = buildSymbolicCreativePlatformPrompt(input);
+      break;
     case "factual_retrieval_grounded":
-      return buildFactualRetrievalGroundedPrompt(input);
+      corePrompt = buildFactualRetrievalGroundedPrompt(input);
+      break;
     case "comparative_analysis_structured":
-      return buildComparativeAnalysisStructuredPrompt(input);
+      corePrompt = buildComparativeAnalysisStructuredPrompt(input);
+      break;
     // BUG-17: diagnostic_software_architecture uses the generic synthesis prompt so it
     // does NOT inherit any named-route heading (RESEARCH & EVIDENCE ANALYSIS, etc.).
     // The route is explicitly dispatched here to prevent silent fallback to a legacy
     // tier, but it intentionally produces a neutral/generic prompt scaffold.
     case "diagnostic_software_architecture":
-      return buildSynthesisPrompt(input);
+      corePrompt = buildSynthesisPrompt(input);
+      break;
     default:
-      return buildSynthesisPrompt(input);
+      corePrompt = buildSynthesisPrompt(input);
   }
+
+  // Task #1926 — prepend grounding evidence preamble when web evidence was
+  // collected before synthesis. The model sees external facts before its
+  // chain-of-thought, ensuring they are incorporated into the final answer.
+  if (input.groundingContext) {
+    return buildGroundingPreamble(input.groundingContext) + "\n" + corePrompt;
+  }
+  return corePrompt;
 }
 
 // ── Task #1769: buildPromptCompositionManifest ────────────────────────────────

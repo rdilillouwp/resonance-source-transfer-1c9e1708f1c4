@@ -18,6 +18,7 @@ import {
 
 const STATE_COLOR: Record<ArtifactDocument["state"], string> = {
   certified: "rgba(16,185,129,0.85)",
+  grounded_certified: "rgba(34,197,94,0.85)",
   advisory: "rgba(251,191,36,0.85)",
   withheld: "rgba(239,68,68,0.85)",
 };

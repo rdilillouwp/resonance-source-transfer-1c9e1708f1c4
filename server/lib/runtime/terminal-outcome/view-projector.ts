@@ -14,6 +14,7 @@
 //     the legacy fields read-only into the V2 shape — never write.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { createHash } from "node:crypto";
 import {
   sanitizePublicOutput,
   validateAndRepairPublicAnswer,
@@ -48,6 +49,8 @@ export interface TerminalOutcomeProjectionInput {
   routeProfile?: string | null;
   routeDepthLabel?: string | null;
   proofHash?: string | null;
+  /** Persisted web evidence snapshot for grounded_certified sessions. */
+  webEvidenceSnapshot?: Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null;
 }
 
 // ─── Output: the canonical /view payload (master spec Part 7) ────────────
@@ -73,6 +76,9 @@ export interface PublicViewPayload {
   proof: {
     validationResult: ValidationResult | "UNKNOWN";
     hash: string | null;
+    /** SHA-256 hex digest of the serialised web evidence snapshot.
+     *  Populated only for grounded_certified sessions; null otherwise. */
+    evidenceHash: string | null;
   };
   routeProfile: string | null;
   routeDepthLabel: string | null;
@@ -83,6 +89,14 @@ export interface PublicViewPayload {
   withheldCauses: string[];
   failureCause: string | null;
   debugTraceId: string | null;
+  /** Live web evidence items for grounded_certified sessions. */
+  webEvidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null;
+  /**
+   * Task #1926: ISO-8601 timestamp of when the first evidence item was
+   * retrieved. Derived from `evidence[0].retrievedAt`. Null when not a
+   * grounded_certified session or when no evidence was persisted.
+   */
+  groundedAt: string | null;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -182,7 +196,7 @@ function projectFromLegacy(
     standardOutput: sanitizePublicOutput(input.standardOutput),
     protocolOutput: input.protocolOutput ? sanitizePublicOutput(input.protocolOutput) : null,
     integrityScore: input.integrityScore ?? null,
-    proof: { validationResult, hash: input.proofHash ?? null },
+    proof: { validationResult, hash: input.proofHash ?? null, evidenceHash: null },
     routeProfile: input.routeProfile ?? null,
     routeDepthLabel: input.routeDepthLabel ?? null,
     schemaVersion: "legacy_projection",
@@ -190,7 +204,18 @@ function projectFromLegacy(
     withheldCauses: [],
     failureCause: null,
     debugTraceId: null,
+    webEvidence: null,
+    groundedAt: null,
   };
+}
+
+/** SHA-256 hex digest of the serialised web evidence array.
+ *  Returns null when evidence is absent or empty. */
+function hashWebEvidence(
+  evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null | undefined,
+): string | null {
+  if (!evidence || evidence.length === 0) return null;
+  return createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
 }
 
 // ─── Main projector ─────────────────────────────────────────────────────
@@ -235,6 +260,9 @@ export function projectTerminalOutcomeForView(
       ? sanitizePublicOutput(input.protocolOutput)
       : null;
 
+  const evidence = input.webEvidenceSnapshot ?? null;
+  const evidenceHash = hashWebEvidence(evidence);
+
   return {
     sessionId: input.sessionId,
     status: input.status,
@@ -255,6 +283,7 @@ export function projectTerminalOutcomeForView(
     proof: {
       validationResult,
       hash: envelope.proofHash ?? input.proofHash ?? null,
+      evidenceHash,
     },
     routeProfile: input.routeProfile ?? null,
     routeDepthLabel: input.routeDepthLabel ?? null,
@@ -263,5 +292,7 @@ export function projectTerminalOutcomeForView(
     withheldCauses: envelope.withheldCauses ?? [],
     failureCause: envelope.failureCause ?? null,
     debugTraceId: envelope.debugTraceId,
+    webEvidence: evidence,
+    groundedAt: evidence && evidence.length > 0 ? evidence[0].retrievedAt : null,
   };
 }
