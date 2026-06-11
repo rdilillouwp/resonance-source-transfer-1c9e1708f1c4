@@ -43,7 +43,7 @@ async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean
   await client.query(`
     CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations" (
       id SERIAL PRIMARY KEY,
-      hash text NOT NULL,
+      hash text NOT NULL UNIQUE,
       created_at bigint
     )
   `);
@@ -60,7 +60,7 @@ async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean
   for (const entry of journal.entries) {
     const hash = computeMigrationHash(entry.tag);
     await client.query(
-      `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2)`,
+      `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`,
       [hash, entry.when],
     );
   }
@@ -109,7 +109,7 @@ async function backfillMissingHashes(client: pg.Client): Promise<{ backfilled: n
 
     // Register the hash only after the SQL executed successfully.
     await client.query(
-      `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2)`,
+      `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`,
       [hash, entry.when],
     );
     dbHashes.add(hash);
@@ -146,15 +146,7 @@ async function auditMigrationCoverage(client: pg.Client): Promise<void> {
       `These were likely applied out-of-band without registration. Run the migration audit script to diagnose.`,
     );
   } else {
-    // All journal hashes are covered. Log any extra DB rows (duplicates) at debug level only.
-    const totalRows = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
-    const rowCount: number = totalRows.rows?.[0]?.c ?? 0;
-    if (rowCount > journalHashes.size) {
-      console.log(
-        `[MIGRATIONS] Coverage OK: all ${journalHashes.size} journal migration(s) registered. ` +
-        `DB has ${rowCount} total rows (${rowCount - journalHashes.size} duplicate entries, harmless).`,
-      );
-    }
+    console.log(`[MIGRATIONS] Coverage OK: all ${journalHashes.size} journal migration(s) registered.`);
   }
 }
 
