@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp } from "lucide-react";
+import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp, Rocket } from "lucide-react";
 
 type DeploymentRec = "APPROVE" | "APPROVE_WITH_WARNING" | "BLOCK" | "ESCALATE";
 
@@ -605,6 +605,232 @@ function FailurePromotionRegistry() {
   );
 }
 
+// ── Post-Deploy Benchmark Panel ───────────────────────────────────────────────
+
+type PostDeployRun = {
+  id: number;
+  commitSha: string;
+  status: string;
+  targetUrl: string;
+  triggeredAt: string;
+  completedAt: string | null;
+  totalFixtures: number;
+  passedFixtures: number;
+  failedFixtures: number;
+  certificationRate: string | null;
+  errorMessage: string | null;
+  fixtureResults: Array<{
+    fixtureId: number;
+    prompt: string;
+    sessionId: number | null;
+    status: "pass" | "fail" | "error";
+    publicationState: string | null;
+    releaseStatus: string | null;
+    durationMs: number;
+    errorMessage?: string;
+  }> | null;
+};
+
+function PostDeployStatusBadge({ status }: { status: string }) {
+  if (status === "passed") return <Badge className="bg-green-600 text-white" data-testid="badge-pd-passed">PASSED</Badge>;
+  if (status === "failed") return <Badge className="bg-red-600 text-white" data-testid="badge-pd-failed">FAILED</Badge>;
+  if (status === "running") return <Badge className="bg-blue-600 text-white" data-testid="badge-pd-running">RUNNING</Badge>;
+  if (status === "errored") return <Badge className="bg-orange-600 text-white" data-testid="badge-pd-errored">ERRORED</Badge>;
+  return <Badge variant="outline">{status}</Badge>;
+}
+
+function FixtureStatusIcon({ status }: { status: "pass" | "fail" | "error" }) {
+  if (status === "pass") return <CheckCircle className="h-4 w-4 text-green-500" />;
+  if (status === "fail") return <XCircle className="h-4 w-4 text-red-500" />;
+  return <AlertCircle className="h-4 w-4 text-orange-500" />;
+}
+
+function PostDeployPanel() {
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+
+  const { data: runs = [], isLoading, refetch } = useQuery<PostDeployRun[]>({
+    queryKey: ["/api/admin/deploy-hook/runs"],
+    refetchInterval: 15_000,
+  });
+
+  const selectedRun = runs.find(r => r.id === selectedRunId) ?? runs[0] ?? null;
+
+  if (isLoading) {
+    return <div className="text-muted-foreground p-4" data-testid="pd-loading">Loading post-deploy runs...</div>;
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold flex items-center gap-2">
+            <Rocket className="h-5 w-5 text-primary" />
+            Post-Deploy Smoke Benchmark
+          </h2>
+          <p className="text-muted-foreground text-sm mt-0.5">
+            15-fixture smoke test that runs automatically after every production deployment. Tagged by commit SHA.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => refetch()} data-testid="button-pd-refresh">
+          Refresh
+        </Button>
+      </div>
+
+      {runs.length === 0 ? (
+        <Card>
+          <CardContent className="p-6 text-center text-muted-foreground">
+            No post-deploy benchmark runs yet. Runs are created automatically on production deploy when{" "}
+            <code className="text-xs bg-muted px-1 rounded">REPLIT_DEPLOYMENT</code> and{" "}
+            <code className="text-xs bg-muted px-1 rounded">DEPLOY_WEBHOOK_SECRET</code> are set.
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Run list */}
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">Run History</h3>
+            {runs.map((run) => (
+              <button
+                key={run.id}
+                data-testid={`card-pd-run-${run.id}`}
+                onClick={() => setSelectedRunId(run.id)}
+                className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                  (selectedRun?.id === run.id)
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:bg-muted/50"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <PostDeployStatusBadge status={run.status} />
+                  <span className="text-xs text-muted-foreground">
+                    {run.passedFixtures}/{run.totalFixtures}
+                  </span>
+                </div>
+                <div className="font-mono text-xs text-muted-foreground truncate">
+                  {run.commitSha.slice(0, 12)}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {new Date(run.triggeredAt).toLocaleString()}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Run detail */}
+          {selectedRun ? (
+            <div className="lg:col-span-2 space-y-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle className="text-base flex items-center gap-2">
+                        <PostDeployStatusBadge status={selectedRun.status} />
+                        <span className="font-mono text-sm">{selectedRun.commitSha.slice(0, 12)}</span>
+                      </CardTitle>
+                      <CardDescription className="mt-1 font-mono text-xs">{selectedRun.commitSha}</CardDescription>
+                    </div>
+                    {selectedRun.certificationRate && (
+                      <div className="text-right">
+                        <div className="text-2xl font-bold text-primary" data-testid="text-pd-cert-rate">
+                          {parseFloat(selectedRun.certificationRate).toFixed(1)}%
+                        </div>
+                        <div className="text-xs text-muted-foreground">pass rate</div>
+                      </div>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <span className="text-muted-foreground">Target URL:</span>{" "}
+                      <span className="font-mono text-xs">{selectedRun.targetUrl}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Triggered:</span>{" "}
+                      {new Date(selectedRun.triggeredAt).toLocaleString()}
+                    </div>
+                    {selectedRun.completedAt && (
+                      <div>
+                        <span className="text-muted-foreground">Completed:</span>{" "}
+                        {new Date(selectedRun.completedAt).toLocaleString()}
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-muted-foreground">Fixtures:</span>{" "}
+                      <span className="text-green-600 font-medium">{selectedRun.passedFixtures} passed</span>
+                      {selectedRun.failedFixtures > 0 && (
+                        <span className="text-red-600 font-medium ml-2">{selectedRun.failedFixtures} failed</span>
+                      )}
+                    </div>
+                  </div>
+                  {selectedRun.errorMessage && (
+                    <div className="p-3 bg-red-50 dark:bg-red-950/30 rounded-md border border-red-200 dark:border-red-800">
+                      <p className="text-sm text-red-700 dark:text-red-300 font-mono">{selectedRun.errorMessage}</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {selectedRun.fixtureResults && selectedRun.fixtureResults.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-medium mb-2">Fixture Results</h3>
+                  <div className="rounded-md border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-8">#</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Prompt</TableHead>
+                          <TableHead>Publication</TableHead>
+                          <TableHead>Duration</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {selectedRun.fixtureResults.map((r) => (
+                          <TableRow key={r.fixtureId} data-testid={`row-fixture-${r.fixtureId}`}>
+                            <TableCell className="text-xs text-muted-foreground">{r.fixtureId}</TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-1.5">
+                                <FixtureStatusIcon status={r.status} />
+                                <span className="text-xs uppercase font-medium">{r.status}</span>
+                              </div>
+                              {r.errorMessage && (
+                                <div className="text-xs text-muted-foreground mt-0.5 max-w-xs truncate" title={r.errorMessage}>
+                                  {r.errorMessage}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-xs max-w-xs truncate" title={r.prompt}>{r.prompt}</TableCell>
+                            <TableCell>
+                              {r.publicationState
+                                ? <Badge variant="outline" className="text-xs">{r.publicationState}</Badge>
+                                : <span className="text-muted-foreground text-xs">—</span>}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {r.durationMs > 0 ? `${(r.durationMs / 1000).toFixed(1)}s` : "—"}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </div>
+              )}
+
+              {selectedRun.status === "running" && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground p-3 bg-blue-50 dark:bg-blue-950/20 rounded-md border border-blue-200 dark:border-blue-800">
+                  <Clock className="h-4 w-4 text-blue-500 animate-spin" />
+                  Benchmark is in progress — each fixture takes up to 8 minutes. This view auto-refreshes every 15 seconds.
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function BenchmarkHarness() {
@@ -627,6 +853,7 @@ export default function BenchmarkHarness() {
           <TabsTrigger value="runs" data-testid="tab-runs">Benchmark Runs</TabsTrigger>
           <TabsTrigger value="reports" data-testid="tab-reports">Patch Impact Reports</TabsTrigger>
           <TabsTrigger value="promotions" data-testid="tab-promotions">Failure Promotion</TabsTrigger>
+          <TabsTrigger value="post-deploy" data-testid="tab-post-deploy">Post-Deploy</TabsTrigger>
         </TabsList>
 
         <TabsContent value="families" className="mt-4">
@@ -647,6 +874,10 @@ export default function BenchmarkHarness() {
 
         <TabsContent value="promotions" className="mt-4">
           <FailurePromotionRegistry />
+        </TabsContent>
+
+        <TabsContent value="post-deploy" className="mt-4">
+          <PostDeployPanel />
         </TabsContent>
       </Tabs>
     </div>

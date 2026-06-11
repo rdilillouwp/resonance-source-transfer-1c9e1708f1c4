@@ -290,6 +290,9 @@ export const ROUTE_INVENTORY: RouteInventoryEntry[] = [
   { method: "GET", path: "/api/admin/sessions/:id/cross-run-notes", policy: "admin-only", returnsSessionData: true, description: "Cross-run notes" },
   { method: "GET", path: "/api/admin/resolver-metrics", policy: "admin-only", returnsSessionData: false, description: "Resolver telemetry counters" },
   { method: "POST", path: "/api/admin/resolver-metrics/reset", policy: "admin-only", returnsSessionData: false, description: "Reset resolver telemetry counters" },
+  { method: "POST", path: "/api/admin/deploy-hook", policy: "admin-only", returnsSessionData: false, description: "Trigger post-deploy benchmark (deploy secret)" },
+  { method: "GET", path: "/api/admin/deploy-hook/latest", policy: "admin-only", returnsSessionData: false, description: "Latest post-deploy benchmark run" },
+  { method: "GET", path: "/api/admin/deploy-hook/runs", policy: "admin-only", returnsSessionData: false, description: "Post-deploy benchmark run history" },
 ];
 
 function normalizePathForMatching(path: string): string {

@@ -2842,3 +2842,41 @@ export const systemAlerts = pgTable("system_alerts", {
 export const insertSystemAlertSchema = createInsertSchema(systemAlerts).omit({ id: true, createdAt: true });
 export type SystemAlert = typeof systemAlerts.$inferSelect;
 export type InsertSystemAlert = z.infer<typeof insertSystemAlertSchema>;
+
+// ── Post-Deploy Benchmark Runs ────────────────────────────────────────────────
+//
+// Stores results of the 15-fixture smoke test that fires automatically after
+// every successful production deployment. Tagged by commit SHA so results are
+// attributable to specific deploys and idempotent re-deploys skip an already-
+// passing run for the same SHA.
+
+export interface PostDeployFixtureResult {
+  fixtureId: number;
+  prompt: string;
+  sessionId: number | null;
+  status: "pass" | "fail" | "error";
+  publicationState: string | null;
+  releaseStatus: string | null;
+  durationMs: number;
+  errorMessage?: string;
+}
+
+export const postDeployBenchmarkRuns = pgTable("post_deploy_benchmark_runs", {
+  id: serial("id").primaryKey(),
+  commitSha: text("commit_sha").notNull(),
+  triggeredAt: timestamp("triggered_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at"),
+  status: text("status").notNull().default("running"),
+  targetUrl: text("target_url").notNull(),
+  totalFixtures: integer("total_fixtures").notNull().default(0),
+  passedFixtures: integer("passed_fixtures").notNull().default(0),
+  failedFixtures: integer("failed_fixtures").notNull().default(0),
+  certificationRate: numeric("certification_rate", { precision: 5, scale: 2 }),
+  fixtureResults: jsonb("fixture_results").$type<PostDeployFixtureResult[]>(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertPostDeployBenchmarkRunSchema = createInsertSchema(postDeployBenchmarkRuns).omit({ id: true, createdAt: true });
+export type PostDeployBenchmarkRun = typeof postDeployBenchmarkRuns.$inferSelect;
+export type InsertPostDeployBenchmarkRun = z.infer<typeof insertPostDeployBenchmarkRunSchema>;

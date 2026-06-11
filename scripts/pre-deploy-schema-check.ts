@@ -1,0 +1,137 @@
+#!/usr/bin/env tsx
+/**
+ * Pre-deploy schema check — compares the Drizzle migration journal entry count
+ * against the __drizzle_migrations row count in the database.
+ *
+ * Exit 0 — journal and DB are in sync; deploy may proceed.
+ * Exit 1 — mismatch detected; deploy is blocked with a clear error message.
+ *
+ * Design: no AI calls, no DB writes, ~5 seconds, pure read-only.
+ *
+ * Usage:
+ *   npx tsx scripts/pre-deploy-schema-check.ts
+ *
+ * Environment:
+ *   DATABASE_URL — required (standard Drizzle connection env var)
+ */
+
+import { readFileSync } from "fs";
+import { join, resolve } from "path";
+import { Client } from "pg";
+
+const BOLD  = "\x1b[1m";
+const RED   = "\x1b[31m";
+const GREEN = "\x1b[32m";
+const RESET = "\x1b[0m";
+
+const ROOT         = resolve(import.meta.dirname, "..");
+const JOURNAL_PATH = join(ROOT, "migrations", "meta", "_journal.json");
+
+interface JournalEntry {
+  idx: number;
+  version: string;
+  when: number;
+  tag: string;
+  breakpoints: boolean;
+}
+
+interface Journal {
+  version: string;
+  dialect: string;
+  entries: JournalEntry[];
+}
+
+async function main(): Promise<void> {
+  console.log(`\n${BOLD}=====================================================${RESET}`);
+  console.log(`${BOLD} RESONANCE Pre-Deploy Schema Check${RESET}`);
+  console.log(`${BOLD}=====================================================${RESET}\n`);
+
+  // ── 1. Read journal ─────────────────────────────────────────────────────────
+  let journal: Journal;
+  try {
+    const raw = readFileSync(JOURNAL_PATH, "utf8");
+    journal = JSON.parse(raw) as Journal;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`${RED}[FAIL]${RESET} Could not read migration journal at ${JOURNAL_PATH}: ${msg}`);
+    process.exit(1);
+  }
+
+  const journalCount = journal.entries.length;
+  const lastJournalTag = journal.entries[journalCount - 1]?.tag ?? "(none)";
+  console.log(`  Journal entries : ${journalCount}  (last: ${lastJournalTag})`);
+
+  // ── 2. Connect to DB ─────────────────────────────────────────────────────────
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) {
+    console.error(`${RED}[FAIL]${RESET} DATABASE_URL is not set — cannot verify applied migrations.`);
+    process.exit(1);
+  }
+
+  const client = new Client({ connectionString: dbUrl, connectionTimeoutMillis: 10_000 });
+  try {
+    await client.connect();
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`${RED}[FAIL]${RESET} Could not connect to database: ${msg}`);
+    process.exit(1);
+  }
+
+  // ── 3. Query __drizzle_migrations ────────────────────────────────────────────
+  let dbCount: number;
+  let lastDbHash: string;
+  try {
+    const countResult = await client.query<{ count: string }>(
+      "SELECT COUNT(*) AS count FROM __drizzle_migrations",
+    );
+    dbCount = parseInt(countResult.rows[0]?.count ?? "0", 10);
+
+    const lastResult = await client.query<{ hash: string }>(
+      "SELECT hash FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 1",
+    );
+    lastDbHash = lastResult.rows[0]?.hash ?? "(none)";
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`${RED}[FAIL]${RESET} Could not query __drizzle_migrations: ${msg}`);
+    console.error(`  Ensure the database is reachable and migrations have been run at least once.`);
+    await client.end().catch(() => {});
+    process.exit(1);
+  } finally {
+    await client.end().catch(() => {});
+  }
+
+  console.log(`  Applied to DB   : ${dbCount}  (last hash: ${lastDbHash.slice(0, 12)}...)`);
+
+  // ── 4. Compare ───────────────────────────────────────────────────────────────
+  if (journalCount === dbCount) {
+    console.log(`\n${GREEN}[PASS]${RESET} Schema is in sync — ${journalCount} migration(s) in journal, ${dbCount} applied to DB.`);
+    console.log(`        Deploy may proceed.\n`);
+    process.exit(0);
+  }
+
+  const gap = journalCount - dbCount;
+  if (gap > 0) {
+    console.error(`\n${RED}[FAIL]${RESET} ${gap} unapplied migration(s) detected — deploy is BLOCKED.`);
+    console.error(`\n  Journal entries : ${journalCount}`);
+    console.error(`  Applied to DB   : ${dbCount}`);
+    console.error(`  Gap             : ${gap} migration(s) pending`);
+    console.error(`\n  Missing migration(s) (last ${Math.min(gap, 5)} journal entries):`);
+    for (const entry of journal.entries.slice(-Math.min(gap, 5))) {
+      console.error(`    • ${entry.tag}`);
+    }
+    console.error(`\n  Fix: run "npx drizzle-kit migrate" against the production database`);
+    console.error(`       before deploying this build.\n`);
+  } else {
+    // DB has MORE rows than journal — unusual but worth reporting
+    console.error(`\n${RED}[FAIL]${RESET} DB has ${Math.abs(gap)} more migration rows than the journal — deploy is BLOCKED.`);
+    console.error(`  This can happen when a migration was applied manually without a journal entry.`);
+    console.error(`  Journal entries: ${journalCount}, DB rows: ${dbCount}\n`);
+  }
+
+  process.exit(1);
+}
+
+main().catch((err: unknown) => {
+  console.error(`[ERROR] Unhandled: ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
+});

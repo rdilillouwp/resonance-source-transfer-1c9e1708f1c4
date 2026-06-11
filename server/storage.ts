@@ -117,6 +117,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   psychHypotheses,
   type PsychHypothesis, type InsertPsychHypothesis,
   type PsychConfidenceFactors,
+  postDeployBenchmarkRuns,
+  type PostDeployBenchmarkRun, type InsertPostDeployBenchmarkRun,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -1208,6 +1210,13 @@ export interface IStorage {
   getPatentChangeLog(id: number): Promise<import("@shared/schema").PatentChangeLog | undefined>;
   updatePatentChangeLog(id: number, updates: Partial<import("@shared/schema").PatentChangeLog>): Promise<import("@shared/schema").PatentChangeLog>;
   deletePatentChangeLog(id: number): Promise<void>;
+
+  // ── Post-Deploy Benchmark Runs ─────────────────────────────────────────────
+  createPostDeployBenchmarkRun(data: InsertPostDeployBenchmarkRun): Promise<PostDeployBenchmarkRun>;
+  getLatestPostDeployBenchmarkRun(): Promise<PostDeployBenchmarkRun | undefined>;
+  listPostDeployBenchmarkRuns(limit?: number): Promise<PostDeployBenchmarkRun[]>;
+  updatePostDeployBenchmarkRun(id: number, updates: Partial<PostDeployBenchmarkRun>): Promise<PostDeployBenchmarkRun>;
+  getPostDeployBenchmarkRunByCommitSha(commitSha: string): Promise<PostDeployBenchmarkRun | undefined>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -8234,6 +8243,43 @@ export class DatabaseStorage implements IStorage {
   async deleteExpiredPendingOrders(olderThanMs: number): Promise<void> {
     const cutoff = new Date(Date.now() - olderThanMs);
     await db.delete(pendingPaymentOrders).where(lt(pendingPaymentOrders.createdAt, cutoff));
+  }
+
+  // ── Post-Deploy Benchmark Runs ─────────────────────────────────────────────
+
+  async createPostDeployBenchmarkRun(data: InsertPostDeployBenchmarkRun): Promise<PostDeployBenchmarkRun> {
+    const [row] = await db.insert(postDeployBenchmarkRuns).values(data).returning();
+    return row;
+  }
+
+  async getLatestPostDeployBenchmarkRun(): Promise<PostDeployBenchmarkRun | undefined> {
+    const [row] = await db.select().from(postDeployBenchmarkRuns)
+      .orderBy(desc(postDeployBenchmarkRuns.triggeredAt))
+      .limit(1);
+    return row;
+  }
+
+  async listPostDeployBenchmarkRuns(limit = 20): Promise<PostDeployBenchmarkRun[]> {
+    return db.select().from(postDeployBenchmarkRuns)
+      .orderBy(desc(postDeployBenchmarkRuns.triggeredAt))
+      .limit(limit);
+  }
+
+  async updatePostDeployBenchmarkRun(id: number, updates: Partial<PostDeployBenchmarkRun>): Promise<PostDeployBenchmarkRun> {
+    const { id: _id, createdAt: _c, ...safe } = updates as Record<string, unknown>;
+    const [row] = await db.update(postDeployBenchmarkRuns)
+      .set(safe as Partial<PostDeployBenchmarkRun>)
+      .where(eq(postDeployBenchmarkRuns.id, id))
+      .returning();
+    return row;
+  }
+
+  async getPostDeployBenchmarkRunByCommitSha(commitSha: string): Promise<PostDeployBenchmarkRun | undefined> {
+    const [row] = await db.select().from(postDeployBenchmarkRuns)
+      .where(eq(postDeployBenchmarkRuns.commitSha, commitSha))
+      .orderBy(desc(postDeployBenchmarkRuns.triggeredAt))
+      .limit(1);
+    return row;
   }
 }
 

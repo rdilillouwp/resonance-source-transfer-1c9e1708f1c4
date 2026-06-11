@@ -646,6 +646,10 @@ app.use((req, res, next) => {
       // awaiting `bindGate` and will start running only at this point —
       // clearly marked with `[BOOT-BG]` log lines.
       signalBound();
+      // Post-deploy benchmark: fire-and-forget, only runs when REPLIT_DEPLOYMENT is set.
+      import("./lib/boot/post-deploy-trigger").then(({ triggerPostDeployBenchmark }) => {
+        triggerPostDeployBenchmark(port).catch(() => {});
+      }).catch(() => {});
     });
   };
   startServer(5);
