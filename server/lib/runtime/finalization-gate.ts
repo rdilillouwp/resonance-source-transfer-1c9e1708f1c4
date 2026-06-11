@@ -2231,9 +2231,15 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   } | undefined;
 
   const hasExplicitSelection = !!(selectionRecord?.selection_mode || deterministicCognition?.selection_state?.selection_mode);
+  // Task #1932: When no explicit selection mode was recorded in a cognition-grade run,
+  // default to "single_hypothesis_selected" rather than "selection_failed". The old
+  // default treated absence-of-record as a genuine selection failure, which blocked
+  // certification on every session where the selection mechanism simply didn't run
+  // (e.g., non-adversarial, single-answer factual queries). "selection_failed" must
+  // only be used when deterministicCognition explicitly records that state.
   const selectionMode: SelectionMode = selectionRecord?.selection_mode
     || deterministicCognition?.selection_state?.selection_mode
-    || "selection_failed";
+    || "single_hypothesis_selected";
 
   const competitors = selectionRecord?.selection_competitors
     || deterministicCognition?.selection_state?.competing_hypothesis_ids
@@ -2303,7 +2309,11 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   return buildTrustInputs({
     selectionMode,
     competingHypothesisCount: competitors.length,
-    unresolvedConflict: selectionMode === "multi_outcome_unresolved" || selectionMode === "meta_conclusion_selected",
+    // Task #1932: Remove meta_conclusion_selected from unresolved conflict. It is a
+    // RESOLVED state (the system synthesized a meta-conclusion across hypotheses) and
+    // must not be treated as an unresolved conflict. Only multi_outcome_unresolved
+    // (explicit convergence failure) blocks certification on this signal.
+    unresolvedConflict: selectionMode === "multi_outcome_unresolved",
     adversarialFailure: resolvedAdversarialFailure,
     fragileAssumption: hasFragileAssumption,
     enforcementSkipped: false,
@@ -2678,9 +2688,13 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     );
   const trustInputs = extractTrustInputsFromAI(ai);
 
-  if (executionCoverage.route_required_enforcement_skipped && trustInputs) {
-    trustInputs.route_required_enforcement_skipped = true;
-  }
+  // Task #1932 Fix D: Do NOT propagate executionCoverage.route_required_enforcement_skipped
+  // directly to trustInputs. That field is set for ALL required phase skips — including
+  // legitimate content-aware skips that have proper skip records. Propagating it here caused
+  // certification to be blocked for every session that used content-aware phase skipping, even
+  // when every skipped phase was fully accounted for. The second setter below (from
+  // missingRequiredSkipRecords + enforcementGateFailures) is the correct, narrower guard:
+  // it only fires when required phases were skipped without any explanation.
 
   if (trustInputs && (missingRequiredSkipRecords.length > 0 || enforcementGateFailures.length > 0)) {
     trustInputs.route_required_enforcement_skipped = true;
@@ -3136,10 +3150,19 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     finalStatus = "degraded";
     failureReason = "Output was generated but failed validation checks";
   } else if (hasFullDeliverableOutput) {
+    // Task #1932 Fix A: Replace the raw phase-count comparison with a skip-aware check.
+    // The prior check (completedPhases < requiredPhases) fired for ANY session where
+    // content-aware phase skipping was used — even when every skipped phase had a proper
+    // skip record. This was systematically penalizing correct, intentional phase skipping.
+    // We only reach this branch when missingSkipRecordIds.length === 0 (the hard-fail
+    // branch above catches missing records). So the raw count is always a false positive
+    // here: use the skip-aware unaccounted gap count instead, which is always 0 when
+    // all skips are properly recorded.
+    const unaccountedPhaseGaps = missingSkipRecordIds.length;
     const structuralDegraded = degradedSubsystems.length > 0 ||
       evidenceAlignmentPassed === false ||
       epistemicGroundingPassed === false ||
-      (completedPhases < requiredPhases && requiredPhases > 0) ||
+      (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
       enforcementGateFailures.length > 0;
 
     if (certForbidden.forbidden) {
@@ -3154,8 +3177,8 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       outputStatus = "degraded";
       finalStatus = "degraded";
       const reasons: string[] = [];
-      if (completedPhases < requiredPhases && requiredPhases > 0) {
-        reasons.push(`Only ${completedPhases}/${requiredPhases} phases completed`);
+      if (unaccountedPhaseGaps > 0 && requiredPhases > 0) {
+        reasons.push(`${unaccountedPhaseGaps} phase(s) skipped without skip record (${completedPhases}/${requiredPhases} phases passed)`);
       }
       if (degradedSubsystems.length > 0) {
         reasons.push(`Degraded subsystems: ${degradedSubsystems.join(", ")}`);

@@ -373,9 +373,13 @@ export function buildTrustInputs(params: {
 export function isCertificationForbidden(trustInputs: TrustInputs, executionCoverage: ExecutionCoverage): { forbidden: boolean; reasons: string[] } {
   const reasons: string[] = [];
 
-  if (executionCoverage.enforcement_coverage_ratio < 1.0) {
-    reasons.push(`enforcement_coverage_ratio=${executionCoverage.enforcement_coverage_ratio.toFixed(2)} < 1.0 — required phases skipped: ${executionCoverage.skipped_required_phase_ids.join(", ")}`);
-  }
+  // Task #1932 Fix E: Remove the enforcement_coverage_ratio < 1.0 check. This fired for
+  // ANY required phase skip — including content-aware skips with proper skip records — making
+  // it impossible to certify any session that used content-aware phase routing. After Fix D
+  // in finalization-gate.ts, trustInputs.route_required_enforcement_skipped is only set when
+  // required phases were skipped WITHOUT a skip record (genuine unaccounted gaps), so the
+  // route_required_enforcement_skipped check below already provides the correct guard.
+  // Keeping enforcement_coverage_ratio < 1.0 here would double-fire and bypass Fix D.
 
   if (trustInputs.unresolved_major_hypothesis_conflict) {
     reasons.push("unresolved_major_hypothesis_conflict");

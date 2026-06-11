@@ -3324,3 +3324,9 @@ id = "bA34AmIe6E9GFvqC1pfZP"
 uri = "file://.local/downloads/GOVERNANCE_SUPPLEMENT_2026-06-10.zip"
 type = "unspecified"
 title = "GOVERNANCE_SUPPLEMENT_2026-06-10.zip — 10 shared module files (69 KB)"
+
+[[outputs]]
+id = "PMdovsX891YZriv4byh2f"
+uri = "file://.local/downloads/certification-calibration-analysis.md"
+type = "text"
+title = "Certification Gate Analysis — Gate Diagnostics & Fix Details"

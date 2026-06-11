@@ -30,3 +30,4 @@
 - [Routing observability IIFE gap](routing-observability-iife-gap.md) — All 4 govAdapt call sites now instrumented (sequential + 3 IIFE paths); mergeRoutingDecisionTrace is fire-and-forget; traceComplete covers both paths at finalization
 - [T2-B verdict field and invite-code concurrency](t2b-verdict-field-invite-code.md) — verdict is in `verdict` field not `adversarial_verdict`; BENCH_INVITE_CODE fails at concurrency≥2; use --concurrency 1
 - [Schema health check blocks app startup on missing tables/columns](schema-health-startup-block.md) — new tables/columns MUST be added to REQUIRED_TABLES/REQUIRED_COLUMNS in server/lib/schema-health.ts or the app refuses to start; also add to drizzle journal manually when applying SQL directly
+- [Certification gate over-triggers (fixed)](certification-gate-over-triggers.md) — 5 gates blocked cert on all clear-cut sessions; see file for root causes + fixes targeting finalization-gate.ts + phase-classification.ts

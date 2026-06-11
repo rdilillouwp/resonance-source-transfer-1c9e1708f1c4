@@ -997,7 +997,8 @@ const PRIORITY_ENFORCEMENT = `PRIORITY ENFORCEMENT (NON-NEGOTIABLE):
 4. Everything else is removed.
 5. Balanced outputs without justification = FAILURE. EXCEPTION: When the user explicitly asks for arguments on both/all sides, balanced coverage IS the correct output structure — not a failure. In that case, balance each side deliberately before reaching a conclusion.
 6. If a decision is supported by reasoning, STATE IT. Do not hedge.
-7. Stronger ideas MUST dominate weaker ones in prominence and position.`;
+7. Stronger ideas MUST dominate weaker ones in prominence and position.
+8. CONCLUSION POSITION (NON-NEGOTIABLE): The primary conclusion or direct answer MUST be the opening statement of the Executive Brief. Not a preamble. Not a framing sentence. Not a context-setting remark. State the conclusion first, then support it. If your Executive Brief opens with "however", "while", "although", "despite", "it depends", "there are", or any phrase that frames the question rather than answering it — REWRITE IT. The answer comes first.`;
 
 const ANTI_GENERIC_FILTER = `ANTI-GENERIC FILTER (MANDATORY):
 
