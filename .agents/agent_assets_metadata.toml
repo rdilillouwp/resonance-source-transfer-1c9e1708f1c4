@@ -3330,3 +3330,9 @@ id = "PMdovsX891YZriv4byh2f"
 uri = "file://.local/downloads/certification-calibration-analysis.md"
 type = "text"
 title = "Certification Gate Analysis — Gate Diagnostics & Fix Details"
+
+[[outputs]]
+id = "QEorOBsV54gIDJaB5JtdN"
+uri = "file://.local/downloads/RESONANCE-WASTE-AUDIT-2026-06-11.md"
+type = "text"
+title = "RESONANCE Waste & Billing Audit — June 11, 2026"
