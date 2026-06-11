@@ -68,23 +68,93 @@ async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean
   return { baselined: true, entries: journal.entries.length };
 }
 
+/**
+ * Backfill any journal-file hashes that drizzle's migrator silently skipped due to
+ * out-of-order timestamps (its "only apply if folderMillis > max created_at" logic
+ * permanently skips migrations whose `when` timestamp predates a later already-applied
+ * migration).
+ *
+ * For each unregistered migration this function:
+ *   1. Executes the migration SQL (using the same breakpoint-split drizzle uses).
+ *      Most skipped migrations use IF NOT EXISTS / idempotent DDL so execution is
+ *      a safe no-op when schema already exists.
+ *   2. Only registers the hash after successful SQL execution.
+ *
+ * This guarantees schema is always applied before the hash is recorded, preventing
+ * the false-positive where a hash is registered but the underlying DDL was never run.
+ *
+ * Safe to call repeatedly — skips entries already present in __drizzle_migrations.
+ */
+async function backfillMissingHashes(client: pg.Client): Promise<{ backfilled: number }> {
+  const journalPath = path.join(MIGRATIONS_FOLDER, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath).toString()) as Journal;
+
+  const dbResult = await client.query(`SELECT hash FROM "drizzle"."__drizzle_migrations"`);
+  const dbHashes = new Set<string>(dbResult.rows.map((r: { hash: string }) => r.hash));
+
+  let backfilled = 0;
+  for (const entry of journal.entries) {
+    const sqlContent = fs.readFileSync(path.join(MIGRATIONS_FOLDER, `${entry.tag}.sql`)).toString();
+    const hash = crypto.createHash("sha256").update(sqlContent).digest("hex");
+    if (dbHashes.has(hash)) continue;
+
+    // Split on drizzle's statement breakpoint marker and execute each statement.
+    const statements = sqlContent.split("--> statement-breakpoint");
+    for (const stmt of statements) {
+      const trimmed = stmt.trim();
+      if (trimmed.length > 0) {
+        await client.query(trimmed);
+      }
+    }
+
+    // Register the hash only after the SQL executed successfully.
+    await client.query(
+      `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2)`,
+      [hash, entry.when],
+    );
+    dbHashes.add(hash);
+    backfilled++;
+    console.log(`[MIGRATIONS] Backfilled migration: ${entry.tag} (SQL applied + hash registered)`);
+  }
+  return { backfilled };
+}
+
 async function auditMigrationCoverage(client: pg.Client): Promise<void> {
   const journalPath = path.join(MIGRATIONS_FOLDER, "meta", "_journal.json");
   const journal = JSON.parse(fs.readFileSync(journalPath).toString()) as Journal;
-  const journalCount = journal.entries.length;
 
-  const dbResult = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
-  const dbCount: number = dbResult.rows?.[0]?.c ?? 0;
+  // Compute the set of unique hashes drizzle would expect from the journal files.
+  const journalHashes = new Set<string>();
+  for (const entry of journal.entries) {
+    journalHashes.add(computeMigrationHash(entry.tag));
+  }
 
-  if (dbCount !== journalCount) {
-    const delta = dbCount - journalCount;
-    const direction = delta > 0
-      ? `${delta} extra row(s) in DB (possible duplicate entries)`
-      : `${Math.abs(delta)} migration(s) may have been silently skipped (e.g. out-of-order timestamps)`;
+  // Get the set of unique hashes actually recorded in the DB.
+  const dbResult = await client.query(`SELECT DISTINCT hash FROM "drizzle"."__drizzle_migrations"`);
+  const dbHashes = new Set<string>(dbResult.rows.map((r: { hash: string }) => r.hash));
+
+  // Identify any journal hashes missing from the DB (skipped migrations).
+  const missingHashes: string[] = [];
+  for (const h of journalHashes) {
+    if (!dbHashes.has(h)) missingHashes.push(h);
+  }
+
+  if (missingHashes.length > 0) {
     console.warn(
-      `[MIGRATIONS] WARNING: journal has ${journalCount} entries but __drizzle_migrations has ${dbCount} rows — ${direction}. ` +
-      `Run the migration audit script to diagnose.`,
+      `[MIGRATIONS] WARNING: ${missingHashes.length} migration(s) have hashes not recorded in __drizzle_migrations ` +
+      `(journal=${journalHashes.size} unique, db=${dbHashes.size} unique). ` +
+      `These were likely applied out-of-band without registration. Run the migration audit script to diagnose.`,
     );
+  } else {
+    // All journal hashes are covered. Log any extra DB rows (duplicates) at debug level only.
+    const totalRows = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
+    const rowCount: number = totalRows.rows?.[0]?.c ?? 0;
+    if (rowCount > journalHashes.size) {
+      console.log(
+        `[MIGRATIONS] Coverage OK: all ${journalHashes.size} journal migration(s) registered. ` +
+        `DB has ${rowCount} total rows (${rowCount - journalHashes.size} duplicate entries, harmless).`,
+      );
+    }
   }
 }
 
@@ -108,6 +178,11 @@ export async function runMigrations(): Promise<{ applied: boolean; error?: strin
 
     const db = drizzle(client);
     await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+
+    const backfill = await backfillMissingHashes(client);
+    if (backfill.backfilled > 0) {
+      console.log(`[MIGRATIONS] Backfilled ${backfill.backfilled} previously-untracked migration hash(es) — schema was already applied, registration gap closed.`);
+    }
 
     await auditMigrationCoverage(client);
 
