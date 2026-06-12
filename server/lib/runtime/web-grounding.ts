@@ -221,10 +221,15 @@ function resolveOpenAIKey(byok?: ByokKeys): { key: string; baseURL: string } | n
     return { key: byokKey, baseURL: "https://api.openai.com/v1/responses" };
   }
   const replitKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  const replitBase = process.env.OPENAI_COMPLETIONS_URL;
-  if (replitKey && replitBase) {
-    const base = replitBase.replace(/\/chat\/completions$/, "/responses");
-    return { key: replitKey, baseURL: base };
+  if (replitKey) {
+    // Use AI_INTEGRATIONS_OPENAI_BASE_URL — works in both dev (Replit IDE) and
+    // production (deployed). OPENAI_COMPLETIONS_URL is a localhost-only benchmark
+    // CLI variable and must NOT be used here.
+    const replitBase = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+    const responsesURL = replitBase
+      ? `${replitBase.replace(/\/+$/, "")}/responses`
+      : "https://api.openai.com/v1/responses";
+    return { key: replitKey, baseURL: responsesURL };
   }
   const directKey = process.env.OpenAI || process.env.OPENAI_API_KEY;
   if (directKey) {
