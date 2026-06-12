@@ -3396,3 +3396,15 @@ id = "wIp5nqKf3nCPWbNeYTYRL"
 uri = "file://.local/downloads/competitive-report.json"
 type = "unspecified"
 title = "T1 Benchmark Raw Scores JSON"
+
+[[outputs]]
+id = "1YpzbxkfFWqbAwO68TYty"
+uri = "file://.local/downloads/COMPETITIVE-REPORT-rebench-1920.md"
+type = "text"
+title = "Competitive Report — rebench-1920 (Markdown)"
+
+[[outputs]]
+id = "hdEHp_4R055IjSw7BqDCj"
+uri = "file://.local/downloads/competitive-report-rebench-1920.json"
+type = "unspecified"
+title = "Competitive Report — rebench-1920 (JSON)"

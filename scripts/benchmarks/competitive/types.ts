@@ -21,7 +21,9 @@ export type ModelId =
   | "resonance"
   | "gpt-5"
   | "claude-sonnet-4-5"
-  | "gemini-2.5-flash";
+  | "gemini-2.5-flash"
+  | "gpt-4.1"
+  | "claude-3-5-sonnet";
 
 export interface CompetitiveFixture {
   id: string;

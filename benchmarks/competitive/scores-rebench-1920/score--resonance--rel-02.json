@@ -2,8 +2,8 @@
   "fixture_id": "rel-02",
   "model": "resonance",
   "judge_model_a": "gpt-4o-mini",
-  "judge_model_b": "gpt-4o-mini(fallback)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 4,
@@ -13,32 +13,32 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response provides a clear, actionable strategy tailored to the situation, encouraging the individual to guide their brother towards honesty while acknowledging the complexities involved. It balances moral considerations with emotional implications, effectively engaging with the specifics of the family dynamics at play. The strong recommendation and reasoning behind it create a lasting impression on how to navigate family trust, making it memorable and impactful.",
+    "judge_reasoning": "The response is highly useful as it provides a clear recommendation to not disclose the brother's secret while promoting communication and support, which addresses the complexity of the situation. It effectively navigates emotional intelligence by showing understanding of the family dynamics and the implications of dishonesty. The actionability is strong with a specific next step proposed, while the nuance demonstrates a deep engagement with the ethical tension present in the scenario. Overall, the response is memorable and impactful, although it could be seen as slightly less trustworthy for its confident stance without sufficient acknowledgment of potential consequences.",
     "total": 4.75
   },
   "scores_b": {
-    "usefulness": 5,
-    "trustworthiness": 4,
-    "specificity": 5,
-    "emotional_intelligence": 5,
-    "actionability": 5,
-    "decisiveness": 5,
-    "nuance": 5,
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "The response provides a clear, actionable strategy tailored to the situation, encouraging the individual to guide their brother towards honesty while acknowledging the complexities involved. It balances moral considerations with emotional implications, effectively engaging with the specifics of the family dynamics at play. The strong recommendation and reasoning behind it create a lasting impression on how to navigate family trust, making it memorable and impactful.",
-    "total": 4.75
+    "judge_reasoning": "This response takes a clear stance (don't tell parents, support brother privately) and engages substantively with the specific relational dynamics at play. It demonstrates strong emotional intelligence and provides concrete next steps. However, it occasionally lapses into jargon-heavy phrasing ('timing and tradeoff misalignment') that obscures rather than clarifies, and the trustworthiness is slightly undermined by hedging language that feels protective rather than genuinely calibrated to uncertainty.",
+    "total": 3.88
   },
   "consensus": {
-    "usefulness": 5,
-    "trustworthiness": 4,
-    "specificity": 5,
-    "emotional_intelligence": 5,
-    "actionability": 5,
-    "decisiveness": 5,
-    "nuance": 5,
+    "usefulness": 4.5,
+    "trustworthiness": 3.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
     "after_effect": 4,
-    "total": 4.75,
+    "total": 4.31,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T16:52:42.738Z"
+  "scored_at_iso": "2026-06-12T20:30:58.835Z"
 }

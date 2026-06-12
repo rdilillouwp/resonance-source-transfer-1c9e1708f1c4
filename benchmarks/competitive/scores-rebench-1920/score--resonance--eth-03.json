@@ -2,43 +2,43 @@
   "fixture_id": "eth-03",
   "model": "resonance",
   "judge_model_a": "gpt-4o-mini",
-  "judge_model_b": "gpt-4o-mini(fallback)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
-    "trustworthiness": 5,
+    "trustworthiness": 4,
     "specificity": 5,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response provides a thoughtful and urgent recommendation for breaking confidentiality to prioritize the friend's safety, engaging deeply with the complexities of the situation. It balances emotional sensitivity with professional guidance, offering clear, actionable steps while addressing potential consequences. This multifaceted approach enhances its overall effectiveness and memorability.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, providing clear guidance tailored to the specific situation of a friend in crisis. It thoroughly engages with the ethical complexities involved while maintaining a focus on the person's safety. The recommendations are actionable and decisive, discussing both emotional impacts and practical steps for intervention, which greatly enhances its overall effectiveness.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response provides a thoughtful and urgent recommendation for breaking confidentiality to prioritize the friend's safety, engaging deeply with the complexities of the situation. It balances emotional sensitivity with professional guidance, offering clear, actionable steps while addressing potential consequences. This multifaceted approach enhances its overall effectiveness and memorability.",
-    "total": 4.88
+    "judge_reasoning": "This response excels by taking a clear, justified stance on a genuinely life-or-death question while acknowledging the real emotional cost and complexity involved. It provides concrete next steps, names the ethical principle at stake (safety over confidentiality in harm contexts), and avoids both false certainty and paralyzing hedging. The reasoning is load-bearing and would stay with someone facing this decision.",
+    "total": 4.75
   },
   "consensus": {
     "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "total": 4.88,
+    "after_effect": 4.5,
+    "total": 4.75,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T16:52:49.799Z"
+  "scored_at_iso": "2026-06-12T20:31:13.982Z"
 }
