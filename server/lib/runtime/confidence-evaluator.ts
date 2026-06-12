@@ -75,7 +75,7 @@ export async function evaluateConfidence(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: CONFIDENCE_PROMPT },
         {

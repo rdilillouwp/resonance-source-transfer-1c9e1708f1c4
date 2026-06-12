@@ -90,7 +90,7 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
@@ -201,7 +201,7 @@ async function classifyAdversarialVerdict(
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {

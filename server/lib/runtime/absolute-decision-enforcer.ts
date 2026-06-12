@@ -1203,7 +1203,7 @@ export async function extractDecisionSpace(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: DECISION_SPACE_EXTRACTION_PROMPT },
         { role: "user", content: `USER SCENARIO:\n${truncatedInput}` },
@@ -1301,7 +1301,7 @@ export async function extractConstraints(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: ADES_CONSTRAINT_PROMPT },
         { role: "user", content: `USER INPUT:\n${userInput.slice(0, 1500)}\n\nPROTOCOL OUTPUT:\n${output.slice(0, 6000)}` },
@@ -1393,7 +1393,7 @@ export async function testCausalDominance(
 
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "user", content: prompt },
       ],
@@ -1445,7 +1445,7 @@ async function runValidityChecks(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: `USER INPUT:\n${input}\n\nPROTOCOL OUTPUT:\n${truncated}` },
@@ -1543,7 +1543,7 @@ async function repairOutput(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         {
           role: "system",
