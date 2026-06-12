@@ -62,7 +62,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4"
+args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 --overwrite"
 
 [[workflows.workflow]]
 name = "Benchmark-T2B"
