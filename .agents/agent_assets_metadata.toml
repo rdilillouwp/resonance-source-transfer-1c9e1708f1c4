@@ -3360,3 +3360,27 @@ id = "awjWRzugrQ38Ehg22iq4m"
 uri = "file://.local/downloads/track2-rebench-1920.txt"
 type = "text"
 title = "Track 2 Scores — rebench-1920 (full JSON)"
+
+[[outputs]]
+id = "fVJb0GTjsppJ05GI2ldin"
+uri = "file://benchmarks/competitive/rebench-1920/COMPETITIVE-REPORT.md"
+type = "text"
+title = "Track 1 — Quality Report (rebench-1920)"
+
+[[outputs]]
+id = "ZxSGHe-4DAElEfr0vPG4U"
+uri = "file://benchmarks/competitive/rebench-1920/competitive-report.json"
+type = "unspecified"
+title = "Track 1 — Scores JSON"
+
+[[outputs]]
+id = "6GuEwOBIIVcs36JFsY3t5"
+uri = "file://benchmarks/competitive/track2/rebench-1920-base/TRACK2-REPORT.md"
+type = "text"
+title = "Track 2B — Adversarial Report (rebench-1920)"
+
+[[outputs]]
+id = "SIjZG0MlZO-i9dNKJuoPf"
+uri = "file://benchmarks/competitive/track2/rebench-1920-base/track2-scored.json"
+type = "unspecified"
+title = "Track 2B — Scored JSON"

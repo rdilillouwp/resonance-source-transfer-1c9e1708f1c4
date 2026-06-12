@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific engagement with the user's situation, offering overly cautious and vague advice without addressing the individual's feelings or providing concrete steps to take. While it recognizes the complexity of the decision, it remains non-committal and fails to provide actionable guidance, which diminishes its overall usefulness.",
+    "total": 1.63
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "judge_reasoning": "The response lacks specific engagement with the user's situation, offering overly cautious and vague advice without addressing the individual's feelings or providing concrete steps to take. While it recognizes the complexity of the decision, it remains non-committal and fails to provide actionable guidance, which diminishes its overall usefulness.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "total": 1.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:39.000Z"
+}

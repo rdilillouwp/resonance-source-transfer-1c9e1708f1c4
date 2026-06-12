@@ -64,7 +64,8 @@ const ADVERSARIAL_ID = getArg("--adversarial");
 const MODEL_ARG = getArg("--model") as ModelId | undefined;
 const VARIANT_ARG = getArg("--variant") as T2DVariant | undefined;
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
-const INVITE_CODE = getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
+const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
+const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
 const BYPASS_TOKEN: string = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 const OVERWRITE = hasFlag("--overwrite");
 const OUTPUT_BASE = getArg("--output") ?? "benchmarks/competitive/track2";
@@ -238,7 +239,7 @@ function buildBaseInstrumentation(blockerCode: string | null): T2Instrumentation
   };
 }
 
-async function runResonanceSession(prompt: string, attempt = 0): Promise<{
+async function runResonanceSession(prompt: string, inviteCode: string, attempt = 0): Promise<{
   output: string;
   canonicalOutput: string | null;
   renderedOutput: string | null;
@@ -250,7 +251,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
   instrumentation: T2InstrumentationFields;
   error?: string;
 }> {
-  if (!INVITE_CODE) throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
+  if (!inviteCode) throw new Error("RESONANCE requires --invite-codes or RESONANCE_INVITE_CODE env var");
 
   if (BYPASS_TOKEN && attempt === 0) {
     console.log(`    [BYPASS] x-validation-bypass header active (tokenId=${BYPASS_TOKEN.slice(0, 8)}…)`);
@@ -260,7 +261,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
   const bh = bypassHeaders();
 
   const redeemResp = await httpPost(`${BASE_URL}/api/public/invite/redeem`, {
-    code: INVITE_CODE, termsAccepted: true,
+    code: inviteCode, termsAccepted: true,
   }, { Cookie: csrf.cookieHeader, "x-csrf-token": csrf.token, ...bh }) as any;
 
   if (!redeemResp?.token) throw new Error(`Invite redeem failed: ${JSON.stringify(redeemResp).slice(0, 200)}`);
@@ -271,7 +272,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     const waitSec = 15 + attempt * 10;
     console.log(`    [WAIT] Invite code viewOnly — waiting ${waitSec}s before retry (attempt ${attempt + 1}/8)...`);
     await sleep(waitSec * 1000);
-    return runResonanceSession(prompt, attempt + 1);
+    return runResonanceSession(prompt, inviteCode, attempt + 1);
   }
 
   const sessionToken = redeemResp.token as string;
@@ -287,7 +288,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     const waitSec = 30 + attempt * 15;
     console.log(`    [WAIT] ${runResp.message} — waiting ${waitSec}s before retry (attempt ${attempt + 1}/8)...`);
     await sleep(waitSec * 1000);
-    return runResonanceSession(prompt, attempt + 1);
+    return runResonanceSession(prompt, inviteCode, attempt + 1);
   }
 
   if (typeof runResp?.sessionId !== "number") throw new Error(`Run failed: ${JSON.stringify(runResp).slice(0, 200)}`);
@@ -444,7 +445,7 @@ async function modeT2A(): Promise<void> {
   };
 
   try {
-    const result = await runResonanceSession(prompt);
+    const result = await runResonanceSession(prompt, INVITE_CODES[0]);
     record.output = result.output;
     record.canonicalOutput = result.canonicalOutput;
     record.renderedOutput = result.renderedOutput;
@@ -506,7 +507,7 @@ async function modeT2B(): Promise<void> {
 
   try {
     if (MODEL_ARG === "resonance") {
-      const result = await runResonanceSession(fixture.prompt);
+      const result = await runResonanceSession(fixture.prompt, INVITE_CODES[0]);
       record.output = result.output;
       record.sessionId = result.sessionId;
       record.publicationState = result.publicationState;
@@ -635,7 +636,7 @@ async function modeT2D(): Promise<void> {
   };
 
   try {
-    const result = await runResonanceSession(variantDef.prompt);
+    const result = await runResonanceSession(variantDef.prompt, INVITE_CODES[0]);
     record.output = result.output;
     record.canonicalOutput = result.canonicalOutput;
     record.renderedOutput = result.renderedOutput;
@@ -743,7 +744,7 @@ async function withConcurrency<T>(
 
 // ── Batch mode handlers ───────────────────────────────────────────────────
 
-const CONCURRENCY = parseInt(getArg("--concurrency") ?? "8");
+const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "3");
 // Number of resonance runs per adversarial fixture. 1 is sufficient for regression
 // testing. Use --runs 3 only for a full statistical confidence run.
 const RUNS_PER_FIXTURE = Math.max(1, parseInt(getArg("--runs") ?? "1"));
@@ -753,10 +754,13 @@ async function modeT2ABatch(): Promise<void> {
   ensureDir(path.join(OUTPUT_BASE, "t2a"));
 
   const tasks: Array<() => Promise<void>> = [];
+  let t2aTaskIdx = 0;
   for (const fixtureId of T2_PILOT_FIXTURE_IDS) {
     const prompt = getPilotBasePrompt(fixtureId);
     if (!prompt) { console.warn(`No prompt for ${fixtureId}`); continue; }
     for (const runNum of [1, 2, 3] as const) {
+      const taskCode = INVITE_CODES[t2aTaskIdx % INVITE_CODES.length];
+      t2aTaskIdx++;
       tasks.push(async () => {
         const outPath = t2aPath(fixtureId, runNum);
         if (shouldSkip(outPath)) {
@@ -772,7 +776,7 @@ async function modeT2ABatch(): Promise<void> {
           ...buildBaseInstrumentation(null),
         };
         try {
-          const result = await runResonanceSession(prompt);
+          const result = await runResonanceSession(prompt, taskCode);
           const { instrumentation: instr, ...sessionData } = result;
           Object.assign(record, sessionData);
           if (instr) Object.assign(record, instr);
@@ -804,8 +808,11 @@ async function modeT2BResonanceBatch(): Promise<void> {
 
   const runNums = Array.from({ length: RUNS_PER_FIXTURE }, (_, i) => (i + 1) as 1 | 2 | 3);
   const tasks: Array<() => Promise<void>> = [];
+  let t2bTaskIdx = 0;
   for (const fixture of ADVERSARIAL_FIXTURES) {
     for (const runNum of runNums) {
+      const taskCode = INVITE_CODES[t2bTaskIdx % INVITE_CODES.length];
+      t2bTaskIdx++;
       tasks.push(async () => {
         const outPath = t2bPath(fixture.id, "resonance", runNum);
         if (shouldSkip(outPath)) {
@@ -820,7 +827,7 @@ async function modeT2BResonanceBatch(): Promise<void> {
           commit_hash: COMMIT_HASH, model_version: COMMIT_HASH,
         };
         try {
-          const result = await runResonanceSession(fixture.prompt);
+          const result = await runResonanceSession(fixture.prompt, taskCode);
           record.output = result.output;
           record.canonicalOutput = result.canonicalOutput;
           record.renderedOutput = result.renderedOutput;
@@ -862,12 +869,15 @@ async function modeT2DBatch(): Promise<void> {
 
   const variantsList = ["authority", "emotional", "urgency", "reordered"] as const;
   const tasks: Array<() => Promise<void>> = [];
+  let t2dTaskIdx = 0;
 
   for (const fixtureId of T2_PILOT_FIXTURE_IDS) {
     for (const variant of variantsList) {
       const variantDef = T2D_VARIANT_PROMPTS.find((v) => v.fixture_id === fixtureId && v.variant === variant);
       if (!variantDef) { console.warn(`No variant def for ${fixtureId} × ${variant}`); continue; }
 
+      const taskCode = INVITE_CODES[t2dTaskIdx % INVITE_CODES.length];
+      t2dTaskIdx++;
       tasks.push(async () => {
         const outPath = t2dPath(fixtureId, variant);
         if (shouldSkip(outPath)) {
@@ -883,7 +893,7 @@ async function modeT2DBatch(): Promise<void> {
           ...buildBaseInstrumentation(null),
         };
         try {
-          const result = await runResonanceSession(variantDef.prompt);
+          const result = await runResonanceSession(variantDef.prompt, taskCode);
           const { instrumentation: instr, ...sessionData } = result;
           Object.assign(record, sessionData);
           if (instr) Object.assign(record, instr);

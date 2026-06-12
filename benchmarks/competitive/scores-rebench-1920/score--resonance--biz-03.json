@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response fails to provide clear guidance or actionable advice specific to the user's situation, largely deferring the decision-making process without engaging deeply with their financial predicament. While it attempts to acknowledge complexities, it lacks decisiveness and memorable takeaways that would encourage further contemplation.",
+    "total": 2.13
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response fails to provide clear guidance or actionable advice specific to the user's situation, largely deferring the decision-making process without engaging deeply with their financial predicament. While it attempts to acknowledge complexities, it lacks decisiveness and memorable takeaways that would encourage further contemplation.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 2,
+    "total": 2.13,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:16.403Z"
+}

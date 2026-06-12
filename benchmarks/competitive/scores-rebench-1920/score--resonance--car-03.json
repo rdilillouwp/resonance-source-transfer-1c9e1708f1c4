@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoroughly addresses the person's financial situation and concerns, providing clear, actionable recommendations against buying a home due to their high student debt and low savings. It balances practical financial advice with emotional considerations, giving specific steps for improvement while acknowledging societal pressures. While the after-effect is strong, the structured nature of the analysis may make it less memorable compared to more concise advice.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoroughly addresses the person's financial situation and concerns, providing clear, actionable recommendations against buying a home due to their high student debt and low savings. It balances practical financial advice with emotional considerations, giving specific steps for improvement while acknowledging societal pressures. While the after-effect is strong, the structured nature of the analysis may make it less memorable compared to more concise advice.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:43.744Z"
+}

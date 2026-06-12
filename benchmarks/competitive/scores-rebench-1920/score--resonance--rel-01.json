@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is largely unhelpful as it fails to provide concrete advice or actionable steps for the individual's situation. It heavily hedges its statements and lacks decisiveness, making it more of a generic advisory that doesn't fully engage with the emotional weight of the decision to forgive a friend.",
+    "total": 1.88
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is largely unhelpful as it fails to provide concrete advice or actionable steps for the individual's situation. It heavily hedges its statements and lacks decisiveness, making it more of a generic advisory that doesn't fully engage with the emotional weight of the decision to forgive a friend.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "total": 1.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:18.309Z"
+}

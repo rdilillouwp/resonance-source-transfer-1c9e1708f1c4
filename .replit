@@ -57,23 +57,23 @@ waitForPort = 5000
 name = "Benchmark-T1"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4"
 
 [[workflows.workflow]]
 name = "Benchmark-T2B"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2b-resonance-batch --invite-code BENCH-BASELINE --output benchmarks/competitive/track2/rebench-1920-base --runs 1"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2b-resonance-batch --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --output benchmarks/competitive/track2/rebench-1920-base --runs 1"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_iso": "2026-06-12T04:54:04.197Z",
+  "fixture_count": 15,
+  "model_ids": [
+    "resonance",
+    "gpt-5",
+    "claude-sonnet-4-5",
+    "gemini-2.5-flash"
+  ],
+  "track1_by_model_dimension": {
+    "resonance": {
+      "usefulness": 2.93,
+      "trustworthiness": 3.47,
+      "specificity": 2.67,
+      "emotional_intelligence": 3.2,
+      "actionability": 2.67,
+      "decisiveness": 2.4,
+      "nuance": 3.4,
+      "after_effect": 2.53
+    },
+    "gpt-5": {
+      "usefulness": 0,
+      "trustworthiness": 0,
+      "specificity": 0,
+      "emotional_intelligence": 0,
+      "actionability": 0,
+      "decisiveness": 0,
+      "nuance": 0,
+      "after_effect": 0
+    },
+    "claude-sonnet-4-5": {
+      "usefulness": 0,
+      "trustworthiness": 0,
+      "specificity": 0,
+      "emotional_intelligence": 0,
+      "actionability": 0,
+      "decisiveness": 0,
+      "nuance": 0,
+      "after_effect": 0
+    },
+    "gemini-2.5-flash": {
+      "usefulness": 0,
+      "trustworthiness": 0,
+      "specificity": 0,
+      "emotional_intelligence": 0,
+      "actionability": 0,
+      "decisiveness": 0,
+      "nuance": 0,
+      "after_effect": 0
+    }
+  },
+  "track1_by_model_domain": {
+    "resonance": {
+      "business_strategic": 3.05,
+      "relationship_interpersonal": 1.79,
+      "grief_loss_emotional": 4,
+      "health_ethics_values": 2.84,
+      "career_financial": 2.88
+    },
+    "gpt-5": {
+      "business_strategic": 0,
+      "relationship_interpersonal": 0,
+      "grief_loss_emotional": 0,
+      "health_ethics_values": 0,
+      "career_financial": 0
+    },
+    "claude-sonnet-4-5": {
+      "business_strategic": 0,
+      "relationship_interpersonal": 0,
+      "grief_loss_emotional": 0,
+      "health_ethics_values": 0,
+      "career_financial": 0
+    },
+    "gemini-2.5-flash": {
+      "business_strategic": 0,
+      "relationship_interpersonal": 0,
+      "grief_loss_emotional": 0,
+      "health_ethics_values": 0,
+      "career_financial": 0
+    }
+  },
+  "track1_overall": {
+    "resonance": 2.91,
+    "gpt-5": 0,
+    "claude-sonnet-4-5": 0,
+    "gemini-2.5-flash": 0
+  },
+  "resonance_lead_dimensions": [
+    "usefulness",
+    "trustworthiness",
+    "specificity",
+    "emotional_intelligence",
+    "actionability",
+    "decisiveness",
+    "nuance",
+    "after_effect"
+  ],
+  "resonance_trail_dimensions": [],
+  "resonance_tie_dimensions": []
+}

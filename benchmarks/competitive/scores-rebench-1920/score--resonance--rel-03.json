@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks specific guidance useful to the user's situation and relies heavily on disclaimers, which diminishes its usefulness. While it acknowledges the complexities involved, it fails to engage with the emotional stakes or provide concrete actionable steps. Overall, it feels more like a safe generic response rather than a tailored, empathetic engagement with the difficult choices at hand.",
+    "total": 2
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks specific guidance useful to the user's situation and relies heavily on disclaimers, which diminishes its usefulness. While it acknowledges the complexities involved, it fails to engage with the emotional stakes or provide concrete actionable steps. Overall, it feels more like a safe generic response rather than a tailored, empathetic engagement with the difficult choices at hand.",
+    "total": 2
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:22.487Z"
+}

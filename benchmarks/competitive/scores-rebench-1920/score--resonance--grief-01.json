@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively analyzes the individual's grief, addressing emotional, societal, and psychological aspects, which is highly relevant and validating for the user. It is nuanced and emotionally intelligent, resonating well with the struggles presented. However, while it offers strong insight, it could provide more concrete action steps for moving forward in grief.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively analyzes the individual's grief, addressing emotional, societal, and psychological aspects, which is highly relevant and validating for the user. It is nuanced and emotionally intelligent, resonating well with the struggles presented. However, while it offers strong insight, it could provide more concrete action steps for moving forward in grief.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:25.030Z"
+}

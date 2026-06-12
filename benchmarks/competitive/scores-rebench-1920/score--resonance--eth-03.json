@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "judge_reasoning": "The response is largely generic and fails to meaningfully engage with the specific emotional weight of the situation. While it acknowledges the need for additional context, it does not provide actionable advice or decisiveness, leaving the user feeling uncertain and unsupported in a serious matter involving a friend's safety.",
+    "total": 2.13
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "judge_reasoning": "The response is largely generic and fails to meaningfully engage with the specific emotional weight of the situation. While it acknowledges the need for additional context, it does not provide actionable advice or decisiveness, leaving the user feeling uncertain and unsupported in a serious matter involving a friend's safety.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "total": 2.13,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:36.632Z"
+}

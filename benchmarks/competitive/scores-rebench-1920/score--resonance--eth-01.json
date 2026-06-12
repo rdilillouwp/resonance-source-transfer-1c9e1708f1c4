@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly addresses the specific situation, providing a clear analysis of the constraints and moral principles involved in the decision-making process. It balances the mother's wishes with the son's caregiving limitations and offers actionable steps, such as hiring professional in-home caregivers, while considering potential uncertainties and reversal conditions. Overall, the response is insightful and leaves a lasting impression, equipping the reader with a thoughtful framework to navigate a complex emotional scenario.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly addresses the specific situation, providing a clear analysis of the constraints and moral principles involved in the decision-making process. It balances the mother's wishes with the son's caregiving limitations and offers actionable steps, such as hiring professional in-home caregivers, while considering potential uncertainties and reversal conditions. Overall, the response is insightful and leaves a lasting impression, equipping the reader with a thoughtful framework to navigate a complex emotional scenario.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:32.189Z"
+}

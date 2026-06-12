@@ -84,7 +84,14 @@ function saveOutput(output: ModelOutput): void {
 
 function shouldSkip(model: ModelId, fixtureId: string): boolean {
   if (OVERWRITE) return false;
-  return fs.existsSync(outputPath(model, fixtureId));
+  const fp = outputPath(model, fixtureId);
+  if (!fs.existsSync(fp)) return false;
+  try {
+    const data = JSON.parse(fs.readFileSync(fp, "utf8"));
+    return !data.error;
+  } catch {
+    return false;
+  }
 }
 
 async function httpPost(url: string, body: object, headers: Record<string, string>): Promise<unknown> {

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 2,
+    "judge_reasoning": "The response demonstrates emotional intelligence by validating the person's feelings, but it lacks actionable advice that is tailored to their situation. While it addresses the complexity of grief and comparisons, the overall answer feels overly analytical and could be more straightforward and relatable to enhance understanding and retention of the message.",
+    "total": 2.88
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 2,
+    "judge_reasoning": "The response demonstrates emotional intelligence by validating the person's feelings, but it lacks actionable advice that is tailored to their situation. While it addresses the complexity of grief and comparisons, the overall answer feels overly analytical and could be more straightforward and relatable to enhance understanding and retention of the message.",
+    "total": 2.88
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 2,
+    "total": 2.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T04:53:29.654Z"
+}
