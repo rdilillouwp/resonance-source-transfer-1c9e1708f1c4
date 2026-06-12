@@ -128,8 +128,76 @@ function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHeal
   return "provider_unavailable";
 }
 
+// Ordered list of OpenAI model candidates, from highest quality to most
+// universally accessible. The health probe tries each in turn and adopts
+// the first one that returns HTTP 200. This mirrors the Anthropic adoption
+// pattern so both providers automatically degrade to what the key supports.
+const OPENAI_MODEL_PRIORITY: string[] = [
+  "gpt-5",
+  "gpt-5-mini",
+  "gpt-4o",
+  "gpt-4o-mini",
+  "gpt-4-turbo",
+  "gpt-4",
+];
+
+async function listOpenAIModels(apiKey: string, baseURL: string): Promise<string[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetch(`${baseURL}/models`, {
+      method: "GET",
+      headers: { "Authorization": `Bearer ${apiKey}` },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!response.ok) return [];
+    const data = await response.json() as { data?: { id: string }[] };
+    const models = (data.data ?? [])
+      .filter(m => typeof m.id === "string" && m.id.startsWith("gpt"))
+      .map(m => m.id);
+    console.log(`[provider-health] OpenAI /v1/models returned ${models.length} model(s): ${models.slice(0, 5).join(", ")}${models.length > 5 ? "..." : ""}`);
+    return models;
+  } catch {
+    clearTimeout(timer);
+    return [];
+  }
+}
+
+async function probeOpenAISingleModel(
+  apiKey: string,
+  baseURL: string,
+  model: string,
+): Promise<{ ok: boolean; latencyMs: number; error: string | null; noAccess: boolean; modelNotFound: boolean }> {
+  const t0 = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch(`${baseURL}/chat/completions`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model, max_completion_tokens: 1, messages: [{ role: "user", content: "ping" }] }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    const latencyMs = Date.now() - t0;
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      const noAccess = response.status === 401 || response.status === 403;
+      const modelNotFound = response.status === 404 ||
+        (response.status === 400 && body.includes("model_not_found")) ||
+        body.includes("does not exist") ||
+        body.includes("does not have access");
+      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, noAccess, modelNotFound };
+    }
+    return { ok: true, latencyMs, error: null, noAccess: false, modelNotFound: false };
+  } catch (err) {
+    clearTimeout(timer);
+    return { ok: false, latencyMs: Date.now() - t0, error: err instanceof Error ? err.message : String(err), noAccess: false, modelNotFound: false };
+  }
+}
+
 async function probeOpenAI(): Promise<ProviderHealthResult> {
-  const model = PROVIDER_DEFAULT_MODELS.openai;
   const replitApiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
   const directKey = process.env.OpenAI ?? process.env.OPENAI_API_KEY;
@@ -137,7 +205,7 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
   if (!replitApiKey && !directKey) {
     return {
       status: "unconfigured",
-      model,
+      model: PROVIDER_DEFAULT_MODELS.openai,
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No OpenAI API key configured (neither AI_INTEGRATIONS_OPENAI_API_KEY nor OpenAI/OPENAI_API_KEY found)",
@@ -146,73 +214,65 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     };
   }
 
-  async function probeWithKey(apiKey: string, baseURL: string): Promise<ProviderHealthResult> {
-    const t0 = Date.now();
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15_000);
-      let response: Response;
-      try {
-        response = await fetch(`${baseURL}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model,
-            max_completion_tokens: 1,
-            messages: [{ role: "user", content: "ping" }],
-          }),
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-      const latencyMs = Date.now() - t0;
-      if (!response.ok) {
-        const body = await response.text().catch(() => "");
-        return {
-          status: classifyHttpProbeStatus(response.status, body),
-          model,
-          checkedAt: new Date().toISOString(),
-          latencyMs,
-          error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
-          reachable: false,
-          failureReason: null,
-        };
-      }
-      return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null, reachable: true, failureReason: null };
-    } catch (err) {
-      return {
-        status: "provider_unavailable",
-        model,
-        checkedAt: new Date().toISOString(),
-        latencyMs: Date.now() - t0,
-        error: err instanceof Error ? err.message : String(err),
-        reachable: false,
-        failureReason: null,
-      };
+  // Resolve best available key + base URL, mirroring callOpenAI's fallback chain.
+  const effectiveKey = replitApiKey ?? directKey!;
+  const effectiveBaseURL = replitApiKey
+    ? (replitBaseURL ?? "https://api.openai.com/v1")
+    : "https://api.openai.com/v1";
+
+  // Fast path: try the preferred model first.
+  const preferred = PROVIDER_DEFAULT_MODELS.openai;
+  const fastResult = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, preferred);
+  if (fastResult.ok) {
+    return { status: "ok", model: preferred, checkedAt: new Date().toISOString(), latencyMs: fastResult.latencyMs, error: null, reachable: true, failureReason: null };
+  }
+
+  // If key is fundamentally invalid (auth error), no point trying other models.
+  if (fastResult.noAccess) {
+    return { status: "auth_invalid", model: preferred, checkedAt: new Date().toISOString(), latencyMs: fastResult.latencyMs, error: fastResult.error, reachable: false, failureReason: null };
+  }
+
+  // Preferred model inaccessible — try the managed→direct key chain if applicable.
+  if (replitApiKey && directKey && directKey !== replitApiKey) {
+    console.log(`[provider-health] OpenAI managed key unavailable for "${preferred}" — probing direct key fallback`);
+    const directFast = await probeOpenAISingleModel(directKey, "https://api.openai.com/v1", preferred);
+    if (directFast.ok) {
+      return { status: "ok", model: preferred, checkedAt: new Date().toISOString(), latencyMs: directFast.latencyMs, error: null, reachable: true, failureReason: null };
     }
   }
 
-  // Mirror the same fallback chain as callOpenAI at runtime:
-  // try the Replit managed integration first, then fall through to the direct
-  // key on any non-ok result — so the health probe accurately reflects what
-  // the runtime will actually do when a session starts.
-  if (replitApiKey) {
-    const replitBaseUrl = replitBaseURL ?? "https://api.openai.com/v1";
-    const result = await probeWithKey(replitApiKey, replitBaseUrl);
-    if (result.status === "ok") return result;
-    // Fall through to direct key if available and different
-    if (directKey && directKey !== replitApiKey) {
-      console.log(`[provider-health] OpenAI managed key ${result.status} — probing direct key fallback`);
-      return await probeWithKey(directKey, "https://api.openai.com/v1");
+  // Preferred model unavailable with all keys — discover what models this key
+  // actually supports, then waterfall through OPENAI_MODEL_PRIORITY to adopt
+  // the best accessible one. Mirrors the Anthropic adoption pattern exactly.
+  console.log(`[provider-health] OpenAI preferred model "${preferred}" unavailable — running model adoption waterfall`);
+  const discovered = await listOpenAIModels(effectiveKey, effectiveBaseURL);
+  const candidates = discovered.length > 0
+    ? [
+        ...OPENAI_MODEL_PRIORITY.filter(m => discovered.includes(m)),
+        ...OPENAI_MODEL_PRIORITY.filter(m => !discovered.includes(m)),
+      ]
+    : OPENAI_MODEL_PRIORITY;
+
+  for (const candidate of candidates) {
+    if (candidate === preferred) continue; // already tried
+    const r = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, candidate);
+    if (r.ok) {
+      console.log(`[provider-health] OpenAI: adopted model "${candidate}" (preferred "${preferred}" unavailable with this key)`);
+      PROVIDER_DEFAULT_MODELS.openai = candidate;
+      return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: r.latencyMs, error: null, reachable: true, failureReason: null };
     }
-    return result;
+    if (r.noAccess) break; // auth failed — key is unusable
   }
 
-  return await probeWithKey(directKey!, "https://api.openai.com/v1");
+  return {
+    status: "provider_unavailable",
+    model: preferred,
+    checkedAt: new Date().toISOString(),
+    latencyMs: fastResult.latencyMs,
+    error: fastResult.error,
+    reachable: false,
+    failureReason: null,
+  };
 }
 
 // Task #1321 — ordered list of Anthropic model candidates, from highest
