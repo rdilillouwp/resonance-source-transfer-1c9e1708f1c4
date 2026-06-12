@@ -1,0 +1,44 @@
+---
+name: lockedRouteFamily must override routeProfile in ALL enforcement points
+description: session.routeProfile is stamped pre-governor and can be stale; lockedRouteFamily (from adaptiveIntelligence) is the governor-locked authoritative route; every route-family-specific enforcement check must prefer lockedRouteFamily.
+---
+
+## Rule
+
+Wherever code branches on a route-family value to apply route-specific enforcement (ethics contract, refusal check, quality gates, resolver flags), it must read `adaptiveIntelligence.lockedRouteFamily` as primary and fall back to `session.routeProfile` only when `lockedRouteFamily` is null.
+
+**Why:** `session.routeProfile` is stamped early in the request lifecycle (before the governor runs) and can carry a legacy value like `"decision_ethics_tradeoff"` even after the governor reclassifies the session to `"personal_advisory_reflection"`. Using the stale `routeProfile` causes ethics-specific contracts (6-section structure, MIN_ETHICS_OUTPUT_LENGTH, `containsEthicsRefusal`) to fire on output that was generated for a completely different route family, blocking delivery.
+
+**How to apply:** For every `if (routeProfile === "decision_ethics_tradeoff")` or `if (session.routeProfile === "decision_ethics_tradeoff")` branch, rewrite as:
+
+```typescript
+const _effectiveFamily = (ai.lockedRouteFamily as string | null) ?? session.routeProfile;
+const isEthicsRoute = _effectiveFamily === "decision_ethics_tradeoff";
+```
+
+Or for the delivery-gate call site (which receives a flat `routeProfile` param):
+
+```typescript
+routeProfile:
+  (typeof deliveryAI.lockedRouteFamily === "string" && deliveryAI.lockedRouteFamily.length > 0
+    ? (deliveryAI.lockedRouteFamily as string)
+    : null) ||
+  (deliveryAI.routeProfile as string | null) ||
+  (deliverySession?.routeProfile as string | null) ||
+  null,
+```
+
+## Sites fixed (eth-02 hardlock fix)
+
+| File | Location | Fix |
+|------|----------|-----|
+| `final-answer-resolver.ts` | `isEthicsRoute` (~L1575) | `routeProfile === "decision_ethics_tradeoff" && lockedRouteFamily !== "personal_advisory_reflection"` |
+| `final-answer-resolver.ts` | `tryNonDecisionPersonalAdvisoryRecovery` (~L1218) | Accepts `lockedRouteFamily === "personal_advisory_reflection"` as trigger |
+| `phase-controller.ts` | `predictVerifiedPhaseRescue` | Passes `lockedRouteFamily`; ethics block exempts PAR |
+| `phase-controller.ts` | gate-fail `isMissingOutputOnPersonalAdvisory` | Prevents `structurallyIncoherent=true` for null synthesis on PAR session |
+| `phase-controller.ts` | `runDeliveryGate` call (~L5062) | `routeProfile: lockedRouteFamily \|\| routeProfile \|\| ...` |
+| `finalization-gate.ts` | `isEthicsRoute` (~L3091) | `(_finGateLockedFamily ?? sessionRouteProfile) === "decision_ethics_tradeoff"` |
+
+## Gate-fail V2 architecture note
+
+In V2 mode (`AUTHORITATIVE_SYNTHESIS_STATE_V1=true`), the gate-fail block returns at line 5634 WITHOUT calling `persistTerminalOutcome`. The gate-fail resolver's advisory output is NOT persisted in V2 mode. The actual delivery path requires synthesis to SUCCEED so the delivery gate PASSES, and `persistTerminalOutcome` runs on the gate-passed path. Fixes to the gate-fail resolver are defense-in-depth only; the primary unblock must happen upstream (delivery gate + finalization gate).

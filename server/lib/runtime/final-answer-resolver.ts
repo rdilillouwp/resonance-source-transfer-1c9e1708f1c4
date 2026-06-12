@@ -1208,8 +1208,15 @@ function _resolveFinalPublicAnswerImpl(
   function tryNonDecisionPersonalAdvisoryRecovery(
     triggerReason: string,
   ): FinalAnswerResolverResult | null {
+    // Accept both routeProfile and lockedRouteFamily: when the governor reclassified
+    // the session from "decision_ethics_tradeoff" to "personal_advisory_reflection",
+    // routeProfile still carries the legacy value while lockedRouteFamily holds the
+    // authoritative effective family. Either match triggers this recovery path.
+    const isPersonalAdvisory =
+      routeProfile === "personal_advisory_reflection" ||
+      lockedRouteFamily === "personal_advisory_reflection";
     if (
-      routeProfile !== "personal_advisory_reflection" ||
+      !isPersonalAdvisory ||
       safetyBlocked ||
       structurallyIncoherent ||
       subjectMissingBeyondRecovery ||
@@ -1561,7 +1568,15 @@ function _resolveFinalPublicAnswerImpl(
   }
 
   const resolverReasons: string[] = [];
-  const isEthicsRoute = routeProfile === "decision_ethics_tradeoff";
+  // When lockedRouteFamily is "personal_advisory_reflection" the governor has
+  // reclassified this session OUT of the ethics route family. routeProfile is
+  // stamped before the governor's locked family runs, so it may still carry
+  // "decision_ethics_tradeoff" even though the effective family is personal advisory.
+  // isEthicsRoute controls the refusal-gate, rescue-rung, and PDO delivery branches
+  // that are exclusive to decision_ethics_tradeoff. A reclassified session must NOT
+  // inherit ethics-route behaviour — it should proceed through the personal advisory
+  // delivery channels instead.
+  const isEthicsRoute = routeProfile === "decision_ethics_tradeoff" && lockedRouteFamily !== "personal_advisory_reflection";
   let candidatesEvaluated = 0;
   let candidatesRejected = 0;
   // Task #1510 — Step 3: normalization loop guard.

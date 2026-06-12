@@ -3079,8 +3079,14 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
 
   // Task #601: Ethics answer contract enforcement — runs only for decision_ethics_tradeoff sessions.
   // Validates 6-section order + quality flags. Failure blocks certification, forces degraded.
+  // Task #1289 parity: prefer lockedRouteFamily (governor-locked family) over the legacy
+  // session.routeProfile which can carry "decision_ethics_tradeoff" even after the governor
+  // reclassified the session as personal_advisory_reflection. Using the stale routeProfile
+  // here would apply the 6-section ethics contract to personal_advisory_reflection output,
+  // causing spurious forceDegraded and blocking advisory delivery.
   const sessionRouteProfile = session.routeProfile as string | undefined;
-  const isEthicsRoute = sessionRouteProfile === "decision_ethics_tradeoff";
+  const _finGateLockedFamily = (ai.lockedRouteFamily as string | null) ?? null;
+  const isEthicsRoute = (_finGateLockedFamily ?? sessionRouteProfile) === "decision_ethics_tradeoff";
   if (isEthicsRoute && finalOutputText.length > 50) {
     const ethicsContract = validateEthicsAnswerContract(finalOutputText);
     if (!ethicsContract.valid) {

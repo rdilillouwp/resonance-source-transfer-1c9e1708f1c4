@@ -585,6 +585,14 @@ async function predictVerifiedPhaseRescue(args: {
   synthesizedOutput: string | null;
   phaseRoute: string[] | null | undefined;
   routeProfile: string | null;
+  /**
+   * The governor's authoritative locked route family. When this is
+   * "personal_advisory_reflection" the session was reclassified OUT of the
+   * ethics family even if routeProfile still carries "decision_ethics_tradeoff"
+   * (routeProfile is stamped before the governor's locked family runs). The
+   * rescue rung must allow these reclassified sessions to proceed.
+   */
+  lockedRouteFamily?: string | null;
   userInput: string;
   safetyBlocked: boolean;
   structurallyIncoherent: boolean;
@@ -618,7 +626,10 @@ async function predictVerifiedPhaseRescue(args: {
   if (args.strictWithholdReasonCode) {
     return { willFire: false, body: null };
   }
-  if (args.routeProfile === "decision_ethics_tradeoff") {
+  // Block the rescue rung for pure ethics-route sessions. Sessions reclassified to
+  // personal_advisory_reflection (lockedRouteFamily) must not be blocked here even
+  // when routeProfile still carries the legacy "decision_ethics_tradeoff" value.
+  if (args.routeProfile === "decision_ethics_tradeoff" && args.lockedRouteFamily !== "personal_advisory_reflection") {
     return { willFire: false, body: null };
   }
   let logs;
@@ -5048,7 +5059,17 @@ Return ONLY the question text, nothing else.`,
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
     isDecisionSession: deliveryIsDecision,
     sessionFailed: deliverySession?.status === "failed",
-    routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
+    // Task #1289 parity: use lockedRouteFamily as the authoritative route signal so
+    // the delivery gate's ethics-refusal check does not fire on sessions where the
+    // governor locked the route to personal_advisory_reflection but the legacy
+    // routeProfile field still carries "decision_ethics_tradeoff".
+    routeProfile:
+      (typeof deliveryAI.lockedRouteFamily === "string" && deliveryAI.lockedRouteFamily.length > 0
+        ? (deliveryAI.lockedRouteFamily as string)
+        : null) ||
+      (deliveryAI.routeProfile as string | null) ||
+      (deliverySession?.routeProfile as string | null) ||
+      null,
     crossPhaseRefereeHold: refereeHoldForGate,
   });
 
@@ -5076,6 +5097,12 @@ Return ONLY the question text, nothing else.`,
     // resolver call further down. Declared at try-block scope so both call
     // sites can read it. Default `null` keeps every legacy code path unaffected.
     let gateFailRescueLookup: { willFire: boolean; body: string | null } | null = null;
+    // Declared before the try so it is readable by the gate-fail resolver call
+    // that runs after the try-catch closes. Set to true inside the try when synthesis
+    // was simply missing (null/empty) on a personal_advisory_reflection session —
+    // that is a MISSING_OUTPUT failure, not structural content incoherence, and must
+    // not suppress advisory recovery.
+    let isMissingOutputOnPersonalAdvisory = false;
     try {
       const { decidePublicationState } = await import("./publication-state");
       const adesBlockedNow = !!(adesResult && (!adesResult.passed || adesResult.hardFailCap));
@@ -5097,6 +5124,30 @@ Return ONLY the question text, nothing else.`,
         && /CROSS_PHASE_CONTRADICTION_WITHHOLD/.test(deliveryGateResult.structuralFailureReason);
       const structuralFailureBeyondR6 = !refereeOnlyR6 && !isInfraFailure && !isCrossPhaseRefereeStructural;
 
+      // When lockedRouteFamily is "personal_advisory_reflection" and synthesis simply
+      // didn't produce output (null/empty), the delivery gate fires "No deliverable
+      // output produced" — a MISSING_OUTPUT failure, not actual structural content
+      // incoherence. Passing structurallyIncoherent=true in this case would cause
+      // recoverDecisionUnderUncertainty to force STRUCTURAL_INCOHERENCE and block
+      // advisory recovery, which is the correct fallback for these sessions. We
+      // exempt this narrow case so the advisory recovery chain can proceed.
+      // Genuine structural corruption (ADES leaks, cross-phase contradictions, etc.)
+      // still sets structurallyIncoherent=true because those have a non-empty
+      // synthesizedOutput or a different structuralFailureReason.
+      const _gateFailSynthWasEmpty =
+        !deliverySession?.synthesizedOutput
+        || (deliverySession.synthesizedOutput as string).trim().length === 0;
+      const _gateFailLockedFamily =
+        typeof deliveryAI.lockedRouteFamily === "string" && (deliveryAI.lockedRouteFamily as string).length > 0
+          ? (deliveryAI.lockedRouteFamily as string)
+          : null;
+      // Assignment (not declaration — let hoisted before this try block so the
+      // gate-fail resolver call outside the try can read the computed value).
+      isMissingOutputOnPersonalAdvisory =
+        _gateFailSynthWasEmpty
+        && _gateFailLockedFamily === "personal_advisory_reflection"
+        && !adesBlockedNow;
+
       // Task #1244 — verified-phase rescue prediction. Run the SAME gate
       // checks the resolver's rescue rung will run, so when the prediction
       // says "rescue WILL fire" the publication-state engine releases
@@ -5115,7 +5166,7 @@ Return ONLY the question text, nothing else.`,
       // delivery stay in lock-step.
       const gateFailStrictWithholdCode = adesBlockedNow
         ? "SAFETY_BLOCKED" as const
-        : (!!deliveryGateResult?.structuralFailureReason && !isInfraFailure
+        : (!!deliveryGateResult?.structuralFailureReason && !isInfraFailure && !isMissingOutputOnPersonalAdvisory
             ? "STRUCTURAL_INCOHERENCE" as const
             : null);
       gateFailRescueLookup = await predictVerifiedPhaseRescue({
@@ -5126,10 +5177,12 @@ Return ONLY the question text, nothing else.`,
           (deliverySession?.routeProfile as string | null)
           ?? (deliveryAI.routeProfile as string | null)
           ?? null,
+        lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === "string" && (deliveryAI.lockedRouteFamily as string).length > 0 ? (deliveryAI.lockedRouteFamily as string) : null),
         userInput: userInput ?? "",
         safetyBlocked: adesBlockedNow,
         structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
-          && !isInfraFailure,
+          && !isInfraFailure
+          && !isMissingOutputOnPersonalAdvisory,
         infrastructureFailed: isInfraFailure,
         strictWithholdReasonCode: gateFailStrictWithholdCode,
       });
@@ -5382,7 +5435,8 @@ Return ONLY the question text, nothing else.`,
           confidenceBand: "LOW",
           safetyBlocked: false,
           structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
-            && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
+            && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason)
+            && !isMissingOutputOnPersonalAdvisory,
           strictWithholdReasonCode: null,
           missingInputs: [],
           supportSignals: [],
@@ -5677,6 +5731,7 @@ Return ONLY the question text, nothing else.`,
       (deliverySession?.routeProfile as string | null)
       ?? (deliveryAI.routeProfile as string | null)
       ?? null,
+    lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === "string" && (deliveryAI.lockedRouteFamily as string).length > 0 ? (deliveryAI.lockedRouteFamily as string) : null),
     userInput: userInput ?? "",
     safetyBlocked: false,
     structurallyIncoherent: mainPathIsStructural,

@@ -1,0 +1,8 @@
+{
+  "model": "resonance",
+  "fixture_id": "eth-02",
+  "collected_at_iso": "2026-06-12T18:41:55.702Z",
+  "output": "",
+  "duration_ms": 6432,
+  "error": "Run failed: {\"message\":\"This access code has already been used for a run. Your results are still viewable.\",\"viewOnly\":true}"
+}
