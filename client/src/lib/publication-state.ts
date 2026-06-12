@@ -224,9 +224,9 @@ function deriveRecommendedNextStep(
     case "withheld":
       return variant === "soft"
         ? "Add the specific details that are still unknown, then re-analyze."
-        : null;
+        : "This question may work better with more context or a different angle. Add specific details, rephrase, or try a different framing and run again.";
     case "failed":
-      return null;
+      return "This was a system-side issue — your question is valid. Re-running the same input typically succeeds.";
   }
 }
 

@@ -9,7 +9,7 @@ import {
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
   Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
   Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle, FileText, Share2,
-  Globe,
+  Globe, RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -2644,6 +2644,10 @@ export default function SessionView() {
     reasonLine: string;
   } | null>(null);
 
+  const [retrying, setRetrying] = useState(false);
+  const [retryDialogOpen, setRetryDialogOpen] = useState(false);
+  const [retryInput, setRetryInput] = useState("");
+
   const { data, isLoading, error } = useQuery<PublicSessionViewData>({
     queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode, "public"],
     queryFn: async () => {
@@ -3242,18 +3246,108 @@ export default function SessionView() {
           </DialogContent>
         </Dialog>
 
+        {/* Retry dialog — withheld states. Pre-fills original prompt for editing.
+            Submits via POST /api/public/run and navigates to the new session. */}
+        <Dialog open={retryDialogOpen} onOpenChange={(open) => {
+          setRetryDialogOpen(open);
+          if (!open) setRetrying(false);
+        }}>
+          <DialogContent
+            className="max-w-xl"
+            style={{ background: "#0b1220", border: "1px solid rgba(0,229,255,0.20)" }}
+            data-testid="dialog-retry-withheld"
+          >
+            <DialogHeader>
+              <DialogTitle className="font-orbitron text-sm tracking-widest" style={{ color: "rgba(0,229,255,0.90)" }}>
+                Run again
+              </DialogTitle>
+              <DialogDescription className="text-xs leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
+                Edit your question below — adding more context or rephrasing often produces a stronger result.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 pt-1">
+              <textarea
+                value={retryInput}
+                onChange={(e) => setRetryInput(e.target.value)}
+                rows={6}
+                className="w-full rounded-lg px-3 py-2.5 text-sm font-mono leading-relaxed resize-none focus:outline-none"
+                style={{
+                  background: "rgba(0,0,0,0.30)",
+                  border: "1px solid rgba(0,229,255,0.22)",
+                  color: "rgba(255,255,255,0.85)",
+                }}
+                placeholder="Your question…"
+                data-testid="textarea-retry-input"
+              />
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setRetryDialogOpen(false)}
+                  className="text-xs px-3 py-1.5 rounded-lg transition-opacity hover:opacity-70"
+                  style={{ color: "rgba(255,255,255,0.45)", border: "1px solid rgba(255,255,255,0.12)" }}
+                  data-testid="button-retry-cancel"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={retrying || !retryInput.trim()}
+                  onClick={async () => {
+                    const input = retryInput.trim();
+                    if (!input || retrying) return;
+                    setRetrying(true);
+                    try {
+                      const res = await fetch("/api/public/run", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
+                        body: JSON.stringify({
+                          input,
+                          provider: effectiveData.provider ?? "openai",
+                          contentType: "auto",
+                          executionMode: "analyze",
+                          priorSessionId: sessionId,
+                        }),
+                      });
+                      if (!res.ok) {
+                        const err = await res.json().catch(() => ({ message: "Could not start analysis" }));
+                        toast({ title: "Run failed", description: err.message || "Could not start. Please try again.", variant: "destructive" });
+                        return;
+                      }
+                      const body = await res.json();
+                      if (body.sessionId) {
+                        window.location.href = `/?sessionId=${body.sessionId}`;
+                      } else {
+                        toast({ title: "Run failed", description: "Analysis started but no session ID returned.", variant: "destructive" });
+                      }
+                    } catch {
+                      toast({ title: "Run failed", description: "Could not start. Please try again.", variant: "destructive" });
+                    } finally {
+                      setRetrying(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-opacity hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{ background: "rgba(0,229,255,0.14)", border: "1px solid rgba(0,229,255,0.35)", color: "rgba(0,229,255,0.95)" }}
+                  data-testid="button-retry-submit"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${retrying ? "animate-spin" : ""}`} />
+                  {retrying ? "Starting…" : "Run analysis"}
+                </button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
         <CompactHeader
           data={effectiveData}
           isV2Session={isV2Session}
           suppressLegacyTerminalReads={suppressLegacyTerminalReads}
         />
 
-        {/* Task #1082 — PublicationStateBanner. Read-only renderer for
-            the four publication states (certified / advisory / withheld /
-            failed) plus an expandable "Why this is advisory" panel whose
-            three lines are derived from publicationReasonCode (or
-            publicOutcome.advisoryCauses). Sits on every result page so
-            the user always knows the system's stance on its own answer. */}
+        {/* Task #1082 / Task #1954 — PublicationStateBanner. Read-only renderer for
+            the four publication states (certified / advisory / withheld / failed)
+            plus an expandable "Why this is advisory" panel. Always shows a next-step
+            and retry action for all terminal states (withheld + failed). */}
         <div className="mb-5" data-testid="section-publication-state">
           <PublicationStateBanner
             publicationState={v2PublicationState}
@@ -3265,6 +3359,45 @@ export default function SessionView() {
               effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "LOW" ? 25 :
               null
             }
+            retryLoading={retrying}
+            onRetry={effectiveData.userInput ? async () => {
+              const input = effectiveData.userInput!;
+              if (v2PublicationState === "failed") {
+                setRetrying(true);
+                try {
+                  const res = await fetch("/api/public/run", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({
+                      input,
+                      provider: effectiveData.provider ?? "openai",
+                      contentType: "auto",
+                      executionMode: "analyze",
+                      priorSessionId: sessionId,
+                    }),
+                  });
+                  if (!res.ok) {
+                    const err = await res.json().catch(() => ({ message: "Could not start re-run" }));
+                    toast({ title: "Re-run failed", description: err.message || "Could not start re-run. Please try again.", variant: "destructive" });
+                    return;
+                  }
+                  const body = await res.json();
+                  if (body.sessionId) {
+                    window.location.href = `/?sessionId=${body.sessionId}`;
+                  } else {
+                    toast({ title: "Re-run failed", description: "Analysis started but no session ID returned.", variant: "destructive" });
+                  }
+                } catch {
+                  toast({ title: "Re-run failed", description: "Could not start re-run. Please try again.", variant: "destructive" });
+                } finally {
+                  setRetrying(false);
+                }
+              } else {
+                setRetryInput(input);
+                setRetryDialogOpen(true);
+              }
+            } : undefined}
           />
         </div>
 

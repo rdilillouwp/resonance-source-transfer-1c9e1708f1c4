@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Info,
   AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 import {
   derivePublicationStateView,
@@ -17,7 +18,7 @@ import {
 } from "@/lib/publication-state";
 
 /**
- * PublicationStateBanner (Task #1082 / Task #1736)
+ * PublicationStateBanner (Task #1082 / Task #1736 / Task #1954)
  *
  * Presentation-only. Reads `publicationState`, `publicationReasonCode`,
  * and optional score fields and renders:
@@ -29,8 +30,9 @@ import {
  *   4. Advisory only: expandable detail — What's grounded / What's still
  *      open (unknown-vs-unknowable split) / What would strengthen / How
  *      to use this.
- *   5. Always-visible Recommended Next Step for certified, advisory, and
- *      withheld-soft. Suppressed for serious withheld and failed.
+ *   5. Always-visible Recommended Next Step for all states. When `onRetry`
+ *      is provided, also renders a retry button (Try again / Re-run /
+ *      Re-analyze) for withheld and failed states.
  *   6. "About this result" expander with a state comparison table.
  *
  * Read-only — never mutates server state or recomputes publicationState.
@@ -39,6 +41,16 @@ import {
 interface PublicationStateBannerProps extends PublicationStateInput {
   testId?: string;
   className?: string;
+  /**
+   * Called when the user clicks the retry / re-run / re-analyze button.
+   * If omitted, no retry button is rendered for any state.
+   */
+  onRetry?: () => void;
+  /**
+   * When true, the retry button shows a loading state and is disabled.
+   * Use while an async retry is in flight.
+   */
+  retryLoading?: boolean;
 }
 
 // ─── Visual config ─────────────────────────────────────────────────────────
@@ -264,8 +276,17 @@ function ComparisonTable({ fg, border }: { fg: string; border: string }) {
 
 // ─── Main component ─────────────────────────────────────────────────────────
 
+function retryButtonLabel(
+  state: PublicationStateBannerData["state"],
+  variant: WithheldVariant | null,
+): string {
+  if (state === "failed") return "Re-run";
+  if (state === "withheld" && variant === "soft") return "Re-analyze";
+  return "Try again";
+}
+
 export function PublicationStateBanner(props: PublicationStateBannerProps) {
-  const { testId = "publication-state-banner", className, ...input } = props;
+  const { testId = "publication-state-banner", className, onRetry, retryLoading = false, ...input } = props;
   const view = derivePublicationStateView(input);
   const vk = pickVisualKey(view.state, view.withheldVariant);
   const visual = VISUAL[vk];
@@ -475,7 +496,7 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
         {/* 7. Recommended next step — always visible, not expandable */}
         {view.recommendedNextStep && (
           <div
-            className="rounded-lg px-3 py-2.5"
+            className="rounded-lg px-3 py-2.5 space-y-2.5"
             style={{
               background: "rgba(0,0,0,0.16)",
               border: `1px solid ${visual.border}`,
@@ -494,6 +515,23 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
             >
               {view.recommendedNextStep}
             </p>
+            {onRetry && (view.state === "failed" || view.state === "withheld") && (
+              <button
+                type="button"
+                onClick={retryLoading ? undefined : onRetry}
+                disabled={retryLoading}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-opacity hover:opacity-80 active:opacity-60 disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  background: "rgba(0,0,0,0.22)",
+                  border: `1px solid ${visual.border}`,
+                  color: visual.fg,
+                }}
+                data-testid={`button-${testId}-retry`}
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${retryLoading ? "animate-spin" : ""}`} />
+                {retryLoading ? "Starting…" : retryButtonLabel(view.state, view.withheldVariant)}
+              </button>
+            )}
           </div>
         )}
 
