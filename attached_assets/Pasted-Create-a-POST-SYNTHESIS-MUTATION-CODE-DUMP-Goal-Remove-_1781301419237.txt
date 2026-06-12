@@ -1,0 +1,165 @@
+Create a POST_SYNTHESIS_MUTATION_CODE_DUMP.
+
+Goal:
+Remove speculation by dumping every code path that can mutate, replace, restructure, enforce, sanitize, or deliver final output after synthesis, especially any shape-driven decision logic that could still affect personal_advisory_reflection sessions.
+
+Do not modify code.
+
+Create:
+
+.local/downloads/POST_SYNTHESIS_MUTATION_CODE_DUMP_2026-06-10/
+
+Include full source files for:
+
+1. Decision quality guards
+- any file defining applyDecisionQualityGuards
+- any file calling applyDecisionQualityGuards
+- any helper it uses
+- any tests covering it
+
+2. ADES / absolute decision enforcement
+- absolute-decision-enforcer files
+- ADES gate files
+- ADES repair/enforcement files
+- ADES tests
+- any caller that passes final/synthesized output into ADES
+
+3. Delivery gate / final public answer assembly
+- delivery-gate files
+- final-answer delivery files
+- public answer assembly files
+- any file that chooses finalAnswer displayed to user
+- any file that writes finalAnswer to session/output DTO
+
+4. Post-synthesis repair / intent repair
+- repairMissingIntentPostSynthesis
+- correctSynthesisOutput
+- validateAndGateOutput
+- WHY enforcement
+- intent recovery
+- action-plan enforcement
+- section/header repair
+- any function that appends, removes, or rewrites output sections
+
+5. Route guards and route context at mutation time
+- definitions and callers for:
+  - lockedRouteFamily
+  - routeProfile
+  - routeFamily
+  - isDecisionalShape
+  - personal_advisory_reflection
+  - decision_analysis
+  - decision_ethics_tradeoff
+- any code that maps route family/profile to postprocessor eligibility
+
+6. Benchmark affected outputs
+- rel-01, rel-02, rel-03, car-02 pre-fix outputs
+- post-fix outputs if available
+- score JSON for those fixtures
+- judge rationales for those fixtures
+
+Also produce these audit files:
+
+1. MUTATION_CALL_GRAPH.md
+Trace:
+synthesized output
+→ correction/sharpening
+→ decision quality guards
+→ hard override
+→ ADES
+→ output contract gate
+→ delivery gate
+→ persisted/displayed finalAnswer
+
+For every step:
+- file
+- function
+- input field
+- output field
+- can mutate?
+- can replace whole answer?
+- route guard used?
+- shape guard used?
+- personal_advisory_reflection excluded?
+
+2. SHAPE_DRIVEN_MUTATION_INDEX.md
+List every mutation path that uses question shape, decisional phrasing, “should I,” “is it right,” or similar triggers instead of route family.
+
+For each:
+- function
+- file
+- trigger
+- mutation performed
+- whether personal_advisory_reflection can enter
+- bug risk: high/medium/low
+- recommended guard
+
+3. ROUTE_GUARD_COVERAGE.md
+For each mutation function:
+- has lockedRouteFamily guard?
+- has routeProfile guard?
+- fallback behavior if lockedRouteFamily is null
+- fallback behavior if routeProfile is null/wrong
+- route families explicitly allowed
+- route families explicitly blocked
+
+4. SECTION_HEADER_ORIGIN_INDEX.md
+Search for and index exact origins of:
+- WHERE MY REASONING BREAKS
+- WHAT THIS SYSTEM DID DIFFERENTLY
+- USER'S ORIGINAL QUESTION
+- NEXT 3 ACTIONS
+- WHAT THIS IS REALLY ABOUT
+- WHAT DESERVES YOUR ATTENTION
+- WHEN THIS CHANGES
+- DECISION:
+- PRIMARY RISK:
+- WHY:
+- WHAT TO DO NEXT
+- NEXT STEP
+- ACTIONS
+
+For each:
+- file
+- function/template
+- intended route family
+- public or internal
+- can appear in personal_advisory_reflection?
+
+5. AFFECTED_FIXTURE_TRACE.md
+For rel-01, rel-02, rel-03, car-02:
+- original routeFamily / lockedRouteFamily / routeProfile if available
+- all post-synthesis mutation functions that ran if logs exist
+- exact section headers present in final output
+- Judge A score/rationale
+- Judge B score/rationale
+- whether contamination was visible label leak, tone/structure contamination, or normal synthesis weakness
+
+6. OPEN_QUESTIONS_FOR_AUDITOR.md
+Answer or leave explicit unknown:
+- Is applyDecisionQualityGuards still shape-driven?
+- Can ADES still run on personal_advisory_reflection?
+- Can delivery gate still require NEXT 3 ACTIONS for non-decision advisory?
+- Is lockedRouteFamily always populated at post-synthesis time?
+- If lockedRouteFamily is null, can routeProfile fallback misclassify?
+- Are section headers stripped downstream or prevented upstream?
+- Does benchmark scoring consume persisted finalAnswer or raw pre-sanitized output?
+
+Rules:
+- Do not summarize instead of including source.
+- Include full files.
+- Preserve directory structure.
+- Exclude node_modules, dist, build artifacts, lockfiles.
+- If unsure whether relevant, include it and explain.
+- Do not run benchmarks.
+- Do not change code.
+
+Zip as:
+
+.local/downloads/POST_SYNTHESIS_MUTATION_CODE_DUMP_2026-06-10.zip
+
+Then report:
+- total files included
+- top 10 most important files
+- exact zip path
+- files expected but not found
