@@ -213,7 +213,10 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
       : row.subline;
   const failureSummary = scrub(rawFailureSummary) || row.subline;
   const withheldReasonMessage = isWithheld
-    ? resolveWithheldReasonMessage(safeStatus.withholdReasonCode, safeStatus.publicationReasonCode)
+    ? (resolveWithheldReasonMessage(safeStatus.withholdReasonCode, safeStatus.publicationReasonCode)
+        ?? (typeof safeStatus.hardlockReason === "string" && safeStatus.hardlockReason.length > 0
+          ? scrub(safeStatus.hardlockReason) || null
+          : null))
     : null;
   const failureReasons = scrubList(safeStatus.failureReasons);
   const rawPartial =
