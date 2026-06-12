@@ -434,8 +434,20 @@ export function validateNoForbiddenPhaseFamily(
   phaseId: string,
   isDecisionSession: boolean,
   phaseDef?: { phaseFamily?: string },
+  sessionRouteFamily?: string,
 ): { valid: boolean; family: PhaseFamily | null; error: string | null } {
   if (!isDecisionSession) {
+    return { valid: true, family: resolvePhaseFamily(phaseId, phaseDef), error: null };
+  }
+
+  // Bug-fix: ethics_phase_* have family "ethics_constraint_capture" which is not in
+  // the PhaseFamily union, causing resolvePhaseFamily to return null → forbidden.
+  // When the session is explicitly routed as decision_ethics_tradeoff, ethics phases
+  // are the CORRECT phases — they must be allowed, not rerouted away.
+  if (
+    sessionRouteFamily === "decision_ethics_tradeoff" &&
+    phaseId.startsWith("ethics_phase_")
+  ) {
     return { valid: true, family: resolvePhaseFamily(phaseId, phaseDef), error: null };
   }
 

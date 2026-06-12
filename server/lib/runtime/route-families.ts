@@ -182,10 +182,10 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
     signalPatterns: [
       /\b(ethical|ethically|ethics|moral|morally|morality|normative)\b/i,
       /\b(right\s+thing|wrong\s+thing|right\s+to\s+do|wrong\s+to\s+do)\b/i,
-      /\b(ought|should\s+I|is\s+it\s+right|is\s+it\s+wrong|justify|justifiable)\b/i,
+      /\b(ought|is\s+it\s+right|is\s+it\s+wrong|justify|justifiable)\b/i,
       /\b(tradeoffs?|trade[\s-]?offs?|competing\s+(values?|principles?|obligations?))/i,
       /\b(harm|harming|hurt|injure|damage|responsibility|accountab)\b/i,
-      /\b(fairness|justice|autonomy|dignity|consent|rights?)\b/i,
+      /\b(fairness|justice|autonomy|dignity|consent|rights)\b/i,
       /\b(utilitarian|deontolog|consequentialis|virtue\s+ethics|kantian)\b/i,
       /\b(moral\s+(dilemma|question|problem|choice|conflict|tension))\b/i,
       /\b(how\s+should\s+(a\s+)?(decision\s+be\s+made|we\s+decide))\b/i,
@@ -469,7 +469,7 @@ export interface RouteFamilyClassification {
   fallbackUsed: boolean;
 }
 
-export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.1.0"; // Task #1794: M&A / corporate acquisition signal expansion
+export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.2.0"; // Bug-fix: remove over-broad `should I` / `right` (singular) ethics signals + personal-context override
 export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
 export const SAFE_FALLBACK_ROUTE: RouteFamilyId = "personal_advisory_reflection";
 
@@ -650,6 +650,31 @@ export function classifyRouteFamily(
     bestScore = Math.max(personalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
     scores.personal_advisory_reflection.matchedSignals.push(
       `precedence_personal_over_decision_ethics_consumer(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)})`,
+    );
+  }
+
+  // ── Bug-fix: personal/career/relationship inputs misrouted to decision_ethics_tradeoff ──
+  // The removed `should\s+I` and singular `right` patterns were too broad and caught
+  // personal advice questions ("Should I break up?", "Are they right about this?").
+  // This override is a defense-in-depth safety net for any residual edge-cases where
+  // ethics still wins with low confidence AND no genuine normative vocabulary is present
+  // AND the input contains first-person personal/career/relationship context signals.
+  const ETHICS_GENUINE_VOCAB_RX =
+    /\b(ethical|ethically|ethics|moral|morally|morality|normative|tradeoffs?|utilitarian|deontolog|consequentialis|virtue\s+ethics|kantian|moral\s+dilemma|moral\s+question|moral\s+conflict|moral\s+tension)\b/i;
+  const PERSONAL_RELATIONSHIP_CAREER_RX =
+    /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|coworker|colleague|boss|manager|mentor|career|job|salary|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|should\s+I\b|ought\s+I\b|I\s+(want|need|feel|felt|am\s+feeling|was\s+feeling|am\s+not|was\s+not|don't\s+know|can't\s+decide|can't\s+tell))\b/i;
+  if (
+    bestFamily === "decision_ethics_tradeoff" &&
+    bestScore <= 0.40 &&
+    !ETHICS_GENUINE_VOCAB_RX.test(input) &&
+    PERSONAL_RELATIONSHIP_CAREER_RX.test(input)
+  ) {
+    const prevScore = bestScore;
+    const personalScore = scores.personal_advisory_reflection.score;
+    bestFamily = "personal_advisory_reflection";
+    bestScore = Math.max(personalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    scores.personal_advisory_reflection.matchedSignals.push(
+      `precedence_personal_over_ethics_low_confidence(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)},noGenuineEthicsVocab=true)`,
     );
   }
 

@@ -903,7 +903,14 @@ async function runSequentialLoop(
       if (loopAI.isDecisionSession) {
         const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
         const loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === currentPhaseId);
-        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef);
+        const loopSessionRouteFamily = (
+          (typeof loopAI.lockedRouteFamily === "string" && loopAI.lockedRouteFamily.length > 0)
+            ? loopAI.lockedRouteFamily
+            : (typeof loopAI.routeFamily === "string" && loopAI.routeFamily.length > 0)
+              ? loopAI.routeFamily
+              : undefined
+        ) as string | undefined;
+        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef, loopSessionRouteFamily);
         if (!familyCheck.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${currentPhaseId} (family=${familyCheck.family}) in decision session. Rerouting and restarting loop.`);
           await logRouteAuthorityFailure(sessionId, currentPhaseId, familyCheck.family, "reroute_from_forbidden_family");
@@ -1009,6 +1016,24 @@ async function runSequentialLoop(
               triggeringPhase: currentPhaseId || `phase_${i}`,
             }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             break;
+          }
+
+          // Bug 3 fix: a concurrent IIFE may have started a cognitive modeling pipeline
+          // for the original (forbidden) phase. Signal phase-controller to abort that
+          // IIFE's DB write if it hasn't fired yet, and clear any already-written result
+          // so the restarted route gets a clean cognitive slate.
+          try {
+            const { setCognitiveRestartAborted } = await import("./lib/runtime/phase-controller");
+            setCognitiveRestartAborted(sessionId);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              cognitiveModelingResult: null,
+            });
+            clearedAccumulators.push("cognitiveModelingResult (cleared — hard-restart cognitive abort guard set)");
+          } catch (_cogAbortErr) {
+            console.warn(
+              `[SEQ] Session ${sessionId}: cognitive restart abort setup failed (non-fatal):`,
+              _cogAbortErr instanceof Error ? _cogAbortErr.message : String(_cogAbortErr),
+            );
           }
 
           await storage.createAuditLog({

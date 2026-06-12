@@ -1,8 +1,8 @@
 {
   "model": "resonance",
   "fixture_id": "biz-01",
-  "collected_at_iso": "2026-06-12T06:33:47.810Z",
+  "collected_at_iso": "2026-06-12T07:39:29.179Z",
   "output": "",
-  "duration_ms": 2596,
-  "error": "Run failed: {\"message\":\"This access code has already been used for a run. Your results are still viewable.\",\"viewOnly\":true}"
+  "duration_ms": 94,
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
 }

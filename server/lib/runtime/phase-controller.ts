@@ -456,6 +456,16 @@ function setCachedPhaseResult(hash: string, output: string): void {
 // once for the same session (e.g., race between routes / post-loop recovery path).
 const _postDeliveryIifeStarted = new Set<number>();
 
+// Bug 3 fix: tracks sessions where a concurrent cognitive modeling IIFE must abort
+// its DB write because a decision-route hard restart occurred in the sequential loop
+// (routes.ts) while the IIFE was still in-flight. The Set is populated by the
+// routes.ts hard-restart handler via the exported setCognitiveRestartAborted() setter
+// and consumed (then cleared) inside the cogToken.claim("pipeline") commit block.
+const _cognitiveRestartAbortedSessions = new Set<number>();
+export function setCognitiveRestartAborted(sessionId: number): void {
+  _cognitiveRestartAbortedSessions.add(sessionId);
+}
+
 // Task #1721: Allows the escalation recovery handler in runSequentialLoop to clear
 // the dedup guard so that the second synthesis phase (phase_23) that runs after
 // recovery can invoke finalizeSession fully — rather than being short-circuited by
@@ -9167,7 +9177,18 @@ async function advanceSessionInner(
         // ALL buffered artifacts (knowledgeConfidence, consequenceSimulation,
         // epistemicGrounding) are written here atomically — no partial state possible.
         const pipelineWon = cogToken.claim("pipeline");
-        if (pipelineWon) {
+        // Bug 3 fix: if routes.ts hard-restarted this session due to a forbidden-phase
+        // reroute, abort the write — the restart cleared cognitiveModelingResult in the
+        // DB and the new route will run its own clean cognitive pipeline.
+        const _cogRestartAborted = pipelineWon && _cognitiveRestartAbortedSessions.has(sessionId);
+        if (_cogRestartAborted) {
+          _cognitiveRestartAbortedSessions.delete(sessionId);
+          console.warn(
+            `[COGNITIVE] Session ${sessionId}: Cognitive pipeline write aborted — ` +
+            `decision-route hard restart occurred during this IIFE execution. Result discarded.`,
+          );
+        }
+        if (pipelineWon && !_cogRestartAborted) {
           await patchAdaptiveIntelligence(sessionId, {
             ...(fourLayerHardFailed ? {
               fourLayerRunFailed: true,
@@ -9255,7 +9276,7 @@ async function advanceSessionInner(
             });
           }
           console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}${fourLayerHardFailed ? ", FOUR-LAYER-HARD-FAIL" : ""}`);
-        } else {
+        } else if (!_cogRestartAborted) {
           // Timeout already claimed the write slot — pipeline result is permanently discarded.
           // No DB writes happen: all artifacts were buffered in memory and the if(pipelineWon)
           // block was never entered. The timeout fallback was committed by the timeout branch.
