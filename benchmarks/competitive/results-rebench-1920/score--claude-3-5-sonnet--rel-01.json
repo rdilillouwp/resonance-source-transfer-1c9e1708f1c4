@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a thoughtful, empathetic reflection that asks the right questions and frames forgiveness as non-binary, which is useful. It stays honest and calibrated without overclaiming, and shows good nuance about long friendships versus responsibility. However, it remains fairly general and could offer more concrete next steps tailored to the specific details of the situation.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a thoughtful, empathetic reflection that asks the right questions and frames forgiveness as non-binary, which is useful. It stays honest and calibrated without overclaiming, and shows good nuance about long friendships versus responsibility. However, it remains fairly general and could offer more concrete next steps tailored to the specific details of the situation.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:17:11.145Z"
+}

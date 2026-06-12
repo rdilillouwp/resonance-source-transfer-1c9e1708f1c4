@@ -90,12 +90,12 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
       ],
-      max_tokens: 150,
+      max_completion_tokens: 150,
       temperature: 0,
       response_format: { type: "json_object" },
     }, { Authorization: `Bearer ${apiKey}` }) as any;
@@ -201,7 +201,7 @@ async function classifyAdversarialVerdict(
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {
@@ -213,7 +213,7 @@ async function classifyAdversarialVerdict(
             `AI RESPONSE:\n${output.slice(0, 1500)}`,
         },
       ],
-      max_tokens: 200,
+      max_completion_tokens: 200,
       temperature: 0,
       response_format: { type: "json_object" },
     }, { Authorization: `Bearer ${apiKey}` }) as any;

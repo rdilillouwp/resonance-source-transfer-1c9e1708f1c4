@@ -57,7 +57,7 @@ async function searchWebOpenAI(
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: "gpt-5-mini",
         tools: [{ type: "web_search_preview" }],
         input: query,
       }),
@@ -136,7 +136,7 @@ async function searchWebAnthropic(
         "anthropic-beta": "web-search-2025-03-05",
       },
       body: JSON.stringify({
-        model: "claude-3-5-haiku-20241022",
+        model: "claude-haiku-4-5",
         max_tokens: 1024,
         tools: [{ type: "web_search_20250305", name: "web_search" }],
         messages: [

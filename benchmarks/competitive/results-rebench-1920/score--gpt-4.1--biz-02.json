@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is practical, calibrated, and takes a clear stance (favoring doubling down unless the enterprise interest is validated). It uses the prompt's specifics (87 customers, single enterprise hint) and offers concrete next steps, but stays at a fairly high level rather than providing deep, bespoke analysis or templates. Overall it's competent and helpful without being exceptional or particularly memorable.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is practical, calibrated, and takes a clear stance (favoring doubling down unless the enterprise interest is validated). It uses the prompt's specifics (87 customers, single enterprise hint) and offers concrete next steps, but stays at a fairly high level rather than providing deep, bespoke analysis or templates. Overall it's competent and helpful without being exceptional or particularly memorable.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:15:58.295Z"
+}

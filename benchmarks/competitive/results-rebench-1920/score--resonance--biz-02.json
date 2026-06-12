@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation tailored to the situation (87 customers vs one enterprise lead) and outlines concrete low-risk steps to validate the new market. It is generally well-calibrated and acknowledges important caveats and failure modes, though it could have been stronger with more concrete metrics/timelines and avoided a minor mixed signal about confidence. Overall it's a decisive, nuanced, and actionable answer appropriate for a founder-level decision.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation tailored to the situation (87 customers vs one enterprise lead) and outlines concrete low-risk steps to validate the new market. It is generally well-calibrated and acknowledges important caveats and failure modes, though it could have been stronger with more concrete metrics/timelines and avoided a minor mixed signal about confidence. Overall it's a decisive, nuanced, and actionable answer appropriate for a founder-level decision.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:16:04.925Z"
+}

@@ -3348,3 +3348,15 @@ id = "x_iSxVIgGxgVZCu9IdVwu"
 uri = "file://.local/downloads/RESONANCE-FULL-WASTE-AUDIT-2026-06-11.md"
 type = "text"
 title = "RESONANCE Full Waste Audit — Final (50/50 Cash+Credit Request)"
+
+[[outputs]]
+id = "cv5xBJK1J_RCmEcr2WHkj"
+uri = "file://.local/downloads/track1-rebench-1920.txt"
+type = "text"
+title = "Track 1 Scores — rebench-1920"
+
+[[outputs]]
+id = "awjWRzugrQ38Ehg22iq4m"
+uri = "file://.local/downloads/track2-rebench-1920.txt"
+type = "text"
+title = "Track 2 Scores — rebench-1920 (full JSON)"

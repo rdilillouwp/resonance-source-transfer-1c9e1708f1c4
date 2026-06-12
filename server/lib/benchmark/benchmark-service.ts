@@ -94,7 +94,7 @@ export async function runBenchmarkHarness(options: BenchmarkRunOptions = {}) {
     triggerType = "manual",
     runAllFamilies = false,
     includeHoldouts = false,
-    model = "gpt-4.1",
+    model = "gpt-5",
   } = options;
 
   const allFamilies = await storage.getBenchmarkFamilies();

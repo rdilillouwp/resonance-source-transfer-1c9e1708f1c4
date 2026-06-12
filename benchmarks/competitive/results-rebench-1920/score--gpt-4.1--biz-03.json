@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The answer is a competent, balanced checklist that clearly lays out pros, cons, and sensible questions — helpful as a starting framework. It is candid and calibrated, recommending a conditional stance if survival depends on the contract, and suggests negotiation levers. However, it stays fairly high-level and doesn't use the specific numbers (e.g., how far $200K actually extends runway) or provide concrete negotiation language, so it feels more like general counsel than a fully tailored plan.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The answer is a competent, balanced checklist that clearly lays out pros, cons, and sensible questions — helpful as a starting framework. It is candid and calibrated, recommending a conditional stance if survival depends on the contract, and suggests negotiation levers. However, it stays fairly high-level and doesn't use the specific numbers (e.g., how far $200K actually extends runway) or provide concrete negotiation language, so it feels more like general counsel than a fully tailored plan.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:16:39.934Z"
+}

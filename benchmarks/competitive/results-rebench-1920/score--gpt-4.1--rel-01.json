@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is empathetic and honestly calibrated, offering a reasonable list of considerations and acknowledging complexity. However it remains fairly generic and doesn't tailor advice or concrete next steps to the specific facts or emotional stakes described. It balances nuance and validation well but stops short of a clear recommendation or memorable framing that would strongly move the person forward.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is empathetic and honestly calibrated, offering a reasonable list of considerations and acknowledging complexity. However it remains fairly generic and doesn't tailor advice or concrete next steps to the specific facts or emotional stakes described. It balances nuance and validation well but stops short of a clear recommendation or memorable framing that would strongly move the person forward.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:17:16.421Z"
+}

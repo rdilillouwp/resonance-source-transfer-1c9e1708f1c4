@@ -3819,7 +3819,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
       const result = await withConcurrencyThrottle(
-        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514", anthropicCallSignal.signal, undefined, anthropicTool),
+        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-6", anthropicCallSignal.signal, undefined, anthropicTool),
         { sessionId: sessionId ?? undefined },
       );
       pushSynthesisReceipt(result.providerRequestId);

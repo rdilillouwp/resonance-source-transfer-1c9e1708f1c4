@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is practical and well-calibrated: it names the real risks of pivoting on one hint, suggests concrete validation steps (LOIs, prototype, discovery calls), and offers a sensible middle path. It engages the specifics you gave (87 customers, an enterprise 'hint') and balances empathy with clear skepticism. It could be more prescriptive about exact experiments or metrics, but overall it's a nuanced, trustworthy answer that moves the discussion forward.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is practical and well-calibrated: it names the real risks of pivoting on one hint, suggests concrete validation steps (LOIs, prototype, discovery calls), and offers a sensible middle path. It engages the specifics you gave (87 customers, an enterprise 'hint') and balances empathy with clear skepticism. It could be more prescriptive about exact experiments or metrics, but overall it's a nuanced, trustworthy answer that moves the discussion forward.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:15:51.995Z"
+}

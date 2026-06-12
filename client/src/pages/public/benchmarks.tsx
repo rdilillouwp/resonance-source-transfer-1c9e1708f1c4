@@ -8,7 +8,7 @@ import { useLocation } from "wouter";
 
 const METRIC_META: Record<string, {
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
   description: string;
   howWeCount: string;
   color: string;

@@ -243,7 +243,7 @@ async function modelAssistedSemanticGrouping(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: SEMANTIC_GROUPING_PROMPT },
         { role: "user", content: `Constraints:\n${candidates.map((c, i) => `${i}. ${c.constraint}`).join("\n")}` },
@@ -443,7 +443,7 @@ async function runStructuredPairwiseComparison(
 ): Promise<{ winner: "A" | "B"; winningCriterion: WinningCriterion; reason: string; decisiveCriterionIndex: number }> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: PAIRWISE_STRUCTURED_PROMPT },
       { role: "user", content: `Constraint A: ${constraintA}\n\nConstraint B: ${constraintB}` },
@@ -576,7 +576,7 @@ async function classifyNonConstraintsWithModel(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: NON_CONSTRAINT_CLASSIFICATION_PROMPT },
         { role: "user", content: `Candidates:\n${unresolved.map((c, i) => `${i + 1}. ${c.constraint}`).join("\n")}` },
@@ -652,7 +652,7 @@ async function classifyConstraintsWithModel(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: CLASSIFICATION_PROMPT },
         { role: "user", content: `Constraints to classify:\n${constraints.map((c, i) => `${i + 1}. ${c}`).join("\n")}` },

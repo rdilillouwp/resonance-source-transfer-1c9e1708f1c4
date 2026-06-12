@@ -343,7 +343,7 @@ Important rules:
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1",
+    model: "gpt-5",
     messages: [
       {
         role: "system",
@@ -412,7 +412,7 @@ Return your response in this EXACT JSON format:
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1",
+    model: "gpt-5",
     messages: [
       {
         role: "system",

@@ -1594,7 +1594,7 @@ export async function finalizeSession(
 
           const clarQuestionResult = await callModel({
             provider: "openai",
-            model: "gpt-4.1-mini",
+            model: "gpt-5-mini",
             messages: [
               {
                 role: "system",

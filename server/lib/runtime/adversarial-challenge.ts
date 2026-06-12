@@ -180,7 +180,7 @@ export async function runAdversarialChallenge(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: ADVERSARIAL_CHALLENGE_PROMPT },
       { role: "user", content: userContent },
@@ -548,7 +548,7 @@ async function runMultiAngleAttacks(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: MULTI_ANGLE_ATTACK_PROMPT },
       { role: "user", content: userContent },

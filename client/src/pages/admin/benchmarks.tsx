@@ -469,8 +469,8 @@ export default function AdminBenchmarks() {
   const [statsOpen, setStatsOpen] = useState(true);
   const [runsOpen, setRunsOpen] = useState(true);
   const [configOpen, setConfigOpen] = useState(false);
-  const [baselineModel, setBaselineModel] = useState("gpt-4.1");
-  const [pipelineModel, setPipelineModel] = useState("gpt-4.1");
+  const [baselineModel, setBaselineModel] = useState("gpt-5");
+  const [pipelineModel, setPipelineModel] = useState("gpt-5");
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
   const [tierFilter, setTierFilter] = useState<DeliveryTierFilter>("ALL");
 
@@ -1154,7 +1154,7 @@ export default function AdminBenchmarks() {
                             <div className="px-4 py-3 border-b border-white/5 bg-black/20 space-y-3" data-testid={`detail-benchmark-${b.id}`}>
                               {latestResult.baselineModel && (
                                 <div className="text-xs font-mono text-white/35">
-                                  Models: {latestResult.baselineModel} (raw) vs Pipeline({latestResult.pipelineModel || "gpt-4.1"})
+                                  Models: {latestResult.baselineModel} (raw) vs Pipeline({latestResult.pipelineModel || "gpt-5"})
                                 </div>
                               )}
                               <div className="grid grid-cols-2 gap-3">

@@ -16,16 +16,14 @@ export interface BenchmarkModelConfig {
 }
 
 export const DEFAULT_MODEL_CONFIG: BenchmarkModelConfig = {
-  baselineModel: "gpt-4.1",
-  pipelineModel: "gpt-4.1",
+  baselineModel: "gpt-5",
+  pipelineModel: "gpt-5",
 };
 
 export const AVAILABLE_MODELS = [
-  { id: "gpt-4.1", label: "GPT-4.1", tier: "flagship" },
-  { id: "gpt-4.1-mini", label: "GPT-4.1 Mini", tier: "mid" },
+  { id: "gpt-5", label: "GPT-5", tier: "flagship" },
+  { id: "gpt-5-mini", label: "GPT-5 Mini", tier: "mid" },
   { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", tier: "budget" },
-  { id: "gpt-5", label: "GPT-4o", tier: "flagship" },
-  { id: "gpt-5-mini", label: "GPT-4o Mini", tier: "budget" },
 ] as const;
 
 export interface BenchmarkRunResult {
@@ -48,7 +46,7 @@ export interface BenchmarkRunResult {
 // - maxTokens: 8192 to avoid artificial truncation
 // NOTE: This is the benchmark-internal baseline, not the public session baseline.
 // Public session baselines use getDefaultModelForProvider() from providers/index.ts.
-export async function runSinglePass(input: string, model: string = "gpt-4.1"): Promise<string> {
+export async function runSinglePass(input: string, model: string = "gpt-5"): Promise<string> {
   const result = await callModel({
     provider: "openai",
     model,
@@ -61,7 +59,7 @@ export async function runSinglePass(input: string, model: string = "gpt-4.1"): P
   return result.output;
 }
 
-export async function runPipelineForBenchmark(input: string, model: string = "gpt-4.1"): Promise<{ output: string; failed: boolean; error?: string; adaptiveIntelligence?: Record<string, unknown> | null; sessionId?: number | null }> {
+export async function runPipelineForBenchmark(input: string, model: string = "gpt-5"): Promise<{ output: string; failed: boolean; error?: string; adaptiveIntelligence?: Record<string, unknown> | null; sessionId?: number | null }> {
   const { readFileSync } = await import("fs");
   const { join } = await import("path");
 

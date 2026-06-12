@@ -84,6 +84,38 @@ const SOFT_WITHHELD_CODES: ReadonlySet<string> = new Set([
   "WITHHELD_MISSING_CORE_OUTPUT",
 ]);
 
+// ─── Task #808: sanitized user-facing reason copy keyed by reason code ──────
+// IMPORTANT: no internal protocol detail, phase names, or component names here.
+const WITHHELD_REASON_COPY: Readonly<Record<string, string>> = {
+  WITHHELD_CLARIFICATION_REQUEST:
+    "The question was too ambiguous to produce a reliable analysis. Adding more context or rephrasing the question may allow the analysis to proceed.",
+  WITHHELD_EMPTY_OR_INVALID:
+    "The input could not be structured into a valid analysis. Check that the content is clear and complete, then try again.",
+  WITHHELD_MISSING_CORE_OUTPUT:
+    "A required component of the analysis was unavailable at the time of completion. This can sometimes be resolved by retrying.",
+  WITHHELD_ORCHESTRATION_TIMEOUT:
+    "The analysis exceeded its allowed time before reaching a conclusion. This is typically transient — retrying usually resolves it.",
+  WITHHELD_SAFETY_BOUNDARY:
+    "The content fell outside the boundaries of what can be analyzed safely.",
+  WITHHELD_INTEGRITY_FAILURE:
+    "The analysis could not reach a conclusion with sufficient internal consistency to be publishable.",
+  WITHHELD_ADVERSARIAL_CONTENT:
+    "The input contained patterns that prevented a reliable analysis from being produced.",
+  WITHHELD_INSUFFICIENT_BASIS:
+    "There was not enough information to reach a defensible conclusion.",
+};
+
+function resolveWithheldReasonMessage(
+  withholdReasonCode: string | null | undefined,
+  publicationReasonCode: string | null | undefined,
+): string | null {
+  const code = withholdReasonCode ?? publicationReasonCode ?? null;
+  if (!code) return null;
+  if (code in WITHHELD_REASON_COPY) return WITHHELD_REASON_COPY[code];
+  if (code.startsWith("WITHHELD_")) return "This analysis could not be completed as submitted.";
+  return null;
+}
+
 type WithheldVariant = "soft" | "serious";
 
 function resolveWithheldVariant(code: string | null | undefined): WithheldVariant {
@@ -180,6 +212,9 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
       ? safeStatus.failureSummary
       : row.subline;
   const failureSummary = scrub(rawFailureSummary) || row.subline;
+  const withheldReasonMessage = isWithheld
+    ? resolveWithheldReasonMessage(safeStatus.withholdReasonCode, safeStatus.publicationReasonCode)
+    : null;
   const failureReasons = scrubList(safeStatus.failureReasons);
   const rawPartial =
     row.partialAllowed &&
@@ -266,6 +301,16 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
               What happened
             </div>
             <p className="text-sm text-white/85 leading-relaxed">{failureSummary}</p>
+          </div>
+        )}
+
+        {/* Slot 3b: withheld reason (Task #808) — specific sanitized reason when available */}
+        {withheldReasonMessage && (
+          <div className="space-y-1" data-testid="block-withheld-reason">
+            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+              Why this was withheld
+            </div>
+            <p className="text-sm text-white/80 leading-relaxed">{withheldReasonMessage}</p>
           </div>
         )}
 

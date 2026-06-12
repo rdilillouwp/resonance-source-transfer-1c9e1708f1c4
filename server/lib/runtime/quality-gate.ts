@@ -163,7 +163,7 @@ export async function runQualityGate(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: QUALITY_GATE_PROMPT },
         {
@@ -319,7 +319,7 @@ export async function runQualityGate(
 
     const refinementResult = await callModel({
       provider: "openai",
-      model: "gpt-4.1-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: "You are a quality refinement engine. Fix the identified issues and hard validation failures while preserving all content and structure. For each named hard validation failure, perform a targeted surgical repair addressing the exact rejection condition described." },
         { role: "user", content: refinementPrompt },

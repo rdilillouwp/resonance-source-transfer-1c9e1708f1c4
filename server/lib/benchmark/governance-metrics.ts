@@ -129,10 +129,9 @@ async function deriveRegressionFamilyMetric(familyKeyPatterns: string[]): Promis
       const familyResults = await storage.getBenchmarkFamilyResultsByRun(run.id);
       const relevant = familyResults.filter(fr => matchedKeys.has(fr.familyKey));
       for (const fr of relevant) {
-        const casesPassed = fr.casesPassed ?? 0;
-        const casesRun = fr.casesRun ?? 0;
-        totalPassed += casesPassed;
-        totalCases += casesRun;
+        const score = parseFloat(fr.aggregateScore) || 0;
+        totalPassed += score;
+        totalCases += 1;
       }
       if (!lastRunDate && run.startedAt) {
         lastRunDate = new Date(run.startedAt);

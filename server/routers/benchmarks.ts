@@ -41,8 +41,8 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
     if (!benchmark) return res.status(404).json({ message: "Benchmark not found" });
 
     const { baselineModel, pipelineModel } = req.body || {};
-    const bModel = baselineModel || "gpt-4.1";
-    const pModel = pipelineModel || "gpt-4.1";
+    const bModel = baselineModel || "gpt-5";
+    const pModel = pipelineModel || "gpt-5";
 
     const resultRow = await storage.createBenchmarkResult({
       benchmarkId: benchmark.id,
@@ -392,8 +392,8 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
     const validModelIds = new Set(AVAILABLE_MODELS.map((m: { id: string }) => m.id));
     const { category, limit: batchLimit, baselineModel, pipelineModel, name } = req.body;
     const maxRuns = Math.min(Number(batchLimit) || 25, 50);
-    const bModel = baselineModel && validModelIds.has(baselineModel) ? baselineModel : "gpt-4.1";
-    const pModel = pipelineModel && validModelIds.has(pipelineModel) ? pipelineModel : "gpt-4.1";
+    const bModel = baselineModel && validModelIds.has(baselineModel) ? baselineModel : "gpt-5";
+    const pModel = pipelineModel && validModelIds.has(pipelineModel) ? pipelineModel : "gpt-5";
 
     const allBenchmarks = await storage.listBenchmarks();
     let candidates = category

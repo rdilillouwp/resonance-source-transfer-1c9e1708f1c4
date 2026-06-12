@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides a solid, calibrated framework and engages the key numbers (15% MoM, $180K ARR, valuation) while asking relevant diagnostic questions about runway, hires, and investor value-add. It stops short of giving concrete next steps or a clear recommendation, which makes it useful but not highly actionable or decisive. Overall it balances nuance and honesty well but could have offered more tailored calculations or negotiation options.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides a solid, calibrated framework and engages the key numbers (15% MoM, $180K ARR, valuation) while asking relevant diagnostic questions about runway, hires, and investor value-add. It stops short of giving concrete next steps or a clear recommendation, which makes it useful but not highly actionable or decisive. Overall it balances nuance and honesty well but could have offered more tailored calculations or negotiation options.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T00:15:04.555Z"
+}

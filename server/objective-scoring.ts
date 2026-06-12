@@ -114,7 +114,7 @@ Rules:
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1",
+    model: "gpt-5",
     messages: [
       { role: "system", content: prompt },
       {
