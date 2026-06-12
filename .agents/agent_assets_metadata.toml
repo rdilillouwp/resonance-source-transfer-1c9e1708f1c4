@@ -3408,3 +3408,9 @@ id = "hdEHp_4R055IjSw7BqDCj"
 uri = "file://.local/downloads/competitive-report-rebench-1920.json"
 type = "unspecified"
 title = "Competitive Report — rebench-1920 (JSON)"
+
+[[outputs]]
+id = "Qdi8qQL-2LqNtMXWneHC4"
+uri = "file://.local/downloads/OUTPUT_QUALITY_CODE_DUMP_2026-06-10.zip"
+type = "unspecified"
+title = "OUTPUT_QUALITY_CODE_DUMP_2026-06-10.zip"

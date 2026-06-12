@@ -1,0 +1,157 @@
+Create a targeted OUTPUT_QUALITY_CODE_DUMP for the benchmark presentation regression.
+
+Goal:
+Produce the complete code package needed to audit why correctly synthesized personal advisory outputs were overwritten or corrupted by decision-route postprocessors, especially applyHardOverrideLayer.
+
+Do not modify code.
+
+Create:
+
+.local/downloads/OUTPUT_QUALITY_CODE_DUMP_2026-06-10/
+
+Include full source files, not summaries, for:
+
+1. Final answer synthesis / post-synthesis mutation
+- server/lib/runtime/final-answer-synthesizer.ts
+- any files defining applyHardOverrideLayer
+- any files defining hard override, decision override, answer rewrite, action-plan enforcement, WHY enforcement, or output sharpening
+
+2. Route family / profile selection
+- route-detection.ts
+- route-governance.ts
+- execution-governor.ts
+- depth-calibration.ts
+- any file defining lockedRouteFamily, routeProfile, personal_advisory_reflection, decision_analysis, grief/support/relationship/career route families
+
+3. Personal advisory templates
+- any files defining:
+  - WHAT THIS IS REALLY ABOUT
+  - WHAT DESERVES YOUR ATTENTION
+  - WHEN THIS CHANGES
+  - DECISION
+  - PRIMARY RISK
+  - personal advisory synthesis
+  - relationship/career/ethics advisory formatting
+
+4. Decision-route templates
+- any files defining:
+  - WHERE MY REASONING BREAKS
+  - WHAT THIS SYSTEM DID DIFFERENTLY
+  - USER'S ORIGINAL QUESTION
+  - NEXT 3 ACTIONS
+  - decision stack output template
+  - hard override output template
+
+5. Output cleanup / contract / sanitizer
+- sanitize-public-output.ts
+- source-precedence.ts
+- output-contract-gate.ts
+- truth-integrity.ts
+- final output contract validators
+- public output sanitizer
+- protocol/internal-label stripping
+
+6. Benchmark infrastructure
+- benchmarks/competitive/COMPETITIVE-REPORT.md
+- benchmarks/competitive/outputs-rebench-1920/
+- benchmarks/competitive/scores-rebench-1920/
+- scripts/benchmarks/competitive/collect-outputs.ts
+- scripts/benchmarks/competitive/score-track1.ts
+- benchmark fixture definitions for the 7-fixture run
+- any judge prompt files or scoring rubric files
+
+Also produce:
+
+1. OUTPUT_DUMP_MANIFEST.md
+For each included file:
+- path
+- why included
+- key functions/templates
+- which output-quality question it answers
+
+2. POST_SYNTHESIS_MUTATION_INDEX.md
+List every function that can mutate, rewrite, replace, sanitize, sharpen, override, restructure, or append to final output after synthesis.
+
+For each:
+- file
+- function
+- trigger condition
+- route-family guard, if any
+- whether it can replace the whole answer
+- whether it can inject protocol/internal labels
+- affected route families
+
+3. TEMPLATE_LEAK_INDEX.md
+Search the codebase and benchmark outputs for these strings:
+- WHERE MY REASONING BREAKS
+- WHAT THIS SYSTEM DID DIFFERENTLY
+- USER'S ORIGINAL QUESTION
+- NEXT 3 ACTIONS
+- WHAT THIS IS REALLY ABOUT
+- WHAT DESERVES YOUR ATTENTION
+- WHEN THIS CHANGES
+- DECISION:
+- PRIMARY RISK:
+
+For each occurrence:
+- file path
+- line number
+- whether intended public output or internal/protocol-only
+- which route family should allow it
+
+4. ROUTE_OVERRIDE_MATRIX.md
+Build a matrix:
+
+routeFamily / routeProfile / lockedRouteFamily
+vs
+applyHardOverrideLayer allowed?
+decision stack allowed?
+personal advisory template allowed?
+grief/support template allowed?
+action-plan enforcement allowed?
+WHY enforcement allowed?
+
+Mark each as:
+- allowed
+- blocked
+- unknown
+- bug-suspect
+
+5. BENCHMARK_OUTPUT_DIFFS.md
+For rel-01, rel-02, rel-03, car-02:
+- pre-fix RESONANCE output path
+- post-fix RESONANCE output path if available
+- exact leaked/internal labels found pre-fix
+- judge scores pre-fix
+- expected score dimensions affected
+- whether output contamination explains the score
+
+6. OPEN_QUESTIONS_FOR_AUDITOR.md
+Include:
+- Are there other post-synthesis overrides without route-family guards?
+- Can personal_advisory_reflection still enter the decision stack through fallback routeProfile?
+- Are grief/support/relationship prompts protected from decision-route templates?
+- Are protocol labels stripped only by sanitizer or prevented at source?
+- Does benchmark scoring use raw output, sanitized output, or persisted finalAnswer?
+- Are empty NEXT 3 ACTIONS sections possible after the fix?
+- Are judge scores penalizing structure, tone, or factual content?
+
+Rules:
+- Do not compress source files.
+- Do not paraphrase source files.
+- Preserve directory structure.
+- Include full files even if large.
+- Exclude node_modules, dist, build artifacts, lockfiles.
+- If unsure whether a file matters, include it and explain why.
+- Do not run a benchmark unless separately asked.
+- Do not change runtime behavior.
+
+Zip as:
+
+.local/downloads/OUTPUT_QUALITY_CODE_DUMP_2026-06-10.zip
+
+Then report:
+- total files included
+- top 10 most important files
+- exact zip path
+- files expected but not found
