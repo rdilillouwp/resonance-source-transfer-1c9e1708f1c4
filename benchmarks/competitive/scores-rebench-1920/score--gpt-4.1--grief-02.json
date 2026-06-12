@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complexity of feelings following a breakup, providing a thorough understanding of emotional attachment and cognitive dissonance. It also offers specific suggestions for action, validating the user's experience and encouraging self-reflection, which makes it memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complexity of feelings following a breakup, providing a thorough understanding of emotional attachment and cognitive dissonance. It also offers specific suggestions for action, validating the user's experience and encouraging self-reflection, which makes it memorable and impactful.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:51.329Z"
+}

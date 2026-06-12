@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the situation, breaking down pros and cons while addressing specific concerns about cash flow and market competition that directly relate to the user's situation. It offers actionable alternatives and a clear summary, helping the user navigate a complex decision. The emotional undertone is supportive, although it could engage more deeply with the user's potential feelings of conflict regarding the decision.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the situation, breaking down pros and cons while addressing specific concerns about cash flow and market competition that directly relate to the user's situation. It offers actionable alternatives and a clear summary, helping the user navigate a complex decision. The emotional undertone is supportive, although it could engage more deeply with the user's potential feelings of conflict regarding the decision.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:28.670Z"
+}

@@ -133,8 +133,6 @@ function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHeal
 // the first one that returns HTTP 200. This mirrors the Anthropic adoption
 // pattern so both providers automatically degrade to what the key supports.
 const OPENAI_MODEL_PRIORITY: string[] = [
-  "gpt-5",
-  "gpt-5-mini",
   "gpt-4o",
   "gpt-4o-mini",
   "gpt-4-turbo",

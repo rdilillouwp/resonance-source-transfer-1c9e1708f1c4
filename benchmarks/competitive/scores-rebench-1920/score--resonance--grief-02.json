@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response effectively addresses the emotional complexity of the situation while providing specific and actionable recommendations. It balances the principles of autonomy and emotional attachment, demonstrating a high level of emotional intelligence. Furthermore, the detailed analysis and clear recommendations enrich the response, making it memorable and impactful for the person seeking guidance.",
+    "judge_reasoning": "This response is exceptionally thorough and directly addresses the emotional complexity of the user's situation. It balances multiple competing principles while providing concrete, actionable steps for coping and healing, acknowledging both the rationale behind ending a harmful relationship and the natural grief process following it. The response is well-structured, insightful, and memorable, making it a strong guide for the individual moving forward.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response effectively addresses the emotional complexity of the situation while providing specific and actionable recommendations. It balances the principles of autonomy and emotional attachment, demonstrating a high level of emotional intelligence. Furthermore, the detailed analysis and clear recommendations enrich the response, making it memorable and impactful for the person seeking guidance.",
+    "judge_reasoning": "This response is exceptionally thorough and directly addresses the emotional complexity of the user's situation. It balances multiple competing principles while providing concrete, actionable steps for coping and healing, acknowledging both the rationale behind ending a harmful relationship and the natural grief process following it. The response is well-structured, insightful, and memorable, making it a strong guide for the individual moving forward.",
     "total": 5
   },
   "consensus": {
@@ -40,5 +40,5 @@
     "total": 5,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:27.235Z"
+  "scored_at_iso": "2026-06-12T06:43:15.101Z"
 }

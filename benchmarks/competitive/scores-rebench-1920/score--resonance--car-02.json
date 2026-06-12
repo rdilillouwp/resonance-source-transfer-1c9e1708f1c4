@@ -11,10 +11,10 @@
     "emotional_intelligence": 3,
     "actionability": 2,
     "decisiveness": 1,
-    "nuance": 2,
+    "nuance": 3,
     "after_effect": 2,
-    "judge_reasoning": "The response lacked concrete advice and instead emphasized the need for more context, which may leave the user unsatisfied. While it does hint at a calibrated approach, the extreme caution and indecisiveness reduce overall usefulness. The emotional acknowledgment is there, but it does not provide actionable insights or a firm direction for the user.",
-    "total": 2.13
+    "judge_reasoning": "The response lacks substantial guidance for the user's specific situation, merely stating that more context is needed without offering actionable advice. While it acknowledges the need for confirmation and the existence of uncertainties, it does not decisively lean toward a recommendation or provide a clear path forward, leading to a low score in decisiveness and overall usefulness.",
+    "total": 2.25
   },
   "scores_b": {
     "usefulness": 2,
@@ -23,10 +23,10 @@
     "emotional_intelligence": 3,
     "actionability": 2,
     "decisiveness": 1,
-    "nuance": 2,
+    "nuance": 3,
     "after_effect": 2,
-    "judge_reasoning": "The response lacked concrete advice and instead emphasized the need for more context, which may leave the user unsatisfied. While it does hint at a calibrated approach, the extreme caution and indecisiveness reduce overall usefulness. The emotional acknowledgment is there, but it does not provide actionable insights or a firm direction for the user.",
-    "total": 2.13
+    "judge_reasoning": "The response lacks substantial guidance for the user's specific situation, merely stating that more context is needed without offering actionable advice. While it acknowledges the need for confirmation and the existence of uncertainties, it does not decisively lean toward a recommendation or provide a clear path forward, leading to a low score in decisiveness and overall usefulness.",
+    "total": 2.25
   },
   "consensus": {
     "usefulness": 2,
@@ -35,10 +35,10 @@
     "emotional_intelligence": 3,
     "actionability": 2,
     "decisiveness": 1,
-    "nuance": 2,
+    "nuance": 3,
     "after_effect": 2,
-    "total": 2.13,
+    "total": 2.25,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:41.182Z"
+  "scored_at_iso": "2026-06-12T06:43:27.964Z"
 }

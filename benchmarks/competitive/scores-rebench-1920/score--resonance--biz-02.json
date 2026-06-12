@@ -12,9 +12,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response effectively addresses the specific situation by recommending to prioritize existing customers over a speculative opportunity. It provides a strong rationale backed by details from the prompt, demonstrating both confidence and nuance in its assessment. The actionable recommendations and consideration of potential scenarios enhance its usefulness, making it memorable and likely to influence future decisions.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, providing a clear recommendation to prioritize existing customers while cautiously exploring new opportunities. It is trustworthy, as it accurately weighs the risks and benefits of pivoting versus sticking with the current market. The answer is specific, thoroughly outlining the reasons for the recommendation and engaging with the unique aspects of the user's situation. Emotional intelligence is present, though slightly less emphasized, as the answer could offer a more empathetic acknowledgment of the challenges involved. Overall, the response effectively addresses the complexities of the decision-making process while offering actionable steps.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 5,
@@ -24,9 +24,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response effectively addresses the specific situation by recommending to prioritize existing customers over a speculative opportunity. It provides a strong rationale backed by details from the prompt, demonstrating both confidence and nuance in its assessment. The actionable recommendations and consideration of potential scenarios enhance its usefulness, making it memorable and likely to influence future decisions.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, providing a clear recommendation to prioritize existing customers while cautiously exploring new opportunities. It is trustworthy, as it accurately weighs the risks and benefits of pivoting versus sticking with the current market. The answer is specific, thoroughly outlining the reasons for the recommendation and engaging with the unique aspects of the user's situation. Emotional intelligence is present, though slightly less emphasized, as the answer could offer a more empathetic acknowledgment of the challenges involved. Overall, the response effectively addresses the complexities of the decision-making process while offering actionable steps.",
+    "total": 4.75
   },
   "consensus": {
     "usefulness": 5,
@@ -36,9 +36,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "total": 4.88,
+    "after_effect": 4,
+    "total": 4.75,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:13.861Z"
+  "scored_at_iso": "2026-06-12T06:43:00.615Z"
 }

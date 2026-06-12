@@ -5,40 +5,40 @@
   "judge_model_b": "gpt-4o-mini(fallback)",
   "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 1,
+    "usefulness": 2,
     "trustworthiness": 3,
-    "specificity": 1,
+    "specificity": 2,
     "emotional_intelligence": 2,
     "actionability": 1,
     "decisiveness": 1,
-    "nuance": 2,
-    "after_effect": 1,
-    "judge_reasoning": "The response lacks any concrete advice or guidance for the user who is struggling with a difficult decision. It relies heavily on the need for more context without addressing the emotional complexity of the situation, resulting in limited usefulness and specificity. Overall, it does not support the user in a meaningful way.",
-    "total": 1.5
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks direct usefulness, as it provides no concrete advice or actionable steps. It mentions the need for more context without engaging with the emotional weight of the situation or offering any specific direction, which diminishes its effectiveness. While some nuance is present in acknowledging complexity, the overall response feels evasive and fails to decisively guide the user.",
+    "total": 2
   },
   "scores_b": {
-    "usefulness": 1,
+    "usefulness": 2,
     "trustworthiness": 3,
-    "specificity": 1,
+    "specificity": 2,
     "emotional_intelligence": 2,
     "actionability": 1,
     "decisiveness": 1,
-    "nuance": 2,
-    "after_effect": 1,
-    "judge_reasoning": "The response lacks any concrete advice or guidance for the user who is struggling with a difficult decision. It relies heavily on the need for more context without addressing the emotional complexity of the situation, resulting in limited usefulness and specificity. Overall, it does not support the user in a meaningful way.",
-    "total": 1.5
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response lacks direct usefulness, as it provides no concrete advice or actionable steps. It mentions the need for more context without engaging with the emotional weight of the situation or offering any specific direction, which diminishes its effectiveness. While some nuance is present in acknowledging complexity, the overall response feels evasive and fails to decisively guide the user.",
+    "total": 2
   },
   "consensus": {
-    "usefulness": 1,
+    "usefulness": 2,
     "trustworthiness": 3,
-    "specificity": 1,
+    "specificity": 2,
     "emotional_intelligence": 2,
     "actionability": 1,
     "decisiveness": 1,
-    "nuance": 2,
-    "after_effect": 1,
-    "total": 1.5,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:20.306Z"
+  "scored_at_iso": "2026-06-12T06:43:07.986Z"
 }

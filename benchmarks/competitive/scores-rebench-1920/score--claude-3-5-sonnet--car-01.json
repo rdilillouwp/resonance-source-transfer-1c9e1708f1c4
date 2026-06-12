@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and addresses the specifics of the individual's situation, acknowledging both sides of the argument effectively. It displays emotional intelligence by considering the psychological impacts of staying in an unhappy job while also providing concrete suggestions for reflection. However, the decisiveness could be stronger; it remains somewhat agnostic without giving a clear recommendation, which may leave the reader looking for more direction.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and addresses the specifics of the individual's situation, acknowledging both sides of the argument effectively. It displays emotional intelligence by considering the psychological impacts of staying in an unhappy job while also providing concrete suggestions for reflection. However, the decisiveness could be stronger; it remains somewhat agnostic without giving a clear recommendation, which may leave the reader looking for more direction.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:40:12.079Z"
+}

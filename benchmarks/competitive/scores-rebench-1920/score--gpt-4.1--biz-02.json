@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly effective and tailored to the specific situation presented, offering detailed considerations for the decision at hand. It provides actionable steps, demonstrates a solid understanding of the context, and maintains a balanced perspective on the potential risks and rewards involved. Although it could have acknowledged the emotional stakes further, the overall decisiveness and nuance are commendable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly effective and tailored to the specific situation presented, offering detailed considerations for the decision at hand. It provides actionable steps, demonstrates a solid understanding of the context, and maintains a balanced perspective on the potential risks and rewards involved. Although it could have acknowledged the emotional stakes further, the overall decisiveness and nuance are commendable.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:23.740Z"
+}

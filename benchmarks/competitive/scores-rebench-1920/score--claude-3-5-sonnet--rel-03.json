@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides specific insights and encourages deep reflection on the couple's core values and fears, making it very useful for the person's situation. It balances emotional intelligence and nuance well by emphasizing the complexity of love and compatibility. However, while it offers actionable steps, it could have included more concrete advice on how to initiate those conversations or reflections, which slightly impacts the actionability score.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides specific insights and encourages deep reflection on the couple's core values and fears, making it very useful for the person's situation. It balances emotional intelligence and nuance well by emphasizing the complexity of love and compatibility. However, while it offers actionable steps, it could have included more concrete advice on how to initiate those conversations or reflections, which slightly impacts the actionability score.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:39.567Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is highly useful, addressing the specific situation the individual is in and providing concrete action steps to consider. The emotional intelligence is strong, recognizing the frustration of being overlooked, while also offering a nuanced view of the complexities involved in deciding whether to stay or leave. However, it could benefit from slightly more certainty in its decisiveness on which path to prioritize.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is highly useful, addressing the specific situation the individual is in and providing concrete action steps to consider. The emotional intelligence is strong, recognizing the frustration of being overlooked, while also offering a nuanced view of the complexities involved in deciding whether to stay or leave. However, it could benefit from slightly more certainty in its decisiveness on which path to prioritize.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:40:19.923Z"
+}

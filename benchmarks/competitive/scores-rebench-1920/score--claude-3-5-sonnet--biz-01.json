@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, providing a detailed framework for decision-making that directly addresses the user's situation and capital needs. It offers specific questions and considerations while maintaining a balance of emotional intelligence and practical advice that feels tailored to the individual's context, encouraging deeper reflection on their decision. The decisiveness score is slightly lower as it frames the response without delivering a straightforward recommendation but does offer a clear direction for further thought.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, providing a detailed framework for decision-making that directly addresses the user's situation and capital needs. It offers specific questions and considerations while maintaining a balance of emotional intelligence and practical advice that feels tailored to the individual's context, encouraging deeper reflection on their decision. The decisiveness score is slightly lower as it frames the response without delivering a straightforward recommendation but does offer a clear direction for further thought.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:16.513Z"
+}

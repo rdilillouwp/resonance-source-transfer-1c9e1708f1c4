@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response engages deeply with the specifics of the situation, providing tailored considerations and concrete options for forgiveness, making it very useful for the user. It balances emotional insights with practical advice, reflecting a good understanding of the complexities involved. Although it could have been slightly more decisive in recommending a specific path, overall it resonates emotionally and offers actionable steps the user can reflect on.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response engages deeply with the specifics of the situation, providing tailored considerations and concrete options for forgiveness, making it very useful for the user. It balances emotional insights with practical advice, reflecting a good understanding of the complexities involved. Although it could have been slightly more decisive in recommending a specific path, overall it resonates emotionally and offers actionable steps the user can reflect on.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:30.820Z"
+}

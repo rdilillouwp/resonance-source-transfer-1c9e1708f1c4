@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful as it engages deeply with the specifics of the situation, providing relevant questions and considerations without oversimplifying the dilemma. It balances the potential consequences with an understanding of the emotional stakes involved, while also prompting further reflection on the decision. However, the actionability is slightly less than perfect as it poses a question without providing direct next steps, and the decisiveness could be stronger with a clearer recommendation.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful as it engages deeply with the specifics of the situation, providing relevant questions and considerations without oversimplifying the dilemma. It balances the potential consequences with an understanding of the emotional stakes involved, while also prompting further reflection on the decision. However, the actionability is slightly less than perfect as it poses a question without providing direct next steps, and the decisiveness could be stronger with a clearer recommendation.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:26.317Z"
+}

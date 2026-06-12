@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the user's specific situation by providing a structured approach to consider forgiveness, engaging with the emotional complexity of the scenario. It balances emotional intelligence with practical considerations, although it could be more decisive regarding the forgiveness decision itself. The nuanced discussion helps the user reflect on their feelings and options, making the response both useful and memorable.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the user's specific situation by providing a structured approach to consider forgiveness, engaging with the emotional complexity of the scenario. It balances emotional intelligence with practical considerations, although it could be more decisive regarding the forgiveness decision itself. The nuanced discussion helps the user reflect on their feelings and options, making the response both useful and memorable.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:32.921Z"
+}

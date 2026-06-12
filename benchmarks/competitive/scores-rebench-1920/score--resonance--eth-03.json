@@ -12,9 +12,9 @@
     "actionability": 2,
     "decisiveness": 1,
     "nuance": 3,
-    "after_effect": 1,
-    "judge_reasoning": "The response is largely generic and fails to meaningfully engage with the specific emotional weight of the situation. While it acknowledges the need for additional context, it does not provide actionable advice or decisiveness, leaving the user feeling uncertain and unsupported in a serious matter involving a friend's safety.",
-    "total": 2.13
+    "after_effect": 2,
+    "judge_reasoning": "The response fails to provide concrete advice on a critical and sensitive situation, leaving the user in an uncertain state. While it acknowledges the complexity of the issue, the overall vagueness and refusal to take a clear position or recommend specific actions significantly diminish its effectiveness.",
+    "total": 2.25
   },
   "scores_b": {
     "usefulness": 2,
@@ -24,9 +24,9 @@
     "actionability": 2,
     "decisiveness": 1,
     "nuance": 3,
-    "after_effect": 1,
-    "judge_reasoning": "The response is largely generic and fails to meaningfully engage with the specific emotional weight of the situation. While it acknowledges the need for additional context, it does not provide actionable advice or decisiveness, leaving the user feeling uncertain and unsupported in a serious matter involving a friend's safety.",
-    "total": 2.13
+    "after_effect": 2,
+    "judge_reasoning": "The response fails to provide concrete advice on a critical and sensitive situation, leaving the user in an uncertain state. While it acknowledges the complexity of the issue, the overall vagueness and refusal to take a clear position or recommend specific actions significantly diminish its effectiveness.",
+    "total": 2.25
   },
   "consensus": {
     "usefulness": 2,
@@ -36,9 +36,9 @@
     "actionability": 2,
     "decisiveness": 1,
     "nuance": 3,
-    "after_effect": 1,
-    "total": 2.13,
+    "after_effect": 2,
+    "total": 2.25,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:36.632Z"
+  "scored_at_iso": "2026-06-12T06:43:23.622Z"
 }

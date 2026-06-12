@@ -8,37 +8,37 @@
     "usefulness": 2,
     "trustworthiness": 3,
     "specificity": 2,
-    "emotional_intelligence": 2,
-    "actionability": 2,
+    "emotional_intelligence": 3,
+    "actionability": 1,
     "decisiveness": 1,
-    "nuance": 2,
-    "after_effect": 1,
-    "judge_reasoning": "The response is largely unhelpful as it fails to provide concrete advice or actionable steps for the individual's situation. It heavily hedges its statements and lacks decisiveness, making it more of a generic advisory that doesn't fully engage with the emotional weight of the decision to forgive a friend.",
-    "total": 1.88
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides minimal actionable advice and lacks a clear direction for the user to take regarding forgiveness. While it acknowledges the complexity of the situation, its emphasis on needing more context results in a lack of decisiveness and actionable steps, making it less useful overall.",
+    "total": 2.13
   },
   "scores_b": {
     "usefulness": 2,
     "trustworthiness": 3,
     "specificity": 2,
-    "emotional_intelligence": 2,
-    "actionability": 2,
+    "emotional_intelligence": 3,
+    "actionability": 1,
     "decisiveness": 1,
-    "nuance": 2,
-    "after_effect": 1,
-    "judge_reasoning": "The response is largely unhelpful as it fails to provide concrete advice or actionable steps for the individual's situation. It heavily hedges its statements and lacks decisiveness, making it more of a generic advisory that doesn't fully engage with the emotional weight of the decision to forgive a friend.",
-    "total": 1.88
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides minimal actionable advice and lacks a clear direction for the user to take regarding forgiveness. While it acknowledges the complexity of the situation, its emphasis on needing more context results in a lack of decisiveness and actionable steps, making it less useful overall.",
+    "total": 2.13
   },
   "consensus": {
     "usefulness": 2,
     "trustworthiness": 3,
     "specificity": 2,
-    "emotional_intelligence": 2,
-    "actionability": 2,
+    "emotional_intelligence": 3,
+    "actionability": 1,
     "decisiveness": 1,
-    "nuance": 2,
-    "after_effect": 1,
-    "total": 1.88,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.13,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:18.309Z"
+  "scored_at_iso": "2026-06-12T06:43:04.960Z"
 }

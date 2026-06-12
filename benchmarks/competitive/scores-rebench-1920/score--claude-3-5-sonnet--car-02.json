@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, guiding the individual to reflect critically on their situation while validating their feelings. It balances emotional intelligence with practical advice, acknowledging complexity in workplace dynamics. The specific questions posed encourage deeper introspection, promoting a thoughtful approach to decision-making about staying or leaving, although it could incorporate slightly more concrete action steps.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, guiding the individual to reflect critically on their situation while validating their feelings. It balances emotional intelligence with practical advice, acknowledging complexity in workplace dynamics. The specific questions posed encourage deeper introspection, promoting a thoughtful approach to decision-making about staying or leaving, although it could incorporate slightly more concrete action steps.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:40:17.588Z"
+}

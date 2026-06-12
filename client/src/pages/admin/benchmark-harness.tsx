@@ -241,7 +241,7 @@ function BenchmarkRunPanel() {
     runMutation.mutate({
       patchId: patchId || null,
       targetedFamilyKeys: keys.length > 0 ? keys : undefined,
-      model: "gpt-5",
+      model: "gpt-4o",
       triggerType: "manual",
       runAllFamilies: keys.length === 0,
     });

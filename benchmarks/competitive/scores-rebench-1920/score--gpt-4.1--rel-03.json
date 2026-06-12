@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response offers substantial and thoughtful guidance tailored to the specific situation described, addressing the complexity of the issue while providing actionable steps. It balances emotional sensitivity with the practicalities of a difficult decision, helping the individual consider their future while recognizing the weight of their love and commitment. While it leans towards ending the relationship, it does so cautiously, acknowledging the emotional gravity of the decision, which enhances its overall effectiveness.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response offers substantial and thoughtful guidance tailored to the specific situation described, addressing the complexity of the issue while providing actionable steps. It balances emotional sensitivity with the practicalities of a difficult decision, helping the individual consider their future while recognizing the weight of their love and commitment. While it leans towards ending the relationship, it does so cautiously, acknowledging the emotional gravity of the decision, which enhances its overall effectiveness.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:42.359Z"
+}

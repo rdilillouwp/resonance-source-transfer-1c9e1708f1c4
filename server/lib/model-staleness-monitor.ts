@@ -156,7 +156,6 @@ async function fetchGeminiModels(): Promise<string[]> {
 
 // Extract model family prefix for grouping (e.g. "gpt-4o" from "gpt-4o-2024-11-20").
 function getOpenAIFamily(modelId: string): string {
-  if (modelId.startsWith("gpt-5")) return "gpt-5";
   if (modelId.startsWith("gpt-4o")) return "gpt-4o";
   if (modelId.startsWith("gpt-4")) return "gpt-4";
   if (modelId.startsWith("gpt-3.5")) return "gpt-3.5";
@@ -167,7 +166,7 @@ function getOpenAIFamily(modelId: string): string {
 
 // Family rank — higher value = newer/more capable family.
 const OPENAI_FAMILY_RANK: Record<string, number> = {
-  "gpt-5": 50, "o3": 45, "gpt-4o": 40, "o1": 35, "gpt-4": 30, "gpt-3.5": 20,
+  "o3": 45, "gpt-4o": 40, "o1": 35, "gpt-4": 30, "gpt-3.5": 20,
 };
 
 // detectNewerOpenAI uses `created` timestamps (Unix epoch, from the API) for

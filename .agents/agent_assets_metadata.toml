@@ -3384,3 +3384,15 @@ id = "SIjZG0MlZO-i9dNKJuoPf"
 uri = "file://benchmarks/competitive/track2/rebench-1920-base/track2-scored.json"
 type = "unspecified"
 title = "Track 2B — Scored JSON"
+
+[[outputs]]
+id = "v3k0yXntxYibRDfTPngTu"
+uri = "file://.local/downloads/COMPETITIVE-REPORT.md"
+type = "text"
+title = "T1 Benchmark Report — rebench-1920 (fresh gpt-4o)"
+
+[[outputs]]
+id = "wIp5nqKf3nCPWbNeYTYRL"
+uri = "file://.local/downloads/competitive-report.json"
+type = "unspecified"
+title = "T1 Benchmark Raw Scores JSON"

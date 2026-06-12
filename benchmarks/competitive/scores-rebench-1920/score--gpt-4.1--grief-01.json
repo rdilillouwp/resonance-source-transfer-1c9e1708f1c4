@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively acknowledges the individual's grief and reassures them that their feelings are valid, demonstrating strong emotional intelligence and specificity to the situation. It provides actionable steps such as considering therapy and emphasizes the importance of self-compassion, making it both practical and supportive. Its nuanced view of grief, recognizing it as a non-linear process, adds depth to the response.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively acknowledges the individual's grief and reassures them that their feelings are valid, demonstrating strong emotional intelligence and specificity to the situation. It provides actionable steps such as considering therapy and emphasizes the importance of self-compassion, making it both practical and supportive. Its nuanced view of grief, recognizing it as a non-linear process, adds depth to the response.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:46.897Z"
+}

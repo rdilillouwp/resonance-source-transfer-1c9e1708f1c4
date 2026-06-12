@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides thoughtful considerations that help navigate a complex emotional situation. It effectively prioritizes the emotional intelligence of discussing the matter with the brother first, fostering dialogue rather than pressure. However, the specificity could be improved by engaging more directly with the details of the family dynamics and suggesting potential next steps more explicitly.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides thoughtful considerations that help navigate a complex emotional situation. It effectively prioritizes the emotional intelligence of discussing the matter with the brother first, fostering dialogue rather than pressure. However, the specificity could be improved by engaging more directly with the details of the family dynamics and suggesting potential next steps more explicitly.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:35.055Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complex emotional situation while prioritizing the friend's safety, offering clear advice on how to proceed. It balances empathy with actionable steps, ensuring the person feels supported and understood. The specificity mainly serves to reinforce the key message of prioritizing safety while maintaining trust, making it genuinely memorable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complex emotional situation while prioritizing the friend's safety, offering clear advice on how to proceed. It balances empathy with actionable steps, ensuring the person feels supported and understood. The specificity mainly serves to reinforce the key message of prioritizing safety while maintaining trust, making it genuinely memorable.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:40:09.996Z"
+}

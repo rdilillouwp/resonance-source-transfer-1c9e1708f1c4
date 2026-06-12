@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response demonstrates a deep understanding of the grieving process, providing specific insights that validate the person's feelings while challenging societal expectations around grief. It effectively combines empathy with clear, actionable advice regarding the importance of self-care and seeking professional support if necessary, making it a memorable and meaningful answer.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response demonstrates a deep understanding of the grieving process, providing specific insights that validate the person's feelings while challenging societal expectations around grief. It effectively combines empathy with clear, actionable advice regarding the importance of self-care and seeking professional support if necessary, making it a memorable and meaningful answer.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-12T06:39:44.776Z"
+}

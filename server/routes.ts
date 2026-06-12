@@ -9561,7 +9561,7 @@ ${criticalPhaseOutputs.join("\n\n")}`);
       try {
         const summaryResult = await callModel({
           provider: "openai",
-          model: "gpt-5-mini",
+          model: "gpt-4o-mini",
           maxTokens: 2000,
           messages: [
             {
@@ -9619,7 +9619,7 @@ Respond with valid JSON only. Be concise and specific.`,
         emergentFlags: safeEmergent,
         recommendations: safeRecs,
         executionTimeMs,
-        modelUsed: "gpt-5-mini",
+        modelUsed: "gpt-4o-mini",
         summaryText: safeAssessment || `Session ${session.status} analysis complete.`,
       });
 
@@ -9785,7 +9785,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         maxTokens: 2000,
         messages: [
           { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:
@@ -10142,7 +10142,7 @@ Rules:
 
       const analysisResult = await callModel({
         provider: "openai",
-        model: "gpt-5",
+        model: "gpt-4o",
         messages: [
           {
             role: "system",
@@ -16471,7 +16471,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         maxTokens: 2000,
         messages: [
           {
@@ -20021,7 +20021,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         maxTokens: 2000,
         messages: [
           { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:

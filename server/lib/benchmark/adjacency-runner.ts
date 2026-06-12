@@ -37,7 +37,7 @@ export async function runAdjacencyTests(
   targetedFamilyKeys: string[],
   allFamilies: BenchmarkFamily[],
   allCases: BenchmarkCaseItem[],
-  model: string = "gpt-5",
+  model: string = "gpt-4o",
 ): Promise<AdjacencyRunResult[]> {
   const familyMap = new Map(allFamilies.map(f => [f.familyKey, f]));
   const casesByFamily = new Map<string, BenchmarkCaseItem[]>();

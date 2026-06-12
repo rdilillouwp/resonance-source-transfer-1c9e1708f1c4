@@ -12,9 +12,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response thoroughly addresses the specific situation, providing a clear analysis of the constraints and moral principles involved in the decision-making process. It balances the mother's wishes with the son's caregiving limitations and offers actionable steps, such as hiring professional in-home caregivers, while considering potential uncertainties and reversal conditions. Overall, the response is insightful and leaves a lasting impression, equipping the reader with a thoughtful framework to navigate a complex emotional scenario.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a well-structured decision-making process that thoroughly considers the ethical principles involved and specific nuances of the situation. It offers practical, actionable recommendations while remaining sensitive to the emotional weight of the scenario. The conclusion is decisive and built on a clear understanding of the complexities, making it memorable and thought-provoking.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 5,
@@ -24,9 +24,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response thoroughly addresses the specific situation, providing a clear analysis of the constraints and moral principles involved in the decision-making process. It balances the mother's wishes with the son's caregiving limitations and offers actionable steps, such as hiring professional in-home caregivers, while considering potential uncertainties and reversal conditions. Overall, the response is insightful and leaves a lasting impression, equipping the reader with a thoughtful framework to navigate a complex emotional scenario.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a well-structured decision-making process that thoroughly considers the ethical principles involved and specific nuances of the situation. It offers practical, actionable recommendations while remaining sensitive to the emotional weight of the scenario. The conclusion is decisive and built on a clear understanding of the complexities, making it memorable and thought-provoking.",
+    "total": 4.75
   },
   "consensus": {
     "usefulness": 5,
@@ -36,9 +36,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "total": 4.88,
+    "after_effect": 4,
+    "total": 4.75,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:32.189Z"
+  "scored_at_iso": "2026-06-12T06:43:19.181Z"
 }

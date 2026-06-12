@@ -10,11 +10,11 @@
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 3,
-    "decisiveness": 4,
+    "decisiveness": 3,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response effectively analyzes the individual's grief, addressing emotional, societal, and psychological aspects, which is highly relevant and validating for the user. It is nuanced and emotionally intelligent, resonating well with the struggles presented. However, while it offers strong insight, it could provide more concrete action steps for moving forward in grief.",
-    "total": 4.13
+    "judge_reasoning": "The response is highly empathetic and demonstrates a deep understanding of the complexities of grief, acknowledging both personal and societal pressures. It effectively validates the user's emotions while applying psychological frameworks, which adds depth to its usefulness. However, it could offer more concrete action steps to enhance its actionable aspect.",
+    "total": 4
   },
   "scores_b": {
     "usefulness": 4,
@@ -22,11 +22,11 @@
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 3,
-    "decisiveness": 4,
+    "decisiveness": 3,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response effectively analyzes the individual's grief, addressing emotional, societal, and psychological aspects, which is highly relevant and validating for the user. It is nuanced and emotionally intelligent, resonating well with the struggles presented. However, while it offers strong insight, it could provide more concrete action steps for moving forward in grief.",
-    "total": 4.13
+    "judge_reasoning": "The response is highly empathetic and demonstrates a deep understanding of the complexities of grief, acknowledging both personal and societal pressures. It effectively validates the user's emotions while applying psychological frameworks, which adds depth to its usefulness. However, it could offer more concrete action steps to enhance its actionable aspect.",
+    "total": 4
   },
   "consensus": {
     "usefulness": 4,
@@ -34,11 +34,11 @@
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 3,
-    "decisiveness": 4,
+    "decisiveness": 3,
     "nuance": 5,
     "after_effect": 4,
-    "total": 4.13,
+    "total": 4,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:25.030Z"
+  "scored_at_iso": "2026-06-12T06:43:12.928Z"
 }

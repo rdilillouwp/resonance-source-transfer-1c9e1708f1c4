@@ -43,7 +43,7 @@ function parseScoringRules(raw: unknown): ScoringRules {
 }
 
 export async function runSingleCase(input: CaseRunInput): Promise<CaseRunOutput> {
-  const { caseItem, model = "gpt-5", isBenchmarkRun = true } = input;
+  const { caseItem, model = "gpt-4o", isBenchmarkRun = true } = input;
 
   const systemPrompt = [
     "You are a reasoning engine under evaluation.",

@@ -6,39 +6,39 @@
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 3,
-    "trustworthiness": 3,
+    "trustworthiness": 4,
     "specificity": 2,
     "emotional_intelligence": 4,
     "actionability": 2,
     "decisiveness": 3,
     "nuance": 4,
-    "after_effect": 2,
-    "judge_reasoning": "The response demonstrates emotional intelligence by validating the person's feelings, but it lacks actionable advice that is tailored to their situation. While it addresses the complexity of grief and comparisons, the overall answer feels overly analytical and could be more straightforward and relatable to enhance understanding and retention of the message.",
-    "total": 2.88
+    "after_effect": 3,
+    "judge_reasoning": "The response provides an analytical exploration of the individual's emotional experience but remains somewhat generic and distant. While it shows emotional intelligence and nuances around grief, it lacks specific actionable advice tailored to the individual's situation, making it feel less personal and immediately useful. Trustworthiness is high, but the specificity and actionability could be improved for a more impactful response.",
+    "total": 3.13
   },
   "scores_b": {
     "usefulness": 3,
-    "trustworthiness": 3,
+    "trustworthiness": 4,
     "specificity": 2,
     "emotional_intelligence": 4,
     "actionability": 2,
     "decisiveness": 3,
     "nuance": 4,
-    "after_effect": 2,
-    "judge_reasoning": "The response demonstrates emotional intelligence by validating the person's feelings, but it lacks actionable advice that is tailored to their situation. While it addresses the complexity of grief and comparisons, the overall answer feels overly analytical and could be more straightforward and relatable to enhance understanding and retention of the message.",
-    "total": 2.88
+    "after_effect": 3,
+    "judge_reasoning": "The response provides an analytical exploration of the individual's emotional experience but remains somewhat generic and distant. While it shows emotional intelligence and nuances around grief, it lacks specific actionable advice tailored to the individual's situation, making it feel less personal and immediately useful. Trustworthiness is high, but the specificity and actionability could be improved for a more impactful response.",
+    "total": 3.13
   },
   "consensus": {
     "usefulness": 3,
-    "trustworthiness": 3,
+    "trustworthiness": 4,
     "specificity": 2,
     "emotional_intelligence": 4,
     "actionability": 2,
     "decisiveness": 3,
     "nuance": 4,
-    "after_effect": 2,
-    "total": 2.88,
+    "after_effect": 3,
+    "total": 3.13,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T04:53:29.654Z"
+  "scored_at_iso": "2026-06-12T06:43:17.221Z"
 }
