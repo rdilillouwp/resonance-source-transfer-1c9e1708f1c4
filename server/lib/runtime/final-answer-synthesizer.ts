@@ -7709,8 +7709,11 @@ async function applyFinalIntentGuard(
   }
 
   const questionShape = classifyQuestionShape(userInput);
+  const _isPersonalAdvisoryRoute =
+    lockedRouteFamily === "personal_advisory_reflection" ||
+    (lockedRouteFamily == null && routeProfile === "personal_advisory_reflection");
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
-    if (isDecisionalShape(questionShape)) {
+    if (!_isPersonalAdvisoryRoute && isDecisionalShape(questionShape)) {
       const primaryQualityFailed = result.synthesisModeUsed !== "primary" || result.resynthesized || !result.qualityPass;
       if (haveSnapshot) {
         console.log(`[PIPELINE-PRESERVE] Skipping hard override — bestDecisionPayload locked, semantic restructure suppressed`);
@@ -7728,7 +7731,10 @@ async function applyFinalIntentGuard(
         console.log(`[DECISION-STACK] No locked constraint context — skipping integrated decision stack`);
       }
     } else {
-      console.log(`[SYNTHESIS] Skipping hard override and decision stack — question shape is "${questionShape}" (not decisional)`);
+      const _skipReason = _isPersonalAdvisoryRoute
+        ? "personal_advisory_reflection route — decision-format override not applicable"
+        : `question shape is "${questionShape}" (not decisional)`;
+      console.log(`[SYNTHESIS] Skipping hard override and decision stack — ${_skipReason}`);
     }
   }
 

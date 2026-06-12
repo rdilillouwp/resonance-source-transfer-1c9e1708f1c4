@@ -42,3 +42,24 @@ routeProfile:
 ## Gate-fail V2 architecture note
 
 In V2 mode (`AUTHORITATIVE_SYNTHESIS_STATE_V1=true`), the gate-fail block returns at line 5634 WITHOUT calling `persistTerminalOutcome`. The gate-fail resolver's advisory output is NOT persisted in V2 mode. The actual delivery path requires synthesis to SUCCEED so the delivery gate PASSES, and `persistTerminalOutcome` runs on the gate-passed path. Fixes to the gate-fail resolver are defense-in-depth only; the primary unblock must happen upstream (delivery gate + finalization gate).
+
+## Hard-override and decision-stack guard (EI scoring fix)
+
+`applyHardOverrideLayer` and `applyIntegratedDecisionStack` in `final-answer-synthesizer.ts`
+were not guarded for route family. They fired on any `isDecisionalShape(questionShape)` input,
+which includes personal advisory prompts ("Should I forgive my friend?"). This contaminated
+personal advisory output with `WHERE MY REASONING BREAKS:`, `WHAT THIS SYSTEM DID DIFFERENTLY:`,
+`USER'S ORIGINAL QUESTION:` (verbatim), and empty `NEXT 3 ACTIONS:` sections.
+
+**Fix pattern** (at the call site, ~line 7715):
+```typescript
+const _isPersonalAdvisoryRoute =
+  lockedRouteFamily === "personal_advisory_reflection" ||
+  (lockedRouteFamily == null && routeProfile === "personal_advisory_reflection");
+if (!_isPersonalAdvisoryRoute && isDecisionalShape(questionShape)) {
+  // hard override + decision stack
+}
+```
+
+**Symptom:** EI judge scores of 2-3 from Claude Haiku on rel-* and car-* fixtures.
+**Root cause:** Decision-format template leaked into personal advisory output.
