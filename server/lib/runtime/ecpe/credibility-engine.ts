@@ -325,16 +325,17 @@ function checkEliminationEligibility(
   currentSourceType: string,
   allClaims: IndependentClaim[]
 ): { eligible: boolean; condition: string | null } {
-  if (credibilityScore >= 0.85 && reasoningWeight >= 0.70) {
+  const EPSILON = 1e-9;
+  if (credibilityScore >= 0.85 - EPSILON && reasoningWeight >= 0.70 - EPSILON) {
     return { eligible: true, condition: "A" };
   }
 
-  if (credibilityScore < 0.70 || reasoningWeight < 0.50) {
+  if (credibilityScore < 0.70 - EPSILON || reasoningWeight < 0.50 - EPSILON) {
     return { eligible: false, condition: null };
   }
 
   const qualifyingClaims = allClaims.filter(
-    c => c.credibilityScore >= 0.70 && c.reasoningWeight >= 0.50
+    c => c.credibilityScore >= 0.70 - EPSILON && c.reasoningWeight >= 0.50 - EPSILON
       && (c.evidenceId !== currentEvidenceId || c.sourceType !== currentSourceType)
   );
   const otherIndependentCount = countIndependentSources(qualifyingClaims);

@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { randomUUID, randomBytes } from "crypto";
-import { generateRecoveryCodes, hashRecoveryCode } from "./lib/auth/recovery-codes";
+import { generateRecoveryCodes, hashRecoveryCode, compareRecoveryCode } from "./lib/auth/recovery-codes";
 import { TOTP, Secret } from "otpauth";
 import QRCode from "qrcode";
 import { encryptTotpSecret, decryptTotpSecret } from "./lib/crypto/totp-encryption";
@@ -455,9 +455,14 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         const delta = totp.validate({ token: totpCode, window: 1 });
         if (delta === null) {
           const recoveryCodes: string[] = (account.recoveryCodes as string[]) || [];
-          const hashedInput = hashRecoveryCode(totpCode);
-          // Legacy plain-text fallback removed after migration (scripts/migrate-recovery-codes.ts) confirmed zero plain-text codes remain.
-          let codeIndex = recoveryCodes.indexOf(hashedInput);
+          let codeIndex = -1;
+          for (let i = 0; i < recoveryCodes.length; i++) {
+            if (await compareRecoveryCode(totpCode, recoveryCodes[i])) {
+              codeIndex = i;
+              break;
+            }
+          }
+
           if (codeIndex === -1) {
             return res.status(401).json({ message: "Invalid 2FA code." });
           }
@@ -658,6 +663,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     await storage.markPasswordResetTokenUsed(resetToken.id);
 
     await db.execute(sql`DELETE FROM auth_sessions WHERE account_id = ${resetToken.accountId}`);
+    await db.execute(sql`DELETE FROM user_sessions WHERE account_id = ${resetToken.accountId}`);
 
     res.json({ message: "Password reset successfully. All active sessions have been signed out." });
   });
@@ -821,12 +827,12 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       if (!account) {
         account = await storage.getAccountByEmail(userData.email.toLowerCase());
         if (account) {
-          if (account.passwordHash) {
+          if (!account.oauthProvider) {
             // A password-protected account already owns this email. Refuse auto-linking
             // without explicit authentication to prevent account takeover.
             return res.redirect("/login?error=oauth_email_conflict");
           }
-          if (account.oauthProvider && account.oauthProvider !== "google") {
+          if (account.oauthProvider !== "google") {
             // Account is already linked to a different OAuth provider. Refuse cross-provider
             // linkage to prevent account takeover via a different OAuth identity.
             return res.redirect("/login?error=oauth_provider_conflict");
@@ -922,12 +928,12 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       if (!account) {
         account = await storage.getAccountByEmail(email.toLowerCase());
         if (account) {
-          if (account.passwordHash) {
+          if (!account.oauthProvider) {
             // A password-protected account already owns this email. Refuse auto-linking
             // without explicit authentication to prevent account takeover.
             return res.redirect("/login?error=oauth_email_conflict");
           }
-          if (account.oauthProvider && account.oauthProvider !== "github") {
+          if (account.oauthProvider !== "github") {
             // Account is already linked to a different OAuth provider. Refuse cross-provider
             // linkage to prevent account takeover via a different OAuth identity.
             return res.redirect("/login?error=oauth_provider_conflict");
@@ -1037,7 +1043,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       }
 
       const plainCodes = generateRecoveryCodes();
-      const hashedCodes = plainCodes.map(hashRecoveryCode);
+      const hashedCodes = await Promise.all(plainCodes.map(hashRecoveryCode));
       await storage.updateAccount(account.id, {
         totpEnabled: true,
         recoveryCodes: hashedCodes,
@@ -1085,11 +1091,15 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       const delta = totp.validate({ token: code, window: 1 });
       if (delta === null) {
         const recoveryCodes: string[] = (fullAccount.recoveryCodes as string[]) || [];
-        const hashedInput = hashRecoveryCode(code);
-        const foundHashed = recoveryCodes.includes(hashedInput);
-        // Legacy: also try plain-text comparison for pre-migration codes
-        const foundPlain = recoveryCodes.includes(code.toUpperCase());
-        if (!foundHashed && !foundPlain) {
+        let found = false;
+        for (const hashedCode of recoveryCodes) {
+          if (await compareRecoveryCode(code, hashedCode)) {
+            found = true;
+            break;
+          }
+        }
+        
+        if (!found) {
           return res.status(401).json({ message: "Invalid code." });
         }
       }

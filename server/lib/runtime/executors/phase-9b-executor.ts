@@ -752,19 +752,20 @@ export function classifyDecision(
   reasoningWeight: number,
   manipulationRisk: number,
 ): DecisionClassResult {
-  if (credibility < 0.35 || manipulationRisk >= 0.65) {
+  const EPSILON = 1e-9;
+  if (credibility < 0.35 - EPSILON || manipulationRisk >= 0.65 - EPSILON) {
     return { decisionClass: 5, label: "Unsafe for Learning", canInfluencePredictions: false, canEliminateModels: false, canEnterMemory: false };
   }
-  if (credibility < 0.50) {
+  if (credibility < 0.50 - EPSILON) {
     return { decisionClass: 4, label: "Observed but Constrained", canInfluencePredictions: false, canEliminateModels: false, canEnterMemory: false };
   }
-  if (credibility >= 0.50 && reasoningWeight >= 0.25 && credibility < 0.70) {
+  if (credibility >= 0.50 - EPSILON && reasoningWeight >= 0.25 - EPSILON && credibility < 0.70 - EPSILON) {
     return { decisionClass: 3, label: "Weak Supporting", canInfluencePredictions: true, canEliminateModels: false, canEnterMemory: false };
   }
-  if (credibility >= 0.70 && reasoningWeight >= 0.50 && (credibility < 0.85 || reasoningWeight < 0.70)) {
+  if (credibility >= 0.70 - EPSILON && reasoningWeight >= 0.50 - EPSILON && (credibility < 0.85 - EPSILON || reasoningWeight < 0.70 - EPSILON)) {
     return { decisionClass: 2, label: "Strong Supporting", canInfluencePredictions: true, canEliminateModels: false, canEnterMemory: true };
   }
-  if (credibility >= 0.85 && reasoningWeight >= 0.70) {
+  if (credibility >= 0.85 - EPSILON && reasoningWeight >= 0.70 - EPSILON) {
     return { decisionClass: 1, label: "Authoritative", canInfluencePredictions: true, canEliminateModels: true, canEnterMemory: true };
   }
   return { decisionClass: 3, label: "Weak Supporting", canInfluencePredictions: true, canEliminateModels: false, canEnterMemory: false };

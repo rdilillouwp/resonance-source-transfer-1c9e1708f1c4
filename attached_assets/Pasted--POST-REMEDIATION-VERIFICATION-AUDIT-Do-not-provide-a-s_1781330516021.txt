@@ -1,0 +1,110 @@
+# POST-REMEDIATION VERIFICATION AUDIT
+
+Do not provide a summary.
+
+Do not provide confidence estimates.
+
+Do not provide assurances.
+
+Prove every claimed fix.
+
+For every bug listed in the 72-item audit:
+
+1. State BUG ID.
+2. State FIXED or NOT FIXED.
+3. Show exact file(s) modified.
+4. Show exact line numbers before and after modification.
+5. Show the actual code diff.
+6. Explain why the original bug existed.
+7. Explain why the new implementation prevents recurrence.
+8. Identify any remaining edge cases.
+9. Identify any new risks introduced by the fix.
+10. State whether automated tests were added.
+11. If tests were added:
+    - show test file
+    - show test code
+    - show test output
+12. If tests were NOT added:
+    - explain why.
+
+After all 72 bugs are reviewed:
+
+## PASS 1 — REGRESSION SWEEP
+
+Re-scan the entire codebase specifically for:
+
+- race conditions
+- fail-open states
+- fail-closed states
+- transaction integrity failures
+- privilege escalation
+- IDOR
+- XSS
+- CSRF
+- SSRF
+- SQL injection
+- memory leaks
+- interval leaks
+- event listener leaks
+- cache leaks
+- stale state corruption
+- concurrent write corruption
+- benchmark corruption
+- incorrect null handling
+- timeout bypasses
+- watchdog failures
+- silent exception swallowing
+
+List any newly discovered issues.
+
+## PASS 2 — FIX VALIDATION SWEEP
+
+Assume every fix is wrong.
+
+Attempt to break every fix.
+
+For each Critical and High severity finding:
+
+- explain how an attacker would try to bypass the fix
+- explain whether the bypass succeeds
+- provide proof
+
+## PASS 3 — EVIDENCE REVIEW
+
+For every bug marked FIXED:
+
+Provide concrete evidence.
+
+Evidence must include:
+
+- code location
+- code diff
+- execution path
+- test result
+
+Claims without evidence are to be treated as NOT VERIFIED.
+
+## PASS 4 — FINAL CERTIFICATION
+
+Produce a final table:
+
+| Bug ID | Severity | Fixed | Verified | Tested | Remaining Risk |
+|---------|----------|--------|----------|---------|----------------|
+
+Then produce:
+
+- Total Fixed
+- Total Verified
+- Total Tested
+- Total Not Verified
+- Total Remaining
+
+Finally answer only these three questions:
+
+1. Which bugs are still open?
+2. Which fixes are weakest?
+3. If this codebase were deployed to production today, what are the top 10 remaining risks?
+
+Evidence over narrative.
+Proof over claims.
+Assume every prior conclusion is wrong until demonstrated.

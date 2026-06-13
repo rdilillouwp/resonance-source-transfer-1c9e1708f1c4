@@ -76,10 +76,22 @@ export interface CertificateGenerationResult {
   skipReason: string | null;
 }
 
+const certificateInProgress = new Set<number>();
+
 export async function generateDecisionCertificate(
   sessionId: number,
 ): Promise<CertificateGenerationResult> {
+  if (certificateInProgress.has(sessionId)) {
+    console.log(`[CERTIFICATE] Session ${sessionId}: Generation already in progress — returning existing or skipping`);
+    const existing = await storage.getDecisionCertificateBySession(sessionId);
+    if (existing) {
+      return { certificate: existing, skipCategory: null, skipCode: null, skipReason: null };
+    }
+    return { certificate: null, skipCategory: "advisory", skipCode: "GENERATION_IN_PROGRESS", skipReason: "Generation already in progress for this session" };
+  }
+
   try {
+    certificateInProgress.add(sessionId);
     const existing = await storage.getDecisionCertificateBySession(sessionId);
     if (existing) {
       console.log(`[CERTIFICATE] Session ${sessionId}: Certificate already exists (hash=${existing.certificateHash.slice(0, 16)}...)`);
@@ -289,6 +301,8 @@ export async function generateDecisionCertificate(
       console.error(`[CERTIFICATE] Session ${sessionId}: Failed to record certificate generation error:`, logErr);
     }
     return { certificate: null, skipCategory: "structural" as CertificateSkipCategory, skipCode: "GENERATION_EXCEPTION", skipReason: errorDetail };
+  } finally {
+    certificateInProgress.delete(sessionId);
   }
 }
 

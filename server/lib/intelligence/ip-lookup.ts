@@ -42,8 +42,56 @@ interface IpRecordInsertFields {
 
 const LOOKUP_CACHE = new Map<string, IpIntelligenceRecord>();
 
+function isPublicIp(ip: string): boolean {
+  // Basic IPv4 regex
+  const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+  // Basic IPv6 regex
+  const ipv6Regex = /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^(([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4})?::(([0-9a-fA-F]{1,4}:){0,6}[0-9a-fA-F]{1,4})?$/;
+
+  if (ipv4Regex.test(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts.some(p => p > 255)) return false;
+
+    // 0.0.0.0/8
+    if (parts[0] === 0) return false;
+    // 10.0.0.0/8
+    if (parts[0] === 10) return false;
+    // 127.0.0.0/8
+    if (parts[0] === 127) return false;
+    // 169.254.0.0/16
+    if (parts[0] === 169 && parts[1] === 254) return false;
+    // 172.16.0.0/12
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return false;
+    // 192.168.0.0/16
+    if (parts[0] === 192 && parts[1] === 168) return false;
+    // 224.0.0.0/4 (Multicast/Reserved)
+    if (parts[0] >= 224) return false;
+
+    return true;
+  }
+
+  if (ipv6Regex.test(ip)) {
+    const normalized = ip.toLowerCase();
+    // ::1
+    if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") return false;
+    // ::/128
+    if (normalized === "::" || normalized === "0:0:0:0:0:0:0:0") return false;
+    // fc00::/7 (Unique Local Address)
+    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return false;
+    // fe80::/10 (Link Local)
+    if (normalized.startsWith("fe8") || normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb")) return false;
+
+    return true;
+  }
+
+  return false;
+}
+
 export async function lookupIpIntelligence(ip: string): Promise<IpIntelligenceRecord | null> {
-  if (!ip || ip === "unknown" || ip === "127.0.0.1" || ip === "::1") return null;
+  if (!ip || ip === "unknown") return null;
+
+  const sanitizedIp = ip.replace(/[^a-fA-F0-9.:]/g, "");
+  if (!sanitizedIp || !isPublicIp(sanitizedIp)) return null;
 
   if (LOOKUP_CACHE.has(ip)) return LOOKUP_CACHE.get(ip)!;
 
@@ -54,8 +102,6 @@ export async function lookupIpIntelligence(ip: string): Promise<IpIntelligenceRe
   }
 
   try {
-    const sanitizedIp = ip.replace(/[^a-fA-F0-9.:]/g, "");
-    if (!sanitizedIp) return null;
     const ipApiKey = process.env.IP_API_KEY;
     if (!ipApiKey) {
       return null;

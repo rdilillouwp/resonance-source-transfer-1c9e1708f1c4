@@ -30,6 +30,11 @@ export async function appendLongitudinalMetric(input: LongitudinalTrackingInput)
   // Source of truth: benchmark_family_results.regression_type across all runs.
   // NOTE: The current run's family result may already be persisted by the time we call this.
   // We explicitly exclude the current benchmarkRunId to avoid double-counting.
+  //
+  // NOTE (BUG C7): This calculation (read-compute-write) has a potential race condition
+  // if multiple runs for the same familyKey finish simultaneously. For non-critical
+  // benchmark metrics, this is acceptable. An atomic DB update would be preferred
+  // but would require significant schema/storage changes for this aggregate metric.
   const allFamilyResults = await storage.getAllBenchmarkFamilyResultsByFamilyKey(familyKey);
   const priorFamilyResults = allFamilyResults.filter(r => r.benchmarkRunId !== benchmarkRunId);
   const priorRegressionCount = priorFamilyResults.filter(r => r.regressionType != null).length;

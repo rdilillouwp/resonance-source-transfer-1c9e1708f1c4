@@ -201,11 +201,11 @@ async function _runVerification(
     );
 
     return {
-      coherenceScore: 10,
+      coherenceScore: 0,
       contradictionDetected: false,
       unsupportedInference: false,
-      verdict: "skip",
-      reason: `Verification skipped (fail-open): ${isTimeout ? "timeout exceeded 15s" : errMsg.slice(0, 100)}`,
+      verdict: "repairable",
+      reason: `Verification failed (error): ${isTimeout ? "timeout exceeded 15s" : errMsg.slice(0, 100)}`,
       degradation: {
         used: true,
         reason: isTimeout ? "verifier timeout exceeded 15s" : `verifier exception: ${errMsg.slice(0, 100)}`,

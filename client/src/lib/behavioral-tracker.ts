@@ -23,6 +23,7 @@ interface BehavioralSignal {
 
 const BATCH_INTERVAL_MS = 10000;
 const MAX_BATCH_SIZE = 50;
+const MAX_BUFFER_SIZE = 1000; // BUG C Fix: Cap the signal buffer to prevent memory leaks
 
 let signalBuffer: BehavioralSignal[] = [];
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -50,6 +51,10 @@ subscribeAdminStatus((authenticated) => {
 
 function addSignal(signal: BehavioralSignal) {
   signalBuffer.push(signal);
+  // BUG C Fix: Prevent infinite accumulation by capping the buffer size
+  if (signalBuffer.length > MAX_BUFFER_SIZE) {
+    signalBuffer = signalBuffer.slice(-MAX_BUFFER_SIZE);
+  }
   if (signalBuffer.length >= MAX_BATCH_SIZE) {
     flushSignals();
   }
@@ -75,6 +80,10 @@ async function flushSignals() {
     });
   } catch {
     signalBuffer.push(...batch);
+    // BUG C Fix: Also cap the buffer in the catch block
+    if (signalBuffer.length > MAX_BUFFER_SIZE) {
+      signalBuffer = signalBuffer.slice(-MAX_BUFFER_SIZE);
+    }
   }
 }
 

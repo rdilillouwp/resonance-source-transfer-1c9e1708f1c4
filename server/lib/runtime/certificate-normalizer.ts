@@ -90,7 +90,7 @@ export function normalizeConfidence(
         },
       };
     }
-    const scaled = hadPercent || parsed > 1 ? parsed / 100 : parsed;
+    const scaled = hadPercent || (parsed > 1 && parsed <= 100) ? parsed / 100 : parsed;
     return clampWithIssue(scaled, raw, "confidence_parsed_from_string");
   }
 
@@ -107,6 +107,10 @@ export function normalizeConfidence(
         },
       };
     }
+    // Idempotency: if raw is already in [0, 1] (and not exactly 0.0 or 1.0 which might be percent),
+    // treat as already normalized. Only divide by 100 if raw > 1 (e.g. 25 -> 0.25).
+    // Note: 1.0 is ambiguous (100% or 1.0), but in this domain 1.0 usually means 100%.
+    // We treat values <= 1.0 as already normalized fractions.
     if (raw > 1 && raw <= 100) {
       return clampWithIssue(raw / 100, raw, "confidence_scaled_from_percent");
     }

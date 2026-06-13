@@ -9147,7 +9147,15 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     // wedges, the wall-clock kill aborts it via the AsyncLocalStorage signal
     // and the watchdog can independently reap a row whose heartbeat goes
     // silent (logging `synthesis_stalled_no_heartbeat`).
-    const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, () => attemptPrimarySynthesis(input, systemPrompt, true));
+    const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, async () => {
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true);
+      if (!res || !res.output || !res.output.trim()) {
+        console.warn(`[SYNTHESIS-STALL] Primary synthesis returned empty output — triggering stall detection`);
+        console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary" }));
+        throw new Error("synthesis_stall_detected");
+      }
+      return res;
+    });
     if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
     // Bounded symbolic advisory recovery — computed before the canonical gate call.
     // Reads input.authoritativeSynthesisState directly (bypasses _resolveAssState's
@@ -9337,7 +9345,15 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
-    const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, () => attemptPrimarySynthesis(input, systemPrompt, true));
+    const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, async () => {
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true);
+      if (!res || !res.output || !res.output.trim()) {
+        console.warn(`[SYNTHESIS-STALL] Primary retry returned empty output — triggering stall detection`);
+        console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary_retry" }));
+        throw new Error("synthesis_stall_detected");
+      }
+      return res;
+    });
     if (retry1) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry1", outputLength: retry1.output.trim().length });
     if (retry1 && retry1.output.trim().length >= getMinOutputLength(input.originalUserInput) && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
@@ -9402,7 +9418,15 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     _beginStep(input.sessionId, "synth_reduced", "Trying reduced-context synthesis");
-    const reduced = await runLadderRung(input.sessionId, "reduced", RUNG_BUDGETS_MS.reduced, () => attemptReducedSynthesis(input, systemPrompt, true));
+    const reduced = await runLadderRung(input.sessionId, "reduced", RUNG_BUDGETS_MS.reduced, async () => {
+      const res = await attemptReducedSynthesis(input, systemPrompt, true);
+      if (!res || !res.output || !res.output.trim()) {
+        console.warn(`[SYNTHESIS-STALL] Reduced synthesis returned empty output — triggering stall detection`);
+        console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "reduced" }));
+        throw new Error("synthesis_stall_detected");
+      }
+      return res;
+    });
     if (reduced) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry2", outputLength: reduced.output.trim().length });
     if (reduced && reduced.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += reduced.tokens.prompt;
@@ -9464,7 +9488,15 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     _beginStep(input.sessionId, "synth_fallback", "Recovering from intermediate analyses");
-    const fallback = await runLadderRung(input.sessionId, "fallback", RUNG_BUDGETS_MS.fallback, () => attemptFallbackSynthesis(input, systemPrompt, true));
+    const fallback = await runLadderRung(input.sessionId, "fallback", RUNG_BUDGETS_MS.fallback, async () => {
+      const res = await attemptFallbackSynthesis(input, systemPrompt, true);
+      if (!res || !res.output || !res.output.trim()) {
+        console.warn(`[SYNTHESIS-STALL] Fallback synthesis returned empty output — triggering stall detection`);
+        console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "fallback" }));
+        throw new Error("synthesis_stall_detected");
+      }
+      return res;
+    });
     if (fallback) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "fallback", outputLength: fallback.output.trim().length });
     if (fallback && fallback.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += fallback.tokens.prompt;

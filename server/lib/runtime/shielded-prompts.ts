@@ -1067,6 +1067,7 @@ const SHIELDED_BANNED_TERMS = [
   "bundle construction", "suppression risk projection", "behavioral resonance synthesis",
   "psychographic resonance map", "therapeutic readiness assessment", "trauma sequence unpacking",
   "ritual repair and healing gateway", "relationship compatibility map",
+  "phase_15b", "phase_23", "psych_1", "psych_2", "psych_3", "psych_4", "psych_5", "psych_6", "psych_7", "psych_8", "psych_9", "psych_10"
 ];
 
 function guardShieldedMessage(text: string): string {
@@ -1177,7 +1178,9 @@ function buildShieldedUserPrompt(
   if (hasSpecializedPrompt) {
     const lines = [
       "CONTENT FOR ANALYSIS:",
+      "--- USER INPUT BEGINS ---",
       userInput,
+      "--- USER INPUT ENDS ---",
       "",
     ];
     const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
@@ -1197,7 +1200,9 @@ function buildShieldedUserPrompt(
 
   const lines = [
     "CONTENT FOR ANALYSIS:",
+    "--- USER INPUT BEGINS ---",
     userInput,
+    "--- USER INPUT ENDS ---",
     "",
     "REQUIRED OUTPUT STRUCTURE:",
     "(Your response must include ALL of the following sections, fully developed:)",

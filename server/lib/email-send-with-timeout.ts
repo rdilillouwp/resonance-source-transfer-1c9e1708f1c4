@@ -83,6 +83,7 @@ export async function sendMailWithTimeout(
         transporter.sendMail(mail),
         new Promise((_resolve, reject) => {
           timer = setTimeout(() => reject(new EmailSendTimeoutError(timeoutMs)), timeoutMs);
+          if (timer && typeof timer.unref === 'function') timer.unref();
         }),
       ]);
     } finally {

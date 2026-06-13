@@ -270,6 +270,10 @@ setInterval(() => {
   }
 }, 10 * 60 * 1000).unref();
 
+// Bug A: Track active SSE connections per userSessionId to enforce 1-connection-per-user limit.
+// While multiple AI sessions can be open, we limit to ONE stream per user session (tab/browser).
+const activeSseConnections = new Map<number, Response>();
+
 // ADMIN ACCESS CONTROL
 // All admin-only routes must call requireAdminToken (or requireAdminAccount from auth-routes.ts)
 // as the FIRST check in the handler. These functions verify account.role === "admin" server-side.
@@ -6915,6 +6919,24 @@ export async function registerRoutes(
     const session = await storage.getSession(sessionId);
     if (!session) return res.status(404).end();
 
+    // Bug A: Enforce 1-connection-per-user-session limit.
+    // If the user already has an active stream for this session in another tab,
+    // we close the old one to allow the new one.
+    const userSessionToken = req.cookies.resonance_session;
+    if (userSessionToken) {
+      const userSession = await storage.getUserSessionByToken(userSessionToken);
+      if (userSession) {
+        const existingRes = activeSseConnections.get(userSession.id);
+        if (existingRes && !existingRes.writableEnded) {
+          try {
+            existingRes.write("event: error\ndata: connection_limit_exceeded\n\n");
+            existingRes.end();
+          } catch (e) {}
+        }
+        activeSseConnections.set(userSession.id, res);
+      }
+    }
+
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
@@ -6962,9 +6984,18 @@ export async function registerRoutes(
       try { res.write(": keep-alive\n\n"); } catch (err: unknown) { console.warn('[ROUTES] SSE write failed (stream may be closed):', err instanceof Error ? err.message : String(err)); }
     }, 30_000);
 
-    const cleanup = () => {
+    const cleanup = async () => {
       clearInterval(keepAlive);
       unsubscribe();
+      // Bug A: Remove from active connections map when closed
+      if (userSessionToken) {
+        try {
+          const us = await storage.getUserSessionByToken(userSessionToken);
+          if (us && activeSseConnections.get(us.id) === res) {
+            activeSseConnections.delete(us.id);
+          }
+        } catch (e) {}
+      }
       if (!res.writableEnded) {
         try { res.end(); } catch (err: unknown) { console.warn('[ROUTES] SSE end failed (stream may be closed):', err instanceof Error ? err.message : String(err)); }
       }

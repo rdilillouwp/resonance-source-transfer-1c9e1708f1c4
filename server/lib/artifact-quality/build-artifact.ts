@@ -315,6 +315,7 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
       const rescued = tryRescueAdvisoryArtifact(ctx, reason, violationStrings);
       if (rescued) return rescued;
     }
+    // Consistent state: if rescue fails or state was already withheld, result must be "withheld"
     return buildWithheldArtifact(ctx, reason, violationStrings);
   }
 
@@ -331,6 +332,7 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
       const rescued = tryRescueAdvisoryArtifact(ctx, reason, violationStrings);
       if (rescued) return rescued;
     }
+    // Consistent state: if rescue fails or state was already withheld, result must be "withheld"
     return buildWithheldArtifact(ctx, reason, violationStrings);
   }
 

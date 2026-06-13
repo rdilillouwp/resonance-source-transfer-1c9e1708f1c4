@@ -652,7 +652,7 @@ export function parseDecisionSpaceDeterministically(userInput: string): Determin
 
   // ── Detect implicit prohibitions ──────────────────────────────────────
   const implicitProhibitions: NormalizedAction[] = [];
-  const hasTimePressure = /must decide now|must act now|no time|immediate decision|deadline/i.test(text);
+  const hasTimePressure = /\burgent\b|\bimmediately\b|\btime-sensitive\b|\bdeadline\b|\btime pressure\b|\bright now\b|\bwithout delay\b/i.test(text);
   if (hasTimePressure && !explicitProhibitions.includes("delay_launch")) {
     implicitProhibitions.push("delay_launch");
     implicitProhibitions.push("gather_more_information");
@@ -1078,7 +1078,7 @@ export function deterministicFallbackParser(userInput: string): AdesDecisionSpac
 
   // ── Detect implicit prohibition from time pressure ────────────────────
   const implicitProhibitions: NormalizedAction[] = [];
-  const hasTimePressure = /must decide now|must act now|no time|immediate decision|deadline/i.test(text);
+  const hasTimePressure = /\burgent\b|\bimmediately\b|\btime-sensitive\b|\bdeadline\b|\btime pressure\b|\bright now\b|\bwithout delay\b/i.test(text);
   if (hasTimePressure && !explicitProhibitions.includes("delay_launch")) {
     implicitProhibitions.push("delay_launch");
     implicitProhibitions.push("gather_more_information");

@@ -153,7 +153,8 @@ export function detectGeneralListicle(
     /\b(give\s+me\s+a\s+list|list\s+(?:the|of|out)|bullet\s+points?|numbered\s+list|step[-\s]+by[-\s]+step\s+list)\b/i.test(
       userInput,
     );
-  const isListicle = bulletRatio >= 0.8 && substantiveChars < 300 && !promptRequestsList;
+  const EPSILON = 1e-9;
+  const isListicle = bulletRatio >= 0.8 - EPSILON && substantiveChars < 300 && !promptRequestsList;
   return { isListicle, bulletRatio, substantiveChars };
 }
 

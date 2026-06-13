@@ -168,7 +168,11 @@ export function csrfProtection(opts: CsrfMiddlewareOptions = {}): RequestHandler
 
     const isCsrfScope = req.path.startsWith("/api") || req.path.startsWith("/v1/");
     if (!isCsrfScope) {
-      return next();
+      // OAuth callbacks are outside /api but mutate state (issue session cookies).
+      const isOauthCallback = req.path.endsWith("/callback") && req.path.includes("/oauth/");
+      if (!isOauthCallback) {
+        return next();
+      }
     }
 
     if (isExemptPath(req.path)) {
@@ -201,6 +205,8 @@ export function csrfProtection(opts: CsrfMiddlewareOptions = {}): RequestHandler
     }
 
     const headerToken = req.headers[CSRF_HEADER] as string | undefined;
+    // Removed bypassable X-Requested-With check (Bug B).
+    // Synchronizer token (x-csrf-token) is the only valid indicator.
     if (!headerToken || !safeStringEq(headerToken, csrfToken)) {
       return res.status(403).json({ message: "Invalid CSRF token.", code: "CSRF_TOKEN_INVALID" });
     }

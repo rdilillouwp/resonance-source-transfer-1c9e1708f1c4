@@ -129,6 +129,11 @@ export const getQueryFn: <T>(options: {
     }
 
     await throwIfResNotOk(res);
+    const contentType = res.headers.get("content-type");
+    if (!contentType || !contentType.includes("application/json")) {
+      const text = await res.text();
+      throw new ApiError(res.status, `Expected JSON but received ${contentType || "unknown content type"}: ${text.slice(0, 100)}`);
+    }
     const json = await res.json();
     if (isAdminPath(url)) {
       return json;

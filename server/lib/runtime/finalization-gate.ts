@@ -1667,6 +1667,13 @@ export async function persistCanonicalTerminalState(
       let _finalPublicationState = _actualPersistedPub;
       if (isWebGroundingEnabled()) {
         try {
+          // Task #1926 — web grounding promotion.
+          // BUG H19 FIX: Always re-fetch the session from DB before grounding promotion
+          // to ensure we aren't using stale in-memory adaptiveIntelligence data after
+          // the authoritative persistTerminalOutcome call.
+          const freshSession = await storage.getSession(sessionId);
+          if (!freshSession) throw new Error(`Session ${sessionId} not found during grounding promotion`);
+
           const { MIN_WEB_GROUNDING_THRESHOLD: _minThreshold, claimPreSynthesisEvidence: _claimEvidence } = await import("./web-grounding");
           // Always claim to guarantee registry cleanup regardless of outcome.
           const _preCollected = _claimEvidence(sessionId);

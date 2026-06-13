@@ -536,6 +536,7 @@ const DEEP_BANNED_TERMS = [
   "resonance archetype", "resonance profile", "resonance predictions",
   "phase i", "phase ii", "phase iii", "phase iv", "phase v",
   "phase vi", "phase vii", "phase viii", "phase ix", "phase x",
+  "phase_15b", "phase_23", "psych_1", "psych_2", "psych_3", "psych_4", "psych_5", "psych_6", "psych_7", "psych_8", "psych_9", "psych_10"
 ];
 
 export function guardDeepShieldText(text: string): string {

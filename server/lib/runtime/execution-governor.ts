@@ -183,6 +183,7 @@ export interface GovernorDecision {
   synthesisBudget: SynthesisBudget;
   phaseSkipDecisions: Map<string, PhaseSkipDecision>;
   preflightSufficiency: PreflightResult;
+  lockedRouteFamily?: string | null;
 }
 
 export interface PhaseSkipDecision {
@@ -660,33 +661,36 @@ export function shouldSkipPhase(
 ): PhaseSkipDecision {
   const phaseIsRequired: boolean = isRequiredPhase(phaseId);
 
+  // BUG A - H7 Fix: Mandatory enforcement phases must never be skipped, even in LOW tier
+  // If the phase is required by phase-classification.ts, we block the skip.
+  if (phaseIsRequired) {
+    return {
+      phaseId,
+      skip: false,
+      reason: "Phase is mandatory for all execution tiers",
+      authority: "governor",
+    };
+  }
+
   const skipRule = CONTENT_TYPE_SKIP_MAP[phaseId];
   if (skipRule && !skipRule.requiresAny.some(rx => rx.test(userInput))) {
-    if (phaseIsRequired) {
-      console.log(`[GOVERNOR] Phase ${phaseId} is REQUIRED — content-type skip BLOCKED`);
-    } else {
-      return {
-        phaseId,
-        skip: true,
-        reason: "Content type mismatch — no relevant signals in input",
-        authority: "governor",
-        skipReason: "content_type_mismatch",
-      };
-    }
+    return {
+      phaseId,
+      skip: true,
+      reason: "Content type mismatch — no relevant signals in input",
+      authority: "governor",
+      skipReason: "content_type_mismatch",
+    };
   }
 
   if (phaseIndex > 0 && phaseId.startsWith("psych_") && !isPsychEligibleInput(userInput)) {
-    if (phaseIsRequired) {
-      console.log(`[GOVERNOR] Phase ${phaseId} is REQUIRED — psych skip BLOCKED`);
-    } else {
-      return {
-        phaseId,
-        skip: true,
-        reason: "Psych phase gated — input not psych-eligible",
-        authority: "governor",
-        skipReason: "psych_not_eligible",
-      };
-    }
+    return {
+      phaseId,
+      skip: true,
+      reason: "Psych phase gated — input not psych-eligible",
+      authority: "governor",
+      skipReason: "psych_not_eligible",
+    };
   }
 
   return {
@@ -778,6 +782,7 @@ export interface GovernorRouteSelection {
   pendingAuditEvents?: PendingAuditEvent[];
   /** Task #1915 — routing decision audit trace; undefined for low-depth/manual routes */
   routingDecisionTrace?: RoutingDecisionTrace;
+  lockedRouteFamily?: string | null;
 }
 
 export function governorDetectRoute(
@@ -786,6 +791,7 @@ export function governorDetectRoute(
   analysisType?: { categoryId: string; typeId: string } | null,
   goalClassification?: string | null,
   overrideTier?: GovernorTier,
+  lockedRouteFamily?: string | null,
 ): GovernorRouteSelection {
   const decisionClassification = classifyDecisionInput(input);
   const isDecisionSession = decisionClassification.isDecision;
@@ -801,11 +807,20 @@ export function governorDetectRoute(
   const preflight = preflightSufficiency(input);
   let tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
 
+  // BUG B - H8 Fix: If route is explicitly express, don't apply FORCE_HIGH
+  const isExpressRoute = lockedRouteFamily === "express" || detected.profile === "express";
+
+  if (tier === "HIGH" && isExpressRoute) {
+    console.log(`[GOVERNOR] FORCE_HIGH overridden by explicit express route`);
+    tier = "LOW";
+    adjustments.push("Express-Lock: HIGH tier overridden by explicit express route");
+  }
+
   // --- TASK T002: Auto-Express Mode Trigger ---
   // If simple factual pattern detected and short input, force LOW (express) tier
   if (SIMPLE_FACTUAL_PATTERNS.some(rx => rx.test(input))) {
     const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
-    if (wordCount <= 15 && tier !== "LOW") {
+    if (wordCount <= 15 && tier !== "LOW" && !isExpressRoute) {
       console.log(`[GOVERNOR] Simple factual query detected — forcing auto-express mode (tier=LOW)`);
       tier = "LOW";
       adjustments.push("Auto-Express: forced LOW tier for simple factual query");
@@ -813,7 +828,7 @@ export function governorDetectRoute(
   }
   // -------------------------------------------
 
-  const budget = TIER_BUDGETS[tier];
+  const budget = getExecutionBudget(tier, lockedRouteFamily || detected.profile);
   let finalPhaseIds = [...detected.phaseIds];
 
   if (isDecisionSession) {
@@ -965,6 +980,7 @@ export function governorDetectRoute(
     preSkipRecords,
     pendingAuditEvents: pendingAuditEvents.length > 0 ? pendingAuditEvents : undefined,
     routingDecisionTrace: detected.routingDecisionTrace,
+    lockedRouteFamily,
   };
 }
 
@@ -1278,7 +1294,7 @@ function normalizeExecutionTier(
  */
 export function getExecutionBudget(
   tier: GovernorTier,
-  routeProfile?: string,
+  routeProfile?: string | null,
   options?: { sessionId?: number | null },
 ): ExecutionBudget {
   if (routeProfile === "express") return { ...EXPRESS_BUDGET_OVERRIDE };
@@ -1361,9 +1377,10 @@ export function createGovernorDecision(
   decisionState: DecisionState | null | undefined,
   weights?: ClassifierWeights,
   thresholds?: TierThresholds,
+  lockedRouteFamily?: string | null,
 ): GovernorDecision {
   const classification = classifyInput(input, weights, thresholds);
-  const budget = getExecutionBudget(classification.tier);
+  const budget = getExecutionBudget(classification.tier, lockedRouteFamily);
   const synthesisBudget = getSynthesisBudget(classification.tier);
   const preflight = preflightSufficiency(input);
 
@@ -1380,6 +1397,7 @@ export function createGovernorDecision(
     synthesisBudget,
     phaseSkipDecisions: skipDecisions,
     preflightSufficiency: preflight,
+    lockedRouteFamily,
   };
 }
 
@@ -1412,7 +1430,7 @@ export function checkBudgetExceeded(
   tier: GovernorTier,
   callCount: number,
   elapsedMs: number,
-  routeProfile?: string,
+  routeProfile?: string | null,
   progress?: { completedPhases: number; totalPhases: number },
   options?: { sessionId?: number | null },
 ): { exceeded: boolean; reason: string | null } {

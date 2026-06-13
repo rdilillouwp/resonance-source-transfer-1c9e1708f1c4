@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError, getClientIp } from "../lib/http/helpers";
@@ -84,8 +85,26 @@ router.post("/api/admin/invites", async (req, res) => {
   try {
     if (!(await requireAdminToken(req, res))) return;
     const { label, maxUses, customCode, adaptiveCalibrationEnabled, creditGrant } = req.body;
-    const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
-    const calibrationEnabled = typeof adaptiveCalibrationEnabled === "boolean" ? adaptiveCalibrationEnabled : true;
+
+    // BUG D - L2 Fix: Add validation for label, maxUses, and creditGrant
+    const inviteSchema = z.object({
+      label: z.string().max(200).optional().nullable(),
+      maxUses: z.number().int().min(1).max(10000).optional(),
+      creditGrant: z.number().int().min(0).max(100000).optional(),
+      customCode: z.string().optional().nullable(),
+      adaptiveCalibrationEnabled: z.boolean().optional()
+    });
+
+    const validatedData = inviteSchema.parse({
+      label,
+      maxUses,
+      creditGrant,
+      customCode,
+      adaptiveCalibrationEnabled
+    });
+
+    const uses = validatedData.maxUses ?? 1;
+    const calibrationEnabled = validatedData.adaptiveCalibrationEnabled ?? true;
     const trimmedCustom = typeof customCode === "string" ? customCode.trim().toUpperCase() : undefined;
     const resolvedCreditGrant: number = typeof creditGrant === "number" && creditGrant >= 0 ? creditGrant : 0;
     if (trimmedCustom !== undefined) {

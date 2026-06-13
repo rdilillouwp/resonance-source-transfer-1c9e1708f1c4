@@ -184,8 +184,9 @@ function tightenRepetition(text: string, targetWords: number): string {
         if (prior.includes(w)) overlapCount++;
       }
       const overlapRatio = overlapCount / currentWords.size;
+      const EPSILON = 1e-9;
 
-      if (overlapRatio > highestOverlap && overlapRatio >= 0.6) {
+      if (overlapRatio > highestOverlap && overlapRatio >= 0.6 - EPSILON) {
         highestOverlap = overlapRatio;
         mostRepetitiveIdx = i;
       }
@@ -606,12 +607,7 @@ function buildDomainAwareWhyTemplate(
       if (!cap) {
         return "This decision has a timing dimension that matters. Delay compresses the available options and raises the cost of every move made afterward. Acting wrong is recoverable; acting too late often is not — and that asymmetry drives this call. That changes if a materially better path emerges or the underlying pressure resolves on its own.";
       }
-      return (
-        `${cap} is the deciding variable in this call. ` +
-        `Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder. ` +
-        `Acting wrong is recoverable; letting ${cap.toLowerCase()} stay unresolved compounds into something that is not. ` +
-        `That changes if ${reversalPhrase}.`
-      );
+      return rebuildWhyFromConstraint(effectiveConstraint, effectiveConstraint, domain);
   }
 }
 
@@ -800,8 +796,8 @@ function buildSemanticWhy(
 
 // Legacy alias — kept for the banned-phrase guard call site (line 798).
 // Delegates to buildSemanticWhy with empty reversal hint.
-function buildWhyFromEffective(effectiveConstraint: string): string {
-  return buildSemanticWhy("", effectiveConstraint, "");
+function buildWhyFromEffective(effectiveConstraint: string, domain?: DecisionOutputDomain): string {
+  return buildSemanticWhy("", effectiveConstraint, "", domain);
 }
 
 // Selects a tangible, semantically appropriate verb for the risk reversal sentence
@@ -1157,14 +1153,25 @@ function isWhyFirstPersonEcho(why: string): boolean {
 // Target: ≤ 25 words, tight, third-person, no boilerplate framing.
 // Template avoids using the raw decision text as a grammatical subject (imperative sentences
 // cannot be subjects without gerund conversion — too fragile here).
-function rebuildWhyFromConstraint(decision: string, dominantConstraint: string): string {
+function rebuildWhyFromConstraint(decision: string, dominantConstraint: string, domain?: string): string {
   const constraintClean = sanitizeConstraintForTemplate(dominantConstraint);
   if (constraintClean.length > 5 && constraintClean !== "the binding constraint") {
     const cap = constraintClean[0].toUpperCase() + constraintClean.slice(1);
+    
+    if (domain === "grief_loss") {
+      return `${cap} has significant emotional weight. This path acknowledges that weight while providing a way forward.`;
+    }
+    if (domain === "relationship") {
+      return `${cap} is the primary relational dynamic. This call addresses the tension directly.`;
+    }
+
     // Single-sentence: name constraint + affirm the call. Decision text stays as context.
     return `${cap} is pressing and time-sensitive. This call resolves it directly.`;
   }
   // Fallback if constraint could not be normalised
+  if (domain === "grief_loss") {
+    return `The weight of the current situation requires a direct and sensitive path forward.`;
+  }
   return `The immediate constraint here cannot wait. This call resolves it directly.`;
 }
 
@@ -1372,7 +1379,7 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
   const BANNED_PHRASE_PATTERN = /the binding constraint|the immediate constraint/i;
   if (BANNED_PHRASE_PATTERN.test(cleanWhy)) {
     const derived = deriveTensionConstraint(cleanDecision, [cleanRisk, cleanReversal].join(" "));
-    cleanWhy = buildWhyFromEffective(derived.shortForm);
+    cleanWhy = buildWhyFromEffective(derived.shortForm, outputDomain);
     repairs.push("why: banned-phrase guard fired — re-derived from tension");
     console.error(`[LOCKED-BUILDER] BANNED-PHRASE GUARD: WHY contained placeholder — re-derived. effectiveConstraint was: "${effectiveConstraint}"`);
   }

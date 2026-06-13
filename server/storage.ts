@@ -124,7 +124,7 @@ benchmarks, benchmarkRuns, benchmarkResults,
   sharedRecords,
   type SharedRecord, type InsertSharedRecord,
 } from "@shared/schema";
-import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
+import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum, notExists } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, assertCanonicalPublicationStateTuple, type SessionStatus } from "@shared/session-state-machine";
 import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-contract";
@@ -1989,10 +1989,7 @@ export class DatabaseStorage implements IStorage {
       SET finalization_claimed_at = NOW(),
           finalization_claimed_by = ${claimerId}
       WHERE id = ${sessionId}
-        AND status NOT IN (
-          'failed', 'completed', 'completed_with_errors',
-          'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
-        )
+        AND status IN ('in_progress', 'running', 'finalizing')
         AND finalization_claimed_at IS NOT NULL
         AND finalization_claimed_at < NOW() - (${_staleMs} * interval '1 millisecond')
       RETURNING id
@@ -3033,6 +3030,14 @@ export class DatabaseStorage implements IStorage {
               priorPublicationState: null,
             },
           });
+
+          // BUG B - H6: Immediately fail any executing phases for this session
+          await tx.update(phaseExecutions)
+            .set({ status: "failed", updatedAt: new Date() })
+            .where(and(
+              eq(phaseExecutions.sessionId, id),
+              eq(phaseExecutions.status, "executing")
+            ));
         });
 
         // Credit restore runs after the transaction commits — it's a separate
@@ -3061,27 +3066,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleInviteCodes(): Promise<number> {
-    const now = Date.now();
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-    const allCodes = await db.select().from(inviteCodes);
+    // Identify codes that are single-use, fully consumed, older than 24h, 
+    // and have no referencing accounts.
+    const staleCodes = await db.select({ id: inviteCodes.id })
+      .from(inviteCodes)
+      .where(and(
+        eq(inviteCodes.maxUses, 1),
+        gte(inviteCodes.useCount, inviteCodes.maxUses),
+        lt(inviteCodes.createdAt, cutoff),
+        notExists(
+          db.select()
+            .from(accounts)
+            .where(eq(accounts.inviteCodeId, inviteCodes.id))
+        )
+      ));
+
     let deletedCount = 0;
-
-    for (const code of allCodes) {
-      const isSingleUseFullyConsumed = code.maxUses === 1 && code.useCount >= code.maxUses;
-
-      if (isSingleUseFullyConsumed) {
-        const codeAge = code.createdAt ? now - new Date(code.createdAt).getTime() : 0;
-        if (codeAge > 24 * 60 * 60 * 1000) {
-          const referencingAccounts = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.inviteCodeId, code.id));
-          if (referencingAccounts.length > 0) {
-            console.log(`[invite-cleanup] Skipping code ${code.id} (${code.code}) — still referenced by ${referencingAccounts.length} account(s)`);
-            continue;
-          }
-          await this.deleteInviteCode(code.id);
-          deletedCount++;
-          console.log(`[invite-cleanup] Deleted fully-used single-use code ${code.id} (${code.code})`);
-        }
-      }
+    for (const { id } of staleCodes) {
+      await this.deleteInviteCode(id);
+      deletedCount++;
+      console.log(`[invite-cleanup] Deleted fully-used single-use code ${id}`);
     }
 
     return deletedCount;
@@ -6050,8 +6057,9 @@ export class DatabaseStorage implements IStorage {
     const existingWeight = await this.getReasoningWeight(claimId);
     if (existingWeight) {
       const newReasoningWeight = overrideData.score * existingWeight.strengthScore;
-      const eliminationEligible = overrideData.score >= 0.70 && newReasoningWeight >= 0.50;
-      const memoryEligible = overrideData.score >= 0.70 && newReasoningWeight >= 0.50;
+      const EPSILON = 1e-9;
+      const eliminationEligible = overrideData.score >= 0.70 - EPSILON && newReasoningWeight >= 0.50 - EPSILON;
+      const memoryEligible = overrideData.score >= 0.70 - EPSILON && newReasoningWeight >= 0.50 - EPSILON;
       const memoryIneligibleReason = !memoryEligible
         ? (overrideData.score < 0.70 ? `Override credibility ${overrideData.score.toFixed(3)} below 0.70` : `Reasoning weight ${newReasoningWeight.toFixed(3)} below 0.50`)
         : null;
@@ -6799,6 +6807,23 @@ export class DatabaseStorage implements IStorage {
    * read-modify-write cycle in JS, no clobbering, no `updated_at` churn
    * from a wider blob rewrite.
    */
+  async incrementSessionPhaseGateFailCount(sessionId: number): Promise<number> {
+    const result = await db.execute(sql`
+      UPDATE sessions
+      SET adaptive_intelligence = jsonb_set(
+            COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb),
+            ARRAY['phaseGateFailCount']::text[],
+            (COALESCE((COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb)->>'phaseGateFailCount')::int, 0) + 1)::text::jsonb,
+            true
+          )::json,
+          updated_at = NOW()
+      WHERE id = ${sessionId}
+      RETURNING adaptive_intelligence->>'phaseGateFailCount' as count
+    `);
+    const count = parseInt(result.rows[0]?.count as string || "0");
+    return count;
+  }
+
   async updateSessionAdaptiveIntelligenceField(
     sessionId: number,
     field: string,
@@ -6813,14 +6838,13 @@ export class DatabaseStorage implements IStorage {
     // Cast to jsonb for the merge, write back as json (column type is `json`).
     // Using a parameter for the field name is unsafe with `jsonb_set`'s
     // text[] path argument, so we hard-validate the field against the
-    // allow-list above and embed it as a Drizzle `sql` literal that is
-    // wrapped in single quotes — never user-influenced.
+    // allow-list above.
     const jsonValue = JSON.stringify(value === undefined ? null : value);
     await db.execute(sql`
       UPDATE sessions
       SET adaptive_intelligence = jsonb_set(
             COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb),
-            ARRAY[${sql.raw(`'${field.replace(/'/g, "''")}'`)}]::text[],
+            ARRAY[${field}]::text[],
             ${jsonValue}::jsonb,
             true
           )::json,
@@ -6994,7 +7018,20 @@ export class DatabaseStorage implements IStorage {
       .set({ ...data, updatedAt: new Date() })
       .where(eq(accounts.id, id))
       .returning();
+
+    if (updated && (data.passwordHash !== undefined || data.role !== undefined || data.email !== undefined || (data as any).deactivated !== undefined)) {
+      await this.invalidateSessionsByAccountId(id);
+    }
+
     return updated;
+  }
+
+  async invalidateSessionsByAccountId(accountId: number): Promise<void> {
+    const userSess = await db.select().from(userSessions).where(eq(userSessions.accountId, accountId));
+    for (const sess of userSess) {
+      await db.delete(sessions).where(eq(sessions.id, sess.id));
+    }
+    await db.delete(userSessions).where(eq(userSessions.accountId, accountId));
   }
 
   async createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken> {
@@ -7236,7 +7273,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getEnterpriseAuditEntries(sessionId: number): Promise<EnterpriseAuditEntry[]> {
-    return await db.select().from(enterpriseAuditEntries)
+    return await db.select()
+      .from(enterpriseAuditEntries)
       .where(eq(enterpriseAuditEntries.sessionId, sessionId))
       .orderBy(desc(enterpriseAuditEntries.createdAt));
   }

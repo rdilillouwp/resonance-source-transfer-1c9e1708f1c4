@@ -54,9 +54,10 @@ export function checkInterPhaseCoherence(
   score = Math.max(0, Math.min(1, score));
 
   let enforcement_verdict: "pass" | "degraded" | "fail";
-  if (score >= 0.7) {
+  const EPSILON = 1e-9;
+  if (score >= 0.7 - EPSILON) {
     enforcement_verdict = "pass";
-  } else if (score >= 0.4) {
+  } else if (score >= 0.4 - EPSILON) {
     enforcement_verdict = "degraded";
   } else {
     enforcement_verdict = "fail";
@@ -64,7 +65,7 @@ export function checkInterPhaseCoherence(
 
   return {
     score,
-    passed: score >= 0.4,
+    passed: score >= 0.4 - EPSILON,
     issues,
     enforcement_verdict,
     trust_impact,

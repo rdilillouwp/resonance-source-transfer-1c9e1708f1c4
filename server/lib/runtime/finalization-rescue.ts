@@ -100,11 +100,13 @@ export async function runFinalizationRescueTick(
             `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — force-resolved to '${hardStuckOutcome.publicationState}'`,
           );
         } catch (hardStuckErr: unknown) {
-          console.warn(
-            "[FINALIZATION-RESCUE] hard-stuck force-resolve failed:",
-            hardStuckErr instanceof Error ? hardStuckErr.message : String(hardStuckErr),
-          );
-          result.errors += 1;
+          const msg = hardStuckErr instanceof Error ? hardStuckErr.message : String(hardStuckErr);
+          if (msg.includes("claim denied")) {
+            console.info(`[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck rescue skipped (claim denied)`);
+          } else {
+            console.warn("[FINALIZATION-RESCUE] hard-stuck force-resolve failed:", msg);
+            result.errors += 1;
+          }
         }
       } else {
         result.skippedNoSynth += 1;

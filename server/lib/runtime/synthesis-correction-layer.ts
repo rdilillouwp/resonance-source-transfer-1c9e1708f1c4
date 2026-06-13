@@ -904,8 +904,9 @@ function validateSynthesisOverrideGuard(
 
       const matchCount = discardedWords.filter(w => fieldLower.includes(w)).length;
       const matchRatio = discardedWords.length > 0 ? matchCount / discardedWords.length : 0;
+      const EPSILON = 1e-9;
 
-      if (matchRatio >= 0.5) {
+      if (matchRatio >= 0.5 - EPSILON) {
         reasons.push(`${field.name} semantically references discarded constraint "${discardedConstraint.slice(0, 60)}"`);
       }
     }
@@ -1176,7 +1177,7 @@ function stripFabricatedNumbers(text: string, state: DecisionState): string {
       const isTemporalRef = /\b(?:days?|weeks?|months?|years?|hours?)\b/i.test(surroundingContext) && COMMON_TEMPORAL_REFS.test(rawNum);
       const isRangeRef = /\d+[-–]\d+\s*(?:days?|weeks?|months?|years?)/i.test(surroundingContext);
       if (!isTemporalRef && !isRangeRef) {
-        result = result.replace(new RegExp(rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "g"), "");
+        result = result.replace(new RegExp(rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "g"), "a substantial amount ");
       }
     }
   }
@@ -2936,7 +2937,7 @@ function checkUnverifiedAssertions(why: string): { valid: boolean; reason: strin
       // causal, evidential, or logical connectors. Reframing these would destroy
       // correct reasoning (e.g. "this will certainly fail because [evidence]"
       // is a valid, grounded claim — not an unverified assertion).
-      const evidenceBacked = /\b(because|given\s+that|given\s+the|as\s+shown\s+by|evidence\s+(?:shows?|indicates?|confirms?|demonstrates?)|data\s+(?:shows?|indicates?)|analysis\s+(?:shows?|indicates?|confirms?|demonstrates?)|the\s+(?:analysis|data|evidence|assessment|evaluation|review)\s+(?:shows?|indicates?|confirms?|demonstrates?|suggests?))\b/i.test(sentence);
+      const evidenceBacked = /\b(because|given\s+that|given\s+the|as\s+shown\s+by|evidence\s+(?:shows?|indicates?|confirms?|demonstrates?)|data\s+(?:shows?|indicates?)|analysis\s+(?:shows?|indicates?|confirms?|demonstrates?)|the\s+(?:analysis|data|evidence|assessment|evaluation|review)\s+(?:shows?|indicates?|confirms?|demonstrates?|suggests?)|research\s+shows|studies\s+show|since\s+|as\s+demonstrated\s+by|the\s+evidence\s+indicates)\b/i.test(sentence);
       if (!framedAsRisk && !evidenceBacked) {
         return { valid: false, reason: `unverified assertion: "${match?.[0]}" stated as certainty, not framed as risk`, pattern: match?.[0] || "" };
       }

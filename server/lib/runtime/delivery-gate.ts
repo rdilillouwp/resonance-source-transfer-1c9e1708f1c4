@@ -432,7 +432,9 @@ export function runDeliveryGate(params: {
     // Task #614: Belt-and-suspenders ethics refusal check for decision sessions.
     // On decision_ethics_tradeoff routes, refusal-style output must not be delivered even
     // through the decision output path. The route's fallback policy is embed_uncertainty.
-    if (params.routeProfile === "decision_ethics_tradeoff") {
+    // Use lockedRouteFamily as authoritative source; fall back to routeProfile for legacy sessions.
+    const isEthicsRoute = params.lockedRouteFamily === "decision_ethics_tradeoff" || params.routeProfile === "decision_ethics_tradeoff";
+    if (isEthicsRoute) {
       const ethicsRefusalPattern = containsEthicsRefusal(params.publicDecisionOutput);
       if (ethicsRefusalPattern) {
         return {
@@ -469,7 +471,9 @@ export function runDeliveryGate(params: {
     // On decision_ethics_tradeoff routes, refusal-style output must not be delivered.
     // The route's fallback policy is embed_uncertainty — not suppress or refuse.
     // The final-answer-resolver also performs this check; this gate provides a second layer.
-    if (params.routeProfile === "decision_ethics_tradeoff") {
+    // Use lockedRouteFamily as authoritative source; fall back to routeProfile for legacy sessions.
+    const isEthicsRouteSynth = params.lockedRouteFamily === "decision_ethics_tradeoff" || params.routeProfile === "decision_ethics_tradeoff";
+    if (isEthicsRouteSynth) {
       const ethicsRefusalPattern = containsEthicsRefusal(primaryOutput);
       if (ethicsRefusalPattern) {
         return {

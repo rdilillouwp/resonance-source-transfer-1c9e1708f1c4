@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await res.json();
       if (data.requires2FA) return { requires2FA: true };
       if (!res.ok) return { error: data.message || "Login failed." };
-      await fetch("/api/auth/link-sessions", { method: "POST", headers: csrfHeaders, credentials: "include" }).catch(() => {});
+      await fetch("/api/auth/link-sessions", { method: "POST", headers: csrfHeaders, credentials: "include" }).catch((err) => console.warn("[auth] session link failed:", err));
       await refetch();
       return {};
     } catch {
@@ -73,7 +73,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       const data = await res.json();
       if (!res.ok) return { error: data.message || "Registration failed." };
-      await fetch("/api/auth/link-sessions", { method: "POST", headers: csrfHeaders, credentials: "include" }).catch(() => {});
+      await fetch("/api/auth/link-sessions", { method: "POST", headers: csrfHeaders, credentials: "include" }).catch((err) => console.warn("[auth] session link failed:", err));
       await refetch();
       return {};
     } catch {

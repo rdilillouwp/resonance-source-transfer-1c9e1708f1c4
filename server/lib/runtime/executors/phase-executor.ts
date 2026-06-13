@@ -625,6 +625,11 @@ export async function executePhase(
         timingBudgetMs: timingBudget,
         severity: "warning",
       }).catch((err: unknown) => console.warn('[PHASE-EXECUTOR] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
+      logSessionEvent(ctx.sessionId, "phase_timeout", {
+        phaseId: phase.id,
+        timeoutMs: timingBudget,
+        elapsed: timingBudget,
+      }).catch((err: unknown) => console.warn('[PHASE-EXECUTOR] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
       result = {
         phaseId: phase.id,
         phaseName: phase.name,
@@ -737,7 +742,7 @@ export async function executePhase(
       // Legacy sessions (no protocolVersion/executionVersion): use timestamp-inclusive
       // hash so the proofVersion stamp (v3) and the hash algorithm stay consistent.
       stepHash = computeCanonicalStepHashLegacy(previousHash, phase.id, inputHashValue, outputHashValue, timestamp, result.provider);
-      proofVersion = PROOF_VERSION_PROVIDER_AWARE;
+      proofVersion = CURRENT_PROOF_VERSION;
     }
     stepHashTimestamp = String(timestamp);
   }

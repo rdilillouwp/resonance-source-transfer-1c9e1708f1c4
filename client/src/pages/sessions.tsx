@@ -304,16 +304,18 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   // the current filtered set so admins don't accidentally bulk-purge rows
   // they can no longer see.
   useEffect(() => {
-    if (selectedIds.size === 0) return;
-    const visibleSet = new Set(gateFilteredSorted.map(s => s.id));
-    let changed = false;
-    const next = new Set<number>();
-    for (const id of selectedIds) {
-      if (visibleSet.has(id)) next.add(id);
-      else changed = true;
-    }
-    if (changed) setSelectedIds(next);
-  }, [gateFilteredSorted, selectedIds]);
+    setSelectedIds(prev => {
+      if (prev.size === 0) return prev;
+      const visibleSet = new Set(gateFilteredSorted.map(s => s.id));
+      let changed = false;
+      const next = new Set<number>();
+      for (const id of prev) {
+        if (visibleSet.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [gateFilteredSorted]);
 
   const visibleSelectedIds = useMemo(
     () => displayData.filter(s => selectedIds.has(s.id)).map(s => s.id),

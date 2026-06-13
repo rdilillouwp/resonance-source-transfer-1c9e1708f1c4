@@ -271,6 +271,7 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
   // Query information_schema.referential_constraints to confirm each required
   // FK constraint exists AND has DELETE_RULE = 'CASCADE'. A missing or non-cascade
   // constraint is reported in missingFKCascades for operator action.
+  let fkCheckFailed = false;
   try {
     const fkResult = await db.execute(sql`
       SELECT rc.constraint_name, tc.table_name, rc.delete_rule
@@ -289,16 +290,18 @@ export async function checkSchemaHealth(): Promise<SchemaHealthResult> {
         missingFKCascades.push(fk);
       }
     }
-  } catch {
-    // Non-fatal: information_schema query failure should not block schema health response.
-    // The missing-cascade list will be empty (optimistic), not false-positive.
+  } catch (error) {
+    // BUG M15/M14: Do not swallow exceptions.
+    // If the check itself fails to execute, we must report that.
+    console.error("[SCHEMA-HEALTH] FK cascade check failed to execute:", error);
+    fkCheckFailed = true;
   }
 
   const migrationHealth = checkMigrationHealth();
 
   const result: SchemaHealthResult = {
     valid: missingTables.length === 0 && missingColumns.length === 0 &&
-           missingFKCascades.length === 0 && migrationHealth.healthy,
+           missingFKCascades.length === 0 && migrationHealth.healthy && !fkCheckFailed,
     missingTables,
     missingColumns,
     missingFKCascades,

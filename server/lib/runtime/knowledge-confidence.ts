@@ -145,8 +145,9 @@ function buildConfidenceDetail(
 function computeFactualCertainty(detail: KnowledgeConfidenceDetail): FactualCertaintyLevel {
   if (detail.total_claims === 0) return "unknown";
   const verifiedRatio = detail.verified_fact_count / detail.total_claims;
-  if (verifiedRatio >= 0.6 && detail.speculative_claim_count === 0) return "high";
-  if (verifiedRatio >= 0.3 && detail.speculative_claim_count <= 1) return "medium";
+  const EPSILON = 1e-9;
+  if (verifiedRatio >= 0.6 - EPSILON && detail.speculative_claim_count === 0) return "high";
+  if (verifiedRatio >= 0.3 - EPSILON && detail.speculative_claim_count <= 1) return "medium";
   if (detail.speculative_claim_count > detail.verified_fact_count) return "unknown";
   return "low";
 }

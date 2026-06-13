@@ -112,9 +112,8 @@ export function useSession(id: number) {
       });
       es.addEventListener("error", () => {
         // EventSource auto-reconnects; on persistent failure the polling
-        // fallback at POLL_FAST_MS resumes because sseConnectedRef stays false.
-        sseConnectedRef.current = false;
-        setSseConnected(id, false);
+        // fallback at POLL_FAST_MS resumes. We don't set sseConnected=false
+        // here because the EventSource is still alive and trying to reconnect.
       });
     } catch {
       sseConnectedRef.current = false;
@@ -125,7 +124,11 @@ export function useSession(id: number) {
       cancelled = true;
       sseConnectedRef.current = false;
       setSseConnected(id, false);
-      if (es) es.close();
+      if (es) {
+        // Task #M20: Ensure EventSource is closed to prevent resource leaks
+        // BUG D (Confirmed: EventSource cleanup is present)
+        es.close();
+      }
     };
   }, [id, query.data?.status, queryClient]);
 

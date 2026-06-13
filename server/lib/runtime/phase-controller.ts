@@ -207,6 +207,48 @@ const _dsWriteQueues = new Map<number, Promise<void>>();
 const logNonFatal = (sessionId: number, op: string) => (err: unknown) =>
   console.warn(`[AUDIT] Session ${sessionId}: ${op} failed (non-fatal):`, err instanceof Error ? err.message : String(err));
 
+// BUG B - M17: Audit log flooding deduplication cache.
+const _auditDedupeCache = new Map<number, Map<string, number>>();
+const AUDIT_DEDUPE_WINDOW_MS = 60 * 1000;
+
+async function logSessionEventDeduped(sessionId: number, action: string, details: Record<string, unknown> = {}): Promise<void> {
+  const now = Date.now();
+  let sessionCache = _auditDedupeCache.get(sessionId);
+  if (!sessionCache) {
+    sessionCache = new Map();
+    _auditDedupeCache.set(sessionId, sessionCache);
+  }
+  
+  const lastLogged = sessionCache.get(action);
+  if (lastLogged && (now - lastLogged < AUDIT_DEDUPE_WINDOW_MS)) {
+    return;
+  }
+  
+  sessionCache.set(action, now);
+  await logSessionEvent(sessionId, action, details);
+  
+  // Cleanup old entries from session cache occasionally
+  if (sessionCache.size > 50) {
+    for (const [key, timestamp] of sessionCache.entries()) {
+      if (now - timestamp > AUDIT_DEDUPE_WINDOW_MS * 2) {
+        sessionCache.delete(key);
+      }
+    }
+  }
+}
+
+// Cleanup the top-level cache occasionally
+if (typeof setInterval !== 'undefined') {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [sessionId, sessionCache] of _auditDedupeCache.entries()) {
+      if (sessionCache.size === 0) {
+        _auditDedupeCache.delete(sessionId);
+      }
+    }
+  }, 10 * 60 * 1000).unref();
+}
+
 async function _withDecisionStateLock<T>(sessionId: number, fn: () => Promise<T>): Promise<T> {
   const prev = _dsWriteQueues.get(sessionId) ?? Promise.resolve();
   let release!: () => void;
@@ -425,12 +467,14 @@ const phaseResultCache = new Map<string, { output: string; timestamp: number }>(
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX_SIZE = 200;
 
-// BUG-33: Original hash omitted model/provider, causing cache hits across
+// BUG H17 FIX: Original hash omitted model/provider, causing cache hits across
 // different model configurations and returning stale outputs for benchmark runs.
+// Added sessionId and phaseId to the key to ensure full differentiation.
 function getPhaseInputHash(sessionId: number, phaseId: string, input: string, priorContext: string, model?: string | null, provider?: string | null): string {
   const modelKey = model || "default";
   const providerKey = provider || "openai";
-  return createHash("sha256").update(`${sessionId}:${phaseId}:${modelKey}:${providerKey}:${input}:${priorContext}`).digest("hex").slice(0, 32);
+  const userInputHash = createHash("sha256").update(input).digest("hex").slice(0, 16);
+  return createHash("sha256").update(`${sessionId}:${phaseId}:${modelKey}:${providerKey}:${userInputHash}:${priorContext}`).digest("hex").slice(0, 32);
 }
 
 function getCachedPhaseResult(hash: string): string | null {
@@ -954,18 +998,16 @@ export async function finalizeSession(
       //     when usable synthesized output exists, otherwise fall through to
       //     the canned hardlock path (preserves true-failure routing).
       const MAX_PHASE_GATE_RECOVERY_ATTEMPTS = 3;
-      const priorPhaseGateFailures = executedLogs.filter(
-        l => l.action === "hard_phase_gate_failed",
-      ).length;
-      const priorAdvisoryRecoveries = executedLogs.filter(
-        l => l.action === "advisory_recovery_at_phase_gate",
-      ).length;
-      // priorPhaseGateFailures EXCLUDES the current event because we have
-      // not yet emitted it; the just-emitted event below is "this attempt".
-      const isReentryAfterAdvisory = priorAdvisoryRecoveries > 0;
+      
+      // BUG A Fix: Use an atomic increment and check for the phase-gate cap.
+      // We use incrementSessionPhaseGateFailCount in storage to ensure atomicity.
+      const priorPhaseGateFailures = await storage.incrementSessionPhaseGateFailCount(sessionId) - 1;
+      const currentAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const priorAdvisoryRecoveries = typeof currentAI.phaseGateAdvisoryCount === "number" ? currentAI.phaseGateAdvisoryCount : 0;
+      
       const capExhausted = priorPhaseGateFailures >= MAX_PHASE_GATE_RECOVERY_ATTEMPTS;
 
-      await logSessionEvent(sessionId, "hard_phase_gate_failed", {
+      await logSessionEventDeduped(sessionId, "hard_phase_gate_failed", {
         passedPhaseCount: finalizePassedPhaseCount,
         totalRoutePhases: finalizeTotalRoutePhases,
         phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
@@ -975,6 +1017,12 @@ export async function finalizeSession(
         priorAdvisoryRecoveries,
         cap: MAX_PHASE_GATE_RECOVERY_ATTEMPTS,
       });
+
+      // (Increment counter was here, but now it's done atomically above)
+
+      // priorPhaseGateFailures EXCLUDES the current event because we have
+      // not yet emitted it; the just-emitted event below is "this attempt".
+      const isReentryAfterAdvisory = priorAdvisoryRecoveries > 0;
 
       // Idempotency short-circuit: prior attempt already advisory-delivered.
       if (isReentryAfterAdvisory) {
@@ -1060,6 +1108,11 @@ export async function finalizeSession(
             advisoryArtifactRecovered = outcome.artifact;
             advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
             advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape.kind})`;
+
+            // BUG A Fix: Increment advisory recovery counter atomically.
+            await patchAdaptiveIntelligence(sessionId, {
+              phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1
+            });
           }
         }
       } catch (recoveryErr) {
@@ -2477,7 +2530,7 @@ Return ONLY the question text, nothing else.`,
         let gateResult = validateConstraintSelectionGate(synthProgressiveState, synthInevitableMode);
         if (!gateResult.valid) {
           console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED (attempt 1): ${gateResult.errors.join("; ")} — retrying selection`);
-          await logSessionEvent(sessionId, "constraint_selection_gate_retry", { errors: gateResult.errors, attempt: 1 });
+          await logSessionEventDeduped(sessionId, "constraint_selection_gate_retry", { errors: gateResult.errors, attempt: 1 });
 
           try {
             const gateGlobalCount = synthProgressiveState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
@@ -2520,7 +2573,7 @@ Return ONLY the question text, nothing else.`,
 
           if (!gateResult.valid) {
             console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry — proceeding with degraded state: ${gateResult.errors.join("; ")}`);
-            await logSessionEvent(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2, action: "proceeding_degraded" });
+            await logSessionEventDeduped(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2, action: "proceeding_degraded" });
 
             await patchAdaptiveIntelligence(sessionId, {
               decisionState: synthProgressiveState,
@@ -2845,7 +2898,7 @@ Return ONLY the question text, nothing else.`,
 
           if (!preSynthResult.passed) {
             console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement sequence FAILED: ${preSynthResult.errors.join("; ")} — attempting recomputation`);
-            await logSessionEvent(sessionId, "pre_synthesis_enforcement_failed", { errors: preSynthResult.errors });
+            await logSessionEventDeduped(sessionId, "pre_synthesis_enforcement_failed", { errors: preSynthResult.errors });
 
             try {
               const { runConstraintSelectionEngine: rerunCSE } = await import("./constraint-selection-engine");
@@ -5636,7 +5689,7 @@ Return ONLY the question text, nothing else.`,
         : { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
       storage,
     });
-    await logSessionEvent(sessionId, advisoryDelivered ? "publication_advisory_release" : "delivery_gate_failed_structural", {
+    await logSessionEventDeduped(sessionId, advisoryDelivered ? "publication_advisory_release" : "delivery_gate_failed_structural", {
       reason: deliveryGateResult.structuralFailureReason,
       warnings: deliveryGateResult.warnings,
       publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
@@ -6513,7 +6566,7 @@ Return ONLY the question text, nothing else.`,
   }
 
   console.log(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERED — payload frozen at ${deliveredAt}. Post-processing begins async.`);
-  await logSessionEvent(sessionId, "delivery_gate_passed", {
+  await logSessionEventDeduped(sessionId, "delivery_gate_passed", {
     deliveredAt,
     isDecisionSession: deliveryIsDecision,
     warnings: deliveryGateResult.warnings,
@@ -9416,6 +9469,11 @@ async function advanceSessionInner(
         // the commit token first. The other side is permanently locked out of writing state.
         if (cogToken.winner === "timeout") {
           console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — proceeding with fallback`);
+          logSessionEvent(sessionId, "phase_timeout", {
+            phaseId: currentPhase.id,
+            timeoutMs: COGNITIVE_TIMEOUT_MS,
+            elapsed: COGNITIVE_TIMEOUT_MS,
+          }).catch(logNonFatal(sessionId, "phase_timeout"));
           await patchAdaptiveIntelligence(sessionId, {
             cognitiveModelingResult: {
               cognitiveTier: cognitiveRouting.cognitiveTier,

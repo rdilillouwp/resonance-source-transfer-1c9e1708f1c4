@@ -16,15 +16,19 @@ export function ReconnectingBanner() {
       } else if (state === "online") {
         setIsBack(true);
         setFadingOut(false);
+        let innerTimer: NodeJS.Timeout;
         const t = setTimeout(() => {
           setFadingOut(true);
-          setTimeout(() => {
+          innerTimer = setTimeout(() => {
             setVisible(false);
             setIsBack(false);
             setFadingOut(false);
           }, 600);
         }, 1200);
-        return () => clearTimeout(t);
+        return () => {
+          clearTimeout(t);
+          if (innerTimer) clearTimeout(innerTimer);
+        };
       }
     });
     return unsub;
