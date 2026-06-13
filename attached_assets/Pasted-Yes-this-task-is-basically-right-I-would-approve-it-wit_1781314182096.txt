@@ -1,0 +1,52 @@
+Yes — this task is basically right. I would approve it with three corrections so Replit doesn’t overbuild or create a new conflict.
+
+Required corrections
+
+1. Do not make conflict assertion throw globally in tests
+
+This line is risky:
+
+“throwing in test environment”
+
+Some tests may intentionally construct the bad legacy state to verify normalization. Make it:
+
+In tests, contradictory raw state must fail only when passed to a downstream consumer without canonical resolution. Tests that call resolveCanonicalRouteAuthority directly with conflicting input should not throw; they should assert normalization + warning.
+
+2. Do not force every file to receive the whole object
+
+This line may cause invasive refactors:
+
+“A subsystem that previously received only routeProfile must receive the canonical authority object instead.”
+
+Better:
+
+Prefer passing the canonical authority object where practical. If too invasive, pass explicit canonical booleans such as canonicalIsDecisionRoute and canonicalIsPersonalAdvisory. Do not continue passing raw isDecisionSession as an authority signal.
+
+3. Define exact allowed fallback when lockedRouteFamily is missing
+
+Add:
+
+If lockedRouteFamily is missing, canonical authority may use routeProfile/questionShape as fallback, but the result must be marked source="fallback" or source="derived" and logged in mutation/runtime trace. Once lockedRouteFamily exists, fallback authority is forbidden.
+
+Send this amended approval
+
+Approve this plan with these corrections:
+1. Conflict diagnostics:
+   - resolveCanonicalRouteAuthority may accept conflicting input and normalize it.
+   - It should emit a warning/trace.
+   - Tests should only throw/fail if a downstream consumer uses raw conflicting state without canonical resolution.
+2. Canonical propagation:
+   - Prefer passing the full canonical authority object.
+   - If too invasive, pass explicit canonical booleans.
+   - Raw isDecisionSession must no longer be used as an enforcement authority after route lock.
+3. Fallback rule:
+   - If lockedRouteFamily is absent, resolver may derive authority from routeProfile/questionShape.
+   - Mark source as "derived" or "fallback".
+   - Once lockedRouteFamily is present, it dominates unconditionally.
+4. Keep task scope unchanged:
+   - no benchmark changes
+   - no synthesis template rewrite
+   - no certification changes
+   - no weakening decision-route enforcement
+
+Verdict: execute with those corrections.
