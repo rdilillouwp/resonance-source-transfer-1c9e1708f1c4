@@ -2,7 +2,7 @@ import { renderSessionAsPdf } from "../server/lib/artifact-quality/render-sessio
 import { storage } from "../server/storage";
 import { writeFileSync, mkdirSync } from "fs";
 
-const sessionId = Number(process.argv[2] || "31221");
+const sessionId = Number(process.argv[2] || "31219");
 
 (async () => {
   const session = await storage.getSession(sessionId);

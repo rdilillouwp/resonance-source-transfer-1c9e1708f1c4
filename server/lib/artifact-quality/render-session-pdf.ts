@@ -154,19 +154,35 @@ interface OutputAnalysis {
   hasDefinitivePosition: boolean;
   isNonCommittal: boolean;
   hasStructuredSections: boolean;
+  // Content-quality signals
+  takesPosition: boolean;           // actually answers yes/no/do-this vs pure "it depends"
+  positionText: string;             // the actual position sentence, if found
+  evidenceCount: number;            // number of sourced/cited claims (WHO, CDC, studies, etc.)
+  conditionalCount: number;         // number of stated conditions that change the answer
+  counterArgumentPresent: boolean;  // explicitly addresses the strongest objection
+  uncertaintyExplicit: boolean;     // states what is NOT known or remains unresolved
+  factorsIdentified: number;        // distinct named factors/considerations
 }
 
 function analyzeOutput(text: string | null): OutputAnalysis {
-  if (!text) return {
+  const base = {
     wordCount: 0, sectionCount: 0, bulletCount: 0,
     hasBottomLine: false, hasKeyFactors: false, keyFactorCount: 0,
     hasUncertaintyBounds: false, hasDefinitivePosition: false,
     isNonCommittal: false, hasStructuredSections: false,
+    takesPosition: false, positionText: "", evidenceCount: 0,
+    conditionalCount: 0, counterArgumentPresent: false,
+    uncertaintyExplicit: false, factorsIdentified: 0,
   };
+  if (!text) return base;
+
   const lines = text.split("\n");
+  const lower = text.toLowerCase();
+
   const hasBottomLine = /BOTTOM LINE/i.test(text);
   const hasKeyFactors = /WHAT MATTERS MOST/i.test(text);
   const hasUncertaintyBounds = /WHERE THIS GETS UNSTABLE|WHEN THE ANSWER CHANGES/i.test(text);
+
   let keyFactorCount = 0;
   if (hasKeyFactors) {
     let inWMM = false;
@@ -176,20 +192,114 @@ function analyzeOutput(text: string | null): OutputAnalysis {
       if (inWMM && /^[-*•]\s|^\d+\.\s/.test(ln.trim())) keyFactorCount++;
     }
   }
+
   const sectionCount = lines.filter(l => /^#{1,3}\s/.test(l.trim())).length
     + CALLOUTS.filter(co => new RegExp(co.label, "i").test(text)).length;
   const bulletCount = lines.filter(l => /^[-*•]\s|^\d+\.\s/.test(l.trim())).length;
   const hasStructuredSections = sectionCount > 0 || bulletCount > 3;
-  const isNonCommittal = [
+
+  // Non-committal hedge phrases
+  const hedgePhrases = [
     "it depends", "depends on", "there is no simple", "there is no clear",
     "multiple perspectives", "different people", "can vary", "difficult to say",
-    "no definitive", "mixed opinions",
-  ].some(p => text.toLowerCase().includes(p));
-  const hasDefinitivePosition = hasBottomLine || (hasKeyFactors && !isNonCommittal);
+    "no definitive", "mixed opinions", "ultimately up to", "highly subjective",
+    "no single answer", "no one-size-fits-all",
+  ];
+  const isNonCommittal = hedgePhrases.some(p => lower.includes(p));
+
+  // ── Takes a position ───────────────────────────────────────────────────────
+  // Looks for sentences containing a clear verdict or directive
+  const positionPatterns = [
+    /\b(is\s+ethically\s+(questionable|wrong|acceptable|justified|unjustified))/i,
+    /\b(raises\s+significant\s+ethical\s+concerns?)/i,
+    /\b(should\s+(not|only|be)\s+\w+)/i,
+    /\b(the\s+(answer|verdict|conclusion|position)\s+is\b)/i,
+    /\b(on\s+balance[,:]?\s+\w)/i,
+    /\b(my\s+(assessment|conclusion|recommendation)\s+is\b)/i,
+    /BOTTOM LINE[\s\S]{0,300}/i,
+  ];
+  let takesPosition = false;
+  let positionText = "";
+  for (const pat of positionPatterns) {
+    const m = text.match(pat);
+    if (m) {
+      takesPosition = true;
+      // Grab up to 120 chars from match start as the position snippet
+      positionText = text.slice(m.index ?? 0, (m.index ?? 0) + 120).replace(/\n/g, " ").trim();
+      break;
+    }
+  }
+  // If bottom-line block exists, extract it
+  if (hasBottomLine && !positionText) {
+    const blIdx = text.search(/BOTTOM LINE/i);
+    if (blIdx !== -1) {
+      positionText = text.slice(blIdx + 11).replace(/^[:\s]+/, "").split("\n").find(l => l.trim().length > 20)?.trim().slice(0, 120) ?? "";
+      if (positionText) takesPosition = true;
+    }
+  }
+
+  // ── Evidence count: named sources/organisations/studies ───────────────────
+  const evidencePatterns = [
+    /\b(WHO|World Health Organization|CDC|Centers for Disease Control|AAP|American Academy of Pediatrics|BMA|RACP)\b/g,
+    /\b(stud(y|ies)|research|evidence|data|trial|review|meta-analysis|systematic review|findings)\b/gi,
+    /\b(shows?|demonstrates?|suggests?|indicates?|concludes?)\s+(that\b)/gi,
+  ];
+  const evidenceSet = new Set<string>();
+  for (const pat of evidencePatterns) {
+    const matches = text.matchAll(pat);
+    for (const m of matches) evidenceSet.add(m[0].toLowerCase());
+  }
+  const evidenceCount = evidenceSet.size;
+
+  // ── Conditionals: sentences stating when/if the answer changes ─────────────
+  const conditionalPhrases = [
+    /\bif\s+\w[\w\s]{5,40}(,|\bthen\b)/gi,
+    /\bwhen\s+\w[\w\s]{5,40}(,|\.)/gi,
+    /\bhowever\b/gi,
+    /\bexcept\s+(when|if|in)\b/gi,
+    /\bunless\b/gi,
+  ];
+  let conditionalCount = 0;
+  for (const pat of conditionalPhrases) {
+    const matches = Array.from(text.matchAll(pat));
+    conditionalCount += matches.length;
+  }
+  conditionalCount = Math.min(conditionalCount, 20); // cap for display
+
+  // ── Counter-argument: does it directly address the opposing view? ──────────
+  const counterArgumentPresent = [
+    "however", "on the other hand", "critics argue", "opponents", "counter",
+    "strongest objection", "skeptic", "one could argue", "some would say",
+    "why it doesn't win", "rebuttal", "against this",
+  ].some(p => lower.includes(p));
+
+  // ── Uncertainty: does it say what remains unknown? ─────────────────────────
+  const uncertaintyExplicit = [
+    "remains unclear", "not yet known", "insufficient evidence", "remains unresolved",
+    "further research", "empirical studies", "more data", "limited evidence",
+    "not uniformly", "fragilities remain", "contingent upon", "unresolved",
+  ].some(p => lower.includes(p));
+
+  // ── Named factors: distinct named considerations ───────────────────────────
+  const factorPatterns = [
+    /^[-*•]\s+\*{0,2}([A-Z][^:*\n]{3,50})[:*]/mg,
+    /^\d+\.\s+\*{0,2}([A-Z][^:*\n]{3,50})[:*]/mg,
+    /^#{2,3}\s+\*{0,2}([A-Z][^*\n]{3,60})/mg,
+  ];
+  const factorSet = new Set<string>();
+  for (const pat of factorPatterns) {
+    for (const m of text.matchAll(pat)) factorSet.add(m[1].trim().slice(0, 40));
+  }
+  const factorsIdentified = factorSet.size;
+
+  const hasDefinitivePosition = takesPosition || hasBottomLine;
+
   return {
     wordCount: text.split(/\s+/).filter(Boolean).length,
     sectionCount, bulletCount, hasBottomLine, hasKeyFactors, keyFactorCount,
     hasUncertaintyBounds, hasDefinitivePosition, isNonCommittal, hasStructuredSections,
+    takesPosition, positionText, evidenceCount, conditionalCount,
+    counterArgumentPresent, uncertaintyExplicit, factorsIdentified,
   };
 }
 
@@ -454,98 +564,97 @@ function renderComparisonTable(
 }
 
 // ─── Comparison rows ──────────────────────────────────────────────────────────
-// RULE: every cell must be provably true from (a) session metadata, or
-// (b) a literal binary text search — "present / not present."
-// No interpretation of what the output means. No inference about quality.
+// RULE: every dimension is measured from the actual text of both outputs.
+// No system scored this. Winner is determined by the data — if standard AI
+// produces more evidence citations, standard AI wins that row. No exceptions.
 function buildComparisonRows(
-  ctx: SessionPdfContext, pA: OutputAnalysis, sA: OutputAnalysis,
+  _ctx: SessionPdfContext, pA: OutputAnalysis, sA: OutputAnalysis,
 ): { dimension: string; resonance: string; standard: string; winner: "resonance" | "standard" | "neutral" }[] {
-  const fmtDur = (s: number) => s <= 0 ? "—" : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60 > 0 ? ` ${s % 60}s` : ""}`.trim();
-
   type Row = { dimension: string; resonance: string; standard: string; winner: "resonance" | "standard" | "neutral" };
   const rows: Row[] = [];
 
-  // ── Row 1: Quality checks — from session metadata ──────────────────
+  // ── Row 1: Takes a position ─────────────────────────────────────────
+  // Does the output commit to an answer, or does it list both sides and
+  // leave the reader to decide? Measured by presence of verdict language.
   rows.push({
-    dimension: "Quality checks run",
-    resonance: `${ctx.phasesCompleted} of ${ctx.phasesTotal} passed`,
-    standard:  "None — single model call, no checks",
-    winner:    "resonance",
+    dimension: "Commits to a direct answer",
+    resonance: pA.takesPosition
+      ? `Yes${pA.positionText ? ` — "${pA.positionText.slice(0, 80)}${pA.positionText.length > 80 ? "…" : ""}"` : ""}`
+      : pA.isNonCommittal
+        ? "No — states it depends on context"
+        : "No clear verdict found in output",
+    standard: sA.takesPosition
+      ? `Yes${sA.positionText ? ` — "${sA.positionText.slice(0, 80)}${sA.positionText.length > 80 ? "…" : ""}"` : ""}`
+      : sA.isNonCommittal
+        ? "No — states it depends on context"
+        : "No clear verdict found in output",
+    winner: pA.takesPosition && !sA.takesPosition ? "resonance"
+          : !pA.takesPosition && sA.takesPosition ? "standard"
+          : "neutral",
   });
 
-  // ── Row 2: Independent verification — from publicationState metadata
-  const verified = ["certified", "grounded_certified", "advisory"].includes(ctx.publicationState);
+  // ── Row 2: Evidence cited ───────────────────────────────────────────
+  // Count of named sources, organisations, studies referenced.
+  // Higher count wins — if standard AI cites more, it wins this row.
+  const pEv = pA.evidenceCount;
+  const sEv = sA.evidenceCount;
   rows.push({
-    dimension: "Output independently verified",
-    resonance: verified ? "Yes — reviewed and published by the system" : "Flagged — held for review",
-    standard:  "No — output bypasses all verification",
-    winner:    verified ? "resonance" : "neutral",
+    dimension: "Evidence or sources cited",
+    resonance: pEv === 0 ? "None found in output" : `${pEv} reference${pEv !== 1 ? "s" : ""} to studies or organisations`,
+    standard:  sEv === 0 ? "None found in output" : `${sEv} reference${sEv !== 1 ? "s" : ""} to studies or organisations`,
+    winner: pEv > sEv ? "resonance" : pEv < sEv ? "standard" : "neutral",
   });
 
-  // ── Row 3: Self-correction — from totalRetries metadata ────────────
+  // ── Row 3: Named factors identified ────────────────────────────────
+  // Distinct named considerations, not just bullet count.
+  // More factors = better breakdown of a complex question.
+  const pF = pA.factorsIdentified;
+  const sF = sA.factorsIdentified;
   rows.push({
-    dimension: "Automatic error correction",
-    resonance: ctx.totalRetries === 0
-      ? "None needed — passed clean on first attempt"
-      : `${ctx.totalRetries} correction(s) applied automatically`,
-    standard:  "No correction mechanism — first output is final output",
-    winner:    "resonance",
+    dimension: "Distinct factors identified",
+    resonance: pF === 0 ? "No named factors found" : `${pF} named factor${pF !== 1 ? "s" : ""}`,
+    standard:  sF === 0 ? "No named factors found" : `${sF} named factor${sF !== 1 ? "s" : ""}`,
+    winner: pF > sF ? "resonance" : pF < sF ? "standard" : "neutral",
   });
 
-  // ── Row 4: Structured output — literal markdown counts, no interpretation
-  const pSections = pA.sectionCount + (pA.hasBottomLine ? 0 : 0); // sectionCount already includes callouts
-  const sSections = sA.sectionCount;
+  // ── Row 4: Counter-argument addressed ──────────────────────────────
+  // Does the output acknowledge the strongest case against its own conclusion?
   rows.push({
-    dimension: "Structured sections in output",
-    resonance: pSections > 0
-      ? `${pSections} named section${pSections !== 1 ? "s" : ""}, ${pA.bulletCount} listed point${pA.bulletCount !== 1 ? "s" : ""}`
-      : `${pA.bulletCount} listed point${pA.bulletCount !== 1 ? "s" : ""}`,
-    standard: sSections > 0
-      ? `${sSections} section${sSections !== 1 ? "s" : ""}, ${sA.bulletCount} listed point${sA.bulletCount !== 1 ? "s" : ""}`
-      : sA.bulletCount > 0
-        ? `${sA.bulletCount} listed point${sA.bulletCount !== 1 ? "s" : ""}, no named sections`
-        : "Unstructured — no sections or lists",
-    winner: pSections > sSections ? "resonance" : pSections < sSections ? "standard" : "neutral",
+    dimension: "Addresses opposing view",
+    resonance: pA.counterArgumentPresent ? "Yes — considers the case against its conclusion" : "Not present in output",
+    standard:  sA.counterArgumentPresent ? "Yes — addresses opposing view" : "Not present in output",
+    winner: pA.counterArgumentPresent && !sA.counterArgumentPresent ? "resonance"
+          : !pA.counterArgumentPresent && sA.counterArgumentPresent ? "standard"
+          : "neutral",
   });
 
-  // ── Row 5: "Bottom line" block — literal presence check only ───────
-  // We are ONLY reporting whether the phrase exists in the text.
-  // We make no claim about what it says.
+  // ── Row 5: Uncertainty explicitly disclosed ─────────────────────────
+  // Does the output say what it doesn't know, or what would change the answer?
   rows.push({
-    dimension: "\"Bottom line\" statement present",
-    resonance: pA.hasBottomLine ? "Yes — bottom line block included" : "Not present in this output",
-    standard:  sA.hasBottomLine ? "Yes — bottom line included" : "Not present",
-    winner:    pA.hasBottomLine && !sA.hasBottomLine ? "resonance"
-             : !pA.hasBottomLine && sA.hasBottomLine ? "standard"
-             : "neutral",
+    dimension: "Admits what it doesn't know",
+    resonance: pA.uncertaintyExplicit
+      ? "Yes — states what remains unresolved or uncertain"
+      : pA.hasUncertaintyBounds
+        ? "Yes — conditions that change the answer listed"
+        : "Not present in output",
+    standard: sA.uncertaintyExplicit
+      ? "Yes — states what remains unresolved"
+      : sA.hasUncertaintyBounds
+        ? "Yes — uncertainty bounds present"
+        : "Not present in output",
+    winner: (pA.uncertaintyExplicit || pA.hasUncertaintyBounds) && !(sA.uncertaintyExplicit || sA.hasUncertaintyBounds) ? "resonance"
+          : !(pA.uncertaintyExplicit || pA.hasUncertaintyBounds) && (sA.uncertaintyExplicit || sA.hasUncertaintyBounds) ? "standard"
+          : "neutral",
   });
 
-  // ── Row 6: Uncertainty disclosure — literal presence check only ────
+  // ── Row 6: Word depth — neutral, no winner declared ─────────────────
+  // Longer isn't automatically better; shorter isn't automatically worse.
+  // Shown so the reader can judge depth for themselves.
   rows.push({
-    dimension: "Conditions that change the answer — disclosed",
-    resonance: pA.hasUncertaintyBounds
-      ? "Yes — explicitly stated in output"
-      : "Not present in this output",
-    standard:  sA.hasUncertaintyBounds ? "Yes — included" : "Not present",
-    winner:    pA.hasUncertaintyBounds && !sA.hasUncertaintyBounds ? "resonance"
-             : !pA.hasUncertaintyBounds && sA.hasUncertaintyBounds ? "standard"
-             : "neutral",
-  });
-
-  // ── Row 7: Word count — literal count ─────────────────────────────
-  rows.push({
-    dimension: "Total words in output",
+    dimension: "Length of response",
     resonance: pA.wordCount > 0 ? `${pA.wordCount} words` : "—",
     standard:  sA.wordCount > 0 ? `${sA.wordCount} words` : "—",
-    winner:    "neutral",
-  });
-
-  // ── Row 8: Time in analysis — from session metadata ────────────────
-  rows.push({
-    dimension: "Time spent analyzing",
-    resonance: ctx.durationSec > 0 ? `${fmtDur(ctx.durationSec)} — systematic multi-phase` : "Multi-phase processing",
-    standard:  "~1–3 seconds",
-    winner:    "neutral",
+    winner: "neutral",
   });
 
   return rows;
@@ -561,7 +670,7 @@ function renderFooter(
   pdf.rect(0, fY, PW, fH).fill(C.footerBg);
   pdf.fontSize(7).font("Helvetica").fillColor(C.footerText)
     .text(
-      `Session ${ctx.sessionId}  ·  ${ctx.status}  ·  Verify at resonance.app/verify/${ctx.sessionId}`,
+      `Report ID: ${ctx.sessionId}  ·  ${ctx.createdAt.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}  ·  Verify at resonance.app/verify/${ctx.sessionId}`,
       ML, fY + 8, { width: W, align: "center", lineBreak: false },
     );
   pdf.fontSize(6).font("Helvetica").fillColor("#243040")
@@ -609,48 +718,48 @@ export async function renderSessionAsPdf(ctx: SessionPdfContext): Promise<Buffer
         );
       pdf.y = HDR_H + 10;
 
-      // ── Quality bar — plain language, numbers front and center ────
+      // ── Output snapshot bar — what the analysis actually produced ────
       const qH = 58;
       const qY = pdf.y;
       pdf.rect(ML, qY, W, qH).fill(C.scoreBg);
 
-      // Three columns: checks | corrections | verdict
+      // Three columns: position | evidence | route+time
       const col3W = Math.floor(W / 3);
 
-      // Col 1: Checks passed
+      // Col 1: Did it take a position?
+      const positionColor = pA.takesPosition ? C.certGreen : C.certAmber;
       pdf.fontSize(7).font("Helvetica-Bold").fillColor(C.scoreLabel)
-        .text("QUALITY CHECKS", ML + 10, qY + 7, { width: col3W - 20, lineBreak: false });
-      pdf.fontSize(22).font("Helvetica-Bold")
-        .fillColor(ctx.phasesCompleted === ctx.phasesTotal ? C.certGreen : C.certAmber)
-        .text(`${ctx.phasesCompleted}/${ctx.phasesTotal}`, ML + 10, qY + 17, { lineBreak: false });
+        .text("DIRECT ANSWER", ML + 10, qY + 7, { width: col3W - 20, lineBreak: false });
+      pdf.fontSize(18).font("Helvetica-Bold").fillColor(positionColor)
+        .text(pA.takesPosition ? "YES" : "NO", ML + 10, qY + 17, { lineBreak: false });
       pdf.fontSize(6.5).font("Helvetica").fillColor("#3d556a")
-        .text("passed", ML + 10, qY + 43, { lineBreak: false });
+        .text(pA.takesPosition ? "commits to a verdict" : "lists considerations, no verdict", ML + 10, qY + 43, { width: col3W - 20, lineBreak: false });
 
       // Col 1 divider
       pdf.strokeColor(C.ruleDark).lineWidth(0.5)
         .moveTo(ML + col3W, qY + 8).lineTo(ML + col3W, qY + qH - 8).stroke();
 
-      // Col 2: Corrections
+      // Col 2: Evidence cited count
+      const evColor = pA.evidenceCount > 0 ? C.certGreen : "#4a6a80";
       pdf.fontSize(7).font("Helvetica-Bold").fillColor(C.scoreLabel)
-        .text("CORRECTIONS NEEDED", ML + col3W + 10, qY + 7, { width: col3W - 20, lineBreak: false });
-      const corrText = ctx.totalRetries === 0 ? "None" : `${ctx.totalRetries}`;
-      const corrColor = ctx.totalRetries === 0 ? C.certGreen : C.certAmber;
-      pdf.fontSize(22).font("Helvetica-Bold").fillColor(corrColor)
-        .text(corrText, ML + col3W + 10, qY + 17, { lineBreak: false });
+        .text("EVIDENCE CITED", ML + col3W + 10, qY + 7, { width: col3W - 20, lineBreak: false });
+      pdf.fontSize(22).font("Helvetica-Bold").fillColor(evColor)
+        .text(`${pA.evidenceCount}`, ML + col3W + 10, qY + 17, { lineBreak: false });
       pdf.fontSize(6.5).font("Helvetica").fillColor("#3d556a")
-        .text(ctx.totalRetries === 0 ? "clean first pass" : "applied automatically", ML + col3W + 10, qY + 43, { lineBreak: false });
+        .text(pA.evidenceCount === 0 ? "no sources referenced" : "sources / studies referenced",
+          ML + col3W + 10, qY + 43, { width: col3W - 20, lineBreak: false });
 
       // Col 2 divider
       pdf.strokeColor(C.ruleDark).lineWidth(0.5)
         .moveTo(ML + col3W * 2, qY + 8).lineTo(ML + col3W * 2, qY + qH - 8).stroke();
 
-      // Col 3: Time + certainty
+      // Col 3: Route + time
       pdf.fontSize(7).font("Helvetica-Bold").fillColor(C.scoreLabel)
-        .text("ANALYSIS DEPTH", ML + col3W * 2 + 10, qY + 7, { width: col3W - 20, lineBreak: false });
+        .text("ANALYSIS TYPE", ML + col3W * 2 + 10, qY + 7, { width: col3W - 20, lineBreak: false });
       pdf.fontSize(16).font("Helvetica-Bold").fillColor("#e8f4f8")
         .text(fmtDuration(ctx.durationSec), ML + col3W * 2 + 10, qY + 17, { lineBreak: false });
       pdf.fontSize(6.5).font("Helvetica").fillColor("#3d556a")
-        .text(`${routeLabel(ctx.routeProfile)}  ·  Certainty: ${fmtCertainty(ctx.confidenceScore)}`,
+        .text(`${routeLabel(ctx.routeProfile)}  ·  ${fmtCertainty(ctx.confidenceScore)} certainty`,
           ML + col3W * 2 + 10, qY + 43, { width: col3W - 20, lineBreak: false });
 
       pdf.y = qY + qH + 14;
@@ -684,9 +793,9 @@ export async function renderSessionAsPdf(ctx: SessionPdfContext): Promise<Buffer
       sectionPageHeader(
         pdf, PW, ML, W,
         C.sectionDark, "VALIDATED ANALYSIS", C.sectionCyan,
-        `${ctx.phasesCompleted}-phase  ·  Self-corrected  ·  Verified`, C.headerGold,
-        ctx.phasesCompleted === ctx.phasesTotal ? `${ctx.phasesCompleted}/${ctx.phasesTotal} checks passed` : "ADVISORY",
-        ctx.phasesCompleted === ctx.phasesTotal ? C.certGreen : C.certAmber,
+        `${routeLabel(ctx.routeProfile)} route  ·  ${fmtDuration(ctx.durationSec)}  ·  ${fmtCertainty(ctx.confidenceScore)} certainty`, C.headerGold,
+        ctx.publicationState === "certified" || ctx.publicationState === "grounded_certified" ? "FULLY VERIFIED" : "ANALYSIS COMPLETE",
+        ctx.publicationState === "certified" || ctx.publicationState === "grounded_certified" ? C.certGreen : C.certAmber,
       );
 
       if (ctx.protocolOutput) {
@@ -740,8 +849,8 @@ export async function renderSessionAsPdf(ctx: SessionPdfContext): Promise<Buffer
       sectionPageHeader(
         pdf, PW, ML, W,
         C.baselineBg, "WHAT REGULAR AI SAID", C.baselineHdr,
-        "Single call, no checks, no verification, no correction", "#5a6a7a",
-        "1 PASS / NO CHECKS", "#4a5a6a",
+        "Unprocessed output — one call, no review, exactly what the model returned", "#5a6a7a",
+        "RAW AI OUTPUT", "#4a5a6a",
       );
 
       if (ctx.standardOutput) {
@@ -767,11 +876,18 @@ export async function renderSessionAsPdf(ctx: SessionPdfContext): Promise<Buffer
 
       pdf.fontSize(9.5).font("Helvetica").fillColor(C.textMed)
         .text(
-          `This system ran ${ctx.phasesCompleted} quality checks before publishing an answer. ` +
-          `Regular AI ran 1. The table below shows what that difference produces — measured across the actual output of this session, not a general claim.`,
+          `Both outputs answer the same question. The table below measures what is actually in each one — ` +
+          `things like whether either system commits to an answer, what evidence it cites, and what it admits it doesn't know. ` +
+          `No system scored this. Every number was counted from the text itself.`,
           ML, pdf.y, { width: W, lineGap: 2 },
         );
-      pdf.moveDown(0.8);
+      pdf.moveDown(0.5);
+      pdf.fontSize(8).font("Helvetica-Oblique").fillColor("#4a7a5a")
+        .text(
+          `If Regular AI wins a row, it is shown as the winner. The point is not to declare a winner — it is to show the difference.`,
+          ML, pdf.y, { width: W },
+        );
+      pdf.moveDown(0.6);
 
       const compRows = buildComparisonRows(ctx, pA, sA);
       renderComparisonTable(pdf, ML, W, PW, compRows);
@@ -780,47 +896,75 @@ export async function renderSessionAsPdf(ctx: SessionPdfContext): Promise<Buffer
       hr(pdf, ML, W, C.rule, 0.75);
       pdf.moveDown(0.5);
 
-      // ── Plain-language dimension breakdown ─────────────────────────
-      pdf.fontSize(11).font("Helvetica-Bold").fillColor(C.textDark)
-        .text("What each of these means, in plain terms", ML, pdf.y, { width: W });
-      pdf.moveDown(0.5);
+      // ── PLAIN LANGUAGE GUIDE ───────────────────────────────────────
+      // Written at ~6th grade reading level. No jargon. No system names.
+      // The goal: a person who has never heard of AI understands what
+      // the table above actually means and why it matters.
+      if (pdf.y > PH - 200) {
+        pdf.addPage();
+        miniContinuationHeader(pdf, PW, ML, W, ctx.sessionId, "Comparison");
+      }
+
+      // Section label band
+      const plY = pdf.y;
+      const plH = 30;
+      pdf.rect(0, plY, PW, plH).fill("#0a1e2e");
+      pdf.fontSize(10).font("Helvetica-Bold").fillColor("#e8c84a")
+        .text("IN PLAIN TERMS", ML, plY + 10, { lineBreak: false });
+      pdf.fontSize(7).font("Helvetica").fillColor("#4a7a8a")
+        .text("What the table above actually means — no jargon", ML + 130, plY + 12, { lineBreak: false });
+      pdf.y = plY + plH + 10;
 
       const explainers: { title: string; body: string }[] = [
         {
-          title: "Quality checks (validation gates)",
-          body: `Before this system publishes any answer, it runs it through ${ctx.phasesCompleted} sequential checks — ` +
-                `each one looking for a specific problem: logical consistency, factual grounding, safety, internal coherence. ` +
-                `Regular AI skips all of that. You get the first thing the model generated, unreviewed.`,
+          title: "Commits to a direct answer",
+          body: `When you ask a hard question, some answers actually tell you what they think. Others list ` +
+                `the pros, list the cons, and then say "it depends on you." That second kind is not really an ` +
+                `answer — it's research. This row checks which system actually made a call.`,
         },
         {
-          title: "Did it take a position?",
-          body: pA.hasDefinitivePosition
-            ? `This system committed to a direct answer. Most AI hedges — it lists considerations on both sides ` +
-              `and lets you figure it out. When an output reaches a verified conclusion, that's the difference between a research tool and a decision tool.`
-            : `This type of question doesn't have a single right answer — the system recognized that and structured the output around the ` +
-              `factors that would determine the right answer for a specific situation, rather than pretending certainty it doesn't have.`,
+          title: "Evidence or sources cited",
+          body: `Did the answer back up what it said with real evidence — like a medical organisation, a study, ` +
+                `or documented data? Anyone can have an opinion. An opinion backed by named sources is harder to dismiss. ` +
+                `A count of zero means the answer is based on nothing you can check.`,
         },
         {
-          title: "Uncertainty disclosure",
-          body: pA.hasUncertaintyBounds
-            ? `This system explicitly told you when its conclusion would change — what new information or conditions would shift the answer. ` +
-              `Regular AI doesn't do this. Knowing the limits of an answer is just as important as the answer itself.`
-            : `Both systems noted some degree of uncertainty. The difference is that this system quantifies it — ` +
-              `confidence is a calibrated signal, not just a disclaimer.`,
+          title: "Distinct factors identified",
+          body: `Hard questions are hard because several things are true at once. A good answer names those ` +
+                `things. This counts how many separate, named considerations each system identified. More is not ` +
+                `always better — but very few suggests the answer is oversimplified.`,
+        },
+        {
+          title: "Addresses opposing view",
+          body: `The strongest sign that reasoning is honest: did the answer acknowledge the best argument ` +
+                `against its own conclusion? If someone only tells you one side, they may not have thought seriously ` +
+                `about the other. This checks whether the answer engaged with the case against it.`,
+        },
+        {
+          title: "Admits what it doesn't know",
+          body: `Every answer has limits. A good answer tells you what those limits are — what would change ` +
+                `the conclusion, or what is still genuinely unknown. An answer that admits nothing is uncertain ` +
+                `is either perfect or not being honest. Almost nothing is perfect.`,
+        },
+        {
+          title: "Length of response",
+          body: `Longer is not automatically better. A short answer that takes a clear position, cites evidence, ` +
+                `and names the key factors can be more useful than a long answer that hedges on everything. ` +
+                `This number is here so you can judge depth for yourself, not as a score.`,
         },
       ];
 
       for (const ex of explainers) {
         if (pdf.y > PH - 130) {
           pdf.addPage();
-          miniContinuationHeader(pdf, PW, ML, W, ctx.sessionId, "Comparison");
+          miniContinuationHeader(pdf, PW, ML, W, ctx.sessionId, "Plain Terms");
         }
         pdf.fontSize(9).font("Helvetica-Bold").fillColor(C.sectionCyan)
           .text(ex.title, ML, pdf.y, { width: W });
-        pdf.moveDown(0.2);
-        pdf.fontSize(8.5).font("Helvetica").fillColor(C.textMed)
-          .text(ex.body, ML + 14, pdf.y, { width: W - 14, lineGap: 2 });
-        pdf.moveDown(0.65);
+        pdf.moveDown(0.25);
+        pdf.fontSize(9).font("Helvetica").fillColor(C.textMed)
+          .text(ex.body, ML + 14, pdf.y, { width: W - 14, lineGap: 2.5 });
+        pdf.moveDown(0.7);
       }
 
       // ── Footer ─────────────────────────────────────────────────────
