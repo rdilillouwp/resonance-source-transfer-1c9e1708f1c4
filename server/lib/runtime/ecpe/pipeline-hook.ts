@@ -129,7 +129,7 @@ function extractClaimsFromOutput(output: string): Array<{
 
   const sections = output.split(/^#{1,3}\s+/m).filter(s => s.trim().length > 50);
 
-  for (const section of sections.slice(0, 10)) {
+  for (const section of sections) {
     const lines = section.split("\n").filter(l => l.trim().length > 0);
     const heading = lines[0]?.trim() || "Untitled";
     const content = lines.slice(1).join(" ").trim();

@@ -209,8 +209,9 @@ export function checkAdesDiagnosticLeak(text: string): AdesDiagnosticLeakResult 
   const leakedPatterns: string[] = [];
 
   for (const pattern of ADES_DIAGNOSTIC_LEAK_PATTERNS) {
-    pattern.lastIndex = 0;
-    if (pattern.test(text)) {
+    // Create a fresh instance to avoid shared lastIndex state across concurrent calls
+    const testRegex = new RegExp(pattern.source, pattern.flags.replace("g", ""));
+    if (testRegex.test(text)) {
       leakedPatterns.push(pattern.source);
     }
   }

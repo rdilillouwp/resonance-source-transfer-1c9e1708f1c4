@@ -49,20 +49,27 @@ export async function runPublicationInvariantCheck(
   const queriedAt = new Date().toISOString();
   const sinceIso = since ? since.toISOString() : "all-time";
 
-  const statusList = TERMINAL_STATUSES_FOR_INVARIANT_CHECK.map(s => `'${s}'`).join(", ");
-
-  const whereClause = since
-    ? `WHERE created_at >= '${since.toISOString()}' AND status IN (${statusList}) AND publication_state IS NULL`
-    : `WHERE status IN (${statusList}) AND publication_state IS NULL`;
+  const statusValues = TERMINAL_STATUSES_FOR_INVARIANT_CHECK as readonly string[];
 
   const result = await db.execute<{ status: string; publication_state: string | null; cnt: string }>(
-    sql.raw(`
-      SELECT status, publication_state, COUNT(*) AS cnt
-      FROM sessions
-      ${whereClause}
-      GROUP BY status, publication_state
-      ORDER BY cnt DESC
-    `)
+    since
+      ? sql`
+          SELECT status, publication_state, COUNT(*) AS cnt
+          FROM sessions
+          WHERE created_at >= ${since}
+            AND status IN (${sql.join(statusValues.map(s => sql`${s}`), sql`, `)})
+            AND publication_state IS NULL
+          GROUP BY status, publication_state
+          ORDER BY cnt DESC
+        `
+      : sql`
+          SELECT status, publication_state, COUNT(*) AS cnt
+          FROM sessions
+          WHERE status IN (${sql.join(statusValues.map(s => sql`${s}`), sql`, `)})
+            AND publication_state IS NULL
+          GROUP BY status, publication_state
+          ORDER BY cnt DESC
+        `
   );
 
   const rows: PublicationInvariantViolationRow[] = (result.rows ?? []).map(r => ({
@@ -88,19 +95,25 @@ export async function runPublicationInvariantCheck(
 // are repaired and re-introduced at the same aggregate count.
 // since=null → all-time (Task #1661).
 export async function getViolatingSessionIds(since: Date | null): Promise<number[]> {
-  const statusList = TERMINAL_STATUSES_FOR_INVARIANT_CHECK.map(s => `'${s}'`).join(", ");
-
-  const whereClause = since
-    ? `WHERE created_at >= '${since.toISOString()}' AND status IN (${statusList}) AND publication_state IS NULL`
-    : `WHERE status IN (${statusList}) AND publication_state IS NULL`;
+  const statusValues = TERMINAL_STATUSES_FOR_INVARIANT_CHECK as readonly string[];
 
   const result = await db.execute<{ id: number }>(
-    sql.raw(`
-      SELECT id
-      FROM sessions
-      ${whereClause}
-      ORDER BY id
-    `)
+    since
+      ? sql`
+          SELECT id
+          FROM sessions
+          WHERE created_at >= ${since}
+            AND status IN (${sql.join(statusValues.map(s => sql`${s}`), sql`, `)})
+            AND publication_state IS NULL
+          ORDER BY id
+        `
+      : sql`
+          SELECT id
+          FROM sessions
+          WHERE status IN (${sql.join(statusValues.map(s => sql`${s}`), sql`, `)})
+            AND publication_state IS NULL
+          ORDER BY id
+        `
   );
 
   return (result.rows ?? []).map(r => Number(r.id));

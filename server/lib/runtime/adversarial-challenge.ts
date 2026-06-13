@@ -216,7 +216,7 @@ export async function runAdversarialChallenge(
     ? parsed.assumption_fragility.slice(0, 10).map(validateFragility).filter((a): a is AssumedFragility => a !== null)
     : [];
 
-  const survivesChallenge = parsed.survives_challenge !== false;
+  const survivesChallenge = parsed.survives_challenge === true;
   const requiresReselection = parsed.requires_reselection === true;
   const residualRiskSummary = typeof parsed.residual_risk_summary === "string"
     ? parsed.residual_risk_summary

@@ -117,15 +117,22 @@ export async function overrideHardlock(
     .update(`${sessionId}:${justification}:${overrideBy}:${Date.now()}`)
     .digest("hex");
 
-  await logSessionEvent(sessionId, "hardlock_override", {
-    sessionId,
-    justification,
-    overrideBy,
-    overrideHash,
-    previousStatus: session.status,
-    timestamp: new Date().toISOString(),
-    severity: "AUDIT_CRITICAL",
-  });
+  // Audit log must succeed before the status update — ensures the override is
+  // always traceable even if the process crashes between the two writes.
+  try {
+    await logSessionEvent(sessionId, "hardlock_override", {
+      sessionId,
+      justification,
+      overrideBy,
+      overrideHash,
+      previousStatus: session.status,
+      timestamp: new Date().toISOString(),
+      severity: "AUDIT_CRITICAL",
+    });
+  } catch (auditErr) {
+    console.error(`[HARDLOCK] Audit log failed for override of session ${sessionId}:`, auditErr);
+    return { success: false, message: `Override aborted: audit log write failed — session remains hardlocked` };
+  }
 
   await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex);
 

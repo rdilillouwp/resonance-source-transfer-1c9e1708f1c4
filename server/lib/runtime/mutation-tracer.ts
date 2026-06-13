@@ -81,8 +81,9 @@ export function recordMutationTrace(entry: MutationTraceEntry): void {
     const filename = path.join("/tmp", `mutation_trace_${sid}.jsonl`);
     const record = { ...entry, ts: new Date().toISOString() };
     fs.appendFileSync(filename, JSON.stringify(record) + "\n");
-  } catch {
-    // Non-fatal — tracing must never block delivery
+  } catch (err) {
+    // Non-fatal — tracing must never block delivery, but log so gaps are visible
+    console.error(`[MUTATION-TRACER] Failed to write trace for session ${entry.sessionId ?? "unknown"}:`, err instanceof Error ? err.message : String(err));
   }
 }
 

@@ -13,6 +13,21 @@ interface ResearchPaper {
 
 const apiCache = new Map<string, { data: ResearchPaper[]; timestamp: number }>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const API_CACHE_MAX_SIZE = 500;
+
+function apiCachePut(key: string, value: { data: ResearchPaper[]; timestamp: number }): void {
+  // Evict expired entries first
+  const now = Date.now();
+  for (const [k, v] of apiCache) {
+    if (now - v.timestamp >= CACHE_TTL_MS) apiCache.delete(k);
+  }
+  // If still at capacity, evict oldest
+  if (apiCache.size >= API_CACHE_MAX_SIZE) {
+    const oldest = apiCache.keys().next().value;
+    if (oldest !== undefined) apiCache.delete(oldest);
+  }
+  apiCache.set(key, value);
+}
 const rateLimitState: Record<string, { windowStart: number; count: number }> = {};
 
 function checkRateLimit(api: string, maxPerMinute: number): boolean {
@@ -76,7 +91,7 @@ async function querySemanticScholar(terms: string[], overrideQuery?: string): Pr
       abstract: p.abstract ? p.abstract.slice(0, 500) : null,
       relevanceScore: scoreRelevance(p.title || "", p.abstract, terms),
     }));
-    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    apiCachePut(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
   } catch (e) {
     console.warn("[research-data] Semantic Scholar fetch failed:", e);
@@ -119,7 +134,7 @@ async function queryOpenAlex(terms: string[], overrideQuery?: string): Promise<R
         relevanceScore: scoreRelevance(w.title || "", abstract, terms),
       };
     });
-    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    apiCachePut(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
   } catch (e) {
     console.warn("[research-data] Wikipedia fetch failed:", e);
@@ -161,7 +176,7 @@ async function queryPubMed(terms: string[], overrideQuery?: string): Promise<Res
       };
     }).filter(Boolean) as ResearchPaper[];
 
-    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    apiCachePut(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
   } catch (e) {
     console.warn("[research-data] CrossRef fetch failed:", e);
@@ -190,7 +205,7 @@ async function queryCrossRef(terms: string[], overrideQuery?: string): Promise<R
       abstract: item.abstract ? item.abstract.replace(/<[^>]*>/g, "").slice(0, 500) : null,
       relevanceScore: scoreRelevance(Array.isArray(item.title) ? item.title[0] || "" : "", item.abstract, terms),
     }));
-    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    apiCachePut(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
   } catch (e) {
     console.warn("[research-data] arXiv fetch failed:", e);
@@ -220,7 +235,7 @@ async function queryPLOS(terms: string[], overrideQuery?: string): Promise<Resea
       abstract: Array.isArray(doc.abstract) ? (doc.abstract[0] || "").slice(0, 500) : (doc.abstract || "").slice(0, 500),
       relevanceScore: scoreRelevance(doc.title_display || "", doc.abstract, terms),
     }));
-    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    apiCachePut(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
   } catch (e) {
     console.warn("[research-data] DOAJ fetch failed:", e);

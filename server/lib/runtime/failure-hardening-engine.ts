@@ -472,7 +472,7 @@ export async function getPreRunHardeningContext(
   userInput: string,
 ): Promise<{ rulesApplied: string[]; contextBlock: string | null }> {
   try {
-    const allActiveRules = await storage.getActiveHardeningRules();
+    const allActiveRules = (await storage.getActiveHardeningRules()).slice(0, 500);
 
     if (allActiveRules.length === 0) {
       return { rulesApplied: [], contextBlock: null };

@@ -434,9 +434,13 @@ export async function writeCanonicalTerminalStatus(params: {
       }
     } catch (_gateErr) {
       console.error(
-        `[EVIDENCE-GATE-ALL-PATHS] Session ${params.sessionId}: non-fatal gate error:`,
+        `[EVIDENCE-GATE-ALL-PATHS] Session ${params.sessionId}: non-fatal gate error — failing safe to advisory:`,
         _gateErr instanceof Error ? _gateErr.message : String(_gateErr),
       );
+      // Fail-closed: gate error must not allow certified publication
+      if (_wouldCertify) {
+        effectiveInputs = { ...effectiveInputs, certificationBlocked: true };
+      }
     }
   }
 

@@ -112,12 +112,12 @@ export async function runEvidenceAlignmentGate(
     firstResult = { verdict, missingEvidence, weakFields, reason: parsed.explanation || "" };
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate evaluation failed — marking as repairable (fail-safe) — ${errMsg.slice(0, 200)}`);
+    console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate evaluation failed — marking as invalid_alignment (fail-closed) — ${errMsg.slice(0, 200)}`);
     firstResult = {
-      verdict: "repairable",
+      verdict: "invalid_alignment",
       missingEvidence: [],
       weakFields: [],
-      reason: `Evaluation failed (fail-safe): ${errMsg.slice(0, 100)}`,
+      reason: `Evaluation failed (fail-closed): ${errMsg.slice(0, 100)}`,
     };
   }
 

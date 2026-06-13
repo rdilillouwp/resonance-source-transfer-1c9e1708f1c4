@@ -239,7 +239,11 @@ function isGenericBoilerplate(output: string): boolean {
 
 async function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   const err = new Error(`${label} timed out after ${ms}ms`);
-  return Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(err), ms))]);
+  let timerId: NodeJS.Timeout;
+  return Promise.race([
+    p.finally(() => clearTimeout(timerId)),
+    new Promise<never>((_, rej) => { timerId = setTimeout(() => rej(err), ms); }),
+  ]);
 }
 
 // ─── Task #1334 — Deterministic post-repair semantic integrity guard ──────────

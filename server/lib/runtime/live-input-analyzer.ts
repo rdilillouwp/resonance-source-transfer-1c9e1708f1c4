@@ -134,7 +134,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
         maxTokens: 400,
         skipInspection: true,
       }),
-      new Promise<"timeout">(resolve => setTimeout(() => resolve("timeout"), LIVE_TIMEOUT_MS)),
+      new Promise<"timeout">(resolve => { setTimeout(() => resolve("timeout"), LIVE_TIMEOUT_MS); }),
     ]);
 
     if (result === "timeout") {

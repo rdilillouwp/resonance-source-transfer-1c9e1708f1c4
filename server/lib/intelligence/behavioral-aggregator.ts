@@ -1,6 +1,6 @@
 import { db } from "../../db";
 import { sessions, auditLogs, phaseExecutions, inviteCodes, userSessions } from "@shared/schema";
-import { eq, desc, and, count, sql } from "drizzle-orm";
+import { eq, desc, and, count, sql, inArray } from "drizzle-orm";
 import type { Session } from "@shared/schema";
 
 export interface BehavioralSummary {
@@ -74,7 +74,7 @@ export async function aggregateBehavior(opts: {
   const allAuditLogs = await db.select().from(auditLogs)
     .where(
       and(
-        sql`${auditLogs.sessionId} IN (${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)})`,
+        inArray(auditLogs.sessionId, sessionIds),
         sql`${auditLogs.action} IN ('phase_passed', 'session_input')`
       )
     );
@@ -105,7 +105,7 @@ export async function aggregateBehavior(opts: {
   const inviteCodeIds = Array.from(new Set(sessionRows.map((s) => s.inviteCodeId).filter((id): id is number => !!id)));
   if (inviteCodeIds.length > 0) {
     const codes = await db.select().from(inviteCodes)
-      .where(sql`${inviteCodes.id} IN (${sql.join(inviteCodeIds.map(id => sql`${id}`), sql`, `)})`);
+      .where(inArray(inviteCodes.id, inviteCodeIds));
     relatedInviteCodes = codes
       .map(ic => ic.code);
   }

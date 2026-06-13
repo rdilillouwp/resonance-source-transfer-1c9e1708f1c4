@@ -252,7 +252,7 @@ export function validateCapturedAmount(captured: CaptureResult, expectedAmount: 
     return { valid: false, reason: `Currency mismatch: expected ${expectedCurrency}, got ${capturedCurrency}` };
   }
 
-  if (parseFloat(capturedAmount) !== parseFloat(expectedAmount)) {
+  if (Math.round(parseFloat(capturedAmount) * 100) !== Math.round(parseFloat(expectedAmount) * 100)) {
     return { valid: false, reason: `Amount mismatch: expected ${expectedAmount}, got ${capturedAmount}` };
   }
 

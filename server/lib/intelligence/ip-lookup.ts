@@ -41,6 +41,15 @@ interface IpRecordInsertFields {
 }
 
 const LOOKUP_CACHE = new Map<string, IpIntelligenceRecord>();
+const LOOKUP_CACHE_MAX_SIZE = 5_000;
+function cachePut(ip: string, record: IpIntelligenceRecord): void {
+  if (LOOKUP_CACHE.size >= LOOKUP_CACHE_MAX_SIZE) {
+    // Evict oldest entry (Map preserves insertion order)
+    const oldest = LOOKUP_CACHE.keys().next().value;
+    if (oldest !== undefined) LOOKUP_CACHE.delete(oldest);
+  }
+  LOOKUP_CACHE.set(ip, record);
+}
 
 function isPublicIp(ip: string): boolean {
   // Basic IPv4 regex
@@ -97,7 +106,7 @@ export async function lookupIpIntelligence(ip: string): Promise<IpIntelligenceRe
 
   const [existing] = await db.select().from(ipIntelligence).where(eq(ipIntelligence.ip, ip));
   if (existing && existing.lookupStatus === "success") {
-    LOOKUP_CACHE.set(ip, existing);
+    cachePut(ip, existing);
     return existing;
   }
 
@@ -136,7 +145,7 @@ export async function lookupIpIntelligence(ip: string): Promise<IpIntelligenceRe
       lookupStatus: "success",
     });
 
-    LOOKUP_CACHE.set(ip, record);
+    cachePut(ip, record);
     return record;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown error";

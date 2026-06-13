@@ -162,18 +162,19 @@ export function checkOutputIntegrityGate(
     };
   }
 
-  // Gate bypass: synthesis was never started (emergency assembly path, Task #1364).
+  // Guard: synthesis was never started means output is uninitialized — fail-closed.
   if (synthesisStatus === "not_reached") {
+    console.warn(`[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_OUTPUT_COLLAPSE reason=synthesis_not_reached`);
     return {
-      passed: true,
-      breach: false,
-      breachType: null,
-      breachDetail: null,
+      passed: false,
+      breach: true,
+      breachType: "BREACH_OUTPUT_COLLAPSE",
+      breachDetail: `Session ${sessionId}: synthesis was never reached; output is uninitialized`,
       outputLen,
       baselineLen,
       absoluteMinChars: ABSOLUTE_MIN_CHARS,
       relativeMinRatio: RELATIVE_MIN_RATIO,
-      gateBypassReason: "synthesis_not_reached",
+      gateBypassReason: null,
     };
   }
 

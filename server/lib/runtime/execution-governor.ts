@@ -1061,25 +1061,30 @@ export function governorAdaptRoute(
   const budget = TIER_BUDGETS[tier];
   const projectedPhaseCount = currentRoute.length + adaptation.added.length - adaptation.removed.length;
 
-  const newRoute = applyRouteAdaptation(currentRoute, adaptation, completedPhaseIds);
-
+  let effectiveAdaptation = adaptation;
   if (projectedPhaseCount > budget.maxCalls) {
-    console.warn(`[GOVERNOR] Route adaptation: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} — approved without trimming`);
+    const excess = projectedPhaseCount - budget.maxCalls;
+    const trimCount = Math.min(excess, adaptation.added.length);
+    if (trimCount > 0) {
+      effectiveAdaptation = { ...adaptation, added: adaptation.added.slice(0, adaptation.added.length - trimCount) };
+      console.warn(`[GOVERNOR] Budget enforcement: projected ${projectedPhaseCount} exceeds ${tier} budget of ${budget.maxCalls} — trimmed ${trimCount} added phases`);
+    }
   }
+  const trimmedRoute = applyRouteAdaptation(currentRoute, effectiveAdaptation, completedPhaseIds);
 
   // Derive escalatedRouteLabel from the ACTUAL adapted route, not the governor tier.
   // Governor tier (LOW/MEDIUM/HIGH) is the authority level, not the route depth.
   // A LOW-tier session that gains phases via adaptation should report the actual
   // route depth (e.g. "standard" if newRoute.length > 3), not "express".
-  const _escalatedTier = inferTierFromPhaseCount(newRoute.length);
+  const _escalatedTier = inferTierFromPhaseCount(trimmedRoute.length);
   const _tierLabelMap = { express: "express", "low-depth": "express", standard: "standard", deep: "deep" } as const;
   const _escalatedRouteLabel = _tierLabelMap[_escalatedTier];
 
-  const _midRunEscalation = adaptation.added.length > 0
+  const _midRunEscalation = effectiveAdaptation.added.length > 0
     ? {
         fired: true as const,
         triggerPhase: completedPhaseId,
-        reason: adaptation.reasons
+        reason: effectiveAdaptation.reasons
           .filter(r => !r.includes("[CONTAMINATION-BLOCKED]"))
           .join("; ") || "Route adapted mid-run",
         escalatedRouteLabel: _escalatedRouteLabel,
@@ -1087,9 +1092,9 @@ export function governorAdaptRoute(
     : null;
 
   return {
-    adaptation,
+    adaptation: effectiveAdaptation,
     approved: true,
-    newRoute,
+    newRoute: trimmedRoute,
     reason: `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
     authority: "governor",
     preSkipRecords: [],

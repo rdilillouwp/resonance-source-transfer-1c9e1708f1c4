@@ -11210,8 +11210,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           };
         }
 
-        await storage.updateCalibrationProfileLanding(invite.id, landing);
-        res.json(landing);
+        // Sanitize LLM-generated string fields before storing to prevent stored XSS
+        const sanitizeLandingStr = (s: unknown): string =>
+          typeof s === "string" ? s.replace(/<[^>]*>/g, "").slice(0, 500) : "";
+        const sanitizedLanding = {
+          greeting: sanitizeLandingStr(landing.greeting),
+          description: sanitizeLandingStr(landing.description),
+          prompts: Array.isArray(landing.prompts)
+            ? landing.prompts.slice(0, 10).map((p: unknown) => ({
+                title: sanitizeLandingStr((p as Record<string, unknown>)?.title),
+                prompt: sanitizeLandingStr((p as Record<string, unknown>)?.prompt),
+              }))
+            : [],
+        };
+        await storage.updateCalibrationProfileLanding(invite.id, sanitizedLanding);
+        res.json(sanitizedLanding);
       } catch (aiErr: any) {
         console.error("[calibration] AI generation failed:", aiErr?.message || aiErr);
         const fallback = {
@@ -19175,7 +19188,14 @@ Be specific about content differences, not process details. Do not mention inter
   // PUT  /api/admin/orgs/:id/share-settings   — admin gate toggle per org.
 
   function getSharedRecordHmacKey(): string {
-    return process.env.RECORD_HMAC_SECRET || process.env.SESSION_SECRET || "resonance-shared-record-default-key";
+    const key = process.env.RECORD_HMAC_SECRET || process.env.SESSION_SECRET;
+    if (!key) {
+      throw new Error(
+        "[SHARED-RECORD] RECORD_HMAC_SECRET is not configured. " +
+        "Set this environment variable to enable shared record signing and verification."
+      );
+    }
+    return key;
   }
 
   function buildCanonicalPayload(fields: {
