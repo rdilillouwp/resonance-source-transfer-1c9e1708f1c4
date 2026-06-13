@@ -3468,3 +3468,9 @@ id = "v_06mK2uLui6uZdR7DovT"
 uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/MUTATION_DIFFS/car-02.diff.txt"
 type = "text"
 title = "car-02.diff.txt — advisory"
+
+[[outputs]]
+id = "QE3a_8Uy20SNDuzT1X6jE"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE_COMBINED.md"
+type = "text"
+title = "POST_SYNTHESIS_RUNTIME_TRACE — COMBINED"
