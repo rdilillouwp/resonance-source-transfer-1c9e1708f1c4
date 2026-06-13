@@ -2684,6 +2684,7 @@ Return ONLY the question text, nothing else.`,
         candidates: [{ constraint: inferredCandidate, score: 0, source: "healed_default" as const }],
         eliminations: [] as Array<unknown>,
         reselectionTriggered: false,
+        selectionReason: `Inferred from phase outputs at synthesis boundary — healed default (original constraintSelection was ${before === null || before === undefined ? "null/undefined" : "missing dominant"})`,
         selectionTrace: {
           globalRecomputeCount: 0,
           healedAt: new Date().toISOString(),
