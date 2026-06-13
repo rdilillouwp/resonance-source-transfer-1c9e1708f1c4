@@ -4,6 +4,7 @@ import type { ModelCallResult, SynthesisJsonResponseFormat } from "./providers/o
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { truthIntegrityGate } from "@shared/truth-integrity";
+import { isMutationTraceEnabled, recordMutationTrace, diffSectionHeaders } from "./mutation-tracer";
 
 // Task #856: AsyncLocalStorage-backed receipt aggregator. Every callSynthesis
 // invocation pushes its providerRequestId into the active context's array,
@@ -7594,6 +7595,7 @@ async function applyFinalIntentGuard(
       : rawIntents.filter(i => i.id !== "decision" && i.id !== "baseline_critique" && i.id !== "self_critique" && i.id !== "final_judgment" && i.id !== "direct_decision_risk");
     if (requiredIntents.length > 0) {
       _beginStep(sessionId ?? null, "intent_check", "Verifying intent coverage");
+      const _mtIntentBefore = currentResult.synthesizedOutput;
       const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt);
       const missingCount = guard.repaired ? guard.missingAfter.length : 0;
       _completeStep(sessionId ?? null, "intent_check", {
@@ -7624,6 +7626,11 @@ async function applyFinalIntentGuard(
           missingIntentsAfterRepair: guard.missingAfter,
           finalIntentCoveragePass: guard.missingAfter.length === 0,
         };
+      }
+      if (isMutationTraceEnabled()) {
+        const _mtIntentAfter = currentResult.synthesizedOutput;
+        const _mtIDiff = diffSectionHeaders(_mtIntentBefore, _mtIntentAfter);
+        recordMutationTrace({ fn: "repairMissingIntentPostSynthesis", phase: "after", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeProfile: routeProfile ?? null, questionShape: classifyQuestionShape(userInput), didExecute: guard.repaired, guardDecision: guard.repaired ? "fired" : "skipped", guardReason: guard.repaired ? `missing: [${guard.missingBefore.map((i: {id:string}) => i.id).join(",")}]` : "all intents covered", inputText: _mtIntentBefore?.slice(0, 600) ?? null, outputText: _mtIntentAfter?.slice(0, 600) ?? null, inputLen: _mtIntentBefore?.length ?? 0, outputLen: _mtIntentAfter?.length ?? 0, changed: guard.repaired && _mtIntentAfter !== _mtIntentBefore, sectionHeadersAdded: _mtIDiff.added, sectionHeadersRemoved: _mtIDiff.removed });
       }
     }
   } else if (!factual && haveSnapshot) {
@@ -7708,6 +7715,7 @@ async function applyFinalIntentGuard(
     _completeStep(sessionId ?? null, "scan_layer", { sanitizedSummary: "No issues detected" });
   }
 
+  const _mtHardOverrideBefore = currentResult.synthesizedOutput;
   const questionShape = classifyQuestionShape(userInput);
   const _isPersonalAdvisoryRoute =
     lockedRouteFamily === "personal_advisory_reflection" ||
@@ -7735,22 +7743,27 @@ async function applyFinalIntentGuard(
         ? "personal_advisory_reflection route — decision-format override not applicable"
         : `question shape is "${questionShape}" (not decisional)`;
       console.log(`[SYNTHESIS] Skipping hard override and decision stack — ${_skipReason}`);
+      if (isMutationTraceEnabled()) { recordMutationTrace({ fn: "applyHardOverrideLayer", phase: "gate", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeProfile: routeProfile ?? null, questionShape, didExecute: false, guardDecision: "blocked", guardReason: _skipReason, inputText: _mtHardOverrideBefore?.slice(0, 600) ?? null, inputLen: _mtHardOverrideBefore?.length ?? 0, changed: false }); }
     }
   }
+  if (isMutationTraceEnabled()) { const _mtHardOverrideAfter = currentResult.synthesizedOutput; const _mtHDiff = diffSectionHeaders(_mtHardOverrideBefore, _mtHardOverrideAfter); recordMutationTrace({ fn: "applyHardOverrideLayer", phase: "after", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeProfile: routeProfile ?? null, questionShape, didExecute: _mtHardOverrideAfter !== _mtHardOverrideBefore, guardDecision: !_isPersonalAdvisoryRoute && isDecisionalShape(questionShape) ? (_mtHardOverrideAfter !== _mtHardOverrideBefore ? "fired_override" : "skipped_quality_ok") : "blocked_by_route_guard", inputText: _mtHardOverrideBefore?.slice(0, 600) ?? null, outputText: _mtHardOverrideAfter?.slice(0, 600) ?? null, inputLen: _mtHardOverrideBefore?.length ?? 0, outputLen: _mtHardOverrideAfter?.length ?? 0, changed: _mtHardOverrideAfter !== _mtHardOverrideBefore, wholeAnswerReplaced: _mtHardOverrideAfter !== _mtHardOverrideBefore, sectionHeadersAdded: _mtHDiff.added, sectionHeadersRemoved: _mtHDiff.removed }); }
 
   // Task #648 — Apply decision quality guards for high-stakes decisional prompts.
   // These run AFTER the decision stack and BEFORE canonical shell validation so that:
   // (1) anti-weakness guard can repair shallow bottom lines
   // (2) insight floor check can inject non-obvious insights
   // The canonical shell repair below will then validate block structure of any repaired output.
-  if (
-    currentResult.synthesizedOutput &&
+  const _mtQualityGuardsGate = (
+    !!currentResult.synthesizedOutput &&
     routeProfile !== "express" &&
     routeProfile !== "decision_ethics_tradeoff" &&
     (lockedRouteFamily == null || lockedRouteFamily === "decision_ethics_tradeoff") &&
     isDecisionalOrStrategicShape(questionShape) &&
     requiresDecisionQualityContract(userInput)
-  ) {
+  );
+  if (isMutationTraceEnabled()) { recordMutationTrace({ fn: "applyDecisionQualityGuards", phase: "gate", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeProfile: routeProfile ?? null, questionShape, didExecute: _mtQualityGuardsGate, guardDecision: _mtQualityGuardsGate ? "will_execute" : "skipped", guardReason: !_mtQualityGuardsGate ? `blocked: routeProfile=${routeProfile} lockedRouteFamily=${lockedRouteFamily} shape=${questionShape} requiresContract=${requiresDecisionQualityContract(userInput)}` : `gate open: shape=${questionShape}`, inputText: currentResult.synthesizedOutput?.slice(0, 600) ?? null, inputLen: currentResult.synthesizedOutput?.length ?? 0, changed: false }); }
+  if (_mtQualityGuardsGate) {
+    const _mtQGBefore = currentResult.synthesizedOutput;
     console.log(`[QUALITY-GUARDS] High-stakes ${questionShape} prompt detected — running decision quality guards`);
     _beginStep(sessionId ?? null, "quality_guards", "Running quality guards");
     const guardResult = await applyDecisionQualityGuards(
@@ -7775,6 +7788,7 @@ async function applyFinalIntentGuard(
       console.log(`[QUALITY-GUARDS] Decision quality guards passed — output meets all three checks`);
       _completeStep(sessionId ?? null, "quality_guards", { sanitizedSummary: "All quality checks passed" });
     }
+    if (isMutationTraceEnabled()) { const _mtQGAfter = currentResult.synthesizedOutput; const _mtQGDiff = diffSectionHeaders(_mtQGBefore, _mtQGAfter); recordMutationTrace({ fn: "applyDecisionQualityGuards", phase: "after", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeProfile: routeProfile ?? null, questionShape, didExecute: true, guardDecision: guardResult.antiWeaknessTriggered || guardResult.confidenceCalibrationTriggered || guardResult.insightFloorTriggered ? "guards_fired" : "guards_passed_no_change", guardReason: `antiWeakness=${guardResult.antiWeaknessTriggered} confCal=${guardResult.confidenceCalibrationTriggered} insightFloor=${guardResult.insightFloorTriggered}`, inputText: _mtQGBefore?.slice(0, 600) ?? null, outputText: _mtQGAfter?.slice(0, 600) ?? null, inputLen: _mtQGBefore?.length ?? 0, outputLen: _mtQGAfter?.length ?? 0, changed: _mtQGAfter !== _mtQGBefore, sectionHeadersAdded: _mtQGDiff.added, sectionHeadersRemoved: _mtQGDiff.removed }); }
   }
 
   if (currentResult.synthesizedOutput) {

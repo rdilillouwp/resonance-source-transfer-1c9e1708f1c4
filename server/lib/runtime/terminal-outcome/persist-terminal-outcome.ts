@@ -676,7 +676,30 @@ export async function persistTerminalOutcome(
   // The resolver already sanitized the body, but a hand-built outcome
   // could leak BLOCK_* markers through any of the title / summary /
   // cause fields or through the embedded mirror envelope.
+  const _mtSanitizeInput = outcome.finalAnswer;
   const finalAnswer = sanitizePublicOutput(outcome.finalAnswer);
+  if (process.env.MUTATION_TRACE === "1") {
+    try {
+      const { recordMutationTrace: _rmt, diffSectionHeaders: _dsh } = await import("../mutation-tracer");
+      const _mtSDiff = _dsh(_mtSanitizeInput, finalAnswer);
+      _rmt({
+        fn: "sanitizePublicOutput_persistTerminalOutcome",
+        phase: "single",
+        sessionId: outcome.sessionId ?? null,
+        didExecute: true,
+        guardDecision: _mtSanitizeInput !== finalAnswer ? "stripped" : "no_change",
+        guardReason: _mtSanitizeInput !== finalAnswer ? `input ${(_mtSanitizeInput ?? "").length}→output ${finalAnswer.length} chars` : "no BLOCK_* markers found",
+        inputText: (_mtSanitizeInput ?? "").slice(0, 600),
+        outputText: finalAnswer.slice(0, 600),
+        inputLen: (_mtSanitizeInput ?? "").length,
+        outputLen: finalAnswer.length,
+        changed: _mtSanitizeInput !== finalAnswer,
+        sectionHeadersAdded: _mtSDiff.added,
+        sectionHeadersRemoved: _mtSDiff.removed,
+        meta: { publicationState: outcome.publicationState },
+      });
+    } catch {}
+  }
   const protocolOutput = outcome.protocolOutput
     ? sanitizePublicOutput(outcome.protocolOutput)
     : null;

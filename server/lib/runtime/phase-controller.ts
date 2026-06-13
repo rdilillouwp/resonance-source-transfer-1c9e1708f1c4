@@ -4198,6 +4198,13 @@ Return ONLY the question text, nothing else.`,
     let adesOutput: string = adesTargetOutput;
     let enforcement: import("./absolute-decision-enforcer").AdesEnforcementResult;
 
+    if (process.env.MUTATION_TRACE === "1") {
+      try {
+        const { recordMutationTrace: _rmtA } = await import("./mutation-tracer");
+        _rmtA({ fn: "ADES_runAdesEnforcement", phase: "before", sessionId, lockedRouteFamily: (preAdesAI.lockedRouteFamily as string | null) ?? null, routeProfile: (preAdesAI.routeProfile as string | null) ?? null, questionShape: null, didExecute: true, guardDecision: "unconditional", guardReason: `mode=${decisionMode} isDecision=${isDecisionForAdes}`, inputText: adesTargetOutput.slice(0, 600), inputLen: adesTargetOutput.length, meta: { decisionMode, isDecisionForAdes } });
+      } catch {}
+    }
+
     try {
       const result = await runAdesEnforcement(adesTargetOutput, userInput || "", sessionId);
       adesOutput = result.output;
@@ -4233,6 +4240,13 @@ Return ONLY the question text, nothing else.`,
       ].join("\n");
     }
 
+    if (process.env.MUTATION_TRACE === "1") {
+      try {
+        const { recordMutationTrace: _rmtB, diffSectionHeaders: _dshB } = await import("./mutation-tracer");
+        const _adesDiff = _dshB(adesTargetOutput, adesOutput);
+        _rmtB({ fn: "ADES_runAdesEnforcement", phase: "after", sessionId, lockedRouteFamily: (preAdesAI.lockedRouteFamily as string | null) ?? null, routeProfile: (preAdesAI.routeProfile as string | null) ?? null, questionShape: null, didExecute: true, guardDecision: enforcement.passed ? "passed" : "failed", guardReason: enforcement.passed ? "ADES 7-point gate passed" : (enforcement.rejectionReason ?? `failed: ${enforcement.failedChecks?.join(",") ?? "unknown"}`), inputText: adesTargetOutput.slice(0, 600), outputText: adesOutput.slice(0, 600), inputLen: adesTargetOutput.length, outputLen: adesOutput.length, changed: adesOutput !== adesTargetOutput, wholeAnswerReplaced: !enforcement.passed && enforcement.hardFailCap, sectionHeadersAdded: _adesDiff.added, sectionHeadersRemoved: _adesDiff.removed, meta: { decisionMode, passed: enforcement.passed, hardFailCap: enforcement.hardFailCap, failedChecks: enforcement.failedChecks } });
+      } catch {}
+    }
     adesResult = { ...enforcement, decisionMode };
 
     if (enforcement.adesRecovery) {
@@ -5053,6 +5067,12 @@ Return ONLY the question text, nothing else.`,
     }
   }
 
+  if (process.env.MUTATION_TRACE === "1") {
+    try {
+      const { recordMutationTrace: _rmtDG } = await import("./mutation-tracer");
+      _rmtDG({ fn: "runDeliveryGate", phase: "before", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null), routeProfile: (deliveryAI.routeProfile as string | null) ?? (deliverySession?.routeProfile as string | null) ?? null, questionShape: null, didExecute: true, guardDecision: "entry", inputText: (deliverySession?.synthesizedOutput ?? "").slice(0, 600), inputLen: (deliverySession?.synthesizedOutput ?? "").length, meta: { isDecisionSession: deliveryIsDecision, isHardlocked: deliveryIsHardlocked, sessionFailed: deliverySession?.status === "failed" } });
+    } catch {}
+  }
   const deliveryGateResult = runDeliveryGate({
     isHardlocked: deliveryIsHardlocked,
     synthesizedOutput: deliverySession?.synthesizedOutput || null,
@@ -5072,6 +5092,12 @@ Return ONLY the question text, nothing else.`,
       null,
     crossPhaseRefereeHold: refereeHoldForGate,
   });
+  if (process.env.MUTATION_TRACE === "1") {
+    try {
+      const { recordMutationTrace: _rmtDG2 } = await import("./mutation-tracer");
+      _rmtDG2({ fn: "runDeliveryGate", phase: "after", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null), routeProfile: (deliveryAI.routeProfile as string | null) ?? null, questionShape: null, didExecute: true, guardDecision: deliveryGateResult.passed ? "passed" : "blocked", guardReason: deliveryGateResult.structuralFailureReason ?? "gate passed", changed: false, meta: { passed: deliveryGateResult.passed, deliveryState: deliveryGateResult.deliveryState, structuralFailureReason: deliveryGateResult.structuralFailureReason, warnings: deliveryGateResult.warnings } });
+    } catch {}
+  }
 
   if (!deliveryGateResult.passed) {
     // Structural failure — cannot deliver.

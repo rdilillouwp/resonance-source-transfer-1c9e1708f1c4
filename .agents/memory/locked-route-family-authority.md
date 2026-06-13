@@ -39,6 +39,17 @@ routeProfile:
 | `phase-controller.ts` | `runDeliveryGate` call (~L5062) | `routeProfile: lockedRouteFamily \|\| routeProfile \|\| ...` |
 | `finalization-gate.ts` | `isEthicsRoute` (~L3091) | `(_finGateLockedFamily ?? sessionRouteProfile) === "decision_ethics_tradeoff"` |
 
+## Live trace confirmation (MUTATION_TRACE run — rel-01/02/03/car-02)
+
+Directly observed in 7/7 session traces (31141–31147):
+- `ADES_runAdesEnforcement`: reads `routeProfile=decision` → `isDecisionForAdes=true` on ALL PAR sessions; runs `HIGH_STAKES_CONSTRAINED_DECISION` mode on PAR content; passes with zero text changes
+- `runDeliveryGate`: receives `isDecisionSession=true` (from legacy `routeProfile=decision`) + `isHardlocked=true` (from REQUIRED-phase enforcement gate failure) → blocks ALL 4 fixtures
+- Synthesizer guards (`applyHardOverrideLayer`, `applyDecisionQualityGuards`): correctly blocked by PAR route guard reading `lockedRouteFamily` — these are NOT the mutation source
+- `rel-01` → withheld; `rel-02/03/car-02` → advisory (rescue path differential)
+
+**ADES fix site:** `isDecisionForAdes` classification in `phase-controller.ts` must use `lockedRouteFamily` not `routeProfile`  
+**Delivery gate fix site:** `isDecisionSession` in `runDeliveryGate` must resolve via `lockedRouteFamily ?? routeProfile`
+
 ## Gate-fail V2 architecture note
 
 In V2 mode (`AUTHORITATIVE_SYNTHESIS_STATE_V1=true`), the gate-fail block returns at line 5634 WITHOUT calling `persistTerminalOutcome`. The gate-fail resolver's advisory output is NOT persisted in V2 mode. The actual delivery path requires synthesis to SUCCEED so the delivery gate PASSES, and `persistTerminalOutcome` runs on the gate-passed path. Fixes to the gate-fail resolver are defense-in-depth only; the primary unblock must happen upstream (delivery gate + finalization gate).

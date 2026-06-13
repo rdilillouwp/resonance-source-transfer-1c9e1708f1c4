@@ -3420,3 +3420,51 @@ id = "SRJMVSVpzoWVsn_OR9OeW"
 uri = "file://.local/downloads/POST_SYNTHESIS_MUTATION_CODE_DUMP_2026-06-10.zip"
 type = "unspecified"
 title = "POST_SYNTHESIS_MUTATION_CODE_DUMP_2026-06-10.zip"
+
+[[outputs]]
+id = "CoAeVfmmGbZLRHQOfpGA0"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE_2026-06-13.zip"
+type = "unspecified"
+title = "POST_SYNTHESIS_RUNTIME_TRACE — Complete Package (zip)"
+
+[[outputs]]
+id = "nbsOgRrmPYmLdAejIWkZE"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/FINAL_CAUSAL_FINDING.md"
+type = "text"
+title = "FINAL_CAUSAL_FINDING.md — Root cause analysis"
+
+[[outputs]]
+id = "7xORxN_7cEvik_09f0jnk"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/RUNTIME_MUTATION_TRACE.md"
+type = "text"
+title = "RUNTIME_MUTATION_TRACE.md — Full trace narrative"
+
+[[outputs]]
+id = "bueleDd3dvBllM3j0AmgD"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/ROUTE_CONTEXT_TRACE.json"
+type = "unspecified"
+title = "ROUTE_CONTEXT_TRACE.json — Structured trace data"
+
+[[outputs]]
+id = "jSf016fkrRTTidlJKYWsI"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/MUTATION_DIFFS/rel-01.diff.txt"
+type = "text"
+title = "rel-01.diff.txt — withheld"
+
+[[outputs]]
+id = "IyUu6sI5Ukufd2Z0Ny6UB"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/MUTATION_DIFFS/rel-02.diff.txt"
+type = "text"
+title = "rel-02.diff.txt — advisory"
+
+[[outputs]]
+id = "JWXPUJ0a_oDPSGgNn9cJT"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/MUTATION_DIFFS/rel-03.diff.txt"
+type = "text"
+title = "rel-03.diff.txt — advisory"
+
+[[outputs]]
+id = "v_06mK2uLui6uZdR7DovT"
+uri = "file://.local/downloads/POST_SYNTHESIS_RUNTIME_TRACE/MUTATION_DIFFS/car-02.diff.txt"
+type = "text"
+title = "car-02.diff.txt — advisory"
