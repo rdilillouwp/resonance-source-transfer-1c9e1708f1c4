@@ -317,6 +317,14 @@ export function resolveCanonicalPublication(
     );
   }
 
+  // If the coverage itself signals a required-phase skip, ensure forceDeg
+  // fires even when trustInputs didn't independently flag it (e.g. when
+  // resolveCanonicalPublication is called without the full finalization-gate
+  // missingRequiredSkipRecords check that sets trustInputs.route_required_enforcement_skipped).
+  if (coverageForGate.route_required_enforcement_skipped && !forceDeg.force && !trustExtractionFailed) {
+    forceDeg = { force: true, reasons: [...forceDeg.reasons, "route_required_enforcement_skipped"] };
+  }
+
   const advisoryRecoveryDelivered =
     inputs.finalPublicAnswerSource === "advisory_recovery";
 

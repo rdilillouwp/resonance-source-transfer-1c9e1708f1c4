@@ -13,6 +13,8 @@ vi.mock("../../server/storage", () => ({
     createAuditLog: vi.fn().mockResolvedValue(undefined),
     getSession: vi.fn().mockResolvedValue(null),
   tryClaimFinalization: vi.fn(async () => true),
+    clearFinalizationClaim: vi.fn(async () => {}),
+    mergeRoutingDecisionTrace: vi.fn(async () => {}),
   reclaimStaleFinalization: vi.fn(async () => 0),
     },
 }));

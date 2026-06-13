@@ -74,6 +74,8 @@ vi.mock("../../server/storage", () => ({
     getSession: (...args: unknown[]) => storageGetSessionMock(...args),
     updatePhaseExecution: (...args: unknown[]) => storageUpdatePhaseExecutionMock(...args),
   tryClaimFinalization: vi.fn(async () => true),
+    clearFinalizationClaim: vi.fn(async () => {}),
+    mergeRoutingDecisionTrace: vi.fn(async () => {}),
   reclaimStaleFinalization: vi.fn(async () => 0),
     },
 }));

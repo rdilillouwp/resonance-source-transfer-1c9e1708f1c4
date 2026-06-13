@@ -588,7 +588,7 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
     reasons.push("adversarial_failure_unrepaired");
   }
 
-  if (trustInputs.route_required_enforcement_skipped) {
+  if (trustInputs.route_required_enforcement_skipped || executionCoverage.route_required_enforcement_skipped) {
     reasons.push("route_required_enforcement_skipped");
   }
 

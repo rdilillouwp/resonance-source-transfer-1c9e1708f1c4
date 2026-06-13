@@ -88,6 +88,8 @@ vi.mock("../../server/storage", () => {
     async setSessionWithholdReason() {},
     async tryClaimFinalization() { return true; },
     async reclaimStaleFinalization() { return 0; },
+    async clearFinalizationClaim() {},
+    async mergeRoutingDecisionTrace() {},
   };
   return { storage: mockStorage };
 });

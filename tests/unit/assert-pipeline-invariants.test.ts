@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../server/storage", () => ({
   storage: {
     tryClaimFinalization: vi.fn(async () => true),
+    clearFinalizationClaim: vi.fn(async () => {}),
+    mergeRoutingDecisionTrace: vi.fn(async () => {}),
     reclaimStaleFinalization: vi.fn(async () => 0),
     getSession: vi.fn(async () => null),
   },
@@ -528,6 +530,11 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       persistTerminalTruthAtomic: async (payload: unknown) => {
         calls.push(payload);
       },
+      tryClaimFinalization: async () => true,
+      clearFinalizationClaim: async () => {},
+      mergeRoutingDecisionTrace: async () => {},
+      reclaimStaleFinalization: async () => 0,
+      getSession: async () => null,
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
     await expect(
@@ -543,6 +550,11 @@ describe("persistTerminalOutcome composite invariant gate", () => {
       persistTerminalTruthAtomic: async () => {
         calls += 1;
       },
+      tryClaimFinalization: async () => true,
+      clearFinalizationClaim: async () => {},
+      mergeRoutingDecisionTrace: async () => {},
+      reclaimStaleFinalization: async () => 0,
+      getSession: async () => null,
     } as unknown as Parameters<typeof persistTerminalOutcome>[0];
 
     const result = await persistTerminalOutcome(fakeStorage, baseOutcome());

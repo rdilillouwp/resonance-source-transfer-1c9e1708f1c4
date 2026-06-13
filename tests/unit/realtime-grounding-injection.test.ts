@@ -191,6 +191,8 @@ vi.mock("../../server/storage", () => ({
       Promise.resolve({ id: Math.floor(Math.random() * 10000), ...data })
     ),
   tryClaimFinalization: vi.fn(async () => true),
+    clearFinalizationClaim: vi.fn(async () => {}),
+    mergeRoutingDecisionTrace: vi.fn(async () => {}),
   reclaimStaleFinalization: vi.fn(async () => 0),
     },
 }));
