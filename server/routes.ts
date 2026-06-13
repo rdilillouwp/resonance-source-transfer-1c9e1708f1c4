@@ -10012,8 +10012,35 @@ Rules:
     try {
       const loaded = await loadArtifactForExport(req, res);
       if (!loaded) return;
-      const { renderArtifactAsPdf } = await import("./lib/artifact-quality/export-pdf");
-      const buf = await renderArtifactAsPdf(loaded.document);
+      const { renderSessionAsPdf } = await import("./lib/artifact-quality/render-session-pdf");
+      const session = await storage.getSession(loaded.sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const pdfLogs = await storage.getAuditLogs(loaded.sessionId);
+      const pdfPhaseExecs = await storage.getPhaseExecutions(loaded.sessionId);
+      const pdfAi = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const pdfTo = pdfAi.terminalOutcome as Record<string, any> | undefined;
+      const protocolOutput: string =
+        (typeof pdfTo?.finalAnswer === "string" && pdfTo.finalAnswer.length > 30 ? pdfTo.finalAnswer
+          : typeof pdfAi.finalPublicAnswer === "string" && pdfAi.finalPublicAnswer.length > 30 ? pdfAi.finalPublicAnswer
+          : typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : "") || "";
+      const lastPdfExec = pdfPhaseExecs.length
+        ? pdfPhaseExecs.reduce((a, b) => new Date(a.updatedAt) > new Date(b.updatedAt) ? a : b)
+        : null;
+      const buf = await renderSessionAsPdf({
+        sessionId: loaded.sessionId,
+        question: pdfLogs.find(l => l.action === "session_input")?.prompt || "",
+        protocolOutput,
+        standardOutput: (session.standardOutput as string | null) || null,
+        publicationState: (session.publicationState as string | null) || session.status || "unknown",
+        status: session.status,
+        routeProfile: (pdfAi.routeProfile as string | null) ?? (session.routeProfile as string | null) ?? null,
+        phasesCompleted: pdfPhaseExecs.filter(p => p.status === "passed" && !p.phaseId.startsWith("_")).length,
+        phasesTotal: (session.phaseRoute as string[] | null)?.filter(id => !id.startsWith("_")).length ?? pdfPhaseExecs.filter(p => !p.phaseId.startsWith("_")).length,
+        totalRetries: pdfPhaseExecs.reduce((s, p) => s + p.retries, 0),
+        durationSec: lastPdfExec ? Math.round((new Date(lastPdfExec.updatedAt).getTime() - new Date(session.createdAt).getTime()) / 1000) : 0,
+        createdAt: new Date(session.createdAt),
+        confidenceScore: typeof pdfAi.confidenceScore === "number" ? pdfAi.confidenceScore : null,
+      });
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `attachment; filename="resonance-run-${loaded.sessionId}.pdf"`);
       return res.send(buf);
@@ -13678,12 +13705,30 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // The locked family is used to drive ethics graph selection, DRA supplemental checks,
       // and phase execution governance in phase-controller.
       // initRouteAuditSession is called after session creation (requires session.id).
+      // LLM fallback: when regex confidence is low (fallbackUsed=true), a gpt-4o-mini
+      // call classifies the prompt via intent rather than keyword matching — catching
+      // natural-language questions that don't contain the specific signal words the regex expects.
       let _classifierResult: import("./lib/runtime/route-families").RouteFamilyClassification | null = null;
       let _lockedRouteFamily: string | null = null;
       try {
         const { classifyRouteFamily: _classifyFn, SAFE_FALLBACK_ROUTE: _SAFE_ROUTE } = await import("./lib/runtime/route-families");
         _classifierResult = _classifyFn(input);
         _lockedRouteFamily = _classifierResult.routeFamily;
+        if (_classifierResult.fallbackUsed) {
+          // Regex confidence too low — attempt LLM intent-based classification
+          try {
+            const { classifyRouteFamilyWithLLM } = await import("./lib/runtime/llm-route-classifier");
+            const _llmFamily = await classifyRouteFamilyWithLLM(input);
+            if (_llmFamily) {
+              console.log(`[ROUTE-FAMILY] LLM fallback classified "${input.slice(0, 60)}..." → ${_llmFamily} (was regex fallback: ${_SAFE_ROUTE})`);
+              _lockedRouteFamily = _llmFamily;
+            } else {
+              console.warn(`[ROUTE-FAMILY] LLM fallback returned null — keeping regex safe fallback: ${_SAFE_ROUTE}`);
+            }
+          } catch (_llmErr) {
+            console.warn("[ROUTE-FAMILY] LLM fallback call failed — keeping regex safe fallback:", _llmErr instanceof Error ? _llmErr.message : String(_llmErr));
+          }
+        }
         if (!_lockedRouteFamily) {
           // Classifier returned no family — force safe fallback to prevent unclassified execution
           _lockedRouteFamily = _SAFE_ROUTE;
@@ -15910,11 +15955,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // Task #601/607: Ethics domain — comparison session path uses same authoritative constructor.
       // Task #607: buildEthicsPhaseGraph() is the PRIMARY source for ethics graph on comparison path too.
       // Comparison session runs classifier inline for behavioral symmetry with main path.
+      // LLM fallback applied here too for consistency with main session path.
       let _compLockedRouteFamily: string | null = null;
       try {
         const { classifyRouteFamily: _compClassify, SAFE_FALLBACK_ROUTE: _compSafeFallback } = await import("./lib/runtime/route-families");
         const _compClassifyResult = _compClassify(input);
         _compLockedRouteFamily = _compClassifyResult.routeFamily || _compSafeFallback;
+        if (_compClassifyResult.fallbackUsed) {
+          try {
+            const { classifyRouteFamilyWithLLM: _compLLMClassify } = await import("./lib/runtime/llm-route-classifier");
+            const _compLLMFamily = await _compLLMClassify(input);
+            if (_compLLMFamily) {
+              _compLockedRouteFamily = _compLLMFamily;
+            }
+          } catch (_compLLMErr) {
+            // Non-fatal — comparison path keeps regex safe fallback
+          }
+        }
       } catch (err: unknown) {
         console.warn('[ROUTES] route classifier comparison failed (non-fatal):', err instanceof Error ? err.message : String(err));
       }
@@ -17233,6 +17290,7 @@ Be specific about content differences, not process details. Do not mention inter
         isAdmin,
         serverStartedAt,
         serverCompletedAt,
+        runDurationMs: serverCompletedAt !== null ? serverCompletedAt - serverStartedAt : null,
         autoCorrected: wasAutoCorrected,
         autoCorrectionNote: wasAutoCorrected && !isAdmin ? "Input interpreted and structured automatically" : null,
         selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,

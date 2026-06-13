@@ -3498,3 +3498,39 @@ id = "3Jn3doPhoZeQn65olTeep"
 uri = "file://.local/downloads/EXHAUSTIVE-AUDIT-2026-06-13.md"
 type = "text"
 title = "Exhaustive 658-File Bug Audit — 46 Findings (2 Critical, 12 High, 18 Medium, 14 Low)"
+
+[[outputs]]
+id = "cpvZ88Rs-Q1g3x2t4f06c"
+uri = "file://.local/downloads/ethics-probe-results.txt"
+type = "text"
+title = "Ethics Probe Results — \"Is male circumcision wrong\""
+
+[[outputs]]
+id = "qN2Urzt6bmv1LV8o6h1YW"
+uri = "file://.local/downloads/ethics-probe-session-31220.txt"
+type = "text"
+title = "Ethics Probe — Session 31220 (with routing fix)"
+
+[[outputs]]
+id = "SgLJwAUiPF0-rjit1LHbV"
+uri = "file://.local/downloads/ethics-probe-session-31221.pdf"
+type = "pdf"
+title = "Ethics Probe — Session 31221 (Is male circumcision wrong)"
+
+[[outputs]]
+id = "-1nolRVDzMAczmc280lio"
+uri = "file://.local/downloads/ethics-probe-session-31221-v2.pdf"
+type = "pdf"
+title = "Ethics Probe — Session 31221 (actual output)"
+
+[[outputs]]
+id = "htaHX4jHtl70T8F1TqMVB"
+uri = "file://.local/downloads/ethics-probe-session-31221-v3.pdf"
+type = "pdf"
+title = "Ethics Probe — Session 31221 (branded)"
+
+[[outputs]]
+id = "NPfDdUBH72sKdGW4HMg8P"
+uri = "file://.local/downloads/ethics-probe-session-31221-final.pdf"
+type = "pdf"
+title = "Session 31221 — equal-treatment scorecard"

@@ -176,6 +176,7 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "executionTrace",
   "serverStartedAt",
   "serverCompletedAt",
+  "runDurationMs",
   "currentPhaseIndex",
   "knowledgeGapDetected",
   "timeline",
