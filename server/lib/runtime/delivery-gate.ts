@@ -1,3 +1,5 @@
+import { resolveCanonicalRouteAuthority } from "./phase-classification";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // DELIVERY GATE — Task #521 Post-Synthesis Step Classification Table
 // Extended: Task #607 ADES diagnostic leak check and ethics output contract.
@@ -299,6 +301,12 @@ export function runDeliveryGate(params: {
   synthesizedOutput: string | null;
   publicDecisionOutput: string | null;
   isDecisionSession: boolean;
+  /**
+   * Task #1957: Post-governor locked route family. When provided, canonical route
+   * authority is resolved inside the gate (lockedRouteFamily beats stale
+   * isDecisionSession). If absent, isDecisionSession is used as-is.
+   */
+  lockedRouteFamily?: string | null;
   sessionFailed: boolean;
   routeProfile?: string | null;
   // Task #835: structured cross-phase referee hold input. When present and
@@ -364,7 +372,19 @@ export function runDeliveryGate(params: {
     };
   }
 
-  if (params.isDecisionSession) {
+  // Task #1957: Resolve canonical route authority inside the gate.
+  // The caller's `isDecisionSession` may be stale (set by pre-governor DRA
+  // before the execution governor locked to a non-decision family such as PAR).
+  // When `lockedRouteFamily` is provided, it takes authority unconditionally.
+  const _gateCanonical = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: params.lockedRouteFamily,
+    isDecisionSession: params.isDecisionSession,
+    routeProfile: params.routeProfile,
+    consumerName: "runDeliveryGate",
+  });
+  const _isDecisionRoute = _gateCanonical.isDecisionRoute;
+
+  if (_isDecisionRoute) {
     // Decision sessions MUST have a structured publicDecisionOutput.
     // Falling back to synthesizedOutput is not acceptable — it bypasses field checks.
     if (!params.publicDecisionOutput || isStructurallyCorrupt(params.publicDecisionOutput)) {

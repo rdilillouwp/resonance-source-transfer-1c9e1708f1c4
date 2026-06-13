@@ -45,7 +45,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -5091,6 +5091,9 @@ Return ONLY the question text, nothing else.`,
     synthesizedOutput: deliverySession?.synthesizedOutput || null,
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
     isDecisionSession: deliveryIsDecision,
+    // Task #1957: pass lockedRouteFamily so the gate can resolve canonical route authority
+    // internally, independently of the pre-resolved deliveryIsDecision boolean.
+    lockedRouteFamily: typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null,
     sessionFailed: deliverySession?.status === "failed",
     // Task #1289 parity: use lockedRouteFamily as the authoritative route signal so
     // the delivery gate's ethics-refusal check does not fire on sessions where the
@@ -11023,7 +11026,16 @@ async function advanceSessionInner(
   }
 
   // Enforcement gate: only applies to fully-passed phases — timed-out phases always produce the timeout message.
-  if (!phaseEnforcementFailed && result.status === "passed" && isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+  // Task #1957: use PAR-aware phase classification so phase_21 on PAR does not block with empty output.
+  const _emptyOutputAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const _emptyOutputAuth = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: typeof _emptyOutputAI.lockedRouteFamily === "string" ? _emptyOutputAI.lockedRouteFamily : null,
+    isDecisionSession: _emptyOutputAI.isDecisionSession === true,
+    routeProfile: typeof _emptyOutputAI.routeProfile === "string" ? _emptyOutputAI.routeProfile : null,
+    consumerName: "empty_output_enforcement_gate",
+    sessionId,
+  });
+  if (!phaseEnforcementFailed && result.status === "passed" && isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     phaseEnforcementFailed = true;
     console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — treating as enforcement skip`);
     await logSessionEvent(sessionId, "required_phase_empty_output", {
@@ -11058,6 +11070,8 @@ async function advanceSessionInner(
       );
       logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
 
+      // Task #1957: hoisted before try so catch block can access for PAR-aware phase classification.
+      let _spineCanonicalAuth: CanonicalRouteAuthority | null = null;
       try {
         const priorConclusions = Object.values(priorOutputs).filter(v => typeof v === "string").slice(-3) as string[];
         const spineText = [spine.keyFindings, ...(spine.reloadTriggers || [])].filter(Boolean).join(" ");
@@ -11066,6 +11080,14 @@ async function advanceSessionInner(
         const spineSession = await getCachedSession(sessionId);
         const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const spineRouteFamily = resolveEffectiveRouteFamily(spineAI);
+        // Task #1957: PAR-aware phase classification — phase_21 must not hardlock PAR sessions.
+        _spineCanonicalAuth = resolveCanonicalRouteAuthority({
+          lockedRouteFamily: typeof spineAI.lockedRouteFamily === "string" ? spineAI.lockedRouteFamily : null,
+          isDecisionSession: spineAI.isDecisionSession === true,
+          routeProfile: typeof spineAI.routeProfile === "string" ? spineAI.routeProfile : null,
+          consumerName: "spine_enforcement_gate",
+          sessionId,
+        });
         // Task #1397: enforce entity grounding strictly ONLY when the current phase is in
         // the evidence/credibility set (9, 10, 15, 16, 17) AND the session is on the
         // research_analysis_evidence route family. All other route families
@@ -11088,7 +11110,7 @@ async function advanceSessionInner(
           : "mixed";
         const spineIntegrity = validateSpineIntegrity(spineText, userInput, priorConclusions, enforceEntityGrounding, phaseGroundingMode);
         if (!spineIntegrity.passed) {
-          const phaseRequired = isRequiredPhase(currentPhase.id);
+          const phaseRequired = isRequiredPhaseForRoute(currentPhase.id, _spineCanonicalAuth);
           // A "degraded" verdict from the grounding soft-demote path means the spine is thin
           // but has partial overlap on a non-evidence route — vocabulary divergence expected
           // for abstract multi-domain questions (legal risk, reputational analysis, etc.).
@@ -11140,7 +11162,12 @@ async function advanceSessionInner(
         await patchAdaptiveIntelligence(sessionId, patchPayload);
       } catch (spineErr: unknown) {
         const spineErrMsg = spineErr instanceof Error ? spineErr.message : String(spineErr);
-        const phaseRequired = isRequiredPhase(currentPhase.id);
+        // Task #1957: use PAR-aware phase classification in the error path as well.
+        // _spineCanonicalAuth is hoisted before the try; fall back to plain
+        // isRequiredPhase if getCachedSession threw before it could be computed.
+        const phaseRequired = (_spineCanonicalAuth !== null)
+          ? isRequiredPhaseForRoute(currentPhase.id, _spineCanonicalAuth)
+          : isRequiredPhase(currentPhase.id);
         if (phaseRequired) {
           phaseEnforcementFailed = true;
           console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — MERGE_SKIPPED — ${spineErrMsg.slice(0, 200)}`);
@@ -11169,6 +11196,8 @@ async function advanceSessionInner(
     }
 
     if (currentPhaseIndex > 0) {
+      // Task #1957: hoisted before try so catch block can access for PAR-aware phase classification.
+      let _semCanonicalAuth: CanonicalRouteAuthority | null = null;
       try {
         // ROOT-CAUSE NOTE (session 73 / phase_16 duplicate verify):
         // `runInterPhaseSemanticVerification` was observed to be called twice
@@ -11372,8 +11401,16 @@ async function advanceSessionInner(
           semanticValidationResult: semRecord,
           semanticValidationHistory: [...semHistory, semRecord],
         });
+        // Task #1957: PAR-aware classification — phase_21 must not hardlock PAR sessions.
+        _semCanonicalAuth = resolveCanonicalRouteAuthority({
+          lockedRouteFamily: typeof semAI.lockedRouteFamily === "string" ? semAI.lockedRouteFamily : null,
+          isDecisionSession: semAI.isDecisionSession === true,
+          routeProfile: typeof semAI.routeProfile === "string" ? semAI.routeProfile : null,
+          consumerName: "semantic_enforcement_gate",
+          sessionId,
+        });
 
-        if (enforcementVerdict === "fail" && isRequiredPhase(currentPhase.id)) {
+        if (enforcementVerdict === "fail" && isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
           await logSessionEvent(sessionId, "semantic_enforcement_gate_failed",
@@ -11381,7 +11418,10 @@ async function advanceSessionInner(
         }
       } catch (semErr: unknown) {
         const semErrMsg = semErr instanceof Error ? semErr.message : String(semErr);
-        const phaseRequired = isRequiredPhase(currentPhase.id);
+        // Task #1957: use PAR-aware classification in the error path.
+        const phaseRequired = (_semCanonicalAuth !== null)
+          ? isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)
+          : isRequiredPhase(currentPhase.id);
         if (phaseRequired) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — MERGE_SKIPPED — ${semErrMsg.slice(0, 200)}`);

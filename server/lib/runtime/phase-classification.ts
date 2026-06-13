@@ -204,11 +204,10 @@ export function isRequiredPhase(phaseId: string): boolean {
  * the pre-execution classifier in routes.ts) → legacy routeFamily field (backward
  * compat for sessions created before the classifier was wired) → null.
  *
- * This function is the single source of truth for the resolution pattern that was
- * previously duplicated inline in phase-controller.ts (lines 8009-8016) and
- * quality-gate.ts (line 1475).  Exporting it here allows tests to assert directly
- * against production logic rather than a mirrored copy, so any future drift is
- * caught immediately by the test suite.
+ * @deprecated For all enforcement decisions, use `resolveCanonicalRouteAuthority()`
+ * instead. This function returns only the family string and does NOT correctly resolve
+ * `isDecisionRoute` when `isDecisionSession` is stale (e.g. PAR sessions where the
+ * governor overrode a pre-governor DRA classification). See Task #1957.
  */
 export function resolveEffectiveRouteFamily(
   adaptiveIntelligence: Record<string, unknown>,
@@ -249,12 +248,27 @@ export interface CanonicalRouteAuthority {
   isPersonalAdvisory: boolean;
   /** The resolved family (lockedRouteFamily if present, else null). */
   effectiveFamily: string | null;
-  /** The source of the `isDecisionRoute` determination. */
-  source: "lockedRouteFamily" | "isDecisionSession_flag" | "none";
+  /**
+   * The source of the `isDecisionRoute` determination.
+   * - "lockedRouteFamily": resolved from `lockedRouteFamily` (highest authority)
+   * - "routeProfile_derived": derived from `routeProfile` when `lockedRouteFamily` absent
+   * - "isDecisionSession_flag": pre-governor flag used as last resort
+   * - "fallback": none of the above signals available; defaulted to non-decision
+   * - "none": no signal available and isDecisionSession=false
+   */
+  source: "lockedRouteFamily" | "routeProfile_derived" | "isDecisionSession_flag" | "fallback" | "none";
   /** True when lockedRouteFamily is non-decision but isDecisionSession=true (stale flag). */
   conflictDetected: boolean;
-  /** Human-readable conflict description (null when no conflict). */
+  /** Structured conflict detail (null when no conflict). */
   conflictDetail: string | null;
+  /** The routeProfile value passed in, for downstream tracing. */
+  resolvedRouteProfile: string | null;
+  /** The questionShape value passed in, for downstream tracing. */
+  questionShape: string | null;
+  /** The consumer that invoked the resolver, for tracing (null when not provided). */
+  consumerName: string | null;
+  /** True when the isDecisionRoute decision was derived from routeProfile (not lockedRouteFamily). */
+  resolvedViaRouteProfile: boolean;
 }
 
 const _KNOWN_DECISION_LOCKED_FAMILIES: ReadonlySet<string> = new Set([
@@ -268,23 +282,38 @@ function _isDecisionLockedFamily(family: string): boolean {
 }
 
 /**
- * Resolves the canonical route authority from an adaptiveIntelligence blob.
+ * Resolves the canonical route authority for all post-lock enforcement consumers.
  *
  * AUTHORITY ORDER:
  * 1. `lockedRouteFamily` (post-governor, definitive) — supersedes all other signals.
- * 2. `isDecisionSession` flag (pre-governor, may be stale) — used only when
- *    `lockedRouteFamily` is absent.
+ * 2. `routeProfile` (pre-governor, secondary) — used when `lockedRouteFamily` absent.
+ * 3. `isDecisionSession` flag (pre-governor, may be stale) — last resort only.
  *
  * CONFLICT RULE: When `lockedRouteFamily` is a non-decision family but
- * `isDecisionSession=true`, the stale flag is overridden and a warning is emitted.
+ * `isDecisionSession=true` (stale pre-governor DRA flag), the stale flag is overridden
+ * and a structured warning is emitted. This is the primary fix for PAR sessions that
+ * were receiving stale `isDecisionSession=true` from DRA classification.
+ *
+ * @param args.lockedRouteFamily - Post-governor locked family (highest authority)
+ * @param args.isDecisionSession - Pre-governor DRA flag (may be stale for PAR sessions)
+ * @param args.routeProfile - Pre-governor route profile (secondary signal)
+ * @param args.questionShape - Prompt shape for diagnostic context
+ * @param args.sessionId - Session ID for log correlation
+ * @param args.consumerName - Calling enforcement consumer name for tracing
  */
 export function resolveCanonicalRouteAuthority(args: {
   lockedRouteFamily: string | null | undefined;
   isDecisionSession: boolean;
   routeProfile?: string | null;
+  questionShape?: string | null;
   sessionId?: string | number;
+  consumerName?: string;
 }): CanonicalRouteAuthority {
-  const { lockedRouteFamily, isDecisionSession, sessionId } = args;
+  const { lockedRouteFamily, isDecisionSession, routeProfile, questionShape, sessionId, consumerName } = args;
+
+  const resolvedRouteProfile = (typeof routeProfile === "string" && routeProfile.length > 0) ? routeProfile : null;
+  const resolvedQuestionShape = (typeof questionShape === "string" && questionShape.length > 0) ? questionShape : null;
+  const resolvedConsumerName = (typeof consumerName === "string" && consumerName.length > 0) ? consumerName : null;
 
   const effectiveFamily =
     typeof lockedRouteFamily === "string" && lockedRouteFamily.length > 0
@@ -299,21 +328,41 @@ export function resolveCanonicalRouteAuthority(args: {
   if (conflictDetected) {
     conflictDetail =
       `lockedRouteFamily="${effectiveFamily}" (non-decision) contradicts stale isDecisionSession=true — ` +
-      `lockedRouteFamily takes authority; treating as non-decision route`;
+      `lockedRouteFamily takes authority; treating as non-decision route` +
+      (resolvedRouteProfile ? ` | routeProfile="${resolvedRouteProfile}"` : "") +
+      (resolvedQuestionShape ? ` | questionShape="${resolvedQuestionShape}"` : "") +
+      (resolvedConsumerName ? ` | consumer="${resolvedConsumerName}"` : "");
     console.warn(
-      `[ROUTE-AUTHORITY] Session ${sessionId ?? "unknown"}: ROUTE CONFLICT — ${conflictDetail}`,
+      `[ROUTE-AUTHORITY] Session ${sessionId ?? "unknown"}` +
+      (resolvedConsumerName ? ` [${resolvedConsumerName}]` : "") +
+      `: ROUTE CONFLICT — lockedRouteFamily="${effectiveFamily}" (non-decision) overrides stale isDecisionSession=true` +
+      (resolvedRouteProfile ? ` routeProfile="${resolvedRouteProfile}"` : "") +
+      (resolvedQuestionShape ? ` questionShape="${resolvedQuestionShape}"` : ""),
     );
   }
 
   let isDecisionRoute: boolean;
   let source: CanonicalRouteAuthority["source"];
+  let resolvedViaRouteProfile = false;
 
   if (effectiveFamily !== null) {
+    // Primary: lockedRouteFamily is authoritative
     isDecisionRoute = familyIsDecision;
     source = "lockedRouteFamily";
+  } else if (resolvedRouteProfile !== null) {
+    // Secondary: derive from routeProfile when lockedRouteFamily absent
+    const profileIsDecision = resolvedRouteProfile.includes("decision") || resolvedRouteProfile === "decision";
+    isDecisionRoute = profileIsDecision;
+    source = "routeProfile_derived";
+    resolvedViaRouteProfile = true;
+  } else if (isDecisionSession) {
+    // Tertiary: stale pre-governor flag — last resort only
+    isDecisionRoute = true;
+    source = "isDecisionSession_flag";
   } else {
-    isDecisionRoute = isDecisionSession;
-    source = isDecisionSession ? "isDecisionSession_flag" : "none";
+    // No signal available
+    isDecisionRoute = false;
+    source = "none";
   }
 
   return {
@@ -323,7 +372,58 @@ export function resolveCanonicalRouteAuthority(args: {
     source,
     conflictDetected,
     conflictDetail,
+    resolvedRouteProfile,
+    questionShape: resolvedQuestionShape,
+    consumerName: resolvedConsumerName,
+    resolvedViaRouteProfile,
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PAR-AWARE PHASE CLASSIFICATION (Task #1957)
+//
+// phase_21 ("Decision Binding") is REQUIRED_ENFORCEMENT_PHASE in the static
+// registry. For PAR (personal_advisory_reflection) sessions it must NOT fire
+// as a required phase, because PAR output has no decision structure — failing
+// it hardlocks the session.
+//
+// getEffectivePhaseClassification / isRequiredPhaseForRoute must be used at
+// all enforcement sites where phase_21 could trigger a hardlock on PAR.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Phases that are decision-routing-specific and should not hardlock PAR sessions. */
+const _DECISION_SPECIFIC_PHASES: ReadonlySet<string> = new Set(["phase_21"]);
+
+/**
+ * Returns the effective phase classification for a given session route context.
+ * For PAR sessions, decision-specific phases (e.g. phase_21) are demoted to
+ * OPTIONAL_ENHANCEMENT_PHASE to prevent spurious hardlocks.
+ *
+ * @param phaseId - The phase ID to classify
+ * @param canonicalAuthority - Canonical route authority for the session (null = use static registry)
+ */
+export function getEffectivePhaseClassification(
+  phaseId: string,
+  canonicalAuthority: CanonicalRouteAuthority | null,
+): PhaseClassification {
+  if (
+    _DECISION_SPECIFIC_PHASES.has(phaseId) &&
+    canonicalAuthority?.isPersonalAdvisory === true
+  ) {
+    return "OPTIONAL_ENHANCEMENT_PHASE";
+  }
+  return getPhaseClassification(phaseId);
+}
+
+/**
+ * PAR-aware variant of isRequiredPhase. Use this at enforcement sites
+ * where phase_21 could trigger hardlock for PAR sessions.
+ */
+export function isRequiredPhaseForRoute(
+  phaseId: string,
+  canonicalAuthority: CanonicalRouteAuthority | null,
+): boolean {
+  return getEffectivePhaseClassification(phaseId, canonicalAuthority) === "REQUIRED_ENFORCEMENT_PHASE";
 }
 
 export function computeExecutionCoverage(
