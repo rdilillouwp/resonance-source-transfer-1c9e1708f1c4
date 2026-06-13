@@ -3479,19 +3479,19 @@ title = "POST_SYNTHESIS_RUNTIME_TRACE — COMBINED"
 id = "7orxZ0rHtON6BsMRBwicR"
 uri = "file://.local/downloads/ROUTE_AUTHORITY_UNIFICATION_REPORT.md"
 type = "text"
-title = "Route Authority Unification Report — Task #1957"
+title = "Route Authority Unification Report (Jun 13)"
 
 [[outputs]]
 id = "Q7o3Gq54nNL2NP_ozvoK6"
 uri = "file://.local/downloads/MASTER-BUG-AUDIT-2024.md"
 type = "text"
-title = "RESONANCE Master Bug Audit — 72 Issues Found (11 Sweeps)"
+title = "Master Bug Audit (Jun 13)"
 
 [[outputs]]
 id = "asycDplmGrkLV5kXfPOHk"
 uri = "file://.local/downloads/FORENSIC-VERIFICATION-AUDIT.md"
 type = "text"
-title = "Post-Remediation Forensic Verification Audit"
+title = "Forensic Verification Audit (Jun 13)"
 
 [[outputs]]
 id = "3Jn3doPhoZeQn65olTeep"
