@@ -227,6 +227,105 @@ export function resolveEffectiveRouteFamily(
   return locked || legacy;
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// CANONICAL ROUTE AUTHORITY RESOLVER (Task #1957)
+//
+// Single source of truth for all post-lock enforcement consumers.
+// The `isDecisionSession` flag is written at DRA classification time, BEFORE
+// the execution governor runs. When the governor later locks the route to a
+// non-decision family (e.g. `personal_advisory_reflection`), the
+// `isDecisionSession` flag becomes stale. This resolver canonicalises the
+// route authority by giving `lockedRouteFamily` absolute precedence over the
+// stale flag.
+//
+// Consumers: synthesis entry, ADES, delivery gate, evidence alignment gate,
+// terminal convergence, progressive decision-state merge, finalization gate.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface CanonicalRouteAuthority {
+  /** True only for confirmed decision/ethics routes. Primary enforcement gate. */
+  isDecisionRoute: boolean;
+  /** True when lockedRouteFamily === "personal_advisory_reflection". */
+  isPersonalAdvisory: boolean;
+  /** The resolved family (lockedRouteFamily if present, else null). */
+  effectiveFamily: string | null;
+  /** The source of the `isDecisionRoute` determination. */
+  source: "lockedRouteFamily" | "isDecisionSession_flag" | "none";
+  /** True when lockedRouteFamily is non-decision but isDecisionSession=true (stale flag). */
+  conflictDetected: boolean;
+  /** Human-readable conflict description (null when no conflict). */
+  conflictDetail: string | null;
+}
+
+const _KNOWN_DECISION_LOCKED_FAMILIES: ReadonlySet<string> = new Set([
+  "strategic_decision",
+  "personal_decision",
+  "decision_ethics_tradeoff",
+]);
+
+function _isDecisionLockedFamily(family: string): boolean {
+  return _KNOWN_DECISION_LOCKED_FAMILIES.has(family) || family.includes("decision");
+}
+
+/**
+ * Resolves the canonical route authority from an adaptiveIntelligence blob.
+ *
+ * AUTHORITY ORDER:
+ * 1. `lockedRouteFamily` (post-governor, definitive) — supersedes all other signals.
+ * 2. `isDecisionSession` flag (pre-governor, may be stale) — used only when
+ *    `lockedRouteFamily` is absent.
+ *
+ * CONFLICT RULE: When `lockedRouteFamily` is a non-decision family but
+ * `isDecisionSession=true`, the stale flag is overridden and a warning is emitted.
+ */
+export function resolveCanonicalRouteAuthority(args: {
+  lockedRouteFamily: string | null | undefined;
+  isDecisionSession: boolean;
+  routeProfile?: string | null;
+  sessionId?: string | number;
+}): CanonicalRouteAuthority {
+  const { lockedRouteFamily, isDecisionSession, sessionId } = args;
+
+  const effectiveFamily =
+    typeof lockedRouteFamily === "string" && lockedRouteFamily.length > 0
+      ? lockedRouteFamily
+      : null;
+
+  const familyIsDecision = effectiveFamily !== null && _isDecisionLockedFamily(effectiveFamily);
+  const familyIsNonDecision = effectiveFamily !== null && !familyIsDecision;
+
+  const conflictDetected = familyIsNonDecision && isDecisionSession;
+  let conflictDetail: string | null = null;
+  if (conflictDetected) {
+    conflictDetail =
+      `lockedRouteFamily="${effectiveFamily}" (non-decision) contradicts stale isDecisionSession=true — ` +
+      `lockedRouteFamily takes authority; treating as non-decision route`;
+    console.warn(
+      `[ROUTE-AUTHORITY] Session ${sessionId ?? "unknown"}: ROUTE CONFLICT — ${conflictDetail}`,
+    );
+  }
+
+  let isDecisionRoute: boolean;
+  let source: CanonicalRouteAuthority["source"];
+
+  if (effectiveFamily !== null) {
+    isDecisionRoute = familyIsDecision;
+    source = "lockedRouteFamily";
+  } else {
+    isDecisionRoute = isDecisionSession;
+    source = isDecisionSession ? "isDecisionSession_flag" : "none";
+  }
+
+  return {
+    isDecisionRoute,
+    isPersonalAdvisory: effectiveFamily === "personal_advisory_reflection",
+    effectiveFamily,
+    source,
+    conflictDetected,
+    conflictDetail,
+  };
+}
+
 export function computeExecutionCoverage(
   expectedPhaseIds: string[],
   executedPhaseIds: string[],

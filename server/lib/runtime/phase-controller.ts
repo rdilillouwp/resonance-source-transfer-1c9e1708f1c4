@@ -45,7 +45,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, resolveEffectiveRouteFamily, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -2383,7 +2383,12 @@ Return ONLY the question text, nothing else.`,
     const synthAdversarialAssessment = synthCurrentAI.adversarialInputAssessment as AdversarialInputAssessment | undefined;
     let synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
     let leanSynthesisUsed = false;
-    const synthIsDecisionSession = synthCurrentAI.isDecisionSession === true;
+    const _synthRouteAuth = resolveCanonicalRouteAuthority({
+      lockedRouteFamily: synthCurrentAI.lockedRouteFamily as string | null | undefined,
+      isDecisionSession: synthCurrentAI.isDecisionSession === true,
+      sessionId,
+    });
+    const synthIsDecisionSession = _synthRouteAuth.isDecisionRoute;
 
     if (!synthIsDecisionSession && synthProgressiveState) {
       console.log(`[FINALIZE] Session ${sessionId}: Non-decision session — clearing spurious progressive DecisionState, skipping decision pipeline`);
@@ -4182,7 +4187,11 @@ Return ONLY the question text, nothing else.`,
   {
     const preAdesSession = await getCachedSession(sessionId);
     const preAdesAI = (preAdesSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const isDecisionForAdes = preAdesAI.isDecisionSession === true;
+    const isDecisionForAdes = resolveCanonicalRouteAuthority({
+      lockedRouteFamily: preAdesAI.lockedRouteFamily as string | null | undefined,
+      isDecisionSession: preAdesAI.isDecisionSession === true,
+      sessionId,
+    }).isDecisionRoute;
 
     const { runAdesEnforcement, classifyDecisionMode } = await import("./absolute-decision-enforcer");
 
@@ -4572,7 +4581,11 @@ Return ONLY the question text, nothing else.`,
   // delivered to the user. Bound as `let` for that reason (Task #835 fix).
   let deliverySession = await getCachedSession(sessionId);
   let deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || {};
-  const deliveryIsDecision = deliveryAI.isDecisionSession === true;
+  const deliveryIsDecision = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null,
+    isDecisionSession: deliveryAI.isDecisionSession === true,
+    sessionId,
+  }).isDecisionRoute;
   let deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
 
   // Mark validating_for_delivery before running the gate
@@ -6278,7 +6291,11 @@ Return ONLY the question text, nothing else.`,
   if (featureFlags.prePublicationEvidenceAlignmentV1) {
     try {
       const preGateAI = normalizerAI ?? {};
-      const isDecisionForPreGate = preGateAI.isDecisionSession === true;
+      const isDecisionForPreGate = resolveCanonicalRouteAuthority({
+        lockedRouteFamily: preGateAI.lockedRouteFamily as string | null | undefined,
+        isDecisionSession: preGateAI.isDecisionSession === true,
+        sessionId,
+      }).isDecisionRoute;
       if (isDecisionForPreGate && preGateAI.publicDecisionOutput) {
         const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
         const preGatePhaseLogs = await storage.getAuditLogs(sessionId);
@@ -6734,7 +6751,11 @@ Return ONLY the question text, nothing else.`,
         try {
           const evidenceGateSession = await getCachedSession(sessionId);
           const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-          const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
+          const isDecisionSessionForEvidence = resolveCanonicalRouteAuthority({
+            lockedRouteFamily: evidenceGateAI.lockedRouteFamily as string | null | undefined,
+            isDecisionSession: evidenceGateAI.isDecisionSession === true,
+            sessionId,
+          }).isDecisionRoute;
 
           if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
             try {
@@ -6811,7 +6832,11 @@ Return ONLY the question text, nothing else.`,
         if (terminalResult.converged) {
           const convergedSession = await getCachedSession(sessionId);
           const convergedAI = (convergedSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-          const isDecisionSession = convergedAI.isDecisionSession === true;
+          const isDecisionSession = resolveCanonicalRouteAuthority({
+            lockedRouteFamily: convergedAI.lockedRouteFamily as string | null | undefined,
+            isDecisionSession: convergedAI.isDecisionSession === true,
+            sessionId,
+          }).isDecisionRoute;
           const certificateRequired = isDecisionSession && terminalResult.terminalState === DecisionTerminalState.VALID_DECISION;
 
           let certificateGenerated = false;
@@ -7265,7 +7290,11 @@ async function runTerminalConvergence(
     return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [], terminalState: DecisionTerminalState.CORRUPTED_EXECUTION };
   }
 
-  const tcIsDecisionSession = ai.isDecisionSession === true;
+  const tcIsDecisionSession = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: ai.lockedRouteFamily as string | null | undefined,
+    isDecisionSession: ai.isDecisionSession === true,
+    sessionId,
+  }).isDecisionRoute;
   if (!tcIsDecisionSession && !integrity.unrecoverableCorruption) {
     const synth = session.synthesizedOutput || session.standardOutput;
     if (synth && typeof synth === "string" && synth.trim().length > 20) {
@@ -11397,7 +11426,11 @@ async function advanceSessionInner(
       }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     } else {
       const pdAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
-      const pdIsDecision = pdAI.isDecisionSession === true;
+      const pdIsDecision = resolveCanonicalRouteAuthority({
+        lockedRouteFamily: pdAI.lockedRouteFamily as string | null | undefined,
+        isDecisionSession: pdAI.isDecisionSession === true,
+        sessionId,
+      }).isDecisionRoute;
       if (pdIsDecision) {
         try {
           const mergeReturn = await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);

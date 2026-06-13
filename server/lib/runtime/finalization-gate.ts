@@ -41,6 +41,7 @@ import {
   isCertificationForbidden,
   shouldForceDegraded,
   isRequiredPhase,
+  resolveCanonicalRouteAuthority,
 } from "./phase-classification";
 import { isSubstantivePublicationOutput } from "./publication-state";
 import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
@@ -3187,7 +3188,11 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     e instanceof Error ? e.message : String(e),
   ));
 
-  const isDecisionSession = ai.isDecisionSession === true;
+  const isDecisionSession = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: ai.lockedRouteFamily as string | null | undefined,
+    isDecisionSession: ai.isDecisionSession === true,
+    sessionId,
+  }).isDecisionRoute;
   const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);
   const hasFallbackOutput = hasSynthesizedOutput || hasStandardOutput;
 
