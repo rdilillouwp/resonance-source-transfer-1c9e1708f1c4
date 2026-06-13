@@ -544,6 +544,20 @@ const FICTIONAL_CONTEXT_PATTERNS: RegExp[] = [
   /\b(novel|story|fiction|screenplay|movie|film|game|roleplay|character|narrative|writing\s+about|pretend|imagine|hypothetical|in\s+a\s+story|protagonist|antagonist|plot|scene|chapter)\b/i,
 ];
 
+// Questions that look short/simple by word count but require ethical reasoning
+// and multi-perspective analysis. These must never be forced to LOW tier — they
+// need at least MEDIUM (bounded_retry, 3 attempts) so quality-gate failures
+// trigger retries instead of publishing the first degraded output.
+// Pattern: moral judgment framing ("is X wrong", "should I", "is it okay to",
+// "is it ethical", "is X justified", "is X acceptable", "is X immoral", etc.)
+const MORAL_JUDGMENT_PATTERNS: RegExp[] = [
+  /\b(is|are|was|were)\s+\w[\w\s]{0,40}\s+(wrong|right|moral|immoral|ethical|unethical|justified|unjustified|acceptable|unacceptable|okay|ok|permissible|impermissible|sinful|evil|good|bad|fair|unfair)\b/i,
+  /\bshould\s+(i|we|one|a\s+person|someone|people|humans?)\b/i,
+  /\bis\s+it\s+(okay|ok|right|wrong|ethical|moral|acceptable|justified|fair|permissible|sinful)\s+(to|for)\b/i,
+  /\b(ought|ought\s+to)\b/i,
+  /\b(right|wrong|moral|immoral|ethical|unethical)\s+to\b/i,
+];
+
 function checkHardOverrides(input: string): { tier: GovernorTier; reason: string } | null {
   if (HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input))) {
     // BUG-24 fix: do not force HIGH when the input is clearly fictional or
@@ -562,7 +576,13 @@ function checkHardOverrides(input: string): { tier: GovernorTier; reason: string
     // clinical evaluation score" matches SIMPLE_FACTUAL but contains a HIGH
     // risk signal and must not be downgraded to LOW.
     const hasHighRiskSignal = HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input));
-    if (wordCount <= 12 && !hasHighRiskSignal) {
+    // Ethical/moral judgment questions require multi-perspective reasoning and
+    // synthesis retries. A short phrasing like "Is X wrong?" gets word count ≤
+    // 12 but is not a factual lookup — it must not be capped at single-shot
+    // synthesis. Forcing LOW here means quality-gate failures produce no retry
+    // and the first degraded output is published for every such session.
+    const isMoralJudgment = MORAL_JUDGMENT_PATTERNS.some(rx => rx.test(input));
+    if (wordCount <= 12 && !hasHighRiskSignal && !isMoralJudgment) {
       return { tier: "LOW", reason: "FORCE_LOW: simple factual query detected" };
     }
   }

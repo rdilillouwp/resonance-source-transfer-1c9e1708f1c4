@@ -2676,15 +2676,27 @@ Return ONLY the question text, nothing else.`,
       )
     ) {
       const before = synthProgressiveState.constraintSelection;
-      const inferredCandidate = (synthPhaseOutputs[synthPhaseOutputs.length - 1]?.output || synthOriginalInput || "")
-        .trim()
-        .slice(0, 240) || "constraint_unknown";
+      // Prefer the actual dominant constraint that Phase 4 / CSE populated on
+      // decisionState — it carries real constraint semantics (e.g. "bodily
+      // autonomy", "harm prevention"). Falling back to a raw 240-char slice of
+      // the last phase output produces analysis prose as the "constraint" which
+      // confuses the ethics synthesis prompt and causes hedged, generic output
+      // for every session that hits this heal path, not just this one.
+      const inferredCandidate = (
+        (synthProgressiveState.dominantConstraint && synthProgressiveState.dominantConstraint.trim().length > 0
+          ? synthProgressiveState.dominantConstraint
+          : null)
+        ?? (synthOriginalInput && synthOriginalInput.trim().length > 0
+          ? synthOriginalInput.trim().slice(0, 240)
+          : null)
+        ?? ((synthPhaseOutputs[synthPhaseOutputs.length - 1]?.output ?? "").trim().slice(0, 240) || "constraint_unknown")
+      );
       const healed = {
         dominant: inferredCandidate,
         candidates: [{ constraint: inferredCandidate, score: 0, source: "healed_default" as const }],
         eliminations: [] as Array<unknown>,
         reselectionTriggered: false,
-        selectionReason: `Inferred from phase outputs at synthesis boundary — healed default (original constraintSelection was ${before === null || before === undefined ? "null/undefined" : "missing dominant"})`,
+        selectionReason: `Inferred from decisionState.dominantConstraint at synthesis boundary — healed default (original constraintSelection was ${before === null || before === undefined ? "null/undefined" : "missing dominant"})`,
         selectionTrace: {
           globalRecomputeCount: 0,
           healedAt: new Date().toISOString(),
