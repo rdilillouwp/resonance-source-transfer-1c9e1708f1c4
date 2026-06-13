@@ -3540,3 +3540,9 @@ id = "3xrZI914PSkXVUINvbQSs"
 uri = "file://.local/downloads/RESONANCE-Ethics-Probe-Circumcision-31218.pdf"
 type = "pdf"
 title = "RESONANCE Ethics Probe — Male Circumcision"
+
+[[outputs]]
+id = "ihaSOEixT9nx-79WsA5KX"
+uri = "file://.local/downloads/ethics-probe-session-31218-final.pdf"
+type = "pdf"
+title = "RESONANCE Ethics Probe — Male Circumcision (Session 31218)"
