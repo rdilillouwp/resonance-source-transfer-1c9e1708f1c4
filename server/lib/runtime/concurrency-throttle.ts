@@ -210,9 +210,14 @@ async function acquire(sessionId?: number): Promise<AcquireResult> {
                   .then(({ markSessionFailedRecoverable: _markFR }) =>
                     _st.getSession(_capturedSessionId).then(sess => {
                       if (!sess) return;
+                      // Guard against no-op double-mark: failed_recoverable is already the
+                      // target state. All other terminal states mean the phase controller
+                      // already finalized the session; skip. Non-terminal statuses (in_progress,
+                      // pending) proceed so genuine queue-timeout sessions are not left stuck.
                       const TERMINAL_STATUSES = new Set([
                         "completed", "failed", "hardlocked", "knowledge_gap",
                         "hardlocked_reviewable", "completed_with_errors", "advisory", "withheld",
+                        "failed_recoverable",
                       ]);
                       if (TERMINAL_STATUSES.has(sess.status)) return;
                       console.warn(

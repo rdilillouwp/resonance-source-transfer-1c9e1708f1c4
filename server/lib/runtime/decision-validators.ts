@@ -165,12 +165,17 @@ const FORBIDDEN_ADMIN_FIELDS = [
   "auditTrail", "scoringDetails", "constraintSelection", "decisionState",
 ];
 
-function scanObjectRecursive(obj: unknown, path: string, errors: string[]): void {
+function scanObjectRecursive(obj: unknown, path: string, errors: string[], _seen = new WeakSet()): void {
   if (obj === null || obj === undefined || typeof obj !== "object") return;
+
+  // Circular reference guard: prevent RangeError stack overflow (DoS) on
+  // objects with cycles. Skip the node; cycles are not a valid admin-field.
+  if (_seen.has(obj as object)) return;
+  _seen.add(obj as object);
 
   if (Array.isArray(obj)) {
     for (let i = 0; i < obj.length; i++) {
-      scanObjectRecursive(obj[i], `${path}[${i}]`, errors);
+      scanObjectRecursive(obj[i], `${path}[${i}]`, errors, _seen);
     }
     return;
   }
@@ -181,7 +186,7 @@ function scanObjectRecursive(obj: unknown, path: string, errors: string[]): void
     if (FORBIDDEN_ADMIN_FIELDS.includes(key)) {
       errors.push(`Public serializer received forbidden admin field: ${fullPath}`);
     }
-    scanObjectRecursive(record[key], fullPath, errors);
+    scanObjectRecursive(record[key], fullPath, errors, _seen);
   }
 }
 

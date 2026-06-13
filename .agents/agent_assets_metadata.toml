@@ -3492,3 +3492,9 @@ id = "asycDplmGrkLV5kXfPOHk"
 uri = "file://.local/downloads/FORENSIC-VERIFICATION-AUDIT.md"
 type = "text"
 title = "Post-Remediation Forensic Verification Audit"
+
+[[outputs]]
+id = "3Jn3doPhoZeQn65olTeep"
+uri = "file://.local/downloads/EXHAUSTIVE-AUDIT-2026-06-13.md"
+type = "text"
+title = "EXHAUSTIVE-AUDIT-2026-06-13.md — Final 658-File Bug Audit Report"

@@ -19388,7 +19388,10 @@ Be specific about content differences, not process details. Do not mention inter
       const certTs = new Date(record.certificationTimestamp).toUTCString();
       const pubState = record.publicationState.toUpperCase();
       const pubStateColor = pubState === "CERTIFIED" ? "#00e5ff" : pubState === "ADVISORY" ? "#f59e0b" : "#ef4444";
-      const hmacKey = getSharedRecordHmacKey();
+      // SECURITY: hmacKey intentionally NOT embedded in the exported HTML.
+      // Client-side HMAC verification would require exposing the signing key, which
+      // would allow any downloader to forge certificates. Verification is handled
+      // server-side via the /api/shared-records/:recordId/verify endpoint.
 
       const html = `<!DOCTYPE html>
 <html lang="en">
@@ -19484,46 +19487,35 @@ Be specific about content differences, not process details. Do not mention inter
 </div>
 <script>
 (function() {
-  var PAYLOAD = ${payloadJson};
-  var STORED_HMAC = ${JSON.stringify(record.hmac)};
-  var HMAC_KEY_PLACEHOLDER = ${JSON.stringify(hmacKey)};
-
-  async function computeHmac(key, data) {
-    var enc = new TextEncoder();
-    var keyBuf = enc.encode(key);
-    var dataBuf = enc.encode(data);
-    var cryptoKey = await crypto.subtle.importKey(
-      "raw", keyBuf, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
-    );
-    var sig = await crypto.subtle.sign("HMAC", cryptoKey, dataBuf);
-    return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("");
-  }
+  // SECURITY: HMAC signing key is NEVER embedded in this document.
+  // Verification is performed server-side via the /verify endpoint so the key
+  // cannot be extracted by downloaders to forge certificates.
+  // XSS mitigation: recordId is a hex UUID (alphanumeric only, no injection risk).
+  var RECORD_ID = ${JSON.stringify(recordId)};
 
   window.verifyIntegrity = async function() {
     var el = document.getElementById("verify-result");
     el.style.display = "block";
     el.className = "";
-    el.textContent = "Verifying…";
+    el.textContent = "Verifying\u2026";
     try {
-      var keys = Object.keys(PAYLOAD).sort();
-      var sorted = {};
-      keys.forEach(function(k) { sorted[k] = PAYLOAD[k]; });
-      var canonical = JSON.stringify(sorted);
-      var computed = await computeHmac(HMAC_KEY_PLACEHOLDER, canonical);
-      if (computed === STORED_HMAC) {
+      var resp = await fetch("/api/shared-records/" + encodeURIComponent(RECORD_ID) + "/verify");
+      if (!resp.ok) throw new Error("Server returned " + resp.status);
+      var data = await resp.json();
+      if (data.intact) {
         el.className = "intact";
-        el.innerHTML = "&#x2713; Integrity verified — record has not been tampered with.";
+        el.innerHTML = "&#x2713; Integrity verified \u2014 record has not been tampered with.";
       } else {
         el.className = "tampered";
-        el.innerHTML = "&#x2717; Integrity check FAILED — the record has been modified.";
+        el.innerHTML = "&#x2717; Integrity check FAILED \u2014 the record has been modified.";
       }
     } catch(e) {
       el.className = "tampered";
-      el.textContent = "Verification error: " + e.message;
+      el.textContent = "Verification error: " + (e && e.message ? e.message : String(e));
     }
   };
 })();
-</script>
+<\/script>
 </body>
 </html>`;
 
