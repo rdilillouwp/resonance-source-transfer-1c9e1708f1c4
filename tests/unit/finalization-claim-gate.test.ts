@@ -130,6 +130,7 @@ function makeStorage(opts: {
     tryClaimFinalization: vi.fn(async () => opts.tryClaimResult),
     reclaimStaleFinalization: vi.fn(async () => opts.reclaimResult ?? false),
     clearFinalizationClaim: vi.fn(async () => opts.clearResult ?? true),
+    mergeRoutingDecisionTrace: vi.fn(async () => {}),
     persistTerminalTruthAtomic: vi.fn(async () => {
       opts.onAtomicWrite?.();
     }),

@@ -19249,7 +19249,7 @@ Be specific about content differences, not process details. Do not mention inter
       const verificationUrl = `${origin}/r/${recordId}`;
 
       const aiData = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-      const pubState = (session.publicationState as string | null) ?? (aiData.publicationState as string | null) ?? "unknown";
+      const pubState = (session.publicationState as string | null) ?? "unknown";
       const certTs = new Date().toISOString();
       const proofRootHash = (aiData.proofRootHash as string | null) ?? null;
       const verificationId = (session.verificationId as string | null) ?? null;
