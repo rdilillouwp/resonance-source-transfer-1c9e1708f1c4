@@ -30,7 +30,7 @@ Rules:
 
 export async function classifyRouteFamilyWithLLM(
   input: string,
-  timeoutMs = 6000,
+  timeoutMs = 12000,
 ): Promise<RouteFamilyId | null> {
   const truncated = input.slice(0, 1200);
 
