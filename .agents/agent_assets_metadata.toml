@@ -3534,3 +3534,9 @@ id = "NPfDdUBH72sKdGW4HMg8P"
 uri = "file://.local/downloads/ethics-probe-session-31221-final.pdf"
 type = "pdf"
 title = "Session 31221 — equal-treatment scorecard"
+
+[[outputs]]
+id = "3xrZI914PSkXVUINvbQSs"
+uri = "file://.local/downloads/RESONANCE-Ethics-Probe-Circumcision-31218.pdf"
+type = "pdf"
+title = "RESONANCE Ethics Probe — Male Circumcision"
