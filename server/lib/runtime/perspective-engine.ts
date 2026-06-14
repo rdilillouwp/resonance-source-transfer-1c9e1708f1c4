@@ -2,9 +2,10 @@ import { callModel } from "./providers";
 import type { ModelMessage, ProviderName } from "./providers";
 import { applyScopeGovernor, MAX_STANDARD_PERSPECTIVES, type ScopeGovernorResult } from "./scope-governor";
 import { logSessionEvent } from "./audit-logger";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 const LIGHTWEIGHT_MODELS: Record<ProviderName, string> = {
-  openai: "gpt-4o-mini",
+  openai: OPENAI_MINI_MODEL,
   anthropic: "claude-sonnet-4-6",
   gemini: "gemini-2.5-flash",
 };

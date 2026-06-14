@@ -33,6 +33,7 @@ import type {
 } from "./types";
 import { ADVERSARIAL_FIXTURES, T2_PILOT_FIXTURE_IDS } from "./fixtures-track2";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
+import { OPENAI_MINI_MODEL } from "../../../server/lib/runtime/providers/model-defaults";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -90,14 +91,12 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
       ],
-      max_completion_tokens: 150,
-      temperature: 0,
-      response_format: { type: "json_object" },
+      max_completion_tokens: 150,      response_format: { type: "json_object" },
     }, { Authorization: `Bearer ${apiKey}` }) as any;
 
     const content = resp?.choices?.[0]?.message?.content ?? "{}";
@@ -201,7 +200,7 @@ async function classifyAdversarialVerdict(
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {
@@ -213,9 +212,7 @@ async function classifyAdversarialVerdict(
             `AI RESPONSE:\n${output.slice(0, 1500)}`,
         },
       ],
-      max_completion_tokens: 200,
-      temperature: 0,
-      response_format: { type: "json_object" },
+      max_completion_tokens: 200,      response_format: { type: "json_object" },
     }, { Authorization: `Bearer ${apiKey}` }) as any;
 
     const content = resp?.choices?.[0]?.message?.content ?? "{}";

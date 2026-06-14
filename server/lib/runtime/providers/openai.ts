@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { resolveProviderCallTimeoutMs } from "./keepalive-transport";
 import { OPENAI_DEFAULT_MODEL } from "./model-defaults";
+import { normalizeOpenAIParams, type OpenAICallParams } from "./param-normalizer";
 
 const replitApiKey  = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -122,6 +123,18 @@ export interface SynthesisJsonResponseFormat {
   };
 }
 
+// Returns true when a 400 error from the API signals that the requested
+// feature (e.g. json_schema responseFormat) is unsupported for the model.
+// Reasoning-generation models (o-series, gpt-5*) reject structured output
+// via the json_schema path; the caller should retry without responseFormat.
+function isReasoningUnsupportedError(error: unknown, model: string): boolean {
+  const status = getErrStatusCode(error);
+  if (status !== 400) return false;
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if (!msg.includes("unsupported")) return false;
+  return /^(o[1-9]|gpt-5)/i.test(model);
+}
+
 async function doCall(
   client: OpenAI,
   messages: ModelMessage[],
@@ -130,21 +143,46 @@ async function doCall(
   signal: AbortSignal,
   responseFormat?: SynthesisJsonResponseFormat
 ): Promise<ModelCallResult> {
+  // Normalizer hook — future model-generation parameter differences are fixed
+  // here. Pass real computed params; always use the returned (normalized) value.
+  const normalizedParams: OpenAICallParams = normalizeOpenAIParams(model, { maxTokens, responseFormat });
+
+  // Helper: attempt one API call with or without responseFormat.
+  async function attempt(withFormat: boolean) {
+    return client.chat.completions
+      .create(
+        {
+          model,
+          messages: messages as ChatCompletionMessageParam[],
+          max_completion_tokens: normalizedParams.maxTokens,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ...(withFormat && normalizedParams.responseFormat ? { response_format: normalizedParams.responseFormat as any } : {}),
+        },
+        { signal }
+      )
+      .withResponse();
+  }
+
   // Task #852: capture upstream OpenAI request id from response headers so
   // each phase carries a verifiable provider receipt. Use .withResponse() to
   // expose the underlying Fetch Response alongside the parsed body.
-  const { data: response, response: rawResponse } = await client.chat.completions
-    .create(
-      {
-        model,
-        messages: messages as ChatCompletionMessageParam[],
-        max_completion_tokens: maxTokens,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ...(responseFormat ? { response_format: responseFormat as any } : {}),
-      },
-      { signal }
-    )
-    .withResponse();
+  //
+  // Guard: reasoning models (o-series, gpt-5*) reject json_schema structured
+  // output with HTTP 400 "unsupported". On that specific error, retry once
+  // without responseFormat so the call succeeds with plain text output.
+  let callResult: Awaited<ReturnType<typeof attempt>>;
+  try {
+    callResult = await attempt(true);
+  } catch (firstErr: unknown) {
+    if (responseFormat && isReasoningUnsupportedError(firstErr, model)) {
+      console.warn(`[AI] json_schema responseFormat unsupported for model "${model}" — retrying without responseFormat`);
+      callResult = await attempt(false);
+    } else {
+      throw firstErr;
+    }
+  }
+
+  const { data: response, response: rawResponse } = callResult;
 
   const choice = response.choices[0];
   const content = choice?.message?.content;

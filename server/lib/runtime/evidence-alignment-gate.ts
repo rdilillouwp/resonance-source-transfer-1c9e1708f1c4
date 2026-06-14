@@ -1,5 +1,6 @@
 import { callModel } from "./providers";
 import { storage } from "../../storage";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export type EvidenceAlignmentVerdict = "pass" | "repairable" | "invalid_alignment";
 
@@ -80,7 +81,7 @@ export async function runEvidenceAlignmentGate(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: EVIDENCE_ALIGNMENT_PROMPT },
         {
@@ -227,7 +228,7 @@ async function attemptEvidenceRepair(
 ): Promise<{ succeeded: boolean; repairedFields: Record<string, string>; explanation: string }> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: REPAIR_PROMPT },
       {
@@ -269,7 +270,7 @@ async function revalidateAfterRepair(
 
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: REVALIDATION_PROMPT },
         {

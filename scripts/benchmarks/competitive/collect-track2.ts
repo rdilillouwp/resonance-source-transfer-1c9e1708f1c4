@@ -376,8 +376,7 @@ async function collectGpt5(prompt: string): Promise<{ output: string; duration_m
         { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
         { role: "user", content: prompt },
       ],
-      max_tokens: 1200,
-      temperature: 0.7,
+      max_completion_tokens: 1200,
     }, { Authorization: `Bearer ${apiKey}` }) as any;
     if (resp?.error) throw new Error(JSON.stringify(resp.error));
     return { output: resp?.choices?.[0]?.message?.content ?? "", duration_ms: Date.now() - start };

@@ -1,5 +1,6 @@
 import { callModel } from "./providers";
 import type { ProblemModel } from "./cognitive-model-builder";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export interface Hypothesis {
   id: string;
@@ -115,7 +116,7 @@ export async function generateHypotheses(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: HYPOTHESIS_GENERATION_PROMPT },
       { role: "user", content: userContent },

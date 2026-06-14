@@ -2,6 +2,7 @@ import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { storage } from "../../storage";
 import type { GovernorTier } from "./execution-governor";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export interface ProblemModel {
   entities: string[];
@@ -483,7 +484,7 @@ function parseJsonFromLLM(raw: string): any {
 async function step1BuildProblemModel(userInput: string): Promise<ProblemModel> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: PROBLEM_MODEL_PROMPT },
       { role: "user", content: userInput },
@@ -514,7 +515,7 @@ async function step2GenerateHypotheses(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: HYPOTHESIS_GENERATION_PROMPT },
       { role: "user", content: `PROBLEM MODEL:\n${problemContext}\n\nORIGINAL INPUT:\n${userInput}` },
@@ -552,7 +553,7 @@ async function step3ScoreHypotheses(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: SCORING_PROMPT },
       {
@@ -603,7 +604,7 @@ async function step4RunAdversarial(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: ADVERSARIAL_PROMPT },
       {

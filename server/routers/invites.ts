@@ -6,6 +6,7 @@ import { requireAdminToken, logApiError, getClientIp } from "../lib/http/helpers
 import { computeValidationBypassToken, utcDay } from "../lib/validation-bypass";
 import { callModel } from "../lib/runtime/providers";
 import type { InviteCode } from "@shared/schema";
+import { OPENAI_MINI_MODEL } from "../lib/runtime/providers/model-defaults";
 
 const router = Router();
 
@@ -262,7 +263,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       maxTokens: 1024,
       skipInspection: true,
     });

@@ -22,6 +22,7 @@
 
 import type { ClaimRegistry, ClaimRegistryEntry } from "../evidence-grounding";
 import { callModel } from "../providers/index";
+import { OPENAI_MINI_MODEL } from "../providers/model-defaults";
 
 const VERIFIABLE_PATTERNS: RegExp[] = [
   /\b(legally?|under\s+the\s+law|illegal|law\s+says?|statute|court\s+rules?|legally\s+binding|legally\s+required|not\s+legally)\b/i,
@@ -135,7 +136,7 @@ async function assessClaimAgainstSources(
     try {
       const result = await callModel({
         provider: "openai",
-        model: "gpt-4o-mini",
+        model: OPENAI_MINI_MODEL,
         maxTokens: 8,
         noCoalesce: true,
         subcallType: "claim_verification",

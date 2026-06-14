@@ -1,6 +1,7 @@
 import { storage } from "../storage";
 import { callModel } from "./runtime/providers";
 import { sanitizeProtocolOutput } from "../lib/output-sanitizer";
+import { OPENAI_MINI_MODEL } from "./runtime/providers/model-defaults";
 
 export async function buildFollowUpContext(sessionId: number): Promise<string | null> {
   const session = await storage.getSession(sessionId);
@@ -26,7 +27,7 @@ export async function buildFollowUpContext(sessionId: number): Promise<string | 
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         {
           role: "system",

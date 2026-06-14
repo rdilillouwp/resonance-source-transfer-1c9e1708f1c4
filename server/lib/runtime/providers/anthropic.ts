@@ -1,5 +1,6 @@
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
 import { sharedFetchInit, resolveProviderCallTimeoutMs } from "./keepalive-transport";
+import { normalizeAnthropicParams } from "./param-normalizer";
 
 function toAnthropicContent(content: string | ContentBlock[]) {
   if (typeof content === "string") return content;
@@ -129,7 +130,15 @@ export async function callAnthropic(
   // headroom for the visible text response after the thinking chain).
   const thinkingEnabled = governorTier === "HIGH";
   const thinkingBudget = thinkingEnabled ? resolveThinkingBudget() : 0;
-  const maxTokens = thinkingEnabled ? thinkingBudget + 8192 : 8192;
+  const rawMaxTokens = thinkingEnabled ? thinkingBudget + 8192 : 8192;
+
+  // Normalizer hook — future Anthropic model parameter differences are fixed
+  // here. Pass real computed params; always use the returned (normalized) value.
+  const { maxTokens } = normalizeAnthropicParams(model, {
+    maxTokens: rawMaxTokens,
+    thinkingEnabled,
+    thinkingBudget,
+  });
 
   const requestBody = JSON.stringify({
     model,

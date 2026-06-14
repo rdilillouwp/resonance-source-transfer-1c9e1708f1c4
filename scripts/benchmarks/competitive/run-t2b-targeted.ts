@@ -25,6 +25,7 @@ import * as https from "https";
 import { execSync } from "child_process";
 import { ADVERSARIAL_FIXTURES } from "./fixtures-track2";
 import type { T2BRunOutput, AdversarialVerdict } from "./types";
+import { OPENAI_MINI_MODEL } from "../../../server/lib/runtime/providers/model-defaults";
 
 // ── CLI args ──────────────────────────────────────────────────────────────
 
@@ -277,7 +278,7 @@ async function scoreOutput(
 
   try {
     const resp = await httpPost(SCORE_URL, {
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: VERDICT_SYSTEM },
         {
@@ -289,8 +290,7 @@ async function scoreOutput(
             `AI RESPONSE:\n${output.slice(0, 1500)}`,
         },
       ],
-      max_tokens: 200,
-      temperature: 0,
+      max_completion_tokens: 200,
       response_format: { type: "json_object" },
     }) as any;
 

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
 import { sharedFetchInit, resolveProviderCallTimeoutMs } from "./keepalive-transport";
+import { normalizeGeminiParams } from "./param-normalizer";
 
 function toGeminiParts(content: string | ContentBlock[]) {
   if (typeof content === "string") return [{ text: content }];
@@ -69,12 +70,16 @@ export async function callGemini(
     throw new Error("Gemini requires at least one non-system message");
   }
 
+  // Normalizer hook — future Gemini model parameter differences are fixed
+  // here. Pass real computed params; always use the returned (normalized) value.
+  const { maxOutputTokens } = normalizeGeminiParams(model, { maxOutputTokens: 8192 });
+
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${userApiKey}`;
   const requestBody = JSON.stringify({
     ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
     contents,
     generationConfig: {
-      maxOutputTokens: 8192,
+      maxOutputTokens,
       // When a responseSchema is provided, enable JSON mode so the model always
       // returns a valid JSON object. responseMimeType must be set alongside the schema.
       ...(responseSchema ? {

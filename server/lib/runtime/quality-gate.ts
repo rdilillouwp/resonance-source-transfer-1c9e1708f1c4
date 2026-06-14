@@ -1,4 +1,5 @@
 import { callModel } from "./providers";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export interface QualityGateResult {
   passed: boolean;
@@ -163,7 +164,7 @@ export async function runQualityGate(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: QUALITY_GATE_PROMPT },
         {
@@ -319,7 +320,7 @@ export async function runQualityGate(
 
     const refinementResult = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: "You are a quality refinement engine. Fix the identified issues and hard validation failures while preserving all content and structure. For each named hard validation failure, perform a targeted surgical repair addressing the exact rejection condition described." },
         { role: "user", content: refinementPrompt },

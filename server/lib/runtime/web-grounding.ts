@@ -1,3 +1,4 @@
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 // ═══════════════════════════════════════════════════════════════════════════
 // WEB GROUNDING SERVICE — Task #1926 (Grounded Certified State)
 //
@@ -57,7 +58,7 @@ async function searchWebOpenAI(
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: OPENAI_MINI_MODEL,
         tools: [{ type: "web_search_preview" }],
         input: query,
       }),

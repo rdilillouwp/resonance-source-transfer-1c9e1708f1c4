@@ -1,6 +1,7 @@
 import { callModel } from "./providers";
 import type { Hypothesis, HypothesisGenerationResult } from "./hypothesis-generator";
 import type { ProblemModel } from "./cognitive-model-builder";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export type MultiAngleAttackType = "contradiction_injection" | "hidden_variable_attack" | "incentive_misalignment" | "data_integrity_attack";
 
@@ -180,7 +181,7 @@ export async function runAdversarialChallenge(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: ADVERSARIAL_CHALLENGE_PROMPT },
       { role: "user", content: userContent },
@@ -548,7 +549,7 @@ async function runMultiAngleAttacks(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       { role: "system", content: MULTI_ANGLE_ATTACK_PROMPT },
       { role: "user", content: userContent },

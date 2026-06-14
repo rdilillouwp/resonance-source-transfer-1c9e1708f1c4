@@ -7,6 +7,7 @@
 // text field captures partial-failure summaries for observability.
 
 import type { IStorage } from "../../storage";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 const SOFT_WITHHELD_CODES = new Set([
   "WITHHELD_CLARIFICATION_REQUEST",
@@ -90,7 +91,7 @@ async function generateWhatMattersMost(
 ): Promise<string | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       {
         role: "system",
@@ -114,7 +115,7 @@ async function generatePrimaryTradeoff(
 ): Promise<string | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       {
         role: "system",
@@ -138,7 +139,7 @@ async function generateWhatWouldChangeThis(
 ): Promise<string[] | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       {
         role: "system",
@@ -172,7 +173,7 @@ async function generateIfYouDoNothing(
 ): Promise<string | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       {
         role: "system",
@@ -196,7 +197,7 @@ async function generateSupports(
 ): Promise<"acting" | "waiting" | "gathering" | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: OPENAI_MINI_MODEL,
     messages: [
       {
         role: "system",

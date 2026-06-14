@@ -1,4 +1,5 @@
 import { callModel } from "./providers";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export type ConfidenceLevel = "Low" | "Medium" | "High";
 
@@ -75,7 +76,7 @@ export async function evaluateConfidence(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: CONFIDENCE_PROMPT },
         {

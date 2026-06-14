@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import type { DecisionState, DominantConstraintLock, ValidationFailure, ValidationFailureCode, ConstraintValidationResult } from "./decision-state";
 import { callModel } from "./providers";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Four-Stage Blocking Validator
@@ -122,7 +123,7 @@ Respond with ONLY a JSON object: {"ANSWER_GROUNDED":true/false,"WHY_GROUNDED":tr
     const response = await callModel({
       provider: "openai",
       messages: [{ role: "user", content: prompt }],
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       maxTokens: 80,
       skipInspection: true,
     });

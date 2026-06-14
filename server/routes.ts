@@ -175,6 +175,7 @@ import { featureFlags as runtimeFeatureFlags } from "./lib/runtime/feature-flags
 import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
 
 import type { Request, Response } from "express";
+import { OPENAI_MINI_MODEL } from "./lib/runtime/providers/model-defaults";
 
 /** Maximum character length for session subject input — enforced at the Zod layer
  *  (shared/routes.ts) and again as a defense-in-depth truncation in storage and
@@ -9617,7 +9618,7 @@ ${criticalPhaseOutputs.join("\n\n")}`);
       try {
         const summaryResult = await callModel({
           provider: "openai",
-          model: "gpt-4o-mini",
+          model: OPENAI_MINI_MODEL,
           maxTokens: 2000,
           messages: [
             {
@@ -9675,7 +9676,7 @@ Respond with valid JSON only. Be concise and specific.`,
         emergentFlags: safeEmergent,
         recommendations: safeRecs,
         executionTimeMs,
-        modelUsed: "gpt-4o-mini",
+        modelUsed: OPENAI_MINI_MODEL,
         summaryText: safeAssessment || `Session ${session.status} analysis complete.`,
       });
 
@@ -9841,7 +9842,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: "gpt-4o-mini",
+        model: OPENAI_MINI_MODEL,
         maxTokens: 2000,
         messages: [
           { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:
@@ -16597,7 +16598,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: "gpt-4o-mini",
+        model: OPENAI_MINI_MODEL,
         maxTokens: 2000,
         messages: [
           {
@@ -20147,7 +20148,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       const summaryResult = await callModel({
         provider: "openai",
-        model: "gpt-4o-mini",
+        model: OPENAI_MINI_MODEL,
         maxTokens: 2000,
         messages: [
           { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:

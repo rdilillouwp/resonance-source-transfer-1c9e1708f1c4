@@ -173,6 +173,7 @@ import {
   TONE_CLASSIFIER_VERSION,
   type ToneClassificationResult,
 } from "./tone-classifier";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 // ── Task #1403 — Parallel phase group dispatch ────────────────────────────────
 // Kill switch is read at dispatch time (inside runSessionToCompletionInner),
@@ -1668,7 +1669,7 @@ export async function finalizeSession(
 
           const clarQuestionResult = await callModel({
             provider: "openai",
-            model: "gpt-4o-mini",
+            model: OPENAI_MINI_MODEL,
             messages: [
               {
                 role: "system",

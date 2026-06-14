@@ -4,6 +4,7 @@ import type { DecisionClassification, PhaseFamily } from "./decision-route-autho
 import { DECISION_CORE_PHASES, PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
 import type { InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { createActiveModeFromAI, createInactiveMode, buildAuditEntry } from "./inevitable-decision-mode";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
 export interface InevitabilityEvaluation {
   decisionInevitable: boolean;
@@ -195,7 +196,7 @@ export async function evaluateDecisionInevitability(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: OPENAI_MINI_MODEL,
       messages: [
         { role: "system", content: INEVITABILITY_EVAL_PROMPT },
         { role: "user", content: userInput },
