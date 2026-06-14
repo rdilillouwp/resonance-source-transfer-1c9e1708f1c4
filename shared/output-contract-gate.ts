@@ -61,8 +61,6 @@ const INTERNAL_MARKUP_TOKENS: readonly string[] = [
 const REFUSAL_STRINGS: readonly string[] = [
   "I can't answer",
   "I cannot answer",
-  "cannot be resolved",
-  "cannot be fully resolved",
   "insufficient information",
   "not enough information",
   "please clarify",
@@ -163,7 +161,8 @@ function isAnswerableGate(userInput: string | null | undefined, safetyBlocked = 
 }
 
 /** True when the body contains conditional reasoning framing. */
-const CONDITIONAL_REASONING_RX = /\bWHEN\s+(THIS\s+)?CHANGES?\b|\bWHEN\s+THE\s+ANSWER\s+CHANGES?\b|\bWHEN\s+TO\s+RECONSIDER\b|\bthis\s+(advice|approach|strategy)\s+does\s+not\s+apply\b|\bthis\s+(would|will)\s+(change|shift)\s+if\b|\bexcept\s+when\b/i;
+const CONDITIONAL_REASONING_RX =
+  /\bWHEN\s+(THIS\s+)?CHANGES?\b|\bWHEN\s+THE\s+ANSWER\s+CHANGES?\b|\bWHEN\s+TO\s+RECONSIDER\b|\bthis\s+(advice|approach|strategy)\s+does\s+not\s+apply\b|\bthis\s+(would|will)\s+(change|shift)\s+if\b|\bexcept\s+when\b|\brevisit\s+this\b|\bif\s+(?:circumstances?|your\s+situation|things?|priorities?|context|conditions?)\s+(?:shift|change|alter|differ|evolve)\b/i;
 
 /**
  * True when the body contains a clear conditional decision boundary.

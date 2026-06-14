@@ -9312,11 +9312,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     // and the watchdog can independently reap a row whose heartbeat goes
     // silent (logging `synthesis_stalled_no_heartbeat`).
     const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, async () => {
-      // Task #1967 — temperature=0.1 locks direction while avoiding the
-      // deterministic failure path that strict 0 can trigger on borderline inputs
-      // (at exactly 0 the model hits the same failure on every retry; 0.1 is
-      // functionally deterministic while escaping those dead ends).
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0.1);
+      // Task #1967 — temperature=0 locks synthesis to the single most-likely
+      // token at each step, making direction consistent across identical runs.
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary synthesis returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary" }));
@@ -9399,7 +9397,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           const _assForCgRun = _resolveAssState(input)!;
           const _expectedDirRun = _getAssExpectedDirection(_assForCgRun)!;
           const _cgPrompt = _buildConvergencePrompt(systemPrompt, _expectedDirRun, _tiGateBody);
-          const _cgRes = await attemptPrimarySynthesis(input, _cgPrompt, true, 0.1);
+          const _cgRes = await attemptPrimarySynthesis(input, _cgPrompt, true, 0);
           if (_cgRes && _cgRes.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
             _tiGateBodyFinal = _cgRes.output.trim();
             totalPrompt += _cgRes.tokens.prompt;
@@ -9422,7 +9420,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         qualityPass: true,
         resynthesized: primary.resynthesized || _tiGateSource === "recovery",
         synthesisModeUsed: "primary",
-        synthesisTemperature: 0.1,
+        synthesisTemperature: 0,
         synthesisDirectionDivergence: _cgFired1967,
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: null,
@@ -9579,7 +9577,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
     const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, async () => {
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0.1);
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary retry returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary_retry" }));
@@ -9602,7 +9600,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         qualityPass: true,
         resynthesized: true,
         synthesisModeUsed: "retry1",
-        synthesisTemperature: 0.1,
+        synthesisTemperature: 0,
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
         usedFailsafe: false,

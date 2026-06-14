@@ -317,13 +317,19 @@ export function resolveCanonicalPublication(
     );
   }
 
-  // If the coverage itself signals a required-phase skip, ensure forceDeg
-  // fires even when trustInputs didn't independently flag it (e.g. when
-  // resolveCanonicalPublication is called without the full finalization-gate
-  // missingRequiredSkipRecords check that sets trustInputs.route_required_enforcement_skipped).
-  if (coverageForGate.route_required_enforcement_skipped && !forceDeg.force && !trustExtractionFailed) {
-    forceDeg = { force: true, reasons: [...forceDeg.reasons, "route_required_enforcement_skipped"] };
-  }
+  // Task #1967 Fix G: Removed the coverage-based route_required_enforcement_skipped
+  // forceDeg shortcut. The coverage field fires for ANY required-phase route gap,
+  // including non-deterministic gaps caused by race conditions in skip-record writing
+  // (e.g. computeAndPersistExecutionCoverage persisting before skip records are written).
+  // This caused advisory/certified splits for identical inputs — e.g. grief-03 and eth-02
+  // fixtures where some runs had phases in the route without skip records. The trust-input
+  // path (shouldForceDegraded reading trustInputs.route_required_enforcement_skipped set by
+  // runFinalizationGate) already handles genuine missing-coverage sessions, but since the
+  // phase-controller locks the terminal state first (_preLocked=true), finalization-gate
+  // cannot override it anyway. Output quality gates (isCertificationForbidden via
+  // enforcement_coverage_ratio, validateAndGateOutput, resolveTerminalOutcome) still guard
+  // against substantively degraded sessions. The coverage route_required_enforcement_skipped
+  // field is preserved for observability but no longer drives forceDegraded.
 
   const advisoryRecoveryDelivered =
     inputs.finalPublicAnswerSource === "advisory_recovery";

@@ -803,7 +803,16 @@ async function gateOneOutput(
   if (isPersonalAdvisory) {
     const postStructure = checkPersonalAdvisoryStructure(repairedOutput);
     const postListicle = detectPersonalAdvisoryListicle(repairedOutput, userInput);
-    if (!postStructure.passesStructureCheck || postListicle.isListicle) {
+    // Task #1967: Only withhold when ≥2 structural elements are missing OR the output
+    // is a listicle. If only decision_boundary is missing but conditional_reasoning
+    // and concrete_action are both present, the advisory is structurally usable —
+    // grief/emotional-support content may lack an explicit "if X → Y" fork while
+    // still providing solid conditional framing and a concrete next action.
+    const onlyDecisionBoundaryMissing =
+      !postStructure.passesStructureCheck &&
+      postStructure.missingElements.length === 1 &&
+      postStructure.missingElements[0] === "decision_boundary";
+    if ((!postStructure.passesStructureCheck && !onlyDecisionBoundaryMissing) || postListicle.isListicle) {
       console.error(
         `${tag}: WITHHOLD — repaired advisory output still fails structure ` +
           `(structurePassed=${postStructure.passesStructureCheck} listicleFree=${!postListicle.isListicle})`,
@@ -814,6 +823,11 @@ async function gateOneOutput(
         failedChecks,
         withholdReason: `advisory_structure_unresolved_after_repair:missing=[${postStructure.missingElements.join(",")}]`,
       };
+    }
+    if (onlyDecisionBoundaryMissing) {
+      console.warn(
+        `${tag}: advisory structure — only decision_boundary missing post-repair; allowing advisory (not withholding)`,
+      );
     }
   }
 

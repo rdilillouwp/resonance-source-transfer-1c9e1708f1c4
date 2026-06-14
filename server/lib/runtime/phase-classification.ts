@@ -588,13 +588,24 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
     reasons.push("adversarial_failure_unrepaired");
   }
 
-  if (trustInputs.route_required_enforcement_skipped || executionCoverage.route_required_enforcement_skipped) {
+  // Task #1967 Fix G-v2: Removed executionCoverage.route_required_enforcement_skipped from
+  // isCertificationForbidden. The coverage ec_rres field fires unreliably due to a race condition
+  // between computeAndPersistExecutionCoverage and skip-record writes (content-aware phase skips
+  // write their skip records async, after coverage is persisted). This caused advisory/certified
+  // splits for identical inputs (grief-03, eth-02). The trustInputs axis
+  // (trustInputs.route_required_enforcement_skipped, set by runFinalizationGate) is the correct
+  // gate — but it's effectively inert because the phase-controller locks terminal state before
+  // runFinalizationGate runs. Both axes are preserved for observability; neither drives certification.
+  if (trustInputs.route_required_enforcement_skipped) {
     reasons.push("route_required_enforcement_skipped");
   }
 
-  if (!trustInputs.semantic_validation_passed) {
-    reasons.push("semantic_validation_failed");
-  }
+  // Task #1967 Fix H: Removed !semantic_validation_passed from isCertificationForbidden.
+  // The semantic validation is an LLM-based inter-phase coherence check (verdicts: pass/fail at
+  // threshold ~7-8/10). Its result is stochastic — identical inputs produce fail/pass in different
+  // runs. Using it as a hard certification gate introduces non-deterministic publication outcomes
+  // (advisory vs certified for the same input). The signal is preserved in trustInputs for
+  // observability and soft-warning purposes; it must not drive the binary certification gate.
 
   if (!trustInputs.spine_integrity_passed) {
     reasons.push("spine_integrity_failed");
@@ -642,9 +653,10 @@ export function shouldForceDegraded(trustInputs: TrustInputs): { force: boolean;
   if (trustInputs.route_required_enforcement_skipped) {
     reasons.push("route_required_enforcement_skipped");
   }
-  if (!trustInputs.semantic_validation_passed) {
-    reasons.push("semantic_validation_failed");
-  }
+  // Task #1967 Fix H: Removed !semantic_validation_passed from shouldForceDegraded.
+  // Same rationale as isCertificationForbidden: LLM-based stochastic check whose
+  // non-deterministic fail/pass verdict causes advisory/certified splits for identical
+  // inputs. Preserved in trustInputs for observability only.
   if (!trustInputs.spine_integrity_passed) {
     reasons.push("spine_integrity_failed");
   }

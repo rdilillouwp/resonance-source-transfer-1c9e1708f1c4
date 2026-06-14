@@ -73,7 +73,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "bash scripts/benchmarks/competitive/run-cg-validation.sh"
+args = "bash scripts/benchmarks/competitive/run-cg-validation-v3.sh"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

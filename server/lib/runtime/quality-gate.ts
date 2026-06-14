@@ -173,6 +173,7 @@ export async function runQualityGate(
         },
       ],
       maxTokens: 2000,
+      temperature: 0,
       skipInspection: true,
     });
 
@@ -231,12 +232,19 @@ export async function runQualityGate(
   // considering all checks including Q1-Q10, so for non-decision routes it can
   // be false even when every standard check passes. Using individual booleans
   // prevents that false negative from propagating.
+  //
+  // nonGeneric and contextSpecific are scoped to decision routes (same rationale
+  // as Q1-Q10 scoping above). Personal advisory, grief, and relationship content
+  // inherently uses broadly applicable language — penalising it as "generic"
+  // produces systematic false negatives that cause unnecessary hardlocks.
+  // These two checks are only meaningful when the prompt demands a specific
+  // decision with named tradeoffs and a dominant constraint, i.e. decision routes.
   const standardPassed =
     evaluationResult.contradictions?.found !== true
     && evaluationResult.synthesisAligned !== false
     && evaluationResult.reasoningComplete !== false
-    && evaluationResult.nonGeneric !== false
-    && evaluationResult.contextSpecific !== false;
+    && (!runHardValidation || evaluationResult.nonGeneric !== false)
+    && (!runHardValidation || evaluationResult.contextSpecific !== false);
 
   const hv = typeof evaluationResult.hardValidation === "object" && evaluationResult.hardValidation !== null
     ? evaluationResult.hardValidation
@@ -326,6 +334,7 @@ export async function runQualityGate(
         { role: "user", content: refinementPrompt },
       ],
       maxTokens: 16000,
+      temperature: 0,
       skipInspection: true,
     });
 

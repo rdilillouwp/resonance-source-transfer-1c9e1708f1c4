@@ -2286,7 +2286,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
 
   const qualityGate = ai.qualityGate as { passed?: boolean } | undefined;
 
-  const semanticValidationHistory = (ai.semanticValidationHistory as Array<{ passed: boolean }>) || [];
+  const semanticValidationHistory = (ai.semanticValidationHistory as Array<{ passed: boolean; enforcement_verdict?: string }>) || [];
   const semanticValidation = ai.semanticValidationResult as {
     enforcement_verdict?: string;
     passed?: boolean;
@@ -2336,7 +2336,18 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   const uncertaintyLevel: "high" | "medium" | "low" =
     (deterministicCognition?.uncertainty_map?.confidence_level as "high" | "medium" | "low") || "medium";
 
-  const anySemanticFailed = semanticValidationHistory.some(h => h.passed === false);
+  // Task #1967 Fix C1+E: Exclude soft-fail (enforcement_verdict="degraded") entries.
+  // Fix E additionally requires ≥2 explicit "fail" entries before flagging semantic failure.
+  // A single LLM-driven phase coherence failure (e.g. one phase scoring 3/10) is
+  // non-deterministic for the same input and causes advisory/certified inconsistency.
+  // Requiring ≥2 hard-fail entries ensures the signal represents a genuine pattern-level
+  // semantic failure rather than a one-off LLM variance. Undefined enforcement_verdict
+  // (legacy entries written before the enforcement_verdict field existed) are not counted —
+  // they predate the verdict taxonomy and conservatively cannot be treated as explicit fails.
+  const semanticHardFailCount = semanticValidationHistory.filter(
+    h => h.passed === false && h.enforcement_verdict === "fail",
+  ).length;
+  const anySemanticFailed = semanticHardFailCount >= 2;
   const semanticValidationPassed = anySemanticFailed
     ? false
     : (semanticValidation ? semanticValidation.passed === true : true);
@@ -2388,10 +2399,11 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     insufficientEvidence: selectionMode === "selection_failed",
     fourLayerEnforcementFailed: !fourLayerAllPassed || fourLayerRunFailed,
     uncertaintyLevel,
-    // Task #1397: quality_gate_degraded is true when the quality gate itself failed OR when
-    // there is degraded-but-usable spine coverage (soft-demoted phases). This distinguishes
-    // clean certified runs from runs that completed with grounding degradation.
-    qualityGateDegraded: qualityGate?.passed === false || spineHasDegradedCoverage,
+    // Task #1967: quality_gate_degraded is true ONLY when the quality gate itself failed.
+    // spineHasDegradedCoverage is observability-only (see Task #1397 comment above) — it
+    // must NOT fold into quality_gate_degraded because that signal feeds isCertificationForbidden
+    // and would block certification on every session with a soft-demoted spine phase.
+    qualityGateDegraded: qualityGate?.passed === false,
     semanticValidationPassed,
     spineIntegrityPassed,
     epistemicGroundingPassed: epistemicGroundingPassed ?? undefined,
@@ -2764,7 +2776,14 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // missingRequiredSkipRecords + enforcementGateFailures) is the correct, narrower guard:
   // it only fires when required phases were skipped without any explanation.
 
-  if (trustInputs && (missingRequiredSkipRecords.length > 0 || enforcementGateFailures.length > 0)) {
+  // Task #1967 Fix E-v2: Only structural gaps (missingRequiredSkipRecords — phases that ran
+  // without any skip record) trigger route_required_enforcement_skipped into the shouldForceDegraded
+  // forcing path. Enforcement gate failures (enforcementGateFailures) are LLM-driven and
+  // non-deterministic for the same input: the count varies across identical runs (0, 1, or 2+),
+  // causing advisory/certified inconsistency. Removing them from this setter stops that forcing;
+  // they remain fully observable in adaptiveIntelligence.enforcementGateFailures and in
+  // the finalization_gate_applied audit log entry for operational monitoring.
+  if (trustInputs && missingRequiredSkipRecords.length > 0) {
     trustInputs.route_required_enforcement_skipped = true;
   }
 

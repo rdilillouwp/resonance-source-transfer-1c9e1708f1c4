@@ -61,6 +61,12 @@ const DECISION_BOUNDARY_PATTERNS: RegExp[] = [
   // Canonical shell structural sections — present in all CANONICAL_RESPONSE_SHELL outputs
   /\bWHERE\s+THIS\s+GETS\s+UNSTABLE\b/i,
   /\bWHERE\s+THIS\s+(BREAKS?\s+DOWN|FAILS?|STOPS?\s+HOLDING|DOESN'?T\s+HOLD)\b/i,
+  // Task #1967: natural "if X, then Y" and "if X, consider/try/proceed/..." — mirrors
+  // output-contract-gate.ts DECISION_BOUNDARY_RX to close the pattern gap. These
+  // catch emotional/grief advisory outputs that use natural-language "if you're still
+  // in touch, consider..." framing instead of strict arrow or semicolon notation.
+  /\bif\s+[^.]{5,80},?\s+then\b/si,
+  /\bif\s+[^.]{5,80},?\s+(?:proceed|start|begin|choose|go\s+ahead|do\s+this|take|apply|consider|try|use|escalate|prioritize|continue|stay)\b/si,
 ];
 
 const CONCRETE_ACTION_PATTERNS: RegExp[] = [
