@@ -1,17 +1,20 @@
 ---
 name: Debug first, never benchmark mid-task
-description: When investigating bugs, always read the code first. Never run a benchmark until every fix is confirmed correct through code reading alone.
+description: Never run a benchmark without explicit user instruction. Fix everything first, then wait for the user to say run it.
 ---
 
-When the user asks to investigate a bug or do a code search, the ONLY correct approach is:
+**ABSOLUTE RULE: Never start a benchmark without the user explicitly saying to run it.**
+
+Not when you think all fixes are done. Not when the task spec says "verify with benchmark." Not as the final step of a task. Only when the user tells you to run it.
+
+When investigating bugs or completing a task:
 1. Read the relevant source files
 2. Trace the exact execution path in code
 3. Identify the root cause from code alone
 4. Fix it
-5. Only run a benchmark ONCE after ALL fixes are confirmed correct — never between incremental fixes
+5. Confirm all fixes are correct through code/tests
+6. Stop. Tell the user what was done. Wait for them to say run the benchmark.
 
-**Why:** Benchmarks take 5-10 minutes per run, produce stochastic results, and running them before fixes are complete wastes hours. The user has stated this expectation explicitly and repeatedly.
+**Why:** Benchmarks consume real credits, take 15-90 minutes, and the user controls when they run. The user has a task queue and pending work — starting a benchmark mid-queue disrupts their workflow. This rule has been violated multiple times. It is non-negotiable.
 
-**How to apply:** Any time there is a bug to investigate — grep the code, read the relevant files, trace the call stack. Do not run a benchmark to "see what happens." If you cannot determine the root cause from code alone, ask the user before running anything.
-
-This preference has been violated multiple times across sessions. It must be treated as a hard rule.
+**How to apply:** When you finish implementation work on a task that mentions a benchmark as a verification step, do NOT start the benchmark. Report what was done and stop. The user will initiate the benchmark when ready.

@@ -190,6 +190,38 @@ export function detectMissingDecisionBoundary(
   return { isMissing: !hasDecisionBoundary, routeFamily };
 }
 
+// ── Task #1969: Domain sub-type detection for QG domain delivery checks ───────
+// Mirrors the detection logic in final-answer-synthesizer.ts. Kept local to
+// avoid a cross-module import cycle; must stay in sync with the synthesizer.
+function detectQGDomainSubtype(
+  userInput: string,
+): "grief_loss" | "relationship_interpersonal" | "career_financial" | "business_strategic" | "general" {
+  const t = userInput.toLowerCase();
+  // Priority order mirrors final-answer-synthesizer.ts detectPersonalAdvisoryDomainSubtype.
+  // Must stay in sync with that function.
+  if (
+    /\b(grief|griev(e|ed|ing)|bereavement|bereaved|mourning|passed away|passed on|died|death of|losing (a|my|our)|lost (my|a|our)\s+(mom|dad|father|mother|husband|wife|sister|brother|child|son|daughter|friend|partner|pet|dog|cat)|coping with (loss|grief|death)|miss(ing)?\s+(them|him|her)|miscarriage|stillbirth)\b/.test(t)
+  ) {
+    return "grief_loss";
+  }
+  if (
+    /\b(my startup|co.?founder|bootstrapp(ed|ing)|term sheet|\bARR\b|\bMRR\b|runway|pivot|fundrais|series [a-c]\b|product.market fit|burn rate|unit economics|venture capital|angel invest|churn rate|B2B|B2C|SaaS|go.to.market|strategic (decision|bet|investment|choice|trade.?off)|build vs\.?\s*buy|scale (the |my |this )?business|business acquisition|acqui.hire|outside investment|equity at|equity stake|valuation|month.over.month|year.over.year)\b/.test(t)
+  ) {
+    return "business_strategic";
+  }
+  if (
+    /\b(student debt|down payment|buy (a |the )?house|my savings|my debt|my mortgage|401k|pension|investing for retirement|retire(ment)?|pay raise|my salary|my income|job offer|my job|my career|hate my job|quit my job|job interview|my performance review|passed over for a promotion|i (got|was) fired|i (got|was) laid off|my employer|my boss|resign(ation)?|quit(ting)?\s+(my\s+)?(job|career)|side hustle|financial (decision|situation|choice|planning)|career (change|path|move|advice|pivot)|changing (jobs|careers)|new role|new job|job change|work.life balance|annual review|pay raise|my workplace)\b/.test(t)
+  ) {
+    return "career_financial";
+  }
+  if (
+    /\b(my relationship|my partner|my boyfriend|my girlfriend|my husband|my wife|my spouse|break\s*-?\s*up|divorce|divorc(e|ed|ing)|my marriage|i'm married|we're married|my ex\b|long.distance|cheating on|having an affair|jealous(y)?|commitment issues|we separated|they left me|he left me|she left me|my (brother|sister|sibling)|our parents|keeping.*secret|should i tell|family loyalty|in confidence)\b/.test(t)
+  ) {
+    return "relationship_interpersonal";
+  }
+  return "general";
+}
+
 export function detectMissingConditionalFraming(
   output: string,
   routeFamily: string | null | undefined,
@@ -392,7 +424,7 @@ export function _checkRepairSemanticIntegrity(
 // ─── Phase B failure descriptor ──────────────────────────────────────────────
 
 interface PhaseBFailure {
-  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short" | "qg_ethics_position_abdication";
+  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short" | "qg_ethics_position_abdication" | "qg_grief_stage_enum" | "qg_career_survey_opener" | "qg_relationship_deferred";
   detail: string;
 }
 
@@ -560,6 +592,101 @@ async function gateOneOutput(
     }
   }
 
+  // ── B6–B8: Task #1969 — Domain delivery contract checks ───────────────────
+  // Only fire for personal_advisory_reflection sessions. Each check mirrors the
+  // B5 pattern: detect a clear failure signal AND absence of a correction marker
+  // before firing. Conservative by design — repair passes are expensive.
+
+  if (isPersonalAdvisory) {
+    const domainSubtype = detectQGDomainSubtype(userInput);
+
+    // B6: QG_GRIEF_STAGE_ENUM — grief sessions that enumerate generic stage
+    // frameworks (denial/anger/bargaining/depression/acceptance) without
+    // providing a normalizing anchor. The contract requires leading with
+    // "what you're experiencing is [normal/understandable]", not a stage list.
+    if (domainSubtype === "grief_loss") {
+      const GRIEF_STAGE_PATTERNS: RegExp[] = [
+        /\bstages\s+of\s+grief\b/i,
+        /\b(?:denial|anger|bargaining)\b[\s\S]{0,120}\b(?:depression|acceptance)\b/i,
+        /\b(?:five|5|seven|7)\s+stages\b/i,
+        /\bkübler[- ]ross\b/i,
+      ];
+      const GRIEF_NORMALIZING_ANCHOR: RegExp[] = [
+        /\b(?:what\s+you(?:'re|\s+are)\s+(?:experiencing|feeling|going\s+through))\s+is\s+(?:normal|understandable|expected|common|natural|a\s+(?:natural|normal|common))\b/i,
+        /\b(?:this|it)\s+(?:is|makes)\s+(?:complete\s+)?(?:sense|normal|understandable)\b/i,
+        /\b(?:your|this)\s+(?:grief|pain|response|reaction|feeling|experience)\s+is\s+(?:normal|understandable|expected|natural|valid)\b/i,
+        /\b(?:makes\s+sense\s+(?:that|because|given)|perfectly\s+(?:normal|understandable|reasonable)|completely\s+(?:normal|understandable))\b/i,
+      ];
+      const hasStagePattern = GRIEF_STAGE_PATTERNS.some(rx => rx.test(workingOutput));
+      const hasNormalizingAnchor = GRIEF_NORMALIZING_ANCHOR.some(rx => rx.test(workingOutput.slice(0, 800)));
+      if (hasStagePattern && !hasNormalizingAnchor) {
+        const detail = `stage_enum=true normalizing_anchor=false domainSubtype=${domainSubtype}`;
+        console.warn(`${tag}: QG_GRIEF_STAGE_ENUM — ${detail}`);
+        phaseBFailures.push({ check: "qg_grief_stage_enum", detail });
+        failedChecks.push("QG_GRIEF_STAGE_ENUM");
+      }
+    }
+
+    // B7: QG_CAREER_SURVEY_OPENER — career/financial sessions that open with
+    // balanced "pros and cons" framing in the first 500 chars without a ranked
+    // direction anywhere in the first 700 chars. The contract requires leading
+    // with a direction, not a balanced survey.
+    if (domainSubtype === "career_financial") {
+      const CAREER_SURVEY_OPENER_PATTERNS: RegExp[] = [
+        /^[\s\S]{0,500}\b(?:pros?\s+and\s+cons?|advantages\s+and\s+disadvantages|benefits\s+and\s+drawbacks)\b/i,
+        /^[\s\S]{0,500}\b(?:both\s+(?:options?|paths?|choices?)\s+have\s+(?:merit|tradeoffs|advantages|their\s+place))\b/i,
+        /^[\s\S]{0,500}\b(?:there\s+are\s+(?:several|multiple|a\s+(?:few|number\s+of))\s+factors\s+to\s+consider)\b/i,
+        /^[\s\S]{0,500}\b(?:it\s+(?:really\s+)?depends\s+on\s+(?:your\s+)?(?:priorities|goals|values|situation|circumstances))\b/i,
+      ];
+      const CAREER_DIRECTION_MARKERS: RegExp[] = [
+        /^[\s\S]{0,700}\b(?:(?:option|path|choice)\s+[A-Z]\s+is\s+(?:the\s+)?(?:stronger|better|clearer|recommended|preferred))\b/i,
+        /^[\s\S]{0,700}\b(?:the\s+(?:stronger|clearer|better|more\s+defensible)\s+(?:option|path|choice|direction)\s+(?:is|here\s+is))\b/i,
+        /^[\s\S]{0,700}\b(?:I\s+lean\s+(?:strongly\s+)?toward|the\s+clearer\s+path\s+(?:here\s+)?is)\b/i,
+        /^[\s\S]{0,700}\b(?:(?:go\s+with|choose|take|accept|stick\s+with)\s+(?:option|path|choice|the\s+job|this\s+offer))\b/i,
+        /^[\s\S]{0,700}\b(?:the\s+ranked\s+direction|ranked\s+recommendation|the\s+recommended\s+direction)\b/i,
+      ];
+      const hasSurveyOpener = CAREER_SURVEY_OPENER_PATTERNS.some(rx => rx.test(workingOutput));
+      const hasDirectionMarker = CAREER_DIRECTION_MARKERS.some(rx => {
+        rx.lastIndex = 0;
+        const m = rx.test(workingOutput);
+        rx.lastIndex = 0;
+        return m;
+      });
+      if (hasSurveyOpener && !hasDirectionMarker) {
+        const detail = `survey_opener=true direction_marker=false domainSubtype=${domainSubtype}`;
+        console.warn(`${tag}: QG_CAREER_SURVEY_OPENER — ${detail}`);
+        phaseBFailures.push({ check: "qg_career_survey_opener", detail });
+        failedChecks.push("QG_CAREER_SURVEY_OPENER");
+      }
+    }
+
+    // B8: QG_RELATIONSHIP_DEFERRED — relationship/interpersonal sessions that
+    // end with value-relativism ("only you can decide", "it depends on your values")
+    // AND contain no concrete action direction anywhere in the output. The contract
+    // requires naming a specific next step and a core-issue reframe.
+    if (domainSubtype === "relationship_interpersonal") {
+      const RELATIONSHIP_DEFERRED_PATTERNS: RegExp[] = [
+        /\b(?:only\s+you\s+can\s+(?:decide|know)|(?:ultimately\s+)?it'?s?\s+(?:up\s+)?to\s+you)\b/i,
+        /\b(?:no\s+(?:right|wrong)\s+(?:answer|choice|decision)|no\s+one[\s-]size[\s-]fits[\s-]all)\b/i,
+        /\b(?:depends\s+(?:entirely\s+)?on\s+what\s+(?:you\s+)?value|ultimately\s+comes\s+down\s+to\s+(?:your|what\s+you)\s+(?:values|priorities))\b/i,
+      ];
+      const RELATIONSHIP_ACTION_MARKERS: RegExp[] = [
+        /\b(?:most\s+constructive\s+next\s+step|the\s+(?:concrete\s+)?(?:next\s+step|action)\s+is|I\s+(?:would\s+)?recommend)\b/i,
+        /\b(?:the\s+core\s+issue\s+(?:here\s+)?is|what\s+this\s+(?:situation\s+)?is\s+really\s+about)\b/i,
+        /\b(?:start\s+by|begin\s+with|the\s+first\s+(?:thing|step)\s+(?:is|to\s+do)|what\s+you\s+should\s+do\s+(?:now|today|first))\b/i,
+      ];
+      const outputTail = workingOutput.slice(-500);
+      const hasDeferredEnding = RELATIONSHIP_DEFERRED_PATTERNS.some(rx => rx.test(outputTail));
+      const hasActionDirection = RELATIONSHIP_ACTION_MARKERS.some(rx => rx.test(workingOutput));
+      if (hasDeferredEnding && !hasActionDirection) {
+        const detail = `deferred_ending=true action_direction=false domainSubtype=${domainSubtype}`;
+        console.warn(`${tag}: QG_RELATIONSHIP_DEFERRED — ${detail}`);
+        phaseBFailures.push({ check: "qg_relationship_deferred", detail });
+        failedChecks.push("QG_RELATIONSHIP_DEFERRED");
+      }
+    }
+  }
+
   // ── B4: Task #1334 named QG rules ────────────────────────────────────────
 
   // QG_LISTICLE_REJECT — general listicle detection (≥80% bullets, <300 substantive chars,
@@ -689,6 +816,55 @@ async function gateOneOutput(
           `both sides" may only appear AFTER a clear position — not as the primary conclusion.\n` +
           `Do NOT change the factual claims or supporting arguments — only restructure the ` +
           `conclusion to commit to a position.`,
+      );
+    } else if (f.check === "qg_grief_stage_enum") {
+      problemDescriptions.push(
+        `GRIEF STAGE ENUMERATION WITHOUT NORMALIZING ANCHOR (${f.detail}): This grief/loss ` +
+          `response enumerated generic grief stages (denial / anger / bargaining / depression / ` +
+          `acceptance) without first anchoring what the person is experiencing as normal. ` +
+          `This is a contract failure. Rewrite to satisfy both requirements:\n` +
+          `  1) The first substantive paragraph must explicitly state that what the person is ` +
+          `experiencing is normal, understandable, or expected for this type of loss. State WHY ` +
+          `it makes sense — do NOT open with "grief is a complex process" or list stages first.\n` +
+          `  2) Either remove the generic stage framework entirely OR replace it with a specific ` +
+          `reference to only the stage(s) relevant to this person's situation.\n` +
+          `  3) Include a forward-facing anchor: "The most important thing right now is [specific]." ` +
+          `Do NOT change the factual claims or supporting reasoning — only add the normalizing anchor ` +
+          `and remove or contextualize the generic stage enumeration.`,
+      );
+    } else if (f.check === "qg_career_survey_opener") {
+      problemDescriptions.push(
+        `CAREER DECISION SURVEY OPENER (${f.detail}): This career/financial response opened ` +
+          `with a balanced "pros and cons" or "there are several factors" framing without stating ` +
+          `a ranked direction. The contract requires leading with a direction, not a survey. ` +
+          `Rewrite to satisfy both requirements:\n` +
+          `  1) The opening of BLOCK_CORE_READ must state which path or option is stronger for ` +
+          `this person's specific situation and the primary reason why. Use language like ` +
+          `"Option A is the stronger choice because X" or "The clearer path here is X."\n` +
+          `  2) Retain the tradeoff analysis that follows — the pros/cons/factors content can ` +
+          `remain in BLOCK_FULL_ANALYSIS, but NOT as the opening framing. Move any survey framing ` +
+          `to BLOCK_FULL_ANALYSIS or BLOCK_DEEP_VIEW.\n` +
+          `  3) Add at least one specific, testable condition that would flip the recommendation.\n` +
+          `Do NOT change numerical values, probability estimates, or existing conclusions — only ` +
+          `restructure so the ranked direction leads.`,
+      );
+    } else if (f.check === "qg_relationship_deferred") {
+      problemDescriptions.push(
+        `RELATIONSHIP DEFERRED CONCLUSION WITHOUT ACTION DIRECTION (${f.detail}): This ` +
+          `relationship/interpersonal response ended with value-relativism ("only you can decide", ` +
+          `"it depends on what you value") without providing a concrete action direction. ` +
+          `The contract requires a specific next step and a core-issue reframe. ` +
+          `Rewrite to satisfy both requirements:\n` +
+          `  1) In BLOCK_FULL_ANALYSIS, name ONE specific, concrete next step this person can ` +
+          `take — actionable without further research. State it plainly: "The most constructive ` +
+          `next step is [specific action]."\n` +
+          `  2) Add a core-issue reframe in BLOCK_CORE_READ: "The core issue here is X" or ` +
+          `"What this situation is really about is X."\n` +
+          `  3) Value-relativism phrases ("only you can decide", "depends on your values") may ` +
+          `remain as secondary qualifications AFTER the directional content, but NOT as the ` +
+          `primary conclusion.\n` +
+          `Do NOT change the factual claims or analysis — only add the missing action direction ` +
+          `and core-issue reframe.`,
       );
     }
   }

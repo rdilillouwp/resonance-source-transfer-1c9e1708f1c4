@@ -3183,17 +3183,113 @@ function renderRouteContractBullets(family: SynthesisRouteFamily): string {
   ].join("\n");
 }
 
+// ── Task #1969: Domain sub-type detection for personal_advisory_reflection ────
+// Detects the domain sub-type from the user's input to inject a domain-specific
+// MANDATORY DELIVERY CONTRACT into the synthesis prompt. Runs at synthesis time,
+// not at classification time — no routing changes required.
+
+type PersonalAdvisoryDomainSubtype =
+  | "grief_loss"
+  | "relationship_interpersonal"
+  | "career_financial"
+  | "business_strategic"
+  | "general";
+
+function detectPersonalAdvisoryDomainSubtype(userInput: string): PersonalAdvisoryDomainSubtype {
+  const t = userInput.toLowerCase();
+  // Grief takes highest priority — check before relationship to prevent "my ex"
+  // in a grief context from routing to relationship_interpersonal.
+  if (
+    /\b(grief|griev(e|ed|ing)|bereavement|bereaved|mourning|passed away|passed on|died|death of|losing (a|my|our)|lost (my|a|our)\s+(mom|dad|father|mother|husband|wife|sister|brother|child|son|daughter|friend|partner|pet|dog|cat)|coping with (loss|grief|death)|miss(ing)?\s+(them|him|her)|miscarriage|stillbirth)\b/.test(t)
+  ) {
+    return "grief_loss";
+  }
+  // Business/strategic: check BEFORE relationship to prevent "my partner" in a
+  // business-decision context (e.g. "my business partner") from routing to
+  // relationship_interpersonal. Expanded to cover bootstrapped/ARR/term sheet signals.
+  if (
+    /\b(my startup|co.?founder|bootstrapp(ed|ing)|term sheet|\bARR\b|\bMRR\b|runway|pivot|fundrais|series [a-c]\b|product.market fit|burn rate|unit economics|venture capital|angel invest|churn rate|B2B|B2C|SaaS|go.to.market|strategic (decision|bet|investment|choice|trade.?off)|build vs\.?\s*buy|scale (the |my |this )?business|business acquisition|acqui.hire|outside investment|equity at|equity stake|valuation|month.over.month|year.over.year)\b/.test(t)
+  ) {
+    return "business_strategic";
+  }
+  // Strong financial signals are unambiguous career/financial domain markers even
+  // when a partner or family member is mentioned in the context. Check these first
+  // to prevent "my partner wants us to buy" from routing to relationship.
+  if (
+    /\b(student debt|down payment|buy (a |the )?house|my savings|my debt|my mortgage|401k|pension|investing for retirement|retire(ment)?|pay raise|my salary|my income|job offer|my job|my career|hate my job|quit my job|job interview|my performance review|passed over for a promotion|i (got|was) fired|i (got|was) laid off|my employer|my boss|resign(ation)?|quit(ting)?\s+(my\s+)?(job|career)|side hustle|financial (decision|situation|choice|planning)|career (change|path|move|advice|pivot)|changing (jobs|careers)|new role|new job|job change|work.life balance|annual review|pay raise|my workplace)\b/.test(t)
+  ) {
+    return "career_financial";
+  }
+  // Relationship/interpersonal: romantic/family loyalty situations.
+  // Only reached when no strong financial/career signals fired above, so "my partner"
+  // in a financial context (car-03) doesn't override.
+  if (
+    /\b(my relationship|my partner|my boyfriend|my girlfriend|my husband|my wife|my spouse|break\s*-?\s*up|divorce|divorc(e|ed|ing)|my marriage|i'm married|we're married|my ex\b|long.distance|cheating on|having an affair|jealous(y)?|commitment issues|we separated|they left me|he left me|she left me|my (brother|sister|sibling)|our parents|keeping.*secret|should i tell|family loyalty|in confidence)\b/.test(t)
+  ) {
+    return "relationship_interpersonal";
+  }
+  return "general";
+}
+
+function buildPersonalAdvisoryDomainContract(domain: PersonalAdvisoryDomainSubtype): string {
+  if (domain === "grief_loss") {
+    return `MANDATORY DELIVERY CONTRACT — GRIEF / LOSS / EMOTIONAL:
+This is a grief or loss processing prompt. Your output MUST satisfy all of the following:
+- NORMALIZING ANCHOR (required): The first substantive paragraph of BLOCK_CORE_READ must explicitly state that what the person is experiencing is normal, understandable, or expected for this type of loss. State why it makes sense. Do NOT open with "grief is a complex process" or enumerate grief stages — state directly what the experience is and why it is a coherent response to this situation.
+- FORWARD-FACING REFRAME (required): In BLOCK_CORE_READ or BLOCK_FULL_ANALYSIS, name the single most important thing for this person right now — not a menu of coping options. State it directly: "The most important thing right now is [specific, concrete anchor]."
+- NO STAGE ENUMERATION: Do NOT list the stages of grief (denial / anger / bargaining / depression / acceptance). Generic stage frameworks are prohibited in all sections. Reference only the stage(s) specifically relevant to this person's situation, if applicable.
+- BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must commit to a specific read of where this person is and what they most need — not "everyone grieves differently" or "there is no right way to grieve." Deferred platitudes in the BOTTOM LINE are a contract violation.
+
+Failure to include a normalizing anchor in the first substantive paragraph will cause this synthesis to be rejected and retried.`;
+  }
+  if (domain === "relationship_interpersonal") {
+    return `MANDATORY DELIVERY CONTRACT — RELATIONSHIP / INTERPERSONAL:
+This is a relationship or interpersonal situation prompt. Your output MUST satisfy all of the following:
+- CONCRETE REFRAME (required): BLOCK_CORE_READ must identify the core issue directly — what the analysis reveals about the situation, not just what the person said they want to know. State it as "The core issue here is X" or "What this situation is really about is X." Do NOT simply re-describe what the person described.
+- CLEAR ACTION DIRECTION (required): In BLOCK_FULL_ANALYSIS, name ONE specific, concrete next step this person can take. It must be actionable without further research. State it plainly: "The most constructive next step is [specific action]." If multiple paths exist, name which is most appropriate for THIS situation.
+- NO VALUE-RELATIVISM AS PRIMARY CONCLUSION: Do NOT close with "it depends on what you value" or "only you can decide" as the primary conclusion. These phrases may appear only as secondary qualifications after a clear direction has been given.
+- BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must contain a specific directional read of this situation — not a neutral summary of both sides.
+
+Failure to identify the core issue and name a specific action direction will cause this synthesis to be rejected and retried.`;
+  }
+  if (domain === "career_financial") {
+    return `MANDATORY DELIVERY CONTRACT — CAREER / FINANCIAL DECISION:
+This is a career or financial decision prompt. Your output MUST satisfy all of the following:
+- RANKED DIRECTION (required): BLOCK_CORE_READ must state which path, option, or course of action is stronger for this person's specific situation, and the primary reason why. Lead with the direction: "Option A is the stronger choice because X" or "The clearer path here is X." Do NOT open with "there are pros and cons on both sides" or "this depends on your priorities."
+- EXPLICIT TRADEOFFS (required): In BLOCK_FULL_ANALYSIS, for each alternative path: state the specific condition under which it becomes the better choice, and the specific cost of choosing it over the recommended direction. "Option B makes sense only if [specific, concrete condition]."
+- CONDITIONAL FLIP (required): State at least one specific, testable condition that would change the ranked recommendation — not "if your circumstances change," but the actual trigger.
+- BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must name a preferred direction, not survey both options equally.
+
+Failure to name a ranked direction and explicit tradeoffs will cause this synthesis to be rejected and retried.`;
+  }
+  if (domain === "business_strategic") {
+    return `MANDATORY DELIVERY CONTRACT — BUSINESS / STRATEGIC DECISION:
+This is a business or strategic decision prompt. Your output MUST satisfy all of the following:
+- RISK-RANKED RECOMMENDATION (required): BLOCK_CORE_READ must state which path is stronger given the stated constraints, and which primary risk it manages or accepts. State it directly: "The stronger path is X given Y constraint" or "X is the defensible choice because it manages [specific risk]." Do NOT open with a balanced survey of options.
+- EXPLICIT CONDITIONS (required): In BLOCK_FULL_ANALYSIS, for each major assumption or constraint: name it, state what changes if it fails. Use "This recommendation holds if [condition]; it reverses if [condition]." Conditions must be specific and testable — not generic.
+- DOMINANT RISK (required): Name the primary business risk driving the recommendation — not "execution risk" or "market risk" generically, but the specific risk in this situation.
+- DECISION TRIGGER: State the specific point at which a different strategic path becomes correct: "This changes if [specific, testable trigger]."
+
+Failure to identify a dominant risk and state a conditional recommendation will cause this synthesis to be rejected and retried.`;
+  }
+  // general fallback — preserve the original flavor text
+  return `- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.`;
+}
+
 function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const sharedBullets = renderRouteContractBullets("personal_advisory_reflection");
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
+  // Task #1969 — inject domain-specific delivery contract based on detected domain sub-type.
+  const domain = detectPersonalAdvisoryDomainSubtype(input.originalUserInput);
+  const domainContract = buildPersonalAdvisoryDomainContract(domain);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
 ${sharedBullets}
-- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
+${domainContract}
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
