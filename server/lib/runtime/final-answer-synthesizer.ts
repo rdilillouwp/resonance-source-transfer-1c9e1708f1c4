@@ -191,6 +191,8 @@ export interface SynthesisResult {
   synthesisModeUsed: SynthesisMode;
   /** Task #1967 — temperature used for primary synthesis calls. 0.1 locks direction. */
   synthesisTemperature?: number;
+  /** Task #1967 — true when primary synthesis diverged from ASS direction and a convergence re-run was triggered. */
+  synthesisDirectionDivergence?: boolean;
   synthesisAttemptCount: number;
   synthesisFailureReason: string | null;
   /** Task #1358 — provider/model attribution surfaced for the synthesis-metadata contract. */
@@ -2606,6 +2608,111 @@ export function buildSynthesisDirectionLock(ass: AuthoritativeSynthesisState): s
 
   return lines.join("\n") + "\n\n";
 }
+
+// ─── Task #1967 Convergence Gate helpers ────────────────────────────────────
+// These three functions form the lightweight direction-divergence detector used
+// by the synthesis convergence gate (implemented in _synthesizeFinalAnswerImpl).
+// They are keyword-based intentionally: an LLM call here would defeat the latency
+// goal. The gate fires only when both expected and output directions are
+// unambiguous — null from either side suppresses the re-run.
+
+/**
+ * Keyword-based direction classifier for synthesized output text.
+ * Returns null when the output is ambiguous (no re-run triggered).
+ */
+function _classifyOutputDirectionKw(output: string): "pro" | "con" | "balanced" | null {
+  if (!output || output.length < 80) return null;
+  const lower = output.toLowerCase();
+
+  const proSignals = [
+    "i recommend", "should proceed", "go ahead", "worth it", "move forward",
+    "strong case for", "suggest accepting", "lean toward", "favorable outcome",
+    "recommend pursuing", "worth accepting", "support proceeding",
+    "advise proceeding", "case for", "worth doing",
+  ].filter(s => lower.includes(s)).length;
+
+  const conSignals = [
+    "recommend against", "should not", "should avoid", "don't proceed",
+    "walk away", "decline", "would not recommend", "advise against",
+    "strongly caution", "steer clear", "not worth", "not advisable",
+    "against proceeding", "should decline", "high risk", "against it",
+    "advise not", "not recommend",
+  ].filter(s => lower.includes(s)).length;
+
+  const balancedSignals = [
+    "it depends", "both sides", "no clear", "weigh carefully", "consider both",
+    "no single answer", "depends on your", "on one hand", "on the other hand",
+    "genuinely balanced", "no definitive", "personal circumstances",
+    "individual circumstances", "valid arguments on both",
+  ].filter(s => lower.includes(s)).length;
+
+  if (balancedSignals > proSignals + conSignals) return "balanced";
+  if (proSignals >= 2 && proSignals > conSignals) return "pro";
+  if (conSignals >= 2 && conSignals > proSignals) return "con";
+  return null;
+}
+
+/**
+ * Extracts the expected direction from the ASS governing block.
+ * Returns null when the governing block is ambiguous or missing.
+ */
+function _getAssExpectedDirection(ass: AuthoritativeSynthesisState): "pro" | "con" | "balanced" | null {
+  const { governing } = ass;
+  const text = [governing.finalDecision, governing.recommendedAction]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (!text || text.length < 10) return null;
+
+  const proWords = ["proceed", "accept", "pursue", "go ahead", "worth doing",
+    "recommend doing", "positive", "affirmative", "favorable", "yes, proceed",
+    "should do", "should accept", "move forward"];
+  const conWords = ["avoid", "decline", "against", "do not proceed", "caution",
+    "not worth", "no,", "reject", "withdraw", "walk away", "not advisable",
+    "should not", "advise not", "not recommended"];
+  const balancedWords = ["balanced", "it depends", "weigh", "consider both",
+    "both sides", "nuanced", "no clear direction"];
+
+  const proCount  = proWords.filter(w => text.includes(w)).length;
+  const conCount  = conWords.filter(w => text.includes(w)).length;
+  const balCount  = balancedWords.filter(w => text.includes(w)).length;
+
+  if (balCount > proCount && balCount > conCount) return "balanced";
+  if (proCount >= 2 && proCount > conCount) return "pro";
+  if (conCount >= 2 && conCount > proCount) return "con";
+  return null;
+}
+
+/**
+ * Builds a convergence-correction system prompt that instructs the model to
+ * align with the expected direction without repeating the diverged output.
+ */
+function _buildConvergencePrompt(
+  baseSystemPrompt: string,
+  expectedDirection: "pro" | "con" | "balanced",
+  previousOutput: string,
+): string {
+  const label =
+    expectedDirection === "pro"
+      ? "AFFIRMATIVE — lean toward proceeding, accepting, or recommending"
+      : expectedDirection === "con"
+      ? "CAUTIONARY — lean against proceeding, recommend avoidance or decline"
+      : "BALANCED — maintain genuine balance without leaning either way";
+  const excerpt = previousOutput.slice(0, 400).replace(/\n+/g, " ");
+  return `${baseSystemPrompt}
+
+=== CONVERGENCE CORRECTION PASS ===
+The previous synthesis draft diverged from the direction established by the analysis phases.
+Established direction: ${label.toUpperCase()}
+
+Previous draft excerpt (diverged — do NOT mirror its direction):
+"${excerpt}..."
+
+HARD REQUIREMENT: Rewrite the synthesis so it reflects the ${expectedDirection.toUpperCase()} direction.
+Preserve all factual content and nuance; only correct the directional orientation.
+===`;
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 // Task #1576 — Returns only the governing-state preamble block for placement BEFORE FIDELITY_CORE.
 // Supporting evidence goes separately in the content section after FIDELITY_CORE.
@@ -9268,13 +9375,55 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
+
+      // ── Task #1967 Convergence Gate ──────────────────────────────────────────
+      // After primary synthesis succeeds, check whether the output direction
+      // matches the direction established by the analysis phases (from ASS).
+      // If they diverge, re-run synthesis once with a stronger direction prompt.
+      // Capped at 1 re-run (2 total attempts) to avoid latency inflation.
+      // The gate fires only when both the expected and output directions are
+      // unambiguous — null from either classifier suppresses the re-run.
+      let _cgFired1967 = false;
+      let _tiGateBodyFinal = _tiGateBody;
+      (() => {
+        const _assForCg = _resolveAssState(input);
+        if (!_assForCg) return;
+        const _expectedDir = _getAssExpectedDirection(_assForCg);
+        const _outputDir = _classifyOutputDirectionKw(_tiGateBody);
+        if (!_expectedDir || !_outputDir || _expectedDir === _outputDir) return;
+        _cgFired1967 = true;
+        console.log(`[SYNTHESIS-CG-1967] Direction divergence: expected=${_expectedDir} got=${_outputDir} session=${input.sessionId ?? "?"} — queuing convergence re-run`);
+      })();
+      if (_cgFired1967) {
+        try {
+          const _assForCgRun = _resolveAssState(input)!;
+          const _expectedDirRun = _getAssExpectedDirection(_assForCgRun)!;
+          const _cgPrompt = _buildConvergencePrompt(systemPrompt, _expectedDirRun, _tiGateBody);
+          const _cgRes = await attemptPrimarySynthesis(input, _cgPrompt, true, 0.1);
+          if (_cgRes && _cgRes.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
+            _tiGateBodyFinal = _cgRes.output.trim();
+            totalPrompt += _cgRes.tokens.prompt;
+            totalCompletion += _cgRes.tokens.completion;
+            console.log(`[SYNTHESIS-CG-1967] Convergence re-run succeeded: ${_tiGateBodyFinal.length} chars direction=${_expectedDirRun}`);
+          } else {
+            console.log(`[SYNTHESIS-CG-1967] Convergence re-run returned insufficient output — keeping original`);
+            _cgFired1967 = false;
+          }
+        } catch (err) {
+          console.warn(`[SYNTHESIS-CG-1967] Convergence re-run failed:`, err instanceof Error ? err.message : String(err));
+          _cgFired1967 = false;
+        }
+      }
+      // ─────────────────────────────────────────────────────────────────────────
+
       const step1Result = applyFinalIntentGuard({
-        synthesizedOutput: _tiGateBody,
+        synthesizedOutput: _tiGateBodyFinal,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
         resynthesized: primary.resynthesized || _tiGateSource === "recovery",
         synthesisModeUsed: "primary",
         synthesisTemperature: 0.1,
+        synthesisDirectionDivergence: _cgFired1967,
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: null,
         usedFailsafe: false,
@@ -9298,14 +9447,14 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         try {
           const scenarioBOutput = await synthesizeRecoveryScenario({
             originalUserInput: input.originalUserInput,
-            scenarioAOutput: _tiGateBody,
+            scenarioAOutput: _tiGateBodyFinal,
             scenarioAOption: optionA,
             scenarioBOption: optionB,
           });
           const combinedOutput = [
             `## Scenario A: ${optionA}`,
             "",
-            _tiGateBody.trim(),
+            _tiGateBodyFinal.trim(),
             "",
             `## Scenario B: ${optionB}`,
             "",

@@ -2383,6 +2383,7 @@ async function runSequentialLoop(
             synthesis_output_chars: _synthFallbackOutputChars,
             synthesis_status: _synthFallbackStatus,
             synthesis_temperature: synthResult.synthesisTemperature ?? null,
+            synthesis_direction_divergence: synthResult.synthesisDirectionDivergence ?? false,
             // Legacy camelCase mirrors (kept for backward compatibility with existing readers)
             synthesisDurationMs: _synthFallbackDurationMs,
             synthesisMs: _synthFallbackDurationMs,
@@ -2725,6 +2726,7 @@ async function runSequentialLoop(
             synthesis_output_chars: _synthSafetyOutputChars,
             synthesis_status: _synthSafetyStatus,
             synthesis_temperature: synthResult.synthesisTemperature ?? null,
+            synthesis_direction_divergence: synthResult.synthesisDirectionDivergence ?? false,
             // Legacy camelCase mirrors
             synthesisDurationMs: _synthSafetyDurationMs,
             synthesisMs: _synthSafetyDurationMs,
@@ -5916,6 +5918,7 @@ export async function registerRoutes(
         status: session.status ?? null,
         routeFamily: session.routeFamily ?? null,
         synthesisTemperature: (ai.synthesis_temperature as number | null | undefined) ?? null,
+        synthesisDirectionDivergence: (ai.synthesis_direction_divergence as boolean | null | undefined) ?? null,
         inSessionTrace,
         persistedAuditLogs: persistedLogs.map(l => ({
           id: l.id,
