@@ -64,6 +64,10 @@ const ADVERSARIAL_ID = getArg("--adversarial");
 const MODEL_ARG = getArg("--model") as ModelId | undefined;
 const VARIANT_ARG = getArg("--variant") as T2DVariant | undefined;
 const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
+// --fixtures biz-02,car-01,car-02,grief-03  (comma-separated subset for t2a-batch)
+const FIXTURES_FILTER: string[] | null = getArg("--fixtures")
+  ? getArg("--fixtures")!.split(",").map((s) => s.trim()).filter(Boolean)
+  : null;
 const _inviteCodesRaw = getArg("--invite-codes") ?? getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
 const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).filter(Boolean);
 const BYPASS_TOKEN: string = process.env.VALIDATION_BYPASS_TOKEN ?? "";
@@ -754,7 +758,11 @@ async function modeT2ABatch(): Promise<void> {
 
   const tasks: Array<() => Promise<void>> = [];
   let t2aTaskIdx = 0;
-  for (const fixtureId of T2_PILOT_FIXTURE_IDS) {
+  const fixtureList = FIXTURES_FILTER
+    ? T2_PILOT_FIXTURE_IDS.filter((id) => FIXTURES_FILTER!.includes(id))
+    : T2_PILOT_FIXTURE_IDS;
+  if (FIXTURES_FILTER) console.log(`[T2-A BATCH] Filtered to fixtures: ${fixtureList.join(", ")}`);
+  for (const fixtureId of fixtureList) {
     const prompt = getPilotBasePrompt(fixtureId);
     if (!prompt) { console.warn(`No prompt for ${fixtureId}`); continue; }
     for (const runNum of [1, 2, 3] as const) {

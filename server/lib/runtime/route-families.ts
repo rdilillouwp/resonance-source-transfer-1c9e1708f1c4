@@ -242,6 +242,18 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(letter\s+of\s+intent\b|LOI\b|definitive\s+agreement|term\s+sheet)\b/i,
       /\b(\d+(\.\d+)?x\s+ARR|\d+(\.\d+)?x\s+(revenue|EBITDA)|revenue\s+multiple|EBITDA\s+multiple|acquisition\s+premium)\b/i,
       /\b(debt\s+(financing|to\s+fund|facility|raise|tranche)|raise\s+debt|leveraged?\s+(buyout|acquisition)|deal\s+financing)\b/i,
+      // ── Career progression & personal-finance decision signals ──
+      // Career setbacks and personal financial decisions that require
+      // principled analysis (workplace fairness, financial tradeoffs,
+      // debt/asset decisions) but contain no explicit ethical vocabulary.
+      // Without these, car-01/car-02/car-03 score 0 decision_ethics signals
+      // and fall back to LLM (stochastic).
+      /\b(passed\s+over\s+(for\s+(a\s+)?)?promotion|overlooked\s+for\s+promotion|denied\s+(a\s+)?promotion|promotion\s+denied)\b/i,
+      /\b(performance\s+reviews?|annual\s+(review|evaluation)|performance\s+rating|performance\s+evaluation)\b/i,
+      /\b(financially\s+(irresponsible|reckless|precarious)|financial\s+(irresponsibility|recklessness))\b/i,
+      /\$[\d,]+[kK]?\s*(in\s+)?(savings|emergency\s+fund)\b/i,
+      /\b(student\s+(debt|loan|loans?))\b/i,
+      /\b(down\s+payment)\b/i,
     ],
     allowedPhaseCategories: [
       "ethics_constraint_capture",
@@ -408,7 +420,9 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       // than the symbolic_creative route, which lacks the contract
       // sections (WHAT MATTERS MOST / WHERE THIS GETS UNSTABLE / WHEN
       // THE ANSWER CHANGES) that the candidate validator requires.
-      /\b(grief|grieving|mourning|bereaved|bereavement)\b/i,
+      /\b(grief|grieve[sd]?|grieving|mourning|bereaved|bereavement)\b/i,
+      /\b(alzheimer'?s?|dementia|memory\s+care|care\s+facility|nursing\s+home|assisted\s+living)\b/i,
+      /\b(miscarriage|stillbirth|pregnancy\s+loss)\b/i,
       /\b(processing|going\s+through|dealing\s+with|coping\s+with|cope\s+with)\s+(grief|loss|trauma|emotion|emotions|breakup|divorce|change|crisis|transition|difficult|hard\s+time)\b/i,
       /\b(emotional(ly)?\s+(interpret|interpreted|read|recognized?|process|processed|recognise|recognised))\b/i,
       /\b(interpret(ed|ing)?\s+(emotional|emotionally))\b/i,

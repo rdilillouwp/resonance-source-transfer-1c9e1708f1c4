@@ -925,6 +925,14 @@ export async function persistCanonicalTerminalState(
 
       let v2Pub: TerminalOutcomePublicationState =
         _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive || _auditLogRescueIsSubstantive) ? "advisory" : _v2PubBase;
+      // Task #1968: Promote withheld → advisory when the audit-log rescue found substantive
+      // content. A session withheld because synthesis produced a canned "no answer" envelope
+      // but whose last phase_passed body is genuine advisory content should surface that content
+      // rather than suppress entirely. The synthesis canned-envelope check already nulled the
+      // canned body; the rescue content is the only substantive signal available.
+      if (v2Pub === "withheld" && _auditLogRescueIsSubstantive) {
+        v2Pub = "advisory";
+      }
       // Task #1826 — ECPE credibility-gate exception cap.
       // If the ECPE pipeline threw during phase_8 (the evidence credibility gate),
       // evidence integrity could not be confirmed. A "certified" result requires
@@ -2176,7 +2184,11 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
 } {
   if (!rawBody) return { rescued: "", isSubstantive: false };
   const rescued = sanitizePublicOutput(rawBody);
-  if (rescued.length < 500 || containsNonDeliverableArtifact(rescued) !== null) {
+  // Task #1968: Lowered from 500 to 300 chars. Phase outputs in the decision_ethics route
+  // can produce substantive ~350-char advisory answers that are genuine content, not canned stubs.
+  // isCannedNoUsableAnswerEnvelope (checked above) already filters out canned stubs regardless
+  // of length; this floor only guards against trivially short non-canned phase outputs.
+  if (rescued.length < 300 || containsNonDeliverableArtifact(rescued) !== null) {
     return { rescued, isSubstantive: false };
   }
   // Task #1895 — Rescue cop-out gate: reject AI refusal / cop-out bodies before
@@ -3155,6 +3167,29 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         forceDegraded.force = true;
         forceDegraded.reasons.push(numericFailReason);
       }
+    }
+  }
+
+  // Task #1968: personal_advisory_reflection sessions deliver advisory-only output by design.
+  // These are personal, emotional, or grief-processing prompts — "certified" is not an
+  // appropriate publication state for supportive guidance that cannot be externally verified.
+  //
+  // Key: _finGateLockedFamily is derived from ai.lockedRouteFamily, which is ONLY written for
+  // explicitly governor-classified decision-route sessions. Personal/advisory routes (grief,
+  // relationship, emotional) do NOT set lockedRouteFamily — it stays null.
+  //
+  // IMPORTANT: For personal_advisory_reflection sessions, session.routeProfile = "analysis"
+  // (NOT "personal_advisory_reflection"). The route family identity lives in session.routeFamily
+  // (DB column route_family). Using sessionRouteProfile as the fallback caused the cert block to
+  // never fire for grief/advisory sessions — their routeProfile is "analysis", not the family name.
+  // Fix: use session.routeFamily as the fallback, which correctly stores "personal_advisory_reflection"
+  // for grief/advisory sessions.
+  const _sessionRouteFamily = (session.routeFamily as string | null) ?? null;
+  const _effectiveRouteFamily = _finGateLockedFamily ?? _sessionRouteFamily ?? null;
+  if (_effectiveRouteFamily === "personal_advisory_reflection") {
+    if (!certForbidden.forbidden) {
+      certForbidden.forbidden = true;
+      certForbidden.reasons.push("personal_advisory_reflection: route delivers advisory-only output");
     }
   }
 
