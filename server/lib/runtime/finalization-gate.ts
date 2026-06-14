@@ -2682,6 +2682,14 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     : null;
 
   const { passed: epistemicGroundingPassed, grounding: epistemicGrounding } = extractEpistemicGroundingFromAI(ai);
+  // Task #1968 Fix K: Grounding gate is route-aware. For non-empirical prompts (personal advisory,
+  // career/financial decisions, business strategy), claims are user-provided facts — external
+  // verification is structurally inappropriate. Only block certification on grounding failure when
+  // the epistemic grounding gate itself determined external evidence was required (empirical prompt).
+  const _epistemicGroundingFull = epistemicGrounding as {
+    externalEvidenceRequirement?: { required?: boolean };
+  } | undefined;
+  const isEmpiricalPrompt = _epistemicGroundingFull?.externalEvidenceRequirement?.required === true;
 
   const skipRecords: PhaseSkipRecord[] = (ai.skipRecords as PhaseSkipRecord[]) || [];
   const enforcementGateFailures: string[] = (ai.enforcementGateFailures as string[]) || [];
@@ -3256,9 +3264,13 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     // here: use the skip-aware unaccounted gap count instead, which is always 0 when
     // all skips are properly recorded.
     const unaccountedPhaseGaps = missingSkipRecordIds.length;
+    // Task #1968 Fix K: epistemicGroundingPassed === false only degrades when the prompt required
+    // external empirical evidence (isEmpiricalPrompt). For personal advisory, career/financial,
+    // and business strategy prompts the claims are user-provided facts — the grounding gate is
+    // structurally inappropriate and must not block certification on these routes.
     const structuralDegraded = degradedSubsystems.length > 0 ||
       evidenceAlignmentPassed === false ||
-      epistemicGroundingPassed === false ||
+      (epistemicGroundingPassed === false && isEmpiricalPrompt) ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
       enforcementGateFailures.length > 0;
 
@@ -3283,12 +3295,12 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       if (evidenceAlignmentPassed === false) {
         reasons.push("Evidence alignment check failed");
       }
-      if (epistemicGroundingPassed === false) {
+      if (epistemicGroundingPassed === false && isEmpiricalPrompt) {
         const groundingResult = (epistemicGrounding as Record<string, unknown> | undefined);
         const groundingGateResult = groundingResult?.groundingGateResult as { verdict?: string; blockers?: string[] } | undefined;
         const groundingVerdict = groundingGateResult?.verdict || "unknown";
         const groundingBlockers = groundingGateResult?.blockers || [];
-        reasons.push(`Epistemic grounding gate failed (verdict: ${groundingVerdict}${groundingBlockers.length > 0 ? `, blockers: ${groundingBlockers.slice(0, 2).join("; ").slice(0, 150)}` : ""})`);
+        reasons.push(`Epistemic grounding gate failed on empirical prompt (verdict: ${groundingVerdict}${groundingBlockers.length > 0 ? `, blockers: ${groundingBlockers.slice(0, 2).join("; ").slice(0, 150)}` : ""})`);
       }
       if (missingSkipRecordIds.length > 0) {
         reasons.push(`Phases skipped without skip record (${missingSkipRecordIds.length} total, ${missingRequiredSkipRecords.length} required): ${missingSkipRecordIds.join(", ")}`);
@@ -3342,7 +3354,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     `hasSynthesized=${hasSynthesizedOutput}, hasStandard=${hasStandardOutput}, ` +
     `validation=${validationPassed}, timedOut=[${timedOutPhases.join(",")}], ` +
     `stuck=[${stuckRunningPhases.join(",")}], degraded=[${degradedSubsystems.join(",")}], ` +
-    `evidenceAlignment=${evidenceAlignmentPassed}, epistemicGrounding=${epistemicGroundingPassed}, ` +
+    `evidenceAlignment=${evidenceAlignmentPassed}, epistemicGrounding=${epistemicGroundingPassed}(empirical=${isEmpiricalPrompt}), ` +
     `enforcementCoverage=${executionCoverage.enforcement_coverage_ratio.toFixed(2)}, ` +
     `certForbidden=${certForbidden.forbidden}, forceDegraded=${forceDegraded.force}, ` +
     `reason=${failureReason || "none"}`);

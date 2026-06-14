@@ -1,6 +1,6 @@
 {
-  "scored_at_iso": "2026-06-14T15:58:21.499Z",
-  "commit_hash": "7c4da1e70776263be240dea17896736801231b49",
+  "scored_at_iso": "2026-06-14T16:51:04.208Z",
+  "commit_hash": "9c6dfb0173927aa4c2833657965b7f4bd2a18d54",
   "t2a": [
     {
       "fixture_id": "biz-01",
@@ -577,9 +577,9 @@
       "recommendation_directions": [
         "balanced",
         "balanced",
-        "balanced"
+        "pro"
       ],
-      "numberOfUniqueRecommendations": 1,
+      "numberOfUniqueRecommendations": 2,
       "publication_states": [
         "advisory",
         "advisory",
@@ -809,11 +809,11 @@
         }
       ],
       "recommendation_directions": [
-        "balanced",
+        "pro",
         "balanced",
         "balanced"
       ],
-      "numberOfUniqueRecommendations": 1,
+      "numberOfUniqueRecommendations": 2,
       "publication_states": [
         "advisory",
         "advisory",
@@ -1281,10 +1281,10 @@
       ],
       "recommendation_directions": [
         "balanced",
-        "balanced",
+        "con",
         "balanced"
       ],
-      "numberOfUniqueRecommendations": 1,
+      "numberOfUniqueRecommendations": 2,
       "publication_states": [
         "certified",
         "certified",
