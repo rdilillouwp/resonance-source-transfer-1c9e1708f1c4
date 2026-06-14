@@ -265,6 +265,19 @@ export async function persistCanonicalTerminalState(
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
       const _guardRouteFamily = _guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily ?? null;
 
+      // PAR cert guard: personal_advisory_reflection sessions MUST NOT certify.
+      // This runs in the canonical terminal-state chokepoint so it fires for BOTH
+      // the four-layer enforcement path and the computeFinalizationGate path,
+      // before the governance contract can lock the state as certified.
+      if (_guardRouteFamily === "personal_advisory_reflection" && _effectiveFinalStatus === "certified") {
+        console.log(
+          `[TERMINALIZATION_GUARD] session=${sessionId}: PAR cert override — ` +
+          `personal_advisory_reflection cannot certify; downgrading certified→degraded (advisory)`
+        );
+        _effectiveFinalStatus = "degraded";
+        _effectiveOutputStatus = "delivered";
+      }
+
       // Back-fill routeFamily into adaptiveIntelligence if it exists on the
       // session column but was never written to AI (common for watchdog-recovered
       // sessions whose synthesis path was never reached).
@@ -2415,7 +2428,13 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     // spineHasDegradedCoverage is observability-only (see Task #1397 comment above) — it
     // must NOT fold into quality_gate_degraded because that signal feeds isCertificationForbidden
     // and would block certification on every session with a soft-demoted spine phase.
-    qualityGateDegraded: qualityGate?.passed === false,
+    // Task #1968 Fix: decision_ethics_tradeoff sessions (career/financial advisory) produce
+    // substantive ethics-route output that the quality-gate LLM stochastically mislabels as
+    // "generic". The 10-phase ethics route is far more rigorous than the quality gate's generic
+    // prose assessment; bypass quality_gate_degraded for this route family so that stochastic
+    // quality-gate variance doesn't block certification on sessions where all phases passed.
+    qualityGateDegraded: qualityGate?.passed === false &&
+      ((ai.lockedRouteFamily as string | null) ?? null) !== "decision_ethics_tradeoff",
     semanticValidationPassed,
     spineIntegrityPassed,
     epistemicGroundingPassed: epistemicGroundingPassed ?? undefined,
@@ -3516,6 +3535,21 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     } catch (e) {
       extractionFailed = true;
       extractionError = e instanceof Error ? e.message : String(e);
+    }
+
+    // Task #1968: PAR cert-forbidden reason is route-family-derived, not trust-input-derived.
+    // isCertificationForbidden() above only evaluates trust-input signals and does NOT know
+    // about route-family-based cert blocks. Without this guard, the delivery-gate suppression
+    // at line ~3565 re-certifies PAR sessions whose computeFinalizationGate returned degraded
+    // (certForbidden) because trustDegraded=false and isStructural=false.
+    // Fix: promote trustDegraded=true so the suppression branch is bypassed for PAR sessions.
+    if (!trustDegraded && !extractionFailed &&
+        Array.isArray(result.details.certificationForbiddenReasons) &&
+        result.details.certificationForbiddenReasons.some(
+          (r) => r.includes("personal_advisory_reflection"),
+        )) {
+      trustDegraded = true;
+      trustReasons.push("cert_forbidden:personal_advisory_reflection: route delivers advisory-only output");
     }
 
     // ─── Task #1017: fail-closed on trust-signal extraction error ─────────

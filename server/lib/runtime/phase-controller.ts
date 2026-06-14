@@ -3345,6 +3345,48 @@ Return ONLY the question text, nothing else.`,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
+
+        // Task #1968 Fix: For decision_ethics_tradeoff sessions, the synthesis LLM
+        // occasionally produces a canned "no usable answer" envelope (stochastic refusal
+        // on career/financial advisory prompts). When detected, retry synthesis once so
+        // the session can produce a real output rather than falling through to knowledge_gap.
+        if (synthLockedRouteFamily === "decision_ethics_tradeoff" && synthResult) {
+          try {
+            const { isCannedNoUsableAnswerEnvelope: _isCanned1968 } = await import("@shared/source-precedence");
+            if (_isCanned1968(synthResult.synthesizedOutput)) {
+              console.warn(`[SYNTHESIS] Session ${sessionId}: canned envelope detected for decision_ethics_tradeoff — retrying (Task #1968)`);
+              const _retryCollected1968 = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
+                originalUserInput: _1701SynthInput,
+                phaseOutputs: synthPhaseOutputsWithDiscard,
+                standardOutput: synthStandard,
+                routeProfile: synthRouteProfile,
+                lockedRouteFamily: synthLockedRouteFamily,
+                authoritativeSynthesisState: _synthASSState,
+                cognitiveMode: _1701CognitiveMode,
+                integrityScore: 0,
+                totalRetries: 1,
+                completionStatus: "completed",
+                phaseCount: synthPhaseRoute.length,
+                interactionSignal,
+                governorTier: synthGovernorTier,
+                adesRecovery: synthAdesRecovery,
+                outputStatus: (synthSession?.outputStatus as string | null) ?? null,
+                sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
+                warmStartArtifacts: _t905WarmArtifacts,
+                hasSourceDocument: _synthHasSourceDocument,
+                groundingContext: _1926GroundingContext,
+              }));
+              if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
+                synthResult = _retryCollected1968.result;
+                synthProviderReceipts = _retryCollected1968.providerReceipts;
+                console.log(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry succeeded (Task #1968)`);
+              }
+            }
+          } catch (_cannedRetryErr1968: unknown) {
+            console.warn(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry failed (non-fatal):`, _cannedRetryErr1968 instanceof Error ? _cannedRetryErr1968.message : String(_cannedRetryErr1968));
+          }
+        }
+
         // Task #1622: Capture ASS across the try-finally boundary so the
         // post-synthesis drift detector can reference it. _synthASSState is
         // scoped to this try block; _synthASSForDrift survives into the
