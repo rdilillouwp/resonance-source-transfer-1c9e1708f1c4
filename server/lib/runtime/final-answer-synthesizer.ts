@@ -189,6 +189,8 @@ export interface SynthesisResult {
   qualityPass: boolean;
   resynthesized: boolean;
   synthesisModeUsed: SynthesisMode;
+  /** Task #1967 — temperature used for primary synthesis calls. 0.1 locks direction. */
+  synthesisTemperature?: number;
   synthesisAttemptCount: number;
   synthesisFailureReason: string | null;
   /** Task #1358 — provider/model attribution surfaced for the synthesis-metadata contract. */
@@ -2563,6 +2565,48 @@ export function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): 
   return `SUPPORTING EVIDENCE (selected excerpts — secondary context; do not treat as primary authority):\n\n${lines.join("\n\n---\n\n")}`;
 }
 
+/**
+ * Task #1967 — Synthesis direction lock block.
+ *
+ * Builds a HARD DIRECTION LOCK directive from the ASS governing state and
+ * prepends it to the synthesis prompt (before FIDELITY_CORE). This gives
+ * the model the governing direction as the very first thing it reads,
+ * reinforcing the anchor already present in buildAuthoritativeGoverningBlock.
+ * Only fires when ASS has at least a finalDecision or recommendedAction.
+ * Combined with temperature=0 on the primary synthesis call, this prevents
+ * the same input from producing different recommendation directions across
+ * multiple runs.
+ */
+export function buildSynthesisDirectionLock(ass: AuthoritativeSynthesisState): string {
+  const { governing } = ass;
+  const hasDecision = !!(governing.finalDecision?.trim() || governing.recommendedAction?.trim());
+  if (!hasDecision) return "";
+
+  const lines: string[] = [
+    "=== SYNTHESIS DIRECTION LOCK ===",
+    "The multi-phase analysis established the following governing direction BEFORE synthesis.",
+    "Your output MUST be directionally consistent with it. Do not reverse, flip, or neutralize it.",
+    "",
+  ];
+  if (governing.finalDecision?.trim()) {
+    lines.push(`Established direction: ${governing.finalDecision}`);
+  }
+  if (governing.recommendedAction?.trim()) {
+    lines.push(`Recommended action: ${governing.recommendedAction}`);
+  }
+  if (governing.dominantConstraint?.trim()) {
+    lines.push(`Dominant constraint: ${governing.dominantConstraint}`);
+  }
+  if (governing.confidenceLabel) {
+    lines.push(`Confidence tier: ${governing.confidenceLabel}`);
+  }
+  lines.push("");
+  lines.push("HARD REQUIREMENT: Maintain the above direction throughout synthesis. If established direction is affirmative, your recommendation must lean affirmative. If it is cautionary or negative, lean cautionary or negative. If it is explicitly balanced, maintain balance. Contradicting this direction is a synthesis failure.");
+  lines.push("===");
+
+  return lines.join("\n") + "\n\n";
+}
+
 // Task #1576 — Returns only the governing-state preamble block for placement BEFORE FIDELITY_CORE.
 // Supporting evidence goes separately in the content section after FIDELITY_CORE.
 // Returns an empty string when the ASS is not active or the governing block is empty.
@@ -3333,13 +3377,20 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       corePrompt = buildSynthesisPrompt(input);
   }
 
+  // Task #1967 — direction lock: prepend SYNTHESIS DIRECTION LOCK block when
+  // ASS has governing direction data. This fires BEFORE the core prompt so the
+  // model reads the locked direction first, reinforcing the anchor already
+  // embedded in buildAuthoritativeGoverningBlock inside the core prompt.
+  const _assForLock = _resolveAssState(input);
+  const _directionLock1967 = _assForLock ? buildSynthesisDirectionLock(_assForLock) : "";
+
   // Task #1926 — prepend grounding evidence preamble when web evidence was
   // collected before synthesis. The model sees external facts before its
   // chain-of-thought, ensuring they are incorporated into the final answer.
   if (input.groundingContext) {
-    return buildGroundingPreamble(input.groundingContext) + "\n" + corePrompt;
+    return buildGroundingPreamble(input.groundingContext) + "\n" + _directionLock1967 + corePrompt;
   }
-  return corePrompt;
+  return _directionLock1967 + corePrompt;
 }
 
 // ── Task #1769: buildPromptCompositionManifest ────────────────────────────────
@@ -3747,7 +3798,7 @@ Populate each field with the content described above, using these exact field na
 - "blockConfidence": Confidence and fragility statement, 2-4 plain-language sentences
 - "blockDeepView": Extended depth — supporting evidence, edge cases, additional context (may be brief if no further depth is warranted)`;
 
-async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000, sessionId?: number | null, useStructuredOutput?: boolean): Promise<ModelCallResult> {
+async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000, sessionId?: number | null, useStructuredOutput?: boolean, temperature?: number): Promise<ModelCallResult> {
   // When useStructuredOutput is enabled, append the JSON field mapping override to the
   // user prompt so the model populates JSON fields rather than emitting HTML markers.
   // The JSON schema at the API level enforces structure; this prompt override tells the
@@ -3801,7 +3852,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 
   try {
     const result = await withConcurrencyThrottle(
-      () => callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat),
+      () => callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
       { sessionId: sessionId ?? undefined },
     );
     pushSynthesisReceipt(result.providerRequestId);
@@ -3822,7 +3873,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
       const result = await withConcurrencyThrottle(
-        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-6", anthropicCallSignal.signal, undefined, anthropicTool),
+        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-6", anthropicCallSignal.signal, undefined, anthropicTool, temperature),
         { sessionId: sessionId ?? undefined },
       );
       pushSynthesisReceipt(result.providerRequestId);
@@ -4488,14 +4539,15 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
 async function attemptPrimarySynthesis(
   input: SynthesisInput,
   systemPrompt: string,
-  useStructuredOutput?: boolean
+  useStructuredOutput?: boolean,
+  temperature?: number
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
   // Task #1227 — route-aware prompt dispatch. Routes with a registered
   // builder (personal_advisory_reflection / decision_ethics_tradeoff /
   // research_analysis_evidence) get their per-route prompt; everything
   // else falls back to the generic builder, preserving prior behavior.
   const userPrompt = selectAndBuildSynthesisPrompt(input);
-  const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput);
+  const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput, temperature);
 
   let output = result.output;
   let totalPrompt = result.promptTokens;
@@ -4522,7 +4574,7 @@ async function attemptPrimarySynthesis(
       retryPrompt = `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
     }
 
-    const resynth = await callSynthesis(retryPrompt, systemPrompt, isIntentFailure ? 6000 : 4000, 120_000, undefined, useStructuredOutput);
+    const resynth = await callSynthesis(retryPrompt, systemPrompt, isIntentFailure ? 6000 : 4000, 120_000, undefined, useStructuredOutput, temperature);
     output = resynth.output;
     totalPrompt += resynth.promptTokens;
     totalCompletion += resynth.completionTokens;
@@ -4535,7 +4587,7 @@ async function attemptPrimarySynthesis(
     console.log(`[SYNTHESIS] Late intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     intentRepairTriggered = true;
     const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
-    const repair = await callSynthesis(repairPrompt, systemPrompt, 6000, 120_000, undefined, useStructuredOutput);
+    const repair = await callSynthesis(repairPrompt, systemPrompt, 6000, 120_000, undefined, useStructuredOutput, temperature);
     output = repair.output;
     totalPrompt += repair.promptTokens;
     totalCompletion += repair.completionTokens;
@@ -9153,7 +9205,11 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     // and the watchdog can independently reap a row whose heartbeat goes
     // silent (logging `synthesis_stalled_no_heartbeat`).
     const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, async () => {
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true);
+      // Task #1967 — temperature=0.1 locks direction while avoiding the
+      // deterministic failure path that strict 0 can trigger on borderline inputs
+      // (at exactly 0 the model hits the same failure on every retry; 0.1 is
+      // functionally deterministic while escaping those dead ends).
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0.1);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary synthesis returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary" }));
@@ -9218,6 +9274,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         qualityPass: true,
         resynthesized: primary.resynthesized || _tiGateSource === "recovery",
         synthesisModeUsed: "primary",
+        synthesisTemperature: 0.1,
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: null,
         usedFailsafe: false,
@@ -9373,7 +9430,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
     const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, async () => {
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true);
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0.1);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary retry returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary_retry" }));
@@ -9396,6 +9453,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         qualityPass: true,
         resynthesized: true,
         synthesisModeUsed: "retry1",
+        synthesisTemperature: 0.1,
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
         usedFailsafe: false,

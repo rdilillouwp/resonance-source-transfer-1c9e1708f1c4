@@ -141,7 +141,8 @@ async function doCall(
   model: string,
   maxTokens: number,
   signal: AbortSignal,
-  responseFormat?: SynthesisJsonResponseFormat
+  responseFormat?: SynthesisJsonResponseFormat,
+  temperature?: number
 ): Promise<ModelCallResult> {
   // Normalizer hook — future model-generation parameter differences are fixed
   // here. Pass real computed params; always use the returned (normalized) value.
@@ -157,6 +158,7 @@ async function doCall(
           max_completion_tokens: normalizedParams.maxTokens,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           ...(withFormat && normalizedParams.responseFormat ? { response_format: normalizedParams.responseFormat as any } : {}),
+          ...(temperature !== undefined ? { temperature } : {}),
         },
         { signal }
       )
@@ -219,12 +221,13 @@ async function doCallWithRetry(
   signal: AbortSignal,
   attempts: number,
   baseDelayMs: number,
-  responseFormat?: SynthesisJsonResponseFormat
+  responseFormat?: SynthesisJsonResponseFormat,
+  temperature?: number
 ): Promise<ModelCallResult> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      return await doCall(client, messages, model, maxTokens, signal, responseFormat);
+      return await doCall(client, messages, model, maxTokens, signal, responseFormat, temperature);
     } catch (err) {
       if (signal.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
       lastErr = err;
@@ -260,7 +263,12 @@ export async function callOpenAI(
   // Structured output schema for synthesis calls. When provided, enforces
   // JSON schema at the API level so the model cannot produce malformed output.
   // Replaces regex-based parseCanonicalShell with Zod validation at call sites.
-  responseFormat?: SynthesisJsonResponseFormat
+  responseFormat?: SynthesisJsonResponseFormat,
+  // Task #1967 — synthesis temperature lock. Pass 0 to deterministically
+  // replicate the same output for the same input. Undefined preserves API
+  // default (1.0). Only used for primary synthesis calls; all other
+  // callOpenAI callers omit this and retain default behaviour.
+  temperature?: number
 ): Promise<ModelCallResult> {
   // Task #1752 — BYOK fast path: if the caller supplied a user OpenAI key,
   // create a per-call client and use it directly. This bypasses the operator
@@ -282,7 +290,7 @@ export async function callOpenAI(
     }
     const byokClient = new OpenAI({ apiKey: userApiKey, maxRetries: 0, timeout: CALL_TIMEOUT_MS });
     try {
-      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
+      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
     } catch (error: unknown) {
       if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         if (externalSignal?.aborted) {
@@ -324,7 +332,7 @@ export async function callOpenAI(
         let lastErr: unknown = null;
         for (let retry = 0; retry < REPLIT_RETRY_ATTEMPTS; retry++) {
           try {
-            return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat);
+            return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat, temperature);
           } catch (err: unknown) {
             if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
               throw new Error(`Phase execution timed out after ${CALL_TIMEOUT_MS / 1000}s`);
@@ -345,13 +353,13 @@ export async function callOpenAI(
               }
               if (fallbackClient) {
                 console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
+                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
               }
             }
 
             if (isQuotaOrAuthError(err) && fallbackClient) {
               console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
+              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
             }
 
             throw err;
@@ -361,15 +369,15 @@ export async function callOpenAI(
       } else {
         if (fallbackClient) {
           console.log(`[AI] Replit integration in cooldown (${Math.round((replitCooldownUntil - Date.now()) / 1000)}s remaining) — using direct key`);
-          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
+          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
         }
         console.log(`[AI] Replit integration in cooldown but no fallback — attempting Replit anyway`);
-        return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat);
+        return await doCall(replitClient, messages, model, maxTokens, controller.signal, responseFormat, temperature);
       }
     }
 
     if (fallbackClient) {
-      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat);
+      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS, responseFormat, temperature);
     }
 
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");

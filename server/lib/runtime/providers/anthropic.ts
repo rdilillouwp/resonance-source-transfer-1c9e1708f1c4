@@ -98,6 +98,10 @@ export async function callAnthropic(
   // to call this tool so output is always a valid JSON object matching the schema.
   // The tool_use input block is returned as the serialized output string.
   structuredOutputTool?: AnthropicStructuredTool,
+  // Task #1967 — synthesis temperature lock. Pass 0 for deterministic primary
+  // synthesis. Omitted when thinking is enabled (Anthropic rejects temperature
+  // with extended thinking). Undefined preserves API default.
+  temperature?: number,
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -147,6 +151,10 @@ export async function callAnthropic(
     messages: anthropicMessages,
     // Task #1924 — extended thinking block. Only present when enabled.
     ...(thinkingEnabled ? { thinking: { type: "enabled", budget_tokens: thinkingBudget } } : {}),
+    // Task #1967 — temperature lock for deterministic primary synthesis.
+    // Anthropic rejects temperature when extended thinking is enabled,
+    // so we only add it when thinking is off.
+    ...(!thinkingEnabled && temperature !== undefined ? { temperature } : {}),
     // When a structured output tool is provided, force the model to call it.
     // This guarantees the response is always a valid JSON object — the tool_use
     // content block input is serialized and returned as the output string.
