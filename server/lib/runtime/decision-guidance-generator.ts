@@ -90,7 +90,7 @@ async function generateWhatMattersMost(
 ): Promise<string | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-5-mini",
+    model: "gpt-4o-mini",
     messages: [
       {
         role: "system",
@@ -114,7 +114,7 @@ async function generatePrimaryTradeoff(
 ): Promise<string | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-5-mini",
+    model: "gpt-4o-mini",
     messages: [
       {
         role: "system",
@@ -138,7 +138,7 @@ async function generateWhatWouldChangeThis(
 ): Promise<string[] | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-5-mini",
+    model: "gpt-4o-mini",
     messages: [
       {
         role: "system",
@@ -172,7 +172,7 @@ async function generateIfYouDoNothing(
 ): Promise<string | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-5-mini",
+    model: "gpt-4o-mini",
     messages: [
       {
         role: "system",
@@ -196,7 +196,7 @@ async function generateSupports(
 ): Promise<"acting" | "waiting" | "gathering" | null> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-5-mini",
+    model: "gpt-4o-mini",
     messages: [
       {
         role: "system",

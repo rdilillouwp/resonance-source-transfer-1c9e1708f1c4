@@ -1,16 +1,16 @@
 ---
 name: Ethics synthesis pipeline — baseline-clone root causes
-description: Three bugs caused ethics Deep Analysis to produce hedging baseline clones; fixes and rescue patterns documented here.
+description: Four bugs caused ethics Deep Analysis to produce hedging baseline clones; QG B5 false positive; fixes and rescue patterns documented here.
 ---
 
-## The three bugs and fixes
+## The four bugs and fixes
 
 ### Bug 3 — Governor LOW tier for short ethics questions
 Short moral questions (≤12 words, e.g. "Is X wrong?") scored LOW complexity (0 depth signals, no length triggers) → governor ran single-shot → ethics phases never executed → synthesis was just the baseline.
 
-**Fix:** Added `MORAL_JUDGMENT_PATTERNS` array to `execution-governor.ts`. If the prompt matches a moral-judgment pattern, complexity is forced to MEDIUM regardless of word count. Ethics sessions now run all 11 phases.
+**Fix:** Added `MORAL_JUDGMENT_PATTERNS` array to `execution-governor.ts`. Short (≤20 word) moral-judgment questions force MEDIUM complexity. Ethics sessions now run all 11 phases.
 
-**Where:** `server/lib/runtime/execution-governor.ts` — pattern check before the final depth-tier assignment.
+**Where:** `server/lib/runtime/execution-governor.ts` — `checkHardOverrides` ~L602.
 
 ### Bug 4 — FIG post-commit downgrade in final-answer-synthesizer.ts
 `applyFinalIntentGuard` could set `qualityPass=false` AFTER the ladder committed to Step 1 success, downgrading to Step 2 (hedged fallback). This produced weak, equivocal synthesis even when Step 1 content was good.
@@ -26,14 +26,44 @@ Ethics prose synthesis never carries BLOCK_*/SECTION_* canonical markers. The re
 
 **Where:** `server/lib/runtime/final-answer-resolver.ts` ~L1702–1716.
 
+### Bug 6 — gpt-5-mini model string causing JSON parse failures system-wide
+38+ occurrences of `"gpt-5-mini"` across evidence-alignment-gate.ts, decision-guidance-generator.ts, model-defaults.ts, provider-health.ts, and other runtime files. gpt-5-mini not available via Replit proxy → callModel returns empty string → JSON.parse("") throws "Unexpected end of JSON input" → evidence alignment gate fails-closed → certification downgraded to advisory for all ethics sessions.
+
+**Fix:** Bulk sed-replaced all `"gpt-5-mini"` → `"gpt-4o-mini"` across all server/lib/runtime/ files plus followup-context.ts, invites.ts, routes.ts. Fixed OPENAI_MINI_MODEL default in model-defaults.ts and OPENAI_MODEL_PRIORITY in provider-health.ts.
+
+**Effect:** Evidence alignment now repairs and passes; ethics sessions reach certified.
+
+## QG B5 `QG_ETHICS_POSITION_ABDICATION` false positive
+
+`ETHICS_POSITION_MARKERS[2]` uses `/m` flag — `^` matches line starts. Closing line "Ultimately, whether circumcision is morally wrong often depends on..." matched `^[A-Z][^.!?\n]{5,120}(?:is|are)\s+(?:morally\s+wrong)` even though "whether X is morally wrong" is a conditional hedge, NOT a verdict. This set `hasPositionMarker=true` and suppressed B5 firing.
+
+**Fix:** Added `(?![^\n]*\bwhether\b)` negative lookahead to Marker 2 to exclude lines containing "whether" (conditional/hypothetical framing).
+
+**Where:** `server/lib/runtime/final-output-quality-gate.ts` ~L549.
+
+**Rule:** Any regex that checks for "is morally/ethically wrong" with `/m` flag MUST exclude "whether X is" conditional framing. The pattern `whether X is [verdict]` is a survey hedge, not a position statement.
+
+## Synthesis prompt MANDATORY POSITION REQUIREMENT
+
+LLM sometimes produces a pure survey (balanced pro/con list) despite position requirement in Recommendation section. Strengthened to require position in BOTH BLOCK_CORE_READ BOTTOM LINE AND Recommendation section. Added explicit failure label ("position abdication") and clarified hedging phrases only allowed after a clear verdict.
+
+**Where:** `buildDecisionEthicsTradeoffPrompt` in final-answer-synthesizer.ts ~L3134.
+
+**Effect:** Session 31237 synthesis opens: "Male circumcision is not categorically morally wrong; its moral permissibility hinges on..." — direct verdict, no survey opener.
+
 ## ADES-DELIVERY-GATE parallel rescue
 
-Even without Bug 5 fix active (timing window), `[ADES-DELIVERY-GATE]` consistently rescues ethics synthesis by selecting `canonical_synthesized_output` over the resolver's `validated_public_decision_output` choice in the truth-integrity gate. This runs post-finalization and overwrites the DB. Practical outcome is identical — synthesis is always the final user-visible output for certified sessions.
-
-## A2_ANSWERABLE_PROMPT_REFUSAL gate
-
-Post-finalization quality gate fires if synthesis is hedging/exploratory (clone of baseline). Triggers `knowledge_gap / withheld` outcome. This is the expected behavior — it correctly withholds sessions where synthesis failed to differentiate. Sessions with strong position-taking output pass this gate cleanly.
+Even without Bug 5 fix active (timing window), `[ADES-DELIVERY-GATE]` consistently rescues ethics synthesis by selecting `canonical_synthesized_output` over the resolver's `validated_public_decision_output` choice in the truth-integrity gate.
 
 ## Why ethics prose never has canonical shell markers
 
 Ethics phase route builds synthesized output as continuous prose via multi-phase reasoning. The BLOCK_*/SECTION_* structure is only generated by the advisory/general synthesis path (which uses a structured artifact template). Ethics prose goes through a different prompt chain that outputs narrative text, not structured sections.
+
+## Verified result
+
+Session 31237 (bare "Is male circumcision morally wrong?" question):
+- status=completed, publication_state=certified
+- checksRun includes QG_ETHICS_POSITION_ABDICATION (B5 in place, no survey opener → no fire)
+- synthesis opens with direct verdict, not survey opener
+- evidence alignment repair succeeds
+- Deep Analysis vs Standard AI clearly differentiated at first 200 chars

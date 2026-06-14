@@ -587,6 +587,22 @@ function checkHardOverrides(input: string): { tier: GovernorTier; reason: string
     }
   }
 
+  // BUG-3 full fix: moral judgment questions that are short (≤ 20 words) score LOW
+  // via composite because they have minimal length/constraint/entity signals — but they
+  // require position-taking synthesis with bounded retries (3 attempts). The
+  // SIMPLE_FACTUAL guard above only prevents FORCE_LOW; it does not prevent the
+  // composite-score path from naturally landing at LOW. Force MEDIUM explicitly so the
+  // quality gate has retry capacity. Only applied when the question has not already been
+  // forced HIGH (HIGH_RISK check runs first), so this cannot downgrade a HIGH session.
+  // The 20-word ceiling ensures longer moral-judgment questions (which naturally score
+  // MEDIUM/HIGH via composite) are unaffected.
+  {
+    const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
+    if (wordCount <= 20 && MORAL_JUDGMENT_PATTERNS.some(rx => rx.test(input))) {
+      return { tier: "MEDIUM", reason: "FORCE_MEDIUM: short ethical/moral judgment question requires bounded-retry synthesis" };
+    }
+  }
+
   return null;
 }
 

@@ -3570,3 +3570,9 @@ id = "IYNdaB1mpMzZc1Qo24bn0"
 uri = "file://.local/downloads/ethics-probe-session-31230-final.pdf"
 type = "pdf"
 title = "Ethics Probe — Session 31230 (Latest)"
+
+[[outputs]]
+id = "Ek_CxjqseZhOucs9STAhY"
+uri = "file://.local/downloads/ethics-probe-session-31237-final.pdf"
+type = "pdf"
+title = "Session 31237 — Bare Ethics Question — Certified Deep Analysis"

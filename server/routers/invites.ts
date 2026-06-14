@@ -262,7 +262,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       maxTokens: 1024,
       skipInspection: true,
     });

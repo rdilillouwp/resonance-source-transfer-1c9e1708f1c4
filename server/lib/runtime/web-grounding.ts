@@ -57,7 +57,7 @@ async function searchWebOpenAI(
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         tools: [{ type: "web_search_preview" }],
         input: query,
       }),

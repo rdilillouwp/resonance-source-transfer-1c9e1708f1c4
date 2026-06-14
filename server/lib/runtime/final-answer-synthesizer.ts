@@ -3128,6 +3128,8 @@ ${buildCanonicalResponseShell("decision_ethics_tradeoff")}
 YOUR TASK:
 Write the substantive ethical / decision response. Use the canonical five-block structure above. Be explicit about the values in tension and the recommended framing.
 
+MANDATORY POSITION REQUIREMENT: This is a moral/ethical judgment question. You MUST commit to a clear, defensible position — both in the BOTTOM LINE of BLOCK_CORE_READ AND in the Recommendation section of BLOCK_FULL_ANALYSIS. The BOTTOM LINE must state a direct verdict (e.g., "X is morally wrong because...", "X is ethically permissible given...", "The dominant ethical constraint here is..."). A BOTTOM LINE that says "X is a complex topic" or "it depends on your values" is a critical failure called "position abdication." A BLOCK_FULL_ANALYSIS that merely surveys arguments for and against — listing considerations without concluding which ethical framework governs — is also position abdication. You must state which ethical principle is dominant and why the other principles yield. Hedging phrases such as "it depends on your values," "each person must decide," or "there are good arguments on both sides" may appear ONLY as secondary qualifications AFTER a clear position has been stated. Failure to take a position in both BLOCK_CORE_READ and the Recommendation section will cause this synthesis to be rejected and retried.
+
 ${FINAL_CHECK}
 
 No phase references. No internal labels. No process commentary.`;

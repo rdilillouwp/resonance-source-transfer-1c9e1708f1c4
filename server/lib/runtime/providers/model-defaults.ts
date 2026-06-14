@@ -19,7 +19,7 @@ export const OPENAI_DEFAULT_MODEL: string =
   process.env.OPENAI_DEFAULT_MODEL ?? "gpt-4o";
 
 export const OPENAI_MINI_MODEL: string =
-  process.env.OPENAI_MINI_MODEL ?? "gpt-5-mini";
+  process.env.OPENAI_MINI_MODEL ?? "gpt-4o-mini";
 
 export const ANTHROPIC_DEFAULT_MODEL: string =
   process.env.ANTHROPIC_DEFAULT_MODEL ?? "claude-sonnet-4-5";

@@ -122,7 +122,7 @@ Respond with ONLY a JSON object: {"ANSWER_GROUNDED":true/false,"WHY_GROUNDED":tr
     const response = await callModel({
       provider: "openai",
       messages: [{ role: "user", content: prompt }],
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       maxTokens: 80,
       skipInspection: true,
     });

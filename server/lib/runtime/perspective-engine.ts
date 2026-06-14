@@ -4,7 +4,7 @@ import { applyScopeGovernor, MAX_STANDARD_PERSPECTIVES, type ScopeGovernorResult
 import { logSessionEvent } from "./audit-logger";
 
 const LIGHTWEIGHT_MODELS: Record<ProviderName, string> = {
-  openai: "gpt-5-mini",
+  openai: "gpt-4o-mini",
   anthropic: "claude-sonnet-4-6",
   gemini: "gemini-2.5-flash",
 };

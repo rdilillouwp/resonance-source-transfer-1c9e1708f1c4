@@ -135,7 +135,7 @@ async function assessClaimAgainstSources(
     try {
       const result = await callModel({
         provider: "openai",
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         maxTokens: 8,
         noCoalesce: true,
         subcallType: "claim_verification",

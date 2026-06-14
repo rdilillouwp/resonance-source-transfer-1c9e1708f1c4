@@ -1475,7 +1475,7 @@ CRITICAL RULES:
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       messages: [
         { role: "system", content: "You produce the 6 public output fields for a decision analysis. Respond only in valid JSON. Every field must be specific, concrete, and grounded in the analysis provided. The primary_risk MUST be causally linked to the dominant constraint." },
         { role: "user", content: prompt },

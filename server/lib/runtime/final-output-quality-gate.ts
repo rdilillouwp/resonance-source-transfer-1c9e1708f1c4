@@ -392,7 +392,7 @@ export function _checkRepairSemanticIntegrity(
 // ─── Phase B failure descriptor ──────────────────────────────────────────────
 
 interface PhaseBFailure {
-  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short";
+  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short" | "qg_ethics_position_abdication";
   detail: string;
 }
 
@@ -518,6 +518,48 @@ async function gateOneOutput(
     failedChecks.push("QG_ETHICS_TOO_SHORT");
   }
 
+  // B5 (ethics): QG_ETHICS_POSITION_ABDICATION — decision_ethics_tradeoff outputs
+  // MUST commit to a clear ethical position. A balanced "both sides" survey that
+  // lists arguments without concluding which ethical framework governs is a critical
+  // failure called "position abdication." Detection: survey-opener pattern in the
+  // first 350 chars AND no position-taking marker anywhere in the first 800 chars.
+  //
+  // Survey openers: "X is a complex/controversial/deeply personal topic…",
+  //   "Determining the morality of…", "The morality of X depends/varies…"
+  // Position markers: "is morally/ethically wrong/problematic", "BOTTOM LINE…[verdict]",
+  //   strong declarative opening with a verdict not attributed to "some"/"critics".
+  //
+  // Only fires for ethics route to avoid false positives on other route families.
+  if (isEthicsRoute) {
+    const ETHICS_SURVEY_OPENER_PATTERNS: RegExp[] = [
+      /^[\s\S]{0,250}(?:is|are)\s+a\s+(?:deeply\s+)?(?:complex|controversial|nuanced|sensitive|personal|subjective|divisive)\s+(?:and\s+[\w\s]{1,30}\s+)?(?:topic|issue|question|subject|matter|debate)\b/i,
+      /^[\s\S]{0,250}(?:determining|assessing|evaluating)\s+(?:the\s+)?(?:morality|ethics|ethical\s+(?:status|question))\s+of\b/i,
+      /^[\s\S]{0,250}(?:the\s+morality|morality\s+of|ethics\s+of)\s+\w[\w\s]{0,60}\s+(?:is\s+)?(?:depends?|varies?|complex|contested|debated|subjective|controversial)/i,
+      /^[\s\S]{0,250}(?:varies|depends)\s+(?:widely|greatly|significantly)?\s*(?:depending)?\s*(?:on|upon)\s+(?:cultural|religious|personal|individual|philosophical|one's)/i,
+    ];
+    const ETHICS_POSITION_MARKERS: RegExp[] = [
+      // Direct verdict: "X is morally/ethically wrong/problematic" not attributed to "some/critics"
+      /^(?![\s\S]{0,100}\b(?:some|many|critics?|opponents?|others?)\s+(?:argue|consider|believe|view|see|claim|say|think)\b)[\s\S]{0,800}\b(?:is|are)\s+(?:morally|ethically)\s+(?:wrong|problematic|impermissible|unjustifiable|unjustified|unacceptable)\b/i,
+      // BOTTOM LINE section with a verdict
+      /BOTTOM\s+LINE[\s\S]{0,500}\b(?:morally|ethically)\s+(?:wrong|problematic|impermissible|right|justified)\b/i,
+      // Strong declarative opening sentence with a verdict (exclude conditional "whether X is morally wrong")
+      /^[A-Z](?![^\n]*\b(?:whether|if\s+\w+\s+is)\b)[^.!?\n]{5,120}(?:is|are)\s+(?:ethically\s+problematic|morally\s+wrong|ethically\s+wrong|morally\s+impermissible|a\s+(?:clear\s+)?violation)\b/m,
+    ];
+    const hasSurveyOpener = ETHICS_SURVEY_OPENER_PATTERNS.some(rx => rx.test(workingOutput));
+    const hasPositionMarker = ETHICS_POSITION_MARKERS.some(rx => {
+      rx.lastIndex = 0;
+      const m = rx.test(workingOutput);
+      rx.lastIndex = 0;
+      return m;
+    });
+    if (hasSurveyOpener && !hasPositionMarker) {
+      const detail = `survey_opener=true position_marker=false routeFamily=${routeFamily}`;
+      console.warn(`${tag}: QG_ETHICS_POSITION_ABDICATION — ${detail}`);
+      phaseBFailures.push({ check: "qg_ethics_position_abdication", detail });
+      failedChecks.push("QG_ETHICS_POSITION_ABDICATION");
+    }
+  }
+
   // ── B4: Task #1334 named QG rules ────────────────────────────────────────
 
   // QG_LISTICLE_REJECT — general listicle detection (≥80% bullets, <300 substantive chars,
@@ -630,6 +672,23 @@ async function gateOneOutput(
           `That Would Reverse the Recommendation". Expand each section with substantive prose ` +
           `grounded in the specific scenario. Do NOT invent new conclusions — only expand the ` +
           `existing analysis with additional depth and supporting reasoning.`,
+      );
+    } else if (f.check === "qg_ethics_position_abdication") {
+      problemDescriptions.push(
+        `ETHICS POSITION ABDICATION (${f.detail}): This ethics response committed "position ` +
+          `abdication" — it surveyed both sides without concluding which ethical framework governs ` +
+          `and why. This is a critical failure. Rewrite the response to commit to a clear, ` +
+          `defensible ethical position. Requirements:\n` +
+          `  1) The opening paragraph must state the position directly (e.g., "X is morally wrong ` +
+          `because…" or "X is ethically permissible given…"). Do NOT open with "X is a complex ` +
+          `topic" or "The morality of X depends on perspectives."\n` +
+          `  2) The Recommendation section must name the dominant ethical framework (e.g., ` +
+          `"From a deontological standpoint…", "Prioritizing bodily autonomy…") and the cost ` +
+          `being accepted. It must deliver a direct verdict.\n` +
+          `  3) Hedging phrases like "it depends on your values" or "there are good arguments on ` +
+          `both sides" may only appear AFTER a clear position — not as the primary conclusion.\n` +
+          `Do NOT change the factual claims or supporting arguments — only restructure the ` +
+          `conclusion to commit to a position.`,
       );
     }
   }
@@ -844,6 +903,7 @@ export async function validateAndGateOutput(
   // Task #1379 — ethics-specific length gate
   if (routeFamily === "decision_ethics_tradeoff") {
     checksRun.push("QG_ETHICS_TOO_SHORT");
+    checksRun.push("QG_ETHICS_POSITION_ABDICATION");
   }
 
   // Gate synthesizedOutput (primary output for all sessions)
