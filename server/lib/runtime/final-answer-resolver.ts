@@ -1687,7 +1687,23 @@ function _resolveFinalPublicAnswerImpl(
             // The plain_text_synthesized_output delivery label is no longer emitted from
             // this branch. Normalization (L1326) and advisory recovery (L1519 + end-of-
             // resolver) are the two governed channels for shell-absent substantive synth.
+            //
+            // Ethics-route exception: prose ethics synthesis never carries BLOCK_* markers
+            // (those are for advisory/general routes). The normalization channel requires
+            // structured field output to succeed — it will always fail for prose, silently
+            // discarding a valid 500+ char answer. When `isEthicsRoute` is true and the
+            // refusal gate already passed, deliver directly, mirroring the canonical-shell-
+            // present ethics delivery path at L1714. All upstream gates (non-deliverable
+            // artifact, length, refusal) have already been applied. Non-ethics routes are
+            // unaffected and continue to defer to governance as before.
             if (!_shellAbsentRefusalRejected) {
+              if (isEthicsRoute) {
+                return returnDelivered(
+                  synth,
+                  "canonical_synthesized_output",
+                  "shell-absent substantive ethics synthesis — refusal check passed, normalization channel inapplicable for prose ethics output",
+                );
+              }
               rejectCandidate(
                 "synthesizedOutput",
                 "canonical shell absent — deferring to governance channels (Task #1487)",

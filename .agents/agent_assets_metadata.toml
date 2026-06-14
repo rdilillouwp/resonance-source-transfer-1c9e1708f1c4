@@ -3552,3 +3552,21 @@ id = "WPknDThHW8PZLTMdiQWEr"
 uri = "file://.local/downloads/ethics-probe-session-31219-final.pdf"
 type = "pdf"
 title = "RESONANCE Deep Analysis Report — Session 31219 (Ethics probe)"
+
+[[outputs]]
+id = "B58Iv1y3N-Yh6s3CzVsoO"
+uri = "file://.local/downloads/ethics-probe-session-31226-final.pdf"
+type = "pdf"
+title = "Ethics Probe — Session 31226 (First Fixed Run)"
+
+[[outputs]]
+id = "7LvMduezyFc-v-RCHqNYV"
+uri = "file://.local/downloads/ethics-probe-session-31229-final.pdf"
+type = "pdf"
+title = "Ethics Probe — Session 31229"
+
+[[outputs]]
+id = "IYNdaB1mpMzZc1Qo24bn0"
+uri = "file://.local/downloads/ethics-probe-session-31230-final.pdf"
+type = "pdf"
+title = "Ethics Probe — Session 31230 (Latest)"

@@ -9125,6 +9125,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   let completionTriggered = false;
   let completionAccepted = false;
   let overexpansionTriggered = false;
+  // Set to true when Step 1 tokens are already counted inside the _tiGatePass
+  // block so the fall-through path at lines 9279-9280 does not double-count.
+  let _primaryTokensCounted = false;
   const breachCascade: string[] = [];
   let firstCorruptedLayer: string | null = null;
 
@@ -9201,6 +9204,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     if (primary && _tiGatePass) {
       totalPrompt += primary.tokens.prompt;
       totalCompletion += primary.tokens.completion;
+      _primaryTokensCounted = true;
       console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${_tiGateBody.length} chars, quality=true, source=${_tiGateSource})`);
       _completeStep(input.sessionId, "synth_primary");
       const vol = computeVolatility(lengthRecords);
@@ -9254,15 +9258,36 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           console.error(`[SYNTHESIS] Scenario B generation failed (non-fatal) — returning Scenario A only: ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
         }
       }
-      return step1Result;
+      // FIG post-commit downgrade guard: applyFinalIntentGuard runs AFTER the
+      // ladder commits to Step 1 "success" and can set qualityPass=false
+      // (canonical shell blocks missing, core-field gaps, etc.). Without this
+      // check the ladder returns unconditionally here, bypassing all retry
+      // rungs, and publishes a structurally broken output. If FIG downgraded
+      // quality, treat Step 1 as a failure and fall through so the ladder
+      // reaches Step 2 — do NOT return.
+      if (!step1Result.qualityPass && step1Result.canonicalShellValid === false) {
+        const _figReason = step1Result.synthesisFailureReason ?? "applyFinalIntentGuard downgraded quality (canonical shell invalid)";
+        lastFailureReason = `Step 1 FIG-downgraded: ${_figReason}`;
+        errors.push(lastFailureReason);
+        breachCascade.push(`step1-fig: ${lastFailureReason}`);
+        if (!firstCorruptedLayer) firstCorruptedLayer = "primary-fig-downgrade";
+        console.log(`[SYNTHESIS] Step 1/5: FIG-downgraded post-commit — ${_figReason} — falling through to Step 2`);
+        // intentional fall-through: execution exits this block and continues to Step 2
+      } else {
+        return step1Result;
+      }
     }
-    if (primary) totalPrompt += primary.tokens.prompt;
-    if (primary) totalCompletion += primary.tokens.completion;
+    if (primary && !_primaryTokensCounted) totalPrompt += primary.tokens.prompt;
+    if (primary && !_primaryTokensCounted) totalCompletion += primary.tokens.completion;
     const primaryPreview = primary ? `, outputPreview="${primary.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
-    lastFailureReason = primary ? `Primary quality check failed (outputLen=${primary.output.length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${primary.qualityPass}, resynthesized=${primary.resynthesized}, tokenUsage={prompt=${primary.tokens.prompt}, completion=${primary.tokens.completion}}${primaryPreview})` : `Primary synthesis returned null (no output generated, phaseOutputCount=${input.phaseOutputs.length}, standardOutputLen=${input.standardOutput.length})`;
-    errors.push(lastFailureReason);
-    if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
-    breachCascade.push(`step1: ${lastFailureReason}`);
+    // If FIG already set lastFailureReason (post-commit downgrade), do not
+    // overwrite it with the generic "quality check failed" message.
+    if (!lastFailureReason) {
+      lastFailureReason = primary ? `Primary quality check failed (outputLen=${primary.output.length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${primary.qualityPass}, resynthesized=${primary.resynthesized}, tokenUsage={prompt=${primary.tokens.prompt}, completion=${primary.tokens.completion}}${primaryPreview})` : `Primary synthesis returned null (no output generated, phaseOutputCount=${input.phaseOutputs.length}, standardOutputLen=${input.standardOutput.length})`;
+      errors.push(lastFailureReason);
+      if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
+      breachCascade.push(`step1: ${lastFailureReason}`);
+    }
     console.log(`[SYNTHESIS] Step 1/5: FAILED — ${lastFailureReason}`);
     _failStep(input.sessionId, "synth_primary", { sanitizedSummary: "Primary draft did not meet quality threshold; trying alternate path." });
   } catch (err: unknown) {
@@ -9390,14 +9415,30 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           console.error(`[SYNTHESIS] Step 2/5 Scenario B generation failed (non-fatal): ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
         }
       }
-      return step2Base;
+      // FIG post-commit downgrade guard (mirrors Step 1 fix): if FIG set
+      // qualityPass=false after we committed to Step 2 success, fall through
+      // to Step 3 rather than publishing a structurally broken output.
+      if (!step2Base.qualityPass && step2Base.canonicalShellValid === false) {
+        const _figReason2 = step2Base.synthesisFailureReason ?? "applyFinalIntentGuard downgraded quality at Step 2 (canonical shell invalid)";
+        lastFailureReason = `Step 2 FIG-downgraded: ${_figReason2}`;
+        errors.push(lastFailureReason);
+        breachCascade.push(`step2-fig: ${lastFailureReason}`);
+        if (!firstCorruptedLayer) firstCorruptedLayer = "retry1-fig-downgrade";
+        console.log(`[SYNTHESIS] Step 2/5: FIG-downgraded post-commit — ${_figReason2} — falling through to Step 3`);
+        // intentional fall-through to Step 3
+      } else {
+        return step2Base;
+      }
     }
-    if (retry1) totalPrompt += retry1.tokens.prompt;
-    if (retry1) totalCompletion += retry1.tokens.completion;
+    let _retry1TokensCounted = false;
+    if (retry1) { totalPrompt += retry1.tokens.prompt; totalCompletion += retry1.tokens.completion; _retry1TokensCounted = true; }
     const retryPreview = retry1 ? `, outputPreview="${retry1.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
-    lastFailureReason = retry1 ? `Retry quality check failed (outputLen=${retry1.output.length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${retry1.qualityPass}, tokenUsage={prompt=${retry1.tokens.prompt}, completion=${retry1.tokens.completion}}${retryPreview})` : `Retry returned null (no output generated)`;
-    errors.push(lastFailureReason);
-    breachCascade.push(`step2: ${lastFailureReason}`);
+    if (!lastFailureReason || !lastFailureReason.startsWith("Step 2 FIG-downgraded")) {
+      lastFailureReason = retry1 ? `Retry quality check failed (outputLen=${retry1.output.length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${retry1.qualityPass}, tokenUsage={prompt=${retry1.tokens.prompt}, completion=${retry1.tokens.completion}}${retryPreview})` : `Retry returned null (no output generated)`;
+      errors.push(lastFailureReason);
+      breachCascade.push(`step2: ${lastFailureReason}`);
+    }
+    void _retry1TokensCounted; // consumed above — suppress unused-var lint
     console.log(`[SYNTHESIS] Step 2/5: FAILED — ${lastFailureReason}`);
     _failStep(input.sessionId, "synth_retry");
   } catch (err: unknown) {
