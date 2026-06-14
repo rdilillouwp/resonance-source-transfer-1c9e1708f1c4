@@ -41,7 +41,7 @@
 // fall back to the next candidate anyway.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled } from "./runtime/providers/index";
+import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled, registerProviderHealthGetter } from "./runtime/providers/index";
 
 // Task #1547 — Extended health states for explicit operator visibility.
 // "credits_exhausted" — probe returned HTTP 400 with a billing/credit signal
@@ -100,6 +100,12 @@ let _health: AllProviderHealth = {
 export function getProviderHealth(): AllProviderHealth {
   return _health;
 }
+
+// Register the getter with providers/index.ts so isProviderAvailableAsFailover
+// and getFailoverProviders can read probe state synchronously without require().
+// This call executes at module-evaluation time, after providers/index.ts is
+// already fully loaded (it was imported above), so there is no circular hazard.
+registerProviderHealthGetter(() => _health as unknown as Record<string, { status: string } | undefined>);
 
 // ─── Probe implementations ────────────────────────────────────────────────────
 

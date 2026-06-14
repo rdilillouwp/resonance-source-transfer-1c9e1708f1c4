@@ -27,6 +27,19 @@ export {
 } from "./keepalive-transport";
 export { computeRequestFingerprint, type ProviderRequestFingerprint } from "./request-fingerprint";
 
+// Lazy provider-health bridge — avoids a circular module-load dependency.
+// provider-health.ts imports this module (for resolveServerApiKey etc.), so we
+// cannot import provider-health.ts at the top level.  Instead we export a
+// registration function that provider-health.ts calls at module-evaluation time
+// (after both modules are fully loaded).  All callers of getProviderHealth in
+// this file use _providerHealthGetter which is null until registration fires.
+let _providerHealthGetter: (() => Record<string, { status: string } | undefined>) | null = null;
+export function registerProviderHealthGetter(
+  fn: () => Record<string, { status: string } | undefined>
+): void {
+  _providerHealthGetter = fn;
+}
+
 // Task #765 — per-session LLM-call counter implemented with AsyncLocalStorage so
 // concurrent sessions never contaminate each other's counts. callModel() bumps
 // the active counter (if any). runWithLlmCallCounter() establishes a counter for
@@ -506,19 +519,17 @@ function isProviderAvailableAsFailover(provider: ProviderName): boolean {
   // credits_exhausted (probe-detected): billing signal → skip same as runtime flag.
   // transient_degraded (5xx/network): may self-heal → keep in failover chain.
   // provider_unavailable: non-recoverable non-200 → skip.
-  // Lazy import to avoid module-load circular dependency.
-  try {
-    const { getProviderHealth } = require("../../provider-health") as { getProviderHealth: () => unknown };
-    const ph = getProviderHealth() as Record<string, { status: string } | undefined>;
+  // Read provider health via the registered getter (set by provider-health.ts at
+  // module-evaluation time).  Null means we are in a test environment where the
+  // health module was never loaded — treat all providers as healthy in that case.
+  if (_providerHealthGetter !== null) {
+    const ph = _providerHealthGetter();
     const probedStatus = ph[provider]?.status;
     if (
       probedStatus === "auth_invalid" ||
       probedStatus === "credits_exhausted" ||
       probedStatus === "provider_unavailable"
     ) return false;
-  } catch (err: unknown) {
-    console.warn('[PROVIDERS] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
-    // provider-health module not available (e.g. test environment) — ignore
   }
 
   if (provider === "openai") {
@@ -546,21 +557,15 @@ export function getFailoverProviders(
   // on the primary are treated identically to a runtime credits_exhausted flag: the
   // primary is excluded so the failover loop does not re-allocate budget to it.
   let _primaryExcluded = _providerCreditExhaustedSet.has(primaryProvider);
-  if (!_primaryExcluded) {
-    try {
-      const { getProviderHealth } = require("../../provider-health") as { getProviderHealth: () => unknown };
-      const ph = getProviderHealth() as Record<string, { status: string } | undefined>;
-      const primaryProbedStatus = ph[primaryProvider]?.status;
-      if (
-        primaryProbedStatus === "auth_invalid" ||
-        primaryProbedStatus === "credits_exhausted" ||
-        primaryProbedStatus === "provider_unavailable"
-      ) {
-        _primaryExcluded = true;
-      }
-    } catch (err: unknown) {
-      console.warn('[PROVIDERS] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
-      // provider-health not available (test env) — treat primary as healthy
+  if (!_primaryExcluded && _providerHealthGetter !== null) {
+    const ph = _providerHealthGetter();
+    const primaryProbedStatus = ph[primaryProvider]?.status;
+    if (
+      primaryProbedStatus === "auth_invalid" ||
+      primaryProbedStatus === "credits_exhausted" ||
+      primaryProbedStatus === "provider_unavailable"
+    ) {
+      _primaryExcluded = true;
     }
   }
   if (!_primaryExcluded) {
