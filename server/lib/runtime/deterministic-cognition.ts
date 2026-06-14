@@ -483,7 +483,7 @@ function parseJsonFromLLM(raw: string): any {
 async function step1BuildProblemModel(userInput: string): Promise<ProblemModel> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: PROBLEM_MODEL_PROMPT },
       { role: "user", content: userInput },
@@ -514,7 +514,7 @@ async function step2GenerateHypotheses(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: HYPOTHESIS_GENERATION_PROMPT },
       { role: "user", content: `PROBLEM MODEL:\n${problemContext}\n\nORIGINAL INPUT:\n${userInput}` },
@@ -552,7 +552,7 @@ async function step3ScoreHypotheses(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: SCORING_PROMPT },
       {
@@ -603,7 +603,7 @@ async function step4RunAdversarial(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: ADVERSARIAL_PROMPT },
       {

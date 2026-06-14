@@ -22,7 +22,7 @@ export const DEFAULT_MODEL_CONFIG: BenchmarkModelConfig = {
 
 export const AVAILABLE_MODELS = [
   { id: "gpt-4o", label: "GPT-4o", tier: "flagship" },
-  { id: "gpt-4o-mini", label: "GPT-4o Mini", tier: "mid" },
+  { id: "gpt-5-mini", label: "GPT-4o Mini", tier: "mid" },
   { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", tier: "budget" },
 ] as const;
 

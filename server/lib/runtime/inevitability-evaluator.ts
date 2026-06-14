@@ -195,7 +195,7 @@ export async function evaluateDecisionInevitability(
   try {
     const result = await callModel({
       provider: "openai",
-      model: "gpt-4o-mini",
+      model: "gpt-5-mini",
       messages: [
         { role: "system", content: INEVITABILITY_EVAL_PROMPT },
         { role: "user", content: userInput },

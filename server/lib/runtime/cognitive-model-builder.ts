@@ -137,7 +137,7 @@ export async function buildProblemModel(userInput: string): Promise<ProblemModel
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: PROBLEM_MODEL_PROMPT },
       { role: "user", content: truncatedInput },

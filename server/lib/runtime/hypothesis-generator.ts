@@ -115,7 +115,7 @@ export async function generateHypotheses(
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o-mini",
+    model: "gpt-5-mini",
     messages: [
       { role: "system", content: HYPOTHESIS_GENERATION_PROMPT },
       { role: "user", content: userContent },

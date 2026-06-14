@@ -126,7 +126,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
     const result = await Promise.race<ModelCallResult | "timeout">([
       callModel({
         provider: "openai",
-        model: "gpt-4o-mini",
+        model: "gpt-5-mini",
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: trimmed.slice(0, 2000) },

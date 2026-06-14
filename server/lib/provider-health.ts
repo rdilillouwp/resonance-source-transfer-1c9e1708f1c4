@@ -134,7 +134,7 @@ function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHeal
 // pattern so both providers automatically degrade to what the key supports.
 const OPENAI_MODEL_PRIORITY: string[] = [
   "gpt-4o",
-  "gpt-4o-mini",
+  "gpt-5-mini",
   "gpt-4-turbo",
   "gpt-4",
 ];

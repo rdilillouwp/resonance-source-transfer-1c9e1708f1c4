@@ -22,7 +22,7 @@ export interface SemanticVerificationResult {
 
 const SEMANTIC_VERIFICATION_TIMEOUT_MS = 15_000;
 const SEMANTIC_VERIFICATION_MAX_TOKENS = 500;
-const SEMANTIC_VERIFICATION_MODEL = "gpt-4o-mini";
+const SEMANTIC_VERIFICATION_MODEL = "gpt-5-mini";
 const MIN_PHASES_FOR_VERIFICATION = 4;
 
 const VERIFICATION_PROMPT = `You are a semantic coherence verifier. Given prior phase outputs and the current phase output from an analytical pipeline, evaluate:

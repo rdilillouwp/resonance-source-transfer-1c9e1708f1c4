@@ -171,7 +171,7 @@ const IP_COMPONENTS: IPComponent[] = [
     classification: "commodity",
     files: [],
     description:
-      "Standard integration with the OpenAI API using gpt-4o and gpt-4o-mini models. No proprietary model fine-tuning or custom weights.",
+      "Standard integration with the OpenAI API using gpt-4o and gpt-5-mini models. No proprietary model fine-tuning or custom weights.",
     noveltyBasis: "N/A — commodity infrastructure.",
     defensibility: "none",
   },
@@ -819,7 +819,7 @@ export default function IPAssessment() {
               {
                 severity: "high",
                 title: "OpenAI API Dependency",
-                body: "The protocol's core execution depends on OpenAI's gpt-4o and gpt-4o-mini models. This creates single-vendor risk, cost volatility, and API-terms exposure. An acquirer would need to evaluate the cost to migrate to open-source or self-hosted models, which would require significant prompt engineering re-work across 36+ phase definitions.",
+                body: "The protocol's core execution depends on OpenAI's gpt-4o and gpt-5-mini models. This creates single-vendor risk, cost volatility, and API-terms exposure. An acquirer would need to evaluate the cost to migrate to open-source or self-hosted models, which would require significant prompt engineering re-work across 36+ phase definitions.",
               },
               {
                 severity: "high",
