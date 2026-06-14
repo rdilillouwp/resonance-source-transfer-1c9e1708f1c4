@@ -1,3 +1,4 @@
+- [Benchmark collection procedure](benchmark-collection-procedure.md) — fix ALL issues first, then ONE clean batch run; never benchmark between incremental fixes; correct t2a-batch command + wipe procedure inside
 - [Rescue path bypasses synthesizeFinalAnswer](rescue-path-emit-coverage.md) — RESCUE_PATH_PROMOTED skips synthesizeFinalAnswer AND correctSynthesisOutput AND validateAndGateOutput; only language sharpening applied; published advisory without WHY-logic/purity-gate/final-quality-gate
 - [classifyRouteFamily = live route for all sessions](route-classifier-authority.md) — static classifier output is authoritative; no runtime override exists; all route fixes must target classifyRouteFamily directly
 - [Decision-route lock-contention premature finalization](decision-route-lock-contention.md) — FIXED: routes.ts:1438 isLockContention sentinel guards against coreFailed; hadLockContention defers to auto-run when no phases completed

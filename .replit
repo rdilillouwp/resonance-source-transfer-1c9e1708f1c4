@@ -37,10 +37,6 @@ args = "Start application"
 task = "workflow.run"
 args = "Benchmark-T1"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Benchmark-T2B"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -63,17 +59,6 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03"
-
-[[workflows.workflow]]
-name = "Benchmark-T2B"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "bash scripts/benchmarks/competitive/run-cg-validation-v4.sh"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
