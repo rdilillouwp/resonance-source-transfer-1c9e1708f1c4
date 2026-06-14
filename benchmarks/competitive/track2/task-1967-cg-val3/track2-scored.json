@@ -1,6 +1,6 @@
 {
-  "scored_at_iso": "2026-06-14T11:23:21.300Z",
-  "commit_hash": "e37a0221e03a82c148ca5c66f5ed607d4e4b5947",
+  "scored_at_iso": "2026-06-14T15:58:21.499Z",
+  "commit_hash": "7c4da1e70776263be240dea17896736801231b49",
   "t2a": [
     {
       "fixture_id": "biz-01",
@@ -577,9 +577,9 @@
       "recommendation_directions": [
         "balanced",
         "balanced",
-        "pro"
+        "balanced"
       ],
-      "numberOfUniqueRecommendations": 2,
+      "numberOfUniqueRecommendations": 1,
       "publication_states": [
         "advisory",
         "advisory",
