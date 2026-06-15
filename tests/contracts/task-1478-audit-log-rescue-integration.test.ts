@@ -45,6 +45,12 @@ interface MockAdaptiveIntelligence {
   terminalizationGuardEnforced?: boolean;
   terminalizationGuardReason?: string;
   whyLogicContradicted?: boolean;
+  isDecisionSession?: boolean;
+  finalPublicAnswerSource?: string;
+  finalPublicAnswerResolverReasons?: string[];
+  deliveryState?: string;
+  isHardWithheld?: boolean;
+  synthesisMs?: number;
 }
 
 interface MockSession {
@@ -528,4 +534,298 @@ describe("Task #1972 — rescue path WHY-logic observational check", () => {
     expect((breachEvent.details as Record<string, unknown>).breachReason).toBe("quality_gate_threw");
     expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
   });
+});
+
+// ─── Task #1976 fixtures and helpers ─────────────────────────────────────────
+//
+// The withheld→advisory promotion path (finalization-gate.ts lines 1500-1573)
+// requires:
+//   • v2Pub === "withheld"  — achieved by passing outputStatus="withheld"
+//   • _resolverReturnedPublishable === true — resolver sees substantive synth body
+//     and returns "certified" (or "advisory"); body must pass the truth-integrity gate
+//   • _breachCollapseNonPromotable === false — body must be substantive, not collapsed
+//
+// synthesisStatus="skipped_with_reason" exempts from synthesisMs guard while still
+// letting the resolver run the full content-aware ladder against synthesizedOutput.
+// callerReason="clean_completion" (NOT "hard_withhold") prevents forcedTerminalWithhold
+// so the resolver evaluates content rather than short-circuiting to a canonical withhold.
+// Empty audit logs ensure _auditLogRescueIsSubstantive=false so v2Pub is not promoted
+// to advisory prematurely at line 946 (before the WHY-logic/FOQG block).
+
+function withheldBaseSession(id: number, overrides: Partial<MockAdaptiveIntelligence> = {}): MockSession {
+  return {
+    id,
+    routeFamily: "personal_advisory_reflection",
+    routeProfile: null,
+    phaseRoute: ["decision-alignment-phase-1"],
+    userInput: P14_PROMPT,
+    synthesizedOutput: substantivePhase1Output(),
+    standardOutput: null,
+    adaptiveIntelligence: {
+      synthesisStatus: "skipped_with_reason",
+      synthesisSkippedReason: "provider_error_anthropic_credit_exhausted",
+      terminalStateLocked: false,
+      lockedRouteFamily: "personal_advisory_reflection",
+      isDecisionSession: false,
+      finalPublicAnswerSource: "withhold_message",
+      finalPublicAnswerResolverReasons: [
+        "selected: withhold_message — substantive synth failed candidate contract: structural_candidate_invalid",
+        "advisory_recovery_skipped: NO_DECISION_OBJECT (prompt is not decision-shaped)",
+      ],
+      deliveryState: "withheld",
+      isHardWithheld: true,
+      ...overrides,
+    },
+    failureReason: null,
+  };
+}
+
+function withheldRescueEventIn(captures: AuditLogPayload[]): AuditLogPayload | undefined {
+  return captures.find(
+    (e) =>
+      e.action === "RESCUE_PATH_PROMOTED" &&
+      typeof e.details === "object" &&
+      e.details !== null &&
+      (e.details as Record<string, unknown>).rescueType === "withheld-advisory",
+  );
+}
+
+// ─── Task #1976 tests — WHY-logic breach and quality-gate breach for withheld→advisory ──
+
+describe("Task #1976 — withheld→advisory rescue path WHY-logic and quality-gate observational checks", () => {
+  it("withheld→advisory rescue: checkUnverifiedAssertions returning invalid emits rescue_why_logic_breach with rescuePath=withheld_to_advisory", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({
+      valid: false,
+      reason: "unverified assertion: \"will certainly\" stated as certainty",
+      pattern: "will certainly",
+    });
+
+    const mockSession = withheldBaseSession(1976001);
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+    const result = await persistCanonicalTerminalState(
+      1976001,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      {
+        via: "writeCanonicalTerminalStatus",
+        reason: "clean_completion",
+        inputs: {
+          hasDeliverable: false,
+          hardWithheld: true,
+          certificationBlocked: false,
+          infrastructureFailed: false,
+        },
+      },
+    );
+
+    expect(result.publicationState).toBe("advisory");
+
+    const whyLogicBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_why_logic_breach",
+    );
+    expect(whyLogicBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+    const breachEvent = whyLogicBreachEvents[0];
+    expect((breachEvent.details as Record<string, unknown>).rescuePath).toBe("withheld_to_advisory");
+    expect((breachEvent.details as Record<string, unknown>).whyCheckPattern).toBe("will certainly");
+    expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
+  }, 20_000);
+
+  it("withheld→advisory rescue: checkUnverifiedAssertions returning valid does NOT emit rescue_why_logic_breach", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+
+    const mockSession = withheldBaseSession(1976002);
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+    await persistCanonicalTerminalState(
+      1976002,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      {
+        via: "writeCanonicalTerminalStatus",
+        reason: "clean_completion",
+        inputs: {
+          hasDeliverable: false,
+          hardWithheld: true,
+          certificationBlocked: false,
+          infrastructureFailed: false,
+        },
+      },
+    );
+
+    const whyLogicBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_why_logic_breach",
+    );
+    expect(whyLogicBreachEvents.length).toBe(0);
+  }, 20_000);
+
+  it("withheld→advisory rescue output is still published (advisory) even when WHY-logic breach detected — non-blocking", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({
+      valid: false,
+      reason: "unverified assertion: breach signal",
+      pattern: "inevitably",
+    });
+
+    const mockSession = withheldBaseSession(1976003);
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+    const result = await persistCanonicalTerminalState(
+      1976003,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      {
+        via: "writeCanonicalTerminalStatus",
+        reason: "clean_completion",
+        inputs: {
+          hasDeliverable: false,
+          hardWithheld: true,
+          certificationBlocked: false,
+          infrastructureFailed: false,
+        },
+      },
+    );
+
+    expect(result.publicationState).toBe("advisory");
+
+    const rescueEvent = withheldRescueEventIn(auditLogCaptures);
+    expect(rescueEvent).toBeDefined();
+  }, 20_000);
+
+  it("withheld→advisory rescue: FOQG withhold outcome emits rescue_quality_gate_breach with rescuePath=withheld_to_advisory (non-blocking)", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+    const { validateAndGateOutput } = await import(
+      "../../server/lib/runtime/final-output-quality-gate"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+    vi.mocked(validateAndGateOutput).mockResolvedValue({
+      action: "withhold",
+      reason: "output_relevance_check_failed",
+      failedChecks: ["output_relevance"],
+    });
+
+    const mockSession = withheldBaseSession(1976004);
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+    const result = await persistCanonicalTerminalState(
+      1976004,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      {
+        via: "writeCanonicalTerminalStatus",
+        reason: "clean_completion",
+        inputs: {
+          hasDeliverable: false,
+          hardWithheld: true,
+          certificationBlocked: false,
+          infrastructureFailed: false,
+        },
+      },
+    );
+
+    expect(result.publicationState).toBe("advisory");
+
+    const qualityGateBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_quality_gate_breach",
+    );
+    expect(qualityGateBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+    const breachEvent = qualityGateBreachEvents[0];
+    expect((breachEvent.details as Record<string, unknown>).rescuePath).toBe("withheld_to_advisory");
+    expect((breachEvent.details as Record<string, unknown>).breachReason).toBe("output_relevance_check_failed");
+    expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
+  }, 20_000);
+
+  it("withheld→advisory rescue: FOQG throw emits rescue_quality_gate_breach with quality_gate_threw reason (non-blocking)", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+    const { validateAndGateOutput } = await import(
+      "../../server/lib/runtime/final-output-quality-gate"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+    vi.mocked(validateAndGateOutput).mockRejectedValue(new Error("FOQG internal error"));
+
+    const mockSession = withheldBaseSession(1976005);
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+    const result = await persistCanonicalTerminalState(
+      1976005,
+      "hardlocked",
+      "hardlocked",
+      "withheld",
+      {
+        via: "writeCanonicalTerminalStatus",
+        reason: "clean_completion",
+        inputs: {
+          hasDeliverable: false,
+          hardWithheld: true,
+          certificationBlocked: false,
+          infrastructureFailed: false,
+        },
+      },
+    );
+
+    expect(result.publicationState).toBe("advisory");
+
+    const qualityGateBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_quality_gate_breach",
+    );
+    expect(qualityGateBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+    const breachEvent = qualityGateBreachEvents[0];
+    expect((breachEvent.details as Record<string, unknown>).rescuePath).toBe("withheld_to_advisory");
+    expect((breachEvent.details as Record<string, unknown>).breachReason).toBe("quality_gate_threw");
+    expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
+  }, 20_000);
 });
