@@ -2097,7 +2097,18 @@ async function runSequentialLoop(
     try {
       const gateCheckSession = await storage.getSession(sessionId);
       if (gateCheckSession && (gateCheckSession.status === "completed" || gateCheckSession.status === "completed_with_errors")) {
-        if (gateCheckSession.synthesizedOutput && gateCheckSession.routeProfile === "decision") {
+        const _gateCheckAI = (gateCheckSession.adaptiveIntelligence as Record<string, unknown>) || {};
+        // Task #1973/1972 Step 2: use canonical route authority resolver (prefer lockedRouteFamily).
+        // resolveCanonicalRouteAuthority handles PAR vs. decision-session conflicts authoritatively.
+        const { resolveCanonicalRouteAuthority: _resolveRouteAuthGate } = await import("./lib/runtime/phase-classification");
+        const _gateCheckRouteAuth = _resolveRouteAuthGate({
+          lockedRouteFamily: (_gateCheckAI.lockedRouteFamily as string | null) ?? null,
+          isDecisionSession: !!_gateCheckAI.isDecisionSession,
+          routeProfile: gateCheckSession.routeProfile as string | null,
+          sessionId,
+          consumerName: "decision_alignment_gate",
+        });
+        if (gateCheckSession.synthesizedOutput && _gateCheckRouteAuth.isDecisionRoute) {
           try {
             const { evaluateDecisionAlignment } = await import("./lib/runtime/decision-alignment-gate");
             const alignLogs = await storage.getAuditLogs(sessionId, 200);
@@ -2343,6 +2354,7 @@ async function runSequentialLoop(
             phaseOutputs: synthPhaseOutputsForSynth,
             standardOutput: synthStandard,
             routeProfile: synthRouteProfile,
+            lockedRouteFamily: ((preSynthSession.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null,
             integrityScore: 0,
             totalRetries: 0,
             completionStatus: preSynthSession.status || "completed",
@@ -2689,6 +2701,7 @@ async function runSequentialLoop(
             phaseOutputs: safetyPhaseOutputsForSynth,
             standardOutput: safetyStandard,
             routeProfile: safetyRouteProfile,
+            lockedRouteFamily: ((freshSession.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null,
             integrityScore: 0,
             totalRetries: 0,
             completionStatus: "completed",
@@ -3170,12 +3183,14 @@ async function runSequentialLoop(
           const synthInputLog = synthLogs.find(l => l.action === "session_input");
           const synthOriginalInput = synthInputLog?.prompt || input;
           const synthRouteProfile = (errSession?.routeProfile as string) || "standard";
+          const _errAI = (errSession?.adaptiveIntelligence as Record<string, unknown>) || {};
 
           const partialResult = await synthesizeFinalAnswer({
             originalUserInput: synthOriginalInput,
             phaseOutputs: synthPhaseOutputs,
             standardOutput: errSession?.standardOutput || "",
             routeProfile: synthRouteProfile,
+            lockedRouteFamily: (_errAI.lockedRouteFamily as string | null) || null,
             integrityScore: 0,
             totalRetries: 0,
             phaseCount: routePhases.length,
