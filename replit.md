@@ -118,6 +118,29 @@ A `[PASS]` result confirms no new terminal NULL sessions were introduced by the 
 
 - **Migration `sessions_terminal_publication_state_not_null`** must be applied to production only after `verify-publication-invariant` exits 0. This CHECK constraint (migration `0057_sessions_terminal_publication_state_not_null.sql`) enforces at the DB level that terminal sessions (`failed`, `completed`, `completed_with_errors`, `knowledge_gap`, `hardlocked`, `hardlocked_reviewable`) cannot have NULL `publication_state`. If `verify-publication-invariant` exits non-zero, abort — do NOT apply the migration until all violations are resolved.
 
+## Agent Authority Constraints
+
+These rules are non-negotiable and apply to every agent working in this project. Read them before touching any workflow or `.replit` config.
+
+- **Benchmarks run only on explicit user instruction.** An agent may never add a benchmark workflow to the Project runButton, wire a benchmark to fire on project open, or execute a benchmark as a side effect of an unrelated task. The only valid trigger is the user explicitly saying "run the benchmark."
+- **Agents must never modify the Project runButton.** The only workflow that belongs in the runButton is "Start application". Any agent that needs to run a script must execute it directly in its task shell — not by wiring it into startup.
+- **Agents must never add workflows to `.replit` without explicit user instruction.** Creating a workflow as a convenience for future use, or to make a task easier to re-run, is not authorized. If a workflow must be created for a task, it must be removed when the task is complete unless the user explicitly says to keep it.
+- **`.replit` is a controlled file.** Changes to it are infrastructure changes, not task side effects. Every modification must be traceable to a direct user request.
+
+> **Platform note:** The Replit platform auto-wires every registered workflow into the `Project` runButton's parallel task list. Benchmark workflows cannot be kept as registered Replit workflows without firing on every project open. Run benchmarks directly via bash using the commands below.
+
+## Benchmark Commands (run manually via bash)
+
+**Track 1 (competitive output collection):**
+```
+npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03
+```
+
+**Track 2A (T2A batch, 1969 fixture set):**
+```
+OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions" npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2a-batch --fixtures biz-03,rel-01,rel-02,grief-01,grief-03 --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --output benchmarks/competitive/track2/task-1969-final
+```
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

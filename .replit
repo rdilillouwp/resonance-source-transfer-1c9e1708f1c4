@@ -33,14 +33,6 @@ author = "agent"
 task = "workflow.run"
 args = "Start application"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Benchmark-T1"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Benchmark-T2A-1968"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -52,28 +44,6 @@ outputType = "webview"
 task = "shell.exec"
 args = "DELIVERY_TIERS_V1=1 SYNTHESIS_NORMALIZATION_V1=1 MASTER_COHERENCE_V1=1 AUTHORITATIVE_SYNTHESIS_STATE_V1=true REALTIME_RETRIEVAL_V1=1 npm run dev"
 waitForPort = 5000
-
-[[workflows.workflow]]
-name = "Benchmark-T1"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03"
-
-[[workflows.workflow]]
-name = "Benchmark-T2A-1968"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "OPENAI_COMPLETIONS_URL=\"http://localhost:1106/modelfarm/openai/chat/completions\" npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2a-batch --fixtures biz-03,rel-01,rel-02,grief-01,grief-03 --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --output benchmarks/competitive/track2/task-1969-final"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
