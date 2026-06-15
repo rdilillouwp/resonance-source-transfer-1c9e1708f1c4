@@ -3588,3 +3588,15 @@ id = "Yk6Wppfb_ItXVvm8zhAmH"
 uri = "file://.local/downloads/task-1972-post-change-measurement.md"
 type = "text"
 title = "Task #1972 Post-Change Measurement"
+
+[[outputs]]
+id = "mCnv1tBc9g4FwuZHPsemd"
+uri = "file://.local/downloads/UNDIRECTED-AGENT-CHANGES-AUDIT.md"
+type = "text"
+title = "Undirected Agent Changes — Full Forensic Audit"
+
+[[outputs]]
+id = "13RElD2ahZkrhzuTCDERF"
+uri = "file://.local/downloads/task-1969-benchmark-results.json"
+type = "unspecified"
+title = "Task-1969 T2-A Benchmark Results"
