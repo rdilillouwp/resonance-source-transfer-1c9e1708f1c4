@@ -1,0 +1,333 @@
+You are fixing a confirmed RESONANCE runtime failure affecting grief / reflective PAR sessions.
+
+This is not a cosmetic routing issue. This is a terminal-state, phase-enforcement, semantic-verifier, provider-refusal, synthesis-race, and rescue-eligibility bug. Fix the complete failure chain, not only the first symptom.
+
+Context:
+Sessions 31497, 31501, and 31502 failed the same way.
+
+Observed failure chain:
+
+1. Phase 19 completed after internal retries and passed its validators.
+2. The inter-phase semantic verifier then scored Phase 19 as coherenceScore=3 with verdict=major_failure.
+3. Logged reason: “The output fails to logically connect with prior blocks due to structural inconsistencies, making significant claims without proper backing. It also does not address the user’s core question about grieving directly.”
+4. A semantic rerun was triggered with correction context plus the grief prompt.
+5. The provider exhausted failover and returned fastpath_provider_refusal.
+6. The rerun result became coherenceScore=0 / retryVerdict=major_failure.
+7. semantic_phase_rerun_no_improvement fired.
+8. Enforcement gate blocked the Phase 19 merge because enforcementVerdict=fail and isRequiredPhaseForRoute(phase_19, PAR_authority) returned true.
+9. Phase 19 output was not merged.
+10. Phase loop safety net fired with phase_loop_safety_net_infra_failure and matchedMarker=default_no_route_marker_matched.
+11. Session entered failed / FAILED_RECOVERABLE.
+12. Rescue did not fire because synthesis began in a parallel IIFE about one second after Phase 19’s first pass, before semantic merge/degrade settlement completed. It saw synthCandidatePresent=false because Phase 19 had not merged yet. Therefore no verified_phase_rescue and no advisory_recovery_triggered.
+
+Root cause:
+Phase 19 is being treated as a required enforcement phase for personal_advisory_reflection even though it is structurally a synthesis / packaging / integrity-report pre-compilation phase. For grief and reflective inputs, Phase 19 is expected to transform prior analytical content into higher-level packaging. The semantic verifier is judging this transformation using an analytical-phase coherence criterion and penalizing valid packaging behavior as “structural inconsistency.” This is a category error.
+
+The failure is then worsened by retry semantics: the semantic rerun is not a valid corrective signal when the provider returns fastpath_provider_refusal. Provider refusal is infrastructure / provider behavior, not evidence that the original Phase 19 output was incoherent. The original phase output should not be discarded or treated as worsened because the rerun refused.
+
+The failure is finally made terminal by scheduler ordering: synthesis can begin before the Phase 19 semantic merge/degrade decision has settled. This creates a race where synthesis observes no candidate, then rescue has nothing to recover, and the session fails.
+
+Required fix:
+Implement the complete fix across phase taxonomy, PAR enforcement policy, semantic retry handling, synthesis ordering, rescue eligibility, and tests.
+
+Do not implement only a narrow phase_19 exception.
+
+Required code changes:
+
+1. Add explicit phase taxonomy for synthesis / packaging phases.
+
+In server/lib/runtime/phase-classification.ts or the appropriate phase taxonomy module, define a named set for synthesis / packaging phases:
+
+* phase_19
+* phase_23
+* phase_24
+
+Use the existing canonical IDs if the project has constants for SYNTHESIS_PHASE_IDS. Do not duplicate string literals if constants already exist.
+
+Preferred structure:
+
+const PAR_OPTIONAL_SYNTHESIS_PHASES = new Set([
+“phase_19”,
+“phase_23”,
+“phase_24”,
+]);
+
+or, if available:
+
+const PAR_OPTIONAL_SYNTHESIS_PHASES = new Set(SYNTHESIS_PHASE_IDS);
+
+Only include phases that are synthesis / packaging / output-integration phases and not core analytical evidence phases.
+
+2. Update isRequiredPhaseForRoute() for personal_advisory_reflection.
+
+For personal_advisory_reflection / PAR_authority sessions, isRequiredPhaseForRoute must return false for PAR_OPTIONAL_SYNTHESIS_PHASES.
+
+Required behavior:
+
+if route is personal_advisory_reflection / PAR:
+phase_19, phase_23, phase_24 are optional synthesis phases
+semantic failure may degrade the session
+semantic failure must not set phaseEnforcementFailed=true
+semantic failure must not block terminal advisory recovery
+semantic failure must not force FAILED_RECOVERABLE by itself
+
+Do not exempt these phases globally.
+Do not weaken enforcement for decision-critical routes.
+Do not weaken enforcement for analytical evidence phases.
+Do not remove required enforcement for truly mandatory phases.
+
+3. Do not rename _DECISION_SPECIFIC_PHASES unless absolutely necessary.
+
+If _DECISION_SPECIFIC_PHASES has a narrow meaning today, preserve it. Add a separate set instead:
+
+* _DECISION_SPECIFIC_PHASES
+* PAR_OPTIONAL_SYNTHESIS_PHASES
+
+Avoid broad renames that increase blast radius.
+
+4. Add semantic-verifier category handling for synthesis / packaging phases.
+
+The semantic verifier must distinguish analytical phases from synthesis / packaging phases.
+
+For PAR sessions:
+
+* Phase 19 / 23 / 24 may structurally transform, compress, integrate, reframe, or package prior content.
+* Structural difference from prior analytical blocks is not automatically incoherence.
+* The verifier must not score valid synthesis transformation as major_failure merely because the output has a different structure from prior blocks.
+
+Required behavior:
+If phase is a synthesis / packaging phase and route is PAR:
+structural discontinuity alone is warning/degradation, not terminal major failure.
+only true corruption, empty output, unsafe output, refusal text, missing user relevance, or nonsensical output should fail hard.
+valid grief/reflective packaging should be allowed to merge or degrade.
+
+5. Fix semantic rerun refusal handling.
+
+When semantic rerun returns provider refusal / fastpath_provider_refusal / failover exhaustion:
+
+* Do not treat the rerun as evidence that the original phase output got worse.
+* Do not overwrite the original phase output with refusal text.
+* Do not set semantic_phase_rerun_no_improvement as if the rerun was a valid semantic attempt.
+* Retain the original phase output.
+* Log retry_refusal_degraded or equivalent.
+* Allow the gate to continue using the original output.
+* For PAR optional synthesis phases, degrade rather than fail terminally.
+
+Required distinction:
+coherence failure = semantic judgment about content.
+provider refusal = infrastructure/provider failure.
+These must not collapse into the same enforcement outcome.
+
+If validators currently mark fastpath_provider_refusal as passed=true because it is considered “repass” severity, add explicit refusal detection before the passed/status guard. Refusal text must be identified semantically or via structured markers, not trusted as a valid corrected phase output.
+
+6. Fix synthesis scheduling race.
+
+Synthesis must not start until required phase merge/degrade decisions are settled.
+
+Add a hard precondition before synthesis begins:
+
+* all required phases for the route have either merged successfully or reached an allowed degraded state;
+* all optional synthesis phases that affect synthesis candidates have either merged, degraded, or been explicitly skipped;
+* semantic enforcement for Phase 19 has reached a settled decision;
+* no parallel IIFE may observe synthCandidatePresent=false while a candidate-producing phase is still pending semantic merge/degrade.
+
+Do not simply add a sleep.
+Do not add arbitrary timeouts as the main fix.
+Use state-machine readiness, not timing.
+
+Preferred invariant:
+synthesis_start_allowed === true only after phase_merge_settlement_complete === true for all phases relevant to synthesis input.
+
+7. Preserve rescue eligibility.
+
+If Phase 19 degrades in PAR:
+
+* verified_phase_rescue must still be eligible.
+* advisory_recovery_triggered must still be eligible.
+* degraded Phase 19 must not poison rescue detection.
+* rescue should be able to use the retained original Phase 19 output if it exists.
+* rescue should not fail merely because the rerun provider refused.
+
+Add explicit handling so a retained original phase output can become a synthesis candidate or rescue candidate after a semantic rerun refusal.
+
+8. Audit publication and terminal state behavior.
+
+After this fix, the target behavior for the reproduced sessions is:
+
+PAR grief session
+→ Phase 19 validator pass
+→ semantic verifier flags structural concern
+→ because Phase 19 is PAR optional synthesis phase, enforcement degrades instead of terminal fail
+→ if rerun provider refuses, original Phase 19 output retained
+→ Phase 19 merge/degrade decision settles
+→ synthesis starts only after settlement
+→ synthesis sees candidate present
+→ advisory recovery / verified rescue remains eligible
+→ session reaches advisory or certified terminal state
+→ no FAILED_RECOVERABLE caused by Phase 19 semantic category error
+
+9. Required audit log events.
+
+Add or verify audit logging for the following distinctions:
+
+* phase_19_validator_passed
+* phase_19_semantic_major_failure_original
+* phase_19_is_par_optional_synthesis_phase
+* phase_19_semantic_failure_degraded_not_terminal
+* semantic_rerun_started
+* semantic_rerun_provider_refusal
+* original_phase_output_retained_after_refusal
+* semantic_rerun_not_used_as_non_improvement_evidence
+* phase_merge_degrade_settled
+* synthesis_waited_for_phase_settlement
+* synthesis_candidate_present_after_settlement
+* rescue_still_eligible_after_optional_phase_degrade
+* terminal_state_recovered
+
+Do not log provider refusal as a normal semantic failure.
+Do not hide the original semantic concern.
+The audit must make clear that the original issue was degraded, the retry failed due to provider refusal, and the original output was retained.
+
+10. Required tests.
+
+Add regression tests reproducing sessions 31497 / 31501 / 31502 behavior.
+
+Minimum tests:
+
+A. PAR Phase 19 semantic major failure degrades, not terminal-fails.
+Input route: personal_advisory_reflection.
+Phase: phase_19.
+Original phase output exists and passed validators.
+Semantic verifier returns major_failure.
+Expected:
+
+* isRequiredPhaseForRoute returns false for phase_19 under PAR.
+* phaseEnforcementFailed is false.
+* session does not become FAILED_RECOVERABLE.
+* Phase 19 is degraded or retained according to policy.
+* synthesis remains eligible.
+
+B. PAR Phase 19 semantic rerun provider refusal retains original output.
+Simulate semantic rerun returning fastpath_provider_refusal / failover exhaustion.
+Expected:
+
+* original Phase 19 output is retained.
+* refusal output is not merged as corrected content.
+* semantic_phase_rerun_no_improvement does not fire as content evidence.
+* retry refusal is logged separately.
+* session continues to synthesis/advisory recovery.
+
+C. Synthesis does not race semantic merge/degrade.
+Simulate Phase 19 validator pass followed by pending semantic gate.
+Attempt synthesis start while Phase 19 settlement pending.
+Expected:
+
+* synthesis is blocked or delayed by readiness invariant.
+* synthCandidatePresent is not evaluated false while settlement pending.
+* synthesis starts only after merge/degrade settlement.
+
+D. Rescue remains eligible after PAR optional synthesis degradation.
+Simulate degraded Phase 19 with retained original output.
+Expected:
+
+* verified_phase_rescue can fire if normal synthesis needs rescue.
+* advisory_recovery_triggered can fire.
+* session reaches terminal advisory state, not FAILED_RECOVERABLE.
+
+E. Phase 23 and Phase 24 forward coverage.
+For PAR, repeat optional synthesis phase behavior for phase_23 and phase_24.
+Expected:
+
+* same degrade-not-terminal behavior.
+* no future “fixed phase 19 but broke phase 23/24” regression.
+
+F. Negative control: decision route still fails required phase.
+Use a non-PAR decision route where Phase 19 or equivalent phase remains required.
+Expected:
+
+* required phase semantic enforcement still fails when appropriate.
+* no global exemption.
+* no weakening of decision-critical enforcement.
+
+G. Negative control: corrupt synthesis output still fails.
+For PAR phase_19, return empty/corrupt/refusal-only/nonsensical output.
+Expected:
+
+* optional synthesis exemption does not publish corrupt output as valid.
+* output is degraded/skipped/rescued according to policy.
+* unsafe/corrupt output is not silently merged.
+
+H. Audit contract test.
+Expected log contains separate events for:
+
+* original semantic concern
+* provider refusal during rerun
+* original output retained
+* optional synthesis degradation
+* synthesis waited for settlement
+* terminal recovery
+
+11. Required verification commands.
+
+Run at minimum:
+
+* existing phase-classification unit tests
+* route/PAR contract tests
+* semantic verifier tests
+* finalization-gate tests
+* rescue integration tests
+* terminal state / publication lifecycle tests
+* stop-ship regression tests
+* full typecheck
+
+Also run targeted reproduction for the exact grief prompts or stored fixtures from sessions 31497, 31501, 31502.
+
+12. Non-goals / forbidden fixes.
+
+Do not:
+
+* exempt Phase 19 globally.
+* silence the semantic verifier globally.
+* remove semantic enforcement entirely.
+* treat provider refusal as successful corrected content.
+* overwrite original phase output with refusal text.
+* use sleeps/time delays to fix the synthesis race.
+* turn FAILED_RECOVERABLE into success without fixing phase settlement.
+* suppress audit events to make the session look cleaner.
+* broaden PAR exemptions to analytical phases.
+* weaken decision-route enforcement.
+* delete rescue logic.
+* remove throw/fail behavior for truly impossible states.
+* hardcode only session IDs 31497/31501/31502.
+* patch only phase_19 while ignoring phase_23/phase_24 if they are in SYNTHESIS_PHASE_IDS.
+
+13. Acceptance criteria.
+
+The fix is complete only when:
+
+* isRequiredPhaseForRoute(phase_19, PAR) returns false.
+* phase_19 semantic major_failure in PAR degrades rather than terminal-fails.
+* phase_23 and phase_24 have equivalent PAR optional synthesis coverage if they are synthesis phases.
+* provider refusal during semantic rerun is classified as provider/infrastructure refusal, not coherence evidence.
+* original phase output is retained when rerun refuses.
+* semantic_phase_rerun_no_improvement does not fire for refusal-only reruns as if they were valid semantic retries.
+* synthesis cannot start until phase merge/degrade settlement is complete.
+* synthesis no longer sees synthCandidatePresent=false because Phase 19 is still pending semantic merge.
+* verified_phase_rescue and advisory_recovery remain eligible after optional synthesis degradation.
+* reproduced grief sessions reach advisory/certified terminal state instead of FAILED_RECOVERABLE.
+* audit logs clearly explain the degraded path.
+* negative controls prove decision-route enforcement and corruption handling are not weakened.
+
+Deliverables:
+
+* code changes
+* tests
+* reproduction report
+* short root-cause note explaining:
+    1. Phase 19 taxonomy bug
+    2. PAR enforcement policy bug
+    3. semantic verifier category error
+    4. provider-refusal retry bug
+    5. synthesis scheduling race
+    6. rescue eligibility consequence
+    7. proof that all are fixed
