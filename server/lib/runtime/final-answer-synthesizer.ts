@@ -4359,9 +4359,9 @@ function isFactualLookup(userInput: string): boolean {
 
   const factualPatterns = [
     /^(what|which) (is|are|was|were|'s|'re) the (capital|population|currency|language|date|year|name|number|color|colour|height|length|distance|price|founder|ceo|president|area|weight|size|age|speed|temperature|zip\s*code|phone\s*number|address|symbol|abbreviation|acronym|formula|atomic\s*number|boiling\s*point|melting\s*point|density|diameter|volume|elevation|latitude|longitude|time\s*zone|country\s*code|gdp|area\s*code)\b/i,
-    /^who (is|are|was|were|'s)\b/,
-    /^when (did|was|were|is)\b/,
-    /^where (is|are|was|were|'s)\b/,
+    /^who('s| is| are| was| were)\b/i,
+    /^when('s| did| was| were| is)\b/i,
+    /^where('s| is| are| was| were)\b/i,
     /^how (many|much|old|tall|long|far)\b/,
     /^(what|which) (city|country|capital|language|currency|color|year|date|number|name)\b/,
     /\b(capital of|population of|president of|ceo of|founder of|currency of|language of|area of|height of|weight of)\b/,
