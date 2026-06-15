@@ -3346,10 +3346,11 @@ Return ONLY the question text, nothing else.`,
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
 
-        // Task #1968 Fix: For decision_ethics_tradeoff sessions, the synthesis LLM
-        // occasionally produces a canned "no usable answer" envelope (stochastic refusal
-        // on career/financial advisory prompts). When detected, retry synthesis once so
-        // the session can produce a real output rather than falling through to knowledge_gap.
+        // AUDIT-APPROVED (scope-creep remediation, Jun 2026): For decision_ethics_tradeoff
+        // sessions, the synthesis LLM occasionally produces a canned "no usable answer" envelope
+        // (stochastic refusal on career/financial advisory prompts). When detected, retry synthesis
+        // once so the session can produce a real output rather than falling through to knowledge_gap.
+        // Keep — correct, uses existing isCannedNoUsableAnswerEnvelope pattern.
         if (synthLockedRouteFamily === "decision_ethics_tradeoff" && synthResult) {
           try {
             const { isCannedNoUsableAnswerEnvelope: _isCanned1968 } = await import("@shared/source-precedence");

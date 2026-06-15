@@ -607,29 +607,30 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   // (advisory vs certified for the same input). The signal is preserved in trustInputs for
   // observability and soft-warning purposes; it must not drive the binary certification gate.
 
-  // Task #1968 Fix I: Removed four_layer_enforcement_failed from isCertificationForbidden.
-  // The four-layer cognitive enforcement is an LLM-based check whose write timing to the AI blob
-  // is not guaranteed to precede resolveCanonicalPublication. This causes advisory/certified splits
-  // for identical inputs (some runs write the result before the certification decision, others after).
-  // Same class as sem_val (Fix H) — stochastic, timing-dependent. Preserved in trustInputs for
-  // observability only; must not drive the binary certification gate.
+  // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed four_layer_enforcement_failed
+  // from isCertificationForbidden. The four-layer cognitive enforcement is an LLM-based check
+  // whose write timing to the AI blob is not guaranteed to precede resolveCanonicalPublication.
+  // This causes advisory/certified splits for identical inputs (some runs write the result before
+  // the certification decision, others after). Same class as sem_val — stochastic,
+  // timing-dependent. Preserved in trustInputs for observability only; must not drive the binary
+  // certification gate. Keep — correct.
 
-  // Task #1968 Fix J: Removed !epistemic_grounding_passed from isCertificationForbidden.
-  // The epistemic grounding gate has the same timing-race problem: written async, and for
-  // non-empirical routes (personal advisory, career/financial decisions, business strategy) the
-  // gate is structurally inappropriate — claims are user-provided facts, not external evidence
-  // requiring verification. The gate is preserved in computeFinalizationGate's structuralDegraded
-  // block with route-aware scoping (Fix K, empirical-only). Double-blocking here adds unreliable
-  // cert-forbidden firings for clean career/business sessions without adding correctness coverage.
+  // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed !epistemic_grounding_passed from
+  // isCertificationForbidden. The epistemic grounding gate has the same timing-race problem:
+  // written async, and for non-empirical routes (personal advisory, career/financial decisions,
+  // business strategy) the gate is structurally inappropriate — claims are user-provided facts,
+  // not external evidence requiring verification. The gate is preserved in computeFinalizationGate's
+  // structuralDegraded block with route-aware scoping (empirical-only). Double-blocking here adds
+  // unreliable cert-forbidden firings for clean career/business sessions without adding correctness
+  // coverage. Keep — correct.
 
-  // Task #1968 Fix L: Removed quality_gate_degraded from isCertificationForbidden.
-  // computeFinalizationGate already degrades sessions at line 3245 (validationPassed === false
-  // branch) when the quality gate fires BEFORE the finalization decision. quality_gate_degraded in
-  // isCertificationForbidden only catches the race window where quality gate fires BETWEEN the
-  // finalization gate and resolveCanonicalPublication — an identical timing race to sem_val/four_layer.
-  // Sessions where quality gate fires after resolveCanonicalPublication already certify today (eth-02
-  // sessions 31326, 31328). Removing the isCertificationForbidden check makes all three write-timing
-  // windows consistent: only pre-finalizationGate failures degrade, not the race-window subset.
+  // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed quality_gate_degraded from
+  // isCertificationForbidden. computeFinalizationGate already degrades sessions when the quality
+  // gate fires BEFORE the finalization decision. quality_gate_degraded in isCertificationForbidden
+  // only catches the race window where quality gate fires BETWEEN the finalization gate and
+  // resolveCanonicalPublication — an identical timing race to sem_val/four_layer. Removing the
+  // isCertificationForbidden check makes all three write-timing windows consistent: only
+  // pre-finalizationGate failures degrade, not the race-window subset. Keep — correct.
 
   if (!trustInputs.spine_integrity_passed) {
     reasons.push("spine_integrity_failed");

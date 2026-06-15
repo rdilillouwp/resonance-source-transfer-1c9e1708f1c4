@@ -18,8 +18,11 @@
 export const OPENAI_DEFAULT_MODEL: string =
   process.env.OPENAI_DEFAULT_MODEL ?? "gpt-4o";
 
+// AUDIT-APPROVED (scope-creep remediation, Jun 2026): user-directed upgrade set this to
+// "gpt-5-mini". Autonomously reverted to "gpt-4o-mini" on Jun 14 — that revert was wrong.
+// Memory file track1-scorer-gpt5mini-compat.md documents "gpt-5-mini" as the intended state.
 export const OPENAI_MINI_MODEL: string =
-  process.env.OPENAI_MINI_MODEL ?? "gpt-4o-mini";
+  process.env.OPENAI_MINI_MODEL ?? "gpt-5-mini";
 
 export const ANTHROPIC_DEFAULT_MODEL: string =
   process.env.ANTHROPIC_DEFAULT_MODEL ?? "claude-sonnet-4-5";

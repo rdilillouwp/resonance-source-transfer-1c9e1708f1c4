@@ -2504,11 +2504,13 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     // spineHasDegradedCoverage is observability-only (see Task #1397 comment above) — it
     // must NOT fold into quality_gate_degraded because that signal feeds isCertificationForbidden
     // and would block certification on every session with a soft-demoted spine phase.
-    // Task #1968 Fix: decision_ethics_tradeoff sessions (career/financial advisory) produce
-    // substantive ethics-route output that the quality-gate LLM stochastically mislabels as
-    // "generic". The 10-phase ethics route is far more rigorous than the quality gate's generic
-    // prose assessment; bypass quality_gate_degraded for this route family so that stochastic
-    // quality-gate variance doesn't block certification on sessions where all phases passed.
+    // AUDIT-APPROVED (scope-creep remediation, Jun 2026): decision_ethics_tradeoff sessions
+    // (career/financial advisory) produce substantive ethics-route output that the quality-gate
+    // LLM stochastically mislabels as "generic". The 10-phase ethics route is far more rigorous
+    // than the quality gate's generic prose assessment; bypass quality_gate_degraded for this
+    // route family so that stochastic quality-gate variance doesn't block certification on
+    // sessions where all phases passed. Keep — correct band-aid; long-term fix is route-aware
+    // quality gate.
     qualityGateDegraded: qualityGate?.passed === false &&
       ((ai.lockedRouteFamily as string | null) ?? null) !== "decision_ethics_tradeoff",
     semanticValidationPassed,
@@ -2789,10 +2791,12 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     : null;
 
   const { passed: epistemicGroundingPassed, grounding: epistemicGrounding } = extractEpistemicGroundingFromAI(ai);
-  // Task #1968 Fix K: Grounding gate is route-aware. For non-empirical prompts (personal advisory,
-  // career/financial decisions, business strategy), claims are user-provided facts — external
-  // verification is structurally inappropriate. Only block certification on grounding failure when
-  // the epistemic grounding gate itself determined external evidence was required (empirical prompt).
+  // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Grounding gate is route-aware. For
+  // non-empirical prompts (personal advisory, career/financial decisions, business strategy),
+  // claims are user-provided facts — external verification is structurally inappropriate. Only
+  // block certification on grounding failure when the epistemic grounding gate itself determined
+  // external evidence was required (empirical prompt). Keep — correct, consistent with
+  // certification-factual-gap.md.
   const _epistemicGroundingFull = epistemicGrounding as {
     externalEvidenceRequirement?: { required?: boolean };
   } | undefined;
@@ -3394,10 +3398,11 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     // here: use the skip-aware unaccounted gap count instead, which is always 0 when
     // all skips are properly recorded.
     const unaccountedPhaseGaps = missingSkipRecordIds.length;
-    // Task #1968 Fix K: epistemicGroundingPassed === false only degrades when the prompt required
-    // external empirical evidence (isEmpiricalPrompt). For personal advisory, career/financial,
-    // and business strategy prompts the claims are user-provided facts — the grounding gate is
-    // structurally inappropriate and must not block certification on these routes.
+    // AUDIT-APPROVED (scope-creep remediation, Jun 2026): epistemicGroundingPassed === false only
+    // degrades when the prompt required external empirical evidence (isEmpiricalPrompt). For
+    // personal advisory, career/financial, and business strategy prompts the claims are
+    // user-provided facts — the grounding gate is structurally inappropriate and must not block
+    // certification on these routes. Keep — correct.
     const structuralDegraded = degradedSubsystems.length > 0 ||
       evidenceAlignmentPassed === false ||
       (epistemicGroundingPassed === false && isEmpiricalPrompt) ||
