@@ -4456,6 +4456,11 @@ function validateFactualDetection(): void {
     "What are your thoughts on AI?",
     "What do you think about remote work?",
     "What would you suggest for dinner?",
+    "Where's the best approach to learning Python?",
+    "Who's to say which framework is better?",
+    "When's it better to use REST vs GraphQL?",
+    "What's the most effective way to manage a team?",
+    "Where's the harm in using either approach?",
   ];
 
   let failures = 0;
