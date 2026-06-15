@@ -44,6 +44,7 @@ interface MockAdaptiveIntelligence {
   routeFamilyUnavailableReason?: string | null;
   terminalizationGuardEnforced?: boolean;
   terminalizationGuardReason?: string;
+  whyLogicContradicted?: boolean;
 }
 
 interface MockSession {
@@ -88,7 +89,22 @@ vi.mock("../../server/storage", () => ({
     }),
     tryClaimFinalization: vi.fn(async () => true),
     reclaimStaleFinalization: vi.fn(async () => 0),
+    clearFinalizationClaim: vi.fn(async () => {}),
+    getPhaseExecutions: vi.fn(async () => []),
+    updateSessionWebGrounding: vi.fn(async () => {}),
+    updateSessionWithholdTransactional: vi.fn(async () => {}),
+    mergeRoutingDecisionTrace: vi.fn(async () => {}),
   },
+}));
+
+// Mock the WHY-logic enforcer and quality gate so Task #1972 tests control their behaviour
+// without depending on content patterns or network calls.
+vi.mock("../../server/lib/runtime/synthesis-correction-layer", () => ({
+  checkUnverifiedAssertions: vi.fn().mockReturnValue({ valid: true, reason: "", pattern: "" }),
+}));
+
+vi.mock("../../server/lib/runtime/final-output-quality-gate", () => ({
+  validateAndGateOutput: vi.fn().mockResolvedValue({ action: "pass", reason: "", failedChecks: [] }),
 }));
 
 beforeEach(() => {
@@ -345,4 +361,171 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
       expect(rescueEventIn(auditLogCaptures)).toBeUndefined();
     },
   );
+});
+
+// ─── Task #1972 tests — WHY-logic breach and quality-gate breach in rescue paths ──────────────────────
+
+describe("Task #1972 — rescue path WHY-logic observational check", () => {
+  it("failed→advisory rescue: checkUnverifiedAssertions returning invalid emits rescue_why_logic_breach", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({
+      valid: false,
+      reason: "unverified assertion: \"will certainly\" stated as certainty",
+      pattern: "will certainly",
+    });
+
+    const mockSession = baseSession(1972001);
+    const phaseLog = makePhasePassedLog(1972001, "decision-alignment-phase-1", p14PhasePassedBody());
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+    const result = await persistCanonicalTerminalState(1972001, "failed", "failed", "failed");
+
+    expect(result.publicationState).toBe("advisory");
+
+    const whyLogicBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_why_logic_breach",
+    );
+    expect(whyLogicBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+    const breachEvent = whyLogicBreachEvents[0];
+    expect((breachEvent.details as Record<string, unknown>).rescuePath).toBe("failed_to_advisory");
+    expect((breachEvent.details as Record<string, unknown>).whyCheckPattern).toBe("will certainly");
+    expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
+  });
+
+  it("failed→advisory rescue: checkUnverifiedAssertions returning valid does NOT emit rescue_why_logic_breach", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+
+    const mockSession = baseSession(1972002);
+    const phaseLog = makePhasePassedLog(1972002, "decision-alignment-phase-1", p14PhasePassedBody());
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+    await persistCanonicalTerminalState(1972002, "failed", "failed", "failed");
+
+    const whyLogicBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_why_logic_breach",
+    );
+    expect(whyLogicBreachEvents.length).toBe(0);
+  });
+
+  it("rescue output is still published (advisory) even when WHY-logic breach detected — non-blocking", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({
+      valid: false,
+      reason: "unverified assertion: breach signal",
+      pattern: "inevitably",
+    });
+
+    const mockSession = baseSession(1972003);
+    const phaseLog = makePhasePassedLog(1972003, "decision-alignment-phase-1", p14PhasePassedBody());
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+    const result = await persistCanonicalTerminalState(1972003, "failed", "failed", "failed");
+
+    expect(result.publicationState).toBe("advisory");
+  });
+
+  it("failed→advisory rescue: FOQG withhold outcome emits rescue_quality_gate_breach (non-blocking)", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+    const { validateAndGateOutput } = await import(
+      "../../server/lib/runtime/final-output-quality-gate"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+    vi.mocked(validateAndGateOutput).mockResolvedValue({
+      action: "withhold",
+      reason: "output_relevance_check_failed",
+      failedChecks: ["output_relevance"],
+    });
+
+    const mockSession = baseSession(1972004);
+    const phaseLog = makePhasePassedLog(1972004, "decision-alignment-phase-1", p14PhasePassedBody());
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+    const result = await persistCanonicalTerminalState(1972004, "failed", "failed", "failed");
+
+    expect(result.publicationState).toBe("advisory");
+
+    const qualityGateBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_quality_gate_breach",
+    );
+    expect(qualityGateBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+    const breachEvent = qualityGateBreachEvents[0];
+    expect((breachEvent.details as Record<string, unknown>).rescuePath).toBe("failed_to_advisory");
+    expect((breachEvent.details as Record<string, unknown>).breachReason).toBe("output_relevance_check_failed");
+    expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
+  });
+
+  it("failed→advisory rescue: FOQG throw emits rescue_quality_gate_breach with quality_gate_threw reason", async () => {
+    const { storage } = await import("../../server/storage");
+    const { persistCanonicalTerminalState } = await import(
+      "../../server/lib/runtime/finalization-gate"
+    );
+    const { checkUnverifiedAssertions } = await import(
+      "../../server/lib/runtime/synthesis-correction-layer"
+    );
+    const { validateAndGateOutput } = await import(
+      "../../server/lib/runtime/final-output-quality-gate"
+    );
+
+    vi.mocked(checkUnverifiedAssertions).mockReturnValue({ valid: true, reason: "", pattern: "" });
+    vi.mocked(validateAndGateOutput).mockRejectedValue(new Error("FOQG internal error"));
+
+    const mockSession = baseSession(1972005);
+    const phaseLog = makePhasePassedLog(1972005, "decision-alignment-phase-1", p14PhasePassedBody());
+
+    vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+    vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+    const result = await persistCanonicalTerminalState(1972005, "failed", "failed", "failed");
+
+    expect(result.publicationState).toBe("advisory");
+
+    const qualityGateBreachEvents = auditLogCaptures.filter(
+      (ev) => ev.action === "rescue_quality_gate_breach",
+    );
+    expect(qualityGateBreachEvents.length).toBeGreaterThanOrEqual(1);
+
+    const breachEvent = qualityGateBreachEvents[0];
+    expect((breachEvent.details as Record<string, unknown>).rescuePath).toBe("failed_to_advisory");
+    expect((breachEvent.details as Record<string, unknown>).breachReason).toBe("quality_gate_threw");
+    expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
+  });
 });

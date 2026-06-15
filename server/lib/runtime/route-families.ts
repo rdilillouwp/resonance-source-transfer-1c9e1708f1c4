@@ -481,10 +481,41 @@ export interface RouteFamilyClassification {
   confidenceScore: number;
   classifierVersion: string;
   fallbackUsed: boolean;
+  /** Score of the second-best family (0 when only one family matched). Used for ambiguity detection. */
+  secondBestScore: number;
+  /** True when the top-2 families scored within ROUTE_AMBIGUITY_MARGIN of each other — signals that
+   *  the LLM classifier should be consulted even when the keyword winner cleared the fallback threshold. */
+  isAmbiguous: boolean;
+  /** Name of the override hint that was applied, if any. Non-null means a hardcoded hint overrode the
+   *  raw keyword winner. Used by routes.ts shadow-mode: LLM is run in parallel and disagreements logged. */
+  hintApplied: string | null;
 }
 
-export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.2.0"; // Bug-fix: remove over-broad `should I` / `right` (singular) ethics signals + personal-context override
+export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.3.0"; // Task #1972: added ROUTE_LLM_CONFIDENCE_THRESHOLD, ambiguity detection, hint tracking
 export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
+/**
+ * Task #1972 — LLM invocation threshold.
+ *
+ * When keyword confidence is below this value, or when the top-2 families are within
+ * ROUTE_AMBIGUITY_MARGIN of each other, `classifyRouteFamilyWithLLM` is called in routes.ts.
+ *
+ * Threshold derivation from the canonical corpus (35-prompt grounded suite):
+ *   1 keyword match → score 0.24–0.36 (varies by family weight)
+ *   2 keyword matches → score 0.34–0.50
+ *   3 keyword matches → score 0.54 (research, weight=0.9)
+ *   4 keyword matches → score 0.66 (research, weight=0.9) / 0.79 (ethics, weight=1.2)
+ *
+ * At 0.65: any prompt with < 4 clear signal matches consults the LLM. This ensures that
+ * single-word matches — which previously locked the route without LLM confirmation — go
+ * through the LLM. The keyword result is kept only for unambiguous high-confidence hits.
+ */
+export const ROUTE_LLM_CONFIDENCE_THRESHOLD = 0.65;
+/**
+ * Maximum score gap between the top-2 families that is still considered "ambiguous".
+ * When bestScore - secondBestScore < this value, the LLM is consulted even if bestScore
+ * clears ROUTE_LLM_CONFIDENCE_THRESHOLD.
+ */
+export const ROUTE_AMBIGUITY_MARGIN = 0.15;
 export const SAFE_FALLBACK_ROUTE: RouteFamilyId = "personal_advisory_reflection";
 
 const SIGNAL_WEIGHT: Record<RouteFamilyId, number> = {
@@ -563,13 +594,21 @@ export function classifyRouteFamily(
 
   let bestFamily: RouteFamilyId = SAFE_FALLBACK_ROUTE;
   let bestScore = 0;
+  let secondBestScore = 0;
 
   for (const familyId of Object.keys(scores) as RouteFamilyId[]) {
-    if (scores[familyId].score > bestScore) {
-      bestScore = scores[familyId].score;
+    const s = scores[familyId].score;
+    if (s > bestScore) {
+      secondBestScore = bestScore;
+      bestScore = s;
       bestFamily = familyId;
+    } else if (s > secondBestScore) {
+      secondBestScore = s;
     }
   }
+
+  // Track which override hint fired (if any), for shadow-mode logging in routes.ts.
+  let hintApplied: string | null = null;
 
   // ── Task #1237: personal_advisory_reflection precedence over symbolic_creative ──
   // When BOTH families clear the confidence threshold AND the prompt contains
@@ -591,6 +630,7 @@ export function classifyRouteFamily(
     personalScore >= ROUTE_FAMILY_CONFIDENCE_THRESHOLD &&
     PERSONAL_PROCESSING_HINT.test(input)
   ) {
+    hintApplied = "PERSONAL_PROCESSING_HINT";
     bestFamily = "personal_advisory_reflection";
     bestScore = personalScore;
     scores.personal_advisory_reflection.matchedSignals.push(
@@ -619,6 +659,7 @@ export function classifyRouteFamily(
     bestFamily === "decision_ethics_tradeoff" &&
     BEREAVEMENT_ESTATE_HINT.test(input)
   ) {
+    hintApplied = "BEREAVEMENT_ESTATE_HINT";
     const prevScore = bestScore;
     const personalScore = scores.personal_advisory_reflection.score;
     bestFamily = "personal_advisory_reflection";
@@ -658,6 +699,7 @@ export function classifyRouteFamily(
     CONSUMER_PURCHASE_HINT_COMPOUND.test(input) ||
     (CONSUMER_GENERIC_BUY_PHRASE.test(input) && CONSUMER_DEVICE_PRESENT.test(input));
   if (bestFamily === "decision_ethics_tradeoff" && consumerPurchaseMatch) {
+    hintApplied = "CONSUMER_PURCHASE_HINT";
     const prevScore = bestScore;
     const personalScore = scores.personal_advisory_reflection.score;
     bestFamily = "personal_advisory_reflection";
@@ -683,6 +725,7 @@ export function classifyRouteFamily(
     !ETHICS_GENUINE_VOCAB_RX.test(input) &&
     PERSONAL_RELATIONSHIP_CAREER_RX.test(input)
   ) {
+    hintApplied = "ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE";
     const prevScore = bestScore;
     const personalScore = scores.personal_advisory_reflection.score;
     bestFamily = "personal_advisory_reflection";
@@ -705,6 +748,7 @@ export function classifyRouteFamily(
     scores.research_analysis_evidence.score >= ROUTE_FAMILY_CONFIDENCE_THRESHOLD &&
     COGNITIVE_RESEARCH_HINT.test(input)
   ) {
+    hintApplied = "COGNITIVE_RESEARCH_HINT";
     const prevScore = bestScore;
     bestFamily = "research_analysis_evidence";
     bestScore = scores.research_analysis_evidence.score;
@@ -714,6 +758,11 @@ export function classifyRouteFamily(
   }
 
   const fallbackUsed = bestScore < ROUTE_FAMILY_CONFIDENCE_THRESHOLD;
+
+  // Ambiguity: top-2 families within ROUTE_AMBIGUITY_MARGIN of each other.
+  // Note: after a hint override, secondBestScore reflects the pre-hint second-best,
+  // which is the honest comparison the LLM should arbitrate.
+  const isAmbiguous = !fallbackUsed && (bestScore - secondBestScore) < ROUTE_AMBIGUITY_MARGIN;
 
   if (fallbackUsed) {
     const allSignals: string[] = [];
@@ -727,16 +776,22 @@ export function classifyRouteFamily(
       confidenceScore: bestScore,
       classifierVersion: ROUTE_FAMILY_CLASSIFIER_VERSION,
       fallbackUsed: true,
+      secondBestScore,
+      isAmbiguous: false,
+      hintApplied,
     };
   }
 
   return {
     routeFamily: bestFamily,
     matchedSignals: scores[bestFamily].matchedSignals,
-    matchRationale: `Best family match: ${bestFamily} (score=${bestScore.toFixed(3)})`,
+    matchRationale: `Best family match: ${bestFamily} (score=${bestScore.toFixed(3)}, secondBest=${secondBestScore.toFixed(3)}, ambiguous=${isAmbiguous}, hint=${hintApplied ?? "none"})`,
     confidenceScore: bestScore,
     classifierVersion: ROUTE_FAMILY_CLASSIFIER_VERSION,
     fallbackUsed: false,
+    secondBestScore,
+    isAmbiguous,
+    hintApplied,
   };
 }
 

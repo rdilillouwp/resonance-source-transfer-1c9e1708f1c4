@@ -2,7 +2,8 @@ import { callModel } from "./providers";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import type { RouteFamilyId } from "./route-families";
 
-const VALID_FAMILIES = new Set<RouteFamilyId>([
+/** Exported so routes.ts can validate LLM results against the canonical enum. */
+export const VALID_FAMILIES = new Set<RouteFamilyId>([
   "symbolic_creative_platform",
   "decision_ethics_tradeoff",
   "diagnostic_software_architecture",

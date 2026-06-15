@@ -964,15 +964,38 @@ export async function persistCanonicalTerminalState(
         );
       }
       // Task #1334 — emit RESCUE_PATH_PROMOTED when Bug-B (failed → advisory) fires.
-      // BUG-007: Before emitting the rescue-path promotion audit event, run the full
-      // quality gate (validateAndGateOutput) on the rescue body. The output integrity
-      // gate above (checkOutputIntegrityGate) only checks structural collapse; it cannot
-      // detect refusal language, missing advisory structure, or substance padding.
-      // If the quality gate withholds, revert v2Pub to "failed" so the session is NOT
-      // published as advisory via a rescue path that carries disqualified content.
+      // Task #1972 — OBSERVATIONAL quality gate on rescue path (thread 8).
+      // Run validateAndGateOutput on the rescue body before emission. If the gate fails,
+      // emit a rescue_quality_gate_breach audit event and log the failure, but publish the
+      // rescue output anyway. The rescue path must NEVER become a publication blocker —
+      // its purpose is to guarantee some output reaches publication in edge cases.
       if (_v2PubBase === "failed" && v2Pub === "advisory") {
-        let _foqgFailedPromoApproved = true;
+        // Task #1972 step 8 — WHY-logic observational check on rescue path.
+        // The rescue path bypasses synthesizeFinalAnswer so WHY-logic enforcement never ran.
+        // Run checkUnverifiedAssertions on the actual rescue body (not the stale ai.whyLogicContradicted
+        // flag, which only reflects synthesis-path enforcement). Non-blocking — rescue published regardless.
         const _rescueBodyForFoqgFailed = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
+        if (_rescueBodyForFoqgFailed) {
+          try {
+            const { checkUnverifiedAssertions: _checkWhyFailed } = await import("./synthesis-correction-layer");
+            const _whyCheckFailed = _checkWhyFailed(_rescueBodyForFoqgFailed);
+            if (!_whyCheckFailed.valid) {
+              storage.createAuditLog({
+                sessionId,
+                action: "rescue_why_logic_breach",
+                details: {
+                  rescuePath: "failed_to_advisory",
+                  whyCheckPattern: _whyCheckFailed.pattern,
+                  whyCheckReason: _whyCheckFailed.reason,
+                  observationalOnly: true,
+                },
+              }).catch((e: unknown) => console.warn(`[RESCUE-WHY-LOGIC] Audit log write failed (session ${sessionId}):`, e));
+            }
+          } catch (_whyCheckFailedErr) {
+            console.warn(`[RESCUE-WHY-LOGIC] WHY-logic check threw (session ${sessionId}) — continuing:`,
+              _whyCheckFailedErr instanceof Error ? _whyCheckFailedErr.message : String(_whyCheckFailedErr));
+          }
+        }
         if (_rescueBodyForFoqgFailed && userInput.trim().length > 0) {
           try {
             const { validateAndGateOutput: _foqgFailedFn } = await import("./final-output-quality-gate");
@@ -984,28 +1007,43 @@ export async function persistCanonicalTerminalState(
               sessionId,
             });
             if (_foqgFailedResult.action === "withhold") {
-              _foqgFailedPromoApproved = false;
-              v2Pub = _v2PubBase;
+              // OBSERVATIONAL: log breach but do NOT revert the promotion
               console.warn(
-                `[BUG-007][FOQG-FAILED-PROMO] session=${sessionId}: quality gate WITHHELD ` +
-                `rescue body — reverting failed→advisory promotion. ` +
+                `[RESCUE-QUALITY-GATE][BREACH] session=${sessionId}: failed→advisory rescue body did not ` +
+                `pass quality gate — publishing anyway (observational). ` +
                 `reason=${_foqgFailedResult.reason} failedChecks=[${_foqgFailedResult.failedChecks.join(",")}]`,
               );
+              storage.createAuditLog({
+                sessionId,
+                action: "rescue_quality_gate_breach",
+                details: {
+                  rescuePath: "failed_to_advisory",
+                  breachReason: _foqgFailedResult.reason,
+                  failedChecks: _foqgFailedResult.failedChecks,
+                  observationalOnly: true,
+                },
+              }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
             }
           } catch (_foqgFailedErr) {
-            // BUG-007: Fail-CLOSED — if validateAndGateOutput throws, block the promotion.
-            // An answer that cannot be quality-gated must not be published as advisory
-            // via the failed→advisory rescue path.
-            _foqgFailedPromoApproved = false;
-            v2Pub = _v2PubBase;
+            // Log but do not block: observational mode; rescue path must stay non-blocking
             console.error(
-              `[BUG-007][FOQG-FAILED-PROMO] session=${sessionId}: quality gate threw — ` +
-              `failed→advisory promotion BLOCKED (fail-closed):`,
+              `[RESCUE-QUALITY-GATE][BREACH] session=${sessionId}: quality gate threw during ` +
+              `failed→advisory rescue — publishing anyway (observational):`,
               _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
             );
+            storage.createAuditLog({
+              sessionId,
+              action: "rescue_quality_gate_breach",
+              details: {
+                rescuePath: "failed_to_advisory",
+                breachReason: "quality_gate_threw",
+                errorMessage: _foqgFailedErr instanceof Error ? _foqgFailedErr.message : String(_foqgFailedErr),
+                observationalOnly: true,
+              },
+            }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
           }
         }
-        if (_foqgFailedPromoApproved) {
+        {
           const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : _auditLogRescueIsSubstantive ? "audit-log-rescue" : "Bug-B";
           emitRescuePathPromoted(storage, {
             rescueType: _rescueType,
@@ -1455,15 +1493,36 @@ export async function persistCanonicalTerminalState(
       // returns. The resolver operates on the (collapsed) body and would incorrectly
       // return "certified" or "advisory" for it, which is structurally wrong.
       //
-      // BUG-007: Before finalizing the withheld→advisory promotion, run the full
-      // quality gate (validateAndGateOutput) on the rescue body. The resolver only
-      // checks truth-integrity and structural candidacy; it cannot detect refusal
-      // language, missing advisory structure, or substance padding. If the quality
-      // gate withholds, block the promotion (_foqgWithheldPromoApproved = false)
-      // so the session remains "withheld" instead of publishing disqualified content.
-      let _foqgWithheldPromoApproved = true;
+      // Task #1972 — OBSERVATIONAL quality gate on rescue path (thread 8).
+      // Run validateAndGateOutput on the rescue body before promotion. If the gate fails,
+      // emit a rescue_quality_gate_breach audit event and log the failure, but promote
+      // anyway. The rescue path must NEVER become a publication blocker.
       if (v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable) {
+        // Task #1972 step 8 — WHY-logic observational check on rescue path (withheld → advisory).
+        // Run checkUnverifiedAssertions on the actual rescue body (not stale ai.whyLogicContradicted).
+        // Non-blocking — rescue promoted to advisory regardless of check outcome.
         const _rescueBodyForFoqgWithheld = _synthRecovered || _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
+        if (_rescueBodyForFoqgWithheld) {
+          try {
+            const { checkUnverifiedAssertions: _checkWhyWithheld } = await import("./synthesis-correction-layer");
+            const _whyCheckWithheld = _checkWhyWithheld(_rescueBodyForFoqgWithheld);
+            if (!_whyCheckWithheld.valid) {
+              storage.createAuditLog({
+                sessionId,
+                action: "rescue_why_logic_breach",
+                details: {
+                  rescuePath: "withheld_to_advisory",
+                  whyCheckPattern: _whyCheckWithheld.pattern,
+                  whyCheckReason: _whyCheckWithheld.reason,
+                  observationalOnly: true,
+                },
+              }).catch((e: unknown) => console.warn(`[RESCUE-WHY-LOGIC] Audit log write failed (session ${sessionId}):`, e));
+            }
+          } catch (_whyCheckWithheldErr) {
+            console.warn(`[RESCUE-WHY-LOGIC] WHY-logic check threw (session ${sessionId}) — continuing:`,
+              _whyCheckWithheldErr instanceof Error ? _whyCheckWithheldErr.message : String(_whyCheckWithheldErr));
+          }
+        }
         if (_rescueBodyForFoqgWithheld && userInput.trim().length > 0) {
           try {
             const { validateAndGateOutput: _foqgWithheldFn } = await import("./final-output-quality-gate");
@@ -1475,28 +1534,45 @@ export async function persistCanonicalTerminalState(
               sessionId,
             });
             if (_foqgWithheldResult.action === "withhold") {
-              _foqgWithheldPromoApproved = false;
+              // OBSERVATIONAL: log breach but do NOT block the promotion
               console.warn(
-                `[BUG-007][FOQG-WITHHELD-PROMO] session=${sessionId}: quality gate WITHHELD ` +
-                `rescue body — blocking withheld→advisory promotion. ` +
+                `[RESCUE-QUALITY-GATE][BREACH] session=${sessionId}: withheld→advisory rescue body did not ` +
+                `pass quality gate — promoting anyway (observational). ` +
                 `reason=${_foqgWithheldResult.reason} failedChecks=[${_foqgWithheldResult.failedChecks.join(",")}]`,
               );
+              storage.createAuditLog({
+                sessionId,
+                action: "rescue_quality_gate_breach",
+                details: {
+                  rescuePath: "withheld_to_advisory",
+                  breachReason: _foqgWithheldResult.reason,
+                  failedChecks: _foqgWithheldResult.failedChecks,
+                  observationalOnly: true,
+                },
+              }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
             }
           } catch (_foqgWithheldErr) {
-            // BUG-007: Fail-CLOSED — if validateAndGateOutput throws, block the promotion.
-            // An answer that cannot be quality-gated must not be published as advisory
-            // via the withheld→advisory rescue path.
-            _foqgWithheldPromoApproved = false;
+            // Log but do not block: observational mode; rescue path must stay non-blocking
             console.error(
-              `[BUG-007][FOQG-WITHHELD-PROMO] session=${sessionId}: quality gate threw — ` +
-              `withheld→advisory promotion BLOCKED (fail-closed):`,
+              `[RESCUE-QUALITY-GATE][BREACH] session=${sessionId}: quality gate threw during ` +
+              `withheld→advisory rescue — promoting anyway (observational):`,
               _foqgWithheldErr instanceof Error ? _foqgWithheldErr.message : String(_foqgWithheldErr),
             );
+            storage.createAuditLog({
+              sessionId,
+              action: "rescue_quality_gate_breach",
+              details: {
+                rescuePath: "withheld_to_advisory",
+                breachReason: "quality_gate_threw",
+                errorMessage: _foqgWithheldErr instanceof Error ? _foqgWithheldErr.message : String(_foqgWithheldErr),
+                observationalOnly: true,
+              },
+            }).catch((e: unknown) => console.warn(`[RESCUE-QUALITY-GATE] Audit log write failed (session ${sessionId}):`, e));
           }
         }
       }
       const v2PubEffective: TerminalOutcomePublicationState =
-        v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable && _foqgWithheldPromoApproved
+        v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable
           ? "advisory"
           : v2Pub;
       // Task #1334 — emit RESCUE_PATH_PROMOTED for withheld → advisory promotion.

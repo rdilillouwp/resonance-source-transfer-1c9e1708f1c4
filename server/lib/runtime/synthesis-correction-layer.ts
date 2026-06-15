@@ -2927,7 +2927,7 @@ function checkContradictions(why: string, decision: string, primaryRisk: string)
  *   (a) it is already framed as a risk/conditional, OR
  *   (b) it contains evidence backing for the certainty claim.
  */
-function checkUnverifiedAssertions(why: string): { valid: boolean; reason: string; pattern: string } {
+export function checkUnverifiedAssertions(why: string): { valid: boolean; reason: string; pattern: string } {
   for (const pattern of UNVERIFIED_ASSERTION_PATTERNS) {
     if (pattern.test(why)) {
       const match = why.match(pattern);

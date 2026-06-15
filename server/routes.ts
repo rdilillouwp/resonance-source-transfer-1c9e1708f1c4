@@ -13712,30 +13712,149 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // The locked family is used to drive ethics graph selection, DRA supplemental checks,
       // and phase execution governance in phase-controller.
       // initRouteAuditSession is called after session creation (requires session.id).
-      // LLM fallback: when regex confidence is low (fallbackUsed=true), a gpt-4o-mini
-      // call classifies the prompt via intent rather than keyword matching — catching
-      // natural-language questions that don't contain the specific signal words the regex expects.
+      // Task #1972: Route classification is a SINGLE-WRITE INVARIANT.
+      // Once _lockedRouteFamily is assigned, no downstream phase, component, or re-entry may
+      // overwrite it. The LLM classifier is authoritative when invoked — its result overrides
+      // the keyword candidate unconditionally (after enum validation).
+      //
+      // LLM invocation logic (raised from fallback-only to threshold-based):
+      //   • keyword confidence < ROUTE_LLM_CONFIDENCE_THRESHOLD (data-derived constant), OR
+      //   • top-2 family scores within ROUTE_AMBIGUITY_MARGIN (ambiguous keyword signal)
+      //   → classifyRouteFamilyWithLLM is called; its result is accepted if it passes enum validation.
+      //
+      // Shadow-mode hint monitoring: when a hardcoded hint overrides the keyword winner but the LLM
+      // was NOT already called (high-confidence, unambiguous keyword hit), a fire-and-forget parallel
+      // LLM call is made; disagreements between hint and LLM are logged as audit events.
+      // Pre-session audit event buffer: events generated during classification (before session is created)
+      // are queued here and flushed with the real session.id once the session exists.
+      const _preSessionRouteAuditEvents: Array<{ action: string; details: Record<string, unknown> }> = [];
+      // Shadow-mode session-id ref: set after session creation so background LLM IIFEs can emit
+      // audit events directly when the session already exists at LLM-return time.
+      const _shadowModeSessionRef: { id: number | null } = { id: null };
       let _classifierResult: import("./lib/runtime/route-families").RouteFamilyClassification | null = null;
       let _lockedRouteFamily: string | null = null;
+      let _llmWasInvoked = false;
       try {
-        const { classifyRouteFamily: _classifyFn, SAFE_FALLBACK_ROUTE: _SAFE_ROUTE } = await import("./lib/runtime/route-families");
+        const {
+          classifyRouteFamily: _classifyFn,
+          SAFE_FALLBACK_ROUTE: _SAFE_ROUTE,
+          ROUTE_LLM_CONFIDENCE_THRESHOLD: _LLM_THRESHOLD,
+          ROUTE_AMBIGUITY_MARGIN: _AMBIGUITY_MARGIN,
+        } = await import("./lib/runtime/route-families");
+        const { VALID_FAMILIES: _VALID_FAMILIES_SET } = await import("./lib/runtime/llm-route-classifier");
         _classifierResult = _classifyFn(input);
         _lockedRouteFamily = _classifierResult.routeFamily;
-        if (_classifierResult.fallbackUsed) {
-          // Regex confidence too low — attempt LLM intent-based classification
+
+        const _shouldInvokeLLM = (
+          _classifierResult.fallbackUsed ||
+          _classifierResult.confidenceScore < _LLM_THRESHOLD ||
+          _classifierResult.isAmbiguous
+        );
+
+        if (_shouldInvokeLLM) {
+          // LLM invocation: confidence below threshold or ambiguous keyword signal
+          const _llmInvokeReason = _classifierResult.fallbackUsed
+            ? "fallback"
+            : _classifierResult.isAmbiguous
+              ? `ambiguous(gap=${(_classifierResult.confidenceScore - _classifierResult.secondBestScore).toFixed(3)})`
+              : `low_confidence(${_classifierResult.confidenceScore.toFixed(3)}<${_LLM_THRESHOLD})`;
           try {
             const { classifyRouteFamilyWithLLM } = await import("./lib/runtime/llm-route-classifier");
             const _llmFamily = await classifyRouteFamilyWithLLM(input);
+            _llmWasInvoked = true;
             if (_llmFamily) {
-              console.log(`[ROUTE-FAMILY] LLM fallback classified "${input.slice(0, 60)}..." → ${_llmFamily} (was regex fallback: ${_SAFE_ROUTE})`);
-              _lockedRouteFamily = _llmFamily;
+              // Task #1972: Validate LLM result against canonical family enum before acceptance.
+              // A non-matching return (typo, synonym, variant casing) is an error — fall back to
+              // keyword candidate with audit trail, never silently mis-route.
+              if (_VALID_FAMILIES_SET.has(_llmFamily as import("./lib/runtime/route-families").RouteFamilyId)) {
+                const _keywordFamily = _classifierResult.routeFamily;
+                console.log(
+                  `[ROUTE-FAMILY] LLM classified "${input.slice(0, 60)}..." → ${_llmFamily}` +
+                  ` (reason=${_llmInvokeReason}, keyword=${_keywordFamily}, hint=${_classifierResult.hintApplied ?? "none"})`,
+                );
+                if (_llmFamily !== _keywordFamily) {
+                  console.log(`[ROUTE-FAMILY] LLM overrides keyword: ${_keywordFamily} → ${_llmFamily}`);
+                }
+                _lockedRouteFamily = _llmFamily;
+              } else {
+                // Task #1972 step 3: invalid LLM family must emit a durable audit event, not just console.
+                // Keyword candidate stands; LLM result is discarded.
+                // NOTE: session doesn't exist yet — buffer the event and flush after session creation.
+                console.error(
+                  `[ROUTE-FAMILY] LLM returned invalid family "${_llmFamily}" — enum validation failed; ` +
+                  `keeping keyword candidate: ${_classifierResult.routeFamily}`,
+                );
+                _preSessionRouteAuditEvents.push({
+                  action: "route_family_llm_invalid_result",
+                  details: {
+                    llmFamily: _llmFamily,
+                    keywordCandidate: _classifierResult.routeFamily,
+                    invokeReason: _llmInvokeReason,
+                    validFamilies: [..._VALID_FAMILIES_SET],
+                  },
+                });
+              }
             } else {
-              console.warn(`[ROUTE-FAMILY] LLM fallback returned null — keeping regex safe fallback: ${_SAFE_ROUTE}`);
+              console.warn(
+                `[ROUTE-FAMILY] LLM returned null (reason=${_llmInvokeReason}) — keeping keyword candidate: ${_lockedRouteFamily}`,
+              );
             }
           } catch (_llmErr) {
-            console.warn("[ROUTE-FAMILY] LLM fallback call failed — keeping regex safe fallback:", _llmErr instanceof Error ? _llmErr.message : String(_llmErr));
+            console.warn(
+              `[ROUTE-FAMILY] LLM invocation failed (reason=${_llmInvokeReason}) — keeping keyword candidate:`,
+              _llmErr instanceof Error ? _llmErr.message : String(_llmErr),
+            );
           }
+        } else if (_classifierResult.hintApplied) {
+          // Task #1972 step 5 shadow-mode: the keyword classifier applied a hardcoded override hint
+          // but the LLM was NOT invoked (high-confidence, unambiguous). Fire a background LLM call
+          // to monitor hint accuracy — disagreements are durable audit events. Hint is not overridden.
+          const _hintFamily = _classifierResult.routeFamily;
+          const _hintName = _classifierResult.hintApplied;
+          // Shadow-mode: capture input/hint state now; session.id available via closure after creation.
+          // The LLM call is slower than session creation, so by the time LLM returns the session
+          // almost always exists. We use a mutable ref that is set to session.id after session
+          // creation + buffer flush. The IIFE checks the ref at emit time:
+          //   - ref set → session exists → emit logSessionEvent directly (durable)
+          //   - ref not set → LLM returned before session created → push to buffer (flushed later)
+          // This prevents shadow-mode disagreement events from being dropped when LLM is slow.
+          import("./lib/runtime/llm-route-classifier").then(async ({ classifyRouteFamilyWithLLM }) => {
+            try {
+              const _shadowLlmFamily = await classifyRouteFamilyWithLLM(input);
+              const _agrees = _shadowLlmFamily === _hintFamily;
+              console.log(
+                `[ROUTE-FAMILY][SHADOW-MODE] Hint/LLM ${_agrees ? "agreement" : "disagreement"} — ` +
+                `hint=${_hintName}→${_hintFamily} LLM=${_shadowLlmFamily ?? "null"}`,
+              );
+              const _shadowEvent = {
+                action: "route_family_shadow_mode_result",
+                details: {
+                  hintName: _hintName,
+                  hintFamily: _hintFamily,
+                  llmFamily: _shadowLlmFamily,
+                  agrees: _agrees,
+                  inputSnippet: input.slice(0, 120),
+                },
+              };
+              if (_shadowModeSessionRef.id !== null) {
+                // Session already created — emit directly so the event is durable regardless
+                // of whether the pre-session buffer was already flushed.
+                logSessionEvent(_shadowModeSessionRef.id, _shadowEvent.action, _shadowEvent.details)
+                  .catch((e: unknown) => console.warn(
+                    `[ROUTE-FAMILY][SHADOW-MODE] Direct audit emit failed (session ${_shadowModeSessionRef.id}):`,
+                    e instanceof Error ? e.message : String(e),
+                  ));
+              } else {
+                // Session not yet created — push to buffer for flush at persistence point.
+                _preSessionRouteAuditEvents.push(_shadowEvent);
+              }
+            } catch (_shadowErr) {
+              console.warn(`[ROUTE-FAMILY][SHADOW-MODE] Background LLM call failed (hint=${_hintName}):`,
+                _shadowErr instanceof Error ? _shadowErr.message : String(_shadowErr));
+            }
+          }).catch(() => { /* import failure — shadow mode is best-effort */ });
         }
+
         if (!_lockedRouteFamily) {
           // Classifier returned no family — force safe fallback to prevent unclassified execution
           _lockedRouteFamily = _SAFE_ROUTE;
@@ -13751,6 +13870,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           console.error("[ROUTE-FAMILY] Pre-execution classifier and fallback import both failed:", _classifyErr);
         }
       }
+
+      // Task #1972 step 6 — Single-write invariant: lockedRouteFamily is now sealed.
+      // After this line, _lockedRouteFamily must not be reassigned. Any downstream component
+      // that needs the locked family reads it from adaptiveIntelligence after persistence.
+      // _lockedRouteFamilySealed is a const binding that enforces this immutability — only
+      // _lockedRouteFamilySealed (not _lockedRouteFamily) is referenced downstream.
+      const _lockedRouteFamilySealed: string = _lockedRouteFamily ?? "personal_advisory_reflection";
 
       let initialPreSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
       let detected: {
@@ -13897,7 +14023,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // selectEthicsPhaseGraph() from deep-shield is used only as a compatibility cross-check.
       // _lockedRouteFamily (from pre-execution classifier) is also checked — if either source
       // identifies ethics, ethics graph is applied (authoritative classifier precedence).
-      if (govDomainFamily === "decision_ethics_tradeoff" || _lockedRouteFamily === "decision_ethics_tradeoff") {
+      if (govDomainFamily === "decision_ethics_tradeoff" || _lockedRouteFamilySealed === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
 
@@ -14251,7 +14377,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // Task #1292: use _lockedRouteFamily (pre-execution classifier, always non-null)
       // as fallback when the governor's domain classifier returns null, so that
       // session.routeFamily is always populated and gate A3 fires on real sessions.
-      const _routeFamilyForSession = _govDomainFamilyCapture ?? _lockedRouteFamily;
+      const _routeFamilyForSession = _govDomainFamilyCapture ?? _lockedRouteFamilySealed;
       if (_routeFamilyForSession !== null || _govDomainFamilyClassifierVersion !== null) {
         storage.updateSessionRouteFamily(
           session.id,
@@ -14354,28 +14480,65 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           initRouteAuditSession(session.id, _classifierResult);
         }
 
+        // Flush pre-session audit event buffer: events queued during classification (before session
+        // was created) are now emitted with the real session.id.
+        if (_preSessionRouteAuditEvents.length > 0) {
+          for (const _ev of _preSessionRouteAuditEvents) {
+            logSessionEvent(session.id, _ev.action, _ev.details).catch((e: unknown) =>
+              console.warn(`[ROUTE-AUDIT] Deferred audit log flush failed (session ${session.id}, action=${_ev.action}):`, e instanceof Error ? e.message : String(e)),
+            );
+          }
+        }
+        // Task #1972 — Shadow-mode durability: set session.id ref so any still-running background
+        // LLM call can emit its result directly via logSessionEvent instead of into the now-flushed
+        // pre-session buffer. Assignment is synchronous and happens immediately after flush, so by
+        // the time any pending IIFE continuation resumes the ref is guaranteed to be set.
+        _shadowModeSessionRef.id = session.id;
+
+        // Task #1972 step 6 — Runtime single-write assertion: verify sealed value matches
+        // the mutable let variable before persisting. If they diverge (accidental downstream
+        // write to _lockedRouteFamily), log a critical audit breach and correct to the sealed value.
+        if (_lockedRouteFamily !== _lockedRouteFamilySealed) {
+          console.error(
+            `[ROUTE-FAMILY-INVARIANT-BREACH] session=${session.id}: ` +
+            `_lockedRouteFamily was overwritten after sealing — ` +
+            `sealed=${_lockedRouteFamilySealed} current=${_lockedRouteFamily}; reverting to sealed value.`,
+          );
+          logSessionEvent(session.id, "route_family_invariant_breach", {
+            sealedValue: _lockedRouteFamilySealed,
+            currentValue: _lockedRouteFamily,
+          }).catch(() => { /* audit failure must not surface */ });
+        }
+
         // Persist immutable locked route family — phase-controller and TerminalizationGuard
-        // read this as authoritative lock. Use _lockedRouteFamily (fallback-applied, always
-        // non-null) rather than _classifierResult.routeFamily (raw, possibly null).
+        // read this as authoritative lock. Use _lockedRouteFamilySealed (const after classification
+        // block) rather than _lockedRouteFamily (mutable let) or _classifierResult.routeFamily (raw).
         await storage.updateSessionAdaptiveIntelligence(session.id, {
-          lockedRouteFamily: _lockedRouteFamily ?? SAFE_FALLBACK_ROUTE,
+          lockedRouteFamily: _lockedRouteFamilySealed,
           lockedRouteFamilyConfidence: _classifierResult?.confidenceScore ?? 0,
           lockedRouteFamilyFallback: _classifierResult?.fallbackUsed ?? true,
           lockedRouteFamilySignals: _classifierResult?.matchedSignals ?? [],
         });
 
-        // Emit durable audit event for low-confidence or fallback classification
-        if (_classifierResult && (_classifierResult.fallbackUsed || _classifierResult.confidenceScore < 0.25)) {
+        // Emit durable audit event when the LLM was invoked (low confidence, fallback, or ambiguity)
+        // or when keyword confidence is below the old fallback threshold. Using _llmWasInvoked as the
+        // gate (rather than a hardcoded score threshold) covers all three invocation reasons:
+        // fallbackUsed + confidence < ROUTE_LLM_CONFIDENCE_THRESHOLD + isAmbiguous.
+        if (_classifierResult && (_classifierResult.fallbackUsed || _llmWasInvoked)) {
           logSessionEvent(session.id, "route_family_low_confidence", {
-            routeFamily: _lockedRouteFamily,
+            routeFamily: _lockedRouteFamilySealed,
             confidenceScore: _classifierResult.confidenceScore,
             fallbackUsed: _classifierResult.fallbackUsed,
+            isAmbiguous: _classifierResult.isAmbiguous,
+            secondBestScore: _classifierResult.secondBestScore,
+            llmInvoked: _llmWasInvoked,
+            hintApplied: _classifierResult.hintApplied,
             safeFallbackRoute: SAFE_FALLBACK_ROUTE,
             matchedSignals: _classifierResult.matchedSignals,
           }).catch((e: unknown) => console.warn(`[ROUTE-AUDIT] Audit log write failed for route_family_low_confidence (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
         }
 
-        console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_lockedRouteFamily}, confidence=${_classifierResult?.confidenceScore?.toFixed(3) ?? "n/a"}, fallback=${_classifierResult?.fallbackUsed ?? true}`);
+        console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_lockedRouteFamilySealed}, confidence=${_classifierResult?.confidenceScore?.toFixed(3) ?? "n/a"}, fallback=${_classifierResult?.fallbackUsed ?? true}`);
       } catch (err) {
         console.error(`[ROUTE-AUDIT] Failed to initialize route audit session for ${session.id}:`, err);
       }
