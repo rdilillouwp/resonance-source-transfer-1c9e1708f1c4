@@ -394,10 +394,44 @@ export function resolveCanonicalRouteAuthority(args: {
 /** Phases that are decision-routing-specific and should not hardlock PAR sessions. */
 const _DECISION_SPECIFIC_PHASES: ReadonlySet<string> = new Set(["phase_21"]);
 
+// ─── PAR optional synthesis phases ────────────────────────────────────────
+//
+// These phases perform synthesis/packaging transformations of prior analytical
+// output. They do NOT produce new analytical evidence — they reformat and
+// consolidate. For personal_advisory_reflection (PAR) sessions, structural
+// divergence from prior analytical blocks is EXPECTED behaviour during
+// packaging and must not terminal-fail the session.
+//
+// Any route that uses SYNTHESIS_PHASE_IDS must be evaluated for whether
+// synthesis/packaging semantic failures should degrade rather than terminal-
+// fail. Do not add new route families or synthesis phases without updating
+// route-specific required/optional phase policy and regression tests.
+//
+// CANONICAL SOURCE: This set is the single source of truth for synthesis
+// phase IDs. Import PAR_OPTIONAL_SYNTHESIS_PHASES in all callers that need
+// to identify synthesis/packaging phases. Neither condition alone (PAR route
+// OR synthesis phase) triggers the exemption — BOTH must be true.
+export const SYNTHESIS_PHASE_IDS: ReadonlySet<string> = new Set([
+  "phase_19",
+  "phase_23",
+  "phase_24",
+]);
+
+/**
+ * PAR-optional synthesis phases. For personal_advisory_reflection sessions,
+ * these packaging/synthesis phases are OPTIONAL_ENHANCEMENT_PHASE — semantic
+ * major_failure from structural divergence must NOT terminal-fail the session.
+ * Identical to SYNTHESIS_PHASE_IDS; exported separately for call-site clarity.
+ */
+export const PAR_OPTIONAL_SYNTHESIS_PHASES: ReadonlySet<string> = SYNTHESIS_PHASE_IDS;
+
 /**
  * Returns the effective phase classification for a given session route context.
  * For PAR sessions, decision-specific phases (e.g. phase_21) are demoted to
  * OPTIONAL_ENHANCEMENT_PHASE to prevent spurious hardlocks.
+ * For PAR sessions, synthesis/packaging phases (phase_19, phase_23, phase_24)
+ * are also demoted — structural transformation of grief/reflective content is
+ * expected to diverge from prior analytical blocks.
  *
  * @param phaseId - The phase ID to classify
  * @param canonicalAuthority - Canonical route authority for the session (null = use static registry)
@@ -408,6 +442,16 @@ export function getEffectivePhaseClassification(
 ): PhaseClassification {
   if (
     _DECISION_SPECIFIC_PHASES.has(phaseId) &&
+    canonicalAuthority?.isPersonalAdvisory === true
+  ) {
+    return "OPTIONAL_ENHANCEMENT_PHASE";
+  }
+  // PAR sessions: synthesis/packaging phases are optional. Structural
+  // discontinuity from prior analytical blocks is expected during packaging
+  // and must not trigger required-phase enforcement. Exemption requires BOTH
+  // conditions — PAR route AND synthesis phase identity.
+  if (
+    PAR_OPTIONAL_SYNTHESIS_PHASES.has(phaseId) &&
     canonicalAuthority?.isPersonalAdvisory === true
   ) {
     return "OPTIONAL_ENHANCEMENT_PHASE";

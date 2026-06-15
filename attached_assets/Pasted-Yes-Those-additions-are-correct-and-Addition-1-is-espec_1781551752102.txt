@@ -1,0 +1,170 @@
+Yes. Those additions are correct, and Addition 1 is especially important. Without the Promise barrier, the “settlement flag” language is still too easy to implement wrong.
+
+Add this to #1984:
+
+#1984 Final Executor Addendum — Required Coordination Mechanism and Authority Source
+
+Add these requirements to the existing #1984 spec. They are not optional.
+
+1. Use a Promise-based settlement barrier, not a boolean flag
+
+The phase loop and synthesis IIFEs run in separate async branches in routes.ts.
+
+A boolean flag is not an acceptable synchronization mechanism for Phase 19 settlement because it can be observed before or after update with no guaranteed awaitable ordering.
+
+Required mechanism:
+
+Allocate a per-session Promise barrier in routes.ts before the phase loop starts and before any synthesis IIFE can run.
+
+Example shape:
+
+type PhaseSettlementOutcome = {
+  sessionId: number | string;
+  phaseId: string;
+  lockedRouteFamily: string;
+  outcome:
+    | "merged"
+    | "degraded_retained"
+    | "skipped_optional"
+    | "terminal_enforcement_failure"
+    | "settlement_error";
+  candidateEligible: boolean;
+  retainedOutput?: string;
+  reason: string;
+};
+let resolvePhase19Settlement!: (outcome: PhaseSettlementOutcome) => void;
+const phase19SettlementReady = new Promise<PhaseSettlementOutcome>((resolve) => {
+  resolvePhase19Settlement = resolve;
+});
+
+Pass the resolver, or a wrapped idempotent settlement function, into the phase-controller/adaptive intelligence path.
+
+The phase-controller must call it exactly once logically from the semantic-gate finally block, regardless of pass/degrade/skip/fail/throw/provider-refusal path.
+
+Synthesis IIFEs must do this before candidate selection:
+
+const phase19Settlement = await phase19SettlementReady;
+
+Then synthesis must use the returned settlement outcome to decide whether to use:
+
+clean merged output
+degraded retained optional synthesis output
+skip optional phase
+terminal failure
+
+Promise resolution naturally makes late listeners safe: if settlement happened before synthesis awaits, await returns immediately. If synthesis starts first, it waits. Resolving twice is a no-op at the Promise level, but the wrapped settlement function must still avoid duplicate audit/state writes.
+
+Do not implement this with:
+
+boolean flag only
+sleep
+polling loop
+setTimeout race workaround
+shared mutable status without awaitable barrier
+
+2. Export SYNTHESIS_PHASE_IDS; do not duplicate string literals
+
+If SYNTHESIS_PHASE_IDS currently exists as an inner const in phase-controller.ts, export it or move it to a shared phase taxonomy module.
+
+PAR_OPTIONAL_SYNTHESIS_PHASES must be seeded from the canonical exported synthesis phase list.
+
+Required shape:
+
+export const SYNTHESIS_PHASE_IDS = new Set([
+  "phase_19",
+  "phase_23",
+  "phase_24",
+]);
+
+Then in phase-classification.ts:
+
+import { SYNTHESIS_PHASE_IDS } from "...";
+export const PAR_OPTIONAL_SYNTHESIS_PHASES = new Set(SYNTHESIS_PHASE_IDS);
+
+Do not re-declare:
+
+new Set(["phase_19", "phase_23", "phase_24"])
+
+in multiple files.
+
+There must be exactly one canonical source for synthesis phase IDs. Any future synthesis phase change must update one list, not multiple disconnected lists.
+
+3. Use lockedRouteFamily as the only authoritative route source
+
+All exemption, verifier-policy, settlement, and candidate-eligibility checks must use the authoritative post-governor route:
+
+lockedRouteFamily
+
+Do not use:
+
+session.routeProfile
+routeProfile
+pre-governor routeFamily
+keyword route
+classifier candidate route
+
+for enforcement policy.
+
+Confirmed prior behavior: session.routeProfile can remain stamped as decision_ethics_tradeoff even after the governor locks the session to personal_advisory_reflection. If any exemption check reads the stale route source, the PAR double-key will fail and grief sessions will regress.
+
+Required call sites must use lockedRouteFamily:
+
+isRequiredPhaseForRoute(...)
+runInterPhaseSemanticVerification original call
+runInterPhaseSemanticVerification rerun call
+semantic enforcement mode selection
+PAR optional synthesis exemption check
+retained output candidate eligibility
+synthesis candidate priority selection
+rescue candidate lookup
+safety-net settlement interpretation
+audit event route labels
+
+If lockedRouteFamily is unavailable at a call site, pass it explicitly from adaptiveIntelligence.lockedRouteFamily or the existing canonical route authority resolver. Do not silently fall back to routeProfile unless the resolver explicitly documents that no locked route exists yet.
+
+4. Add safety-net settlement-state regression test
+
+Add a test for the original failure mode:
+
+Phase 19 settles as degraded_retained for PAR
+safety net runs afterward
+
+Expected:
+
+safety net must read settlement state
+safety net must not emit default_no_route_marker_matched
+safety net must not emit generic phase_loop_safety_net_infra_failure
+safety net must preserve/report actual settlement outcome
+session must continue to synthesis/rescue/terminal recovery if candidate exists
+
+This test is required because the original grief failure ended with:
+
+phase_loop_safety_net_infra_failure
+matchedMarker=default_no_route_marker_matched
+
+after Phase 19 failed to merge. The fix must prove that a settled degraded Phase 19 cannot be misreported as a generic route-marker failure.
+
+5. Add Promise-barrier ordering tests
+
+Add tests for all three ordering cases:
+
+Case A — settlement resolves before synthesis awaits:
+
+phase19SettlementReady already resolved
+synthesis awaits
+synthesis continues immediately with outcome
+
+Case B — synthesis awaits before settlement resolves:
+
+synthesis waits
+phase-controller resolves settlement
+synthesis continues with outcome
+
+Case C — settlement resolver called twice:
+
+first outcome wins
+second call does not overwrite state
+second call does not duplicate audit events
+synthesis receives first settled outcome
+
+These tests are required. Without them, the implementation can still contain the same race hidden behind different names.

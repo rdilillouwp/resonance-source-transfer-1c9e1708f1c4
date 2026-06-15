@@ -45,7 +45,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, PAR_OPTIONAL_SYNTHESIS_PHASES, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -11119,6 +11119,18 @@ async function advanceSessionInner(
     console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: ECPE gate exception pre-set phaseEnforcementFailed — phase_passed will not be emitted.`);
   }
 
+  // Task #1957/#1984: PAR-aware authority resolved early — used by null-output guard
+  // logging (below) AND empty-output guard (below). lockedRouteFamily is immutable after
+  // governor initialization so reading from session (which may be slightly stale) is safe.
+  const _emptyOutputAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const _emptyOutputAuth = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: typeof _emptyOutputAI.lockedRouteFamily === "string" ? _emptyOutputAI.lockedRouteFamily : null,
+    isDecisionSession: _emptyOutputAI.isDecisionSession === true,
+    routeProfile: typeof _emptyOutputAI.routeProfile === "string" ? _emptyOutputAI.routeProfile : null,
+    consumerName: "empty_output_enforcement_gate",
+    sessionId,
+  });
+
   // Invariant assertion: a phase that claims "passed" MUST have a non-null output.
   // A null output combined with a "passed" status is a contradiction that indicates
   // a bug in the executor or a provider returning a null body without an error code.
@@ -11136,20 +11148,12 @@ async function advanceSessionInner(
     console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Phase claimed passed with null output — result.status overridden to "failed"; phase_passed blocked.`);
     await logSessionEvent(sessionId, "phase_null_output_enforcement_failure", {
       phaseId: currentPhase.id,
-      classification: isRequiredPhase(currentPhase.id) ? "REQUIRED_ENFORCEMENT_PHASE" : "OPTIONAL_ENHANCEMENT_PHASE",
+      // Task #1984: PAR-aware classification so audit log reflects effective route policy.
+      classification: isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) ? "REQUIRED_ENFORCEMENT_PHASE" : "OPTIONAL_ENHANCEMENT_PHASE",
     }).catch((err: unknown) => console.warn(`[ENFORCEMENT-GATE] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
   }
 
   // Enforcement gate: only applies to fully-passed phases — timed-out phases always produce the timeout message.
-  // Task #1957: use PAR-aware phase classification so phase_21 on PAR does not block with empty output.
-  const _emptyOutputAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
-  const _emptyOutputAuth = resolveCanonicalRouteAuthority({
-    lockedRouteFamily: typeof _emptyOutputAI.lockedRouteFamily === "string" ? _emptyOutputAI.lockedRouteFamily : null,
-    isDecisionSession: _emptyOutputAI.isDecisionSession === true,
-    routeProfile: typeof _emptyOutputAI.routeProfile === "string" ? _emptyOutputAI.routeProfile : null,
-    consumerName: "empty_output_enforcement_gate",
-    sessionId,
-  });
   if (!phaseEnforcementFailed && result.status === "passed" && isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     phaseEnforcementFailed = true;
     console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — treating as enforcement skip`);
@@ -11158,7 +11162,7 @@ async function advanceSessionInner(
       outputLength: typeof result.output === "string" ? result.output.trim().length : 0,
       classification: "REQUIRED_ENFORCEMENT_PHASE",
     });
-  } else if (result.status === "passed" && !isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+  } else if (result.status === "passed" && !isRequiredPhaseForRoute(currentPhase.id, _emptyOutputAuth) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     // BUG-18: Optional phases with empty output were silently ignored — no log entry, no
     // signal to operators. Add a non-fatal warning so empty optional phases are visible
     // in the audit trail without blocking execution.
@@ -11341,6 +11345,21 @@ async function advanceSessionInner(
         const priorOutputSummary = Object.values(priorOutputs).filter(v => typeof v === "string").join("\n---\n").slice(0, 4000);
         const totalPhasesInRoute = phases.length;
 
+        // Task #1984: PAR+synthesis-phase policy context — hoisted BEFORE the
+        // durable-idempotency check so it is available in both branches (cache-hit and
+        // fresh-verification) AND at the phaseRequiredForSemantic check below.
+        // lockedRouteFamily is immutable after governor initialization; reading from
+        // session.adaptiveIntelligence here is safe.
+        const _verifyAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const _verifyLockedFamily = typeof _verifyAI.lockedRouteFamily === "string" ? _verifyAI.lockedRouteFamily : null;
+        const _isPARVerify = _verifyLockedFamily === "personal_advisory_reflection";
+        const _isParSynthPhase = PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id);
+        const _parPolicyCtx = {
+          lockedRouteFamily: _verifyLockedFamily,
+          isSynthesisPackagingPhase: _isParSynthPhase,
+          isParOptionalSynthesisPhase: _isParSynthPhase && _isPARVerify,
+        };
+
         // --- DURABLE IDEMPOTENCY PRE-CHECK ---
         // Compute the full-output hash (same algorithm as proof/step-hash hashText).
         const currentOutputHash = hashText(result.output);
@@ -11378,6 +11397,7 @@ async function advanceSessionInner(
           // Task #1752 — pass userApiKey only when the session provider is "openai" so
           // BYOK OpenAI sessions are billed to the user key. Anthropic/Gemini BYOK keys
           // cannot authenticate against OpenAI and must not be forwarded here.
+          // _parPolicyCtx is hoisted above — no need to redeclare here.
           semanticResult = await runInterPhaseSemanticVerification(
             sessionId,
             currentPhase.id,
@@ -11386,6 +11406,7 @@ async function advanceSessionInner(
             userInput,
             totalPhasesInRoute,
             provider === "openai" ? userApiKey : undefined,
+            _parPolicyCtx,
           );
         }
 
@@ -11405,7 +11426,34 @@ async function advanceSessionInner(
             };
             const retryResult = await executePhase(semanticRetryCtx);
 
-            if (retryResult.status === "passed" && retryResult.output) {
+            // Task #1984: detect provider refusal in retry output BEFORE trusting as coherence
+            // evidence. Provider refusal is infrastructure failure (safety filter, model
+            // unavailability), not a coherence judgment. Treating it as no-improvement evidence
+            // falsely penalizes the original validator-passed content.
+            const _retryIsProviderRefusal = !!(retryResult.status === "passed" && retryResult.output && (
+              /\[REFUSAL\]/.test(retryResult.output) ||
+              /I'?m\s+(?:sorry|afraid)[,.]?\s+(?:but\s+)?I\s+(?:can'?t|cannot|am\s+unable)\s+to\s+(?:help|assist)/i.test(retryResult.output) ||
+              /I\s+(?:can'?t|cannot|am\s+unable)\s+(?:help|assist|respond|provide|comply|generate)/i.test(retryResult.output) ||
+              /This\s+(?:is\s+)?(?:something\s+)?I\s+(?:can'?t|cannot|am\s+unable)\s+(?:help|do|assist)/i.test(retryResult.output)
+            ));
+
+            if (_retryIsProviderRefusal) {
+              console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun returned provider refusal — original output retained; refusal NOT used as coherence evidence`);
+              await logSessionEvent(sessionId, "semantic_rerun_provider_refusal", {
+                phaseId: currentPhase.id,
+                originalVerdict: semanticResult.verdict,
+                originalCoherence: semanticResult.coherenceScore,
+                reason: "Phase rerun returned provider refusal — original output retained; refusal not used as coherence evidence",
+              }).catch((err: unknown) => console.warn(`[SEMANTIC-VERIFY] Session ${sessionId}: semantic_rerun_provider_refusal log failed:`, err instanceof Error ? err.message : String(err)));
+              await logSessionEvent(sessionId, "original_phase_output_retained_after_refusal", {
+                phaseId: currentPhase.id,
+                outputLength: result.output?.length ?? 0,
+                originalVerdict: semanticResult.verdict,
+                originalCoherence: semanticResult.coherenceScore,
+                note: "Provider refusal in retry — original validator-passed content retained",
+              }).catch((err: unknown) => console.warn(`[SEMANTIC-VERIFY] Session ${sessionId}: original_phase_output_retained_after_refusal log failed:`, err instanceof Error ? err.message : String(err)));
+              // result and semanticResult remain unchanged — original content preserved.
+            } else if (retryResult.status === "passed" && retryResult.output) {
               // Task #1752 — same BYOK key routing as the first call above.
               const retryVerification = await runInterPhaseSemanticVerification(
                 sessionId,
@@ -11415,6 +11463,7 @@ async function advanceSessionInner(
                 userInput,
                 totalPhasesInRoute,
                 provider === "openai" ? userApiKey : undefined,
+                _parPolicyCtx,
               );
 
               if (retryVerification.verdict === "pass" || retryVerification.coherenceScore > semanticResult.coherenceScore) {
@@ -11495,7 +11544,17 @@ async function advanceSessionInner(
           unsupportedInference: semanticResult.unsupportedInference,
         });
 
-        const phaseRequiredForSemantic = isRequiredPhase(currentPhase.id);
+        // Task #1984: PAR-aware phaseRequiredForSemantic — phase_19/23/24 are OPTIONAL
+        // for personal_advisory_reflection sessions. Built from hoisted _verifyAI / _verifyLockedFamily
+        // (hoisted before the durable-idempotency check above, so available in both branches).
+        const _phaseReqAuth = resolveCanonicalRouteAuthority({
+          lockedRouteFamily: _verifyLockedFamily,
+          isDecisionSession: _verifyAI.isDecisionSession === true,
+          routeProfile: typeof _verifyAI.routeProfile === "string" ? _verifyAI.routeProfile : null,
+          consumerName: "phase_required_for_semantic",
+          sessionId,
+        });
+        const phaseRequiredForSemantic = isRequiredPhaseForRoute(currentPhase.id, _phaseReqAuth);
         const semanticPassed = semanticResult.verdict === "pass" || (semanticResult.verdict === "repairable" && !phaseRequiredForSemantic);
         const enforcementVerdict = semanticResult.verdict === "pass" ? "pass"
           : semanticResult.verdict === "major_failure" ? "fail"
@@ -11525,11 +11584,39 @@ async function advanceSessionInner(
           sessionId,
         });
 
+        // Task #1984: Detect and log PAR optional synthesis phase for audit trail.
+        // Emitted for every PAR session processing a synthesis phase, regardless of verdict,
+        // so operators can trace exactly which phases were demoted to optional for PAR sessions.
+        if (PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id) && _semCanonicalAuth?.isPersonalAdvisory === true) {
+          await logSessionEvent(sessionId, "par_optional_synthesis_phase_detected", {
+            phaseId: currentPhase.id,
+            lockedRouteFamily: _semCanonicalAuth.effectiveFamily ?? "personal_advisory_reflection",
+            semanticVerdict: semanticResult.verdict,
+            coherenceScore: semanticResult.coherenceScore,
+            enforcementVerdict,
+            willDegrade: enforcementVerdict !== "pass",
+            note: "Synthesis/packaging phase is OPTIONAL for PAR — structural divergence does not terminal-fail",
+          }).catch((err: unknown) => console.warn(`[SEMANTIC-VERIFY-GATE] Session ${sessionId}: par_optional_synthesis_phase_detected log failed:`, err instanceof Error ? err.message : String(err)));
+        }
+
         if (enforcementVerdict === "fail" && isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth)) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
           await logSessionEvent(sessionId, "semantic_enforcement_gate_failed",
             buildSemanticEnforcementFailPayload(currentPhase.id, semanticResult.verdict, semanticResult.coherenceScore));
+        } else if (enforcementVerdict === "fail" && !isRequiredPhaseForRoute(currentPhase.id, _semCanonicalAuth) && PAR_OPTIONAL_SYNTHESIS_PHASES.has(currentPhase.id)) {
+          // Task #1984: PAR optional synthesis phase major_failure → DEGRADED, not terminal-failed.
+          // Phase output proceeds to normal merge path → phase_passed written → eligible for synthesis.
+          // This is the key fix for PAR grief sessions: phase_19 must not terminal-fail even on
+          // major_failure from structural divergence during packaging transformation.
+          console.log(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: PAR optional synthesis phase verdict=major_failure → DEGRADED (not terminal-failed). Output eligible for synthesis.`);
+          await logSessionEvent(sessionId, "par_synthesis_phase_semantic_failure_degraded", {
+            phaseId: currentPhase.id,
+            lockedRouteFamily: _semCanonicalAuth?.effectiveFamily ?? null,
+            coherenceScore: semanticResult.coherenceScore,
+            reason: semanticResult.reason,
+            note: "Phase is optional for PAR — proceeding to normal merge; output remains eligible for synthesis",
+          }).catch((err: unknown) => console.warn(`[SEMANTIC-VERIFY-GATE] Session ${sessionId}: par_synthesis_phase_semantic_failure_degraded log failed:`, err instanceof Error ? err.message : String(err)));
         }
       } catch (semErr: unknown) {
         const semErrMsg = semErr instanceof Error ? semErr.message : String(semErr);
@@ -11634,8 +11721,7 @@ async function advanceSessionInner(
 
       if (terminalCheck.shouldTerminate && currentPhaseIndex + 1 < phases.length) {
         const remainingPhases = phases.slice(currentPhaseIndex + 1);
-        const SYNTHESIS_PHASE_IDS = new Set(["phase_19", "phase_23", "phase_24"]);
-        const hasSynthesisRemaining = remainingPhases.some((p: any) => SYNTHESIS_PHASE_IDS.has(p.id));
+        const hasSynthesisRemaining = remainingPhases.some((p: any) => PAR_OPTIONAL_SYNTHESIS_PHASES.has(p.id));
         if (hasSynthesisRemaining) {
           console.log(`[TERMINAL-EXIT] Session ${sessionId}: Terminal conditions met but synthesis phases remain — terminal exit BLOCKED`);
         }

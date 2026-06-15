@@ -1,0 +1,57 @@
+Yes. I’d add these downstream hardening notes:
+
+Add 1 — make settlement idempotent.
+The settlement flag should be safe to emit twice. If pass path emits it and a finally also emits it, that must not corrupt audit or state.
+
+Add 2 — use finally for settlement.
+Do not trust humans to cover every branch manually. Wrap semantic enforcement so settlement emission happens in finally, with the result reason attached.
+
+Add 3 — distinguish “degraded-but-usable” from “degraded-and-empty.”
+Retained Phase 19 output should only feed synthesis if it passes minimum content checks: non-empty, non-refusal, non-error, route-relevant.
+
+Add 4 — candidate priority order.
+Define order explicitly:
+
+1. clean merged phase output
+2. retained degraded optional synthesis output
+3. last valid analytical phase output
+4. rescue fallback
+
+Otherwise synthesis may pick stale or worse content.
+
+Add 5 — prevent refusal text from becoming a candidate.
+Any fastpath_provider_refusal, provider exhaustion, “I can’t help,” or retry scaffold must be candidate-ineligible.
+
+Add 6 — add an invariant test.
+After Phase 19 settlement, exactly one of these must be true:
+
+mergedOutputPresent
+degradedRetainedOutputPresent
+explicitlySkippedOptionalPhase
+terminalEnforcementFailure
+
+No ambiguous state.
+
+Add 7 — audit-loop safety net should read settlement state.
+If safety net fires, it should know whether it fired before or after settlement. That prevents false default_no_route_marker_matched failures.
+
+Add 8 — protect against PAR over-exemption.
+The exemption should require both:
+
+routeFamily === PAR
+AND phaseId in SYNTHESIS_PHASE_IDS
+
+Not just one.
+
+Add 9 — add replay report requirement.
+After fix, run 31497/31501/31502 and require a small report showing:
+
+old failure point
+new settlement event
+candidate selected
+terminal state
+
+Add 10 — add watchdog for synthesis wait.
+If synthesis waits too long for settlement, fail with a clear phase_settlement_timeout audit event, not a generic infra failure.
+
+I’d append those to the note.

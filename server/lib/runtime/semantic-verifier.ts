@@ -66,6 +66,45 @@ function computeOutputHash(output: string): string {
   return createHash("sha256").update(output).digest("hex");
 }
 
+/**
+ * Route and phase classification context for the semantic verifier.
+ * Passed by phase-controller to apply route-specific verdict interpretation.
+ */
+export interface ParPolicyContext {
+  /** The session's locked route family (from adaptiveIntelligence). */
+  lockedRouteFamily: string | null;
+  /** True when the phase is a synthesis/packaging phase (phase_19/23/24). */
+  isSynthesisPackagingPhase: boolean;
+  /**
+   * True when BOTH: lockedRouteFamily === "personal_advisory_reflection"
+   * AND phaseId ∈ PAR_OPTIONAL_SYNTHESIS_PHASES.
+   * When true, major_failure from structural divergence is downgraded to
+   * repairable — packaging transformation of grief/reflective content
+   * is expected to differ structurally from prior analytical blocks.
+   */
+  isParOptionalSynthesisPhase: boolean;
+}
+
+/**
+ * Returns true when the semantic result indicates genuine corruption or
+ * provider refusal — cases that should NOT be downgraded even for PAR
+ * synthesis phases.
+ */
+function _looksLikeCorruptionOrRefusal(result: SemanticVerificationResult): boolean {
+  const r = (result.reason || "").toLowerCase();
+  // Provider refusal markers (from openai.ts [REFUSAL]: prefix)
+  if (r.includes("[refusal]") || r.includes("refusal")) return true;
+  // Corruption / null output
+  if (r.includes("corrupt") || r.includes("null output") || r.includes("empty output")) return true;
+  // Unsafe / harmful content
+  if (r.includes("unsafe") || r.includes("harmful")) return true;
+  // User-question completely irrelevant (not structural packaging mismatch)
+  if (r.includes("entirely unrelated") || r.includes("completely unrelated")) return true;
+  // Score of 0 with no structural mention almost always means hard failure, not packaging
+  if (result.coherenceScore === 0 && !r.includes("struct")) return true;
+  return false;
+}
+
 export async function runInterPhaseSemanticVerification(
   sessionId: number,
   currentPhaseId: string,
@@ -78,6 +117,10 @@ export async function runInterPhaseSemanticVerification(
   // Anthropic/Gemini BYOK keys must NOT be passed here — they cannot
   // authenticate against the OpenAI API.
   userApiKey?: string,
+  // Task #1984 — route+phase policy context. When isParOptionalSynthesisPhase
+  // is true, major_failure from structural divergence is downgraded to
+  // repairable. Omitting this parameter preserves existing behaviour.
+  policyContext?: ParPolicyContext,
 ): Promise<SemanticVerificationResult> {
   if (totalPhasesInRoute <= MIN_PHASES_FOR_VERIFICATION - 1) {
     return {
@@ -103,19 +146,48 @@ export async function runInterPhaseSemanticVerification(
   const idempotencyKey = `${sessionId}:${currentPhaseId}:${outputHash}`;
 
   const inflight = _verificationCache.get(idempotencyKey);
+  let rawResult: SemanticVerificationResult;
   if (inflight) {
     console.log(
       `[SEMANTIC-VERIFY-SKIPPED-DUPLICATE] Session ${sessionId} phase ${currentPhaseId}: ` +
       `duplicate completion signal detected — idempotency key already in-flight or processed ` +
-      `(outputHash=${outputHash}). Returning existing result without re-running verification.`,
+      `(outputHash=${outputHash}). Awaiting existing promise without re-running verification.`,
     );
-    return inflight;
+    rawResult = await inflight;
+  } else {
+    const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput, userApiKey);
+    _verificationCache.set(idempotencyKey, verificationPromise);
+    verificationPromise.finally(() => _verificationCache.delete(idempotencyKey));
+    rawResult = await verificationPromise;
   }
 
-  const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput, userApiKey);
-  _verificationCache.set(idempotencyKey, verificationPromise);
-  verificationPromise.finally(() => _verificationCache.delete(idempotencyKey));
-  return verificationPromise;
+  // Task #1984: PAR synthesis phase category guard.
+  // When isParOptionalSynthesisPhase is true, a major_failure verdict caused by
+  // structural divergence from prior analytical blocks is downgraded to repairable.
+  // Packaging/synthesis transformation of grief or reflective content is EXPECTED
+  // to look structurally different from the analytical phases that precede it.
+  // Genuine corruption, refusal, or user-question irrelevance are NOT downgraded
+  // (checked by _looksLikeCorruptionOrRefusal).
+  if (
+    policyContext?.isParOptionalSynthesisPhase === true &&
+    policyContext.lockedRouteFamily === "personal_advisory_reflection" &&
+    rawResult.verdict === "major_failure" &&
+    !_looksLikeCorruptionOrRefusal(rawResult)
+  ) {
+    console.log(
+      `[SEMANTIC-VERIFY-PAR] Session ${sessionId} phase ${currentPhaseId}: ` +
+      `PAR synthesis/packaging phase — major_failure downgraded to repairable. ` +
+      `Structural divergence from prior analytical blocks is expected during packaging. ` +
+      `Original reason: ${rawResult.reason?.slice(0, 200)}`,
+    );
+    return {
+      ...rawResult,
+      verdict: "repairable",
+      reason: `${rawResult.reason} [PAR synthesis packaging phase: structural divergence from prior analytical blocks is expected — major_failure downgraded to repairable for personal_advisory_reflection route]`,
+    };
+  }
+
+  return rawResult;
 }
 
 async function _runVerification(
