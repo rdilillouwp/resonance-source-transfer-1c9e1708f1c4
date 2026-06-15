@@ -3600,3 +3600,9 @@ id = "13RElD2ahZkrhzuTCDERF"
 uri = "file://.local/downloads/task-1969-benchmark-results.json"
 type = "unspecified"
 title = "Task-1969 T2-A Benchmark Results"
+
+[[outputs]]
+id = "ZuOQApBiqAlUF61QcSZA3"
+uri = "file://.local/downloads/par-grief-replay-report.md"
+type = "text"
+title = "PAR Grief Session Replay Report (Sessions 31497, 31501, 31502)"
