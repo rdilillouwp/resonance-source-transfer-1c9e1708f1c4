@@ -4416,6 +4416,7 @@ function validateFactualDetection(): void {
     "Who is the CEO of Apple?",
     "Who's the CEO of Apple?",
     "When did World War 2 end?",
+    "When's the next lunar eclipse?",
     "Where is the Eiffel Tower?",
     "Where's the Eiffel Tower?",
     "How many continents are there?",
