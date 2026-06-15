@@ -68,12 +68,12 @@ args = "npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output bench
 name = "Benchmark-T2A-1968"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "OPENAI_COMPLETIONS_URL=\"http://localhost:1106/modelfarm/openai/chat/completions\" npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2a-batch --fixtures biz-02,car-01,car-02,grief-03 --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --output benchmarks/competitive/track2/task-1968-post-fix"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "OPENAI_COMPLETIONS_URL=\"http://localhost:1106/modelfarm/openai/chat/completions\" npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2a-batch --fixtures biz-03,rel-01,rel-02,grief-01,grief-03 --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --output benchmarks/competitive/track2/task-1969-final"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
