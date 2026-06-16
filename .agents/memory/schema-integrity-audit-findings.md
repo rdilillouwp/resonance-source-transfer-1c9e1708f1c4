@@ -79,6 +79,6 @@ Hash `b1b60829...` (timestamp 2026-03-20T08:14:21Z) = old version of `0048_phase
 
 ## Remaining Drift
 
-Only `0066_session_fk_cascade.sql` remains unapplied: 7 FKs without ON DELETE CASCADE. Session deletion will fail with FK violation. This is medium risk and should be addressed in a follow-up.
+Only `0066_session_fk_cascade.sql` remains unapplied: 7 FKs without ON DELETE CASCADE. Session deletion will fail with FK violation. This MUST be applied before any feature that deletes session rows is implemented.
 
 **Why this matters for future agents:** Any agent touching document attachment features can now assume `document_chunks` exists. The `0066_session_fk_cascade` gap means session row deletion is blocked — any feature that deletes sessions must handle FK violations or wait until that migration is applied.
