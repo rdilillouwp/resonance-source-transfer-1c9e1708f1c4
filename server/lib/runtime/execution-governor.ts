@@ -118,6 +118,25 @@ export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
 
 export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 120_000 };
 
+// Task #2002 — PAR DG budget cap (policy-gated).
+// Maps lockedRouteFamily → a DG execution budget override that takes precedence
+// over the tier budget inside getDGExecutionBudget. Applies only to the DG phase.
+// Non-DG phase budget functions (getExecutionBudget, getSynthesisBudget) are
+// completely unaffected by this map.
+//
+// Policy values (project-owner confirmed, canonical source):
+//   personal_advisory_reflection: maxCalls=8, maxTimeMs=120_000
+//   Applies regardless of tier (LOW/MEDIUM/HIGH all receive the same cap).
+//   Rationale: reuses TIER_BUDGETS.LOW — prevents MEDIUM/HIGH PAR sessions from
+//   inheriting ethics-sized DG budgets. LOW sessions already receive this budget
+//   so the cap has no effect on them.
+//
+// IMPORTANT: routeProfile must never be used as a lookup key here.
+// Only lockedRouteFamily (the governor-locked value) is a valid lookup key.
+export const LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES: Partial<Record<string, ExecutionBudget>> = {
+  personal_advisory_reflection: { maxCalls: 8, maxTimeMs: 120_000 },
+};
+
 export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
 
 export interface SynthesisBudget {
@@ -1359,13 +1378,14 @@ export function getExecutionBudget(
  *      is absent; never falls back to raw `routeProfile` or pre-governor
  *      classifier output
  *
- * No PAR-specific budget cap is introduced here. The canonical tier-based
- * budget is returned for every route because no authoritative PAR DG cap
- * exists in specifications, audits, or task definitions. If product policy
- * later defines a PAR-specific cap it must be added in a separate task.
+ * Task #2002 — PAR DG budget cap applied here. `LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES`
+ * is consulted after the express check and before the tier budget lookup. For
+ * `personal_advisory_reflection` sessions this enforces `{ maxCalls: 8,
+ * maxTimeMs: 120_000 }` regardless of tier, preventing MEDIUM/HIGH PAR sessions
+ * from inheriting ethics-sized DG budgets. Non-DG budget functions are unaffected.
  *
  * Emits a `dg_budget_resolved` audit event for every DG budget decision so
- * the authority source is observable from the audit trail alone.
+ * the authority source and override path are observable from the audit trail alone.
  *
  * @param tier - Governor tier for the session.
  * @param lockedRouteFamily - The governor-locked route family (authoritative).
@@ -1405,8 +1425,18 @@ export function getDGExecutionBudget(
     budget = { ...EXPRESS_BUDGET_OVERRIDE };
     routeOverrideApplied = true;
   } else {
-    const { tier: normalizedTier } = normalizeExecutionTier(tier, { sessionId });
-    budget = { ...TIER_BUDGETS[normalizedTier] };
+    // Precedence: (1) lockedRouteFamily override → (2) tier budget → (3) default fallback
+    // IMPORTANT: routeProfile must never be used to trigger this override.
+    const routeOverride = lockedRouteFamily
+      ? LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES[lockedRouteFamily]
+      : undefined;
+    if (routeOverride) {
+      budget = { ...routeOverride };
+      routeOverrideApplied = true;
+    } else {
+      const { tier: normalizedTier } = normalizeExecutionTier(tier, { sessionId });
+      budget = { ...TIER_BUDGETS[normalizedTier] };
+    }
   }
 
   const tierBudget = isExpressRoute
@@ -1416,6 +1446,7 @@ export function getDGExecutionBudget(
   if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
     logSessionEvent(sessionId, "dg_budget_resolved", {
       phase: "DG",
+      tier,
       tierBudget: { maxCalls: tierBudget.maxCalls, maxTimeMs: tierBudget.maxTimeMs },
       lockedRouteFamily: effectiveRouteFamily,
       routeAuthoritySource: canonicalAuth.source,
