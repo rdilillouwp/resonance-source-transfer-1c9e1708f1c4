@@ -46,4 +46,4 @@ description: Key bugs found across 7 rounds of 84 parallel behavioral explores o
 **`diagnostic_software_architecture` no dedicated synthesis builder**: falls through to generic builder.
 
 ## How to apply
-When implementing fixes, check rescue path and ECPE path first (highest blast radius). Security fixes (XSS, OAuth, SSRF) should be treated as P0. Memory leak fix (phase-reuse-cache) prevents server degradation over time.
+When implementing fixes, check rescue path and ECPE path first (highest blast radius). Security fixes (XSS, OAuth, SSRF) MUST be treated as P0 — they are never deferred. Memory leak fix (phase-reuse-cache) prevents server degradation over time.
