@@ -3805,6 +3805,12 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       certificationForbiddenReasons: result.details.certificationForbiddenReasons,
       forcedDegraded: result.details.forcedDegradedReasons.length > 0,
       forcedDegradedReasons: result.details.forcedDegradedReasons,
+      certificationDecision: {
+        blockers: result.details.certificationForbiddenReasons,
+        degraders: result.details.forcedDegradedReasons,
+        observabilityOnlySignals: ["spine_integrity_passed"],
+        certRequirements: [],
+      },
     },
   });
 

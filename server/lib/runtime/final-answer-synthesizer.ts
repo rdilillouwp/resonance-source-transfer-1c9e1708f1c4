@@ -9516,7 +9516,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       }
       // ─────────────────────────────────────────────────────────────────────────
 
-      const step1Result = applyFinalIntentGuard({
+      const step1Result = await applyFinalIntentGuard({
         synthesizedOutput: _tiGateBodyFinal,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
@@ -9696,7 +9696,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      const step2Base = applyFinalIntentGuard({
+      const step2Base = await applyFinalIntentGuard({
         synthesizedOutput: retry1.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,

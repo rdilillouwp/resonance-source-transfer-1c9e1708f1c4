@@ -173,7 +173,6 @@ export async function runQualityGate(
         },
       ],
       maxTokens: 2000,
-      temperature: 0,
       skipInspection: true,
     });
 
@@ -334,7 +333,6 @@ export async function runQualityGate(
         { role: "user", content: refinementPrompt },
       ],
       maxTokens: 16000,
-      temperature: 0,
       skipInspection: true,
     });
 

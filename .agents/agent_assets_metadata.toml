@@ -3618,3 +3618,15 @@ id = "JKq58SogjXpcc_ay1Gj6I"
 uri = "file://.local/downloads/FK_CASCADE_AUDIT.md"
 type = "text"
 title = "FK_CASCADE_AUDIT.md"
+
+[[outputs]]
+id = "0JqjhHVdBxIXgi18XYJyZ"
+uri = "file://.local/downloads/SPINE_INTEGRITY_IMPACT_REPORT.md"
+type = "text"
+title = "Spine Integrity Impact Report"
+
+[[outputs]]
+id = "lNyBzqefBL2pebTpao3-h"
+uri = "file://.local/downloads/CERTIFICATION_DECISION_MATRIX.md"
+type = "text"
+title = "Certification Decision Matrix"

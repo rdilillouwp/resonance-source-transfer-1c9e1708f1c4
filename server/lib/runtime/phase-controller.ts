@@ -11709,7 +11709,7 @@ async function advanceSessionInner(
             semanticVerdict: semanticResult.verdict,
             coherenceScore: semanticResult.coherenceScore,
             reason: (semanticResult.reason ?? "").slice(0, 200),
-            lockedRouteFamily: _semCanonicalAuth?.family ?? null,
+            lockedRouteFamily: _semCanonicalAuth?.effectiveFamily ?? null,
             isPersonalAdvisory: _semCanonicalAuth?.isPersonalAdvisory ?? false,
             note: "PAR optional synthesis phase: enforcement gate did not fire, phase merge proceeds",
           }).catch(() => { /* non-fatal */ });

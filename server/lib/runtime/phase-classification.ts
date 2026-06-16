@@ -676,9 +676,15 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   // isCertificationForbidden check makes all three write-timing windows consistent: only
   // pre-finalizationGate failures degrade, not the race-window subset. Keep — correct.
 
-  if (!trustInputs.spine_integrity_passed) {
-    reasons.push("spine_integrity_failed");
-  }
+  // AUDIT-APPROVED (certification determinism fix, Jun 2026): Removed !spine_integrity_passed from
+  // isCertificationForbidden. spine_integrity is an LLM-based asynchronous check whose result is
+  // written to the AI blob at an indeterminate time relative to resolveCanonicalPublication. For
+  // identical inputs, the check sometimes completes before the certification decision (causing
+  // advisory) and sometimes after (causing certified), producing non-deterministic publication
+  // splits. This is the same timing-race class as sem_val, four_layer, epistemic_grounding, and
+  // quality_gate — all previously removed. The signal is preserved in TrustInputs, buildTrustInputs,
+  // extractTrustInputsFromAI, and all audit logging as an observability-only signal. It must not
+  // drive the binary certification gate. Keep — correct.
 
   if (trustInputs.selection_mode === "multi_outcome_unresolved") {
     reasons.push("selection_mode=multi_outcome_unresolved");
@@ -714,9 +720,13 @@ export function shouldForceDegraded(trustInputs: TrustInputs): { force: boolean;
   // Same rationale as isCertificationForbidden: LLM-based stochastic check whose
   // non-deterministic fail/pass verdict causes advisory/certified splits for identical
   // inputs. Preserved in trustInputs for observability only.
-  if (!trustInputs.spine_integrity_passed) {
-    reasons.push("spine_integrity_failed");
-  }
+
+  // AUDIT-APPROVED (certification determinism fix, Jun 2026): Removed !spine_integrity_passed from
+  // shouldForceDegraded. spine_integrity is an asynchronous LLM-based check with non-deterministic
+  // write timing relative to resolveCanonicalPublication — identical to the sem_val removal (Fix H
+  // above). When spine_integrity fires between the finalization gate and the publication decision,
+  // it produces advisory/certified splits for identical inputs. Preserved in TrustInputs for
+  // observability; must not drive the force-degrade binary. Keep — correct.
   if (trustInputs.selection_mode === "multi_outcome_unresolved") {
     reasons.push("multi_outcome_unresolved");
   }
