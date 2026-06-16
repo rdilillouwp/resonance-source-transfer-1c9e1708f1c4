@@ -33,7 +33,7 @@ import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase } from "./sufficiency-gate";
 import { logSessionEvent, logTelemetryEvent } from "./audit-logger";
 import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
-import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
+import { isRequiredPhase, getPhaseClassification, resolveCanonicalRouteAuthority } from "./phase-classification";
 import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation } from "./route-detection";
 import { type RoutingDecisionTrace, inferTierFromPhaseCount } from "../route-governance";
@@ -1344,6 +1344,93 @@ export function getExecutionBudget(
 }
 
 /**
+ * Task #1995 (H15 fix) — DG budget route authority resolver.
+ *
+ * Returns the execution budget for the Decision-Guidance (DG) phase using
+ * `lockedRouteFamily` as the sole authoritative route source. This fixes
+ * H15: the previous call site passed a stale session `routeProfile` column
+ * which could be `"decision"` or `"decision_ethics_tradeoff"` even after
+ * the governor had locked the route to `personal_advisory_reflection`
+ * (grief, relationship, personal-advisory sessions).
+ *
+ * Authority resolution order (mirrors resolveCanonicalRouteAuthority):
+ *   1. `lockedRouteFamily` — highest authority (governor-locked value)
+ *   2. Canonical route authority resolver — consulted when lockedRouteFamily
+ *      is absent; never falls back to raw `routeProfile` or pre-governor
+ *      classifier output
+ *
+ * No PAR-specific budget cap is introduced here. The canonical tier-based
+ * budget is returned for every route because no authoritative PAR DG cap
+ * exists in specifications, audits, or task definitions. If product policy
+ * later defines a PAR-specific cap it must be added in a separate task.
+ *
+ * Emits a `dg_budget_resolved` audit event for every DG budget decision so
+ * the authority source is observable from the audit trail alone.
+ *
+ * @param tier - Governor tier for the session.
+ * @param lockedRouteFamily - The governor-locked route family (authoritative).
+ * @param options.sessionId - Required for audit emission; fire-and-forget.
+ * @param options.isDecisionSession - Stale pre-governor flag; consulted only
+ *   by resolveCanonicalRouteAuthority as a last resort.
+ * @param options.routeProfile - Passed through to resolveCanonicalRouteAuthority
+ *   only as a secondary signal when lockedRouteFamily is absent — never used
+ *   directly as the budget discriminant.
+ */
+export function getDGExecutionBudget(
+  tier: GovernorTier,
+  lockedRouteFamily: string | null | undefined,
+  options?: {
+    sessionId?: number | null;
+    isDecisionSession?: boolean;
+    routeProfile?: string | null;
+  },
+): ExecutionBudget {
+  const sessionId = options?.sessionId ?? null;
+
+  const canonicalAuth = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: lockedRouteFamily ?? null,
+    isDecisionSession: options?.isDecisionSession ?? false,
+    routeProfile: options?.routeProfile ?? null,
+    consumerName: "dg_budget",
+    sessionId: sessionId ?? undefined,
+  });
+
+  const effectiveRouteFamily = canonicalAuth.effectiveFamily;
+  const isExpressRoute = effectiveRouteFamily === "express";
+
+  let budget: ExecutionBudget;
+  let routeOverrideApplied = false;
+
+  if (isExpressRoute) {
+    budget = { ...EXPRESS_BUDGET_OVERRIDE };
+    routeOverrideApplied = true;
+  } else {
+    const { tier: normalizedTier } = normalizeExecutionTier(tier, { sessionId });
+    budget = { ...TIER_BUDGETS[normalizedTier] };
+  }
+
+  const tierBudget = isExpressRoute
+    ? EXPRESS_BUDGET_OVERRIDE
+    : TIER_BUDGETS[normalizeExecutionTier(tier, { sessionId }).tier];
+
+  if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
+    logSessionEvent(sessionId, "dg_budget_resolved", {
+      phase: "DG",
+      tierBudget: { maxCalls: tierBudget.maxCalls, maxTimeMs: tierBudget.maxTimeMs },
+      lockedRouteFamily: effectiveRouteFamily,
+      routeAuthoritySource: canonicalAuth.source,
+      routeOverrideApplied,
+      finalBudget: { maxCalls: budget.maxCalls, maxTimeMs: budget.maxTimeMs },
+      conflictDetected: canonicalAuth.conflictDetected,
+    }).catch((err: unknown) => {
+      console.warn("[execution-governor] dg_budget_resolved audit failed:", err instanceof Error ? err.message : String(err));
+    });
+  }
+
+  return budget;
+}
+
+/**
  * Task #1075 — defense-in-depth lookup.
  *
  * Returns the synthesis budget for `tier`. If `tier` is not a known
@@ -1500,6 +1587,52 @@ export function checkBudgetExceeded(
   if (elapsedMs > timeCeilingMs) {
     const label = progress && progress.completedPhases >= 3 && routeProfile !== "express" ? "ETA-based" : "fixed";
     return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${timeCeilingMs}ms for ${resolvedTier} tier (${label})` };
+  }
+  return { exceeded: false, reason: null };
+}
+
+/**
+ * Task #1995 — checks whether the execution budget (expressed as a pre-resolved
+ * `ExecutionBudget` object) has been exceeded.
+ *
+ * This variant is used by the DG execution loop so that the budget resolved by
+ * `getDGExecutionBudget` (which uses `lockedRouteFamily` as the authoritative
+ * route source) actually drives enforcement — rather than having the call site
+ * re-resolve the budget via `checkBudgetExceeded` (which would re-read stale
+ * `routeProfile`).
+ *
+ * The ETA-based time-ceiling extension logic from `checkBudgetExceeded` is
+ * replicated here so enforcement behaviour is identical once the budget is
+ * determined.
+ *
+ * @param resolvedBudget - Pre-resolved `ExecutionBudget` from `getDGExecutionBudget`.
+ * @param tier - The effective `GovernorTier`; used only in the reason string.
+ * @param callCount - Number of model calls made so far.
+ * @param elapsedMs - Wall-clock milliseconds elapsed.
+ * @param isExpressRoute - True when the resolved budget came from the express override.
+ * @param progress - Optional phase-progress for ETA-based ceiling extension.
+ */
+export function checkBudgetExceededWithResolvedBudget(
+  resolvedBudget: ExecutionBudget,
+  tier: GovernorTier,
+  callCount: number,
+  elapsedMs: number,
+  isExpressRoute: boolean,
+  progress?: { completedPhases: number; totalPhases: number },
+): { exceeded: boolean; reason: string | null } {
+  if (callCount > resolvedBudget.maxCalls) {
+    return { exceeded: true, reason: `Call budget exceeded: ${callCount}/${resolvedBudget.maxCalls} calls for ${tier} tier (DG-resolved)` };
+  }
+  let timeCeilingMs = resolvedBudget.maxTimeMs;
+  if (progress && progress.completedPhases >= 3 && !isExpressRoute) {
+    const avgMsPerPhase = elapsedMs / progress.completedPhases;
+    const remainingPhases = Math.max(0, progress.totalPhases - progress.completedPhases);
+    const estimatedTotalMs = elapsedMs + avgMsPerPhase * remainingPhases;
+    timeCeilingMs = Math.max(estimatedTotalMs + 300_000, resolvedBudget.maxTimeMs);
+  }
+  if (elapsedMs > timeCeilingMs) {
+    const label = progress && progress.completedPhases >= 3 && !isExpressRoute ? "ETA-based" : "fixed";
+    return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${timeCeilingMs}ms for ${tier} tier (DG-resolved, ${label})` };
   }
   return { exceeded: false, reason: null };
 }

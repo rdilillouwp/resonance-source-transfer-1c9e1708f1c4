@@ -138,6 +138,8 @@ import {
   buildEscalationEvent,
   checkRuntimeSufficiency,
   checkBudgetExceeded,
+  getDGExecutionBudget,
+  checkBudgetExceededWithResolvedBudget,
   classifyDecisionType,
   classifyPreSynthesisDecisionType,
   formatUnderdeterminedOutput,
@@ -1560,7 +1562,24 @@ async function runSequentialLoop(
 
       const budgetLoopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
       const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
-      const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, routeProfile, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length }, { sessionId });
+      // Task #1995 (H15 fix): use lockedRouteFamily as the authoritative route source for DG budget
+      // resolution. The session routeProfile column is stamped pre-governor and can be stale
+      // (e.g. "decision_ethics_tradeoff") even when the governor locked to personal_advisory_reflection.
+      // getDGExecutionBudget resolves authority via resolveCanonicalRouteAuthority and never uses
+      // routeProfile directly as the budget discriminant.
+      const _dgLockedRouteFamily = (typeof budgetLoopAI.lockedRouteFamily === "string" && budgetLoopAI.lockedRouteFamily.length > 0)
+        ? budgetLoopAI.lockedRouteFamily as string
+        : null;
+      const _dgResolvedBudget = getDGExecutionBudget(governorTier, _dgLockedRouteFamily, {
+        sessionId,
+        isDecisionSession: budgetDecisionExempt,
+        routeProfile,
+      });
+      const _dgIsExpressRoute = _dgLockedRouteFamily === "express";
+      // Use checkBudgetExceededWithResolvedBudget so the DG-resolved budget (which used
+      // lockedRouteFamily as the authority source) actually drives enforcement — not a
+      // parallel checkBudgetExceeded call that would re-read stale routeProfile.
+      const budgetCheck = checkBudgetExceededWithResolvedBudget(_dgResolvedBudget, governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, _dgIsExpressRoute, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length });
       if (budgetCheck.exceeded && !budgetDecisionExempt) {
         console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.`);
         await storage.createAuditLog({
