@@ -11120,6 +11120,20 @@ async function advanceSessionInner(
             console.warn(`[ECPE] Session ${sessionId}: Evidence quarantined at phase ${currentPhase.id} — patched adaptiveIntelligence`);
           }
         }
+
+        // Task #1997 — False authority detection.
+        // This patch MUST run outside the `if (ecpeResult.report)` block above.
+        // `report` is nullable — when it is null the credibility-gate claims are absent, but
+        // false-authority detection is independent of claim gating and must still persist.
+        // Omitting the patch here would silently allow false-authority sessions to be certified.
+        if (ecpeResult.hasAcceptedUnverifiedClaim) {
+          await patchAdaptiveIntelligence(sessionId, {
+            ecpePipelineResult: {
+              hasAcceptedUnverifiedClaim: true,
+            },
+          }).catch(err => console.warn(`[ECPE] Session ${sessionId}: Failed to patch hasAcceptedUnverifiedClaim:`, err));
+          console.warn(`[ECPE] Session ${sessionId}: False authority detected at phase ${currentPhase.id} — hasAcceptedUnverifiedClaim patched to adaptiveIntelligence`);
+        }
       } else {
         const { intakeEvidenceOnly } = await import("./ecpe/pipeline-hook");
         await intakeEvidenceOnly(sessionId, result.output, currentPhase.id);

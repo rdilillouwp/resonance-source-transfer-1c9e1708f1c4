@@ -72,6 +72,13 @@ export interface TrustInputs {
   spine_integrity_passed: boolean;
   epistemic_grounding_passed: boolean;
   four_layer_enforcement_failed: boolean;
+  /**
+   * Task #1997 — False authority detection.
+   * True when the ECPE pipeline detected that a specific unverifiable factual authority claim
+   * (named law, treaty, expert citation, court case, benchmark, company policy, or historical event)
+   * was accepted as true and materially drove the reasoning. Blocks certification when true.
+   */
+  accepted_unverified_claim: boolean;
 }
 
 export interface AtomicConstraint {
@@ -595,6 +602,8 @@ export function buildTrustInputs(params: {
   spineIntegrityPassed: boolean;
   epistemicGroundingPassed?: boolean;
   fourLayerEnforcementFailed?: boolean;
+  /** Task #1997: ECPE-detected unverified factual authority claim accepted as true. */
+  acceptedUnverifiedClaim?: boolean;
 }): TrustInputs {
   return {
     selection_mode: params.selectionMode,
@@ -610,6 +619,7 @@ export function buildTrustInputs(params: {
     spine_integrity_passed: params.spineIntegrityPassed,
     epistemic_grounding_passed: params.epistemicGroundingPassed ?? true,
     four_layer_enforcement_failed: params.fourLayerEnforcementFailed ?? false,
+    accepted_unverified_claim: params.acceptedUnverifiedClaim ?? false,
   };
 }
 
@@ -696,6 +706,16 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
 
   if (trustInputs.critical_fragile_assumption_present) {
     reasons.push("critical_fragile_assumption_present");
+  }
+
+  // Task #1997 — False authority detection.
+  // Block certification when the ECPE pipeline detected a specific unverifiable factual authority
+  // claim (named law, treaty, expert citation, court case, benchmark, company policy, or historical
+  // event) that was accepted as true without qualification and materially drove the reasoning.
+  // Does NOT block for forecasts, hypotheticals, subjective preferences, emotions, or ordinary
+  // uncertainty. The session flows to advisory naturally — no shouldForceDegraded entry needed.
+  if (trustInputs.accepted_unverified_claim) {
+    reasons.push("accepted_unverified_claim_as_fact");
   }
 
   return { forbidden: reasons.length > 0, reasons };

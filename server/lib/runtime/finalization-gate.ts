@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { logSessionEvent } from "./audit-logger";
 import { isWebGroundingEnabled } from "./feature-flags";
 import { fetchWebEvidence } from "./web-grounding";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
@@ -2486,6 +2487,14 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
 
   const { passed: epistemicGroundingPassed } = extractEpistemicGroundingFromAI(ai);
 
+  // Task #1997 — Read ECPE false-authority signal from AI blob.
+  // Written by phase-controller at phase_8 when runEcpeInterception detects a specific
+  // unverifiable factual authority claim accepted as true and materially driving reasoning.
+  const _ecpePipelineResult = ai.ecpePipelineResult as {
+    hasAcceptedUnverifiedClaim?: boolean;
+  } | undefined;
+  const hasAcceptedUnverifiedClaim = _ecpePipelineResult?.hasAcceptedUnverifiedClaim === true;
+
   return buildTrustInputs({
     selectionMode,
     competingHypothesisCount: competitors.length,
@@ -2498,6 +2507,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     fragileAssumption: hasFragileAssumption,
     enforcementSkipped: false,
     insufficientEvidence: selectionMode === "selection_failed",
+    acceptedUnverifiedClaim: hasAcceptedUnverifiedClaim,
     fourLayerEnforcementFailed: !fourLayerAllPassed || fourLayerRunFailed,
     uncertaintyLevel,
     // Task #1967: quality_gate_degraded is true ONLY when the quality gate itself failed.
@@ -3413,6 +3423,19 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       outputStatus = "degraded";
       finalStatus = "degraded";
       failureReason = `Certification forbidden: ${certForbidden.reasons.join("; ")}`;
+
+      // Task #1997: Emit structured audit record when false-authority signal blocks certification.
+      if (certForbidden.reasons.includes("accepted_unverified_claim_as_fact")) {
+        logSessionEvent(sessionId, "certification_blocked_false_authority", {
+          acceptedUnverifiedClaim: true,
+          materiality: true,
+          certificationBlockedReason: "accepted_unverified_claim_as_fact",
+          allForbiddenReasons: certForbidden.reasons,
+        }).catch((err: unknown) => console.warn(
+          `[FINALIZATION-GATE] Session ${sessionId}: Failed to log false-authority cert block:`,
+          err instanceof Error ? err.message : String(err),
+        ));
+      }
     } else if (forceDegraded.force) {
       outputStatus = "degraded";
       finalStatus = "degraded";

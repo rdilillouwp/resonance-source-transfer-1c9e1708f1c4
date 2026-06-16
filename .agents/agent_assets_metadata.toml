@@ -3630,3 +3630,9 @@ id = "lNyBzqefBL2pebTpao3-h"
 uri = "file://.local/downloads/CERTIFICATION_DECISION_MATRIX.md"
 type = "text"
 title = "Certification Decision Matrix"
+
+[[outputs]]
+id = "o9UsCoCp6j70TngJhQB_n"
+uri = "file://.local/downloads/FALSE_AUTHORITY_PIPELINE_TRACE.md"
+type = "text"
+title = "FALSE_AUTHORITY_PIPELINE_TRACE.md"
