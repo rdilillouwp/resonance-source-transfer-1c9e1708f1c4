@@ -15,17 +15,40 @@ Never run a benchmark between incremental fixes. Every partial run wastes invite
 4. Run ONE clean batch collection
 5. Score it
 
+---
+
+## HARD STOP RULES — non-negotiable, no exceptions
+
+These are not guidelines. When any of these conditions is met, **STOP IMMEDIATELY**, report to the user, and wait. Do not resume, do not wipe and retry, do not "keep going."
+
+**Rule 1 — First fixture all-failed:**
+If the first complete fixture (all 3 runs) returns `pub=failed`, providers are down. STOP. Tell the user: "First fixture all-failed — providers are down. Benchmark aborted. No further sessions will be dispatched." Do not touch grief-01, do not touch rel-02, do not touch anything else.
+
+**Rule 2 — Collector exits 1 (ABORT):**
+If `collect-track2.ts` exits with code 1 and prints `[T2-A ABORT]`, the run is dead. STOP. Do not wipe the output dir. Do not resume. Do not re-run. Report the abort reason to the user and wait for explicit instruction.
+
+**Rule 3 — App restart during collection:**
+If the app restarts while sessions are in flight, all in-flight sessions are dead. STOP. Do not wipe session state and start fresh. Report to the user: "App restarted mid-run, in-flight sessions are dead. Need your instruction before proceeding."
+
+**Rule 4 — No grinding:**
+Never invoke the collector more than 3 times in a single benchmark session. After 3 invocations, if sessions are still not terminal, STOP and report. The 2-minute tool ceiling and the resume mechanism are not an invitation to resume indefinitely.
+
+**Rule 5 — No scoring a broken run:**
+If the run was aborted (exit 1) or produced >50% failed sessions, do not run the scorer. Report the raw pub_states and stop. A score on a broken run is meaningless and wastes credits.
+
+---
+
 ## T2-A Batch Collection (correct command)
 
 ```bash
 export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
 npx tsx scripts/benchmarks/competitive/collect-track2.ts \
   --mode t2a-batch \
-  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
+  --invite-codes BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
   --output benchmarks/competitive/track2/<task-dir>
 ```
 
-- concurrency is auto-derived from the invite-code pool (5 codes = concurrency 5)
+- concurrency is auto-derived from the invite-code pool (4 codes = concurrency 4)
 - 15 fixtures × 3 runs = 45 sessions total
 - already-collected files are SKIPPED automatically
 - do NOT use the shell scripts (run-cg-validation-v3/v4.sh) — they run sequentially
@@ -45,12 +68,7 @@ If partial/stale files exist from before a code fix, delete them before re-runni
 
 ```bash
 rm -rf benchmarks/competitive/track2/<task-dir>/t2a/
-```
-
-OR selectively delete only the affected fixtures:
-
-```bash
-rm -f benchmarks/competitive/track2/<task-dir>/t2a/<fixture>--run-*.json
+rm -f benchmarks/competitive/track2/<task-dir>/.session-state.json
 ```
 
 **Why:** Files already on disk are skipped by the collector. Stale files from before a fix will corrupt the score — you'll be scoring a mix of old (broken) and new (fixed) sessions.
@@ -69,14 +87,14 @@ Do NOT run the benchmark until all pending tasks that touch:
 ## Key Infrastructure
 
 - Invite codes: **BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4 only** (concurrency=4)
-- **BENCH-BASELINE is permanently viewOnly** (243+ prior sessions exhausted its write quota) — NEVER include it in --invite-codes; it causes silent dispatch failures
+- **BENCH-BASELINE is permanently viewOnly** — NEVER include it in --invite-codes
 - OPENAI_COMPLETIONS_URL must be set to the Replit modelfarm proxy (not api.openai.com)
-- Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically by collect-track2.ts
+- Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically
 
 ## Resume-Capable Collector
 
-collect-track2.ts now has a resume mechanism using `.session-state.json` in the output dir:
+collect-track2.ts has a resume mechanism using `.session-state.json` in the output dir:
 - After each dispatch, saves `{sessionId, cookie}` immediately (before polling)
-- On re-run, re-attaches to in-progress sessions using saved cookie (bypass headers alone 401)
+- On re-run, re-attaches to in-progress sessions using saved cookie
 - `shouldSkip()` skips sessions whose output files already exist
-- If you need a clean restart: delete `.session-state.json` AND the t2a/ output files for the sessions you want to re-run
+- If you need a clean restart: delete `.session-state.json` AND the t2a/ output files
