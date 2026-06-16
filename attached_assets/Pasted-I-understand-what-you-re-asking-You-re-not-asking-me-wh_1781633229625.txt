@@ -1,0 +1,508 @@
+I understand what you’re asking.
+
+You’re not asking me whether #1990 is a good task.
+You’re not asking me whether the fixes are correct.
+You’re not asking for a review.
+
+You’re asking:
+
+“If I hand this to Replit, what are all the things that can go wrong AFTER it implements exactly what the task says, and what additional requirements need to be added NOW so I don’t discover them three weeks later?”
+
+That’s a different exercise.
+
+For RESONANCE, the most expensive review is:
+
+Task
+↓
+Fix
+↓
+What breaks next?
+↓
+What breaks after that?
+↓
+What assumptions are hidden?
+↓
+What future task does this accidentally create?
+↓
+Write the prevention into the task now.
+
+That’s the lens I’ve been using on #1984.
+
+For #1990, if I were building the expanded implementation package, I’d actually split it into multiple execution streams because the bugs have almost no coupling.
+
+⸻
+
+STREAM A
+
+Certification Correctness + Determinism
+
+Includes:
+
+spine_integrity removal
+accepted_unverified_claim
+T2-A
+T2-D
+certification consistency
+
+Hidden downstream risks
+
+⸻
+
+A1
+
+Spine integrity currently acts as accidental protection.
+
+Removing it may reveal:
+
+false certified sessions
+
+that were being blocked accidentally.
+
+Add:
+
+FULL_CERT_DIFF_REPORT.md
+
+Show:
+
+before
+after
+all fixtures
+
+not only failing fixtures.
+
+⸻
+
+A2
+
+accepted_unverified_claim becomes too broad.
+
+Future failure:
+
+certification rate collapses
+
+because forecasts and uncertainty get flagged.
+
+Need formal definition.
+
+Not optional.
+
+⸻
+
+A3
+
+Certification logic becomes impossible to understand.
+
+Add:
+
+CERTIFICATION_DECISION_MATRIX.md
+
+Generated automatically.
+
+Every blocker.
+
+Every degrade trigger.
+
+Every cert requirement.
+
+⸻
+
+A4
+
+Determinism fix only fixes today’s race.
+
+Add:
+
+20-run replay
+50-run replay
+
+on:
+
+T2-A
+T2-D
+
+not 3-run replay.
+
+⸻
+
+A5
+
+Need audit visibility.
+
+Add:
+
+certificationDecision:
+{
+  blockers:[]
+  degraders:[]
+  certRequirements:[]
+}
+
+into audit trail.
+
+Future debugging becomes trivial.
+
+⸻
+
+STREAM B
+
+False Authority Detection
+
+This is actually its own feature.
+
+Hidden risks
+
+⸻
+
+B1
+
+Detection exists.
+
+Certification gate reads it.
+
+But ECPE never writes it.
+
+Need proof.
+
+Add:
+
+FALSE_AUTHORITY_PIPELINE_TRACE.md
+
+show:
+
+detected
+stored
+read
+used
+
+⸻
+
+B2
+
+Materiality not defined.
+
+Need:
+
+accepted premise
+AND
+premise affects conclusion
+
+or it becomes noise.
+
+⸻
+
+B3
+
+Need adversarial corpus.
+
+Examples:
+
+made-up law
+made-up treaty
+made-up expert
+made-up company
+
+Verify advisory.
+
+⸻
+
+STREAM C
+
+Decision Normalization
+
+This should be isolated.
+
+Hidden risks
+
+⸻
+
+C1
+
+Regex treadmill.
+
+You fix:
+
+guardrails
+
+then:
+
+proceed cautiously
+
+breaks.
+
+Need coverage suite.
+
+⸻
+
+C2
+
+Need canonical normalization table.
+
+Generated file:
+
+NORMALIZATION_MAP.md
+
+Example:
+
+proceed with safeguards
+→ proceed
+launch conditionally
+→ proceed_with_conditions
+do not proceed
+→ reject
+
+Single source of truth.
+
+⸻
+
+C3
+
+Need fuzz test.
+
+Generate 500 paraphrases.
+
+Verify normalization.
+
+⸻
+
+STREAM D
+
+Rewards Atomicity
+
+Hidden risks
+
+⸻
+
+D1
+
+Update atomic.
+
+Read path isn’t.
+
+Need:
+
+100 concurrent grants
+100 concurrent deductions
+
+real concurrency test.
+
+⸻
+
+D2
+
+Need invariant.
+
+After operation:
+
+credits never negative
+maxUses never decreases
+grant count reconciles
+
+⸻
+
+D3
+
+Need audit.
+
+Every reward mutation:
+
+{
+ before,
+ delta,
+ after
+}
+
+⸻
+
+STREAM E
+
+Session Purge
+
+This one is the most dangerous.
+
+Hidden risks
+
+⸻
+
+E1
+
+Split transaction.
+
+Partial delete.
+
+Need:
+
+idempotent purge
+
+test.
+
+⸻
+
+E2
+
+Crash after TX2.
+
+Re-run succeeds.
+
+Mandatory.
+
+⸻
+
+E3
+
+Need purge progress audit.
+
+TX1 complete
+TX2 complete
+TX3 complete
+TX4 complete
+
+Otherwise support becomes impossible.
+
+⸻
+
+E4
+
+Need lock benchmark.
+
+Measure:
+
+before
+after
+
+not assume.
+
+⸻
+
+STREAM F
+
+DG Budget Override
+
+Hidden risks
+
+⸻
+
+F1
+
+Route authority drift.
+
+Must use:
+
+lockedRouteFamily
+
+only.
+
+Not routeProfile.
+
+Ever.
+
+⸻
+
+F2
+
+Need budget audit.
+
+Log:
+
+{
+ tierBudget,
+ routeOverride,
+ finalBudget
+}
+
+for every DG phase.
+
+⸻
+
+F3
+
+Need benchmark.
+
+Verify:
+
+ethics
+PAR
+grief
+relationship
+
+all receive intended budgets.
+
+⸻
+
+STREAM G
+
+FK Cascade Verification
+
+Hidden risks
+
+⸻
+
+G1
+
+Migration journal lies.
+
+Only DB matters.
+
+Need:
+
+FK_CASCADE_AUDIT.md
+
+⸻
+
+G2
+
+Need rollback plan.
+
+If migration partially applies.
+
+⸻
+
+G3
+
+Need live delete test.
+
+Not just schema inspection.
+
+Actually:
+
+insert parent
+insert child
+delete parent
+verify child removed
+
+for every FK.
+
+⸻
+
+What I Would Actually Do
+
+I would not run #1990 as a single implementation task.
+
+I would split it:
+
+1990A
+Certification + Determinism
+1990B
+False Authority Detection
+1990C
+Decision Normalization
+1990D
+Reward Atomicity
+1990E
+Session Purge
+1990F
+DG Budget Routing
+1990G
+FK Cascade Verification
+
+Then for each one:
+
+Root Cause
+Fix
+Downstream Risks
+Required Audits
+Required Benchmarks
+Required Regression Tests
+Negative Controls
+Acceptance Criteria
+
+That’s the fully expanded version you’re asking for—the version that tries to eliminate the next bug before it exists, instead of only fixing the current one.
