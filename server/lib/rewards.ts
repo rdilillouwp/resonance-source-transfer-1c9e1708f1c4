@@ -18,7 +18,7 @@ export async function grantReward(
 ): Promise<RewardGrantResult> {
   const inviteCode = await storage.getInviteCodeById(inviteCodeId);
   if (!inviteCode) {
-    return { granted: false };
+    throw new Error(`[REWARDS] grantReward: invite code id=${inviteCodeId} not found`);
   }
 
   return await db.transaction(async (tx) => {
@@ -42,7 +42,12 @@ export async function grantReward(
       .where(eq(inviteCodes.id, inviteCodeId))
       .returning({ maxUses: inviteCodes.maxUses });
 
-    const newMaxUses = updated?.maxUses ?? inviteCode.maxUses + 1;
+    if (!updated) {
+      throw new Error(`[REWARDS] grantReward: atomic increment failed — invite code id=${inviteCodeId} not found during update`);
+    }
+
+    const newMaxUses = updated.maxUses;
+    const delta = 1;
 
     await storage.createAuditLog({
       sessionId: null,
@@ -51,14 +56,16 @@ export async function grantReward(
         inviteCodeId,
         code: inviteCode.code,
         rewardType,
-        previousMaxUses: inviteCode.maxUses,
+        delta,
         newMaxUses,
+        operation: "grantReward",
+        atomic: true,
         metadata,
         timestamp: new Date().toISOString(),
       },
     });
 
-    console.log(`[REWARDS] Granted "${rewardType}" reward for invite code ${inviteCode.code} (${inviteCode.maxUses} -> ${newMaxUses})`);
+    console.log(`[REWARDS] Granted "${rewardType}" reward for invite code ${inviteCode.code} (newMaxUses=${newMaxUses})`);
 
     return { granted: true, inviteCodeId, newMaxUses };
   });
@@ -104,22 +111,32 @@ export async function checkAndGrantReferralRewards(referredInviteCodeId: number)
 
   let allGrantsSucceeded = true;
 
-  const referrerResult = await grantReward(referral.referrerInviteCodeId, "referral", {
-    referredInviteCodeId,
-    referralId: referral.id,
-    type: "referrer",
-  });
-  if (!referrerResult.granted && !referrerResult.alreadyClaimed) {
+  try {
+    const referrerResult = await grantReward(referral.referrerInviteCodeId, "referral", {
+      referredInviteCodeId,
+      referralId: referral.id,
+      type: "referrer",
+    });
+    if (!referrerResult.granted && !referrerResult.alreadyClaimed) {
+      allGrantsSucceeded = false;
+    }
+  } catch (err) {
+    console.error(`[REWARDS] grantReward threw for referrer invite code ${referral.referrerInviteCodeId}:`, err);
     allGrantsSucceeded = false;
   }
 
   if (referredInviteCodeId) {
-    const referredResult = await grantReward(referredInviteCodeId, "referral", {
-      referrerInviteCodeId: referral.referrerInviteCodeId,
-      referralId: referral.id,
-      type: "referred",
-    });
-    if (!referredResult.granted && !referredResult.alreadyClaimed) {
+    try {
+      const referredResult = await grantReward(referredInviteCodeId, "referral", {
+        referrerInviteCodeId: referral.referrerInviteCodeId,
+        referralId: referral.id,
+        type: "referred",
+      });
+      if (!referredResult.granted && !referredResult.alreadyClaimed) {
+        allGrantsSucceeded = false;
+      }
+    } catch (err) {
+      console.error(`[REWARDS] grantReward threw for referred invite code ${referredInviteCodeId}:`, err);
       allGrantsSucceeded = false;
     }
   }
