@@ -6191,108 +6191,222 @@ export class DatabaseStorage implements IStorage {
   }
 
   async purgeSession(sessionId: number): Promise<void> {
-    await db.transaction(async (tx) => {
-      const sid = sessionId;
+    const sid = sessionId;
+    const startedAt = Date.now();
 
-      await tx.execute(sql`
-        DELETE FROM ecpe_pattern_memory WHERE claim_id IN (
-          SELECT co.id FROM claim_objects co
-          JOIN evidence_objects eo ON co.evidence_id = eo.id
-          WHERE eo.session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`
-        DELETE FROM reasoning_weights WHERE claim_id IN (
-          SELECT co.id FROM claim_objects co
-          JOIN evidence_objects eo ON co.evidence_id = eo.id
-          WHERE eo.session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`
-        DELETE FROM credibility_scores WHERE claim_id IN (
-          SELECT co.id FROM claim_objects co
-          JOIN evidence_objects eo ON co.evidence_id = eo.id
-          WHERE eo.session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`
-        DELETE FROM claim_objects WHERE evidence_id IN (
-          SELECT id FROM evidence_objects WHERE session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`DELETE FROM evidence_objects WHERE session_id = ${sid}`);
+    // Best-effort audit emitter — purge progress is logged at sessionId=null so
+    // these records survive after the session row is deleted and are never
+    // caught by the per-session audit_logs cleanup in TX-2.
+    const audit = async (action: string, details: Record<string, unknown>): Promise<void> => {
+      try {
+        await this.createAuditLog({ sessionId: null, action, details });
+      } catch {
+        // Best-effort: audit failures must never abort a purge in progress.
+      }
+    };
 
-      await tx.execute(sql`
-        DELETE FROM parse_phase_events WHERE parse_run_id IN (
-          SELECT id FROM parse_runs WHERE session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`
-        DELETE FROM billing_events WHERE parse_run_id IN (
-          SELECT id FROM parse_runs WHERE session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`
-        DELETE FROM credits_ledger WHERE parse_run_id IN (
-          SELECT id FROM parse_runs WHERE session_id = ${sid}
-        )
-      `);
-      await tx.execute(sql`DELETE FROM parse_runs WHERE session_id = ${sid}`);
+    await audit("purge_session_started", { sessionId: sid, timestamp: new Date().toISOString() });
 
-      await tx.execute(sql`DELETE FROM audit_logs WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM phase_executions WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM feedback WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM symbol_extractions WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM generated_assets WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM output_bundles WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM executive_summaries WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM behavioral_events WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM research_citations WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM behavioral_resonance_scores WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM pattern_evolution_log WHERE session_id = ${sid}`);
+    // ── TX-1: Evidence tree — leaf-to-root ──────────────────────────────────
+    // Deletes dependents of evidence_objects first (ecpe_pattern_memory,
+    // reasoning_weights, credibility_scores, claim_objects) then the root rows.
+    // All DELETEs are idempotent: re-running after a partial failure is safe.
+    await audit("purge_tx_1_started", { sessionId: sid, step: "evidence_tree" });
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`
+          DELETE FROM ecpe_pattern_memory WHERE claim_id IN (
+            SELECT co.id FROM claim_objects co
+            JOIN evidence_objects eo ON co.evidence_id = eo.id
+            WHERE eo.session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`
+          DELETE FROM reasoning_weights WHERE claim_id IN (
+            SELECT co.id FROM claim_objects co
+            JOIN evidence_objects eo ON co.evidence_id = eo.id
+            WHERE eo.session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`
+          DELETE FROM credibility_scores WHERE claim_id IN (
+            SELECT co.id FROM claim_objects co
+            JOIN evidence_objects eo ON co.evidence_id = eo.id
+            WHERE eo.session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`
+          DELETE FROM claim_objects WHERE evidence_id IN (
+            SELECT id FROM evidence_objects WHERE session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`DELETE FROM evidence_objects WHERE session_id = ${sid}`);
+      });
+      await audit("purge_tx_1_completed", { sessionId: sid, step: "evidence_tree" });
+    } catch (err) {
+      await audit("purge_session_failed", {
+        sessionId: sid,
+        transactionStep: 1,
+        failedGroup: "evidence_tree",
+        error: String(err),
+        remainingRetrySafe: true,
+      });
+      throw err;
+    }
 
-      await tx.execute(sql`DELETE FROM claim_weight_adjustments WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM evidence_quarantine WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM evidence_decision_outcomes WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM credibility_dimension_scores WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM evidence_conflicts WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM evidence_claims WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM evidence_items WHERE session_id = ${sid}`);
-      await tx.execute(sql`DELETE FROM broad_term_definitions WHERE session_id = ${sid}`);
+    // ── TX-2: Parse tree + all session-direct child tables ──────────────────
+    // COLLAPSE NOTE (task 1990G): Once FK cascades are confirmed active on all
+    // child tables, this entire transaction body can be replaced with a single:
+    //   await tx.execute(sql`DELETE FROM sessions WHERE id = ${sid}`);
+    // and TX-4 removed. TX-1 (evidence tree) and TX-3 (cross-run arrays) are
+    // unaffected by the collapse — they reference sessions only via subselects
+    // or array values, not via direct session FK, so cascades would not cover
+    // them anyway. No further refactoring of this function is required.
+    await audit("purge_tx_2_started", { sessionId: sid, step: "parse_tree_and_children" });
+    try {
+      await db.transaction(async (tx) => {
+        // Parse tree leaf-to-root
+        await tx.execute(sql`
+          DELETE FROM parse_phase_events WHERE parse_run_id IN (
+            SELECT id FROM parse_runs WHERE session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`
+          DELETE FROM billing_events WHERE parse_run_id IN (
+            SELECT id FROM parse_runs WHERE session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`
+          DELETE FROM credits_ledger WHERE parse_run_id IN (
+            SELECT id FROM parse_runs WHERE session_id = ${sid}
+          )
+        `);
+        await tx.execute(sql`DELETE FROM parse_runs WHERE session_id = ${sid}`);
 
-      await tx.execute(sql`
-        UPDATE cross_run_patterns SET first_seen_run_id = NULL WHERE first_seen_run_id = ${sid}
-      `);
-      await tx.execute(sql`
-        UPDATE cross_run_patterns SET latest_seen_run_id = NULL WHERE latest_seen_run_id = ${sid}
-      `);
-      await tx.execute(sql`
-        UPDATE cross_run_patterns SET matched_run_ids = array_remove(matched_run_ids, ${sid}) WHERE ${sid} = ANY(matched_run_ids)
-      `);
+        // Session-direct child tables (all have session_id FK)
+        await tx.execute(sql`DELETE FROM audit_logs WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM phase_executions WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM feedback WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM symbol_extractions WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM generated_assets WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM output_bundles WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM executive_summaries WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM behavioral_events WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM research_citations WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM behavioral_resonance_scores WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM pattern_evolution_log WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM claim_weight_adjustments WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM evidence_quarantine WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM evidence_decision_outcomes WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM credibility_dimension_scores WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM evidence_conflicts WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM evidence_claims WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM evidence_items WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM broad_term_definitions WHERE session_id = ${sid}`);
+      });
+      await audit("purge_tx_2_completed", { sessionId: sid, step: "parse_tree_and_children" });
+    } catch (err) {
+      await audit("purge_session_failed", {
+        sessionId: sid,
+        transactionStep: 2,
+        failedGroup: "parse_tree_and_children",
+        error: String(err),
+        remainingRetrySafe: true,
+      });
+      throw err;
+    }
 
-      await tx.execute(sql`
-        UPDATE emergent_functions SET first_seen_session_id = NULL WHERE first_seen_session_id = ${sid}
-      `);
-      await tx.execute(sql`
-        UPDATE emergent_functions SET last_seen_session_id = NULL WHERE last_seen_session_id = ${sid}
-      `);
-      await tx.execute(sql`
-        UPDATE emergent_functions SET seen_in_session_ids = array_remove(seen_in_session_ids, ${sid}) WHERE ${sid} = ANY(seen_in_session_ids)
-      `);
+    // ── TX-3: Cross-run table array-column UPDATEs ──────────────────────────
+    // These tables hold session_id values inside array columns or as nullable
+    // FK columns. array_remove is a no-op when the value is absent, so these
+    // statements are idempotent on re-run.
+    await audit("purge_tx_3_started", { sessionId: sid, step: "cross_run_array_updates" });
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`
+          UPDATE cross_run_patterns SET first_seen_run_id = NULL
+          WHERE first_seen_run_id = ${sid}
+        `);
+        await tx.execute(sql`
+          UPDATE cross_run_patterns SET latest_seen_run_id = NULL
+          WHERE latest_seen_run_id = ${sid}
+        `);
+        await tx.execute(sql`
+          UPDATE cross_run_patterns
+          SET matched_run_ids = array_remove(matched_run_ids, ${sid})
+          WHERE ${sid} = ANY(matched_run_ids)
+        `);
 
-      await tx.execute(sql`
-        UPDATE emergent_stress_runs SET branch_session_ids = array_remove(branch_session_ids, ${sid}) WHERE ${sid} = ANY(branch_session_ids)
-      `);
+        await tx.execute(sql`
+          UPDATE emergent_functions SET first_seen_session_id = NULL
+          WHERE first_seen_session_id = ${sid}
+        `);
+        await tx.execute(sql`
+          UPDATE emergent_functions SET last_seen_session_id = NULL
+          WHERE last_seen_session_id = ${sid}
+        `);
+        await tx.execute(sql`
+          UPDATE emergent_functions
+          SET seen_in_session_ids = array_remove(seen_in_session_ids, ${sid})
+          WHERE ${sid} = ANY(seen_in_session_ids)
+        `);
 
-      await tx.execute(sql`
-        UPDATE behavioral_pattern_archive SET matched_session_ids = array_remove(matched_session_ids, ${sid}) WHERE ${sid} = ANY(matched_session_ids)
-      `);
+        await tx.execute(sql`
+          UPDATE emergent_stress_runs
+          SET branch_session_ids = array_remove(branch_session_ids, ${sid})
+          WHERE ${sid} = ANY(branch_session_ids)
+        `);
 
-      await tx.execute(sql`
-        UPDATE resonance_patterns SET session_ids = array_remove(session_ids, ${sid}) WHERE ${sid} = ANY(session_ids)
-      `);
+        await tx.execute(sql`
+          UPDATE behavioral_pattern_archive
+          SET matched_session_ids = array_remove(matched_session_ids, ${sid})
+          WHERE ${sid} = ANY(matched_session_ids)
+        `);
 
-      await tx.execute(sql`DELETE FROM sessions WHERE id = ${sid}`);
+        await tx.execute(sql`
+          UPDATE resonance_patterns
+          SET session_ids = array_remove(session_ids, ${sid})
+          WHERE ${sid} = ANY(session_ids)
+        `);
+      });
+      await audit("purge_tx_3_completed", { sessionId: sid, step: "cross_run_array_updates" });
+    } catch (err) {
+      await audit("purge_session_failed", {
+        sessionId: sid,
+        transactionStep: 3,
+        failedGroup: "cross_run_array_updates",
+        error: String(err),
+        remainingRetrySafe: true,
+      });
+      throw err;
+    }
+
+    // ── TX-4: Final sessions row delete ─────────────────────────────────────
+    // All child rows are gone; deleting the sessions row is now safe.
+    // This is intentionally the last operation so that a re-run of purgeSession
+    // after any earlier failure can complete without orphaned state.
+    await audit("purge_tx_4_started", { sessionId: sid, step: "session_row_delete" });
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`DELETE FROM sessions WHERE id = ${sid}`);
+      });
+      await audit("purge_tx_4_completed", { sessionId: sid, step: "session_row_delete" });
+    } catch (err) {
+      await audit("purge_session_failed", {
+        sessionId: sid,
+        transactionStep: 4,
+        failedGroup: "session_row_delete",
+        error: String(err),
+        remainingRetrySafe: true,
+      });
+      throw err;
+    }
+
+    const durationMs = Date.now() - startedAt;
+    await audit("purge_session_completed", {
+      sessionId: sid,
+      durationMs,
+      timestamp: new Date().toISOString(),
     });
   }
 
