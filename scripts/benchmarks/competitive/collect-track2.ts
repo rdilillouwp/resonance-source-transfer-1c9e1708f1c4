@@ -339,6 +339,7 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
 async function pollResonanceSession(
   sessionId: number,
   headers: Record<string, string>,
+  hardLimitMs?: number,
 ): Promise<{
   output: string;
   canonicalOutput: string | null;
@@ -350,7 +351,7 @@ async function pollResonanceSession(
   routeFamily: string | null;
   instrumentation: T2InstrumentationFields;
 }> {
-  const ABSOLUTE_HARD_LIMIT_MS = 45 * 60 * 1000;
+  const ABSOLUTE_HARD_LIMIT_MS = hardLimitMs ?? 45 * 60 * 1000;
   const MAX_CONSECUTIVE_POLL_FAILURES = 10;
   const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
   let consecutivePollFailures = 0;
