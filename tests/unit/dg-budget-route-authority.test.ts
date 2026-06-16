@@ -458,3 +458,34 @@ describe("checkBudgetExceededWithResolvedBudget — DG enforcement integration",
     expect(result.reason).toContain("(DG-resolved)");
   });
 });
+
+describe("PAR cap null-lockedRouteFamily boundary (Task #2004 resolved inline)", () => {
+  /**
+   * Design decision (Task #2002): the PAR cap uses raw `lockedRouteFamily`, NOT
+   * `effectiveRouteFamily` from the canonical resolver. This is intentional — using
+   * `effectiveRouteFamily` would allow `routeProfile` to trigger the cap as a secondary
+   * signal when `lockedRouteFamily` is null, violating the policy. These tests document
+   * and lock in that behaviour.
+   */
+  it("null lockedRouteFamily + routeProfile=personal_advisory_reflection → PAR cap NOT applied (uses tier budget)", () => {
+    const budget = getDGExecutionBudget("HIGH", null, {
+      routeProfile: "personal_advisory_reflection",
+    });
+    // PAR cap must NOT apply — lockedRouteFamily was null so routeProfile must not trigger it
+    expect(budget).toEqual(TIER_BUDGETS.HIGH);
+  });
+
+  it("null lockedRouteFamily + routeProfile=personal_advisory_reflection + MEDIUM tier → tier budget, not PAR cap", () => {
+    const budget = getDGExecutionBudget("MEDIUM", null, {
+      routeProfile: "personal_advisory_reflection",
+    });
+    expect(budget).toEqual(TIER_BUDGETS.MEDIUM);
+  });
+
+  it("explicit lockedRouteFamily=personal_advisory_reflection still applies cap regardless of routeProfile", () => {
+    const budget = getDGExecutionBudget("HIGH", "personal_advisory_reflection", {
+      routeProfile: "decision_ethics_tradeoff",
+    });
+    expect(budget).toEqual(PAR_CAP);
+  });
+});

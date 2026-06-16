@@ -1426,7 +1426,15 @@ export function getDGExecutionBudget(
     routeOverrideApplied = true;
   } else {
     // Precedence: (1) lockedRouteFamily override → (2) tier budget → (3) default fallback
-    // IMPORTANT: routeProfile must never be used to trigger this override.
+    //
+    // DESIGN DECISION (Task #2002): the raw `lockedRouteFamily` parameter is used here
+    // intentionally — NOT `effectiveRouteFamily` from the canonical resolver above.
+    // Using `effectiveRouteFamily` would allow `routeProfile` to trigger the PAR cap as a
+    // secondary signal when `lockedRouteFamily` is null, which violates the policy:
+    // "routeProfile must never trigger this cap." The cap applies only when the governor has
+    // explicitly locked the route to personal_advisory_reflection.
+    // Call sites in routes.ts always supply a non-null lockedRouteFamily by the time the DG
+    // budget check runs (governor locks the route before the DG loop begins).
     const routeOverride = lockedRouteFamily
       ? LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES[lockedRouteFamily]
       : undefined;
