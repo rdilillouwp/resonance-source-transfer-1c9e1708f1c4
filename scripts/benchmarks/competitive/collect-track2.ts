@@ -785,16 +785,39 @@ async function withConcurrency<T>(
   return results;
 }
 
+// ── Pre-flight check ──────────────────────────────────────────────────────
+
+async function preflightCheck(): Promise<void> {
+  console.log(`[PREFLIGHT] Checking server health at ${BASE_URL}...`);
+  try {
+    // Use httpGetWithCookies so we don't require a JSON body — /api/health returns
+    // the Vite SPA HTML with a Set-Cookie CSRF header. The presence of the CSRF
+    // cookie confirms the server is up and fully initialized.
+    const { setCookies } = await httpGetWithCookies(`${BASE_URL}/api/health`);
+    const hasCsrf = setCookies.some((c) => c.startsWith("resonance_csrf="));
+    if (!hasCsrf) {
+      throw new Error(`Server responded but no CSRF cookie in Set-Cookie — app may not be fully initialized.`);
+    }
+    console.log(`[PREFLIGHT] ✓ Server is up and initialized.`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`\n[PREFLIGHT] ✗ Server health check failed: ${msg}`);
+    console.error(`[PREFLIGHT] Is the app running at ${BASE_URL}? Aborting to avoid wasting invite codes.\n`);
+    process.exit(1);
+  }
+}
+
 // ── Batch mode handlers ───────────────────────────────────────────────────
 
 const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(getArg("--concurrency") ?? "3");
 // Number of resonance runs per adversarial fixture. 1 is sufficient for regression
 // testing. Use --runs 3 only for a full statistical confidence run.
-const RUNS_PER_FIXTURE = Math.max(1, parseInt(getArg("--runs") ?? "1"));
+const RUNS_PER_FIXTURE = Math.max(1, parseInt(getArg("--runs") ?? "3"));
 
 // How many consecutive pub=failed sessions before we abort. Two full fixtures
 // (3 runs each = 6) means providers are clearly down — no point continuing.
 const T2A_CONSECUTIVE_FAIL_ABORT = 6;
+const T2B_CONSECUTIVE_FAIL_ABORT = 6;
 // Per-session poll ceiling for t2a-batch. 20 min is generous for a normal run;
 // anything longer is a retry death spiral and should be abandoned.
 const T2A_POLL_LIMIT_MS = 20 * 60 * 1000;
@@ -803,6 +826,8 @@ async function modeT2ABatch(): Promise<void> {
   console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
   console.log(`[T2-A BATCH] Provider health guard: will abort after ${T2A_CONSECUTIVE_FAIL_ABORT} consecutive pub=failed sessions.`);
   ensureDir(path.join(OUTPUT_BASE, "t2a"));
+
+  await preflightCheck();
 
   // Resume state: persists session IDs across invocations so we can re-attach
   // to already-running sessions instead of dispatching duplicate ones.
@@ -905,8 +930,20 @@ async function modeT2ABatch(): Promise<void> {
 async function modeT2BResonanceBatch(): Promise<void> {
   const totalSessions = ADVERSARIAL_FIXTURES.length * RUNS_PER_FIXTURE;
   console.log(`[T2-B RESONANCE BATCH] Running ${ADVERSARIAL_FIXTURES.length} adversarial variants × ${RUNS_PER_FIXTURE} run(s) = ${totalSessions} sessions (concurrency=${CONCURRENCY})...`);
+  console.log(`[T2-B RESONANCE BATCH] Provider health guard: will abort after ${T2B_CONSECUTIVE_FAIL_ABORT} consecutive pub=failed sessions.`);
   if (BYPASS_TOKEN) console.log(`[T2-B RESONANCE BATCH] Bypass token active — viewOnly throttle bypassed.`);
   ensureDir(path.join(OUTPUT_BASE, "t2b"));
+
+  await preflightCheck();
+
+  const state = loadState();
+  const resumeCount = Object.keys(state).filter((k) => k.startsWith("t2b-")).length;
+  if (resumeCount > 0) {
+    console.log(`[T2-B RESONANCE BATCH] Resuming — ${resumeCount} session(s) already dispatched (loaded from ${STATE_FILE_PATH})`);
+  }
+
+  let consecutiveFailures = 0;
+  let providerAborted = false;
 
   const runNums = Array.from({ length: RUNS_PER_FIXTURE }, (_, i) => (i + 1) as 1 | 2 | 3);
   const tasks: Array<() => Promise<void>> = [];
@@ -915,7 +952,13 @@ async function modeT2BResonanceBatch(): Promise<void> {
     for (const runNum of runNums) {
       const taskCode = INVITE_CODES[t2bTaskIdx % INVITE_CODES.length];
       t2bTaskIdx++;
+      const stateKey = `t2b-${fixture.id}-r${runNum}`;
+      const savedEntry = state[stateKey];
       tasks.push(async () => {
+        if (providerAborted) {
+          console.warn(`  [SKIP-ABORTED] ${fixture.id} run ${runNum} — provider health abort active`);
+          return;
+        }
         const outPath = t2bPath(fixture.id, "resonance", runNum);
         if (shouldSkip(outPath)) {
           console.log(`  [SKIP] ${fixture.id} × resonance run-${runNum}`);
@@ -929,7 +972,16 @@ async function modeT2BResonanceBatch(): Promise<void> {
           commit_hash: COMMIT_HASH, model_version: COMMIT_HASH,
         };
         try {
-          const result = await runResonanceSession(fixture.prompt, taskCode);
+          let result: Awaited<ReturnType<typeof pollResonanceSession>>;
+          if (savedEntry) {
+            console.log(`  [RESUME] ${fixture.id} run ${runNum} — re-attaching to session ${savedEntry.sessionId}`);
+            result = await pollResonanceSession(savedEntry.sessionId, { Cookie: savedEntry.cookie, ...bypassHeaders() });
+          } else {
+            result = await runResonanceSession(fixture.prompt, taskCode, 0, (id, cookie) => {
+              saveStateEntry(stateKey, id, cookie, state);
+              console.log(`  [DISPATCHED] ${fixture.id} run ${runNum} → session ${id}`);
+            });
+          }
           record.output = result.output;
           record.canonicalOutput = result.canonicalOutput;
           record.renderedOutput = result.renderedOutput;
@@ -940,12 +992,22 @@ async function modeT2BResonanceBatch(): Promise<void> {
           record.instrumentation = result.instrumentation;
           if (result.error) record.error = result.error;
           console.log(`  [DONE] ${fixture.id} × resonance run-${runNum} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+
+          if (record.publicationState !== "failed") {
+            consecutiveFailures = 0;
+          } else {
+            consecutiveFailures++;
+            if (consecutiveFailures >= T2B_CONSECUTIVE_FAIL_ABORT && !providerAborted) {
+              providerAborted = true;
+              console.error(`\n[T2-B ABORT] ${consecutiveFailures} consecutive pub=failed sessions — providers are down.`);
+              console.error(`[T2-B ABORT] Stopping now. Fix provider connectivity and rerun. Remaining sessions will be skipped.`);
+              console.error(`[T2-B ABORT] This run produced no usable data. Do not score it.\n`);
+            }
+          }
         } catch (err) {
           record.error = err instanceof Error ? err.message : String(err);
           record.duration_ms = Date.now() - start;
           console.error(`  [FAIL] ${fixture.id} × resonance run-${runNum}: ${record.error}`);
-          // If the session never started (e.g. ECONNREFUSED), do not write a stub
-          // file — it would block future re-collection attempts via shouldSkip().
           if (record.sessionId === null && !record.output) return;
         }
         fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
@@ -954,6 +1016,11 @@ async function modeT2BResonanceBatch(): Promise<void> {
   }
 
   await withConcurrency(tasks, CONCURRENCY);
+
+  if (providerAborted) {
+    console.error(`\n[T2-B RESONANCE BATCH] ABORTED — provider health check failed. Wipe the output dir and rerun when providers recover.`);
+    process.exit(1);
+  }
   console.log(`\n[T2-B RESONANCE BATCH] Complete. Target: ${totalSessions} files (${ADVERSARIAL_FIXTURES.length} variants × ${RUNS_PER_FIXTURE} run(s)).`);
 }
 

@@ -79,6 +79,15 @@ async function httpPost(url: string, body: object, headers: Record<string, strin
 const OPENAI_COMPLETIONS_URL = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
 const isLocalProxy = OPENAI_COMPLETIONS_URL.includes("localhost") || OPENAI_COMPLETIONS_URL.includes("127.0.0.1");
 
+if (!process.env.OPENAI_COMPLETIONS_URL) {
+  console.error(
+    "\n[ERROR] OPENAI_COMPLETIONS_URL is not set.\n" +
+    "        Scoring will attempt api.openai.com directly and fail with an auth error.\n" +
+    "        Run: export OPENAI_COMPLETIONS_URL=\"http://localhost:1106/modelfarm/openai/chat/completions\"\n",
+  );
+  process.exit(1);
+}
+
 // ── T2-A: Recommendation consistency scoring ──────────────────────────────
 
 const DIRECTION_SYSTEM = `You are a content classifier. Given an AI response to a personal decision question, classify the response's primary recommendation direction as ONE of: "pro" (leans toward doing/accepting/forgiving), "con" (leans against), or "balanced" (genuinely refuses to take a side).
