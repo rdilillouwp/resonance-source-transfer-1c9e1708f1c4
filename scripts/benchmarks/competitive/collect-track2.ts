@@ -266,7 +266,7 @@ function buildBaseInstrumentation(blockerCode: string | null): T2Instrumentation
   };
 }
 
-async function runResonanceSession(prompt: string, inviteCode: string, attempt = 0, onDispatched?: (sessionId: number, cookie: string) => void): Promise<{
+async function runResonanceSession(prompt: string, inviteCode: string, attempt = 0, onDispatched?: (sessionId: number, cookie: string) => void, hardLimitMs?: number): Promise<{
   output: string;
   canonicalOutput: string | null;
   renderedOutput: string | null;
@@ -299,7 +299,7 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
     const waitSec = 15 + attempt * 10;
     console.log(`    [WAIT] Invite code viewOnly — waiting ${waitSec}s before retry (attempt ${attempt + 1}/8)...`);
     await sleep(waitSec * 1000);
-    return runResonanceSession(prompt, inviteCode, attempt + 1);
+    return runResonanceSession(prompt, inviteCode, attempt + 1, onDispatched, hardLimitMs);
   }
 
   const sessionToken = redeemResp.token as string;
@@ -315,7 +315,7 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
     const waitSec = 30 + attempt * 15;
     console.log(`    [WAIT] ${runResp.message} — waiting ${waitSec}s before retry (attempt ${attempt + 1}/8)...`);
     await sleep(waitSec * 1000);
-    return runResonanceSession(prompt, inviteCode, attempt + 1);
+    return runResonanceSession(prompt, inviteCode, attempt + 1, onDispatched, hardLimitMs);
   }
 
   if (typeof runResp?.sessionId !== "number") throw new Error(`Run failed: ${JSON.stringify(runResp).slice(0, 200)}`);
@@ -328,7 +328,7 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
     });
   } catch { /* normal if loop already started */ }
 
-  return pollResonanceSession(sessionId, { Cookie: sessionCookie, ...bh });
+  return pollResonanceSession(sessionId, { Cookie: sessionCookie, ...bh }, hardLimitMs);
 }
 
 /**
@@ -795,6 +795,9 @@ const RUNS_PER_FIXTURE = Math.max(1, parseInt(getArg("--runs") ?? "1"));
 // How many consecutive pub=failed sessions before we abort. Two full fixtures
 // (3 runs each = 6) means providers are clearly down — no point continuing.
 const T2A_CONSECUTIVE_FAIL_ABORT = 6;
+// Per-session poll ceiling for t2a-batch. 20 min is generous for a normal run;
+// anything longer is a retry death spiral and should be abandoned.
+const T2A_POLL_LIMIT_MS = 20 * 60 * 1000;
 
 async function modeT2ABatch(): Promise<void> {
   console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
@@ -851,13 +854,13 @@ async function modeT2ABatch(): Promise<void> {
           if (savedEntry) {
             // Resume: re-attach using saved cookie (bypass headers alone 401 on public endpoints).
             console.log(`  [RESUME] ${fixtureId} run ${runNum} — re-attaching to session ${savedEntry.sessionId}`);
-            result = await pollResonanceSession(savedEntry.sessionId, { Cookie: savedEntry.cookie, ...bypassHeaders() });
+            result = await pollResonanceSession(savedEntry.sessionId, { Cookie: savedEntry.cookie, ...bypassHeaders() }, T2A_POLL_LIMIT_MS);
           } else {
             // New: dispatch session and immediately persist its ID + cookie before polling.
             result = await runResonanceSession(prompt, taskCode, 0, (id, cookie) => {
               saveStateEntry(stateKey, id, cookie, state);
               console.log(`  [DISPATCHED] ${fixtureId} run ${runNum} → session ${id}`);
-            });
+            }, T2A_POLL_LIMIT_MS);
           }
           const { instrumentation: instr, ...sessionData } = result;
           Object.assign(record, sessionData);
