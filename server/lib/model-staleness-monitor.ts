@@ -233,12 +233,20 @@ function versionIsNewer(a: number[], b: number[]): boolean {
   return false;
 }
 
+// Program/restricted-access model names that appear in the Anthropic models list
+// but require special enrollment and return HTTP 404 on actual API calls.
+// Flagging these as "update_available" causes the system to adopt an inaccessible model.
+const ANTHROPIC_RESTRICTED_FAMILIES = ["fable", "mythos", "sonnet-4-sonnet", "preview"];
+
 function detectNewerAnthropic(current: string, available: string[]): string | null {
   const currentVer = extractVersionSegments(current);
   let bestCandidate: string | null = null;
   let bestVer = currentVer;
   for (const model of available) {
     if (!model.startsWith("claude")) continue;
+    // Skip program/restricted models — they appear in the list but are not
+    // accessible via the standard API (return 404 on actual calls).
+    if (ANTHROPIC_RESTRICTED_FAMILIES.some(f => model.toLowerCase().includes(f))) continue;
     const ver = extractVersionSegments(model);
     if (versionIsNewer(ver, bestVer)) {
       bestVer = ver;
@@ -495,19 +503,15 @@ export async function runModelStalenessCheck(): Promise<ModelStalenessCheckResul
 
 const DAILY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-export function scheduleModelStalenessCheck(initialDelayMs = 30_000): void {
-  setTimeout(() => {
-    runModelStalenessCheck().catch(err => {
-      console.warn("[model-staleness] Initial check failed:", err instanceof Error ? err.message : String(err));
-    }).then(() => {
-      registerWorker({
-        name: "model-staleness-monitor",
-        intervalMs: DAILY_INTERVAL_MS,
-        task: async () => {
-          await runModelStalenessCheck();
-        },
-        unref: true,
-      });
-    });
-  }, initialDelayMs);
+export function scheduleModelStalenessCheck(): void {
+  // Run on a daily interval only — no startup probe.
+  // Previously ran 30s after every server start, which fired on every dev restart.
+  registerWorker({
+    name: "model-staleness-monitor",
+    intervalMs: DAILY_INTERVAL_MS,
+    task: async () => {
+      await runModelStalenessCheck();
+    },
+    unref: true,
+  });
 }
