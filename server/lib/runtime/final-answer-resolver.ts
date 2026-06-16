@@ -76,6 +76,7 @@ import {
   validateSynthesisCandidate,
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
+import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -1801,7 +1802,16 @@ function _resolveFinalPublicAnswerImpl(
   // returns `standardOutput`. Source label = "verified_phase_output".
   //
   // Gates (ALL must hold to deliver):
-  //   (a) `synthesizedOutput` is empty/whitespace
+  //   (a) `synthesizedOutput` is empty/whitespace OR is the canned
+  //       "I can't release a reliable answer" envelope — both are
+  //       semantically equivalent to having no usable synthesis.
+  //       The canned envelope (detected by isCannedNoUsableAnswerEnvelope)
+  //       is produced when the synthesizer has too little phase material
+  //       to work with (e.g. phase_7 fails, cascading 9 downstream phases).
+  //       Without this disjunct the null-check is false for a 201-char
+  //       canned string and rescue is silently skipped even when real
+  //       phase output exists — grief-01 session 31535 is the canonical
+  //       example of this failure.
   //   (b) `lastVerifiedPhaseOutput` trims to ≥ 200 chars
   //   (c) `containsNonDeliverableArtifact` returns null (no ADES marker)
   //   (d) `validateSynthesisCandidate` does NOT return
@@ -1812,7 +1822,9 @@ function _resolveFinalPublicAnswerImpl(
   //   (f) no safety / structural / subject-missing / strict-code blocker
   //       fired upstream
   const _synthIsEmpty =
-    !synthesizedOutput || synthesizedOutput.trim().length === 0;
+    !synthesizedOutput ||
+    synthesizedOutput.trim().length === 0 ||
+    isCannedNoUsableAnswerEnvelope(synthesizedOutput);
   if (
     _synthIsEmpty &&
     typeof lastVerifiedPhaseOutput === "string" &&

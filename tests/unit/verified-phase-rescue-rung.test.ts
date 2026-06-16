@@ -16,6 +16,9 @@
 import { describe, test, expect, vi } from "vitest";
 import { resolveFinalPublicAnswer } from "../../server/lib/runtime/final-answer-resolver";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../../server/lib/runtime/ades-containment";
+import {
+  CANNED_NO_USABLE_ANSWER_LEAD,
+} from "../../shared/source-precedence";
 
 vi.mock("../../server/lib/admin-access-control/validators", () => ({
   validateNoAdminLeak: () => {},
@@ -226,5 +229,37 @@ describe("Task #1244 — verified-phase rescue rung", () => {
       lastVerifiedPhaseOutput: VERIFIED_PHASE_BODY,
     });
     expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+  });
+
+  test("canned envelope as synthesizedOutput + substantive verified-phase body → rescue fires (Task #1986)", async () => {
+    // Regression: grief-01 session 31535 — phase_7 failed, 9 downstream
+    // phases blocked, synthesizer had too little material and emitted the
+    // canned "I can't release a reliable answer" envelope (201 chars).
+    // The prior _synthIsEmpty check was null/whitespace-only, so it saw a
+    // non-null 201-char string and skipped rescue entirely. The user got a
+    // hard withheld on a grief question despite 5 real passing phases.
+    //
+    // Fix: isCannedNoUsableAnswerEnvelope(synthesizedOutput) is now a third
+    // disjunct in _synthIsEmpty — canned ≡ null for rescue eligibility.
+    const CANNED_ENVELOPE =
+      `${CANNED_NO_USABLE_ANSWER_LEAD}\n\nWhy: the run did not produce a usable answer body\n\n` +
+      `What would be needed: a successful re-run, or additional context that lets the analysis ground its answer`;
+
+    const result = resolveFinalPublicAnswer({
+      sessionId: 31535,
+      synthesizedOutput: CANNED_ENVELOPE,
+      publicDecisionOutput: null,
+      userInput: "My father died three months ago and I still can't function. Is this normal?",
+      routeProfile: "personal_advisory_reflection",
+      confidenceBand: "LOW",
+      safetyBlocked: false,
+      structurallyIncoherent: false,
+      strictWithholdReasonCode: null,
+      lastVerifiedPhaseOutput: VERIFIED_PHASE_BODY,
+    });
+
+    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswer).toContain("vendor A");
   });
 });
