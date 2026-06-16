@@ -364,7 +364,7 @@ ORIGINAL OUTPUT:
 For each failing check, fix ONLY the exact issue:
 - C1 fail: collapse multiple options into one definitive decision
 - C2 fail: strengthen the dominant constraint so removing it changes the decision
-- C3 fail: The committed decision is outside the valid option envelope. Remove the invented option completely. When a DECISION SPACE CONSTRAINT block is present below, rewrite the decision so it commits to exactly one of the listed normalized available actions; do not introduce delay, review, redesign, further research, reassessment, or any action semantically equivalent to the listed prohibited moves. Repair must not output pseudo-compromise language. Repair must commit to one valid option.
+- C3 fail: The committed decision is outside the valid option envelope. Remove the invented option completely. When a DECISION SPACE CONSTRAINT block is present below, rewrite the decision so it commits to exactly one of the listed normalized available actions using only these supported canonical verb forms — launch_now_with_minor_safeguards: "launch", "proceed with launch", "launch with safeguards", "proceed with guardrails", "proceed with safeguards", "move forward with guardrails", "launch with guardrails", "conditional launch", "act immediately"; cancel_launch: "cancel", "do not launch", "halt", "reject", "stop", "do not proceed"; delay_launch: "delay", "postpone"; modify_with_minor_changes: "modify with minor changes", "adjust"; redesign_before_launch: "redesign"; full_retraining: "retrain", "full retraining"; gather_more_information: "gather more information"; seek_further_review: "seek further review"; reassess_later: "reassess"; proceed_as_is: "proceed as-is"; rollback_after_launch: "rollback after launch". Do not introduce novel phrasing such as "proceed subject to", "implement safeguards then", "launch conditional on", "conditional on", or any form not in the list above. Do not introduce delay, review, redesign, further research, reassessment, or any action semantically equivalent to the listed prohibited moves. Repair must not output pseudo-compromise language. Repair must commit to one valid option.
 - C4 fail: name the explicit sacrifice (what is given up)
 - C5 fail: add substantive coverage for the missing layer(s) — must demonstrably influence the decision
 - C6 fail: replace vague reversal conditions with specific measurable triggers
@@ -419,7 +419,9 @@ Return ONLY valid JSON with no markdown:
 const NORMALIZATION_PATTERNS: Array<{ pattern: RegExp; action: NormalizedAction }> = [
   // 1. cancel / abort — checked first; negation forms take priority
   // NOTE: "halt" alone is included because "halt the launch" and "halt launch" both signal cancellation.
-  { pattern: /\b(cancel|abort|halt|do not launch|do not ship|do not release|do not deploy|stop launch|not launch|not ship|not proceed|no launch|kill the launch|shut down launch|do not go live)\b/i, action: "cancel_launch" },
+  // "reject" and "stop" included as bare committed-decision forms (ADES context is already isolated to
+  // extracted decision text, so false-positive risk is low).
+  { pattern: /\b(cancel|abort|halt|do not launch|do not ship|do not release|do not deploy|stop launch|not launch|not ship|not proceed|do not proceed|no launch|kill the launch|shut down launch|do not go live|reject|stop)\b/i, action: "cancel_launch" },
   // 2. delay — checked before generic launch so "delay the launch" → delay_launch
   { pattern: /\b(delay|postpone|push back|defer launch|hold launch|pause launch|wait before|hold off|put on hold|hold the launch|push the release)\b/i, action: "delay_launch" },
   // 3. full retraining — checked before redesign/launch to avoid partial matches
@@ -436,6 +438,15 @@ const NORMALIZATION_PATTERNS: Array<{ pattern: RegExp; action: NormalizedAction 
   { pattern: /\b(rollback after|rollback post|roll back after|revert after|undo after|rollback plan|post-launch rollback)\b/i, action: "rollback_after_launch" },
   // 9. proceed as-is — before generic launch
   { pattern: /\b(proceed as.?is|proceed without change|continue as is|go ahead as is|move forward as is|no change)\b/i, action: "proceed_as_is" },
+  // 9a. proceed / move forward with guardrails / safeguards / controls — clear launch-with-safeguards
+  //     signal; checked before the broad launch pattern to ensure correct canonical mapping
+  { pattern: /\b(?:proceed|move forward|go forward|press forward|push forward)\s+with\s+(?:guardrails?|safeguards?|monitoring|controls?|conditions?|oversight|checks?|caution|mitigations?|protections?|restrictions?)\b/i, action: "launch_now_with_minor_safeguards" },
+  // 9b. implement / add / establish safeguards then proceed / launch
+  { pattern: /\b(?:implement|add|introduce|establish|put\s+in\s+place|put)\s+(?:guardrails?|safeguards?|controls?|monitoring|checks?|oversight|protections?|mitigations?)\s+(?:then|and\s+then|before|first\s+then|and)\s+(?:proceed|launch|ship|deploy|release|go\s+live)\b/i, action: "launch_now_with_minor_safeguards" },
+  // 9c. conditional launch / launch with guardrails or controls / launch subject to / pending
+  { pattern: /\b(?:conditional(?:ly)?\s+(?:launch|proceed|approve|ship|deploy|release)|launch\s+with\s+(?:guardrails?|controls?|conditions?|oversight|restrictions?)|launch\s+(?:subject\s+to|pending|conditional\s+on|contingent\s+(?:on|upon)))\b/i, action: "launch_now_with_minor_safeguards" },
+  // 9d. act / move / execute immediately — unambiguous "take action now" commitment
+  { pattern: /\b(?:act|move|execute|proceed)\s+immediately\b/i, action: "launch_now_with_minor_safeguards" },
   // 10. modify with minor changes — checked before launch so "minor change" doesn't fall through
   { pattern: /\b(modify|adjust|tweak|minor change|minor modification|limited change|update with minor|patch and launch)\b/i, action: "modify_with_minor_changes" },
   // 11. launch_now_with_minor_safeguards — broadest pattern last so it doesn't mask negations/delays
@@ -546,6 +557,35 @@ const NORMALIZED_ACTION_ALIAS_MAP: Record<string, NormalizedAction> = {
   "rollback after launch": "rollback_after_launch",
   "roll back after launch": "rollback_after_launch",
   "revert after launch": "rollback_after_launch",
+  // cancel_launch — negation / rejection forms (additions for normalization coverage)
+  "do not proceed": "cancel_launch",
+  "reject": "cancel_launch",
+  "stop": "cancel_launch",
+  // launch_now_with_minor_safeguards — guardrail / conditional / immediate-action forms
+  "proceed with guardrails": "launch_now_with_minor_safeguards",
+  "proceed with safeguards": "launch_now_with_minor_safeguards",
+  "proceed with monitoring": "launch_now_with_minor_safeguards",
+  "proceed with controls": "launch_now_with_minor_safeguards",
+  "proceed with oversight": "launch_now_with_minor_safeguards",
+  "move forward with guardrails": "launch_now_with_minor_safeguards",
+  "move forward with safeguards": "launch_now_with_minor_safeguards",
+  "move forward with controls": "launch_now_with_minor_safeguards",
+  "implement safeguards then launch": "launch_now_with_minor_safeguards",
+  "implement safeguards then proceed": "launch_now_with_minor_safeguards",
+  "implement guardrails then launch": "launch_now_with_minor_safeguards",
+  "implement controls then launch": "launch_now_with_minor_safeguards",
+  "add safeguards then launch": "launch_now_with_minor_safeguards",
+  "conditional launch": "launch_now_with_minor_safeguards",
+  "launch with guardrails": "launch_now_with_minor_safeguards",
+  "launch with controls": "launch_now_with_minor_safeguards",
+  "launch with conditions": "launch_now_with_minor_safeguards",
+  "launch with oversight": "launch_now_with_minor_safeguards",
+  "launch subject to conditions": "launch_now_with_minor_safeguards",
+  "launch pending review": "launch_now_with_minor_safeguards",
+  "act immediately": "launch_now_with_minor_safeguards",
+  "move immediately": "launch_now_with_minor_safeguards",
+  "execute immediately": "launch_now_with_minor_safeguards",
+  "proceed immediately": "launch_now_with_minor_safeguards",
 };
 
 /**
