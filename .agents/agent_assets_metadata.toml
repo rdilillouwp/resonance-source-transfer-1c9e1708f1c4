@@ -3612,3 +3612,9 @@ id = "RhCILRAn2C8OFnQ2ofzcZ"
 uri = "file://.local/downloads/resonance-open-issues-plan.md"
 type = "text"
 title = "RESONANCE Open Issues — Comprehensive Task Plan"
+
+[[outputs]]
+id = "JKq58SogjXpcc_ay1Gj6I"
+uri = "file://.local/downloads/FK_CASCADE_AUDIT.md"
+type = "text"
+title = "FK_CASCADE_AUDIT.md"
