@@ -3606,3 +3606,9 @@ id = "ZuOQApBiqAlUF61QcSZA3"
 uri = "file://.local/downloads/par-grief-replay-report.md"
 type = "text"
 title = "PAR Grief Session Replay Report (Sessions 31497, 31501, 31502)"
+
+[[outputs]]
+id = "RhCILRAn2C8OFnQ2ofzcZ"
+uri = "file://.local/downloads/resonance-open-issues-plan.md"
+type = "text"
+title = "RESONANCE Open Issues — Comprehensive Task Plan"
