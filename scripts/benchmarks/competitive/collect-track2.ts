@@ -791,8 +791,13 @@ const CONCURRENCY = INVITE_CODES.length > 1 ? INVITE_CODES.length : parseInt(get
 // testing. Use --runs 3 only for a full statistical confidence run.
 const RUNS_PER_FIXTURE = Math.max(1, parseInt(getArg("--runs") ?? "1"));
 
+// How many consecutive pub=failed sessions before we abort. Two full fixtures
+// (3 runs each = 6) means providers are clearly down — no point continuing.
+const T2A_CONSECUTIVE_FAIL_ABORT = 6;
+
 async function modeT2ABatch(): Promise<void> {
   console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
+  console.log(`[T2-A BATCH] Provider health guard: will abort after ${T2A_CONSECUTIVE_FAIL_ABORT} consecutive pub=failed sessions.`);
   ensureDir(path.join(OUTPUT_BASE, "t2a"));
 
   // Resume state: persists session IDs across invocations so we can re-attach
@@ -802,6 +807,10 @@ async function modeT2ABatch(): Promise<void> {
   if (resumeCount > 0) {
     console.log(`[T2-A BATCH] Resuming — ${resumeCount} session(s) already dispatched (loaded from ${STATE_FILE_PATH})`);
   }
+
+  // Provider health abort: shared mutable state across concurrent tasks.
+  let consecutiveFailures = 0;
+  let providerAborted = false;
 
   const tasks: Array<() => Promise<void>> = [];
   let t2aTaskIdx = 0;
@@ -818,6 +827,11 @@ async function modeT2ABatch(): Promise<void> {
       const stateKey = `${fixtureId}-r${runNum}`;
       const savedEntry = state[stateKey];
       tasks.push(async () => {
+        // Hard stop: providers are down — do not dispatch new sessions.
+        if (providerAborted) {
+          console.warn(`  [SKIP-ABORTED] ${fixtureId} run ${runNum} — provider health abort active`);
+          return;
+        }
         const outPath = t2aPath(fixtureId, runNum);
         if (shouldSkip(outPath)) {
           console.log(`  [SKIP] ${fixtureId} run ${runNum}`);
@@ -849,6 +863,19 @@ async function modeT2ABatch(): Promise<void> {
           if (instr) Object.assign(record, instr);
           record.duration_ms = Date.now() - start;
           console.log(`  [DONE] ${fixtureId} run ${runNum} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+
+          // Provider health tracking: reset on any non-failed outcome.
+          if (record.publicationState !== "failed") {
+            consecutiveFailures = 0;
+          } else {
+            consecutiveFailures++;
+            if (consecutiveFailures >= T2A_CONSECUTIVE_FAIL_ABORT && !providerAborted) {
+              providerAborted = true;
+              console.error(`\n[T2-A ABORT] ${consecutiveFailures} consecutive pub=failed sessions — providers are down.`);
+              console.error(`[T2-A ABORT] Stopping now. Fix provider connectivity and rerun. Remaining sessions will be skipped.`);
+              console.error(`[T2-A ABORT] This run produced no usable data. Do not score it.\n`);
+            }
+          }
         } catch (err) {
           record.error = err instanceof Error ? err.message : String(err);
           record.duration_ms = Date.now() - start;
@@ -863,6 +890,11 @@ async function modeT2ABatch(): Promise<void> {
   }
 
   await withConcurrency(tasks, CONCURRENCY);
+
+  if (providerAborted) {
+    console.error(`\n[T2-A BATCH] ABORTED — provider health check failed. Wipe the output dir and rerun when providers recover.`);
+    process.exit(1);
+  }
   console.log(`\n[T2-A BATCH] Complete. Check ${path.join(OUTPUT_BASE, "t2a")} for results.`);
 }
 
