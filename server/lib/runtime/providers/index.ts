@@ -87,6 +87,43 @@ export function setAnthropicFailoverEnabled(enabled: boolean): void {
 // a successful probe (manual refresh or periodic reprobe).
 const _providerCreditExhaustedSet = new Set<string>();
 
+const _sessionAnthropicFailoverCounts = new Map<number, number>();
+const MAX_ANTHROPIC_FAILOVER_CALLS_PER_SESSION = 3;
+
+export function incrementSessionAnthropicFailover(sessionId: number): void {
+  _sessionAnthropicFailoverCounts.set(sessionId, (_sessionAnthropicFailoverCounts.get(sessionId) ?? 0) + 1);
+}
+export function isSessionAnthropicBudgetExhausted(sessionId: number): boolean {
+  return (_sessionAnthropicFailoverCounts.get(sessionId) ?? 0) >= MAX_ANTHROPIC_FAILOVER_CALLS_PER_SESSION;
+}
+export function clearSessionAnthropicFailoverBudget(sessionId: number): void {
+  _sessionAnthropicFailoverCounts.delete(sessionId);
+}
+
+let _dailyAnthropicFailoverCount = 0;
+let _dailyAnthropicFailoverResetDate = new Date().toDateString();
+const MAX_ANTHROPIC_FAILOVER_CALLS_PER_DAY = 50;
+
+function _checkAndResetDailyAnthropicCounter(): void {
+  const today = new Date().toDateString();
+  if (today !== _dailyAnthropicFailoverResetDate) {
+    _dailyAnthropicFailoverCount = 0;
+    _dailyAnthropicFailoverResetDate = today;
+  }
+}
+export function incrementDailyAnthropicFailover(): void {
+  _checkAndResetDailyAnthropicCounter();
+  _dailyAnthropicFailoverCount++;
+}
+export function isAnthropicDailyCircuitOpen(): boolean {
+  _checkAndResetDailyAnthropicCounter();
+  return _dailyAnthropicFailoverCount >= MAX_ANTHROPIC_FAILOVER_CALLS_PER_DAY;
+}
+export function getAnthropicFailoverStats(): { today: number; max: number; circuitOpen: boolean } {
+  _checkAndResetDailyAnthropicCounter();
+  return { today: _dailyAnthropicFailoverCount, max: MAX_ANTHROPIC_FAILOVER_CALLS_PER_DAY, circuitOpen: _dailyAnthropicFailoverCount >= MAX_ANTHROPIC_FAILOVER_CALLS_PER_DAY };
+}
+
 export function setProviderCreditExhausted(provider: string): void {
   if (!_providerCreditExhaustedSet.has(provider)) {
     console.warn(`[provider-runtime] ${provider} marked as credits_exhausted — will be skipped in failover chain until reprobe clears the flag`);
@@ -220,13 +257,9 @@ export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
   openai: OPENAI_DEFAULT_MODEL,
   // Task #1321 — the server-side API key is provisioned for Claude 4 and has
   // NO access to Claude 3.x models (all returned 404). The startup provider
-  // health check (server/lib/provider-health.ts) probes available models and
-  // patches this value at runtime to the first working model it finds. The
-  // initial value here is the preferred baseline for BYOK users who bring a
-  // Claude 3.5-capable key; it will be overridden immediately on startup if
-  // the server-side key reports a different accessible model family.
-  // NOTE: This object is intentionally mutable to allow runtime patching by
-  // the health-check probe. Do not freeze/seal it.
+  // health check (server/lib/provider-health.ts) probes the configured model
+  // directly. Set ANTHROPIC_DEFAULT_MODEL in env to control which model is
+  // tested and used.
   anthropic: ANTHROPIC_DEFAULT_MODEL,
   gemini: GEMINI_DEFAULT_MODEL,
 };
@@ -540,6 +573,7 @@ function isProviderAvailableAsFailover(provider: ProviderName): boolean {
   // burns a guaranteed 404 round-trip against Anthropic when the API key has
   // no model access, wasting the retry budget and masking the real failure.
   if (provider === "anthropic") {
+    if (isAnthropicDailyCircuitOpen()) return false;
     return _anthropicFailoverEnabled && !!resolveServerApiKey(provider);
   }
   return !!resolveServerApiKey(provider);

@@ -14,34 +14,12 @@
 //   mechanism so admins can re-probe without restarting the server.
 // - Silent: failures are caught and recorded rather than thrown; the check
 //   must never crash the server.
-// - Model negotiation: Anthropic probes try models in descending quality
-//   order and adopt the first one that responds OK. The effective model is
-//   exported so callModel() can use it as the runtime default for the
-//   server-side Anthropic key — preventing permanent 404 loops when the
-//   key doesn't have access to the preferred model.
-//
-// ── OPERATOR NOTE — Dynamic Anthropic Model Adoption ─────────────────────────
-// The Anthropic model used at runtime is NOT statically determined. It depends
-// on which models the server-side API key (Anthropic_API / ANTHROPIC_API_KEY)
-// has access to.
-//
-// On every server start, the probe iterates ANTHROPIC_MODEL_PRIORITY and runs
-// a max_tokens=1 API call per candidate. The first model that responds HTTP 200
-// is adopted: PROVIDER_DEFAULT_MODELS.anthropic is patched to that value in
-// memory. All subsequent Anthropic calls in the same process (failover, baseline
-// sidecar, etc.) use this adopted model.
-//
-// Implication for baseline comparisons: if you compare baseline output across
-// two server instances started with different API keys, the Anthropic model may
-// differ. The /api/system/status → providerHealth.anthropic.model field shows
-// which model was adopted for the running instance.
-//
-// To pin a specific model regardless of key access, add it as the first entry
-// in ANTHROPIC_MODEL_PRIORITY. If the key doesn't support it, the probe will
-// fall back to the next candidate anyway.
-// ─────────────────────────────────────────────────────────────────────────────
+// - Single-model probe: each provider probe tests only the model configured
+//   in ANTHROPIC_DEFAULT_MODEL / OPENAI_DEFAULT_MODEL. No waterfall, no
+//   discovery, no runtime model mutation. Set the env var to control which
+//   model is tested.
 
-import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled, registerProviderHealthGetter } from "./runtime/providers/index";
+import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled, registerProviderHealthGetter, clearProviderCreditExhausted } from "./runtime/providers/index";
 
 // Task #1547 — Extended health states for explicit operator visibility.
 // "credits_exhausted" — probe returned HTTP 400 with a billing/credit signal
@@ -134,40 +112,6 @@ function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHeal
   return "provider_unavailable";
 }
 
-// Ordered list of OpenAI model candidates, from highest quality to most
-// universally accessible. The health probe tries each in turn and adopts
-// the first one that returns HTTP 200. This mirrors the Anthropic adoption
-// pattern so both providers automatically degrade to what the key supports.
-const OPENAI_MODEL_PRIORITY: string[] = [
-  "gpt-5-mini",
-  "gpt-4o",
-  "gpt-4-turbo",
-  "gpt-4",
-];
-
-async function listOpenAIModels(apiKey: string, baseURL: string): Promise<string[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
-  try {
-    const response = await fetch(`${baseURL}/models`, {
-      method: "GET",
-      headers: { "Authorization": `Bearer ${apiKey}` },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!response.ok) return [];
-    const data = await response.json() as { data?: { id: string }[] };
-    const models = (data.data ?? [])
-      .filter(m => typeof m.id === "string" && m.id.startsWith("gpt"))
-      .map(m => m.id);
-    console.log(`[provider-health] OpenAI /v1/models returned ${models.length} model(s): ${models.slice(0, 5).join(", ")}${models.length > 5 ? "..." : ""}`);
-    return models;
-  } catch {
-    clearTimeout(timer);
-    return [];
-  }
-}
-
 async function probeOpenAISingleModel(
   apiKey: string,
   baseURL: string,
@@ -224,48 +168,27 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     ? (replitBaseURL ?? "https://api.openai.com/v1")
     : "https://api.openai.com/v1";
 
-  // Fast path: try the preferred model first.
+  // Probe only the configured model — no waterfall, no discovery.
   const preferred = PROVIDER_DEFAULT_MODELS.openai;
   const fastResult = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, preferred);
   if (fastResult.ok) {
+    clearProviderCreditExhausted("openai");
     return { status: "ok", model: preferred, checkedAt: new Date().toISOString(), latencyMs: fastResult.latencyMs, error: null, reachable: true, failureReason: null };
   }
 
-  // If key is fundamentally invalid (auth error), no point trying other models.
+  // If key is fundamentally invalid (auth error), no point trying other keys.
   if (fastResult.noAccess) {
     return { status: "auth_invalid", model: preferred, checkedAt: new Date().toISOString(), latencyMs: fastResult.latencyMs, error: fastResult.error, reachable: false, failureReason: null };
   }
 
-  // Preferred model inaccessible — try the managed→direct key chain if applicable.
+  // Try the managed→direct key chain if applicable.
   if (replitApiKey && directKey && directKey !== replitApiKey) {
     console.log(`[provider-health] OpenAI managed key unavailable for "${preferred}" — probing direct key fallback`);
     const directFast = await probeOpenAISingleModel(directKey, "https://api.openai.com/v1", preferred);
     if (directFast.ok) {
+      clearProviderCreditExhausted("openai");
       return { status: "ok", model: preferred, checkedAt: new Date().toISOString(), latencyMs: directFast.latencyMs, error: null, reachable: true, failureReason: null };
     }
-  }
-
-  // Preferred model unavailable with all keys — discover what models this key
-  // actually supports, then waterfall through OPENAI_MODEL_PRIORITY to adopt
-  // the best accessible one. Mirrors the Anthropic adoption pattern exactly.
-  console.log(`[provider-health] OpenAI preferred model "${preferred}" unavailable — running model adoption waterfall`);
-  const discovered = await listOpenAIModels(effectiveKey, effectiveBaseURL);
-  const candidates = discovered.length > 0
-    ? [
-        ...OPENAI_MODEL_PRIORITY.filter(m => discovered.includes(m)),
-        ...OPENAI_MODEL_PRIORITY.filter(m => !discovered.includes(m)),
-      ]
-    : OPENAI_MODEL_PRIORITY;
-
-  for (const candidate of candidates) {
-    if (candidate === preferred) continue; // already tried
-    const r = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, candidate);
-    if (r.ok) {
-      console.log(`[provider-health] OpenAI: adopted model "${candidate}" (preferred "${preferred}" unavailable with this key)`);
-      PROVIDER_DEFAULT_MODELS.openai = candidate;
-      return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: r.latencyMs, error: null, reachable: true, failureReason: null };
-    }
-    if (r.noAccess) break; // auth failed — key is unusable
   }
 
   return {
@@ -279,41 +202,6 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
   };
 }
 
-// Task #1321 — ordered list of Anthropic model candidates, from highest
-// quality to most universally accessible. The health probe tries each in
-// turn and adopts the first one that returns HTTP 200. If all explicit
-// candidates fail (e.g. the server-side API key belongs to a restricted
-// Anthropic workspace), the probe also calls GET /v1/models to discover
-// what IS available and adopts the first usable model it finds there.
-// Task #1321 — Session 16109 showed this API key is provisioned for Claude 4
-// (claude-opus-4-x / claude-sonnet-4-x) and has NO access to Claude 3.x
-// models. Claude 4 models are listed first so the fast path succeeds on the
-// first try. Claude 3.x models remain as fallbacks for keys that only have
-// Claude 3 access.
-const ANTHROPIC_MODEL_PRIORITY: string[] = [
-  // Claude 4 series (latest — this key only has access to these)
-  "claude-sonnet-4-5",
-  "claude-haiku-4-5",
-  "claude-opus-4-5-20251101",
-  "claude-haiku-4-5-20251001",
-  "claude-sonnet-4-6",
-  "claude-opus-4-7",
-  "claude-opus-4-6",
-  // Claude 3.5 series (for keys with broader access)
-  "claude-3-5-sonnet-20241022",
-  "claude-3-5-haiku-20241022",
-  // Claude 3 series (most permissive — nearly all keys)
-  "claude-3-opus-20240229",
-  "claude-3-haiku-20240307",
-];
-
-// Mutable effective model: starts as the configured default, updated by
-// the health-check probe to the first model that actually succeeds.
-let _effectiveAnthropicModel: string = PROVIDER_DEFAULT_MODELS.anthropic;
-
-export function getEffectiveAnthropicModel(): string {
-  return _effectiveAnthropicModel;
-}
 
 // Task #1547 — Helper to detect billing/credit exhaustion signals in a response body.
 // Anthropic returns HTTP 400 (not 402) with these strings when the account
@@ -384,43 +272,13 @@ async function probeAnthropicModel(apiKey: string, model: string): Promise<{
   }
 }
 
-/**
- * Fetch the list of models the API key has access to via GET /v1/models.
- * Returns model IDs sorted by the API (most recent first in Anthropic's case).
- */
-async function listAnthropicModels(apiKey: string): Promise<string[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
-  try {
-    const response = await fetch("https://api.anthropic.com/v1/models", {
-      method: "GET",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!response.ok) return [];
-    const data = await response.json() as { data?: { id: string; type?: string }[] };
-    const models = (data.data ?? [])
-      .filter(m => typeof m.id === "string" && m.id.startsWith("claude"))
-      .map(m => m.id);
-    console.log(`[provider-health] Anthropic /v1/models returned ${models.length} model(s): ${models.slice(0, 5).join(", ")}${models.length > 5 ? "..." : ""}`);
-    return models;
-  } catch (err: unknown) {
-    console.warn('[PROVIDER-HEALTH] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
-    clearTimeout(timer);
-    return [];
-  }
-}
-
 async function probeAnthropic(): Promise<ProviderHealthResult> {
+  const model = PROVIDER_DEFAULT_MODELS.anthropic;
   const apiKey = resolveServerApiKey("anthropic");
   if (!apiKey) {
     return {
       status: "unconfigured",
-      model: PROVIDER_DEFAULT_MODELS.anthropic,
+      model,
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No server API key configured (BYOK-only mode)",
@@ -429,95 +287,33 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     };
   }
 
-  // Task #1352 — Use /v1/models discovery as a candidate pre-filter BEFORE probing.
-  // Previously the probe tried all 11 ANTHROPIC_MODEL_PRIORITY candidates sequentially
-  // (up to 165s at 15s per probe), then fell back to /v1/models. Reversed order:
-  //   1. Call /v1/models first to learn which models the API key can actually access.
-  //   2. Build the candidate list as the intersection of ANTHROPIC_MODEL_PRIORITY
-  //      (quality ordering) and the discovered set, with any discovery-only models
-  //      appended at the end.
-  //   3. If discovery returns nothing (network error or key without list permission),
-  //      fall back to probing the full priority list.
-  // This dramatically reduces probe time: a key with 2 accessible models now runs
-  // at most 2 probes instead of potentially all 11.
-  const discoveredModels = await listAnthropicModels(apiKey);
-
-  let candidates: string[];
-  if (discoveredModels.length > 0) {
-    const priorityFiltered = ANTHROPIC_MODEL_PRIORITY.filter(m => discoveredModels.includes(m));
-    const discoveryOnly = discoveredModels.filter(m => !ANTHROPIC_MODEL_PRIORITY.includes(m));
-    candidates = [...priorityFiltered, ...discoveryOnly];
-    console.log(`[provider-health] Anthropic: /v1/models returned ${discoveredModels.length} model(s); probing ${candidates.length} candidate(s)`);
-  } else {
-    candidates = ANTHROPIC_MODEL_PRIORITY;
-    console.log(`[provider-health] Anthropic: /v1/models returned no results — probing full priority list (${candidates.length} candidates)`);
+  // Single-model probe — no waterfall, no discovery. Tests only ANTHROPIC_DEFAULT_MODEL.
+  const probe = await probeAnthropicModel(apiKey, model);
+  if (probe.ok) {
+    clearProviderCreditExhausted("anthropic");
+    return {
+      status: "ok",
+      model,
+      checkedAt: new Date().toISOString(),
+      latencyMs: probe.latencyMs,
+      error: null,
+      reachable: true,
+      failureReason: null,
+    };
   }
 
-  // Probe candidates in order; adopt the first that responds HTTP 200.
-  // Task #1547 — Track specific failure categories across all model probes.
-  // "noAccess"        (4xx auth denial) → "unconfigured": config gap
-  // "creditsExhausted" (400 billing)   → "credits_exhausted": billing gap; remove from failover
-  // transient         (5xx / network)  → "transient_degraded": keep in failover; may self-heal
-  let lastError: string | null = null;
-  let anyTransient = false;
-  let anyCreditExhausted = false;
-  for (const candidate of candidates) {
-    const probe = await probeAnthropicModel(apiKey, candidate);
-    if (probe.ok) {
-      if (candidate !== _effectiveAnthropicModel) {
-        console.log(`[provider-health] Anthropic: adopted model "${candidate}" (preferred "${PROVIDER_DEFAULT_MODELS.anthropic}" unavailable with this key)`);
-        _effectiveAnthropicModel = candidate;
-        PROVIDER_DEFAULT_MODELS.anthropic = candidate;
-      }
-      return {
-        status: "ok",
-        model: candidate,
-        checkedAt: new Date().toISOString(),
-        latencyMs: probe.latencyMs,
-        error: null,
-        reachable: true,
-        failureReason: null,
-      };
-    }
-    lastError = probe.error;
-    if (probe.creditsExhausted) {
-      anyCreditExhausted = true;
-      // Credit exhaustion is account-wide — no point probing other models.
-      console.warn(`[provider-health] Anthropic model "${candidate}" probe → credit balance exhausted (HTTP 400). Stopping probe loop — all models share the same billing account.`);
-      break;
-    }
-    if (!probe.noAccess) anyTransient = true;
-    console.warn(`[provider-health] Anthropic model "${candidate}" probe failed: ${probe.error}`);
-  }
-
-  // All candidates exhausted.
-  // "credits_exhausted" = probe returned HTTP 400 with a billing/credit signal.
-  //   Account has no credits — all models will fail. Remove from failover chain.
-  // "unconfigured" = every probe returned a 4xx access denial → config gap.
-  //   Failover will be disabled.
-  // "transient_degraded" = at least one failure was transient (5xx / network).
-  //   Keep Anthropic in the failover chain; a runtime attempt may succeed.
-  const finalStatus: ProviderHealthStatus = anyCreditExhausted
+  const finalStatus: ProviderHealthStatus = probe.creditsExhausted
     ? "credits_exhausted"
-    : anyTransient
-      ? "transient_degraded"
-      : "unconfigured";
-
-  const diagError = anyCreditExhausted
-    ? `Anthropic account credit balance is too low. Top up credits at console.anthropic.com to restore failover capability. ` +
-      `(HTTP 400 — credit balance too low; all models share the same billing account) Last error: ${lastError}`
-    : discoveredModels.length === 0
-      ? `API key has no accessible Claude models (all known models returned errors; /v1/models returned 0 results). ` +
-        `This likely indicates the Anthropic workspace has all models disabled or the key is for a restricted integration. ` +
-        `Replace the Anthropic_API / ANTHROPIC_API_KEY env var with a key that has model access.`
-      : `All ${discoveredModels.length} discovered model(s) also failed. Last error: ${lastError}`;
+    : probe.noAccess
+      ? "unconfigured"
+      : "transient_degraded";
 
   return {
     status: finalStatus,
-    model: PROVIDER_DEFAULT_MODELS.anthropic,
+    model,
     checkedAt: new Date().toISOString(),
-    latencyMs: null,
-    error: diagError,
+    latencyMs: probe.latencyMs,
+    error: probe.error,
     reachable: false,
     failureReason: null,
   };

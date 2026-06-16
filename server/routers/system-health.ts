@@ -14,6 +14,7 @@ import { PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS } from "../lib/runtime/audit-log
 import { getRegisteredFailureAlarmSnapshots } from "../lib/background/failure-alarm";
 import { MIRROR_DRIFT_AUDIT_KINDS, type MirrorDriftKind } from "../lib/alerts/mirror-drift-alert";
 import { getProviderHealth, runProviderHealthChecks } from "../lib/provider-health";
+import { getAnthropicFailoverStats } from "../lib/runtime/providers";
 import {
   runModelStalenessCheck,
   getLastModelStalenessResult,
@@ -202,6 +203,8 @@ systemHealthRouter.get("/api/system/status", async (req, res) => {
       backgroundAlarms: getRegisteredFailureAlarmSnapshots(),
       // Task #1037 — recent mirror-drift trips (publication_state guard).
       mirrorDriftAlerts,
+      // Task #1987 — daily Anthropic failover budget (counter + circuit-breaker state).
+      anthropicFailoverBudget: getAnthropicFailoverStats(),
     });
   } catch (err) {
     logRouteError(req, err, "SYSTEM-STATUS");

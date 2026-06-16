@@ -103,6 +103,7 @@ async function __runPhaseWithAttribution<T>(
 }
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
+import { clearSessionAnthropicFailoverBudget } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
 import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
@@ -763,6 +764,7 @@ export async function finalizeSession(
   userInput: string,
   finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string },
 ): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
+  clearSessionAnthropicFailoverBudget(sessionId);
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
   // DELIVERY-CRITICAL (blocking):
   //   1. Synthesis pipeline

@@ -2,7 +2,8 @@ import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } fro
 import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
-import { callModel, getFailoverProviders, isProviderCreditExhausted, isRetryableProviderError, isCreditsExhaustedError, setProviderCreditExhausted } from "./providers";
+import { callModel, getFailoverProviders, isProviderCreditExhausted, isRetryableProviderError, isCreditsExhaustedError, setProviderCreditExhausted, incrementSessionAnthropicFailover, isSessionAnthropicBudgetExhausted, incrementDailyAnthropicFailover } from "./providers";
+import { ANTHROPIC_BUDGET_FAILOVER_MODEL } from "./providers/model-defaults";
 import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
@@ -1026,6 +1027,12 @@ export async function executeWithRetry(
 
         for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
           const fallbackProvider = failoverProviders[fi];
+          if (fallbackProvider === "anthropic" && isSessionAnthropicBudgetExhausted(ctx.sessionId)) {
+            logSessionEvent(ctx.sessionId, "provider_failover_session_budget_exceeded", {
+              phaseId: phase.id, attempt, provider: "anthropic", limit: 3,
+            }).catch(() => {});
+            continue;
+          }
           console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Provider ${activeProvider} failed (${errorMessage}). Attempting failover to ${fallbackProvider}...`);
 
           logSessionEvent(ctx.sessionId, "provider_failover", {
@@ -1043,6 +1050,7 @@ export async function executeWithRetry(
             const fallbackResult = await withCallTimeout(
               callModel({
                 provider: fallbackProvider,
+                model: fallbackProvider === "anthropic" ? ANTHROPIC_BUDGET_FAILOVER_MODEL : undefined,
                 messages: currentMessages,
                 maxTokens: fallbackMainBudget,
                 userApiKey: ctx.userApiKey,
@@ -1065,6 +1073,10 @@ export async function executeWithRetry(
             model = fallbackResult.model;
             activeProvider = fallbackProvider;
             failedOver = true;
+            if (fallbackProvider === "anthropic") {
+              incrementSessionAnthropicFailover(ctx.sessionId);
+              incrementDailyAnthropicFailover();
+            }
             pushReceipt(fallbackResult.providerRequestId, fallbackResult.providerResponseBody);
 
             console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
@@ -1121,6 +1133,12 @@ export async function executeWithRetry(
               const cont = await withCallTimeout(
                 callModel({
                   provider: activeProvider,
+                  // Task #1987 — enforce budget model on Anthropic continuation
+                  // calls exactly as on the initial failover call. Continuation
+                  // calls are part of the same logical failover response and do
+                  // not increment session/day counters (already counted on the
+                  // first successful failover call above).
+                  model: activeProvider === "anthropic" ? ANTHROPIC_BUDGET_FAILOVER_MODEL : undefined,
                   messages: continuationMessages,
                   maxTokens: continuationBudget,
                   userApiKey: ctx.userApiKey,

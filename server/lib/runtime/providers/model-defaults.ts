@@ -29,3 +29,6 @@ export const ANTHROPIC_DEFAULT_MODEL: string =
 
 export const GEMINI_DEFAULT_MODEL: string =
   process.env.GEMINI_DEFAULT_MODEL ?? "gemini-2.5-flash";
+
+export const ANTHROPIC_BUDGET_FAILOVER_MODEL: string =
+  process.env.ANTHROPIC_BUDGET_FAILOVER_MODEL ?? "claude-haiku-4-5-20251001";
