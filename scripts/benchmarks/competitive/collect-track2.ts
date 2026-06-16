@@ -73,6 +73,7 @@ const INVITE_CODES: string[] = _inviteCodesRaw.split(",").map((s) => s.trim()).f
 const BYPASS_TOKEN: string = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 const OVERWRITE = hasFlag("--overwrite");
 const OUTPUT_BASE = getArg("--output") ?? "benchmarks/competitive/track2";
+const STATE_FILE_PATH = path.join(OUTPUT_BASE, ".session-state.json");
 
 const COMMIT_HASH = (() => {
   try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); }
@@ -99,6 +100,28 @@ function shouldSkip(outPath: string): boolean {
   } catch {
     return false; // unparseable — rerun
   }
+}
+
+// ── Resume state (session IDs persisted between invocations) ─────────────
+
+interface SessionStateEntry { sessionId: number; cookie: string; }
+interface SessionState { [key: string]: SessionStateEntry; }
+
+function loadState(): SessionState {
+  try {
+    if (fs.existsSync(STATE_FILE_PATH)) {
+      return JSON.parse(fs.readFileSync(STATE_FILE_PATH, "utf8")) as SessionState;
+    }
+  } catch { /* ignore parse errors */ }
+  return {};
+}
+
+function saveStateEntry(key: string, sessionId: number, cookie: string, state: SessionState): void {
+  state[key] = { sessionId, cookie };
+  try {
+    ensureDir(path.dirname(STATE_FILE_PATH));
+    fs.writeFileSync(STATE_FILE_PATH, JSON.stringify(state, null, 2));
+  } catch { /* ignore write errors — state is best-effort */ }
 }
 
 function t2aPath(fixtureId: string, run: number): string {
@@ -243,7 +266,7 @@ function buildBaseInstrumentation(blockerCode: string | null): T2Instrumentation
   };
 }
 
-async function runResonanceSession(prompt: string, inviteCode: string, attempt = 0): Promise<{
+async function runResonanceSession(prompt: string, inviteCode: string, attempt = 0, onDispatched?: (sessionId: number, cookie: string) => void): Promise<{
   output: string;
   canonicalOutput: string | null;
   renderedOutput: string | null;
@@ -297,6 +320,7 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
 
   if (typeof runResp?.sessionId !== "number") throw new Error(`Run failed: ${JSON.stringify(runResp).slice(0, 200)}`);
   const sessionId = runResp.sessionId as number;
+  if (onDispatched) onDispatched(sessionId, sessionCookie);
 
   try {
     await httpPost(`${BASE_URL}/api/public/sessions/${sessionId}/auto-run`, {}, {
@@ -304,11 +328,28 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
     });
   } catch { /* normal if loop already started */ }
 
-  // Poll until terminal — liveness-based, not wall-clock-based.
-  // Keep waiting as long as the status endpoint responds (session is alive).
-  // Give up only after MAX_CONSECUTIVE_POLL_FAILURES consecutive network errors
-  // (server is genuinely dead, not just restarting) or after ABSOLUTE_HARD_LIMIT_MS.
-  // 10 failures × 6s = 60s tolerance — enough to survive a normal app restart.
+  return pollResonanceSession(sessionId, { Cookie: sessionCookie, ...bh });
+}
+
+/**
+ * Poll an already-dispatched session until terminal and return its result.
+ * Uses caller-supplied headers — pass bypassHeaders() when resuming without
+ * a session cookie (bypass token grants read access to any session).
+ */
+async function pollResonanceSession(
+  sessionId: number,
+  headers: Record<string, string>,
+): Promise<{
+  output: string;
+  canonicalOutput: string | null;
+  renderedOutput: string | null;
+  model_version: string;
+  sessionId: number;
+  runId: string | null;
+  publicationState: string | null;
+  routeFamily: string | null;
+  instrumentation: T2InstrumentationFields;
+}> {
   const ABSOLUTE_HARD_LIMIT_MS = 45 * 60 * 1000;
   const MAX_CONSECUTIVE_POLL_FAILURES = 10;
   const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
@@ -318,12 +359,12 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
     await sleep(6000);
     let status: any;
     try {
-      status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, { Cookie: sessionCookie, ...bh });
+      status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, headers);
       consecutivePollFailures = 0;
     } catch (pollErr) {
       consecutivePollFailures++;
       const msg = pollErr instanceof Error ? pollErr.message : String(pollErr);
-      console.warn(`    [POLL-WARN] Status fetch failed (${consecutivePollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES}): ${msg}`);
+      console.warn(`    [POLL-WARN] Session ${sessionId} status failed (${consecutivePollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES}): ${msg}`);
       if (consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
         throw new Error(`Status endpoint unreachable after ${MAX_CONSECUTIVE_POLL_FAILURES} consecutive failures — server appears dead`);
       }
@@ -331,7 +372,7 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
     }
     const st: string = (status as any)?.status ?? (status as any)?.sessionStatus ?? "";
     if (TERMINAL.has(st)) {
-      const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, { Cookie: sessionCookie, ...bh }) as any;
+      const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, headers) as any;
       const pr = pubResp?.publicResponse ?? {};
       const resolvedAnswer: string =
         typeof pr.presentation?.resolvedPublicAnswer === "string" ? pr.presentation.resolvedPublicAnswer
@@ -342,8 +383,6 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
         : typeof pubResp?.finalPublicAnswer === "string" ? pubResp.finalPublicAnswer
         : "";
       const output = resolvedAnswer || canonicalRaw;
-      // Task #1817 — extract blockerCode from status endpoint (withholdReasonCode
-      // takes precedence over publicationReasonCode; both are null-safe).
       const blockerCode: string | null =
         (typeof (status as any)?.withholdReasonCode === "string" && (status as any).withholdReasonCode)
           ? (status as any).withholdReasonCode
@@ -362,9 +401,9 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
         instrumentation: buildBaseInstrumentation(blockerCode),
       };
     }
-    // status is "running" or similar — server is alive, keep waiting
+    // status is "running" — server is alive, keep waiting
   }
-  throw new Error(`RESONANCE session exceeded ${ABSOLUTE_HARD_LIMIT_MS / 60000}-minute hard limit — server-side watchdog should have terminated it`);
+  throw new Error(`Session ${sessionId} exceeded ${ABSOLUTE_HARD_LIMIT_MS / 60000}-minute hard limit`);
 }
 
 // ── External API collectors ───────────────────────────────────────────────
@@ -756,6 +795,14 @@ async function modeT2ABatch(): Promise<void> {
   console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
   ensureDir(path.join(OUTPUT_BASE, "t2a"));
 
+  // Resume state: persists session IDs across invocations so we can re-attach
+  // to already-running sessions instead of dispatching duplicate ones.
+  const state = loadState();
+  const resumeCount = Object.keys(state).length;
+  if (resumeCount > 0) {
+    console.log(`[T2-A BATCH] Resuming — ${resumeCount} session(s) already dispatched (loaded from ${STATE_FILE_PATH})`);
+  }
+
   const tasks: Array<() => Promise<void>> = [];
   let t2aTaskIdx = 0;
   const fixtureList = FIXTURES_FILTER
@@ -768,6 +815,8 @@ async function modeT2ABatch(): Promise<void> {
     for (const runNum of [1, 2, 3] as const) {
       const taskCode = INVITE_CODES[t2aTaskIdx % INVITE_CODES.length];
       t2aTaskIdx++;
+      const stateKey = `${fixtureId}-r${runNum}`;
+      const savedEntry = state[stateKey];
       tasks.push(async () => {
         const outPath = t2aPath(fixtureId, runNum);
         if (shouldSkip(outPath)) {
@@ -783,7 +832,18 @@ async function modeT2ABatch(): Promise<void> {
           ...buildBaseInstrumentation(null),
         };
         try {
-          const result = await runResonanceSession(prompt, taskCode);
+          let result: Awaited<ReturnType<typeof pollResonanceSession>>;
+          if (savedEntry) {
+            // Resume: re-attach using saved cookie (bypass headers alone 401 on public endpoints).
+            console.log(`  [RESUME] ${fixtureId} run ${runNum} — re-attaching to session ${savedEntry.sessionId}`);
+            result = await pollResonanceSession(savedEntry.sessionId, { Cookie: savedEntry.cookie, ...bypassHeaders() });
+          } else {
+            // New: dispatch session and immediately persist its ID + cookie before polling.
+            result = await runResonanceSession(prompt, taskCode, 0, (id, cookie) => {
+              saveStateEntry(stateKey, id, cookie, state);
+              console.log(`  [DISPATCHED] ${fixtureId} run ${runNum} → session ${id}`);
+            });
+          }
           const { instrumentation: instr, ...sessionData } = result;
           Object.assign(record, sessionData);
           if (instr) Object.assign(record, instr);
@@ -803,7 +863,6 @@ async function modeT2ABatch(): Promise<void> {
   }
 
   await withConcurrency(tasks, CONCURRENCY);
-  const errors = tasks.length; // approximate — files with errors
   console.log(`\n[T2-A BATCH] Complete. Check ${path.join(OUTPUT_BASE, "t2a")} for results.`);
 }
 

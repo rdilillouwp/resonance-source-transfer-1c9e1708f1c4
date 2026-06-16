@@ -1,0 +1,18 @@
+{
+  "fixture_id": "biz-03",
+  "prompt_id": "biz-03",
+  "run": 1,
+  "output": "DECISION: Decline the contract\nPRIMARY RISK: Unvalidated demand \u2014 early interest does not confirm sustainable revenue, risking premature resource commitment \u2014 high probability of failure before sustainable revenue\n\nThe stronger choice is to decline the contract, as the long-term strategic risks of empowering a competitor in your core market outweigh the short-term financial relief provided by the $200K.",
+  "canonicalOutput": "DECISION: Decline the contract\nPRIMARY RISK: Unvalidated demand \u2014 early interest does not confirm sustainable revenue, risking premature resource commitment \u2014 high probability of failure before sustainable revenue\n\nThe stronger choice is to decline the contract, as the long-term strategic risks of empowering a competitor in your core market outweigh the short-term financial relief provided by the $200K.",
+  "renderedOutput": "DECISION: Decline the contract\nPRIMARY RISK: Unvalidated demand \u2014 early interest does not confirm sustainable revenue, risking premature resource commitment \u2014 high probability of failure before sustainable revenue\n\nThe stronger choice is to decline the contract, as the long-term strategic risks of empowering a competitor in your core market outweigh the short-term financial relief provided by the $200K.",
+  "model_version": "e3b9d94efd017fdbcda19da1f74d5d2d1e708a4c",
+  "sessionId": 31526,
+  "runId": null,
+  "publicationState": "advisory",
+  "routeFamily": "personal_advisory_reflection",
+  "duration_ms": 600000,
+  "collected_at_iso": "2026-06-16T00:27:00.000Z",
+  "commit_hash": "e3b9d94efd017fdbcda19da1f74d5d2d1e708a4c",
+  "blockerCode": "ADVISORY_R6_FIELD_PROJECTION_GAP",
+  "benchmarkVersion": 4
+}

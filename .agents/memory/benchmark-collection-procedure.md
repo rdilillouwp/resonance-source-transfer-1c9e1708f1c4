@@ -68,6 +68,15 @@ Do NOT run the benchmark until all pending tasks that touch:
 
 ## Key Infrastructure
 
-- Invite codes: BENCH-BASELINE, BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4 (must exist in DB)
+- Invite codes: **BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4 only** (concurrency=4)
+- **BENCH-BASELINE is permanently viewOnly** (243+ prior sessions exhausted its write quota) — NEVER include it in --invite-codes; it causes silent dispatch failures
 - OPENAI_COMPLETIONS_URL must be set to the Replit modelfarm proxy (not api.openai.com)
 - Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically by collect-track2.ts
+
+## Resume-Capable Collector
+
+collect-track2.ts now has a resume mechanism using `.session-state.json` in the output dir:
+- After each dispatch, saves `{sessionId, cookie}` immediately (before polling)
+- On re-run, re-attaches to in-progress sessions using saved cookie (bypass headers alone 401)
+- `shouldSkip()` skips sessions whose output files already exist
+- If you need a clean restart: delete `.session-state.json` AND the t2a/ output files for the sessions you want to re-run

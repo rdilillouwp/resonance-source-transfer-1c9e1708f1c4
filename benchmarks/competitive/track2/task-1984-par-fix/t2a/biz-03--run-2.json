@@ -1,0 +1,18 @@
+{
+  "fixture_id": "biz-03",
+  "prompt_id": "biz-03",
+  "run": 2,
+  "output": "DECISION: Do not take the contract.\nPRIMARY RISK: Long-term strategic harm by accelerating competitor's advantage.\n\nThe strategic risks of aiding a competitor outweigh the financial benefits of extending runway by a few months.",
+  "canonicalOutput": "DECISION: Do not take the contract.\nPRIMARY RISK: Long-term strategic harm by accelerating competitor's advantage.\n\nThe strategic risks of aiding a competitor outweigh the financial benefits of extending runway by a few months.",
+  "renderedOutput": "DECISION: Do not take the contract.\nPRIMARY RISK: Long-term strategic harm by accelerating competitor's advantage.\n\nThe strategic risks of aiding a competitor outweigh the financial benefits of extending runway by a few months.",
+  "model_version": "e3b9d94efd017fdbcda19da1f74d5d2d1e708a4c",
+  "sessionId": 31527,
+  "runId": null,
+  "publicationState": "advisory",
+  "routeFamily": "personal_advisory_reflection",
+  "duration_ms": 600000,
+  "collected_at_iso": "2026-06-16T00:27:00.000Z",
+  "commit_hash": "e3b9d94efd017fdbcda19da1f74d5d2d1e708a4c",
+  "blockerCode": "ADVISORY_R6_FIELD_PROJECTION_GAP",
+  "benchmarkVersion": 4
+}

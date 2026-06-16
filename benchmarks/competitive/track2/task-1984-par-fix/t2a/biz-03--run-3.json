@@ -1,0 +1,18 @@
+{
+  "fixture_id": "biz-03",
+  "prompt_id": "biz-03",
+  "run": 3,
+  "output": "DECISION: Decline the contract.\n\nBy aligning short-term financial benefits with underlying business strategy, the decision to reject the contract reflects a commitment to sustainable growth and competitive advantage.",
+  "canonicalOutput": "DECISION: Decline the contract.\n\nBy aligning short-term financial benefits with underlying business strategy, the decision to reject the contract reflects a commitment to sustainable growth and competitive advantage.",
+  "renderedOutput": "DECISION: Decline the contract.\n\nBy aligning short-term financial benefits with underlying business strategy, the decision to reject the contract reflects a commitment to sustainable growth and competitive advantage.",
+  "model_version": "e3b9d94efd017fdbcda19da1f74d5d2d1e708a4c",
+  "sessionId": 31528,
+  "runId": null,
+  "publicationState": "advisory",
+  "routeFamily": "personal_advisory_reflection",
+  "duration_ms": 600000,
+  "collected_at_iso": "2026-06-16T00:27:00.000Z",
+  "commit_hash": "e3b9d94efd017fdbcda19da1f74d5d2d1e708a4c",
+  "blockerCode": "ADVISORY_R6_FIELD_PROJECTION_GAP",
+  "benchmarkVersion": 4
+}
