@@ -146,8 +146,13 @@ describe("B-5: isExpansionOutputAcceptable", () => {
     expect(isExpansionOutputAcceptable("a".repeat(149))).toBe(false);
   });
 
-  it("accepts output of exactly 150 chars with no disqualifying content", () => {
-    expect(isExpansionOutputAcceptable("a".repeat(150))).toBe(true);
+  it("accepts a 150+ char output that carries at least one structural advisory signal", () => {
+    // Decision-boundary signal: "If X → Y" pattern — minimal but substantive.
+    const minimalAdvisory =
+      "If the deadline has already passed → file immediately and explain the delay in a cover note. " +
+      "If it has not yet passed → submit the completed form before the close of business today.";
+    expect(minimalAdvisory.length).toBeGreaterThanOrEqual(150);
+    expect(isExpansionOutputAcceptable(minimalAdvisory)).toBe(true);
   });
 
   it("rejects output containing a REFUSAL_PHRASE (case-insensitive)", () => {
@@ -172,6 +177,24 @@ describe("B-5: isExpansionOutputAcceptable", () => {
     const boilerplate =
       "Of course, this is a nuanced situation and I would be glad to walk you through the considerations so that you can make an informed and confident decision about what to do next.";
     expect(isExpansionOutputAcceptable(boilerplate)).toBe(false);
+  });
+
+  it("rejects 151+ char pure generic filler with no advisory structural content", () => {
+    // Contains no conditional reasoning, no decision boundary, no concrete action.
+    // Length is above the 150-char threshold but the output is substantively empty.
+    const genericFiller =
+      "I want you to know that I understand this is a difficult situation and I am here to help you work through it. " +
+      "Please feel free to reach out if you need further support from me in the future.";
+    expect(genericFiller.length).toBeGreaterThan(150);
+    expect(isExpansionOutputAcceptable(genericFiller)).toBe(false);
+  });
+
+  it("rejects another generic filler variant: empathetic but zero structural content", () => {
+    const genericFiller2 =
+      "Thank you for sharing your thoughts with me. This is indeed a nuanced and complex situation that " +
+      "requires careful consideration of all the factors involved. I hope this perspective is helpful to you.";
+    expect(genericFiller2.length).toBeGreaterThan(150);
+    expect(isExpansionOutputAcceptable(genericFiller2)).toBe(false);
   });
 
   it("accepts a substantive 150+ char advisory output", () => {

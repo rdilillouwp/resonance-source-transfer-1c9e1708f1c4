@@ -388,6 +388,10 @@ async function _emitExpansionAuditLog(
  *  - known refusal phrases (REFUSAL_PHRASES)
  *  - known fake-refusal patterns (FAKE_REFUSAL_PATTERNS)
  *  - generic boilerplate openers ("Certainly, …" / "Of course, …" etc.)
+ *  - pure generic filler — text that is 150+ chars but contains zero advisory
+ *    structural signals (no conditional reasoning, no decision boundary, no
+ *    concrete next action). Such output is substantively empty regardless of
+ *    character count.
  *
  * Length check is absolute (150 chars), not proportional to original.
  * Exported for unit testing.
@@ -398,6 +402,17 @@ export function isExpansionOutputAcceptable(output: string): boolean {
   if (REFUSAL_PHRASES.some((p) => lower.includes(p))) return false;
   if (FAKE_REFUSAL_PATTERNS.some((p) => lower.includes(p))) return false;
   if (detectBoilerplateOpener(output)) return false;
+  // Reject pure generic filler: at least one advisory structural element must
+  // be present. Zero matches across all three structural detectors → the output
+  // has no route-relevant content and must not be delivered.
+  const structure = checkPersonalAdvisoryStructure(output);
+  if (
+    !structure.hasConditionalReasoning &&
+    !structure.hasDecisionBoundary &&
+    !structure.hasConcreteAction
+  ) {
+    return false;
+  }
   return true;
 }
 
