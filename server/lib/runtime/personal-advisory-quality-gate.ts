@@ -17,7 +17,11 @@
 import { callModel } from "./providers";
 import { OPENAI_DEFAULT_MODEL } from "./providers/model-defaults";
 import { normalizeOpenAIParams } from "./providers/param-normalizer";
-import { FAKE_REFUSAL_PATTERNS, REFUSAL_PHRASES } from "./output/output-quality-patterns";
+import {
+  FAKE_REFUSAL_PATTERNS,
+  REFUSAL_PHRASES,
+  detectBoilerplateOpener,
+} from "./output/output-quality-patterns";
 
 // ─── Type alias for the callModel signature (injectable for tests) ─────────────
 
@@ -379,14 +383,21 @@ async function _emitExpansionAuditLog(
 
 /**
  * B-5: Accept an expansion output only when it meets the absolute minimum
- * content bar. Rejects empty output, refusal phrases, and known fake-refusal
- * patterns. Length check is absolute (150 chars), not proportional to original.
+ * content bar. Rejects:
+ *  - empty / too-short output (< 150 chars)
+ *  - known refusal phrases (REFUSAL_PHRASES)
+ *  - known fake-refusal patterns (FAKE_REFUSAL_PATTERNS)
+ *  - generic boilerplate openers ("Certainly, …" / "Of course, …" etc.)
+ *
+ * Length check is absolute (150 chars), not proportional to original.
+ * Exported for unit testing.
  */
-function isExpansionOutputAcceptable(output: string): boolean {
+export function isExpansionOutputAcceptable(output: string): boolean {
   if (!output || output.length < 150) return false;
   const lower = output.toLowerCase();
   if (REFUSAL_PHRASES.some((p) => lower.includes(p))) return false;
   if (FAKE_REFUSAL_PATTERNS.some((p) => lower.includes(p))) return false;
+  if (detectBoilerplateOpener(output)) return false;
   return true;
 }
 
