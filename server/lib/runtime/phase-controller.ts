@@ -6733,13 +6733,21 @@ Return ONLY the question text, nothing else.`,
       return { ecpeSummary };
     }
   } catch (_claimGuardErr: unknown) {
-    // Non-fatal: migration 0076 (finalization_claimed_at column) may not yet be applied.
-    // Fall through to the in-memory guard; persistTerminalOutcome's own claim gate
-    // remains active as the fallback dedup mechanism.
-    console.warn(
-      `[BUG-006][FINALIZE-GUARD] Session ${sessionId}: DB finalization claim check failed ` +
-      `(non-fatal — likely migration 0076 not applied): `,
-      _claimGuardErr instanceof Error ? _claimGuardErr.message : String(_claimGuardErr),
+    // IMPACT: migration 0076 (finalization_claimed_at / finalization_claimed_by columns)
+    // is not applied. The in-memory fallback (_postDeliveryIifeStarted) protects same-process
+    // duplicate invocations only — it is unsafe_for_multi_process: a second process or
+    // container replica has NO cross-process finalization guard and may run finalization
+    // concurrently. Apply migration 0076 before deploying multiple server instances.
+    const _isMigrationError =
+      _claimGuardErr instanceof Error &&
+      (_claimGuardErr.message.includes("finalization_claimed_at") ||
+        _claimGuardErr.message.includes("column") ||
+        _claimGuardErr.message.includes("does not exist"));
+    console.error(
+      `[CRITICAL][BUG-006][FINALIZE-GUARD] Session ${sessionId}: DB finalization claim check failed ` +
+      `— falling back to unsafe_for_multi_process in-memory guard. ` +
+      `Migration 0076 applied=${!_isMigrationError}. ` +
+      `Error: ${_claimGuardErr instanceof Error ? _claimGuardErr.message : String(_claimGuardErr)}`,
     );
   }
 

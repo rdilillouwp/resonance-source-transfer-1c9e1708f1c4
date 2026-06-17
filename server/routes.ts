@@ -261,13 +261,18 @@ interface SelfCorrectionAuditDetails {
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
-const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; baselineFailureReason?: "missing_key" | "transient" | "unknown"; input: string }>();
+const sessionStore = new Map<number, { output: string; loading: boolean; createdAt: number; error?: string; baselineFailureReason?: "missing_key" | "transient" | "unknown"; input: string }>();
 
-// Periodic sweep: remove any settled (loading: false) entries that were not deleted inline.
-// This is a secondary safeguard — primary deletion happens at each terminal set() call site.
+// Periodic sweep: remove settled (loading: false) entries not deleted inline, and
+// evict loading: true entries whose createdAt is older than 30 minutes — these
+// accumulated when a request handler threw before writing a terminal set() call.
 setInterval(() => {
+  const now = Date.now();
+  const STALE_LOADING_THRESHOLD_MS = 30 * 60 * 1000;
   for (const [id, entry] of sessionStore.entries()) {
     if (!entry.loading) {
+      sessionStore.delete(id);
+    } else if (entry.createdAt < now - STALE_LOADING_THRESHOLD_MS) {
       sessionStore.delete(id);
     }
   }
@@ -8596,7 +8601,7 @@ export async function registerRoutes(
               },
             });
             await failSession(session.id, 0, "Routes terminal write (route_failed)");
-            sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${adminOverrideResult.overrideFailureReason}` });
+            sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: `Decision override failed: ${adminOverrideResult.overrideFailureReason}` });
             sessionStore.delete(session.id);
             res.json({ sessionId: session.id });
             return;
@@ -14738,7 +14743,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               },
             });
             await failSession(session.id, 0, "Routes terminal write (route_failed)");
-            sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${overrideResult.overrideFailureReason}` });
+            sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: `Decision override failed: ${overrideResult.overrideFailureReason}` });
             sessionStore.delete(session.id);
             res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
             return;
@@ -14868,7 +14873,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
           const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
-          sessionStore.set(session.id, { output: "", loading: false, input, error: blockMsg });
+          sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: blockMsg });
           sessionStore.delete(session.id);
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
           hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
@@ -15046,7 +15051,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
-      sessionStore.set(session.id, { output: "", loading: true, input });
+      sessionStore.set(session.id, { output: "", loading: true, createdAt: Date.now(), input });
 
       let memoryContextBlock: string | null = null;
       const disableMemory = req.body.disableMemory === true;
@@ -15065,7 +15070,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       if (isMetaInput(input)) {
-        sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
+        sessionStore.set(session.id, { output: META_RESPONSE, loading: false, createdAt: Date.now(), input });
         sessionStore.delete(session.id);
         storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
         markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
@@ -15108,11 +15113,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           callSite: "single-run",
           standardOutputConfig: buildBaselineConfig({ provider: pubBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
           onSuccess: (output) => {
-            sessionStore.set(session.id, { output, loading: false, input });
+            sessionStore.set(session.id, { output, loading: false, createdAt: Date.now(), input });
             sessionStore.delete(session.id);
           },
           onFailure: (finalError, baselineFailureReason) => {
-            sessionStore.set(session.id, { output: "", loading: false, error: finalError, baselineFailureReason, input });
+            sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), error: finalError, baselineFailureReason, input });
             sessionStore.delete(session.id);
           },
         });
@@ -16315,7 +16320,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (compScResult.executionPath === "BLOCKED_UNRECOVERABLE") {
           const compBlockMsg = compScResult.blockReason || "Input could not be recovered for analysis.";
-          sessionStore.set(session.id, { output: "", loading: false, input, error: compBlockMsg });
+          sessionStore.set(session.id, { output: "", loading: false, createdAt: Date.now(), input, error: compBlockMsg });
           sessionStore.delete(session.id);
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
           hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
@@ -16383,12 +16388,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
         }
 
-        sessionStore.set(session.id, { output: "", loading: true, input });
+        sessionStore.set(session.id, { output: "", loading: true, createdAt: Date.now(), input });
 
         const userApiKey = resolvedByokKeys[providerName] || undefined;
 
         if (isMetaInput(input)) {
-          sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
+          sessionStore.set(session.id, { output: META_RESPONSE, loading: false, createdAt: Date.now(), input });
           sessionStore.delete(session.id);
           storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
           markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
@@ -16417,11 +16422,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             callSite: "comparison-run",
             standardOutputConfig: buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
             onSuccess: (output) => {
-              sessionStore.set(sid, { output, loading: false, input });
+              sessionStore.set(sid, { output, loading: false, createdAt: Date.now(), input });
               sessionStore.delete(sid);
             },
             onFailure: (finalError, baselineFailureReason) => {
-              sessionStore.set(sid, { output: "", loading: false, error: finalError, baselineFailureReason, input });
+              sessionStore.set(sid, { output: "", loading: false, createdAt: Date.now(), error: finalError, baselineFailureReason, input });
               sessionStore.delete(sid);
             },
           });

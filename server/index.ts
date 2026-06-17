@@ -345,6 +345,18 @@ app.use((req, res, next) => {
     }
     if (health.missingColumns.length > 0) {
       console.error(`[SCHEMA-HEALTH] Missing columns: ${health.missingColumns.map((c: { table: string; column: string }) => `${c.table}.${c.column}`).join(", ")}`);
+      const missingFinalizationCols = health.missingColumns.filter(
+        (c: { table: string; column: string }) =>
+          c.column === "finalization_claimed_at" || c.column === "finalization_claimed_by",
+      );
+      if (missingFinalizationCols.length > 0) {
+        console.error(
+          `[SCHEMA-HEALTH][CRITICAL] Missing finalization claim columns (migration 0076 not applied): ` +
+          `${missingFinalizationCols.map((c: { table: string; column: string }) => `${c.table}.${c.column}`).join(", ")}. ` +
+          `Cross-process finalization safety is NOT guaranteed — the DB-level duplicate-finalization guard is disabled. ` +
+          `Run in single-process mode only until migration 0076 is applied.`,
+        );
+      }
     }
     process.exit(1);
   }

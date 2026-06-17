@@ -119,6 +119,8 @@ A `[PASS]` result confirms no new terminal NULL sessions were introduced by the 
 
 - **Migration `sessions_terminal_publication_state_not_null`** must be applied to production only after `verify-publication-invariant` exits 0. This CHECK constraint (migration `0057_sessions_terminal_publication_state_not_null.sql`) enforces at the DB level that terminal sessions (`failed`, `completed`, `completed_with_errors`, `knowledge_gap`, `hardlocked`, `hardlocked_reviewable`) cannot have NULL `publication_state`. If `verify-publication-invariant` exits non-zero, abort — do NOT apply the migration until all violations are resolved.
 
+- **Migration `0076` (finalization_claimed_at / finalization_claimed_by) must be applied before running multiple server processes or container replicas.** Without migration 0076, the DB-level cross-process finalization guard (`tryClaimFinalization`) is disabled; only the in-memory per-process guard is active. In a multi-process deployment this allows two processes to both finalize the same session concurrently. Run in **single-process mode only** until migration 0076 is confirmed applied. The schema-health check at startup will emit a `[CRITICAL]` error and refuse to start if these columns are missing.
+
 ## Agent Authority Constraints
 
 These rules are non-negotiable and apply to every agent working in this project. Read them before touching any workflow or `.replit` config.

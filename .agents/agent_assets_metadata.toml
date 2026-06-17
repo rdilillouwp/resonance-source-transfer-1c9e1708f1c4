@@ -3666,3 +3666,33 @@ id = "NpYnB0tq_ef9cWmxgsWXk"
 uri = "file://.local/downloads/2010-completion-report.md"
 type = "text"
 title = "Task #2010 Completion Report (final)"
+
+[[outputs]]
+id = "x63hSW34QSF7nUh1AV_FE"
+uri = "file://.local/downloads/resonance-ux-audit.md"
+type = "text"
+title = "RESONANCE UX/UI Forensic Audit Report"
+
+[[outputs]]
+id = "7JCqwHLdBMlvDrZWupK3c"
+uri = "file://.local/downloads/2011-completion-report.md"
+type = "text"
+title = "Task #2011 Completion Report"
+
+[[outputs]]
+id = "1xPqnPJFVYwmCcWRDo4iA"
+uri = "file://.local/downloads/C3-budget-scope-report.md"
+type = "text"
+title = "C-3: PAR Budget Scope Verification"
+
+[[outputs]]
+id = "nQ0ONdh5Bf4EPLMgdxsV9"
+uri = "file://.local/downloads/C4-advisory-recovery-cause-audit.md"
+type = "text"
+title = "C-4: Advisory Recovery Cause Audit"
+
+[[outputs]]
+id = "9aIjmT8k2WAbJ9x-7gVEw"
+uri = "file://.local/downloads/C5-watchdog-claim-lifecycle-audit.md"
+type = "text"
+title = "C-5: Watchdog Claim Lifecycle Audit"

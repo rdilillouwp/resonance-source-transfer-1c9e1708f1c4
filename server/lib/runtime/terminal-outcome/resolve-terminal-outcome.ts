@@ -848,7 +848,7 @@ export function resolveTerminalOutcome(
           finalAnswer: fallbackBody,
           finalAnswerSource: "advisory_recovery",
           advisoryCauses: [
-            "Primary synthesis was absent or invalid; structured conditional advisory produced for answerable prompt (Task #1282).",
+            "Primary synthesis was absent or invalid; structured conditional advisory produced for answerable prompt.",
           ],
           withheldCauses: [],
           failureCause: null,
@@ -929,7 +929,7 @@ export function resolveTerminalOutcome(
           finalAnswer: fallbackBody,
           finalAnswerSource: "advisory_recovery",
           advisoryCauses: [
-            "Draft requested clarification on an answerable prompt; structured conditional advisory produced (Task #1282).",
+            "Draft requested clarification on an answerable prompt; structured conditional advisory produced.",
           ],
           withheldCauses: [],
           failureCause: null,
@@ -977,7 +977,7 @@ export function resolveTerminalOutcome(
           finalAnswer: fallbackBody,
           finalAnswerSource: "advisory_recovery",
           advisoryCauses: [
-            "Ambiguous prompt with no candidate body; structured conditional advisory produced for answerable prompt (Task #1282).",
+            "Ambiguous prompt with no candidate body; structured conditional advisory produced for answerable prompt.",
           ],
           withheldCauses: [],
           failureCause: null,
