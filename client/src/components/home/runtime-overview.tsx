@@ -36,13 +36,13 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               RESONANCE
             </h1>
             <p className="text-base sm:text-lg font-mono leading-relaxed max-w-xl mx-auto" style={{ color: "rgba(229,233,240,0.90)" }} data-testid="text-hero-headline">
-              When you can't afford to be wrong.
+              AI that doesn't tell you what you want to hear. It tells you what holds up.
             </p>
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
-              For decisions where being wrong has a cost.
+            <p className="text-sm font-mono leading-relaxed max-w-lg mx-auto" style={{ color: "rgba(229,233,240,0.65)" }}>
+              Every answer is analyzed before release and labeled based on how well it survives the review process.
             </p>
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-              Most answers sound right. This shows you where they're not.
+            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.50)" }}>
+              Resonance checks before releasing. Standard AI responds immediately.
             </p>
             <div className="flex flex-col items-center gap-2 pt-1">
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3">

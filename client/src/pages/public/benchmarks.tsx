@@ -5,6 +5,7 @@ import { Shield, ShieldCheck, BarChart3, FileCheck, RefreshCw, BookOpen, Chevron
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { useLocation } from "wouter";
+import { ADVISORY_DEFINITION } from "@/lib/copy-constants";
 
 const METRIC_META: Record<string, {
   label: string;
@@ -49,7 +50,7 @@ const METRIC_META: Record<string, {
   advisory_recovery_rate: {
     label: "Advisory Recovery Rate",
     icon: RefreshCw,
-    description: "Successful recovery to advisory output when full certification fails.",
+    description: `Successful recovery to advisory output when full certification fails. Advisory: ${ADVISORY_DEFINITION}`,
     howWeCount: "When a session cannot be certified at full confidence, the system attempts to produce an advisory-level answer rather than withholding completely. We measure how often these recovery attempts result in a safe, publishable output. Score = successful advisories ÷ advisory recovery attempts, sampled over 60 days.",
     color: "rgba(249,115,22,0.85)",
     accentRgb: "249,115,22",

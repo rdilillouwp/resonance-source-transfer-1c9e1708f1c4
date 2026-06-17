@@ -1,0 +1,183 @@
+This is actually a pretty good completion report.
+
+The thing I’d focus on now is not the copy itself—it’s whether the task truly achieved the goal of making definition drift structurally impossible.
+
+Right now I see one weakness.
+
+Biggest Remaining Gap
+
+The task says:
+
+Single source of truth
+client/src/lib/copy-constants.ts
+
+But the audit says:
+
+WARN
+certified-record.tsx
+benchmarks.tsx
+session-view.tsx
+still use outcome labels without copy-constants imports
+
+That means the core success criterion:
+
+definition drift structurally impossible
+
+is not actually true yet.
+
+It’s closer to:
+
+definition drift significantly reduced
+
+Those are different.
+
+What I’d do
+
+Create a tiny follow-up task:
+
+2012 — Public Outcome Label Consolidation
+
+Done looks like:
+
+Every public-facing occurrence of:
+- Certified
+- Advisory
+- Withheld
+either:
+A) imports copy-constants.ts
+or
+B) uses a shared OutcomeLabel component that imports copy-constants.ts
+
+Then the terminology matrix becomes genuinely authoritative.
+
+⸻
+
+Second Improvement
+
+I would not leave this as a report only.
+
+Require creation of:
+
+PUBLIC_COPY_AUDIT.md
+
+inside the repo.
+
+Right now the audit exists as a generated artifact.
+
+Six months from now nobody will find it.
+
+Having:
+
+/docs/public-copy/PUBLIC_COPY_AUDIT.md
+
+or equivalent means future tasks can diff against it.
+
+⸻
+
+Third Improvement
+
+The PAR notice implementation is the one place I would push harder.
+
+Current:
+
+client-side keyword detection
+
+That is okay.
+
+But the task originally wanted:
+
+personal_advisory_reflection signal
+
+Those are not identical.
+
+I would ask one question:
+
+Does command-input already receive analyzer output?
+
+If yes:
+
+use analyzer result
+
+If no:
+
+document that keyword detection is temporary
+create follow-up task
+
+Because:
+
+relationship breakup
+career transition
+family conflict
+
+can easily evade keyword heuristics.
+
+⸻
+
+Fourth Improvement
+
+Add a benchmark-claims section to the terminology matrix itself.
+
+You already have:
+
+Forbidden Terms
+
+I’d add:
+
+Forbidden Claims
+
+Examples:
+
+more accurate
+better decisions
+higher success rates
+more reliable outcomes
+fewer mistakes
+
+unless benchmark-backed.
+
+That way the marketing team doesn’t have to infer the rule from task history.
+
+⸻
+
+Fifth Improvement
+
+The strongest thing in this audit is actually:
+
+Comparison panel:
+same underlying AI
+process difference only
+
+I would lock that in permanently.
+
+Add to terminology matrix:
+
+Comparison Rule
+Public comparison copy must compare:
+- process
+- review
+- validation behavior
+It must not compare:
+- model quality
+- intelligence
+- accuracy
+- capability
+
+That protects the positioning.
+
+⸻
+
+My verdict
+
+Task #2008
+
+Implementation quality: 9/10
+
+Remaining work
+
+I would only open one real follow-up:
+
+2012 — Public Outcome Label Consolidation
+
+Everything else is governance/documentation tightening.
+
+The only actual structural weakness left is that three public-facing pages are still outside the copy-constants enforcement boundary, which means the “single source of truth” claim is not fully true yet.

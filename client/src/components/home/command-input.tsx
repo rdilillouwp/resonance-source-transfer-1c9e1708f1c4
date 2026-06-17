@@ -8,6 +8,7 @@ import {
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
   Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles, CheckCircle2,
 } from "lucide-react";
+import { PAR_NOTICE_TEXT } from "@/lib/copy-constants";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
@@ -20,7 +21,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, onDocumentUploaded, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, onDocumentUploaded, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode, showParNotice }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -47,6 +48,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   executionMode?: ExecutionMode | null;
   onExecutionModeChange?: (mode: ExecutionMode, manual: boolean) => void;
   autoSuggestedMode?: ExecutionMode | null;
+  showParNotice?: boolean;
 }) {
   const isRunning = runState === "running";
   const [runEmailSubmitted, setRunEmailSubmitted] = useState(false);
@@ -515,6 +517,18 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           <span className="text-[12px] font-mono text-red-400/60">Input limit reached</span>
         )}
       </div>
+      {/* PAR point-of-use notice — informational only. Failure to display must
+          never block submission, alter routing, alter publication state, or
+          alter any other runtime behavior. */}
+      {showParNotice && !isRunning && (
+        <div
+          className="mx-3 sm:mx-5 mb-2 rounded-md px-3 py-2 text-[11px] font-mono leading-relaxed"
+          style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.15)", color: "rgba(245,158,11,0.70)" }}
+          data-testid="notice-par"
+        >
+          {PAR_NOTICE_TEXT}
+        </div>
+      )}
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-white/5 flex items-center justify-between gap-2 sm:gap-3">
         <div className="text-[12px] sm:text-[12px] font-mono text-white/50 flex items-center gap-2">
           <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "rgba(74,222,128,0.95)", boxShadow: "0 0 4px rgba(74,222,128,0.88)" } : { background: "rgba(255,255,255,0.20)" }} />
@@ -592,7 +606,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             )}
           </div>
           <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.62)" }}>
-            Uncover insights other AI tools miss - verified, traceable, and uniquely yours
+            Every answer is checked before release and labeled based on what survives the review
           </div>
         </div>
       )}

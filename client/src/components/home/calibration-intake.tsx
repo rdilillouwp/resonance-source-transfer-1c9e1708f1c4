@@ -133,7 +133,7 @@ const SECONDARY_QUESTIONS: Record<string, QuestionDef[]> = {
     {
       id: "work_sec_q1",
       text: "What would change if your work responses were sharper?",
-      options: ["Better decisions", "Less wasted time", "More confident communication", "Deeper understanding of situations"],
+      options: ["Clearer direction", "Less wasted time", "More confident communication", "Deeper understanding of situations"],
       category: "secondary",
     },
     {

@@ -581,14 +581,14 @@ export function CertificationSeal({
           </span>
         </div>
 
-        {/* Protocol Integrity */}
+        {/* Analysis Score */}
         <div
           className="px-4 py-2.5 flex flex-col gap-0.5"
           style={{ background: "rgba(0,0,0,0.15)", borderLeft: `1px solid ${borderColor}` }}
           data-testid="seal-protocol-integrity"
         >
           <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Protocol Integrity
+            Analysis Score
           </span>
           <span className="text-xs font-bold font-mono tracking-wide" style={{ color: score >= 75 ? "#22c55e" : score >= 50 ? "#f59e0b" : "#ef4444" }}>
             {score}<span className="font-normal opacity-50">/100</span>

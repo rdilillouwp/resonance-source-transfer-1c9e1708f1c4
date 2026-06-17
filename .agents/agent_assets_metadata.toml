@@ -3648,3 +3648,15 @@ id = "GzJVhQpa2G5PaXZLzrGcr"
 uri = "file://.local/downloads/resonance-lawyer-briefing.md"
 type = "text"
 title = "RESONANCE — Attorney Briefing Document"
+
+[[outputs]]
+id = "xZr__03kyGigkL_Ja8YUR"
+uri = "file://.local/downloads/PUBLIC_TERMINOLOGY_MATRIX.md"
+type = "text"
+title = "Public Terminology Matrix v1.0 — Final"
+
+[[outputs]]
+id = "C1s-mt7bpMmDrs5sO7z2p"
+uri = "file://.local/downloads/PUBLIC_COPY_AUDIT.md"
+type = "text"
+title = "Public Copy Audit Report v1.0 — Final"

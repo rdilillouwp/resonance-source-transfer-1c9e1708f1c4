@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { CERTIFIED_DEFINITION } from "@/lib/copy-constants";
 
 interface CertifiedRecordData {
   recordId: string;
@@ -173,9 +174,12 @@ export default function CertifiedRecordPage() {
           >
             RESONANCE Runtime Engine
           </div>
-          <h1 className="text-2xl font-bold text-white mb-2">Certified Analysis Record</h1>
+          <h1 className="text-2xl font-bold text-white mb-2" title={CERTIFIED_DEFINITION}>Certified Analysis Record</h1>
           <p className="text-sm" style={{ color: "rgba(205,214,244,0.55)" }}>
             This record is cryptographically signed and tamper-evident. No RESONANCE account required to verify.
+          </p>
+          <p className="text-xs mt-2" style={{ color: "rgba(205,214,244,0.38)" }}>
+            {CERTIFIED_DEFINITION}
           </p>
         </div>
 

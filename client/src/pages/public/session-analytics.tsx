@@ -33,7 +33,7 @@ type AnalyticsTab = "overview" | "tiers" | "insights";
 
 const TIER_DESCRIPTIONS: Record<string, string> = {
   READING: "Raw input cataloguing, signal decomposition, sentiment vector mapping",
-  ANALYSIS: "Recursive validation, hierarchy construction, output formation",
+  ANALYSIS: "Multi-step review, hierarchy construction, output formation",
   STRUCTURE: "Bundle construction, marketing voice, SEO, suppression risk, variants",
   REVIEW: "Constraint boundaries, cross-platform mapping, integrity compilation",
   QUALITY: "Final integrity audit, decision binding, boundary localization, delivery",

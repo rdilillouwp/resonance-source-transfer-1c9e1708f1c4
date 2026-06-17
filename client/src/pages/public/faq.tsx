@@ -1,8 +1,13 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft, ChevronDown, ArrowRight } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
+import {
+  CERTIFIED_DEFINITION,
+  ADVISORY_DEFINITION,
+  WITHHELD_DEFINITION,
+} from "@/lib/copy-constants";
 
 interface FAQItem {
   q: string;
@@ -18,239 +23,127 @@ interface FAQSection {
 const FAQ_SECTIONS: FAQSection[] = [
   {
     id: "what-it-is",
-    title: "What RESONANCE Actually Is",
+    title: "Understanding Resonance",
     items: [
       {
-        q: "What is RESONANCE?",
-        a: "RESONANCE is a structured reasoning governance system that operates on top of standard AI language models. It does not generate text on its own — it enforces a multi-step analytical process over any AI-generated content before that content is delivered, certified, or withheld. Think of it as a quality-control and accountability layer that sits between an AI model and a final output.",
+        q: "What is Resonance?",
+        a: "Most AI tries to be agreeable — it generates the most plausible-sounding answer and delivers it. Resonance does something different: it checks whether an answer actually holds up before releasing it, then tells you what survives the review. The result is labeled based on how well it stood up — not on how confident the AI sounds.",
       },
       {
-        q: "Is this a chatbot or a chatbot wrapper?",
-        a: "No. RESONANCE is not a chatbot and is not designed to have conversations. It is a post-model enforcement system: a structured layer that takes a prompt or document, routes it through an ordered series of analytical checks, applies governance rules, and produces a structured output with an attached certification state. The difference is architectural, not cosmetic.",
-      },
-      {
-        q: "What problem does it solve?",
+        q: "Why not just use ChatGPT, Claude, or Gemini?",
         a: [
-          "Standard AI tools produce single-pass outputs with no internal verification, no evidence grading, and no way to audit how a conclusion was reached. For low-stakes uses, this is acceptable.",
-          "For high-stakes decisions — legal analysis, financial reasoning, compliance review, medical interpretation, or any context where a wrong answer has real consequences — single-pass AI output is operationally risky. There is no internal check, no record of reasoning, and no mechanism to withhold output when evidence is insufficient.",
-          "RESONANCE is designed to address that gap. It forces structured reasoning, grades its own evidence, enforces governing constraints, and issues typed output states (certified, advisory, or withheld) rather than producing unchecked text.",
+          "Those are good tools. Resonance is not a replacement for them — it's a different kind of tool for a different purpose.",
+          "Standard AI generates an answer and stops. It has no internal check for whether that answer is well-supported, contradicts something else it said, or contains unsupported conclusions. For everyday use, that's often fine.",
+          "Resonance takes the answer, runs it through an ordered series of analytical steps — looking for weak reasoning, unsupported claims, and contradictions — and then labels the result based on what survives. When the evidence isn't strong enough, it says so instead of inventing confidence it doesn't have.",
+          "If you want a fast general answer, standard AI is the right tool. If you want to know how well an answer holds up under scrutiny, that's what Resonance is for.",
         ],
       },
       {
-        q: "Who is it built for?",
-        a: "RESONANCE is designed for organizations and professionals who use AI output in contexts where accuracy, accountability, and traceability matter: legal practitioners, compliance teams, financial analysts, research organizations, and enterprises building trust-critical workflows. It is not built for casual or conversational AI use cases.",
+        q: "Why does Resonance sound more direct than other AI?",
+        a: [
+          "Because it's designed to take a position when the evidence supports one — not to hedge by default.",
+          "When Resonance gives you a direct answer, it means: this is the strongest analytical position the system reached under its review process. It does not mean the answer is guaranteed to be correct, complete, or professionally verified. A direct answer is a position, not a promise.",
+          "The outcome label (Certified, Advisory, or Withheld) tells you how well that position held up — giving you the information you need to decide how much weight to put on it.",
+        ],
       },
       {
-        q: "What is RESONANCE not?",
-        a: "RESONANCE is not a search engine, a legal advice platform, a financial advisory service, a fact-checker, or a replacement for qualified professional judgment. It is a structured reasoning and output governance tool. Its outputs support informed decision-making — they do not replace it.",
+        q: "What do Certified, Advisory, and Withheld mean?",
+        a: [
+          `Certified — ${CERTIFIED_DEFINITION}`,
+          `Advisory — ${ADVISORY_DEFINITION}`,
+          `Withheld — ${WITHHELD_DEFINITION}`,
+        ],
+      },
+      {
+        q: "What does Resonance NOT do?",
+        a: [
+          "Does not guarantee facts. A Certified output means the system's internal checks passed — not that every claim in the output has been independently verified.",
+          "Does not predict the future. Forward-looking statements are analytical assessments, not forecasts.",
+          "Does not replace professionals. No output from this system substitutes for legal, medical, financial, therapeutic, or other licensed professional counsel.",
+          "Does not make decisions for you. Resonance presents the strongest supportable position. What you do with that is entirely your responsibility.",
+          "Does not know things outside its evidence. It works with what's in the input and what the underlying AI models know — no real-time data access.",
+          "Does not use a superior AI model. The comparison panel shows the same underlying AI provider used directly on one side and with Resonance's review process on the other. The difference is process, not model quality.",
+        ],
       },
     ],
   },
   {
-    id: "reasoning-pipeline",
-    title: "Structured Reasoning Pipeline",
+    id: "how-it-works",
+    title: "How the Analysis Works",
     items: [
       {
-        q: "How does RESONANCE force structured reasoning?",
-        a: "Before producing any output, RESONANCE routes the input through an ordered sequence of analytical steps. Each step must complete and pass an internal check before the next step begins. No step can be skipped or reordered. The system does not allow a final answer to be assembled until all required analytical steps have been executed and validated in sequence.",
-      },
-      {
-        q: "Why is single-pass AI output insufficient for high-stakes use?",
-        a: [
-          "Single-pass AI models take a prompt and produce an answer in one step, with no internal verification loop. The model has no mechanism to check whether its own reasoning is consistent, whether its evidence is sufficient, or whether its conclusion contradicts something it said earlier.",
-          "RESONANCE enforces a process where each phase of reasoning is checked before it is used to build the next phase. This means errors, contradictions, or unsupported claims are more likely to be caught before output is issued — rather than after.",
-        ],
-      },
-      {
-        q: "What does 'multi-phase' mean in plain terms?",
-        a: "It means the analysis does not happen in a single step. The system works through a defined sequence of analytical tasks — reading the input, examining its structure, applying relevant constraints, scoring the evidence, checking for internal consistency, and then synthesizing a final output. Each task is discrete, ordered, and subject to validation before the next one begins.",
+        q: "What actually happens when I submit something?",
+        a: "The system works through an ordered set of analytical steps. Each step examines a different dimension of the reasoning — looking at structure, consistency, evidence support, and contradictions. Each step must pass before the next begins. At the end, the output is assembled and labeled with an outcome state based on what survived.",
       },
       {
         q: "Does the system ever skip steps?",
-        a: "The system is designed to skip analytical steps only when they are not relevant to the content type being analyzed — for example, a step designed for regulatory content would not be applied to a creative brief. Required enforcement steps are never skipped. Optional enhancement steps may be bypassed based on content classification, but this is governed by the system's routing logic, not by user instruction.",
+        a: "Steps designed for a specific content type are skipped when they are not relevant — for example, a step built for regulatory content would not run on a creative question. Required analytical steps are never skipped. Optional steps may be bypassed based on content type.",
+      },
+      {
+        q: "What happens when the system finds weak reasoning?",
+        a: "It does not pass weak reasoning forward and build on it. If a step produces output that does not meet the required standard, the system either flags it (which can result in an Advisory outcome) or stops the run entirely (which results in a Withheld or Hardlocked outcome). The goal is to surface the limitation rather than bury it in confident-sounding language.",
+      },
+      {
+        q: "What is the Standard AI side of the comparison panel?",
+        a: "The Standard AI side shows a direct, unvalidated single-pass call to the same underlying AI provider — no review, no post-processing. It responds immediately. The Resonance side shows the result of running that same question through the analytical process. The difference is process behavior only, not model quality or capability.",
       },
     ],
   },
   {
-    id: "constraint-engine",
-    title: "Constraint Engine",
+    id: "outcome-states",
+    title: "Outcome States and What They Mean",
     items: [
       {
-        q: "What is a constraint engine in the context of RESONANCE?",
-        a: "A constraint engine is the component responsible for selecting and enforcing the single most relevant governing rule for a given analysis. Rather than applying all possible rules at once — which can produce contradictory or diluted outputs — the system identifies which constraint should dominate for the specific content and context presented, and enforces it throughout the rest of the analysis.",
+        q: "What does it mean when a result is Certified?",
+        a: `${CERTIFIED_DEFINITION} It means the system's internal review found no disqualifying issues — not that the answer is a guaranteed fact. You should still apply your own judgment and verify facts independently before acting on any output.`,
       },
       {
-        q: "How does the system select the dominant constraint?",
-        a: "The selection process is deterministic, not arbitrary. The system evaluates the content against a set of competing constraint candidates and applies a structured selection process to identify which constraint is most consequential given the input type, context, and risk profile. The selected constraint then governs the behavior of subsequent analytical steps.",
+        q: "What does it mean when a result is Advisory?",
+        a: `${ADVISORY_DEFINITION} Advisory is not a failure — it's an honest label. The system found useful analytical direction but not enough support to label the result Certified. An Advisory output is still a meaningful result; it tells you where additional scrutiny is warranted.`,
       },
       {
-        q: "Why does this matter for high-stakes conclusions?",
-        a: "In high-stakes analysis, what you cannot say is often as important as what you can say. A constraint engine prevents the system from issuing a confident-sounding conclusion in areas where the governing rules require caution, restriction, or withholding. Without constraint enforcement, AI systems often produce plausible-sounding answers even when the correct answer is \"insufficient evidence\" or \"outside the safe scope of this analysis.\"",
+        q: "What does Withheld mean — did the AI refuse?",
+        a: "Withheld means the system determined it could not produce a responsible answer given the input and the evidence. It is a governed outcome, not a refusal. A system that produces a confident-sounding answer even when it cannot support one is more dangerous than a system that declines. Withheld states tell you clearly that this question, with this evidence, did not meet the threshold — which is useful information in itself.",
       },
       {
-        q: "Can a user override the constraint engine?",
-        a: "No. The constraint selection logic is not exposed to end users and cannot be overridden through prompt manipulation or instruction. This is by design — the constraint layer is intended to be tamper-resistant so that outputs remain governed even when users attempt to push the system toward a preferred conclusion.",
-      },
-    ],
-  },
-  {
-    id: "evidence-scoring",
-    title: "Evidence Scoring",
-    items: [
-      {
-        q: "What is evidence scoring?",
-        a: "Evidence scoring is the process by which RESONANCE grades the strength and sufficiency of the reasoning supporting its own conclusions before producing output. Rather than presenting a conclusion as though it were equally confident regardless of the supporting evidence, the system evaluates whether the available reasoning actually supports the conclusion it is about to issue.",
-      },
-      {
-        q: "How does the system decide if evidence is sufficient?",
-        a: "The system applies an internal grading process across multiple dimensions of the reasoning produced during analysis. If the aggregate evidence does not meet the threshold required for a certified output, the system issues an advisory output (lower confidence) or withholds output entirely, depending on the severity of the gap. The exact threshold logic is internal to the system and not exposed publicly.",
-      },
-      {
-        q: "What happens when evidence is insufficient?",
-        a: "When the system determines that the available evidence does not sufficiently support a conclusion, it does not fabricate confidence it does not have. Depending on the severity of the insufficiency, the system will either: (a) issue an ADVISORY output flagging the limitations, or (b) issue a WITHHELD state — refusing to produce an output and explaining that the analysis could not reach a defensible conclusion. Both responses are governed outcomes, not failures.",
-      },
-      {
-        q: "Does this prevent hallucination?",
-        a: "RESONANCE is designed to reduce the likelihood of unsupported conclusions reaching the final output by applying internal evidence checks before certification. However, no system — including RESONANCE — can guarantee the elimination of all inaccurate AI-generated content. The evidence scoring layer is a meaningful structural safeguard, not an absolute guarantee of accuracy.",
+        q: "What is a Hardlock?",
+        a: "A Hardlock occurs when a foundational analytical step produces output that cannot be validated. Rather than continuing to build on a failed foundation, the system stops the run and records the outcome. You'll see a clear explanation of why the run didn't complete, without any internal system details exposed.",
       },
     ],
   },
   {
     id: "certificates",
-    title: "Decision Certificates",
+    title: "Certificates and Verification",
     items: [
       {
         q: "What is a decision certificate?",
-        a: "A decision certificate is a structured record produced at the conclusion of each analysis run. It captures the outcome state, a summary of the reasoning that produced it, the governing constraint that was applied, and a cryptographic identifier that can be used to verify that the output has not been altered. Certificates are machine-readable and designed to be retained as audit evidence.",
+        a: "A structured record produced at the end of each analysis. It captures the outcome state, a summary of the reasoning, and a cryptographic identifier that confirms the output has not been altered since it was issued. Certificates are designed to be retained as a record of the analytical process.",
       },
       {
-        q: "What do CERTIFIED, ADVISORY, and WITHHELD mean?",
-        a: [
-          "CERTIFIED: The system completed all required analytical steps, the evidence met the internal sufficiency threshold, no critical contradictions were detected, and the output is being issued with the highest supported confidence level. This does not mean the output is guaranteed to be correct — it means the system's internal checks passed.",
-          "ADVISORY: The system completed its analysis but detected limitations — insufficient evidence, unresolved tensions, or factors that reduce confidence below the certification threshold. The output is issued with explicit caveats. Users are advised to apply additional judgment before acting on an advisory output.",
-          "WITHHELD: The system determined that it could not produce a defensible output given the input, the evidence, or the applicable constraints. No output is issued. The withhold state itself is recorded on the certificate.",
-        ],
-      },
-      {
-        q: "Why is WITHHELD a feature and not a failure?",
-        a: "Withholding output when evidence is insufficient is the correct behavior, not a malfunction. A system that produces a confident-sounding answer even when it cannot support one is more dangerous than a system that declines to answer. WITHHELD states are how RESONANCE communicates that the input did not meet the threshold for a governed output — and that producing one anyway would misrepresent the state of the evidence.",
+        q: "What does 'Reproduce Execution' mean?",
+        a: "A feature that lets you re-run the same analysis against the same input and verify that the result is consistent with the recorded certificate. It supports the claim that Resonance outputs are not one-time artifacts — they can be checked.",
       },
       {
         q: "Can certificates be used as audit evidence?",
-        a: "Certificates are designed to be retained and referenced as structured records of AI-assisted analysis. They include the run identifier, outcome state, and a cryptographic reference that supports verification. Whether a certificate constitutes legally admissible evidence in a specific proceeding depends on the jurisdiction, the context of use, and applicable rules of evidence — RESONANCE does not make legal admissibility claims.",
+        a: "Certificates are designed to be retained and referenced as structured records of AI-assisted analysis. Whether a certificate constitutes legally admissible evidence in a specific context depends on the jurisdiction and applicable rules — Resonance does not make legal admissibility claims.",
       },
     ],
   },
   {
-    id: "proof-chain",
-    title: "Cryptographic Proof Chain",
+    id: "limitations",
+    title: "Limitations and Responsible Use",
     items: [
       {
-        q: "What is the cryptographic proof chain?",
-        a: "The proof chain is a tamper-evidence mechanism. Each step in the analysis generates a record, and those records are chained together using cryptographic hashing — a standard technique where each record's fingerprint is computed from its own content plus the fingerprint of the record that preceded it. If any record is altered after the fact, the chain breaks and the alteration is detectable.",
+        q: "Does Resonance track whether its outputs were correct?",
+        a: "Yes. The platform includes a feedback mechanism that lets users report whether an analysis outcome proved to be accurate or inaccurate over time. These reports are aggregated and used to assess system performance across content types.",
       },
       {
-        q: "What does 'reproduce execution' mean?",
-        a: "Reproduce Execution is a feature that allows a buyer, auditor, or reviewer to re-run the same analysis against the same input and verify that the output produced is consistent with the recorded certificate. It is designed to support the claim that RESONANCE outputs are not one-time, non-reproducible artifacts — they can be checked.",
+        q: "Can I rely on a Certified output for a legal or financial decision?",
+        a: "No. Certified is a process label, not a professional certification. It means the system's internal checks passed — not that the output has been reviewed by a lawyer, financial adviser, or other licensed professional. Always consult qualified professionals for decisions in those areas.",
       },
       {
-        q: "How does a buyer verify that an output wasn't altered?",
-        a: "Each completed run generates a run identifier and a hash-based certificate. A verifier can use the run identifier to retrieve the recorded certificate and compare the cryptographic fingerprint against the output they received. If the fingerprint matches, the output has not been modified since it was issued.",
-      },
-      {
-        q: "Is the hashing mechanism publicly auditable?",
-        a: "The conceptual mechanism — chained cryptographic hashing with run identifiers — is publicly described. The specific implementation details, including the exact construction of individual phase records and the structure of the hash inputs, are not publicly disclosed. This is intentional: the implementation is subject to pending patent protection, and full disclosure would undermine both the intellectual property posture and the system's security integrity.",
-      },
-    ],
-  },
-  {
-    id: "hardlock",
-    title: "Hardlock and Withholding System",
-    items: [
-      {
-        q: "What is a hardlock?",
-        a: "A hardlock is the system's response when an AI model produces output that fails to meet the minimum required quality or safety standards for a given analysis step. When this happens, the system does not pass the failed output forward and try to work around it — it stops the run, records the failure, and applies a hardlock state to the session.",
-      },
-      {
-        q: "Why would the system hardlock instead of continuing?",
-        a: "Continuing an analysis on top of a failed step would compound the error. If a foundational analytical step produces output that cannot be validated, every subsequent step that depends on it would be built on an unreliable foundation. RESONANCE is designed to treat this as a terminal condition for that run rather than silently passing bad data forward.",
-      },
-      {
-        q: "What does a hardlocked session display to the user?",
-        a: "Hardlocked sessions display a clear explanation of why the run did not complete, described in plain terms without exposing internal system details. The user sees the outcome state, a sanitized explanation of what category of failure occurred, and information about whether their credits will be restored.",
-      },
-      {
-        q: "Are credits refunded when a hardlock occurs?",
-        a: "Credit restoration for hardlocked sessions depends on the nature of the failure. In cases where the hardlock is attributable to a model-side failure that was not caused by the input, credits are typically restored. Specific credit restoration policies are described in the platform's terms of use and may vary based on session configuration.",
-      },
-    ],
-  },
-  {
-    id: "non-disclosure",
-    title: "Non-Disclosure Architecture",
-    items: [
-      {
-        q: "How does RESONANCE prevent reverse engineering of its own architecture?",
-        a: "The system is designed so that its outputs never contain the internal vocabulary, structural labels, or process identifiers that would allow an observer to reconstruct how the analysis was performed. Public-facing output uses generic labeling rather than internal nomenclature, and the system actively filters its own outputs to remove any content that would expose internal mechanisms.",
-      },
-      {
-        q: "Why is this important?",
-        a: [
-          "The system's analytical architecture is the subject of pending patent applications. Exposing implementation details through outputs would constitute a public disclosure that could affect the patent posture and would provide a roadmap for circumvention.",
-          "Additionally, the security and integrity of the constraint enforcement system depends on external parties not having a precise map of how constraints are selected and applied. Systems that explain their own enforcement logic in detail are more susceptible to prompt-based manipulation designed to route around that logic.",
-        ],
-      },
-      {
-        q: "Does this mean the system is a black box?",
-        a: "The system is transparent about its outputs, its outcome states, and its evidence posture. What it does not expose are the internal step names, constraint identifiers, scoring formulas, and enforcement topology that make up its implementation. A well-designed lock does not need to explain its pin configuration to prove it works — the certificate of the outcome is what matters for external verification.",
-      },
-    ],
-  },
-  {
-    id: "accuracy-tracking",
-    title: "Falsifiability and Accuracy Tracking",
-    items: [
-      {
-        q: "Does RESONANCE track whether its outputs were correct?",
-        a: "Yes. The platform includes a feedback mechanism that allows users to report whether an analysis outcome proved to be accurate or inaccurate over time. These reports are aggregated into an accuracy ledger that is visible to administrators and used to assess system performance across different content types and analysis categories.",
-      },
-      {
-        q: "What is the accuracy ledger?",
-        a: "The accuracy ledger is an internal record that associates completed sessions with post-hoc correctness assessments submitted by users. It is designed to make the system's performance falsifiable — meaning claims about the system's usefulness can be tested against real outcomes, not just theoretical design properties.",
-      },
-      {
-        q: "Why does falsifiability matter?",
-        a: "A system that cannot be evaluated against real-world outcomes is not accountable. RESONANCE is designed with the principle that claims about AI output quality should be testable. The accuracy ledger is the mechanism that enables this: if the system is producing certified outputs that later prove to be wrong at a high rate, that should be detectable and addressable.",
-      },
-      {
-        q: "Does the feedback mechanism affect future analysis runs?",
-        a: "Aggregate performance signals are used by administrators to monitor system health and identify patterns that may warrant review. Individual feedback submissions do not directly alter runtime behavior in real time. Improvements based on feedback patterns are implemented through deliberate system updates, not through automatic model retraining.",
-      },
-    ],
-  },
-  {
-    id: "legal-regulatory",
-    title: "Legal and Regulatory Fit",
-    items: [
-      {
-        q: "Is RESONANCE designed to support EU AI Act compliance?",
-        a: "RESONANCE is designed to support the documentation, traceability, and human oversight requirements that characterize high-risk AI use under frameworks like the EU AI Act. It is built to help organizations produce auditable records of AI-assisted decisions and to maintain meaningful human control over AI output. Whether a specific deployment satisfies EU AI Act requirements in a given jurisdiction and use case is a legal determination that requires qualified legal advice — RESONANCE does not constitute regulatory certification.",
-      },
-      {
-        q: "How does RESONANCE relate to professional responsibility for lawyers using AI?",
-        a: "Lawyers using AI tools for client work carry professional responsibility for the outputs they rely on. RESONANCE is designed to assist lawyers in maintaining appropriate oversight of AI-assisted analysis by providing structured, auditable outputs with explicit evidence limitations — rather than single-pass conclusions that can be difficult to evaluate. It is intended to support, not replace, the professional judgment that legal practice requires.",
-      },
-      {
-        q: "Is it relevant to SEC guidance on AI for financial advisers?",
-        a: "RESONANCE is designed to help financial professionals maintain records of AI-assisted analysis, apply structured reasoning before acting on AI output, and produce documentation that can be retained for regulatory review. It is aligned with the principles of transparency, supervision, and accountability emphasized in SEC guidance on AI use in advisory contexts. It does not constitute SEC approval, registration, or endorsement of any kind.",
-      },
-      {
-        q: "Can RESONANCE output be used in legal proceedings?",
-        a: "Structured records produced by RESONANCE — including certificates, run logs, and proof chain artifacts — may be relevant in legal proceedings as documentation of an AI-assisted analytical process. Whether any specific record is admissible, sufficient, or determinative in a given proceeding is a legal question dependent on jurisdiction, procedural rules, and the facts of the case. RESONANCE does not guarantee admissibility and does not provide legal advice.",
-      },
-      {
-        q: "Does RESONANCE reduce liability exposure?",
-        a: "RESONANCE is designed to improve the quality and traceability of AI-assisted analysis, which may be relevant to how liability is assessed in contexts where the quality of that analysis is at issue. It is not a liability waiver, a legal shield, or a guarantee of any particular legal outcome. Organizations should consult qualified legal counsel regarding their specific liability posture.",
+        q: "Is the system designed to support AI governance and compliance requirements?",
+        a: "Resonance is designed to support the documentation, traceability, and human oversight requirements that characterize responsible AI use. It produces auditable records of AI-assisted analysis and maintains a clear outcome-labeling system. Whether a specific deployment satisfies regulatory requirements in a given jurisdiction is a legal determination that requires qualified legal advice.",
       },
     ],
   },
@@ -259,165 +152,63 @@ const FAQ_SECTIONS: FAQSection[] = [
     title: "Integration and API",
     items: [
       {
-        q: "Does RESONANCE have an API?",
-        a: "Yes. RESONANCE offers a REST API for organizations that want to integrate its analytical pipeline into their own workflows, document management systems, or decision-support tools. API access is available to organizations on qualifying subscription plans. Contact us through the platform to inquire about API access and integration requirements.",
-      },
-      {
-        q: "What does an integration look like in practice?",
-        a: "A typical integration involves submitting content to the RESONANCE API, receiving a structured response that includes the output text and the certification state, and storing or routing the certificate alongside the output in the organization's own systems. The API is designed to be lightweight on the integration side — the complexity of the analytical process is handled entirely within RESONANCE.",
-      },
-      {
-        q: "What does a pilot engagement involve?",
-        a: "A pilot typically involves selecting a representative set of content types or use cases from the organization's existing workflow, running them through RESONANCE, and comparing the structured output against what the organization currently produces with standard AI tools or manual review. Pilots are designed to demonstrate the practical value of governed output in the organization's specific context — not to prove theoretical capability.",
+        q: "Does Resonance have an API?",
+        a: "Yes. Resonance offers a REST API for organizations that want to integrate the analytical process into their own workflows or decision-support tools. API access is available on qualifying subscription plans. Contact us through the platform for details.",
       },
       {
         q: "What does getting started require?",
-        a: "Getting started requires an access code, an active subscription plan, and agreement to the platform's terms of use. Organizations interested in enterprise access or API integration should contact us directly. Implementation overhead on the user side is minimal — the system handles all analytical processing internally. No model fine-tuning, prompt engineering, or infrastructure setup is required from the buyer.",
-      },
-    ],
-  },
-  {
-    id: "trust-differentiation",
-    title: "Trust and Differentiation",
-    items: [
-      {
-        q: "How is RESONANCE different from standard AI tools?",
-        a: [
-          "Standard AI tools produce single-pass output: one prompt, one answer, no internal verification. They are optimized for general fluency and breadth of knowledge, but they have no built-in mechanism for structured reasoning governance, evidence grading, constraint enforcement, or output certification.",
-          "RESONANCE sits on top of standard AI models and enforces a layer of structured process that those models do not apply themselves. The result is output that carries an explicit evidence posture, a typed certification state, and a tamper-evident record of the analytical process — none of which standard AI tools produce.",
-        ],
+        a: "An access code, an active subscription plan, and agreement to the Terms of Use. No model fine-tuning, prompt engineering, or infrastructure setup is required. The system handles all analytical processing internally.",
       },
       {
-        q: "What aspects of RESONANCE are covered by patent filings?",
-        a: "Multiple architectural and methodological components of RESONANCE are covered by pending patent applications, including U.S. Patent Application No. 19/675,458 (nonprovisional, filed May 2026), which claims priority to Provisional Application No. 63/804,085 (filed May 2025). The patent filings cover aspects of the structured reasoning pipeline, constraint selection and enforcement mechanism, cryptographic proof chain construction, and output certification system. The specific claims in those filings are a matter of public record upon publication.",
-      },
-      {
-        q: "Why is the architecture operationally difficult to replicate?",
-        a: "The challenge of replication is not primarily one of code — it is one of design and calibration. The system's value comes from how the phases are ordered, how constraints are selected among competing candidates, how evidence is graded across multiple dimensions, and how those elements are made to interact coherently across different content types. Building a superficially similar pipeline is straightforward. Building one that behaves correctly across the full range of high-stakes content types that RESONANCE is designed to handle is substantially harder.",
-      },
-      {
-        q: "What does 'patent pending' mean for buyers?",
-        a: "\"Patent pending\" means that patent applications have been filed and are currently under review by the patent office. For buyers, it means the platform's core architectural methods have been formally documented and submitted for examination under patent law. Whether and to what extent patent protection is ultimately granted is determined by the patent office through its review process. The pending status signals that the design has been formally committed to a public record as of the filing date.",
-      },
-      {
-        q: "Does RESONANCE work across different AI providers?",
-        a: "Yes. RESONANCE is designed to work with multiple underlying AI model providers. The enforcement and governance layer operates independently of which model is used for generation, meaning buyers are not locked into a single AI vendor and can compare outputs across providers within the RESONANCE framework.",
+        q: "What is covered by patent filings?",
+        a: "Multiple components of Resonance are covered by pending patent applications, including U.S. Patent Application No. 19/675,458 (nonprovisional, filed May 2026), which claims priority to Provisional Application No. 63/804,085 (filed May 2025). The specific claims are a matter of public record upon publication.",
       },
     ],
   },
 ];
 
-function AccordionItem({ item, isOpen, onToggle, testId }: {
-  item: FAQItem;
-  isOpen: boolean;
-  onToggle: () => void;
-  testId: string;
-}) {
+function FAQItemBlock({ item, idx }: { item: FAQItem; idx: number }) {
+  const [open, setOpen] = useState(false);
+  const answers = Array.isArray(item.a) ? item.a : [item.a];
+
   return (
     <div
       className="border-b last:border-b-0"
-      style={{ borderColor: "rgba(0,229,255,0.07)" }}
+      style={{ borderColor: "rgba(255,255,255,0.05)" }}
+      data-testid={`faq-item-${idx}`}
     >
       <button
-        onClick={onToggle}
-        className="w-full text-left py-4 px-0 flex items-start gap-3 group transition-colors"
-        data-testid={testId}
-        aria-expanded={isOpen}
+        onClick={() => setOpen(v => !v)}
+        className="w-full text-left py-3.5 flex items-start justify-between gap-3 group"
+        data-testid={`faq-toggle-${idx}`}
+        aria-expanded={open}
       >
-        <ChevronDown
-          className="w-4 h-4 mt-0.5 shrink-0 transition-transform duration-200"
-          style={{
-            color: isOpen ? "rgba(0,229,255,0.70)" : "rgba(0,229,255,0.35)",
-            transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-          }}
-        />
         <span
-          className="text-sm font-mono font-semibold leading-snug group-hover:text-white/90 transition-colors"
-          style={{ color: isOpen ? "rgba(229,233,240,0.92)" : "rgba(229,233,240,0.72)" }}
+          className="text-sm font-mono font-semibold leading-snug group-hover:opacity-100 transition-opacity"
+          style={{ color: open ? "rgba(0,229,255,0.88)" : "rgba(229,233,240,0.82)" }}
         >
           {item.q}
         </span>
+        <ChevronDown
+          className={`w-4 h-4 shrink-0 mt-0.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          style={{ color: "rgba(0,229,255,0.50)" }}
+        />
       </button>
-      {isOpen && (
-        <div className="pb-4 pl-7 space-y-3">
-          {Array.isArray(item.a) ? (
-            item.a.map((para, i) => (
-              <p key={i} className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>
-                {para}
-              </p>
-            ))
-          ) : (
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>
-              {item.a}
+      {open && (
+        <div className="pb-4 space-y-2.5">
+          {answers.map((para, i) => (
+            <p key={i} className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
+              {para}
             </p>
-          )}
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function FAQSectionBlock({ section, openItems, onToggle }: {
-  section: FAQSection;
-  openItems: Set<string>;
-  onToggle: (key: string) => void;
-}) {
-  return (
-    <section
-      className="rounded-xl overflow-hidden"
-      style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(0,229,255,0.08)" }}
-      aria-labelledby={`section-heading-${section.id}`}
-      data-testid={`faq-section-${section.id}`}
-    >
-      <div
-        className="px-5 py-4"
-        style={{ background: "rgba(0,229,255,0.03)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}
-      >
-        <h2
-          id={`section-heading-${section.id}`}
-          className="text-base font-mono font-bold tracking-wide"
-          style={{ color: "rgba(0,229,255,0.85)" }}
-          data-testid={`faq-section-title-${section.id}`}
-        >
-          {section.title}
-        </h2>
-      </div>
-      <div className="px-5">
-        {section.items.map((item, idx) => {
-          const key = `${section.id}-${idx}`;
-          return (
-            <AccordionItem
-              key={key}
-              item={item}
-              isOpen={openItems.has(key)}
-              onToggle={() => onToggle(key)}
-              testId={`faq-item-${key}`}
-            />
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 export default function FAQPage() {
   const [, setLocation] = useLocation();
-  const [openItems, setOpenItems] = useState<Set<string>>(new Set());
-
-  const handleToggle = (key: string) => {
-    setOpenItems(prev => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  };
-
-  const totalQuestions = FAQ_SECTIONS.reduce((sum, s) => sum + s.items.length, 0);
-
   return (
     <div
       className="min-h-screen"
@@ -425,75 +216,42 @@ export default function FAQPage() {
       data-testid="page-faq"
     >
       <div className="max-w-3xl mx-auto px-4 py-12">
-        <nav className="flex items-center gap-1.5 text-[11px] font-mono mb-8" aria-label="Breadcrumb" data-testid="faq-breadcrumb">
-          <button
-            onClick={() => setLocation("/")}
-            className="text-white/40 hover:text-white/65 transition-colors flex items-center gap-1"
-            data-testid="button-back-home-faq"
-          >
-            <ArrowLeft className="w-3 h-3" />
-            Home
-          </button>
-          <span className="text-white/20">/</span>
-          <span style={{ color: "rgba(0,229,255,0.65)" }}>FAQ</span>
-        </nav>
+        <button
+          onClick={() => setLocation("/")}
+          className="flex items-center gap-1.5 text-[11px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
+          data-testid="button-back-home-faq"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Home
+        </button>
 
-        <div className="mb-10">
-          <h1
-            className="text-3xl font-mono font-bold mb-2"
-            style={{ color: "rgba(0,229,255,0.9)" }}
-            data-testid="text-faq-title"
-          >
-            Frequently Asked Questions
-          </h1>
-          <p className="text-sm font-mono text-white/40 mb-4">
-            {FAQ_SECTIONS.length} sections · {totalQuestions} questions
-          </p>
-          <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-            RESONANCE is a post-model enforcement and verification layer — a structured reasoning governance system designed for high-stakes AI-assisted analysis. This FAQ explains what it is, how it works, and where it fits.
-          </p>
-        </div>
+        <h1
+          className="text-3xl font-mono font-bold mb-2"
+          style={{ color: "rgba(0,229,255,0.9)" }}
+          data-testid="text-faq-title"
+        >
+          Frequently Asked Questions
+        </h1>
+        <p className="text-sm font-mono leading-relaxed mb-10" style={{ color: "rgba(229,233,240,0.50)" }}>
+          Resonance checks an answer before releasing it and tells you what survives the analysis.
+        </p>
 
-        <nav className="mb-8 flex flex-wrap gap-2" aria-label="FAQ sections" data-testid="faq-section-nav">
-          {FAQ_SECTIONS.map(section => (
-            <a
-              key={section.id}
-              href={`#${section.id}`}
-              className="text-[10px] font-mono px-2.5 py-1 rounded-md transition-colors hover:text-white/80"
-              style={{
-                background: "rgba(0,229,255,0.05)",
-                border: "1px solid rgba(0,229,255,0.10)",
-                color: "rgba(0,229,255,0.55)",
-              }}
-              data-testid={`faq-nav-${section.id}`}
-            >
-              {section.title}
-            </a>
-          ))}
-        </nav>
-
-        <div className="space-y-5" id="faq-content">
-          {FAQ_SECTIONS.map(section => (
-            <div key={section.id} id={section.id}>
-              <FAQSectionBlock
-                section={section}
-                openItems={openItems}
-                onToggle={handleToggle}
-              />
-              <div className="flex justify-end mt-2 mb-1">
-                <button
-                  onClick={() => setLocation("/")}
-                  data-testid={`faq-analyze-cta-${section.id}`}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-mono transition-colors"
-                  style={{ color: "rgba(0,229,255,0.50)" }}
-                  onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
-                  onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.50)")}
-                >
-                  Analyze with RESONANCE
-                  <ArrowRight className="w-3 h-3" />
-                </button>
+        <div className="space-y-10">
+          {FAQ_SECTIONS.map((section) => (
+            <section key={section.id} data-testid={`faq-section-${section.id}`}>
+              <h2
+                className="text-[13px] font-mono font-bold uppercase tracking-widest mb-4 pb-2"
+                style={{ color: "rgba(0,229,255,0.65)", borderBottom: "1px solid rgba(0,229,255,0.10)" }}
+                data-testid={`faq-section-title-${section.id}`}
+              >
+                {section.title}
+              </h2>
+              <div>
+                {section.items.map((item, idx) => (
+                  <FAQItemBlock key={idx} item={item} idx={idx} />
+                ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
 

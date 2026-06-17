@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, type ComponentPropsWithoutRef, useRef } from "react";
+import { WITHHELD_DEFINITION } from "@/lib/copy-constants";
 import ReactMarkdown from "react-markdown";
 import { useParams } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -841,7 +842,7 @@ function WithheldStatePanel({
     >
       <XCircle className="w-8 h-8 mx-auto" style={{ color: "rgba(239,68,68,0.6)" }} />
       <div className="space-y-2">
-        <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.75)" }}>
+        <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.75)" }} title={WITHHELD_DEFINITION}>
           This question couldn't be answered reliably
         </p>
         {reasonLine ? (
@@ -1074,7 +1075,7 @@ function CanonicalShellView({
           <div>
             <div className="text-sm font-semibold text-amber-300 mb-1">Low Confidence — Partial Results</div>
             <div className="text-xs text-amber-200/70 leading-relaxed">
-              Protocol integrity passed ({integrityScore}%), but confidence in the analysis is LOW. These results may be incomplete or uncertain. Review carefully before acting on them.
+              Analysis checks passed ({integrityScore}%), but confidence is LOW. These results may be incomplete or uncertain. Review carefully before acting on them.
             </div>
           </div>
         </div>
@@ -3507,7 +3508,7 @@ export default function SessionView() {
               <div>
                 <div className="text-sm font-semibold text-amber-300 mb-1">Low Confidence — Validated Output Withheld</div>
                 <div className="text-xs text-amber-200/70 leading-relaxed">
-                  Protocol integrity passed ({effectiveData.integrityScore}%), but confidence in the analysis is LOW so the validated answer was withheld. The raw baseline body is available below for comparison only — it has not been validated and must not be treated as the approved answer.
+                  Analysis checks passed ({effectiveData.integrityScore}%), but confidence is LOW so the validated answer was withheld. The raw baseline body is available below for comparison only — it has not been validated and must not be treated as the approved answer.
                 </div>
               </div>
             </div>

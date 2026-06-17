@@ -288,7 +288,7 @@ function buildVerdictSummary(scores: ObjectiveScoreResult, fallback: string): st
   if (protocolWon && outcomeClose && processGap > 10) {
     return `Both approaches reached similar conclusions, but the protocol's reasoning process was ${strength} stronger (+${processGap} process margin).`;
   } else if (protocolWon) {
-    return `The protocol outperformed standard AI by ${absMargin} points overall, driven by ${strength} stronger analytical rigor.`;
+    return `The protocol scored ${absMargin} points higher than standard AI overall, driven by ${strength} stronger analytical rigor.`;
   } else if (scores.verdict === "BASELINE_WIN") {
     return `The standard AI response scored ${absMargin} points higher overall on this input.`;
   }

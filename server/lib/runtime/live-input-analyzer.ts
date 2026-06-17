@@ -16,9 +16,26 @@ export interface LiveInputAnalysis {
   missingContext: LiveFlag[];
   difficultyEstimate: DifficultyEstimate;
   inevitable: boolean;
+  isPersonalAdvisory: boolean;
   durationMs: number;
   skipped: boolean;
   skipReason?: string;
+}
+
+// Lightweight pattern check for personal/advisory/reflection-type input.
+// Used to display the PAR point-of-use notice. Server-authoritative so the
+// client never runs its own heuristics independently.
+const PAR_PATTERNS: RegExp[] = [
+  /\bmy (relationship|partner|ex|marriage|divorce|breakup|boyfriend|girlfriend|husband|wife|therapist|therapy|depression|anxiety|mental health|career)\b/i,
+  /\b(should i|how do i|what should i do) (leave|stay|quit|end|tell|confront|forgive|move on|get help|seek help)\b/i,
+  /\bi (feel|am feeling|have been feeling|don't know what to do|can't decide|need help deciding)\b/i,
+  /\b(struggling|dealing) with (my|a|this|the)\b/i,
+  /\b(personal|life|relationship|emotional) (advice|guidance|decision|question|situation|problem)\b/i,
+];
+
+function detectPersonalAdvisory(input: string): boolean {
+  if (input.trim().length < 20) return false;
+  return PAR_PATTERNS.some(p => p.test(input));
 }
 
 // Sub-1s cap per task spec. On timeout we fall back to the cheap pattern-only seeded result.
@@ -48,13 +65,14 @@ Respond with ONLY valid JSON, no markdown:
   "inevitable": false
 }`;
 
-function emptyResult(startMs: number, reason?: string): LiveInputAnalysis {
+function emptyResult(startMs: number, reason?: string, input = ""): LiveInputAnalysis {
   return {
     contradictions: [],
     assumptions: [],
     missingContext: [],
     difficultyEstimate: "express",
     inevitable: false,
+    isPersonalAdvisory: detectPersonalAdvisory(input),
     durationMs: Date.now() - startMs,
     skipped: !!reason,
     skipReason: reason,
@@ -108,7 +126,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
   const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
 
   if (wordCount < MIN_WORDS) {
-    return emptyResult(startMs, "Input too short");
+    return emptyResult(startMs, "Input too short", trimmed);
   }
 
   // Cheap pattern signals (instant) — seed the result so users see something even if LLM is slow.
@@ -140,7 +158,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
 
     if (result === "timeout") {
       return {
-        ...emptyResult(startMs, "LLM timeout"),
+        ...emptyResult(startMs, "LLM timeout", trimmed),
         contradictions: seededContradictions,
         assumptions: seededAssumptions,
         skipped: false,
@@ -176,6 +194,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
       missingContext,
       difficultyEstimate: normalizeDifficulty(parsed.difficultyEstimate),
       inevitable: parsed.inevitable === true,
+      isPersonalAdvisory: detectPersonalAdvisory(trimmed),
       durationMs: Date.now() - startMs,
       skipped: false,
     };
@@ -183,7 +202,7 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
     const msg = err instanceof Error ? err.message : String(err);
     console.warn("[LIVE-INPUT-ANALYZER] Error:", msg);
     return {
-      ...emptyResult(startMs, `error: ${msg}`),
+      ...emptyResult(startMs, `error: ${msg}`, trimmed),
       contradictions: seededContradictions,
       assumptions: seededAssumptions,
       skipped: seededContradictions.length === 0 && seededAssumptions.length === 0,

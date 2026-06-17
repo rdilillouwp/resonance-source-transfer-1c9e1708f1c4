@@ -8,6 +8,11 @@ import { useToast } from "@/hooks/use-toast";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
+import {
+  CERTIFIED_DEFINITION,
+  ADVISORY_DEFINITION,
+  WITHHELD_DEFINITION,
+} from "@/lib/copy-constants";
 
 type AuthStatus = {
   authenticated: boolean;
@@ -92,14 +97,14 @@ export default function TermsPage() {
           Terms of Use
         </h1>
         <p className="text-sm font-mono text-white/40 mb-10">
-          Last updated: May 2026
+          Last updated: June 2026
         </p>
 
         <div className="space-y-8 text-sm font-mono text-white/65 leading-relaxed">
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-overview">1. Service Overview</h2>
             <p className="mb-3">
-              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase AI protocol system. RESONANCE is not a generic AI tool. It is a structured, multi-stage analytical engine that processes content through a series of independent phases including content reading, structural analysis, voice detection, pattern matching, verification, and synthesis.
+              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase analytical system. RESONANCE processes content through a series of structured analytical steps and labels the result based on how well the answer survives that review process.
             </p>
             <p>
               By accessing or using any part of the service, including all subscription plans (Spark, Arc, and Resonance) and associated features, you agree to be bound by these Terms. If you do not agree, do not use the service.
@@ -177,7 +182,7 @@ export default function TermsPage() {
               <li>Exceed your plan's rate limits through circumvention methods</li>
               <li>Share API keys or subscription access with unauthorized parties</li>
               <li>Use the service for any unlawful or abusive purpose</li>
-              <li>Attempt to reverse-engineer or extract the underlying protocol logic</li>
+              <li>Attempt to reverse-engineer or extract the underlying analytical methods</li>
               <li>Submit content designed to exploit, attack, or compromise the service</li>
               <li>Resell or redistribute the service output without authorization</li>
               <li>Use the system's outputs to train, fine-tune, or develop competing AI systems</li>
@@ -216,8 +221,8 @@ export default function TermsPage() {
               All outputs produced by RESONANCE are AI-generated. By using this service, you acknowledge and agree that:
             </p>
             <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
-              <li>Outputs may be inaccurate, incomplete, or require further interpretation. While the system employs multiple validation layers, no AI system guarantees perfect accuracy.</li>
-              <li>The system processes content through structured analytical phases and may produce outputs that are emotionally or psychologically intense in nature.</li>
+              <li>Outputs may be inaccurate, incomplete, or require further interpretation. While the system employs multiple analytical steps, no AI system guarantees perfect accuracy.</li>
+              <li>The system processes content through structured analytical steps and may produce outputs that are direct or analytically intense in nature.</li>
               <li>RESONANCE does not replace professional legal, medical, financial, therapeutic, or any other form of licensed advice. Consult qualified professionals for decisions in these areas.</li>
               <li>You are solely responsible for how you interpret and act on the outputs provided.</li>
               <li>AI-generated outputs carry no guarantee of uniqueness. Similar inputs may produce similar outputs for different users.</li>
@@ -228,7 +233,35 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ip">10. Intellectual Property & Output Ownership</h2>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-certification-accuracy">10. Certification, Advisory Status, and Accuracy</h2>
+            <p className="mb-3">
+              RESONANCE labels outputs with outcome states based on how well an answer survives the system's internal review process. These labels are process descriptions, not factual guarantees or professional certifications.
+            </p>
+            <ul className="list-disc list-inside space-y-2 text-white/55 ml-2 mb-4">
+              <li>
+                <span className="text-white/70 font-bold">Certified</span> — {CERTIFIED_DEFINITION}
+              </li>
+              <li>
+                <span className="text-white/70 font-bold">Advisory</span> — {ADVISORY_DEFINITION}
+              </li>
+              <li>
+                <span className="text-white/70 font-bold">Withheld</span> — {WITHHELD_DEFINITION}
+              </li>
+            </ul>
+            <p className="mb-3">
+              Specifically, you acknowledge and agree that:
+            </p>
+            <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
+              <li>A "Certified" outcome label means the system's internal process checks passed. It does not mean that every fact in the output is correct, complete, or professionally verified.</li>
+              <li>Outcome labels are not professional certifications of any kind and do not carry the legal, regulatory, or ethical weight of certifications issued by licensed professionals.</li>
+              <li>Outcome labels do not replace your obligation to independently verify facts and exercise your own judgment before acting.</li>
+              <li>For personal, legal, medical, financial, career, and relationship questions, RESONANCE outputs are informational and reflection support only. They are not a substitute for professional counsel.</li>
+              <li>You are solely responsible for any decision or action taken based on RESONANCE outputs, regardless of the outcome label assigned.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ip">11. Intellectual Property & Output Ownership</h2>
             <p className="mb-3">
               RESONANCE and all associated systems, architectures,
               methods, processes, and outputs are the exclusive intellectual property of
@@ -252,7 +285,7 @@ export default function TermsPage() {
             </p>
             <ul className="list-disc list-inside space-y-1 text-white/55 ml-2 mb-3">
               <li>Reproduce, copy, or clone any part of this system or its architecture</li>
-              <li>Reverse engineer, decompile, or attempt to derive the underlying protocol logic</li>
+              <li>Reverse engineer, decompile, or attempt to derive the underlying analytical methods</li>
               <li>Implement or recreate the methods, processes, or workflows described in or performed by this system</li>
               <li>Use the system's outputs to train, fine-tune, or develop competing systems</li>
               <li>Redistribute, sublicense, or commercially exploit any component of this system</li>
@@ -270,7 +303,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-liability">11. Limitation of Liability & Warranty Disclaimer</h2>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-liability">12. Limitation of Liability & Warranty Disclaimer</h2>
             <p className="mb-3">
               THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE. WE DISCLAIM ALL WARRANTIES INCLUDING, WITHOUT LIMITATION, IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
             </p>
@@ -283,7 +316,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-changes">12. Changes to Terms</h2>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-changes">13. Changes to Terms</h2>
             <p>
               We may update these Terms from time to time. Material changes will be
               communicated via the email address associated with your account at least 30 days
@@ -293,7 +326,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-governing-law">13. Governing Law & Dispute Resolution</h2>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-governing-law">14. Governing Law & Dispute Resolution</h2>
             <p className="mb-3">
               These Terms are governed by and construed in accordance with applicable law. Any disputes arising from or related to these Terms or your use of the service shall be resolved through good-faith negotiation. If negotiation fails, disputes shall be submitted to binding arbitration in accordance with standard commercial arbitration rules.
             </p>
@@ -303,7 +336,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-contact">14. Contact & Legal Notices</h2>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-contact">15. Contact & Legal Notices</h2>
             <p>
               For questions about these Terms, your subscription, billing, privacy, or any legal matter, please contact our support team through the admin interface or via email. Legal notices should be sent to the contact information provided within the platform.
             </p>

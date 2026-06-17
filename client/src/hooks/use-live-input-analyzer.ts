@@ -13,6 +13,7 @@ export interface LiveInputAnalysis {
   missingContext: LiveFlag[];
   difficultyEstimate: DifficultyEstimate;
   inevitable: boolean;
+  isPersonalAdvisory?: boolean;
   skipped?: boolean;
 }
 
@@ -87,6 +88,7 @@ export function useLiveInputAnalyzer(input: string, options: Options = {}) {
             missingContext: data.missingContext || [],
             difficultyEstimate: data.difficultyEstimate || "express",
             inevitable: data.inevitable === true,
+            isPersonalAdvisory: data.isPersonalAdvisory === true,
             skipped: data.skipped === true,
           });
           setLastAnalyzedInput(trimmed);

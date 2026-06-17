@@ -585,7 +585,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       case "summary": return "Baseline Summary";
       case "fallback": return "Baseline Fallback";
       case "raw":
-      default: return "Standard AI Response";
+      default: return "Standard AI First-Pass";
     }
   })();
   const baselinePanelSubtitle = (() => {
@@ -596,7 +596,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       case "summary": return "Summarized baseline output.";
       case "fallback": return "Fallback output substituted for standard response.";
       case "raw":
-      default: return "Reference output from standard AI model.";
+      default: return "Direct, unvalidated single-pass call to the same underlying AI provider — no review, no post-processing. Responds immediately.";
     }
   })();
 
