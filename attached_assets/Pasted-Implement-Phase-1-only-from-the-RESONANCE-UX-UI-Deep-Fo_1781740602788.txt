@@ -1,0 +1,77 @@
+Implement Phase 1 only from the RESONANCE UX/UI Deep Forensic Audit.
+
+Scope is strictly limited to the quick-win trust and comprehension fixes. Do not redesign the app. Do not change backend certification logic. Do not rename database states. Do not alter admin-only behavior except removing user-facing brand confusion.
+
+Required changes:
+
+1. Update sidebar subtitle
+File: client/src/components/home/public-sidebar.tsx
+Change public subtitle from generic "AI Content Analysis" to:
+"Verification layer for AI answers"
+
+2. Remove QUALITY: ENFORCED
+File: client/src/components/home/telemetry.tsx
+Remove the static QUALITY module entirely from public telemetry. It never changes and should not appear as a user-facing metric.
+
+3. Rename SEAL to Progress
+File: client/src/components/home/telemetry.tsx
+Replace any public-facing "SEAL" label with "Progress".
+Do not remove the progress bar unless necessary.
+
+4. Fix active progress color
+File: client/src/components/home/telemetry.tsx
+The progress bar must not fill red during normal active analysis.
+Use neutral/cyan/amber progress styling for active runs.
+Reserve red only for stopped, failed, withheld, or error states.
+
+5. Verify page placeholder
+File: client/src/pages/public/verify.tsx
+Change placeholder from raw integer example like "e.g. 42" to:
+"e.g. RUN-000042"
+Keep existing logic that accepts both RUN IDs and numeric IDs.
+
+6. Remove "Proof version N" from public verify success copy
+File: client/src/pages/public/verify.tsx
+Replace technical version wording with:
+"All verification checks passed. This result has not been altered since it was generated."
+
+7. Add Certified tooltip / qualifier
+File: client/src/components/shared/session-result-components.tsx
+Add a visible info tooltip or inline helper for Certified badges:
+"Certified means this analysis passed RESONANCE internal consistency, structure, and integrity checks. It does not guarantee factual accuracy."
+
+8. Gate manual proof JSON behind developer wording
+File: client/src/pages/public/verify.tsx
+Rename manual proof section to:
+"Developer verification"
+Helper copy:
+"Paste raw proof JSON only if you are verifying a result programmatically."
+
+9. Remove URBAN WOLF PROTOCOL from user-facing copy
+File: client/src/pages/admin/invites.tsx and any other user-facing strings found
+Replace with "RESONANCE".
+Do not change internal code names unless they are rendered to users.
+
+10. Add "Verify this result" link
+Add a visible link/button on completed public result views:
+"Verify this result →"
+It should route to:
+/verify?id=[session/run id]
+Use the human-readable RUN format if available.
+
+Constraints:
+- Do not implement Phase 2, Phase 3, or Phase 4.
+- Do not consolidate badges yet.
+- Do not remove PhaseTimelineStrip yet.
+- Do not rebuild the Verify page yet.
+- Do not change backend publication states.
+- Do not touch certification math.
+- Keep this as a surgical Phase 1 patch.
+
+After implementation, return:
+1. Files changed
+2. Exact user-facing strings changed
+3. Before/after summary
+4. Any tests updated
+5. Any places where the requested copy was not found
+6. Confirmation that no backend trust logic changed
