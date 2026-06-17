@@ -112,7 +112,7 @@ export const WEAK_PREAMBLE_SENTENCE_PATTERNS: { id: string; pattern: RegExp }[] 
   { id: "drop_with_careful_consideration", pattern: /^\s*with\s+careful\s+(consideration|deliberation|reflection)\s+(of|on)\s+[^.!?]*[.!?]\s*/i },
   { id: "drop_given_the_complexity", pattern: /^\s*given\s+the\s+(complexity|complexities|nuances?|multifaceted\s+nature)\s+of\s+[^.!?]*[.!?]\s*/i },
   { id: "drop_this_is_a_nuanced_issue", pattern: /^\s*(this|it)\s+is\s+a\s+(nuanced|complex|multifaceted|delicate)\s+(issue|matter|question|topic|situation)[^.!?]*[.!?]\s*/i },
-  { id: "drop_while_recognizing", pattern: /^\s*while\s+(recognizing|acknowledging|noting|appreciating)\s+[^.!?]*[.!?]\s*/i },
+  { id: "drop_while_recognizing", pattern: /^\s*while\s+(recognizing|acknowledging|noting|appreciating)\s+[^.!?,]*[.!?]\s*/i },
   { id: "drop_broadly_speaking", pattern: /^\s*(broadly|generally)\s+speaking[,]?\s+[^.!?]*[.!?]\s*/i },
   { id: "drop_only_you_can_decide", pattern: /^\s*(ultimately[,]?\s+)?only\s+you\s+can\s+(decide|know|determine)\s+[^.!?]*[.!?]\s*/i },
 ];

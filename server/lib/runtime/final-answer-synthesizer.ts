@@ -9089,6 +9089,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     // action — or contains a generic numbered listicle — one targeted expansion
     // pass re-introduces the specific missing elements. The gate is a no-op on
     // all other routes.
+    let primaryGateUsedLLMExpansion = false; // B-3: true when primary advisory gate used real LLM (not deterministic fallback)
     let gatedResult = result;
     if (result.synthesizedOutput && result.synthesizedOutput.trim().length > 0) {
       // Mirror selectAndBuildSynthesisPrompt dispatch: prefer lockedRouteFamily
@@ -9116,6 +9117,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             ...result,
             synthesizedOutput: gateOutcome.output,
           };
+          primaryGateUsedLLMExpansion = !gateOutcome.usedFallback; // B-3: true = real LLM, not deterministic fallback
         }
       }
     }
@@ -9139,6 +9141,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           // result to avoid quality regression on that route when specificity retry fires.
           // Mirrors the primary path (lines ~7951-7979) so the same gate runs in both cases.
           let _retryGated = retryResult;
+          let _retryUsedFallback = false; // B-3: tracks whether retry gate used deterministic fallback
+          let _retryExpansionAttempted = false; // B-3
           if (retryResult.synthesizedOutput?.trim()) {
             const lockedId = (_dispatchInput.lockedRouteFamily || "").toLowerCase();
             const routeProfileId = (_dispatchInput.routeProfile || "").toLowerCase();
@@ -9152,13 +9156,33 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
                 "personal_advisory_reflection",
                 _dispatchInput.sessionId,
               );
+              _retryUsedFallback = retryGateOutcome.usedFallback; // B-3
+              _retryExpansionAttempted = retryGateOutcome.expansionAttempted; // B-3
               if (retryGateOutcome.expansionAttempted) {
                 _retryGated = { ...retryResult, synthesizedOutput: retryGateOutcome.output };
               }
             }
           }
-          gatedResult = _retryGated;
-          if (!_checkOutputSpecificity(_retryGated.synthesizedOutput ?? "", _dispatchInput.originalUserInput)) {
+          // B-3: Quality selection invariant — never replace a primary LLM expansion with a
+          // deterministic fallback. If primary used real LLM and retry fell to fallback, keep primary.
+          if (primaryGateUsedLLMExpansion && _retryUsedFallback) {
+            console.log(
+              `[ASS] session ${_dispatchInput.sessionId ?? "?"}: specificity_retry_kept_primary_llm_expansion`,
+            );
+            // gatedResult stays as primary LLM expansion — do not overwrite with retry fallback
+          } else {
+            gatedResult = _retryGated;
+            if (_retryExpansionAttempted && !_retryUsedFallback) {
+              console.log(
+                `[ASS] session ${_dispatchInput.sessionId ?? "?"}: specificity_retry_replaced_primary_with_retry_llm_expansion`,
+              );
+            } else {
+              console.log(
+                `[ASS] session ${_dispatchInput.sessionId ?? "?"}: specificity_retry_used_fallback`,
+              );
+            }
+          }
+          if (!_checkOutputSpecificity((gatedResult.synthesizedOutput ?? ""), _dispatchInput.originalUserInput)) {
             console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
             // Task #1597: both primary and retry failed the entity/domain-noun overlap
             // check — mark substitution_suspected so the caller can store it in telemetry.

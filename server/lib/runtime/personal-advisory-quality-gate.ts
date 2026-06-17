@@ -15,6 +15,9 @@
  */
 
 import { callModel } from "./providers";
+import { OPENAI_DEFAULT_MODEL } from "./providers/model-defaults";
+import { normalizeOpenAIParams } from "./providers/param-normalizer";
+import { FAKE_REFUSAL_PATTERNS, REFUSAL_PHRASES } from "./output/output-quality-patterns";
 
 // ─── Type alias for the callModel signature (injectable for tests) ─────────────
 
@@ -70,7 +73,19 @@ const DECISION_BOUNDARY_PATTERNS: RegExp[] = [
 ];
 
 const CONCRETE_ACTION_PATTERNS: RegExp[] = [
-  /\b(today|this\s+week|right\s+now|this\s+morning|immediately|tonight|tomorrow)\b/i,
+  // B-4: Temporal words only with adjacent imperative verb context — not bare descriptive or
+  // possessive use. "Today's conditions make this challenging" → no match (no verb context).
+  // "Today, tell her directly" → match (Pattern A). "Call the advisor this week" → match (B).
+  // "Immediately tell her" → match (Pattern C). "Do not send it tomorrow" → match (Pattern D).
+  //
+  // Pattern A: temporal + comma + action verb
+  /\b(today|tonight|tomorrow|immediately|right\s+now|this\s+week|this\s+morning)\s*,\s*(?:call|tell|write|email|send|speak|talk|reach|contact|set|schedule|submit|file|sign|pay|do|try|start|begin|take|disclose|inform|notify|ask|confirm|check|review|stop|go|get|let|show|discuss|share|hold|book|arrange|address|act|respond|decide|commit|follow|apply|read|handle|resolve|fix|pick|run|find|build|meet|prepare)\b/i,
+  // Pattern B: action verb + [up to 80 chars] + temporal
+  /\b(?:call|tell|write|email|send|speak|talk|reach|contact|set|schedule|submit|file|sign|pay|do|try|start|begin|take|disclose|inform|notify|ask|confirm|check|review|stop|go|get|let|show|discuss|share|hold|book|arrange|address|act|respond|decide|commit|follow|apply|read|handle|resolve|fix|pick|run|find|build|meet|prepare)\b[^.!?]{0,80}\b(today|tonight|tomorrow|this\s+week|this\s+morning|immediately|right\s+now)\b/i,
+  // Pattern C: immediately / right now directly before an action verb
+  /\b(immediately|right\s+now)\s+(?:call|tell|write|email|send|speak|talk|reach|contact|set|schedule|submit|file|sign|pay|do|try|start|begin|take|disclose|inform|notify|ask|confirm|check|review|stop|go|get|let|show|discuss|share|hold|book|arrange|address|act|respond|decide|commit|follow|apply|read|handle|resolve|fix|pick|run|find|build|meet|prepare)\b/i,
+  // Pattern D: "do not [verb] [temporal]"
+  /\bdo\s+not\b[^.!?]{0,80}\b(today|tonight|tomorrow|this\s+week|this\s+morning|immediately|right\s+now)\b/i,
   /\b(start\s+(by|with)|begin\s+(by|with))\s+\w/i,
   /\b(take\s+one\s+step|do\s+one\s+thing|pick\s+one|try\s+one)\b/i,
   /\bthe\s+(first|next|concrete|specific)\s+(step|action|move|thing)\s+(is|to)\b/i,
@@ -324,6 +339,57 @@ export interface ExpansionPassResult {
   postExpansionListiclePassed: boolean;
 }
 
+// ─── Expansion pass helpers ────────────────────────────────────────────────────
+
+/**
+ * X-2: fire-and-forget audit log for each expansion pass invocation.
+ * Only fires when sessionId is available. Fields are strictly limited to
+ * prevent personal user content from appearing in audit logs.
+ */
+async function _emitExpansionAuditLog(
+  sessionId: number,
+  data: {
+    expanded: boolean;
+    usedFallback: boolean;
+    modelUsed: string;
+    originalLength: number;
+    resultLength: number;
+  },
+): Promise<void> {
+  try {
+    const { storage } = await import("../../storage");
+    await storage.createAuditLog({
+      sessionId,
+      action: "advisory_expansion_pass",
+      details: {
+        event: "advisory_expansion_pass",
+        expanded: data.expanded,
+        usedFallback: data.usedFallback,
+        modelUsed: data.modelUsed,
+        originalLength: data.originalLength,
+        resultLength: data.resultLength,
+      },
+    });
+  } catch (err) {
+    console.warn(
+      `[ADVISORY-EXPANSION] Audit log write failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+/**
+ * B-5: Accept an expansion output only when it meets the absolute minimum
+ * content bar. Rejects empty output, refusal phrases, and known fake-refusal
+ * patterns. Length check is absolute (150 chars), not proportional to original.
+ */
+function isExpansionOutputAcceptable(output: string): boolean {
+  if (!output || output.length < 150) return false;
+  const lower = output.toLowerCase();
+  if (REFUSAL_PHRASES.some((p) => lower.includes(p))) return false;
+  if (FAKE_REFUSAL_PATTERNS.some((p) => lower.includes(p))) return false;
+  return true;
+}
+
 /**
  * Run one targeted expansion pass for a `personal_advisory_reflection` output
  * that failed the structural or listicle check.
@@ -353,11 +419,14 @@ export async function runPersonalAdvisoryExpansionPass(
     reasonParts.push(`missing_structural=[${missingStructural.join(",")}]`);
   const expansionReason = reasonParts.join(";");
 
-  // When no injected mock is provided (production callModel path) and there is
-  // no sessionId, we are in a non-user-session context (e.g. an integration
-  // test that runs real synthesis calls). Skip the LLM expansion to avoid
-  // adding extra API round-trips inside those test paths. The deterministic
-  // fallback is always structurally compliant and is a safe substitute.
+  // B-6: Two independent guards — keep them separate in intent:
+  //   • `!_callModelFn` — no injected model fn, meaning this is the production callModel path
+  //     in a non-user-session context (e.g. integration test with real synthesis calls).
+  //   • `sessionId == null` — no session → no audit write possible (see X-2 below).
+  // When _callModelFn IS provided (test injection), expansion runs regardless of sessionId;
+  // the sessionId==null condition only gates audit log writes in that path, not LLM invocation.
+  // When _callModelFn is NOT provided AND sessionId is null, use deterministic fallback to
+  // avoid unintended real API calls in sessionless non-test evaluation paths.
   if (!_callModelFn && sessionId == null) {
     const fallback = buildDeterministicAdvisoryFallback(originalOutput, userInput);
     const fallbackStructure = checkPersonalAdvisoryStructure(fallback);
@@ -390,6 +459,16 @@ export async function runPersonalAdvisoryExpansionPass(
           `missing=${fallbackStructure.missingElements.join(",")}`,
       );
     }
+    // X-2: fire-and-forget audit log — sessionId-gated, non-fatal
+    if (sessionId != null) {
+      void _emitExpansionAuditLog(sessionId, {
+        expanded: false,
+        usedFallback: true,
+        modelUsed: OPENAI_DEFAULT_MODEL,
+        originalLength: originalOutput.length,
+        resultLength: fallback.length,
+      });
+    }
     return {
       expanded: false,
       usedFallback: true,
@@ -408,42 +487,58 @@ export async function runPersonalAdvisoryExpansionPass(
     forbiddenPhrasesFound,
   );
 
-  // Race the LLM call against a 15-second timeout so the expansion pass never
-  // blocks synthesis for more than ~16 seconds. A slow API response falls back
-  // to the deterministic fallback, which is always structurally compliant.
+  // B-1: use OPENAI_DEFAULT_MODEL through normalizeOpenAIParams — never a hardcoded model string.
+  // B-5: wrap in a reusable helper so one retry can fire before falling back to the deterministic
+  // template. Returns "" on timeout or thrown error so isExpansionOutputAcceptable rejects it.
   const EXPANSION_TIMEOUT_MS = 15_000;
-  const timeoutErr = new Error(`expansion timeout after ${EXPANSION_TIMEOUT_MS}ms`);
-  const timeoutRace = new Promise<never>((_, reject) =>
-    setTimeout(() => reject(timeoutErr), EXPANSION_TIMEOUT_MS),
+  const _rawParams = { maxTokens: 6000 };
+  const _normParams = normalizeOpenAIParams(OPENAI_DEFAULT_MODEL, _rawParams);
+  console.log(
+    `[ADVISORY-EXPANSION]${sidTag} Using model=${OPENAI_DEFAULT_MODEL} maxTokens=${_normParams.maxTokens}`,
   );
 
-  let expandedOutput: string;
-  try {
-    const result = await Promise.race([
-      callFn({
-        provider: "openai",
-        model: "gpt-4o",
-        messages: [
-          { role: "system", content: EXPANSION_SYSTEM_PROMPT },
-          { role: "user", content: expansionPrompt },
-        ],
-        maxTokens: 6000,
-        skipInspection: true,
-      }),
-      timeoutRace,
-    ]);
-    expandedOutput = (result.output ?? "").trim();
-  } catch (err) {
-    console.warn(
-      `[ADVISORY-EXPANSION]${sidTag} Expansion call failed: ${err instanceof Error ? err.message : String(err)}`,
+  const attemptExpansionCall = async (): Promise<string> => {
+    const _timeoutRace = new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`expansion timeout after ${EXPANSION_TIMEOUT_MS}ms`)),
+        EXPANSION_TIMEOUT_MS,
+      ),
     );
-    return useDeterministicFallback("LLM call threw or timed out");
-  }
+    try {
+      const result = await Promise.race([
+        callFn({
+          provider: "openai",
+          model: OPENAI_DEFAULT_MODEL,
+          messages: [
+            { role: "system", content: EXPANSION_SYSTEM_PROMPT },
+            { role: "user", content: expansionPrompt },
+          ],
+          maxTokens: _normParams.maxTokens,
+          skipInspection: true,
+        }),
+        _timeoutRace,
+      ]);
+      return (result.output ?? "").trim();
+    } catch (err) {
+      console.warn(
+        `[ADVISORY-EXPANSION]${sidTag} Expansion call failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return "";
+    }
+  };
 
-  if (!expandedOutput || expandedOutput.length < originalOutput.length * 0.5) {
-    return useDeterministicFallback(
-      `LLM returned too-short output (${expandedOutput.length} vs original ${originalOutput.length})`,
+  // B-5: absolute 150-char minimum + refusal/boilerplate content check; one retry before fallback.
+  let expandedOutput = await attemptExpansionCall();
+  if (!isExpansionOutputAcceptable(expandedOutput)) {
+    console.log(
+      `[ADVISORY-EXPANSION]${sidTag} First attempt did not pass content check (len=${expandedOutput.length}) — retrying once`,
     );
+    expandedOutput = await attemptExpansionCall();
+    if (!isExpansionOutputAcceptable(expandedOutput)) {
+      return useDeterministicFallback(
+        `LLM returned unacceptable output after retry (len=${expandedOutput.length})`,
+      );
+    }
   }
 
   // Post-expansion contract verification: the rewrite must itself pass.
@@ -462,6 +557,16 @@ export async function runPersonalAdvisoryExpansionPass(
       `decisionBoundary=${postStructure.hasDecisionBoundary} ` +
       `concreteAction=${postStructure.hasConcreteAction}`,
   );
+  // X-2: fire-and-forget audit log — sessionId-gated, non-fatal
+  if (sessionId != null) {
+    void _emitExpansionAuditLog(sessionId, {
+      expanded: true,
+      usedFallback: false,
+      modelUsed: OPENAI_DEFAULT_MODEL,
+      originalLength: originalOutput.length,
+      resultLength: expandedOutput.length,
+    });
+  }
 
   return {
     expanded: true,
