@@ -1,0 +1,174 @@
+This task is good, but it needs guardrails because it touches legal copy + product positioning + PAR safety copy. Add this:
+
+#2008 Addendum — Required Guardrails for ToS, Disclosure & Marketing Copy Overhaul
+
+Add these constraints before implementation.
+
+1. Do not make legal promises the engine cannot guarantee
+
+Forbidden wording:
+
+factually correct
+guaranteed accurate
+verified truth
+professionally correct
+legally/medically/financially reliable
+safe to rely on
+proven answer
+
+Required framing:
+
+Certified = passed the system’s process checks.
+Advisory = useful analysis, but one or more process checks did not fully clear.
+Withheld = insufficient basis to provide a responsible answer.
+
+2. Certified must never be described as “true”
+
+Every public page that mentions Certified must include or link to this meaning:
+
+Certified means the answer passed Resonance’s internal validation process. It does not mean every fact is guaranteed correct, complete, or professionally verified.
+
+3. Advisory must not sound like failure
+
+Do not describe Advisory as:
+
+failed
+bad
+wrong
+uncertified failure
+low quality
+
+Use:
+
+Advisory means the system found useful direction, but not enough support to label the result Certified.
+
+4. PAR point-of-use notice must be non-blocking and route-bound
+
+Show only when live analyzer detects:
+
+locked/effective route = personal_advisory_reflection
+or PAR-type personal life decision signal
+
+Do not show it globally.
+
+Notice text:
+
+This is reflection support, not therapy, legal advice, medical advice, financial advice, or professional counseling. Resonance may give a direct analytical position, but you remain responsible for your decisions.
+
+The notice must appear before submission and must not require a checkbox unless existing UX policy requires one.
+
+5. Do not weaken the product pitch into generic AI language
+
+Forbidden marketing language:
+
+smarter chatbot
+advanced AI assistant
+AI-powered insights
+personalized recommendations
+next-generation reasoning
+
+Required plain-language pitch direction:
+
+Most AI tries to be agreeable. Resonance checks whether an answer actually holds up — then tells you what survives the analysis.
+
+6. Comparison panel must contrast behavior, not model quality
+
+Standard AI side:
+
+First-pass response
+No validation
+No firm position
+Often hedges
+May flatter the user’s framing
+
+Deep Analysis side:
+
+Validated analysis
+Pressure-tested answer
+Takes a position when support is strong enough
+Explains what holds up and what does not
+Does not use hedging language to avoid a conclusion
+
+Do not claim the product is always right.
+
+7. AI Disclosure must explicitly explain decisive language
+
+Required disclosure concept:
+
+Resonance is designed to avoid unnecessary hedging after analysis. A direct answer is not a guarantee. It means the system is presenting the strongest analytical position it reached under its process.
+
+8. Terms must distinguish process integrity from factual accuracy
+
+Add a dedicated clause titled:
+
+Certification, Advisory Status, and Accuracy
+
+Required points:
+
+Certified and Advisory are process labels.
+They are not guarantees of factual accuracy.
+They are not professional certifications.
+They do not replace independent judgment.
+Users are responsible for verifying facts before acting.
+Personal, legal, medical, financial, career, and relationship outputs are informational/reflection support only.
+
+9. FAQ must be readable by a normal user
+
+Remove or avoid:
+
+post-model enforcement
+reasoning governance
+recursive validation
+protocol integrity
+publication state mechanics
+
+Use:
+
+Resonance checks an answer after the AI writes it.
+It looks for weak reasoning, unsupported claims, contradictions, and overconfident conclusions.
+Then it labels the result based on how well it held up.
+
+10. Add copy consistency tests / grep checks
+
+After implementation, grep the public copy for forbidden terms:
+
+guaranteed accurate
+factually correct
+verified truth
+professional advice
+post-model enforcement
+reasoning governance
+
+If any appear in public-facing user copy, revise.
+
+11. Required affected-file verification
+
+Confirm changes in:
+
+client/src/pages/public/terms.tsx
+client/src/pages/public/ai-disclosure.tsx
+client/src/pages/public/faq.tsx
+client/src/pages/public/home.tsx
+client/src/components/home/comparison-panels.tsx
+
+Also search for other public-facing copies of:
+
+Certified
+Advisory
+Withheld
+verified
+professional advice
+
+If duplicate public definitions exist elsewhere, update them or report them.
+
+12. Completion report
+
+Completion report must include:
+
+pages changed
+exact Certified definition used
+exact Advisory definition used
+exact PAR notice text
+forbidden-term grep results
+confirmation no runtime logic changed
+confirmation no billing/admin changes made

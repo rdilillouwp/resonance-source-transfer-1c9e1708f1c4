@@ -3642,3 +3642,9 @@ id = "cjqdjjMnqu5Bk8LrMjsIZ"
 uri = "file://.local/downloads/task-2003-post-correctness-track2-scored.json"
 type = "unspecified"
 title = "task-2003-post-correctness — T2-A + T2-B scored results"
+
+[[outputs]]
+id = "GzJVhQpa2G5PaXZLzrGcr"
+uri = "file://.local/downloads/resonance-lawyer-briefing.md"
+type = "text"
+title = "RESONANCE — Attorney Briefing Document"

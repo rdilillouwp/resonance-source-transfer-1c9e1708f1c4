@@ -1,0 +1,190 @@
+This is substantially better than the original. I’d score it 9.3/10.
+
+The biggest weaknesses remaining are not copy problems—they’re future drift problems and legal/product consistency problems.
+
+1. Add a “Single Source of Truth” Enforcement Rule
+
+Right now you create:
+
+copy-constants.ts
+PUBLIC_TERMINOLOGY_MATRIX.md
+
+Good.
+
+But nothing forces future developers to use them.
+
+Add:
+
+Any new public-facing usage of:
+- Certified
+- Advisory
+- Withheld
+- Analysis
+- Decision Support
+- Validation
+must reference copy-constants.ts or exactly match the approved terminology matrix wording.
+Introducing alternative definitions requires updating the terminology matrix and completion report.
+
+Otherwise six months later someone writes:
+
+Certified = verified answer
+
+on a landing page and you’re back where you started.
+
+⸻
+
+2. Add a Legal Consistency Audit
+
+You’re updating:
+
+terms.tsx
+ai-disclosure.tsx
+faq.tsx
+home.tsx
+comparison-panels.tsx
+
+But there may be:
+
+pricing pages
+upgrade flows
+tooltips
+result-state labels
+emails
+marketing pages
+
+still using old definitions.
+
+Add:
+
+Search entire client/ tree for:
+Certified
+Advisory
+Withheld
+Decision Support
+Validation
+Document every public-facing occurrence.
+Either:
+- update it
+or
+- justify why it remains unchanged.
+
+Otherwise you’ll have contradictory definitions across the site.
+
+⸻
+
+3. Comparison Panel Needs One Explicit Anti-Misrepresentation Rule
+
+Current wording:
+
+same underlying AI provider
+
+Good.
+
+Add:
+
+Do not imply Resonance uses a superior foundation model.
+Do not imply Standard AI is less capable because of model quality.
+The comparison must focus on analysis/validation behavior, not model superiority.
+
+That prevents future marketing creep.
+
+⸻
+
+4. Add “No New Claims” Rule
+
+This is the one I’d absolutely add.
+
+Forbidden:
+
+improved accuracy
+more accurate
+better predictions
+higher success rates
+fewer mistakes
+more reliable decisions
+
+unless backed by a benchmark already completed and documented.
+
+Because copy writers love sneaking those in.
+
+⸻
+
+5. Add a Result-State Consistency Check
+
+This is missing.
+
+The FAQ, Terms, Disclosure, Home page, and actual result cards must use the same labels.
+
+Add:
+
+Verify the actual runtime UI labels shown to users
+(Certified / Advisory / Withheld or replacements)
+match the terminology matrix definitions exactly.
+Do not update explanatory pages while leaving conflicting runtime labels.
+
+This is a common drift bug.
+
+⸻
+
+6. PAR Notice Needs a Failure-Safe
+
+Current:
+
+client-side best effort
+
+Good.
+
+Add:
+
+Failure of the notice to display must not:
+- block submission
+- alter routing
+- alter publication state
+- alter runtime behavior
+
+Make it explicitly informational.
+
+⸻
+
+7. Add a Completion Artifact
+
+I would require:
+
+PUBLIC_COPY_AUDIT.md
+
+containing:
+
+Every file changed
+Every definition used
+Every occurrence of Certified/Advisory/Withheld found
+Any occurrences intentionally left unchanged
+Forbidden-term grep output
+
+This becomes the baseline for future copy work.
+
+⸻
+
+8. Biggest Missing Item
+
+The onboarding pitch is specified.
+
+The comparison panel is specified.
+
+The FAQ is specified.
+
+But there is no requirement to verify they are all saying the same thing.
+
+Add:
+
+Consistency Review
+The home page pitch,
+FAQ explanation,
+comparison panel copy,
+AI disclosure explanation,
+must all communicate the same core proposition:
+"Resonance checks an answer before releasing it and tells you what survives the analysis."
+Any materially different product description must be revised.
+
+⸻
+
+If you add those eight items, I’d call the task essentially production-ready and very difficult for future copy changes to drift into legal contradictions, marketing exaggeration, or terminology fragmentation.
