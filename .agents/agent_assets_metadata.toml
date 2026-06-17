@@ -3696,3 +3696,9 @@ id = "9aIjmT8k2WAbJ9x-7gVEw"
 uri = "file://.local/downloads/C5-watchdog-claim-lifecycle-audit.md"
 type = "text"
 title = "C-5: Watchdog Claim Lifecycle Audit"
+
+[[outputs]]
+id = "zG9q2Aw90lK0fOz4DtiJ1"
+uri = "file://.local/downloads/resonance-system-explainer.md"
+type = "text"
+title = "RESONANCE Runtime Engine — System Overview"
