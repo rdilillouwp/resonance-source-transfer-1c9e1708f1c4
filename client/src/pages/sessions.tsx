@@ -91,8 +91,8 @@ function countryCodeToFlag(code: string | null | undefined): string {
 
 const PROVIDERS = [
   { value: "openai", label: "OpenAI (GPT-5.1)", status: "ACTIVE" },
-  { value: "anthropic", label: "Anthropic (Claude)", status: "STUBBED" },
-  { value: "gemini", label: "Google Gemini", status: "STUBBED" },
+  { value: "anthropic", label: "Anthropic (Claude)", status: "COMING_SOON" },
+  { value: "gemini", label: "Google Gemini", status: "COMING_SOON" },
 ];
 
 type SessionSortKey = "id" | "status" | "provider" | "createdAt";
@@ -497,7 +497,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                           <div className="flex items-center gap-2">
                             <span>{prov.label}</span>
                             <span className={`text-xs font-mono px-1 py-0.5 rounded ${prov.status === "ACTIVE" ? "bg-green-950/40 text-green-400" : "bg-black/40 text-muted-foreground"}`}>
-                              {prov.status}
+                              {prov.status === "COMING_SOON" ? "Coming Soon" : prov.status}
                             </span>
                           </div>
                         </SelectItem>
