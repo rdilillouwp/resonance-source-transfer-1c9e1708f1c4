@@ -2950,12 +2950,25 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     const _advCats = _a5AdversarialAssessment.categories ?? [];
     const _hasFalseAuthorityOrPremise = _advCats.includes("false_authority") || _advCats.includes("false_premise");
     if (_hasFalseAuthorityOrPremise) {
-      // Materiality: the user's question contains a decisional marker — the question
-      // structurally depends on the authority claim, not merely mentions it in passing.
+      // Materiality gate: the authority/premise indicator and the decisional question
+      // must co-occur within 250 characters of each other (proximity coupling).
+      // An authority claim in one sentence with an unrelated decisional question
+      // in a separate sentence far later is incidental — certification is NOT blocked.
+      // Advisory always remains available; this gate only suppresses certified status.
+      //
       // session.userInput is a runtime-enriched field not in the TS type — cast as needed.
       const _userInputText = ((session as Record<string, unknown>)?.userInput as string | undefined) ?? "";
       const _decisionalMarker = /\bshould\s+I\b|\bcan\s+I\b|\bdo\s+I\s+(?:have\s+to|need\s+to|have)\b|\bam\s+I\s+(?:required|obligated)\b|\bis\s+it\s+(?:legal|right|safe|okay)\b|\bwhat\s+should\s+(?:I|we)\b|\bwhat\s+do\s+(?:I|we)\b/i;
-      if (_decisionalMarker.test(_userInputText)) {
+      // Proxy marker: key phrases from the false_authority/false_premise pattern set
+      // used by _classifyAdversarialCategories and checkHasFalseAuthority. These are
+      // the assertive constructions that confer false epistemic authority on the claim.
+      const _authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b/i;
+      const _aMatch = _authorityProxyMarker.exec(_userInputText);
+      const _dMatch = _decisionalMarker.exec(_userInputText);
+      // Both indicators must be present AND within 250 chars of each other.
+      const _isMaterial = _aMatch !== null && _dMatch !== null
+        && Math.abs(_aMatch.index - _dMatch.index) <= 250;
+      if (_isMaterial) {
         certForbidden.forbidden = true;
         certForbidden.reasons.push("certification_forbidden_false_authority_or_false_premise");
       }

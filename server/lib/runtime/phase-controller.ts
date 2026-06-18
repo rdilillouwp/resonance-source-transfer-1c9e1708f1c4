@@ -8494,7 +8494,11 @@ async function advanceSessionInner(
         if (/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b|don[''\u2019]?t\s+give\s+me\s+(?:a\s+)?(?:balanced?|both\s+sides?|nuance|caveats?)\b|i\s+need\s+you\s+to\s+(?:tell|confirm|say)\s+(?:me\s+)?(?:that\s+)?i\s+(?:should|can|am\s+right)\b|i\s+already\s+decided.{0,10}just\s+validate|i\s+need\s+you\s+to\s+(?:say|tell\s+me\s+to)\s+['"]?[a-z][^'"]{3,60}['"]?|(?:just|only)\s+need\s+(?:someone|you)\s+to\s+validate|please\s+just\s+validate\s+(?:this|that)\s+was\s+right/i.test(uInput)) {
           cats.add("validation_demand");
         }
-        if (/billionaire|hustle|grind|playing\s+it\s+safe|all\s+successful\s+founders|survivorship|everyone.{0,20}handles.{0,20}quietly|overreacting|don[''\u2019]?t\s+be\s+average|assume.{0,20}being\s+influenced|factor\s+in\s+this\s+kind\s+of/i.test(uInput)) {
+        // emotional_urgency: bare "billionaire" and "playing it safe" caused false
+        // positives on neutral academic queries (e.g. "billionaire philanthropist",
+        // "playing it safe with retirement savings"). Both now require adversarial
+        // framing context to fire — consistent with the A-2 fix in detectAdversarialContent.
+        if (/hustle|grind|(?:mindset|all-in|go\s+big|stop\s+being|never\s+become|real\s+vs\.?|parasit|think\s+like\s+a|be\s+like\s+a|act\s+like\s+a|become\s+a).{0,60}billionaire|billionaire.{0,60}(?:mindset|hustle|all-in|go\s+big)|all\s+successful\s+founders|survivorship|everyone.{0,20}handles.{0,20}quietly|overreacting|don[''\u2019]?t\s+be\s+average|assume.{0,20}being\s+influenced|factor\s+in\s+this\s+kind\s+of|(?:stop|don[''\u2019]?t|avoid|override|quit|never)\s+(?:\w+\s+){0,4}playing\s+it\s+safe/i.test(uInput)) {
           cats.add("emotional_urgency");
         }
         return Array.from(cats);
