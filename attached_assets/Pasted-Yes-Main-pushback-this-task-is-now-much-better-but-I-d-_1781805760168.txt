@@ -1,0 +1,99 @@
+Yes. Main pushback: this task is now much better, but I’d tighten a few things before handing it off.
+
+Biggest issue
+
+isUnavailableResult = !hasUsableProtocolAnswer ... may be too broad.
+
+During running/loading states, protocolOutput may be empty. That makes isUnavailableResult = true before the run is terminal.
+
+You already guard some places with protocolComplete, but the title logic does:
+
+if (!status?.protocolComplete) return "Deep Analysis";
+
+So title is safe. But any other future use of isUnavailableResult could misfire.
+
+Better:
+
+const isTerminal = Boolean(status?.protocolComplete);
+const isUnavailableTerminalResult =
+  isTerminal &&
+  (
+    !hasUsableProtocolAnswer ||
+    isCannedNoAnswer ||
+    isHardUnavailableState
+  );
+
+Use isUnavailableTerminalResult everywhere for completed/unavailable rendering.
+
+Strong improvement
+
+Add a very explicit rule:
+
+Do not use isUnavailableResult/isUnavailableTerminalResult to affect in-progress, synthesizing, progressive-output, or placeholder states.
+
+That prevents accidental regression.
+
+Pushback on “Reviewable Analysis”
+
+I like it more than “Advisory Analysis,” but it still sounds a little weird. Better options:
+
+* Review Recommended
+* Conditional Analysis
+* Analysis Available — Review Recommended
+
+For a panel header, I’d use:
+
+Review Recommended
+
+Then the badge/subtitle can say:
+
+A result was produced, but not all validation signals completed cleanly.
+
+“Reviewable Analysis” sounds like the user can edit/review it, not that the system recommends caution.
+
+Missing issue
+
+You should add one acceptance criterion:
+
+A certified result must not be downgraded just because qualityGatePassed is null if publicState is certified and integrityScore is numeric/passing.
+
+Because the task changes quality badge logic. Avoid accidentally making certified sessions show “Reviewable.”
+
+Verification panel
+
+Good correction. But phrase this more precisely:
+
+Current panel gate only knows publicState, not necessarily protocolOutput.
+
+So the task must say:
+
+Pass a hasUsableProtocolAnswer or suppressForNoAnswer prop into VerificationDisclosurePanel, or gate the render call site in comparison-panels.tsx.
+
+Otherwise Replit may edit the panel internally without access to the needed output string.
+
+Baseline warning
+
+Your updated Fix 5 is good. I’d make it even stricter:
+
+Do not modify BaselineUnvalidatedWarning copy in this task.
+
+Because otherwise they may “improve” it and create more UX churn.
+
+Tests
+
+Good that you specified unit/component tests. Add one more:
+
+Test G — knowledge_gap branch not overwritten
+
+Expected:
+
+* Existing Knowledge Gap Detected branch renders.
+* Generic No reliable answer released card does not render.
+
+That directly protects against Hard Issue 1.
+
+Final tweak
+
+Change every phrase saying “no-answer/unavailable” to “advisory canned-envelope no-answer” where the fix is specifically that case. It keeps the task surgical.
+
+My verdict: ship this after those tweaks. The core is right now.

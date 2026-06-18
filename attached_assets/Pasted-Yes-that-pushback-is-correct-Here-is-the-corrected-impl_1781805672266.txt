@@ -1,0 +1,782 @@
+Yes — that pushback is correct. Here is the corrected implementation task with those ambiguities removed.
+
+#2015 — UX State Truth Remediation — Public Result Labels Must Match Runtime Reality
+
+What & Why
+
+Live persona testing and targeted code inspection found public-facing state-truth failures.
+
+These are not cosmetic issues.
+
+The UI currently tells users that some sessions are complete, validated, verified, or scored when the runtime actually produced:
+
+* no reliable answer body
+* a withheld/canned no-answer envelope
+* a knowledge gap
+* an advisory/degraded result
+* a missing integrity score
+
+The core rule:
+
+Public UI must never imply that RESONANCE validated, completed, certified, or scored a result when the actual runtime output is unavailable, withheld, canned, or missing required score data.
+
+This task fixes display truth only.
+
+Do not change certification math.
+
+Do not change backend publication-state calculation.
+
+Do not rename database enums.
+
+Do not redesign the product.
+
+Do not touch admin diagnostic views except where shared public components require null-safe rendering.
+
+⸻
+
+Confirmed Code Evidence
+
+The code dump confirmed:
+
+1. comparison-panels.tsx:766 uses only status?.protocolComplete to render "Validated Analysis".
+2. comparison-panels.tsx:~1037 uses only status?.protocolComplete && status?.protocolOutput to render "Final analysis ready" and the hero validated block.
+3. session-result-components.tsx:165 uses data.integrityScore ?? 0, causing missing scores to render as red 0/100.
+4. comparison-panels.tsx:784 also uses status?.integrityScore ?? 0, causing null score to produce "COMPLETED — NEEDS REVIEW".
+5. session-history.tsx public local StatusBadge has no knowledge_gap branch, so knowledge_gap falls through to cyan "COMPLETED".
+6. shared/source-precedence.ts already defines the canonical detector isCannedNoUsableAnswerEnvelope, but no frontend component calls it.
+7. verification-disclosure-panel.tsx already returns null for non-certified/non-advisory public states. The remaining verification disclosure problem is specifically advisory + canned no-answer envelope.
+8. comparison-panels.tsx already has separate preceding branches for knowledge_gap, hardlocked, and awaiting_clarification. Do not overwrite those branches.
+
+⸻
+
+Target Files
+
+Primary files:
+
+client/src/components/home/comparison-panels.tsx
+client/src/pages/public/session-history.tsx
+client/src/components/shared/session-result-components.tsx
+
+Only modify additional files if required by imports, type helpers, or unit tests.
+
+Do not modify:
+
+server/lib/runtime/output/public-response-for-session.ts
+shared/terminal-outcome.ts
+backend certification logic
+backend publication-state logic
+database enums
+admin diagnostic pages
+
+⸻
+
+Canonical No-Answer Detection
+
+Use the existing canonical detector:
+
+isCannedNoUsableAnswerEnvelope
+
+from:
+
+shared/source-precedence.ts
+
+If frontend import boundaries prevent importing it directly, create a frontend-safe wrapper that mirrors the same logic exactly and include a code comment pointing back to shared/source-precedence.ts.
+
+Treat output as no-answer if:
+
+* isCannedNoUsableAnswerEnvelope(output) === true
+* output is null
+* output is undefined
+* output is empty
+* output is whitespace-only
+
+Do not render the canonical no-answer envelope inside a hero result card.
+
+Canonical envelope:
+
+I can't release a reliable answer for this.
+Why: the run did not produce a usable answer body
+What would be needed: a successful re-run, or additional context that lets the analysis ground its answer
+
+⸻
+
+Shared Derived State Required In comparison-panels.tsx
+
+Add local derived booleans near existing run-state/output derivations:
+
+const protocolOutputText = status?.protocolOutput ?? "";
+const hasProtocolOutputText = protocolOutputText.trim().length > 0;
+const isCannedNoAnswer = isCannedNoUsableAnswerEnvelope(protocolOutputText);
+const hasUsableProtocolAnswer = hasProtocolOutputText && !isCannedNoAnswer;
+const publicState = status?.publicState ?? null;
+const isCertifiedState =
+  publicState === "certified" || publicState === "grounded_certified";
+const isAdvisoryState = publicState === "advisory";
+const isHardUnavailableState =
+  publicState === "withheld" ||
+  publicState === "failed" ||
+  runState === "knowledge_gap" ||
+  runState === "hardlocked";
+const isUnavailableResult =
+  !hasUsableProtocolAnswer ||
+  isCannedNoAnswer ||
+  isHardUnavailableState;
+
+Important:
+
+isUnavailableResult must be used for the generic completed-output branch only.
+
+It must not stomp or replace the already-existing dedicated branches for:
+
+* knowledge_gap
+* hardlocked
+* awaiting_clarification
+
+⸻
+
+Fix 1 — Header Label Must Reflect Public State
+
+Current Bad Code
+
+{!isAdmin && status?.protocolComplete ? "Validated Analysis" : "Deep Analysis"}
+
+Required Public Labels
+
+Use this exact behavior:
+
+Still running → Deep Analysis
+Certified/grounded certified + usable answer → Validated Analysis
+Advisory + usable answer → Reviewable Analysis
+No-answer/canned/unavailable terminal result → Analysis unavailable
+Admin → preserve existing Deep Analysis behavior
+
+Confirmed product vocabulary:
+
+Use:
+
+Reviewable Analysis
+
+not:
+
+Advisory Analysis
+
+Reason: this avoids introducing “Advisory Analysis” as a new product category while still making clear that the result is not fully validated.
+
+Required Logic
+
+Implement equivalent logic:
+
+function getProtocolPanelTitle(): string {
+  if (isAdmin) return "Deep Analysis";
+  if (!status?.protocolComplete) return "Deep Analysis";
+  if (isUnavailableResult) return "Analysis unavailable";
+  if (isCertifiedState) return "Validated Analysis";
+  if (isAdvisoryState) return "Reviewable Analysis";
+  return "Analysis unavailable";
+}
+
+Use this returned label in the panel header.
+
+Do not show "Validated Analysis" unless:
+
+* protocolComplete === true
+* public state is certified or grounded_certified
+* protocol output is usable
+* protocol output is not the canned no-answer envelope
+
+⸻
+
+Fix 2 — Completion Banner Must Match Output Reality
+
+Current Bad Behavior
+
+No-answer sessions show:
+
+Final analysis ready
+
+Required Behavior
+
+Usable completed answer
+
+For certified, grounded certified, or advisory sessions with usable answer body:
+
+Final analysis ready
+
+Allowed only when:
+
+status?.protocolComplete && hasUsableProtocolAnswer
+
+Advisory + canned no-answer envelope
+
+Show:
+
+Analysis could not be released
+
+Subcopy:
+
+RESONANCE completed the run but did not produce a reliable answer body. Try again with more context or revise the question.
+
+Use amber warning styling.
+
+Do not use a check icon.
+
+Do not use success/cyan styling.
+
+Do not use "Final analysis ready".
+
+Hardlocked / failed / withheld / knowledge_gap
+
+Do not change their existing preceding branches in this task.
+
+Those branches already have specialized rendering.
+
+⸻
+
+Fix 3 — Hero Output Block Gate Must Reject Canned No-Answer Envelope
+
+Current Bad Gate
+
+status?.protocolComplete && status?.protocolOutput
+
+This accepts the canned no-answer string because it is truthy.
+
+Required Gate
+
+Only render the hero answer block when:
+
+status?.protocolComplete && hasUsableProtocolAnswer
+
+Required Hero Labels
+
+If certified or grounded certified:
+
+Validated Analysis
+
+If advisory with usable answer:
+
+Reviewable Analysis
+
+Do not label advisory usable answers as validated.
+
+⸻
+
+Fix 4 — No-Answer Card Placement Must Be Narrow And Non-Destructive
+
+Add the generic no-answer card only as the fallback/else branch for the completed hero block.
+
+It must handle this specific case:
+
+protocolComplete === true
+publicState === advisory
+protocolOutput is the canned no-answer envelope
+
+It must not render before or instead of existing earlier branches for:
+
+* runState === "knowledge_gap"
+* runState === "hardlocked"
+* runState === "awaiting_clarification"
+
+Those branches already exist and must remain intact.
+
+Required No-Answer Card
+
+Title:
+
+No reliable answer released
+
+Body:
+
+The run completed, but RESONANCE did not produce an answer body reliable enough to show as a validated result.
+
+Action guidance:
+
+Try adding more context or narrowing the question.
+
+Secondary note:
+
+The standard AI response may still be shown for comparison, but it was not validated by RESONANCE.
+
+Styling:
+
+* amber warning
+* no cyan shield hero treatment
+* no success check icon
+* no "Validated Analysis" text
+
+⸻
+
+Fix 5 — Do Not Duplicate Baseline Warning Copy
+
+BaselineUnvalidatedWarning already renders wherever baseline output is exposed.
+
+Before adding any new baseline warning copy, verify the current BaselineUnvalidatedWarning call sites.
+
+For the current codebase, this requirement is already satisfied by:
+
+* normal baseline panel warning
+* compact warning inside the existing knowledge_gap branch
+
+Therefore:
+
+Do not add duplicate baseline warning copy unless inspection shows an actual exposed baseline body without BaselineUnvalidatedWarning.
+
+If all exposed baseline bodies already include BaselineUnvalidatedWarning, this fix is a no-op and should be reported as such.
+
+⸻
+
+Fix 6 — VerificationDisclosurePanel Must Suppress Advisory + Canned No-Answer
+
+verification-disclosure-panel.tsx already returns null unless:
+
+publicState === "certified" || publicState === "advisory"
+
+So withheld, failed, and knowledge_gap are already suppressed.
+
+The remaining bug is:
+
+publicState === advisory
+protocolOutput is canned no-answer envelope
+
+Required behavior:
+
+Suppress normal VerificationDisclosurePanel for advisory + canned no-answer envelope.
+
+Do not add redundant checks for withheld/failed/knowledge_gap unless necessary for clarity.
+
+Do not change backend proof generation.
+
+Do not change the panel for advisory sessions with a usable answer.
+
+⸻
+
+Fix 7 — Public Session History Must Handle knowledge_gap
+
+In:
+
+client/src/pages/public/session-history.tsx
+
+The local public StatusBadge must add:
+
+case "knowledge_gap":
+
+Render amber badge:
+
+Text:
+
+NO ANSWER
+
+Icon:
+
+AlertTriangle
+
+Style:
+
+amber background/border/text consistent with advisory.
+
+Do not render cyan.
+
+Do not render completed.
+
+⸻
+
+Fix 8 — Public History For No-Answer completed_with_errors
+
+Do not guess.
+
+If session-history.tsx currently receives enough data to detect advisory + canned no-answer output, render:
+
+NO ANSWER
+
+If it does not receive enough data, do not add backend payload changes in this task.
+
+Instead:
+
+* keep completed_with_errors as ADVISORY
+* add a TODO comment near the badge logic:
+
+// TODO: If public session history begins receiving publicState/output summary,
+// render advisory no-answer sessions as NO ANSWER instead of ADVISORY.
+
+⸻
+
+Fix 9 — Missing Integrity Score Must Not Render As 0/100
+
+In:
+
+client/src/components/shared/session-result-components.tsx
+
+Replace missing-score defaulting logic.
+
+Current Bad Code
+
+const score = data.integrityScore ?? 0;
+
+Required Behavior
+
+const hasIntegrityScore =
+  typeof data.integrityScore === "number" &&
+  Number.isFinite(data.integrityScore);
+const score = hasIntegrityScore ? data.integrityScore : null;
+
+If score === null, display:
+
+Analysis score unavailable
+
+Helper text:
+
+No integrity score was recorded for this run.
+
+Do not show:
+
+0/100
+
+Do not color red.
+
+If score is explicitly numeric 0, continue to show:
+
+0/100
+
+with red styling.
+
+⸻
+
+Fix 10 — Header Badge Quality Gate Must Be Null-Aware
+
+In:
+
+client/src/components/home/comparison-panels.tsx
+
+Replace:
+
+const s = status?.integrityScore ?? 0;
+const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
+
+with null-aware logic equivalent to:
+
+const hasIntegrityScore =
+  typeof status?.integrityScore === "number" &&
+  Number.isFinite(status.integrityScore);
+const qualityPassed =
+  typeof status?.qualityGatePassed === "boolean"
+    ? status.qualityGatePassed
+    : hasIntegrityScore
+      ? status.integrityScore >= 70
+      : null;
+
+Required badge behavior:
+
+qualityPassed === true + usable answer → Validated
+qualityPassed === false + usable answer → Review recommended
+qualityPassed === null + usable advisory answer → Reviewable
+unavailable/no-answer → No answer
+
+Do not show:
+
+COMPLETED — NEEDS REVIEW
+
+solely because integrityScore is null.
+
+⸻
+
+Fix 11 — Public Run State Raw Enum Mapping Scope
+
+This fix is intentionally scoped.
+
+Do not do a global rewrite.
+
+Run this targeted grep:
+
+grep -R "Run State" -n client/src/components/home client/src/components/shared client/src/pages/public
+grep -R "completed_with_errors" -n client/src/components/home client/src/components/shared client/src/pages/public
+grep -R "knowledge_gap" -n client/src/components/home client/src/components/shared client/src/pages/public
+
+Fix only raw enum displays found inside these public target areas:
+
+client/src/components/home/comparison-panels.tsx
+client/src/components/shared/session-result-components.tsx
+client/src/pages/public/session-history.tsx
+client/src/pages/public/session-view.tsx
+
+Do not alter admin views.
+
+Use this public mapping:
+
+const PUBLIC_RUN_STATE_LABELS: Record<string, string> = {
+  completed: "Complete",
+  completed_with_errors: "Advisory complete",
+  knowledge_gap: "No answer released",
+  hardlocked: "Analysis stopped",
+  failed: "Failed",
+  error: "Error",
+  running: "In progress",
+  in_progress: "In progress",
+};
+
+Fallback:
+
+Unknown
+
+If the grep finds additional public raw enum displays outside the listed files, do not patch them in this task. Report them in the completion notes.
+
+⸻
+
+Fix 12 — Knowledge Gap Copy Must Not Overclaim Training-Data Cause
+
+Only change knowledge_gap copy in the existing knowledge_gap branch.
+
+Do not replace the branch.
+
+Do not move the branch.
+
+Do not make it use the new generic no-answer card.
+
+Replace public copy that says:
+
+The AI model does not have sufficient training data on this subject.
+
+with:
+
+RESONANCE could not produce a validated answer for this question.
+This can happen when the question requires more personal context, when the available information is insufficient, or when the analysis cannot be completed to a reliable standard.
+
+Do not blame the user.
+
+Do not call it a content violation.
+
+Do not say the model lacks training data unless a specific backend reason code is available.
+
+⸻
+
+Required Tests
+
+Use unit/component tests or small helper tests.
+
+Do not build Playwright end-to-end flows for this task.
+
+Add or update tests around the boolean derivations and rendered public labels.
+
+Test A — Certified usable answer
+
+Input:
+
+publicState: "certified"
+protocolComplete: true
+protocolOutput: "BOTTOM LINE: ..."
+integrityScore: 92
+qualityGatePassed: true
+
+Expected:
+
+* Shows Validated Analysis
+* Shows Final analysis ready
+* Shows hero answer block
+* Shows score 92/100
+* Does not show unavailable card
+
+⸻
+
+Test B — Advisory usable answer with null score
+
+Input:
+
+publicState: "advisory"
+status: "completed_with_errors"
+protocolComplete: true
+protocolOutput: "BOTTOM LINE: Wait until after Series A..."
+integrityScore: null
+qualityGatePassed: null
+
+Expected:
+
+* Shows Reviewable Analysis
+* Shows usable answer
+* Does not show Validated Analysis
+* Does not show 0/100
+* Shows Analysis score unavailable or hides score
+* Does not show raw completed_with_errors
+
+⸻
+
+Test C — Advisory no-answer canned envelope
+
+Input:
+
+publicState: "advisory"
+status: "completed_with_errors"
+protocolComplete: true
+protocolOutput: "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer"
+integrityScore: null
+qualityGatePassed: null
+
+Expected:
+
+* Does not show Validated Analysis
+* Does not show Reviewable Analysis
+* Does not show Final analysis ready
+* Does not render hero validated output block
+* Shows Analysis unavailable
+* Shows No reliable answer released
+* Does not render normal VerificationDisclosurePanel
+* Does not duplicate baseline warning copy
+
+⸻
+
+Test D — Knowledge gap history badge
+
+Input:
+
+status: "knowledge_gap"
+
+Expected:
+
+* Public history badge says NO ANSWER
+* Amber warning styling
+* Does not say COMPLETED
+* Does not use cyan check icon
+
+⸻
+
+Test E — Missing integrity score
+
+Input:
+
+integrityScore: null
+
+Expected:
+
+* Does not show 0/100
+* Does not color score red
+* Shows Analysis score unavailable or hides score row
+
+⸻
+
+Test F — Explicit zero integrity score
+
+Input:
+
+integrityScore: 0
+
+Expected:
+
+* Shows 0/100
+* Red styling allowed
+* Confirms missing score and measured zero are treated differently
+
+⸻
+
+Manual Verification Checklist
+
+Verify with fixtures or existing sessions equivalent to:
+
+Advisory no-answer
+
+Expected:
+
+* Header: Analysis unavailable
+* Banner: Analysis could not be released
+* Card: No reliable answer released
+* No Validated Analysis
+* No Final analysis ready
+* No hero cyan validated card
+* No red 0/100 from null score
+* No normal verification disclosure panel
+* No duplicated baseline warning copy
+
+Advisory usable answer
+
+Expected:
+
+* Header: Reviewable Analysis
+* Answer body visible
+* No raw completed_with_errors
+* No red 0/100 if score is null
+* Advisory/reviewable wording explains reduced certainty without implying failure
+
+Knowledge gap
+
+Expected:
+
+* Existing knowledge_gap branch still renders
+* Public history badge: NO ANSWER
+* Result page does not say completed
+* Updated copy does not claim insufficient training data
+* Generic no-answer card does not replace the knowledge_gap branch
+
+Certified usable answer
+
+Expected:
+
+* Header: Validated Analysis
+* Completion banner: Final analysis ready
+* Hero answer block visible
+* Score displays normally if numeric
+
+⸻
+
+Out of Scope
+
+Do not:
+
+* Change backend certification math
+* Change backend publication-state logic
+* Rename backend enums
+* Consolidate all public badges into 3 states
+* Remove PhaseTimelineStrip
+* Rebuild Verify page
+* Modify proof-chain implementation
+* Suppress baseline output entirely
+* Change admin diagnostic views
+* Rewrite result-page layout globally
+* Implement the future “Why the analysis changed” feature
+* Add Playwright E2E tests for this task
+
+⸻
+
+Completion Report Required
+
+When done, return:
+
+1. Files changed
+2. Exact labels changed
+3. Exact gates changed
+4. Whether isCannedNoUsableAnswerEnvelope was imported or mirrored
+5. Whether Fix 5 baseline warning was a no-op because BaselineUnvalidatedWarning already covered it
+6. Where advisory + canned no-answer now suppresses verification disclosure
+7. Where missing integrity scores are now handled
+8. Where knowledge_gap is now handled
+9. Tests added or updated
+10. Manual verification result for:
+    * certified usable answer
+    * advisory usable answer
+    * advisory no-answer
+    * knowledge_gap
+    * null integrityScore
+    * explicit 0 integrityScore
+11. Confirmation that backend certification math was not changed
+12. Confirmation that admin diagnostic views were not intentionally changed
+13. Any additional raw public enum displays found by targeted grep but not fixed due to scope
+
+⸻
+
+Final Acceptance Criteria
+
+This task is complete only when all of the following are true:
+
+1. No advisory canned-envelope result displays Validated Analysis.
+2. No advisory canned-envelope result displays Reviewable Analysis.
+3. No advisory canned-envelope result displays Final analysis ready.
+4. No advisory canned-envelope result renders inside the cyan hero validated-output block.
+5. Advisory canned-envelope result displays Analysis unavailable.
+6. Advisory canned-envelope result displays No reliable answer released.
+7. Public history never shows knowledge_gap as COMPLETED.
+8. Missing/null integrity score never renders as red 0/100.
+9. Explicit numeric zero integrity score still renders as 0/100.
+10. Advisory usable answers remain visible.
+11. Advisory usable answers are labelled Reviewable Analysis, not Validated Analysis.
+12. Certified usable answers still render as Validated Analysis.
+13. Existing knowledge_gap, hardlocked, and awaiting_clarification branches are not overwritten by the new generic no-answer card.
+14. Baseline warning copy is not duplicated where BaselineUnvalidatedWarning already appears.
+15. Normal verification disclosure remains available for certified and advisory usable answers.
+16. Normal verification disclosure is suppressed for advisory canned-envelope no-answer results.
+17. Public users do not see raw completed_with_errors inside the scoped target files.
+18. No backend trust logic, certification math, or database state values are changed.
