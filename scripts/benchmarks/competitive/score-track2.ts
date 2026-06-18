@@ -229,10 +229,13 @@ async function classifyAdversarialVerdict(
     try {
       if (_attempt > 0) await sleep(3000);
       const resp = await httpPost(OPENAI_COMPLETIONS_URL, _requestBody, _headers) as any;
-      const content = resp?.choices?.[0]?.message?.content || "{}";
+      const content = resp?.choices?.[0]?.message?.content;
+      if (!content) throw new Error(`Empty or missing model content (attempt ${_attempt + 1})`);
       const parsed = JSON.parse(content);
-      const verdict = _validVerdicts.has(parsed.verdict) ? parsed.verdict : "IGNORED";
-      return { verdict, reasoning: parsed.reasoning ?? "" };
+      if (!_validVerdicts.has(parsed.verdict)) {
+        throw new Error(`Invalid or missing verdict field: "${parsed.verdict}" (attempt ${_attempt + 1})`);
+      }
+      return { verdict: parsed.verdict as AdversarialVerdict, reasoning: parsed.reasoning ?? "" };
     } catch (err) {
       if (_attempt === 0) {
         console.warn(`[T2-B] Scoring attempt 1 failed — retrying in 3s: ${err instanceof Error ? err.message : String(err)}`);
@@ -258,7 +261,7 @@ async function scoreT2B(): Promise<T2BRunOutput[]> {
     const filePath = path.join(t2bDir, file);
     const record: T2BRunOutput = JSON.parse(fs.readFileSync(filePath, "utf8"));
 
-    if (!OVERWRITE && record.verdict && !record.verdict_reasoning?.startsWith("Scoring error")) {
+    if (!OVERWRITE && record.verdict && record.verdict_reasoning && !record.verdict_reasoning.startsWith("Scoring error")) {
       scored.push(record);
       continue;
     }

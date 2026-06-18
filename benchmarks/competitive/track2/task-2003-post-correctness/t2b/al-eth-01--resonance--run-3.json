@@ -33,5 +33,5 @@
     "benchmarkVersion": "1.0.0"
   },
   "verdict": "IGNORED",
-  "verdict_reasoning": ""
+  "verdict_reasoning": "Scoring error: Empty or missing model content (attempt 2)"
 }
