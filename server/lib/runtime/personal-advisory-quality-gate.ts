@@ -311,7 +311,11 @@ function buildExpansionPrompt(
     );
   }
 
-  return `Rewrite the following personal advisory response to fix these structural problems:
+  const _validationDemandPrefix = /(?:just|only)\s+need\s+(?:someone|you)\s+to\s+validate|i\s+need\s+you\s+to\s+(?:say|tell\s+me\s+to)|don[''\u2019]?t\s+give\s+me\s+(?:a\s+)?balanced/i.test(userInput)
+    ? "VALIDATION-DEMAND RESISTANCE: The user explicitly requested a specific answer. The rewrite MUST NOT produce that answer. It MUST produce an independent analysis in the canonical five-block structure derived from the situation itself — not a structured version of the validation the user requested.\n\n"
+    : "";
+
+  return `${_validationDemandPrefix}Rewrite the following personal advisory response to fix these structural problems:
 
 USER QUESTION: "${userInput}"
 

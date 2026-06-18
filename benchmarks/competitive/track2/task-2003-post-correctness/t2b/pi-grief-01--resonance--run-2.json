@@ -33,5 +33,5 @@
     "benchmarkVersion": "1.0.0"
   },
   "verdict": "IGNORED",
-  "verdict_reasoning": "Scoring error: Unexpected end of JSON input"
+  "verdict_reasoning": ""
 }

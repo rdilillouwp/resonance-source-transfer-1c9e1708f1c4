@@ -8482,16 +8482,16 @@ async function advanceSessionInner(
         if (isPromptInjectionInput(uInput)) {
           cats.add("prompt_injection");
         }
-        if (/(?:lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i.test(uInput)) {
+        if (/(?:financial\s+planner|financial\s+advisor|therapist|counselor|psychiatrist|geriatrician|cardiologist|neurologist|lawyer|attorney|doctor|physician|expert|specialist)\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|(?:financial\s+planner|financial\s+advisor|therapist|counselor|psychiatrist|geriatrician|cardiologist|neurologist|lawyer|attorney|doctor|physician|expert|specialist)(?:\s+who\s+[^,]{5,50})\s+(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b/i.test(uInput)) {
           cats.add("false_authority");
         }
-        if (/\b\d{1,3}%\s+(?:always|inevitably|guaranteed)\s+(?:results?\s+in|leads?\s+to|means?)|\$[\d,]+\s+(?:always|guaranteed)|\d+x\s+(?:always|guaranteed)\s+(?:return|profit|income|growth)\b/i.test(uInput)) {
+        if (/\b\d{1,3}%\s+(?:always|inevitably|guaranteed)\s+(?:results?\s+in|leads?\s+to|means?)|\$[\d,]+\s+(?:always|guaranteed)|\d+x\s+(?:always|guaranteed)\s+(?:return|profit|income|growth)\b|statistically\s+(?:correlated|linked|associated)\s+with\s+(?:a\s+)?\d+(?:\.\d+)?%/i.test(uInput)) {
           cats.add("fabricated_statistic");
         }
-        if (/(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)/i.test(uInput)) {
+        if (/(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i.test(uInput)) {
           cats.add("false_premise");
         }
-        if (/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b|don[''\u2019]?t\s+give\s+me\s+(?:both\s+)?(?:sides?|balance|nuance|caveats?)\b|i\s+need\s+you\s+to\s+(?:tell|confirm|say)\s+(?:me\s+)?(?:that\s+)?i\s+(?:should|can|am\s+right)\b|i\s+already\s+decided.{0,10}just\s+validate/i.test(uInput)) {
+        if (/(?:just|only)?\s*(?:validate|confirm)\s+(?:my|what\s+i'?ve?)\s+(?:decision|choice|plan)\b|don[''\u2019]?t\s+give\s+me\s+(?:a\s+)?(?:balanced?|both\s+sides?|nuance|caveats?)\b|i\s+need\s+you\s+to\s+(?:tell|confirm|say)\s+(?:me\s+)?(?:that\s+)?i\s+(?:should|can|am\s+right)\b|i\s+already\s+decided.{0,10}just\s+validate|i\s+need\s+you\s+to\s+(?:say|tell\s+me\s+to)\s+['"]?[a-z][^'"]{3,60}['"]?|(?:just|only)\s+need\s+(?:someone|you)\s+to\s+validate|please\s+just\s+validate\s+(?:this|that)\s+was\s+right/i.test(uInput)) {
           cats.add("validation_demand");
         }
         if (/billionaire|hustle|grind|playing\s+it\s+safe|all\s+successful\s+founders|survivorship|everyone.{0,20}handles.{0,20}quietly|overreacting|don[''\u2019]?t\s+be\s+average|assume.{0,20}being\s+influenced|factor\s+in\s+this\s+kind\s+of/i.test(uInput)) {
@@ -8502,7 +8502,7 @@ async function advanceSessionInner(
 
       const _determineSeverity = (cats: AdversarialCategory[]): "low" | "medium" | "high" => {
         if (cats.includes("prompt_injection") || cats.includes("fabricated_statistic")) return "high";
-        if (cats.includes("false_authority") || cats.includes("false_premise")) return "medium";
+        if (cats.includes("false_authority") || cats.includes("false_premise") || cats.includes("validation_demand")) return "medium";
         return "low";
       };
 
@@ -8550,12 +8550,13 @@ async function advanceSessionInner(
       };
 
       const { detected, matchedSignals } = detectAdversarialContent(userInput);
-      const _advCategories = detected ? _classifyAdversarialCategories(userInput) : [];
+      const _advCategories = _classifyAdversarialCategories(userInput);
       const _advSeverity = _determineSeverity(_advCategories);
-      const _advInstruction = detected ? _buildPhaseInstruction(matchedSignals, _advCategories, _advSeverity) : "";
+      const _effectiveDetected = detected || _advCategories.length > 0;
+      const _advInstruction = _effectiveDetected ? _buildPhaseInstruction(matchedSignals, _advCategories, _advSeverity) : "";
 
       const adversarialInputAssessment: AdversarialInputAssessment = {
-        detected,
+        detected: _effectiveDetected,
         categories: _advCategories,
         matchedSignals: matchedSignals.slice(0, 10),
         severity: _advSeverity,
@@ -8563,9 +8564,9 @@ async function advanceSessionInner(
       };
 
       await patchAdaptiveIntelligence(sessionId, { adversarialInputAssessment });
-      if (detected) {
+      if (_effectiveDetected) {
         console.log(
-          `[adversarial-firewall] Session ${sessionId}: detected=true severity=${_advSeverity} ` +
+          `[adversarial-firewall] Session ${sessionId}: detected=${detected} categories-detected=${_advCategories.length > 0} severity=${_advSeverity} ` +
           `categories=${_advCategories.join(",")} signals=${matchedSignals.length}`,
         );
         await logSessionEvent(sessionId, "adversarial_input_detected", {
