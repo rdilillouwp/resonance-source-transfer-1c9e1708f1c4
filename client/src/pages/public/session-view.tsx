@@ -24,6 +24,7 @@ import {
   getCanonicalPublicationState,
   getCanonicalFinalAnswerSource,
 } from "@shared/v2-output-authority";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
@@ -1843,7 +1844,7 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   const confLevel = data.trustSignals?.confidenceLevel;
   const confColor = confLevel ? CONFIDENCE_GLANCE_COLORS[confLevel] : undefined;
   const items: { label: string; value: string; color?: string }[] = [
-    { label: "Completion", value: data.integrityScore != null ? `${data.integrityScore}%` : "—" },
+    { label: "Completion", value: typeof data.integrityScore === "number" ? `${data.integrityScore}%` : "—" },
     { label: "Steps", value: `${data.completedCount}/${data.routePhaseCount}` },
     { label: "Route", value: data.routeProfile },
     ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
@@ -2057,9 +2058,9 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
     ...(data.proof?.protocolVersion ? [`Version:           ${data.proof.protocolVersion}`] : []),
     ...(data.provider ? [`Provider:          ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
-    `Completion:        ${data.integrityScore != null ? `${data.integrityScore}%` : "N/A"}`,
+    `Completion:        ${typeof data.integrityScore === "number" ? `${data.integrityScore}%` : "N/A"}`,
     `Steps:             ${data.completedCount} / ${data.routePhaseCount}`,
-    `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
+    `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (typeof data.integrityScore === "number" && data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
     ...(data.trustSignals?.confidenceLevel ? [`Confidence:        ${data.trustSignals.confidenceLevel}`] : []),
     ...(data.sourceDocumentMeta ? [`Source document:   ${data.sourceDocumentMeta.filename} (${data.sourceDocumentMeta.charCount.toLocaleString()} chars)`] : []),
     "",
@@ -2089,7 +2090,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
       lines.push(`Required:          ${Math.ceil(totalPh * 0.7)} of ${totalPh} (70%)`);
     }
     if (data.terminalClass === "FAILED_INTEGRITY_GATE") {
-      lines.push(`Integrity Score:   ${data.integrityScore ?? "N/A"} / 100 (minimum: 50)`);
+      lines.push(`Integrity Score:   ${typeof data.integrityScore === "number" ? data.integrityScore : "N/A"} / 100 (minimum: 50)`);
     }
     lines.push("");
     lines.push("[OUTPUT WITHHELD - Session did not meet minimum quality thresholds]");
@@ -3805,7 +3806,13 @@ export default function SessionView() {
               </div>
               <div className="space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Integrity Score</div>
-                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{effectiveData.integrityScore != null ? `${effectiveData.integrityScore}%` : "—"}</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">
+                  {v2PublicationState === "advisory"
+                    ? "Review Recommended"
+                    : typeof effectiveData.integrityScore === "number"
+                    ? `${effectiveData.integrityScore}%`
+                    : "—"}
+                </div>
               </div>
               {effectiveData.totalRetries > 0 && (
                 <div className="space-y-0.5">
