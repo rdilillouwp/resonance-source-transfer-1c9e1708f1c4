@@ -571,7 +571,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
     <div className={inline ? "px-5 py-5" : "px-5 py-6 sm:px-8 sm:py-8"}>
           <div className="text-center mb-6">
             <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.85)" }}>
-              urbanwolfprotocol.com
+              resonance
             </div>
             <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.55)" }}>
               Take 60 seconds to personalize your experience — totally optional.
@@ -933,7 +933,7 @@ export function PersonalizedLanding({ data, onSelectPrompt, onExplore }: Persona
         <div className="px-5 py-6 sm:px-8 sm:py-8">
           <div className="text-center mb-6">
             <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.85)" }}>
-              urbanwolfprotocol.com
+              resonance
             </div>
             <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mt-3 mb-2" style={{ color: "rgba(229,233,240,0.90)" }}>
               TAILORED FOR YOU

@@ -86,7 +86,7 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
                 RESONANCE
               </span>
               <span className="text-[10px] font-mono tracking-[0.15em] uppercase mt-0.5" style={{ color: "rgba(0,229,255,0.45)" }}>
-                AI Content Analysis
+                Verification layer for AI answers
               </span>
             </div>
           </div>

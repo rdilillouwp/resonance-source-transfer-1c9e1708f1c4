@@ -66,7 +66,6 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
     { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(0,229,255,0.92)" },
     { label: "STEP PROGRESS", value: isIdle ? "READY" : `${stepCompleted} / ${stepTotal}`, color: "rgba(0,229,255,0.62)" },
-    { label: "QUALITY", value: "ENFORCED", color: "rgba(0,229,255,0.88)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(0,229,255,0.88)" },
   ];
 
@@ -76,9 +75,9 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
       <div key={i} style={{
         width: 6, height: 10, borderRadius: 1,
         background: filled
-          ? (isRunning ? "rgba(225,29,72,0.85)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
+          ? (isLocked ? "rgba(225,29,72,0.85)" : isRunning ? "rgba(0,229,255,0.70)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
           : "rgba(0,229,255,0.10)",
-        boxShadow: filled ? `0 0 4px ${isRunning ? "rgba(225,29,72,0.40)" : "rgba(0,229,255,0.38)"}` : "none",
+        boxShadow: filled ? `0 0 4px ${isLocked ? "rgba(225,29,72,0.40)" : "rgba(0,229,255,0.38)"}` : "none",
         transition: "background 0.3s ease",
       }} />
     );
@@ -101,7 +100,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
       ))}
       <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal: fills as analysis progresses">
         <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
-          SEAL
+          Progress
         </div>
         <div className="flex items-center gap-[2px]">
           {sealSegments}
@@ -179,9 +178,9 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
       <div key={i} style={{
         width: 5, height: 8, borderRadius: 1,
         background: filled
-          ? (isRunning ? "rgba(225,29,72,0.85)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
+          ? (isLocked ? "rgba(225,29,72,0.85)" : isRunning ? "rgba(0,229,255,0.70)" : isComplete ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.88)")
           : "rgba(0,229,255,0.10)",
-        boxShadow: filled ? `0 0 3px ${isRunning ? "rgba(225,29,72,0.40)" : "rgba(0,229,255,0.38)"}` : "none",
+        boxShadow: filled ? `0 0 3px ${isLocked ? "rgba(225,29,72,0.40)" : "rgba(0,229,255,0.38)"}` : "none",
         transition: "background 0.3s ease",
       }} />
     );

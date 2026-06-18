@@ -71,7 +71,7 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
               </div>
             </div>
             <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>
-              urbanwolfprotocol.com
+              resonance
             </div>
             <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>
               EXECUTION CERTIFICATE
@@ -401,7 +401,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
                 </div>
               </div>
               <div>
-                <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
+                <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>resonance</div>
                 <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
                 <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }} data-testid="text-welcome-greeting">
                   {welcomeData.personalization

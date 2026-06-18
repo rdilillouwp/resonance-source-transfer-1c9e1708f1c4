@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw, ChevronDown, ChevronUp, Globe } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { RunState } from "@/lib/buildFullRunReport";
 import { getDeliveryTierBanner } from "@shared/delivery-tier";
 
@@ -105,16 +106,28 @@ export function CertificationBadge({
     }
     if (publicOutcome.kind === "delivered_certified") {
       return (
-        <span
-          className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
-          style={{
-            background: "rgba(0,229,255,0.15)",
-            border: "1px solid rgba(0,229,255,0.3)",
-            color: "#00e5ff",
-          }}
-          data-testid={testId}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" /> {publicOutcome.title}
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+            style={{
+              background: "rgba(0,229,255,0.15)",
+              border: "1px solid rgba(0,229,255,0.3)",
+              color: "#00e5ff",
+            }}
+            data-testid={testId}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" /> {publicOutcome.title}
+          </span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="w-3.5 h-3.5 cursor-help shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[260px] text-xs leading-relaxed">
+                Certified means this analysis passed RESONANCE internal consistency, structure, and integrity checks. It does not guarantee factual accuracy.
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </span>
       );
     }
@@ -170,16 +183,28 @@ export function CertificationBadge({
   }
   if (status === "completed" && qualityPassed && hasOutput) {
     return (
-      <span
-        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
-        style={{
-          background: "rgba(0,229,255,0.15)",
-          border: "1px solid rgba(0,229,255,0.3)",
-          color: "#00e5ff",
-        }}
-        data-testid={testId}
-      >
-        <CheckCircle2 className="w-3.5 h-3.5" /> Certified
+      <span className="inline-flex items-center gap-1.5">
+        <span
+          className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+          style={{
+            background: "rgba(0,229,255,0.15)",
+            border: "1px solid rgba(0,229,255,0.3)",
+            color: "#00e5ff",
+          }}
+          data-testid={testId}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" /> Certified
+        </span>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Info className="w-3.5 h-3.5 cursor-help shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+            </TooltipTrigger>
+            <TooltipContent className="max-w-[260px] text-xs leading-relaxed">
+              Certified means this analysis passed RESONANCE internal consistency, structure, and integrity checks. It does not guarantee factual accuracy.
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </span>
     );
   }

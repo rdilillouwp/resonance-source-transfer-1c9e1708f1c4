@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { Link } from "wouter";
 import ReactMarkdown from "react-markdown";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -1419,6 +1420,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 <div className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="text-verification-id">
                   Verify ID: {status.proof.executionHash.slice(0, 16)}...
                 </div>
+              )}
+              {isTerminal && (status?.proof?.runId || sessionId) && (
+                <Link
+                  to={`/verify?id=${status?.proof?.runId ?? sessionId}`}
+                  className="text-[11px] font-mono mt-1 inline-block transition-colors"
+                  style={{ color: "rgba(0,229,255,0.55)" }}
+                  data-testid="link-verify-result"
+                >
+                  Verify this result →
+                </Link>
               )}
             </div>
           </div>

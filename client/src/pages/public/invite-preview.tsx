@@ -74,7 +74,7 @@ export default function InvitePreviewPage() {
               </div>
               <div>
                 <div className="font-orbitron text-xs tracking-[0.20em] font-bold" style={{ color: "#00e5ff" }}>
-                  URBAN WOLF PROTOCOL
+                  RESONANCE
                 </div>
                 <div className="text-[10px] font-mono tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.40)" }}>
                   Personalized Intelligence Brief

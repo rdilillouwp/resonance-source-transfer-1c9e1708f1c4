@@ -2751,7 +2751,7 @@ export default function SessionView() {
       });
       const result = await verifyRes.json();
       setVerifyState(result.valid ? "valid" : "invalid");
-      setVerifyDetails(result.valid ? `Verified: ${result.stepCount} steps, proof v${result.proofVersion}` : (result.reason || "Verification failed"));
+      setVerifyDetails(result.valid ? "Verified — this result has not been altered since it was generated." : (result.reason || "Verification failed"));
     } catch (err) {
       setVerifyState("invalid");
       setVerifyDetails("Verification request failed.");

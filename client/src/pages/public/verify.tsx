@@ -46,7 +46,7 @@ export default function VerifyPage() {
 
     if (result.valid) {
       setVerifyState("valid");
-      setVerifyDetails(`All ${result.stepCount} execution steps verified. Proof version ${result.proofVersion || proofData.proofVersion || 1}.`);
+      setVerifyDetails("All verification checks passed. This result has not been altered since it was generated.");
     } else {
       setVerifyState("invalid");
       setVerifyDetails(result.reason || "Hash chain verification failed.");
@@ -211,7 +211,7 @@ export default function VerifyPage() {
                 value={sessionId}
                 onChange={(e) => setSessionId(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleVerifyById()}
-                placeholder="e.g. 42"
+                placeholder="e.g. RUN-000042"
                 className="flex-1 px-3 py-2 rounded-lg text-sm font-mono"
                 style={{
                   background: "rgba(0,0,0,0.4)",
@@ -247,14 +247,14 @@ export default function VerifyPage() {
             data-testid="button-toggle-manual"
           >
             <Code className="w-3.5 h-3.5" />
-            <span>{showManual ? "Hide" : "Show"} manual proof verification</span>
+            <span>{showManual ? "Hide" : "Show"} Developer verification (paste proof JSON)</span>
           </button>
 
           {showManual && (
             <div className="mt-3 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(139,92,246,0.15)" }}>
               <div className="px-5 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(139,92,246,0.1)", background: "rgba(139,92,246,0.02)" }}>
                 <Code className="w-3.5 h-3.5" style={{ color: "rgba(139,92,246,0.5)" }} />
-                <span className="font-orbitron text-[10px] tracking-[0.15em]" style={{ color: "rgba(139,92,246,0.6)" }}>Paste Proof JSON</span>
+                <span className="font-orbitron text-[10px] tracking-[0.15em]" style={{ color: "rgba(139,92,246,0.6)" }}>Developer verification — paste raw proof JSON only if you are verifying a result programmatically.</span>
               </div>
               <div className="p-4">
                 <textarea

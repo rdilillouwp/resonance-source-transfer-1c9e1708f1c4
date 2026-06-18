@@ -183,16 +183,16 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               <span className="inline-flex items-center whitespace-nowrap">
                 <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
                 <span className="text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                  Recursive Emotional Symbolism
+                  Structured analytical reasoning
                 </span>
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Output Navigation Controls
+                Contradiction and bias detection
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Neural Cognition Expression
+                Verifiable output certification
               </span>
             </div>
           </div>
