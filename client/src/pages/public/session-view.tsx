@@ -170,6 +170,9 @@ interface PublicSessionViewData {
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
   isAdmin?: boolean;
+  serverStartedAt?: number | null;
+  serverCompletedAt?: number | null;
+  runDurationMs?: number | null;
   // Task #972: optional plain-English explanation surfaced when an admin has
   // explicitly marked the latest stored explanation visibility="public".
   publicExplanation?: { body: string; generatedAt: string | null } | null;
@@ -4128,7 +4131,18 @@ export default function SessionView() {
             </button>
             {detailsOpen && (
               <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
-                <PhaseTimelineStrip phaseTimeline={effectiveData.phaseTimeline} />
+                {data.isAdmin ? (
+                  <PhaseTimelineStrip phaseTimeline={effectiveData.phaseTimeline} />
+                ) : (
+                  <p className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.40)" }} data-testid="text-timeline-summary">
+                    {effectiveData.phaseTimeline.filter(p => p.state === "complete").length} verification steps completed
+                    {effectiveData.runDurationMs != null
+                      ? ` · ${Math.round(effectiveData.runDurationMs / 1000)}s`
+                      : effectiveData.serverStartedAt != null && effectiveData.serverCompletedAt != null
+                        ? ` · ${Math.round((effectiveData.serverCompletedAt - effectiveData.serverStartedAt) / 1000)}s`
+                        : ""}
+                  </p>
+                )}
               </div>
             )}
           </div>

@@ -228,20 +228,24 @@ function SubheaderMessage({
   completedCount,
   routePhaseCount,
   activePhaseLabel,
+  isAdmin,
 }: {
   uiState: RunUiState;
   completedCount: number;
   routePhaseCount: number;
   activePhaseLabel?: string | null;
+  isAdmin?: boolean;
 }) {
   const baseMessage = RUN_UI_STATE_SUBHEADER[uiState];
 
-  // For "analyzing" state, append the active phase label when available.
-  if (uiState === "analyzing" && activePhaseLabel) {
-    return <span>{baseMessage} — {activePhaseLabel}</span>;
-  }
   if (uiState === "analyzing") {
-    return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — {baseMessage.toLowerCase()}</span>;
+    if (isAdmin && activePhaseLabel) {
+      return <span>{baseMessage} — {activePhaseLabel}</span>;
+    }
+    if (isAdmin) {
+      return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — {baseMessage.toLowerCase()}</span>;
+    }
+    return <span>{baseMessage}</span>;
   }
 
   return <span>{baseMessage}</span>;
@@ -496,7 +500,7 @@ export function AnalysisInProgressPanel({
 
       <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
         <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
-          <SubheaderMessage uiState={uiState} completedCount={completedCount} routePhaseCount={routePhaseCount} activePhaseLabel={activePhaseLabel} />
+          <SubheaderMessage uiState={uiState} completedCount={completedCount} routePhaseCount={routePhaseCount} activePhaseLabel={activePhaseLabel} isAdmin={isAdmin} />
         </div>
       </div>
 

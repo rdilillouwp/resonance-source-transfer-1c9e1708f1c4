@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { Loader2, CheckCircle2, Lock, AlertTriangle, Clock, ChevronRight, History, XCircle, ShieldCheck, ShieldAlert, FileText } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
@@ -174,19 +174,6 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
 }
 
 function SessionRow({ session, onClick }: { session: HistorySession; onClick: () => void }) {
-  const convergence = session.convergencePct ?? (
-    session.completedCount != null && session.routePhaseCount != null && session.routePhaseCount > 0
-      ? Math.round((session.completedCount / session.routePhaseCount) * 100)
-      : null
-  );
-  const tierBreakdown = session.tierBreakdown;
-  const tiersComplete = tierBreakdown != null
-    ? tierBreakdown.filter(t => t.total > 0 && t.completed === t.total).length
-    : null;
-  const tiersTotal = tierBreakdown != null
-    ? tierBreakdown.filter(t => t.total > 0).length
-    : null;
-
   return (
     <button
       data-testid={`row-session-${session.id}`}
@@ -236,15 +223,16 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
                 <span data-testid={`text-session-duration-${session.id}`}>{formatDuration(session.duration)}</span>
               </span>
             )}
-            {convergence != null && (
-              <span className="flex items-center gap-1.5 font-mono text-[10px]" style={{ color: "rgba(0,229,255,0.55)" }}>
-                <span data-testid={`text-session-convergence-${session.id}`}>{convergence}% convergence</span>
-              </span>
-            )}
-            {tiersComplete != null && tiersTotal != null && (
-              <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>
-                <span data-testid={`text-session-tiers-${session.id}`}>{tiersComplete}/{tiersTotal} tiers</span>
-              </span>
+            {session.status === "completed" && (
+              <Link
+                href={`/verify?id=${session.id}`}
+                data-testid={`link-verify-session-${session.id}`}
+                onClick={e => e.stopPropagation()}
+                className="font-mono text-[10px]"
+                style={{ color: "rgba(0,229,255,0.55)" }}
+              >
+                Verify →
+              </Link>
             )}
             {session.insightCount != null && (
               <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>

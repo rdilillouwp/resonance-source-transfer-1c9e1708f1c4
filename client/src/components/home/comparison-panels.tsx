@@ -424,7 +424,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const [innerWorkingsOpen, setInnerWorkingsOpen] = useState(false);
   const [innerWorkingsTrace, setInnerWorkingsTrace] = useState<string | null>(null);
   const [innerWorkingsLoading, setInnerWorkingsLoading] = useState(false);
-  const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
+  const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("protocol");
   const [baselineExpanded, setBaselineExpanded] = useState(false);
   const [exportingFullPdf, setExportingFullPdf] = useState(false);
   const [reproduceForceOpen, setReproduceForceOpen] = useState(false);
@@ -811,11 +811,18 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </span>
             )}
             {runState === "running" && !synthesizing && hasProgressiveOutput && (
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-mono px-1.5 py-0.5 rounded"
-                style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.88)" }}>
-                {completedCount}/{routePhaseCount}
-                {elapsedSeconds > 0 && <span className="opacity-50">{fmtTime(elapsedSeconds)}</span>}
-              </span>
+              isAdmin ? (
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-mono px-1.5 py-0.5 rounded"
+                  style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.88)" }}>
+                  {completedCount}/{routePhaseCount}
+                  {elapsedSeconds > 0 && <span className="opacity-50">{fmtTime(elapsedSeconds)}</span>}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
+                  style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.88)" }}>
+                  <Loader2 className="w-2 h-2 animate-spin" />{stageLabel.toUpperCase()}
+                </span>
+              )
             )}
           </div>
           </div>
@@ -1313,14 +1320,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </div>
           )}
         </div>
-        <div className="px-3 pb-2.5 flex items-center gap-2">
-          {[["Validation", "Enforced"], ["Output", status?.protocolComplete ? "Delivered" : runState === "failed" ? "Unavailable" : isTerminal ? "Finalizing…" : "Pending"]].map(([l, v]) => (
-            <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}>
-              <div className="text-[12px] font-mono text-white/50 uppercase tracking-wider">{l}</div>
-              <div className="text-[12px] font-mono font-semibold" style={{ color: runState === "completed" ? "rgba(0,229,255,0.88)" : runState === "hardlocked" ? "rgba(239,68,68,0.45)" : "rgba(0,229,255,0.88)" }}>{v}</div>
-            </div>
-          ))}
-        </div>
+        {isAdmin && (
+          <div className="px-3 pb-2.5 flex items-center gap-2">
+            {[["Validation", "Enforced"], ["Output", status?.protocolComplete ? "Delivered" : runState === "failed" ? "Unavailable" : isTerminal ? "Finalizing…" : "Pending"]].map(([l, v]) => (
+              <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}>
+                <div className="text-[12px] font-mono text-white/50 uppercase tracking-wider">{l}</div>
+                <div className="text-[12px] font-mono font-semibold" style={{ color: runState === "completed" ? "rgba(0,229,255,0.88)" : runState === "hardlocked" ? "rgba(239,68,68,0.45)" : "rgba(0,229,255,0.88)" }}>{v}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
   );
 
@@ -1329,21 +1338,6 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       {showSection("results") && (
         <>
           <div className="md:hidden flex rounded-lg overflow-hidden mb-2" role="tablist" aria-label="Analysis view" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
-            <button
-              data-testid="tab-baseline"
-              role="tab"
-              aria-selected={mobileTab === "baseline"}
-              aria-label="View standard AI baseline output"
-              onClick={() => setMobileTab("baseline")}
-              className="flex-1 py-3 min-h-[44px] text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
-              style={{
-                background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
-                color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
-                borderRight: "1px solid rgba(255,255,255,0.08)",
-              }}
-            >
-              FIRST-PASS
-            </button>
             <button
               data-testid="tab-protocol"
               role="tab"
@@ -1354,15 +1348,30 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               style={{
                 background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
                 color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
+                borderRight: "1px solid rgba(255,255,255,0.08)",
               }}
             >
               {synthesizing && !isTerminal ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
             </button>
+            <button
+              data-testid="tab-baseline"
+              role="tab"
+              aria-selected={mobileTab === "baseline"}
+              aria-label="View standard AI baseline output"
+              onClick={() => setMobileTab("baseline")}
+              className="flex-1 py-3 min-h-[44px] text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+              style={{
+                background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+                color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
+              }}
+            >
+              FIRST-PASS
+            </button>
           </div>
 
           <div className="hidden md:grid md:grid-cols-2 gap-3" style={{ alignItems: "stretch" }}>
-            {baselinePanel}
             {protocolPanel}
+            {baselinePanel}
           </div>
 
           <div className="md:hidden">

@@ -135,27 +135,35 @@ export function VerificationDisclosurePanel({
           )}
 
           {steps.length > 0 && (
-            <div data-testid="block-steps-completed">
-              <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(255,255,255,0.32)" }}>
-                Steps Completed
+            isAdmin ? (
+              <div data-testid="block-steps-completed">
+                <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(255,255,255,0.32)" }}>
+                  Steps Completed
+                </div>
+                <div className="flex flex-wrap gap-1" data-testid="list-completed-steps">
+                  {steps.map(step => (
+                    <span
+                      key={step}
+                      className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                      style={{
+                        background: "rgba(0,229,255,0.05)",
+                        border: "1px solid rgba(0,229,255,0.10)",
+                        color: "rgba(0,229,255,0.65)",
+                      }}
+                      data-testid={`step-label-${step.replace(" ", "-").toLowerCase()}`}
+                    >
+                      {step}
+                    </span>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1" data-testid="list-completed-steps">
-                {steps.map(step => (
-                  <span
-                    key={step}
-                    className="text-[10px] font-mono px-1.5 py-0.5 rounded"
-                    style={{
-                      background: "rgba(0,229,255,0.05)",
-                      border: "1px solid rgba(0,229,255,0.10)",
-                      color: "rgba(0,229,255,0.65)",
-                    }}
-                    data-testid={`step-label-${step.replace(" ", "-").toLowerCase()}`}
-                  >
-                    {step}
-                  </span>
-                ))}
+            ) : (
+              <div data-testid="block-steps-completed">
+                <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.32)" }} data-testid="text-steps-count">
+                  {stepCount} verification steps completed
+                </span>
               </div>
-            </div>
+            )
           )}
 
           <p
