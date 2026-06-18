@@ -1,5 +1,11 @@
 #!/bin/bash
 set -e
+cat <<'EOF'
+============================================================
+MANDATE ENFORCEMENT — NON-NEGOTIABLE
+Read replit.md → MANDATE PREFLIGHT section before starting any task.
+============================================================
+EOF
 # Post-merge: keep this FAST. Anything slow (npm install, vitest, typecheck)
 # belongs in dedicated workflows or the package manager tool, not here.
 # The platform post-merge runner ("river") cancels jobs that exceed the
@@ -29,4 +35,8 @@ echo "--- Step 4: benchmark invite provisioning (Task #1433, Task #1871) ---"
 # this code on every server startup (including production deploys).
 timeout 30 npx tsx scripts/benchmarks/ensure-bench-invite.ts
 
-echo "--- Post-merge complete. npm install, typecheck, and full test suites run in dedicated workflows. ---"
+echo "--- Post-merge complete. npm install and full test suites run in dedicated workflows. ---"
+
+echo "--- Final gate: TypeScript clean build (detector — merge already occurred) ---"
+echo "If this fails, broken TypeScript is in main. Fix it immediately."
+timeout 120 npx tsc --noEmit
