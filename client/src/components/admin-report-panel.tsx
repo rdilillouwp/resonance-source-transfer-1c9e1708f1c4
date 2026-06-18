@@ -73,7 +73,7 @@ export interface AdminSessionData {
   protocolOutput?: string | null;
   adminRawOutput?: string | null;
   userInput?: string | null;
-  integrityScore?: number;
+  integrityScore?: number | null;
   certificationTier?: string | null;
   proof?: SessionProof | null;
   phaseTimeline?: PhaseTimelineEntry[];

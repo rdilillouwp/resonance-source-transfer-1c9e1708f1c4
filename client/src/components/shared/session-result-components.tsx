@@ -289,7 +289,7 @@ export interface ReportState {
 
 interface CertificationSealData {
   status: "completed" | "hardlocked" | "knowledge_gap" | string;
-  integrityScore: number;
+  integrityScore: number | null;
   createdAt: string;
   sessionId: number;
   autoCorrected?: boolean;

@@ -119,7 +119,7 @@ interface PublicSessionViewData {
   baselineSourceType?: string | null;
   userInput: string | null;
   protocolOutput: string | null;
-  integrityScore: number;
+  integrityScore: number | null;
   proof: SessionProof | null;
   phaseTimeline: PhaseTimelineEntry[];
   totalRetries: number;
@@ -896,7 +896,7 @@ function HardFailurePanel({
   withholdReasonDetail: string | null;
   passedPhaseCount: number | null;
   totalRoutePhases: number | null;
-  integrityScore: number;
+  integrityScore: number | null;
   finalOutputQualityGateWithholdReason?: string | null;
 }) {
   const isPhaseGate = terminalClass === "FAILED_PHASE_GATE";
@@ -975,14 +975,14 @@ function HardFailurePanel({
           <div className="flex items-center justify-between text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>
             <span>Integrity score</span>
             <span className="font-mono" style={{ color: "rgba(255,255,255,0.80)" }}>
-              {integrityScore} / 100
+              {integrityScore ?? "—"} / 100
             </span>
           </div>
           <div className="w-full rounded-full h-1.5" style={{ background: "rgba(255,255,255,0.08)" }}>
             <div
               className="h-1.5 rounded-full"
               style={{
-                width: `${integrityScore}%`,
+                width: `${integrityScore ?? 0}%`,
                 background: "rgba(239,68,68,0.55)",
               }}
             />
@@ -1039,7 +1039,7 @@ function CanonicalShellView({
   withholdReason?: string | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
-  integrityScore?: number;
+  integrityScore?: number | null;
   failureReason: string | null;
   confidenceLevel?: string;
   qualityGatePassed?: boolean;
@@ -1055,7 +1055,7 @@ function CanonicalShellView({
         withholdReasonDetail={withholdReasonDetail ?? null}
         passedPhaseCount={passedPhaseCount ?? null}
         totalRoutePhases={totalRoutePhases ?? null}
-        integrityScore={integrityScore ?? 0}
+        integrityScore={integrityScore ?? null}
         finalOutputQualityGateWithholdReason={finalOutputQualityGateWithholdReason ?? null}
       />
     );
@@ -1797,7 +1797,7 @@ function CompactHeader({
   const canonicalAssessment = data.terminalAssessment ?? null;
   const legacyReportState = data.reportState ?? null;
   const runStateLabel = deriveRunStateLabel({
-    integrityScore: data.integrityScore ?? null,
+    integrityScore: data.integrityScore,
     qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
     outputStatus: data.outputStatus ?? null,
     answerPathComplete,
@@ -2987,7 +2987,7 @@ export default function SessionView() {
   // legacy reportState reads when V2 is active or while the envelope
   // query is in flight (avoids brief V1 render flash for V2 sessions).
   const pageRunStateLabel = deriveRunStateLabel({
-    integrityScore: effectiveData.integrityScore ?? null,
+    integrityScore: effectiveData.integrityScore,
     qualityGatePassed: effectiveData.trustSignals?.qualityGatePassed ?? null,
     outputStatus: effectiveData.outputStatus ?? null,
     answerPathComplete: svAnswerPath,
@@ -3358,7 +3358,7 @@ export default function SessionView() {
           <PublicationStateBanner
             publicationState={v2PublicationState}
             publicationReasonCode={effectiveData.publicationReasonCode ?? null}
-            integrityScore={effectiveData.integrityScore ?? null}
+            integrityScore={effectiveData.integrityScore}
             confidenceScore={
               effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "HIGH" ? 85 :
               effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "MEDIUM" ? 55 :
