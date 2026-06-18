@@ -39,7 +39,6 @@ import { withholdReasonLine } from "@shared/publication-contract";
 import { getCoreFieldLabels } from "@shared/route-shell-labels";
 import { PublicationStateBanner } from "@/components/shared/publication-state-banner";
 import { ToneAdapter } from "@/components/shared/tone-adapter";
-import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;

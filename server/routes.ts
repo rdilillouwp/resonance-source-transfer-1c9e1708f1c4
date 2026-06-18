@@ -4481,7 +4481,7 @@ export async function registerRoutes(
   bindGate.then(() => {
     console.log("[BOOT-BG] starting: model staleness monitor");
     import("./lib/model-staleness-monitor").then(({ scheduleModelStalenessCheck }) => {
-      scheduleModelStalenessCheck(30_000);
+      scheduleModelStalenessCheck();
     }).catch(err => console.warn("[BOOT-BG] model-staleness-monitor import failed:", err instanceof Error ? err.message : String(err)));
   });
 
