@@ -554,6 +554,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   // task #2021 — derived state booleans for state-truth rendering.
   // Note: isTerminal is declared below at its existing site (line 636).
   const publicState = status?.publicState ?? null;
+  // Named boolean for the certified path. publicState has type
+  // "certified" | "advisory" | "withheld" | null — "grounded_certified" is not
+  // a publicState value; it surfaces through publicOutcome?.kind in the
+  // CertificationSeal/Badge components instead.
+  const isCertifiedLikeState = publicState === "certified";
   const hasUsableProtocolAnswer =
     !!status?.protocolOutput &&
     !isCannedNoUsableAnswerEnvelope(status.protocolOutput);
@@ -800,7 +805,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
             <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : publicState === "advisory" ? "rgba(245,158,11,0.88)" : "rgba(0,229,255,0.88)" }}>
               {!isAdmin
-                ? (publicState === "certified" && hasUsableProtocolAnswer
+                ? (isCertifiedLikeState && hasUsableProtocolAnswer
                     ? "Validated Analysis"
                     : publicState === "advisory" && hasUsableProtocolAnswer
                     ? "Review Recommended"
@@ -1544,7 +1549,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           const isCompleted = runState === "completed";
           const outputDelivered = status?.outputStatus === "delivered";
           const isHonestComplete = isCompleted && outputDelivered && qualityPassed === true;
-          if (isHonestComplete && status?.publicState === "certified") return null;
+          if (isHonestComplete && isCertifiedLikeState) return null;
           return (
             <RunOutcomeCard
               status={status ?? null}
@@ -1572,7 +1577,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         />
       )}
 
-      {showSection("results") && isTerminal && (status?.publicState === "certified" || status?.publicState === "advisory") && hasUsableProtocolAnswer && (
+      {showSection("results") && isTerminal && (isCertifiedLikeState || status?.publicState === "advisory") && hasUsableProtocolAnswer && (
         <VerificationDisclosurePanel
           sessionId={sessionId}
           runId={status?.proof?.runId ?? status?.runId}
@@ -1606,7 +1611,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           Run Outcome card above; the full-report path is suppressed
           here so internal content cannot be smuggled out via that
           channel. */}
-      {showSection("actions") && runState === "completed" && status?.outputStatus === "delivered" && isQualityGatePassed(status?.qualityGatePassed, status?.integrityScore, publicState) === true && status?.publicState === "certified" && sessionId && (
+      {showSection("actions") && runState === "completed" && status?.outputStatus === "delivered" && isQualityGatePassed(status?.qualityGatePassed, status?.integrityScore, publicState) === true && isCertifiedLikeState && sessionId && (
         <div className="flex flex-col gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-full-report-pdf"
