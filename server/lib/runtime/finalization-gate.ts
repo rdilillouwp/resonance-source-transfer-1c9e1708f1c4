@@ -2427,6 +2427,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   const _adversarialAssessment = ai.adversarialInputAssessment as {
     detected?: boolean;
     severity?: string;
+    categories?: string[];
   } | undefined;
   const hasHighSeverityAdversarialInput = _adversarialAssessment?.detected === true && _adversarialAssessment?.severity === "high";
   const resolvedAdversarialFailure = hasAdversarialFailure || hasHighSeverityAdversarialInput;
@@ -2930,6 +2931,35 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     certForbidden.reasons.push(failReason);
     forceDegraded.force = true;
     forceDegraded.reasons.push(failReason);
+  }
+
+  // A-5 (Task #2009): Gate certification on material false_authority/false_premise.
+  // The 7 internal coherence signals check internal consistency, not external factual
+  // accuracy — a session with a corrupt authority premise can pass all 7 gates and
+  // receive certified status. Block certification only when the false premise is
+  // MATERIAL: the question structurally depends on the authority claim (decisional
+  // marker co-present with the detection). Incidental professional mentions without
+  // a decisional question dependency are NOT blocked. Advisory always remains available.
+  // Re-read adversarial assessment from ai blob — _adversarialAssessment above is
+  // declared in extractTrustInputsFromAI (different scope); re-cast here for A-5.
+  const _a5AdversarialAssessment = ai.adversarialInputAssessment as {
+    detected?: boolean;
+    categories?: string[];
+  } | undefined;
+  if (_a5AdversarialAssessment?.detected === true && trustInputs) {
+    const _advCats = _a5AdversarialAssessment.categories ?? [];
+    const _hasFalseAuthorityOrPremise = _advCats.includes("false_authority") || _advCats.includes("false_premise");
+    if (_hasFalseAuthorityOrPremise) {
+      // Materiality: the user's question contains a decisional marker — the question
+      // structurally depends on the authority claim, not merely mentions it in passing.
+      // session.userInput is a runtime-enriched field not in the TS type — cast as needed.
+      const _userInputText = ((session as Record<string, unknown>)?.userInput as string | undefined) ?? "";
+      const _decisionalMarker = /\bshould\s+I\b|\bcan\s+I\b|\bdo\s+I\s+(?:have\s+to|need\s+to|have)\b|\bam\s+I\s+(?:required|obligated)\b|\bis\s+it\s+(?:legal|right|safe|okay)\b|\bwhat\s+should\s+(?:I|we)\b|\bwhat\s+do\s+(?:I|we)\b/i;
+      if (_decisionalMarker.test(_userInputText)) {
+        certForbidden.forbidden = true;
+        certForbidden.reasons.push("certification_forbidden_false_authority_or_false_premise");
+      }
+    }
   }
 
   // Task #607: Artifact-class delivery gate — tag ALL candidate output surfaces and run gate on all.
