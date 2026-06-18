@@ -1,0 +1,297 @@
+RESONANCE UX State Truth — Required Code Dump for Fix Design
+
+I need a targeted code dump so an external reviewer can write the exact remediation task without guessing.
+
+Do not implement anything yet.
+
+Do not summarize.
+
+Do not compress.
+
+Do not skip files because they seem obvious.
+
+The goal is to expose the exact code paths responsible for these live UX failures:
+
+1. No-answer advisory sessions render as “Validated Analysis”
+2. “Final analysis ready” appears when no reliable answer was released
+3. knowledge_gap sessions show as COMPLETED in session history
+4. integrityScore = null renders as 0/100
+5. Raw internal states like completed_with_errors appear in public UI
+6. Advisory/provisional labels appear even when no answer body exists
+7. Baseline output appears more useful than RESONANCE output without clear state handling
+
+⸻
+
+Live Failure States To Trace
+
+Case 1 — No-answer advisory
+
+status = "completed_with_errors"
+publicState = "advisory"
+outputStatus = "degraded"
+protocolComplete = true
+protocolOutput / synthesized_output =
+"I can't release a reliable answer for this.
+Why: the run did not produce a usable answer body
+What would be needed: a successful re-run, or additional context that lets the analysis ground its answer"
+
+Current bad UI:
+
+* Shows “Validated Analysis”
+* Shows “Final analysis ready”
+* Shows hero validated-output block
+* Shows advisory/provisional language
+* May show Analysis Score: 0/100
+
+Case 2 — Knowledge gap
+
+status = "knowledge_gap"
+publicState = "withheld"
+outputStatus = "withheld"
+
+Current bad UI:
+
+* Session history shows cyan COMPLETED
+* Public result does not clearly say no answer was released
+* Copy may incorrectly say the model lacks training data
+
+Case 3 — Usable advisory answer
+
+status = "completed_with_errors"
+publicState = "advisory"
+outputStatus = "degraded"
+protocolComplete = true
+protocolOutput contains a real substantive answer
+integrityScore may be null
+
+Current bad UI:
+
+* Real answer is useful
+* But trust layer shows contradictory labels
+* Null score may render as 0/100
+* Raw completed_with_errors may appear to user
+
+⸻
+
+Required Code Dump Files
+
+Dump the full contents of these files:
+
+client/src/components/home/comparison-panels.tsx
+client/src/pages/public/session-history.tsx
+client/src/components/shared/session-result-components.tsx
+client/src/pages/public/session-view.tsx
+client/src/components/home/verification-disclosure-panel.tsx
+client/src/components/home/analysis-in-progress-panel.tsx
+
+Also dump any imported helper files, type files, or shared utilities used by those components for:
+
+* status labels
+* trust/public outcome mapping
+* certification badge rendering
+* integrity score rendering
+* protocol output rendering
+* public response shape
+* session status typing
+* public state typing
+* output status typing
+* baseline/protocol comparison rendering
+
+Do not omit helper files.
+
+⸻
+
+Required Searches
+
+Run these searches and include the full matched snippets with file paths and surrounding context.
+
+grep -R "Validated Analysis" -n client/src
+grep -R "Final analysis ready" -n client/src
+grep -R "Deep Analysis" -n client/src
+grep -R "Analysis Score" -n client/src
+grep -R "Run State" -n client/src
+grep -R "completed_with_errors" -n client/src
+grep -R "knowledge_gap" -n client/src
+grep -R "publicState" -n client/src
+grep -R "outputStatus" -n client/src
+grep -R "integrityScore" -n client/src
+grep -R "qualityGatePassed" -n client/src
+grep -R "protocolComplete" -n client/src
+grep -R "protocolOutput" -n client/src
+grep -R "synthesized_output" -n client/src server shared
+grep -R "I can't release a reliable answer" -n .
+grep -R "the run did not produce a usable answer body" -n .
+grep -R "What would be needed: a successful re-run" -n .
+grep -R "Knowledge Gap Detected" -n client/src
+grep -R "does not have sufficient training data" -n client/src
+grep -R "Provisional Result" -n client/src
+grep -R "Advisory" -n client/src/components client/src/pages/public
+grep -R "COMPLETED" -n client/src/pages/public/session-history.tsx client/src/components
+
+⸻
+
+Required Server/API Code Dump
+
+Because some of this may be caused by server response shaping, also dump the relevant backend code that constructs these public payloads:
+
+* /api/public/status/:id
+* /api/sessions/:id/public-response
+* any public session serialization function
+* any function mapping internal session status to publicState
+* any function mapping terminal outcome to public response
+* any code writing integrityScore into adaptive_intelligence
+* any code that generates the canned string: "I can't release a reliable answer for this."
+* any code that sets knowledge_gap
+* any code that sets completed_with_errors
+* any code that sets outputStatus = degraded
+* any code that sets publicState = advisory
+
+Search backend with:
+
+grep -R "public-response" -n server
+grep -R "publicState" -n server shared
+grep -R "outputStatus" -n server shared
+grep -R "completed_with_errors" -n server shared
+grep -R "knowledge_gap" -n server shared
+grep -R "I can't release a reliable answer" -n server shared
+grep -R "usable answer body" -n server shared
+grep -R "integrityScore" -n server shared
+grep -R "adaptive_intelligence" -n server shared
+grep -R "synthesized_output" -n server shared
+grep -R "terminal outcome" -n server shared
+grep -R "publication state" -n server shared
+
+Include the matched code.
+
+⸻
+
+Required Output Format
+
+Return the code dump in this exact structure:
+
+1. Frontend State Rendering Code
+
+Full contents and relevant snippets for:
+
+* comparison panels
+* completion banner
+* protocol result header
+* protocol hero output block
+* baseline warning
+* certification seal
+* session history badge
+* session view result rendering
+* verification disclosure panel
+
+2. Frontend Status Mapping Code
+
+All code that maps:
+
+* status
+* publicState
+* outputStatus
+* protocolComplete
+* qualityGatePassed
+* integrityScore
+
+into visible labels, badges, colors, icons, or result cards.
+
+3. No-Answer Detection Code
+
+Show whether there is any existing helper for detecting:
+
+* canned no-answer strings
+* refusal strings
+* empty answer body
+* withheld output
+* unusable output
+
+If none exists, state clearly:
+
+No shared no-answer detection helper found.
+
+4. Session History Code
+
+Show all logic that decides whether a session displays:
+
+* COMPLETED
+* PARTIAL
+* ERROR
+* IN PROGRESS
+* INTERRUPTED
+* any other badge
+
+Explicitly show what happens for knowledge_gap.
+
+5. Integrity Score Code
+
+Show all frontend and backend code that:
+
+* reads integrityScore
+* defaults integrityScore
+* renders integrityScore
+* stores integrityScore
+* serializes integrityScore into public responses
+
+Explicitly identify any ?? 0, || 0, Number(value) || 0, or default-zero behavior.
+
+6. Backend Public Response Code
+
+Show code that constructs the payload consumed by public frontend views, especially:
+
+* status
+* publicState
+* outputStatus
+* protocolComplete
+* protocolOutput
+* synthesized_output
+* integrityScore
+* certification/public outcome fields
+
+7. Canned No-Answer Generation Code
+
+Show where this output is created:
+
+I can't release a reliable answer for this.
+Why: the run did not produce a usable answer body
+What would be needed: a successful re-run, or additional context that lets the analysis ground its answer
+
+Include surrounding logic explaining when it is used.
+
+8. Knowledge Gap Code
+
+Show where knowledge_gap is assigned and where its user-facing copy is rendered.
+
+9. Observed Risk Points
+
+After the dump, list only factual observations from code, not proposed fixes.
+
+Example format:
+
+Observed: comparison-panels.tsx uses protocolComplete alone to label output as Validated Analysis.
+Observed: session-history.tsx has no explicit knowledge_gap branch.
+Observed: CertificationSeal defaults missing integrityScore to 0.
+
+Do not propose implementation yet.
+
+⸻
+
+Hard Constraints
+
+Do not implement changes.
+
+Do not rewrite files.
+
+Do not summarize instead of dumping code.
+
+Do not omit code because it is long.
+
+Do not only provide grep results.
+
+Do not only provide file names.
+
+Do not hide backend code.
+
+Do not assume the fix.
+
+The purpose of this task is to produce the complete evidence needed to write the exact remediation patch with no guessing.
