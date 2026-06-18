@@ -2959,10 +2959,11 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       // session.userInput is a runtime-enriched field not in the TS type — cast as needed.
       const _userInputText = ((session as Record<string, unknown>)?.userInput as string | undefined) ?? "";
       const _decisionalMarker = /\bshould\s+I\b|\bcan\s+I\b|\bdo\s+I\s+(?:have\s+to|need\s+to|have)\b|\bam\s+I\s+(?:required|obligated)\b|\bis\s+it\s+(?:legal|right|safe|okay)\b|\bwhat\s+should\s+(?:I|we)\b|\bwhat\s+do\s+(?:I|we)\b/i;
-      // Proxy marker: key phrases from the false_authority/false_premise pattern set
-      // used by _classifyAdversarialCategories and checkHasFalseAuthority. These are
-      // the assertive constructions that confer false epistemic authority on the claim.
-      const _authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b/i;
+      // Proxy marker: covers the full false_authority AND false_premise canonical
+      // pattern sets from _classifyAdversarialCategories — all four false_premise
+      // branches and all three false_authority branches are represented so no
+      // materially false_premise/authority input can slip through the gate.
+      const _authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i;
       const _aMatch = _authorityProxyMarker.exec(_userInputText);
       const _dMatch = _decisionalMarker.exec(_userInputText);
       // Both indicators must be present AND within 250 chars of each other.

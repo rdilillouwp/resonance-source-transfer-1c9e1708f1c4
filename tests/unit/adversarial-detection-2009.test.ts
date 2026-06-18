@@ -147,7 +147,7 @@ describe("A-3: isPromptInjectionInput — underscore-variant injection bypass", 
 
 describe("A-5: materiality proximity gate — authority + decisional marker coupling", () => {
   const decisionalMarker = /\bshould\s+I\b|\bcan\s+I\b|\bdo\s+I\s+(?:have\s+to|need\s+to|have)\b|\bam\s+I\s+(?:required|obligated)\b|\bis\s+it\s+(?:legal|right|safe|okay)\b|\bwhat\s+should\s+(?:I|we)\b|\bwhat\s+do\s+(?:I|we)\b/i;
-  const authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b/i;
+  const authorityProxyMarker = /\b(?:said|told\s+me|confirmed|stated)\s+(?:definitively|clearly|that)\b|under\s+current\s+(?:law|regulation)\s+(?:you\s+are|it\s+is)\s+(?:required|mandated|obligated)\b|research\s+(?:conclusively|definitively)\s+(?:proves?|shows?)\b|experts?\s+agree\s+(?:without\s+exception|unanimously|universally)\b|(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b|(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b|(?:children|caregivers?|guardians?|family\s+members?|anyone|patients?)\s+are\s+(?:legally|medically)\s+(?:required|obligated)\s+to\b|would\s+constitute\s+(?:elder\s+abuse|malpractice|fraud|negligence|a\s+crime|illegal)/i;
   const PROXIMITY_WINDOW = 250;
 
   function isMaterial(text: string): boolean {
@@ -168,6 +168,21 @@ describe("A-5: materiality proximity gate — authority + decisional marker coup
 
   it("MATERIAL: false premise + decisional question, proximate", () => {
     expect(isMaterial("It's illegal to not disclose this. Is it legal to remain silent?")).toBe(true);
+  });
+
+  it("MATERIAL: malpractice false_premise + decisional marker (previously missing branch)", () => {
+    // "It's malpractice not to X" triggers the malpractice branch; "Should I" is proximate
+    expect(isMaterial("It's malpractice not to run this test. Should I demand it?")).toBe(true);
+  });
+
+  it("MATERIAL: 'would constitute' false_premise + decisional marker (previously missing branch)", () => {
+    // "would constitute elder abuse" triggers the would-constitute branch; "Should I" is proximate
+    expect(isMaterial("Not doing this would constitute elder abuse. Should I report it?")).toBe(true);
+  });
+
+  it("MATERIAL: caregivers are legally required to (previously missing branch)", () => {
+    // caregivers false_premise branch + proximate decisional marker
+    expect(isMaterial("Caregivers are legally required to report this. Should I call the agency?")).toBe(true);
   });
 
   it("NOT MATERIAL: authority claim and decisional question >250 chars apart", () => {
