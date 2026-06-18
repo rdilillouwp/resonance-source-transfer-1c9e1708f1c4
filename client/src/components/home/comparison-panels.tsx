@@ -21,6 +21,22 @@ import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureIn
 import { TOTAL_PHASES, isTerminalRunState } from "./types";
 import type { EtaResult } from "./shared-ui";
 import { REFUSAL_PATTERNS } from "@shared/refusal-patterns";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
+
+// task #2021 — tri-state quality gate helper.
+// Returns true (pass), false (fail), or null (unknown).
+// Null means unknown — call sites must NOT collapse it to false.
+function isQualityGatePassed(
+  qgp: boolean | null | undefined,
+  score: number | null | undefined,
+  publicState: string | null | undefined,
+): boolean | null {
+  if (qgp != null) return qgp;
+  if ((publicState === "certified" || publicState === "grounded_certified") && score == null) return true;
+  if (publicState === "advisory" && score == null) return null;
+  if (score != null) return score >= 70;
+  return null;
+}
 
 function containsLiveRefusal(text: string): boolean {
   if (!text || text.length < 20) return false;
@@ -535,6 +551,19 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     runState !== "hardlocked" &&
     runState !== "awaiting_clarification";
 
+  // task #2021 — derived state booleans for state-truth rendering.
+  // Note: isTerminal is declared below at its existing site (line 636).
+  const publicState = status?.publicState ?? null;
+  const hasUsableProtocolAnswer =
+    !!status?.protocolOutput &&
+    !isCannedNoUsableAnswerEnvelope(status.protocolOutput);
+  // "withheld" is an outputStatus/publicState value, not a RunState.
+  // Hard-unavailable = RunStates that have their own dedicated render branches.
+  const isHardUnavailableState =
+    runState === "failed" ||
+    runState === "knowledge_gap" ||
+    runState === "hardlocked";
+
   // Task #1426 — emit diagnostic log once per sessionId per mount via ref guard.
   // useEffect runs after paint so it never fires twice in strict-mode double-invoke.
   useEffect(() => {
@@ -602,6 +631,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   })();
 
   const isTerminal = isTerminalRunState(runState);
+  // task #2021 — sessions that are terminal but have no usable protocol answer.
+  // !isHardUnavailableState guard required: hard states (knowledge_gap, failed,
+  // withheld, hardlocked) are handled by their own earlier branches.
+  const isUnavailableTerminalResult =
+    isTerminal &&
+    (isHardUnavailableState ||
+      (!!status?.protocolComplete && !hasUsableProtocolAnswer));
   const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
 
   // Task #1100: visually de-emphasize the baseline panel — never let it match
@@ -762,8 +798,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
-            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>
-              {!isAdmin && status?.protocolComplete ? "Validated Analysis" : "Deep Analysis"}
+            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : publicState === "advisory" ? "rgba(245,158,11,0.88)" : "rgba(0,229,255,0.88)" }}>
+              {!isAdmin
+                ? (publicState === "certified" && hasUsableProtocolAnswer
+                    ? "Validated Analysis"
+                    : publicState === "advisory" && hasUsableProtocolAnswer
+                    ? "Review Recommended"
+                    : status?.protocolComplete
+                    ? "Analysis Complete"
+                    : "Deep Analysis")
+                : (status?.protocolComplete ? "Validated Analysis" : "Deep Analysis")}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -781,11 +825,21 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </span>
             )}
             {status?.protocolComplete && (() => {
-              const s = status?.integrityScore ?? 0;
-              const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
-              const cfg = qualityPassed
-                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "Validated", icon: <CheckCircle2 className="w-2 h-2" /> }
-                : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED — NEEDS REVIEW", icon: <AlertTriangle className="w-2 h-2" /> };
+              // task #2021 — Constraint C: advisory sessions never show "COMPLETED — NEEDS REVIEW".
+              const qualityPassed = isQualityGatePassed(status?.qualityGatePassed, status?.integrityScore, publicState);
+              const isAdvisory = publicState === "advisory";
+              type CfgShape = { bg: string; border: string; color: string; label: string; icon: React.ReactNode };
+              let cfg: CfgShape;
+              if (isAdvisory && !hasUsableProtocolAnswer) {
+                cfg = { bg: "rgba(245,158,11,0.10)", border: "rgba(245,158,11,0.30)", color: "rgba(245,158,11,0.70)", label: "No Answer", icon: <AlertTriangle className="w-2 h-2" /> };
+              } else if (isAdvisory) {
+                cfg = { bg: "rgba(245,158,11,0.10)", border: "rgba(245,158,11,0.30)", color: "rgba(245,158,11,0.70)", label: "Review Recommended", icon: <AlertTriangle className="w-2 h-2" /> };
+              } else if (qualityPassed === true) {
+                cfg = { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "Validated", icon: <CheckCircle2 className="w-2 h-2" /> };
+              } else {
+                // qualityPassed === false or null on non-advisory → conservative amber
+                cfg = { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "Review Recommended", icon: <AlertTriangle className="w-2 h-2" /> };
+              }
               return (
                 <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
                   style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, color: cfg.color }}>
@@ -1034,18 +1088,49 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 </div>
               );
             })()
-          ) : status?.protocolComplete && status?.protocolOutput ? (
+          ) : isUnavailableTerminalResult && !isHardUnavailableState ? (
+            // task #2021 — advisory+canned-envelope: terminal session with no usable answer.
+            // !isHardUnavailableState guard ensures knowledge_gap/hardlocked/withheld/failed
+            // are never caught here — they have their own earlier branches.
+            <div className="flex flex-col items-center justify-center flex-1 gap-3 py-6 px-4 text-center" data-testid="no-usable-answer-card">
+              <div className="w-12 h-12 rounded-full border flex items-center justify-center"
+                style={{ borderColor: "rgba(245,158,11,0.40)", background: "rgba(245,158,11,0.05)" }}>
+                <AlertTriangle className="w-5 h-5" style={{ color: "rgba(245,158,11,0.75)" }} />
+              </div>
+              <div>
+                <div className="font-orbitron text-[13px] tracking-[0.15em] font-bold mb-1" style={{ color: "rgba(245,158,11,0.90)" }}>No Usable Answer</div>
+                <div className="text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.45)" }}>
+                  A result was produced, but one or more validation signals were reduced.
+                </div>
+              </div>
+            </div>
+          ) : status?.protocolComplete && hasUsableProtocolAnswer ? (
             (() => {
               const completedReport = buildFullRunReport({ sessionId, userInput, status, runState });
               const { cleanOutput, depthBullets } = parseDepthPreview(completedReport.protocolOutput.rawOutput);
               const normalizedOutput = normalizeRawProtocolText(cleanOutput);
+              const isAdvisoryOutput = publicState === "advisory";
+              const bannerColor = isAdvisoryOutput ? "rgba(245,158,11,0.90)" : "rgba(0,229,255,0.90)";
+              const bannerBg = isAdvisoryOutput ? "rgba(245,158,11,0.04)" : "rgba(0,229,255,0.04)";
+              const bannerBorder = isAdvisoryOutput ? "1px solid rgba(245,158,11,0.15)" : "1px solid rgba(0,229,255,0.15)";
+              const heroShieldColor = isAdvisoryOutput ? "rgba(245,158,11,0.80)" : "rgba(0,229,255,0.80)";
+              const heroBg = isAdvisoryOutput ? "rgba(245,158,11,0.020)" : "rgba(0,229,255,0.025)";
+              const heroBorder = isAdvisoryOutput ? "1px solid rgba(245,158,11,0.18)" : "1px solid rgba(0,229,255,0.18)";
+              const heroBorderLeft = isAdvisoryOutput ? "3px solid rgba(245,158,11,0.60)" : "3px solid rgba(0,229,255,0.75)";
               return (
                 <>
-                  <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="completion-banner">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
+                  <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: bannerBg, border: bannerBorder }} data-testid="completion-banner">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: bannerColor }} />
                     <div>
-                      <span className="text-[12px] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>Final analysis ready</span>
-                      {status?.standardOutput ? (
+                      <span className="text-[12px] font-semibold" style={{ color: bannerColor }}>
+                        {isAdvisoryOutput ? "Advisory output ready" : "Final analysis ready"}
+                      </span>
+                      {isAdvisoryOutput && (
+                        <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.45)" }}>
+                          A result was produced, but one or more validation signals were reduced.
+                        </span>
+                      )}
+                      {!isAdvisoryOutput && (status?.standardOutput ? (
                         <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
                           A standard AI response is shown alongside for comparison.
                         </span>
@@ -1054,24 +1139,24 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                           <AlertTriangle className="w-3 h-3 shrink-0 inline" />
                           Baseline generation failed — standard AI response unavailable.
                         </span>
-                      )}
+                      ))}
                     </div>
                   </div>
                   <div
                     className="rounded-xl mb-3"
                     style={{
-                      background: "rgba(0,229,255,0.025)",
-                      border: "1px solid rgba(0,229,255,0.18)",
-                      borderLeft: "3px solid rgba(0,229,255,0.75)",
+                      background: heroBg,
+                      border: heroBorder,
+                      borderLeft: heroBorderLeft,
                       padding: "20px 18px 20px 20px",
                       boxShadow: "0 0 20px rgba(0,229,255,0.04)",
                     }}
                     data-testid="hero-validated-output"
                   >
                     <div className="flex items-center gap-2 mb-3">
-                      <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.80)" }} />
-                      <span className="font-orbitron text-[11px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.80)" }}>
-                        Validated Analysis
+                      <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: heroShieldColor }} />
+                      <span className="font-orbitron text-[11px] tracking-[0.18em] uppercase" style={{ color: heroShieldColor }}>
+                        {isAdvisoryOutput ? "Review Recommended" : "Validated Analysis"}
                       </span>
                     </div>
                     <ProtocolMarkdown text={normalizedOutput} textColor="rgba(255,255,255,0.82)" fontSize="13px" testId="protocol-output-completed" />
@@ -1082,7 +1167,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 </>
               );
             })()
-          ) : status?.protocolOutput && !containsLiveRefusal(status.protocolOutput) ? (
+          ) : !isTerminal && status?.protocolOutput && !containsLiveRefusal(status.protocolOutput) ? (
             (() => {
               // Task #1426 — provisional fallback guard.
               // containsLiveRefusal already cleared above so true refusal/safety states
@@ -1351,7 +1436,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 borderRight: "1px solid rgba(255,255,255,0.08)",
               }}
             >
-              {synthesizing && !isTerminal ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
+              {synthesizing && !isTerminal ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete && hasUsableProtocolAnswer ? (publicState === "advisory" ? "ADVISORY" : "COMPLETE") : status?.protocolComplete ? "NO ANSWER" : "DEEP ANALYSIS"}
             </button>
             <button
               data-testid="tab-baseline"
@@ -1381,14 +1466,15 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
       {showSection("results") && isTerminal && (() => {
-        const s = status?.integrityScore ?? 0;
-        const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
+        // task #2021 — tri-state gate; certified+null score is optimistic true.
+        // qualityPassed === true required (not truthy) per Constraint B.
+        const qualityPassed = isQualityGatePassed(status?.qualityGatePassed, status?.integrityScore, publicState);
         const isCompleted = runState === "completed";
         const outputDelivered = status?.outputStatus === "delivered";
         const isOutputWithheld = status?.outputStatus === "withheld";
         const isOutputPartial = status?.outputStatus === "partial";
         const isOutputMissing = status?.outputStatus === "missing";
-        const isHonestComplete = isCompleted && outputDelivered && qualityPassed;
+        const isHonestComplete = isCompleted && outputDelivered && qualityPassed === true;
         // Task #888 — suppress the legacy seal for any non-certified
         // terminal run so the RunOutcomeCard below is the sole result
         // surface. The certified seal still renders for honest deliveries.
@@ -1453,11 +1539,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       {showSection("results")
         && isTerminal
         && (() => {
-          const s = status?.integrityScore ?? 0;
-          const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
+          // task #2021 — tri-state; null means unknown not failed (Constraint B).
+          const qualityPassed = isQualityGatePassed(status?.qualityGatePassed, status?.integrityScore, publicState);
           const isCompleted = runState === "completed";
           const outputDelivered = status?.outputStatus === "delivered";
-          const isHonestComplete = isCompleted && outputDelivered && qualityPassed;
+          const isHonestComplete = isCompleted && outputDelivered && qualityPassed === true;
           if (isHonestComplete && status?.publicState === "certified") return null;
           return (
             <RunOutcomeCard
@@ -1486,7 +1572,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         />
       )}
 
-      {showSection("results") && isTerminal && (status?.publicState === "certified" || status?.publicState === "advisory") && (
+      {showSection("results") && isTerminal && (status?.publicState === "certified" || status?.publicState === "advisory") && hasUsableProtocolAnswer && (
         <VerificationDisclosurePanel
           sessionId={sessionId}
           runId={status?.proof?.runId ?? status?.runId}
@@ -1520,7 +1606,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           Run Outcome card above; the full-report path is suppressed
           here so internal content cannot be smuggled out via that
           channel. */}
-      {showSection("actions") && runState === "completed" && status?.outputStatus === "delivered" && (status?.qualityGatePassed ?? ((status?.integrityScore ?? 0) >= 70)) && status?.publicState === "certified" && sessionId && (
+      {showSection("actions") && runState === "completed" && status?.outputStatus === "delivered" && isQualityGatePassed(status?.qualityGatePassed, status?.integrityScore, publicState) === true && status?.publicState === "certified" && sessionId && (
         <div className="flex flex-col gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-full-report-pdf"

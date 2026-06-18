@@ -162,8 +162,15 @@ export function CertificationBadge({
     );
   }
 
-  const score = integrityScore ?? 0;
-  const qualityPassed = qualityGatePassed ?? (score >= 70);
+  // task #2021 — do not coerce null score to 0; null means unknown.
+  // Constraint A: no publicState prop here — certified state is inferred
+  // from publicOutcome?.kind above; legacy path gets null = unknown.
+  const score = integrityScore;
+  const qualityPassed = qualityGatePassed != null
+    ? qualityGatePassed
+    : score != null
+    ? score >= 70
+    : null;
   const hasOutput = outputStatus === "delivered";
 
   if (status === "completed" && (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial" || outputStatus === "failed_structural")) {
@@ -337,18 +344,22 @@ interface CertificationSealData {
 function deriveAnswerConfidence(params: {
   runState: RunState;
   reportState?: ReportState | null;
-  integrityScore: number;
-  qualityGatePassed?: boolean;
+  integrityScore: number | null | undefined;
+  qualityGatePassed?: boolean | null;
 }): "HIGH" | "MODERATE" | "LOW" {
   const { runState, reportState, integrityScore, qualityGatePassed } = params;
   if (runState === "withheld") return "LOW";
 
   const CERTIFICATION_THRESHOLD = 75;
   const aq = reportState?.answerQuality;
-  const qgPassed = qualityGatePassed ?? (integrityScore >= 70);
+  const qgPassed = qualityGatePassed != null
+    ? qualityGatePassed
+    : integrityScore != null
+    ? integrityScore >= 70
+    : true;
 
-  if ((aq === "pass" || (!aq && qgPassed)) && integrityScore >= CERTIFICATION_THRESHOLD) return "HIGH";
-  if (aq === "fail" || integrityScore < 30) return "LOW";
+  if ((aq === "pass" || (!aq && qgPassed)) && integrityScore != null && integrityScore >= CERTIFICATION_THRESHOLD) return "HIGH";
+  if (aq === "fail" || (integrityScore != null && integrityScore < 30)) return "LOW";
   return "MODERATE";
 }
 
@@ -367,7 +378,9 @@ export function CertificationSeal({
   suppressLegacyTerminalReads?: boolean;
 }) {
   if (isV2Session || suppressLegacyTerminalReads) return null;
-  const score = data.integrityScore ?? 0;
+  // task #2021 — do not coerce null score to 0; null = unknown.
+  // Certified-optimism is handled via publicOutcome?.kind (Constraint A).
+  const score = data.integrityScore;
 
   // Task #992 — canonical Public Outcome is the sole authority when
   // present. It collapses to one of three kinds and we map kind →
@@ -391,12 +404,12 @@ export function CertificationSeal({
     ?? (() => {
       const rs = data.reportState;
       const isCompleted = data.status === "completed";
-      const qgPassed = rs ? rs.answerQuality === "pass" : (data.trustSignals?.qualityGatePassed ?? score >= 70);
+      const qgPassed = rs ? rs.answerQuality === "pass" : (data.trustSignals?.qualityGatePassed ?? (score != null && score >= 70));
       const answerOut = rs
         ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
         : (data.outputStatus === "delivered" || !data.outputStatus);
       if (!answerOut || rs?.runStatus === "failed") return "withheld";
-      if (isCompleted && qgPassed && score >= 75) return "certified";
+      if (isCompleted && qgPassed && score != null && score >= 75) return "certified";
       if (isCompleted) return "advisory";
       return "withheld";
     })();
@@ -615,8 +628,8 @@ export function CertificationSeal({
           <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
             Analysis Score
           </span>
-          <span className="text-xs font-bold font-mono tracking-wide" style={{ color: score >= 75 ? "#22c55e" : score >= 50 ? "#f59e0b" : "#ef4444" }}>
-            {score}<span className="font-normal opacity-50">/100</span>
+          <span className="text-xs font-bold font-mono tracking-wide" style={{ color: score == null ? "rgba(255,255,255,0.40)" : score >= 75 ? "#22c55e" : score >= 50 ? "#f59e0b" : "#ef4444" }}>
+            {score != null ? score : "—"}<span className="font-normal opacity-50">/100</span>
           </span>
           <span className="text-[9px] font-mono leading-tight mt-0.5" style={{ color: "rgba(255,255,255,0.22)" }}>
             How completely this analysis passed RESONANCE integrity checks

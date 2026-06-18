@@ -161,6 +161,45 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
       </span>
     );
   }
+  if (status === "knowledge_gap") {
+    return (
+      <span
+        data-testid="badge-status-knowledge-gap"
+        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        style={{ background: "rgba(245,158,11,0.10)", color: "rgba(245,158,11,0.85)", border: "1px solid rgba(245,158,11,0.25)" }}
+      >
+        <AlertTriangle className="w-2.5 h-2.5" />
+        NO ANSWER
+      </span>
+    );
+  }
+  if (status === "completed_with_errors") {
+    // TODO(Fix 8): Once backend exposes publicState on HistorySession,
+    // gate on publicState==="advisory" to distinguish advisory from other
+    // completed_with_errors states. For now, show ADVISORY for all.
+    return (
+      <span
+        data-testid="badge-status-advisory"
+        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        style={{ background: "rgba(245,158,11,0.10)", color: "rgba(245,158,11,0.85)", border: "1px solid rgba(245,158,11,0.25)" }}
+      >
+        <AlertTriangle className="w-2.5 h-2.5" />
+        ADVISORY
+      </span>
+    );
+  }
+  if (status === "hardlocked_reviewable") {
+    return (
+      <span
+        data-testid="badge-status-hardlocked-reviewable"
+        className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+        style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
+      >
+        <Lock className="w-2.5 h-2.5" />
+        INTERRUPTED
+      </span>
+    );
+  }
   return (
     <span
       data-testid="badge-status-completed"
