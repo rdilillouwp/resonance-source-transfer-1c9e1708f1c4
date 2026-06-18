@@ -3720,3 +3720,9 @@ id = "iKiUZ_81dqLSqQl5x2yp0"
 uri = "file://.local/downloads/persona-comprehension-report.md"
 type = "text"
 title = "Persona Comprehension Gap Report"
+
+[[outputs]]
+id = "AmjYxXQ18CCuG9wbLMKtM"
+uri = "file://.local/downloads/ux-state-truth-code-dump.md"
+type = "text"
+title = "UX State Truth — 7 Live Failures Code Dump"
