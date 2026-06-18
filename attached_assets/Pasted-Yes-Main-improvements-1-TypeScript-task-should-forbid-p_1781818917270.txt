@@ -1,0 +1,417 @@
+Yes. Main improvements:
+
+1. TypeScript task should forbid “pre-existing” excuses and require full tsc output.
+2. Mandate task must include discovery first, because setValidationCommand may not exist.
+3. Mandate banner must not paraphrase mandates unless the exact list is pasted.
+4. Post-merge hook should use timeout 120s, not vague timeout syntax.
+5. Task 2 should fail safely if mandates are not exactly found.
+
+Use these expanded versions.
+
+Task A — Fix Remaining TypeScript Build Errors
+
+What & Why
+
+The codebase currently has TypeScript errors that were previously labeled “pre-existing and unrelated” and left unresolved.
+
+That is not acceptable.
+
+A broken TypeScript build is a broken build.
+
+This task fixes the current TypeScript compile errors with the smallest possible code changes.
+
+This is a compile-cleanliness task only.
+
+No product behavior should change.
+
+⸻
+
+Done Looks Like
+
+* npx tsc --noEmit exits with code 0
+* No TypeScript errors remain
+* The duplicate import in session-view.tsx is removed
+* The invalid argument to scheduleModelStalenessCheck() is fixed
+* No unrelated refactors are performed
+* Completion report includes before/after tsc results
+
+⸻
+
+Out of Scope
+
+Do not:
+
+* Refactor application logic
+* Change runtime behavior
+* Change function signatures unless absolutely required
+* Modify unrelated files
+* Suppress errors with any, @ts-ignore, or @ts-expect-error
+* Change tsconfig
+* Disable strictness
+* Hide errors instead of fixing them
+
+⸻
+
+Required Steps
+
+Step 1 — Run TypeScript First
+
+Run:
+
+npx tsc --noEmit
+
+Capture the full error output before editing.
+
+Do not rely only on the prior report.
+
+⸻
+
+Step 2 — Fix Duplicate Import
+
+File:
+
+client/src/pages/public/session-view.tsx
+
+Problem:
+
+isCannedNoUsableAnswerEnvelope is imported twice from:
+
+@shared/source-precedence
+
+Known locations:
+
+line ~27
+line ~42
+
+Required fix:
+
+Remove the duplicate import.
+
+Do not change usage.
+
+Do not rename the function.
+
+Do not alter any session-view logic.
+
+⸻
+
+Step 3 — Fix Invalid Argument
+
+File:
+
+server/routes.ts
+
+Known call site:
+
+line ~4484
+
+Problem:
+
+scheduleModelStalenessCheck(30_000)
+
+passes one argument to a zero-argument function.
+
+Function definition:
+
+server/lib/model-staleness-monitor.ts:506
+
+Signature:
+
+scheduleModelStalenessCheck(): void
+
+Required investigation:
+
+Open the function definition and determine whether it already controls its own delay internally.
+
+Required fix:
+
+If the function takes no delay and handles scheduling internally, change call site to:
+
+scheduleModelStalenessCheck()
+
+Do not change the function signature unless the function clearly already expects external delay support and the type signature is wrong.
+
+Default expected fix:
+
+scheduleModelStalenessCheck()
+
+⸻
+
+Step 4 — Run TypeScript Again
+
+Run:
+
+npx tsc --noEmit
+
+If new TypeScript errors appear, fix them too.
+
+Do not close this task while TypeScript is failing.
+
+⸻
+
+Completion Report Required
+
+Return:
+
+1. Initial tsc error output
+2. Files changed
+3. Exact import removed
+4. Exact scheduleModelStalenessCheck change
+5. Final npx tsc --noEmit result
+6. Confirmation that no @ts-ignore, @ts-expect-error, or any workaround was added
+7. Confirmation that no unrelated logic was changed
+
+⸻
+
+Final Acceptance Criteria
+
+This task is complete only when:
+
+* npx tsc --noEmit passes cleanly
+* The duplicate import is removed
+* The schedule function call matches its signature
+* No TypeScript errors remain
+* No unrelated behavior changes were introduced
+
+Task B — Mandate Enforcement System
+
+What & Why
+
+Project mandates currently exist as prose in replit.md and memory files.
+
+Agents can read them, ignore them, rationalize around them, or leave broken builds behind with no technical consequence.
+
+This task creates two enforcement mechanisms:
+
+1. A reusable TypeScript validation command
+2. A post-merge enforcement gate that prints the mandate list and fails if TypeScript is broken
+
+The goal is not to enforce every behavioral mandate automatically.
+
+The goal is to make key non-negotiables visible and make broken TypeScript impossible to silently merge past.
+
+⸻
+
+Done Looks Like
+
+* A reusable validation command named typecheck runs:
+
+npx tsc --noEmit
+
+* scripts/post-merge.sh prints a visible mandate banner before any other step
+* The banner is labeled:
+
+MANDATE ENFORCEMENT — NON-NEGOTIABLE
+
+* The banner contains the mandate list exactly as written in replit.md
+* The post-merge script runs TypeScript as its final step
+* If TypeScript fails, post-merge exits non-zero
+* No application logic changes are made
+
+⸻
+
+Critical Safety Rule
+
+Do not invent the mandate list.
+
+Do not paraphrase the mandate list.
+
+Do not summarize the mandate list.
+
+The banner must copy mandates exactly from the project source of truth.
+
+If exactly 13 mandates cannot be located, stop and report the mismatch.
+
+⸻
+
+Out of Scope
+
+Do not:
+
+* Change application behavior
+* Modify runtime code
+* Modify routes
+* Modify UI
+* Modify database code
+* Create new mandates
+* Paraphrase mandates
+* Enforce behavioral mandates with fake shell checks
+* Add brittle grep checks for subjective behavior
+* Change TypeScript strictness
+* Suppress TypeScript errors
+
+⸻
+
+Required Step 1 — Locate Validation Command Mechanism
+
+Before editing, search the repository for validation command registration.
+
+Run searches such as:
+
+grep -R "setValidationCommand" -n .
+grep -R "validation command" -n .
+grep -R "typecheck" -n .
+grep -R "ValidationCommand" -n .
+
+Required behavior:
+
+If setValidationCommand exists, use it.
+
+If setValidationCommand does not exist, do not invent an API.
+
+Instead:
+
+* identify the actual validation mechanism
+* report what exists
+* register typecheck using the project’s real mechanism
+
+If no validation-command mechanism exists, stop and report that the task cannot be completed as written without creating a new mechanism.
+
+⸻
+
+Required Step 2 — Register Typecheck Validation
+
+Register a named validation command:
+
+typecheck
+
+Command:
+
+npx tsc --noEmit
+
+This command must be independently runnable through the project validation system.
+
+Do not replace existing validations.
+
+Do not remove existing validations.
+
+⸻
+
+Required Step 3 — Locate The Mandate List
+
+Open:
+
+replit.md
+
+Find the mandate list.
+
+Required:
+
+* It must contain exactly 13 mandates
+* Copy each mandate exactly
+* Preserve numbering
+* Preserve wording
+
+If fewer or more than 13 mandates are found, stop and report:
+
+Mandate count mismatch. Expected 13, found [N].
+
+Do not proceed with a paraphrased banner.
+
+⸻
+
+Required Step 4 — Add Banner To Post-Merge Script
+
+File:
+
+scripts/post-merge.sh
+
+At the very top of the script, before Step 1 or any existing work, add an echo block that prints:
+
+============================================================
+MANDATE ENFORCEMENT — NON-NEGOTIABLE
+============================================================
+
+Then print all 13 mandates exactly as written in replit.md.
+
+This must be executable shell output, not a comment.
+
+Use cat <<'EOF' or equivalent to avoid escaping mistakes.
+
+Example structure:
+
+cat <<'EOF'
+============================================================
+MANDATE ENFORCEMENT — NON-NEGOTIABLE
+============================================================
+1. [exact mandate text]
+2. [exact mandate text]
+...
+13. [exact mandate text]
+============================================================
+EOF
+
+Do not paraphrase.
+
+Do not add commentary inside the mandate list.
+
+⸻
+
+Required Step 5 — Add Final TypeScript Gate To Post-Merge
+
+At the end of:
+
+scripts/post-merge.sh
+
+add a final step:
+
+echo "TypeScript clean build: REQUIRED. Any errors above must be fixed before this merge is valid."
+timeout 120s npx tsc --noEmit
+
+Required behavior:
+
+* If TypeScript passes, post-merge continues/exits successfully
+* If TypeScript fails, post-merge exits non-zero
+* The failure must not be swallowed with || true
+* Do not redirect errors away from the log
+
+If the environment does not support timeout, use the project’s existing timeout convention. Do not silently omit the timeout.
+
+⸻
+
+Required Step 6 — Run Validation
+
+Run:
+
+npx tsc --noEmit
+
+Then run or dry-run the post-merge script if safe:
+
+bash scripts/post-merge.sh
+
+If running the full post-merge script is unsafe because it performs destructive operations, report that and run the TypeScript command directly.
+
+⸻
+
+Completion Report Required
+
+Return:
+
+1. Whether setValidationCommand exists
+2. Where typecheck was registered
+3. Exact command registered for typecheck
+4. Confirmation that exactly 13 mandates were found
+5. Source location of the mandate list
+6. Confirmation that the banner prints before Step 1
+7. Confirmation that banner text was copied exactly
+8. Exact final TypeScript gate added
+9. Whether timeout 120s worked in the environment
+10. Final npx tsc --noEmit result
+11. Whether scripts/post-merge.sh was run or why it was not run
+12. Confirmation that no app logic was changed
+
+⸻
+
+Final Acceptance Criteria
+
+This task is complete only when:
+
+* typecheck exists as a named validation command
+* typecheck runs npx tsc --noEmit
+* scripts/post-merge.sh prints the mandate banner before any other step
+* The banner includes exactly 13 mandates copied from replit.md
+* Post-merge runs npx tsc --noEmit as its final gate
+* Post-merge fails if TypeScript fails
+* No behavioral application code was changed
+
+My pushback: Task A is safe. Task B is good but only if it refuses to invent missing infrastructure or mandate text.

@@ -1,0 +1,241 @@
+I agree with almost all of that, and I think you’ve now found something more important than either task:
+
+You’re starting to identify which recommendations are actual engineering controls and which are theater.
+
+My pushback/additions:
+
+⸻
+
+1. The mandate count problem is bigger than a count problem
+
+You correctly found:
+
+It’s 14, not 13.
+
+But I’d go further.
+
+Any task that says:
+
+Fail if mandate count != X
+
+is fundamentally wrong.
+
+Because the count is not the invariant.
+
+The invariant is:
+
+The mandate source was loaded successfully.
+
+Mandates can become:
+
+* 14
+* 15
+* 22
+
+without invalidating the system.
+
+So instead of:
+
+assert(count === 14)
+
+the enforcement should be:
+
+assert(MANDATE_SOURCE_PRESENT)
+assert(MANDATE_VERSION_PRESENT)
+
+and then display whatever is currently in the source.
+
+The count should never be hardcoded anywhere.
+
+⸻
+
+2. You’re absolutely right about banner duplication
+
+This is the strongest point in your review.
+
+Current proposal:
+
+replit.md
+contains mandates
+post-merge.sh
+contains mandates
+
+That creates two authoritative copies.
+
+That is exactly how drift starts.
+
+I would change #2025 to:
+
+Canonical Source
+
+replit.md
+
+Post Merge
+
+Print:
+
+MANDATE ENFORCEMENT
+Read:
+replit.md → MANDATE PREFLIGHT
+Version: X
+
+No duplication.
+
+No second copy.
+
+No drift.
+
+One source of truth.
+
+⸻
+
+3. The setValidationCommand issue is a real execution trap
+
+This is a classic agent failure mode.
+
+The plan currently assumes discovery.
+
+But discovery will fail because:
+
+grep project
+
+cannot find
+
+platform APIs
+
+So the task should explicitly say:
+
+setValidationCommand is a platform capability.
+Do not search the repository for its implementation.
+Use the project validation mechanism directly.
+
+Otherwise a diligent agent can literally follow instructions and still fail.
+
+⸻
+
+4. I’d add a “proof of enforcement” requirement
+
+Not proof of execution.
+
+Proof of enforcement.
+
+Because #2025 isn’t just creating a command.
+
+It’s creating governance infrastructure.
+
+Completion report should explicitly answer:
+
+1. Where is the canonical mandate source?
+2. What component references it?
+3. What happens when mandates change?
+4. How many copies of the mandate text exist in the repository after this task?
+
+Desired answer:
+
+1
+
+Anything greater than 1 means the task failed its own goal.
+
+⸻
+
+5. The biggest missing thing: validation commands are useless if task templates never invoke them
+
+This is still the largest architectural hole.
+
+You already caught:
+
+Registering typecheck doesn’t mean anyone runs it.
+
+Correct.
+
+So #2025 should not stop at:
+
+register typecheck
+
+It should also create:
+
+TASK COMPLETION CHECKLIST
+
+template.
+
+Example:
+
+Required before closing:
+[ ] typecheck
+[ ] tests
+[ ] task-specific validation
+[ ] proof included
+
+Because that’s where agent behavior actually changes.
+
+⸻
+
+6. I think the post-merge timeout should be 600, not 360
+
+This is one place I’d push back slightly.
+
+360 is probably enough.
+
+But this repository is already showing:
+
+* giant route files
+* huge runtime
+* large TS graph
+
+If the purpose is enforcement, not speed:
+
+600 seconds
+
+is safer.
+
+False failures destroy trust in validation systems.
+
+One false failure every week is enough for people to start ignoring them.
+
+⸻
+
+7. #2024 needs one more explicit prohibition
+
+I would add:
+
+Do not suppress errors.
+Prohibited:
+- @ts-ignore
+- @ts-expect-error
+- any casts added solely to satisfy TypeScript
+- disabling compiler options
+
+Because “fix TypeScript errors” without that sentence eventually turns into “hide TypeScript errors.”
+
+⸻
+
+What I would change right now
+
+For #2024
+
+Add:
+
+* error inventory before fixes
+* dead-remnant determination explicitly documented
+* no suppression directives
+
+For #2025
+
+Replace:
+
+print all mandates
+
+with:
+
+print pointer to canonical mandate source
+
+Add:
+
+* mandate versioning
+* task-plan preflight template
+* proof-of-enforcement reporting
+* 600s timeout
+* explicit statement that post-merge is a detector, not a blocker
+* explicit statement that behavioral mandates cannot be technically enforced
+
+Those changes would make the tasks substantially stronger and remove most of the remaining ambiguity.
