@@ -3714,3 +3714,9 @@ id = "oje8y0andf2r3MakJL8_q"
 uri = "file://.local/downloads/2009-completion-report.md"
 type = "text"
 title = "Task #2009 Completion Report — Adversarial Enforcement Fixes (A-1 through A-6)"
+
+[[outputs]]
+id = "iKiUZ_81dqLSqQl5x2yp0"
+uri = "file://.local/downloads/persona-comprehension-report.md"
+type = "text"
+title = "Persona Comprehension Gap Report"
