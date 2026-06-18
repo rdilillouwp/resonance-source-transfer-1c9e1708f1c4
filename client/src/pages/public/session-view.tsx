@@ -38,6 +38,7 @@ import { withholdReasonLine } from "@shared/publication-contract";
 import { getCoreFieldLabels } from "@shared/route-shell-labels";
 import { PublicationStateBanner } from "@/components/shared/publication-state-banner";
 import { ToneAdapter } from "@/components/shared/tone-adapter";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -1842,7 +1843,7 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   const confLevel = data.trustSignals?.confidenceLevel;
   const confColor = confLevel ? CONFIDENCE_GLANCE_COLORS[confLevel] : undefined;
   const items: { label: string; value: string; color?: string }[] = [
-    { label: "Completion", value: `${data.integrityScore}%` },
+    { label: "Completion", value: data.integrityScore != null ? `${data.integrityScore}%` : "—" },
     { label: "Steps", value: `${data.completedCount}/${data.routePhaseCount}` },
     { label: "Route", value: data.routeProfile },
     ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
@@ -2056,7 +2057,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
     ...(data.proof?.protocolVersion ? [`Version:           ${data.proof.protocolVersion}`] : []),
     ...(data.provider ? [`Provider:          ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
-    `Completion:        ${data.integrityScore}%`,
+    `Completion:        ${data.integrityScore != null ? `${data.integrityScore}%` : "N/A"}`,
     `Steps:             ${data.completedCount} / ${data.routePhaseCount}`,
     `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
     ...(data.trustSignals?.confidenceLevel ? [`Confidence:        ${data.trustSignals.confidenceLevel}`] : []),
@@ -2088,7 +2089,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
       lines.push(`Required:          ${Math.ceil(totalPh * 0.7)} of ${totalPh} (70%)`);
     }
     if (data.terminalClass === "FAILED_INTEGRITY_GATE") {
-      lines.push(`Integrity Score:   ${data.integrityScore} / 100 (minimum: 50)`);
+      lines.push(`Integrity Score:   ${data.integrityScore ?? "N/A"} / 100 (minimum: 50)`);
     }
     lines.push("");
     lines.push("[OUTPUT WITHHELD - Session did not meet minimum quality thresholds]");
@@ -2097,7 +2098,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
   } else {
     lines.push("=== PROTOCOL OUTPUT ===");
     lines.push("");
-    if (data.protocolOutput) {
+    if (data.protocolOutput && !isCannedNoUsableAnswerEnvelope(data.protocolOutput)) {
       const cleanOutput = parseDepthPreview(data.protocolOutput).cleanOutput;
       const sections = buildProtocolOutputSections(cleanOutput);
       lines.push(...sections);
@@ -3804,7 +3805,7 @@ export default function SessionView() {
               </div>
               <div className="space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Integrity Score</div>
-                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{effectiveData.integrityScore}%</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{effectiveData.integrityScore != null ? `${effectiveData.integrityScore}%` : "—"}</div>
               </div>
               {effectiveData.totalRetries > 0 && (
                 <div className="space-y-0.5">
@@ -3816,7 +3817,7 @@ export default function SessionView() {
           </div>
         )}
 
-        {effectiveData.protocolOutput && effectiveData.standardOutput && (
+        {effectiveData.protocolOutput && !isCannedNoUsableAnswerEnvelope(effectiveData.protocolOutput) && effectiveData.standardOutput && (
           <CollapsibleSection
             title="Comparative Analysis"
             icon={<ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}

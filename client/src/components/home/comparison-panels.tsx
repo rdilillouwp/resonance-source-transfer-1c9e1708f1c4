@@ -812,7 +812,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     : status?.protocolComplete
                     ? "Analysis Complete"
                     : "Deep Analysis")
-                : (status?.protocolComplete ? "Validated Analysis" : "Deep Analysis")}
+                : (publicState === "advisory" && hasUsableProtocolAnswer
+                    ? "Review Recommended"
+                    : status?.protocolComplete
+                    ? "Validated Analysis"
+                    : "Deep Analysis")}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
