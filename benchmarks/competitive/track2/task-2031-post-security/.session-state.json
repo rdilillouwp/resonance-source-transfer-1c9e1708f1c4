@@ -42,5 +42,9 @@
   "biz-03-r3": {
     "sessionId": 31707,
     "cookie": "resonance_csrf=7025606c9be9175ece877f279ed7b5871d21d905a0a03c1e68b16ef2e97aa91b; resonance_session=4dc62c3f-f81e-4ef9-95c9-29cd3f4cf732"
+  },
+  "rel-01-r3": {
+    "sessionId": 31710,
+    "cookie": "resonance_csrf=fec81ad39118e0ac19e6d2c7b37c37e924f1a7df3c4b74770e84b59c33c9a64b; resonance_session=caa793c1-c0f5-4105-8eb7-199d928576d8"
   }
 }
