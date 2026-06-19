@@ -1,4 +1,5 @@
 import { nanoid } from "nanoid";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { storage } from "../../storage";
 import type { BenchmarkFamily, BenchmarkCaseItem, InsertBenchmarkCaseResult, InsertBenchmarkCaseItem } from "../../../shared/schema";
 import { runSingleCase } from "./case-runner";
@@ -94,7 +95,7 @@ export async function runBenchmarkHarness(options: BenchmarkRunOptions = {}) {
     triggerType = "manual",
     runAllFamilies = false,
     includeHoldouts = false,
-    model = "gpt-4o",
+    model = OPENAI_DEFAULT_MODEL,
   } = options;
 
   const allFamilies = await storage.getBenchmarkFamilies();

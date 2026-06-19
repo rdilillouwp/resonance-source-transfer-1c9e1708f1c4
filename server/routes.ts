@@ -80,7 +80,7 @@ import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditP
 import { bindGate } from "./lib/background/lifecycle";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount, isProviderCreditExhausted, getFailoverProviders } from "./lib/runtime/providers";
+import { callModel, PROVIDER_DEFAULT_MODELS, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount, isProviderCreditExhausted, getFailoverProviders } from "./lib/runtime/providers";
 import { getProviderHealth } from "./lib/provider-health";
 import { buildBaselineConfig } from "./lib/runtime/baseline-config";
 import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine-bypass";
@@ -10271,7 +10271,7 @@ Rules:
 
       const analysisResult = await callModel({
         provider: "openai",
-        model: "gpt-4o",
+        model: PROVIDER_DEFAULT_MODELS.openai,
         messages: [
           {
             role: "system",

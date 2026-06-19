@@ -16,7 +16,7 @@
 //   • Benchmark scorer scripts
 
 export const OPENAI_DEFAULT_MODEL: string =
-  process.env.OPENAI_DEFAULT_MODEL ?? "gpt-4o";
+  process.env.OPENAI_DEFAULT_MODEL ?? "gpt-5";
 
 // AUDIT-APPROVED (scope-creep remediation, Jun 2026): user-directed upgrade set this to
 // "gpt-5-mini". Autonomously reverted to "gpt-4o-mini" on Jun 14 — that revert was wrong.

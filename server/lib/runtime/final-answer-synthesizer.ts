@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult, SynthesisJsonResponseFormat } from "./providers/openai";
+import { PROVIDER_DEFAULT_MODELS } from "./providers";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { truthIntegrityGate } from "@shared/truth-integrity";
@@ -4097,7 +4098,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 
   try {
     const result = await withConcurrencyThrottle(
-      () => callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
+      () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
       { sessionId: sessionId ?? undefined },
     );
     pushSynthesisReceipt(result.providerRequestId);
@@ -5114,6 +5115,12 @@ async function generateScanLayer(
   const isDecisional = isDecisionalShape(questionShape);
   if (!isDecisional && !hasAdversarial) {
     console.log(`[SCAN-LAYER] Skipping scan layer — question shape is "${questionShape}" (not decisional)`);
+    return "";
+  }
+
+  const _scanParSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
+  if (_scanParSubtype === "relationship_interpersonal" || _scanParSubtype === "grief_loss") {
+    console.log(`[SCAN-LAYER] Skipping scan layer — PAR warm domain (${_scanParSubtype}); decisional format is not appropriate`);
     return "";
   }
 
@@ -6921,9 +6928,11 @@ function applyConstraintOverride(
   }
 
   const domain = detectPromptDomain(userInput);
+  const _coParSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
+  const _isWarmOverride = _coParSubtype === "relationship_interpersonal" || _coParSubtype === "grief_loss";
   let overrideDecision: string;
 
-  if (domain === "startup" || domain === "career") {
+  if (!_isWarmOverride && (domain === "startup" || domain === "career")) {
     overrideDecision = "Do not quit your job";
   } else if (domain === "compliance" || domain === "ethics") {
     overrideDecision = "Do not act until you have documented protection in place";
@@ -6974,6 +6983,8 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock, nextActionsBlock } = parsed;
   const { detected: hasAdversarial } = detectAdversarialContent(userInput);
   const enforcements: string[] = [];
+  const _parSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
+  const _isWarmDomain = _parSubtype === "relationship_interpersonal" || _parSubtype === "grief_loss";
 
   let decisionResult = validateDecision(decisionLine, scanLines);
   if (!decisionResult.valid && decisionLine) {
@@ -6997,13 +7008,13 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       let binaryDecision = "";
       if (quitTerms.test(userLower) || stayTerms.test(userLower)) {
         if (stayTerms.test(combinedText) && !quitTerms.test(combinedText)) {
-          binaryDecision = "Do not quit your job";
+          binaryDecision = _isWarmDomain ? "Address the core interpersonal dynamic directly" : "Do not quit your job";
         } else if (quitTerms.test(combinedText) && !stayTerms.test(combinedText)) {
           binaryDecision = "Quit your job";
         } else {
           const staySignals = (combinedText.match(/\b(stay|keep|remain|maintain|do not quit|don'?t quit|do not leave|don'?t leave|not yet|hold)\b/gi) || []).length;
           const quitSignals = (combinedText.match(/\b(quit|leave|resign|go all in|commit fully|jump|walk away|take the leap)\b/gi) || []).length;
-          binaryDecision = staySignals >= quitSignals ? "Do not quit your job" : "Quit your job";
+          binaryDecision = _isWarmDomain ? "Address the core interpersonal dynamic directly" : (staySignals >= quitSignals ? "Do not quit your job" : "Quit your job");
         }
       } else if (discloseTerms.test(userLower) || noDiscloseTerms.test(userLower)) {
         const discloseSignals = (combinedText.match(/\b(disclose|escalate|report|transparency|obligation|must)\b/gi) || []).length;
@@ -7011,7 +7022,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         binaryDecision = discloseSignals >= hideSignals ? "Push for formal disclosure" : "Do not disclose";
       } else {
         binaryDecision = decision.replace(/\b(while|instead|but also|however|phase|test|plan|approach|strategy|hybrid|both|for now|at this stage|yet|first)\b/gi, "").replace(/\s{2,}/g, " ").replace(/^[,;\s]+/, "").replace(/[,;\s]+$/, "").trim();
-        if (binaryDecision.length < 5) binaryDecision = "Do not quit your job";
+        if (binaryDecision.length < 5) binaryDecision = _isWarmDomain ? "Address the core interpersonal dynamic directly" : "Do not quit your job";
       }
       decision = binaryDecision;
     }
@@ -7116,7 +7127,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
 
     if (dom.type === "financial") {
       const mentionsFinancial = /\b(financial|income|family|dependent|stability|revenue|money)\b/i.test(riskBody);
-      if (!mentionsFinancial) {
+      if (!mentionsFinancial && !_isWarmDomain) {
         if (coDomain === "startup" || coDomain === "career") {
           riskLine = "PRIMARY RISK: Income loss without replacement revenue — quitting eliminates the financial floor that dependents rely on, with no validated fallback";
         } else {
@@ -7126,7 +7137,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       }
     } else if (dom.type === "dependency") {
       const mentionsDependents = /\b(family|dependent|child|spouse|others|household)\b/i.test(riskBody);
-      if (!mentionsDependents) {
+      if (!mentionsDependents && !_isWarmDomain) {
         riskLine = "PRIMARY RISK: Irreversible harm to dependents — the decision removes the stability that others rely on, with no independent mitigation";
         needsRiskAlign = true;
       }
@@ -7155,7 +7166,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     if (!postAlignValidation.aligned) {
       console.log(`[CDL] Post-alignment validation failures: ${postAlignValidation.failures.join("; ")}`);
       for (const f of postAlignValidation.failures) {
-        if (f.startsWith("RISK_MISMATCH") && dom.type === "financial") {
+        if (f.startsWith("RISK_MISMATCH") && dom.type === "financial" && !_isWarmDomain) {
           riskLine = "PRIMARY RISK: Income loss without replacement revenue — quitting eliminates the financial floor that dependents rely on, with no validated fallback";
           enforcements.push("PRIMARY_RISK_FORCED_ALIGNMENT");
           riskResult = validatePrimaryRisk(riskLine);

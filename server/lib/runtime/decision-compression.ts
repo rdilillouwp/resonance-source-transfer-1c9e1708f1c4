@@ -25,6 +25,7 @@
  */
 
 import { callOpenAI } from "./providers/openai";
+import { PROVIDER_DEFAULT_MODELS } from "./providers";
 import { LOCKED_SECTION_TITLES, validateLockedFormat } from "./decision-serializers";
 import { detectCognitiveMode as _detectCognitiveMode1701 } from "./cognitive-mode";
 
@@ -343,7 +344,7 @@ export async function compressDecisionOutput(
     const timeoutId = setTimeout(() => abortController.abort(), 30_000);
 
     try {
-      const result = await callOpenAI(messages, "gpt-4o", maxTokens, abortController.signal);
+      const result = await callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, abortController.signal);
       compressed = result.output?.trim() ?? "";
     } finally {
       clearTimeout(timeoutId);

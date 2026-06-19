@@ -41,7 +41,7 @@ import {
   detectPersonalAdvisoryListicle,
   runPersonalAdvisoryQualityGate,
 } from "./personal-advisory-quality-gate";
-import { callModel } from "./providers";
+import { callModel, PROVIDER_DEFAULT_MODELS } from "./providers";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -894,7 +894,7 @@ async function gateOneOutput(
     const result = await raceTimeout(
       callModel({
         provider: "openai",
-        model: "gpt-4o",
+        model: PROVIDER_DEFAULT_MODELS.openai,
         messages: [
           { role: "system", content: repairSystemPrompt },
           { role: "user", content: repairUserPrompt },

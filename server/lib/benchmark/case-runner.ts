@@ -1,4 +1,5 @@
 import { callModel } from "../runtime/providers";
+import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { runStructuralScoring, type ScoringContext, type CheckWeights } from "./structural-scorer";
 import type { BenchmarkCaseItem } from "../../../shared/schema";
 
@@ -43,7 +44,7 @@ function parseScoringRules(raw: unknown): ScoringRules {
 }
 
 export async function runSingleCase(input: CaseRunInput): Promise<CaseRunOutput> {
-  const { caseItem, model = "gpt-4o", isBenchmarkRun = true } = input;
+  const { caseItem, model = OPENAI_DEFAULT_MODEL, isBenchmarkRun = true } = input;
 
   const systemPrompt = [
     "You are a reasoning engine under evaluation.",

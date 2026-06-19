@@ -1,4 +1,4 @@
-import { callModel } from "./lib/runtime/providers";
+import { callModel, PROVIDER_DEFAULT_MODELS } from "./lib/runtime/providers";
 
 export type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
 
@@ -114,7 +114,7 @@ Rules:
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o",
+    model: PROVIDER_DEFAULT_MODELS.openai,
     messages: [
       { role: "system", content: prompt },
       {

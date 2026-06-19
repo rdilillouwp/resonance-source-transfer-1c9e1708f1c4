@@ -8,6 +8,7 @@ import { requireAdminToken, logApiError } from "../lib/http/helpers";
 import { loadProtocolDefinition } from "../lib/http/route-helpers";
 import { logSessionEvent } from "../lib/runtime/audit-logger";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "../lib/runtime/failure-hardening-engine";
+import { OPENAI_DEFAULT_MODEL } from "../lib/runtime/providers/model-defaults";
 
 const router = Router();
 
@@ -139,17 +140,17 @@ router.get("/api/admin/operations/summary", async (req, res) => {
 
     const modelCostResult = await db.execute(sql`
       SELECT
-        COALESCE(a.details->>'model', 'gpt-4o') AS model,
+        COALESCE(a.details->>'model', ${sql.raw("'" + OPENAI_DEFAULT_MODEL + "'")}) AS model,
         COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS prompt_tokens,
         COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS completion_tokens
       FROM audit_logs a
       WHERE a.action IN ('phase_passed', 'phase_failed')
         AND a.details->>'promptTokens' IS NOT NULL
-      GROUP BY COALESCE(a.details->>'model', 'gpt-4o')
+      GROUP BY COALESCE(a.details->>'model', ${sql.raw("'" + OPENAI_DEFAULT_MODEL + "'")})
     `);
     const modelCostRows = (modelCostResult as unknown as { rows: ModelCostRow[] }).rows || [];
     const totalCost = modelCostRows.reduce((sum: number, r: ModelCostRow) => {
-      return sum + estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
+      return sum + estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? OPENAI_DEFAULT_MODEL));
     }, 0);
     const avgCostPerSession = totalSessions > 0 ? totalCost / totalSessions : 0;
 
@@ -172,7 +173,7 @@ router.get("/api/admin/operations/summary", async (req, res) => {
     const routeCostResult = await db.execute(sql`
       SELECT
         s.route_profile,
-        COALESCE(a.details->>'model', 'gpt-4o') AS model,
+        COALESCE(a.details->>'model', ${sql.raw("'" + OPENAI_DEFAULT_MODEL + "'")}) AS model,
         COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS prompt_tokens,
         COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS completion_tokens
       FROM sessions s
@@ -180,13 +181,13 @@ router.get("/api/admin/operations/summary", async (req, res) => {
         AND a.action IN ('phase_passed', 'phase_failed')
         AND a.details->>'promptTokens' IS NOT NULL
       WHERE s.status IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'running', 'in_progress')
-      GROUP BY s.route_profile, COALESCE(a.details->>'model', 'gpt-4o')
+      GROUP BY s.route_profile, COALESCE(a.details->>'model', ${sql.raw("'" + OPENAI_DEFAULT_MODEL + "'")})
     `);
     const routeCostRows = (routeCostResult as { rows: Record<string, unknown>[] }).rows || [];
     const routeCostMap = new Map<string, number>();
     for (const r of routeCostRows) {
       const rp = String(r.route_profile ?? "unknown");
-      const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
+      const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? OPENAI_DEFAULT_MODEL));
       routeCostMap.set(rp, (routeCostMap.get(rp) || 0) + cost);
     }
     const routeProfiles = routeRows.map((r: RouteRow) => {
@@ -273,7 +274,7 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
           promptTokens: pt,
           completionTokens: ct,
           estimatedCost: (pt > 0 || ct > 0)
-            ? estimateCost(pt, ct, String(p.model ?? "gpt-4o"))
+            ? estimateCost(pt, ct, String(p.model ?? OPENAI_DEFAULT_MODEL))
             : 0,
         };
       });
@@ -370,14 +371,14 @@ router.get("/api/admin/operations/trends", async (req, res) => {
     const modelCostByDayResult = await db.execute(sql`
       SELECT
         DATE(a.created_at) AS day,
-        COALESCE(a.details->>'model', 'gpt-4o') AS model,
+        COALESCE(a.details->>'model', ${sql.raw("'" + OPENAI_DEFAULT_MODEL + "'")}) AS model,
         COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS prompt_tokens,
         COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS completion_tokens
       FROM audit_logs a
       WHERE a.action IN ('phase_passed', 'phase_failed')
         AND a.details->>'promptTokens' IS NOT NULL
         AND a.created_at >= NOW() - INTERVAL '30 days'
-      GROUP BY DATE(a.created_at), COALESCE(a.details->>'model', 'gpt-4o')
+      GROUP BY DATE(a.created_at), COALESCE(a.details->>'model', ${sql.raw("'" + OPENAI_DEFAULT_MODEL + "'")})
     `);
 
     const latencyResult = await db.execute(sql`
@@ -402,7 +403,7 @@ router.get("/api/admin/operations/trends", async (req, res) => {
     const dayCostMap = new Map<string, number>();
     for (const r of ((modelCostByDayResult as { rows: Record<string, unknown>[] }).rows || [])) {
       const dayStr = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
-      const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
+      const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? OPENAI_DEFAULT_MODEL));
       dayCostMap.set(dayStr, (dayCostMap.get(dayStr) || 0) + cost);
     }
 

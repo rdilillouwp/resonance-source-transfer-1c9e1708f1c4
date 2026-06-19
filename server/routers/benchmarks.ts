@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { OPENAI_DEFAULT_MODEL } from "../lib/runtime/providers/model-defaults";
 import { logRoute } from "../lib/logging/route-logger";
 import { randomUUID } from "crypto";
 import { storage } from "../storage";
@@ -41,8 +42,8 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
     if (!benchmark) return res.status(404).json({ message: "Benchmark not found" });
 
     const { baselineModel, pipelineModel } = req.body || {};
-    const bModel = baselineModel || "gpt-4o";
-    const pModel = pipelineModel || "gpt-4o";
+    const bModel = baselineModel || OPENAI_DEFAULT_MODEL;
+    const pModel = pipelineModel || OPENAI_DEFAULT_MODEL;
 
     const resultRow = await storage.createBenchmarkResult({
       benchmarkId: benchmark.id,
@@ -392,8 +393,8 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
     const validModelIds = new Set(AVAILABLE_MODELS.map((m: { id: string }) => m.id));
     const { category, limit: batchLimit, baselineModel, pipelineModel, name } = req.body;
     const maxRuns = Math.min(Number(batchLimit) || 25, 50);
-    const bModel = baselineModel && validModelIds.has(baselineModel) ? baselineModel : "gpt-4o";
-    const pModel = pipelineModel && validModelIds.has(pipelineModel) ? pipelineModel : "gpt-4o";
+    const bModel = baselineModel && validModelIds.has(baselineModel) ? baselineModel : OPENAI_DEFAULT_MODEL;
+    const pModel = pipelineModel && validModelIds.has(pipelineModel) ? pipelineModel : OPENAI_DEFAULT_MODEL;
 
     const allBenchmarks = await storage.listBenchmarks();
     let candidates = category

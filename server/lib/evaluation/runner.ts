@@ -1,4 +1,4 @@
-import { callModel } from "../runtime/providers/index";
+import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers/index";
 import { normalizeLoopBound } from "../util/normalize-loop-bound";
 import { PERSONAS, EVALUATION_DIMENSIONS, PRICING_TIER_DESCRIPTION, type Persona } from "./persona-config";
 
@@ -343,7 +343,7 @@ Important rules:
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o",
+    model: PROVIDER_DEFAULT_MODELS.openai,
     messages: [
       {
         role: "system",
@@ -412,7 +412,7 @@ Return your response in this EXACT JSON format:
 
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4o",
+    model: PROVIDER_DEFAULT_MODELS.openai,
     messages: [
       {
         role: "system",

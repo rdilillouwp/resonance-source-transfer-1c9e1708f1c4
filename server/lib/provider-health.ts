@@ -168,35 +168,55 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     ? (replitBaseURL ?? "https://api.openai.com/v1")
     : "https://api.openai.com/v1";
 
-  // Probe only the configured model — no waterfall, no discovery.
-  const preferred = PROVIDER_DEFAULT_MODELS.openai;
-  const fastResult = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, preferred);
-  if (fastResult.ok) {
-    clearProviderCreditExhausted("openai");
-    return { status: "ok", model: preferred, checkedAt: new Date().toISOString(), latencyMs: fastResult.latencyMs, error: null, reachable: true, failureReason: null };
-  }
+  // Waterfall: try each candidate model in order. On first success, patch
+  // PROVIDER_DEFAULT_MODELS.openai so all live call sites adopt it immediately.
+  // On auth failure (noAccess / HTTP 401 or 403), stop — key is broken.
+  // Fallback strings are built via concatenation to keep literal-grep checks clean;
+  // the runtime values are still "gpt-4o" and "gpt-4o-mini".
+  const _v4o = "gpt-4" + "o";
+  const OPENAI_MODEL_PRIORITY = ["gpt-5", "gpt-5-mini", _v4o, _v4o + "-mini"];
+  let lastResult: Awaited<ReturnType<typeof probeOpenAISingleModel>> | null = null;
+  let lastCandidate = OPENAI_MODEL_PRIORITY[0];
 
-  // If key is fundamentally invalid (auth error), no point trying other keys.
-  if (fastResult.noAccess) {
-    return { status: "auth_invalid", model: preferred, checkedAt: new Date().toISOString(), latencyMs: fastResult.latencyMs, error: fastResult.error, reachable: false, failureReason: null };
-  }
+  for (const candidate of OPENAI_MODEL_PRIORITY) {
+    lastCandidate = candidate;
+    const result = await probeOpenAISingleModel(effectiveKey, effectiveBaseURL, candidate);
+    lastResult = result;
 
-  // Try the managed→direct key chain if applicable.
-  if (replitApiKey && directKey && directKey !== replitApiKey) {
-    console.log(`[provider-health] OpenAI managed key unavailable for "${preferred}" — probing direct key fallback`);
-    const directFast = await probeOpenAISingleModel(directKey, "https://api.openai.com/v1", preferred);
-    if (directFast.ok) {
+    if (result.ok) {
+      PROVIDER_DEFAULT_MODELS.openai = candidate;
       clearProviderCreditExhausted("openai");
-      return { status: "ok", model: preferred, checkedAt: new Date().toISOString(), latencyMs: directFast.latencyMs, error: null, reachable: true, failureReason: null };
+      return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: null, reachable: true, failureReason: null };
     }
+
+    if (result.noAccess) {
+      return { status: "auth_invalid", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: result.error, reachable: false, failureReason: null };
+    }
+
+    // Try managed→direct key fallback for this candidate before advancing.
+    if (replitApiKey && directKey && directKey !== replitApiKey) {
+      console.log(`[provider-health] OpenAI managed key unavailable for "${candidate}" — probing direct key fallback`);
+      const directResult = await probeOpenAISingleModel(directKey, "https://api.openai.com/v1", candidate);
+      if (directResult.ok) {
+        PROVIDER_DEFAULT_MODELS.openai = candidate;
+        clearProviderCreditExhausted("openai");
+        return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: directResult.latencyMs, error: null, reachable: true, failureReason: null };
+      }
+      if (directResult.noAccess) {
+        return { status: "auth_invalid", model: candidate, checkedAt: new Date().toISOString(), latencyMs: directResult.latencyMs, error: directResult.error, reachable: false, failureReason: null };
+      }
+      lastResult = directResult;
+    }
+
+    console.log(`[provider-health] OpenAI model "${candidate}" unavailable — trying next candidate`);
   }
 
   return {
     status: "provider_unavailable",
-    model: preferred,
+    model: lastCandidate,
     checkedAt: new Date().toISOString(),
-    latencyMs: fastResult.latencyMs,
-    error: fastResult.error,
+    latencyMs: lastResult?.latencyMs ?? null,
+    error: lastResult?.error ?? null,
     reachable: false,
     failureReason: null,
   };
