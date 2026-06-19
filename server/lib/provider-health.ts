@@ -213,7 +213,7 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
 
   return {
     status: "provider_unavailable",
-    model: lastCandidate,
+    model: OPENAI_MODEL_PRIORITY[0],
     checkedAt: new Date().toISOString(),
     latencyMs: lastResult?.latencyMs ?? null,
     error: lastResult?.error ?? null,

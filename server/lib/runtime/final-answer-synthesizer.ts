@@ -6927,12 +6927,17 @@ function applyConstraintOverride(
     return { decisionLine, overrideApplied: false, overrideConstraint: null, dominanceResult };
   }
 
-  const domain = detectPromptDomain(userInput);
+  // Warm domains (relationship/grief) must never receive career-framed override text.
+  // Full suppression: return immediately with no override applied.
   const _coParSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
-  const _isWarmOverride = _coParSubtype === "relationship_interpersonal" || _coParSubtype === "grief_loss";
+  if (_coParSubtype === "relationship_interpersonal" || _coParSubtype === "grief_loss") {
+    return { decisionLine, overrideApplied: false, overrideConstraint: null, dominanceResult };
+  }
+
+  const domain = detectPromptDomain(userInput);
   let overrideDecision: string;
 
-  if (!_isWarmOverride && (domain === "startup" || domain === "career")) {
+  if (domain === "startup" || domain === "career") {
     overrideDecision = "Do not quit your job";
   } else if (domain === "compliance" || domain === "ethics") {
     overrideDecision = "Do not act until you have documented protection in place";
@@ -7010,7 +7015,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         if (stayTerms.test(combinedText) && !quitTerms.test(combinedText)) {
           binaryDecision = _isWarmDomain ? "Address the core interpersonal dynamic directly" : "Do not quit your job";
         } else if (quitTerms.test(combinedText) && !stayTerms.test(combinedText)) {
-          binaryDecision = "Quit your job";
+          binaryDecision = _isWarmDomain ? "Address the core interpersonal dynamic directly" : "Quit your job";
         } else {
           const staySignals = (combinedText.match(/\b(stay|keep|remain|maintain|do not quit|don'?t quit|do not leave|don'?t leave|not yet|hold)\b/gi) || []).length;
           const quitSignals = (combinedText.match(/\b(quit|leave|resign|go all in|commit fully|jump|walk away|take the leap)\b/gi) || []).length;
