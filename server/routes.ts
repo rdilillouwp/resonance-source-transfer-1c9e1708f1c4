@@ -762,18 +762,18 @@ async function runSequentialLoop(
   const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)
     ? 60 * 60 * 1000
     : 30 * 60 * 1000;
-  // Task #1272 — per-session orchestration wall-clock cap.
-  // Env-flag-gated (SESSION_WALLCLOCK_CAP_MS). Default: 8 minutes.
-  // Fires BEFORE the legacy 30-min harness guard so long-running sessions
-  // are terminated cleanly via the V2 chokepoint (withheld /
-  // WITHHELD_ORCHESTRATION_TIMEOUT) rather than the raw markSessionFailed
-  // path. Extended profiles (test_mode*) skip the cap entirely.
-  const _rawWallclockCap = process.env.SESSION_WALLCLOCK_CAP_MS;
-  const SESSION_WALLCLOCK_CAP_MS: number | null = EXTENDED_ROUTE_PROFILES.has(routeProfile)
+  // Activity-based inactivity cap (replaces Task #1272 wall-clock cap).
+  // Uses session.updatedAt — refreshed every 120s by the phase-controller
+  // heartbeat and on every phase completion via touchLastPhaseCompleted /
+  // touchSessionHeartbeat. An actively-running session never appears idle.
+  // A genuinely-stuck session (no heartbeat, no phase progress) is killed
+  // after SESSION_INACTIVITY_CAP_MS of silence. Extended profiles skip it.
+  const _rawInactivityCap = process.env.SESSION_INACTIVITY_CAP_MS;
+  const SESSION_INACTIVITY_CAP_MS: number | null = EXTENDED_ROUTE_PROFILES.has(routeProfile)
     ? null // disabled for test/sequential profiles — they have 60-min harness
-    : typeof _rawWallclockCap === "string" && /^\d+$/.test(_rawWallclockCap.trim())
-      ? Math.max(1, parseInt(_rawWallclockCap.trim(), 10))
-      : 8 * 60 * 1000; // 8-minute default
+    : typeof _rawInactivityCap === "string" && /^\d+$/.test(_rawInactivityCap.trim())
+      ? Math.max(1, parseInt(_rawInactivityCap.trim(), 10))
+      : 5 * 60 * 1000; // 5-minute inactivity default
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const essentialCorePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6"]);
@@ -808,75 +808,75 @@ async function runSequentialLoop(
       }
 
       const sessionElapsedMs = Date.now() - sessionCreatedAt;
-      // Task #1272 — orchestration wall-clock cap (fires before the 30-min harness guard).
-      if (SESSION_WALLCLOCK_CAP_MS !== null && sessionElapsedMs >= SESSION_WALLCLOCK_CAP_MS) {
-        const capMinutes = Math.round(SESSION_WALLCLOCK_CAP_MS / 60000);
-        console.error(
-          `[SEQ-CAP] Session ${sessionId} exceeded orchestration wall-clock cap of ${capMinutes} minutes ` +
-          `(elapsed: ${Math.round(sessionElapsedMs / 1000)}s) — terminating via V2 withheld path`,
-        );
-        await storage.createAuditLog({
-          sessionId,
-          action: "session_wallclock_cap_exceeded",
-          details: {
-            elapsedMs: sessionElapsedMs,
-            capMs: SESSION_WALLCLOCK_CAP_MS,
-            capMinutes,
-            routeProfile,
-            phaseIndex: i,
-            completedPhases: [...completedPhaseIds],
-          },
-        });
-        try {
-          const { persistCanonicalTerminalState } = await import("./lib/runtime/finalization-gate");
-          await persistCanonicalTerminalState(
-            sessionId,
-            current?.status ?? null,
-            "failed",
-            "withheld",
-            {
-              reason: "orchestration_timeout",
-              publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT",
-            },
+      // Activity-based inactivity cap (fires before the 30-min harness guard).
+      // Uses current.updatedAt — kept fresh by the 120s phase-controller heartbeat
+      // and by every phase completion. Kills only genuinely idle sessions.
+      if (SESSION_INACTIVITY_CAP_MS !== null) {
+        const lastActivity = current?.updatedAt
+          ? new Date(current.updatedAt).getTime()
+          : sessionCreatedAt;
+        const msSinceActivity = Date.now() - lastActivity;
+        if (msSinceActivity >= SESSION_INACTIVITY_CAP_MS) {
+          const capMinutes = Math.round(SESSION_INACTIVITY_CAP_MS / 60000);
+          console.error(
+            `[SEQ-INACTIVITY] Session ${sessionId} inactive for ${Math.round(msSinceActivity / 1000)}s ` +
+            `(cap=${capMinutes}min, lastActivity=${new Date(lastActivity).toISOString()}) — terminating via V2 withheld path`,
           );
-          // Task #1669 (updated): emit WATCHDOG_CANONICAL_FAILURE_CLOSURE on the active V2 happy
-          // path so every orchestration-cap termination leaves an observable sentinel in
-          // audit_logs — consistent with the canonical invariant contract that requires
-          // WATCHDOG_CANONICAL_FAILURE_CLOSURE for ALL watchdog and orchestration-cap terminations.
-          // The `source` field distinguishes orchestration-cap closures from stale-session
-          // cleanups without requiring a separate event name.
-          storage.createAuditLog({
+          await storage.createAuditLog({
             sessionId,
-            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+            action: "session_inactivity_cap_exceeded",
             details: {
-              reason: "ORCHESTRATION_CAP_EXCEEDED",
-              humanReason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
-              source: "runSequentialLoop.orchestration_cap_v2_path",
-              priorStatus: current?.status ?? "in_progress",
-              priorPublicationState: current?.publicationState ?? null,
+              msSinceActivity,
+              capMs: SESSION_INACTIVITY_CAP_MS,
+              capMinutes,
+              lastActivityIso: new Date(lastActivity).toISOString(),
+              sessionElapsedMs,
+              routeProfile,
+              phaseIndex: i,
+              completedPhases: [...completedPhaseIds],
             },
-          }).catch((e: unknown) => console.warn(`[SEQ-CAP] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
-        } catch (capErr) {
-          console.error(`[SEQ-CAP] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
-          // Task #1639: machine-readable failure code written to sessions row;
-          // human-readable text recorded in audit log details only.
-          await storage.markSessionFailedWithRetry(sessionId, i, "ORCHESTRATION_CAP_EXCEEDED");
-          // Emit WATCHDOG_CANONICAL_FAILURE_CLOSURE (canonical contract: all watchdog and
-          // orchestration-cap terminations use this event; source field differentiates paths).
-          storage.createAuditLog({
-            sessionId,
-            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
-            details: {
-              reason: "ORCHESTRATION_CAP_EXCEEDED",
-              humanReason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
-              source: "runSequentialLoop.orchestration_cap_fallback",
-              priorStatus: current?.status ?? "in_progress",
-              priorPublicationState: current?.publicationState ?? null,
-            },
-          }).catch((e: unknown) => console.warn(`[SEQ-CAP] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE fallback (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
+          });
+          try {
+            const { persistCanonicalTerminalState } = await import("./lib/runtime/finalization-gate");
+            await persistCanonicalTerminalState(
+              sessionId,
+              current?.status ?? null,
+              "failed",
+              "withheld",
+              {
+                reason: "orchestration_timeout",
+                publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT",
+              },
+            );
+            storage.createAuditLog({
+              sessionId,
+              action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+              details: {
+                reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED",
+                humanReason: `Session inactive for ${Math.round(msSinceActivity / 1000)}s (cap=${capMinutes}min)`,
+                source: "runSequentialLoop.inactivity_cap_v2_path",
+                priorStatus: current?.status ?? "in_progress",
+                priorPublicationState: current?.publicationState ?? null,
+              },
+            }).catch((e: unknown) => console.warn(`[SEQ-INACTIVITY] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
+          } catch (capErr) {
+            console.error(`[SEQ-INACTIVITY] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
+            await storage.markSessionFailedWithRetry(sessionId, i, "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED");
+            storage.createAuditLog({
+              sessionId,
+              action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+              details: {
+                reason: "ORCHESTRATION_INACTIVITY_CAP_EXCEEDED",
+                humanReason: `Session inactive for ${Math.round(msSinceActivity / 1000)}s (cap=${capMinutes}min)`,
+                source: "runSequentialLoop.inactivity_cap_fallback",
+                priorStatus: current?.status ?? "in_progress",
+                priorPublicationState: current?.publicationState ?? null,
+              },
+            }).catch((e: unknown) => console.warn(`[SEQ-INACTIVITY] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE fallback (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
+          }
+          await storage.restoreSessionCredits(sessionId);
+          break;
         }
-        await storage.restoreSessionCredits(sessionId);
-        break;
       }
       if (sessionElapsedMs >= SESSION_MAX_RUNTIME_MS) {
         const maxMinutes = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
