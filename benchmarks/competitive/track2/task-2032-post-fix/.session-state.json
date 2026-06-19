@@ -1,0 +1,74 @@
+{
+  "biz-02-r1": {
+    "sessionId": 31794,
+    "cookie": "resonance_csrf=10a218f80f2a6f22f35c465e3bd5334c3200510ce1ba5f2cd9ca3f9de76a0d19; resonance_session=54d36f0f-3977-4e7a-8fe8-0ec25e7a5fe5"
+  },
+  "biz-01-r2": {
+    "sessionId": 31793,
+    "cookie": "resonance_csrf=1ae8a1f7398338a536692c4c7db5f0e4896259e959b5d13eff44393da8ce469f; resonance_session=2b49e15c-f94a-4ac2-8db8-d9e778454c09"
+  },
+  "biz-01-r3": {
+    "sessionId": 31796,
+    "cookie": "resonance_csrf=65f8efade90eeb631b638039589db7c5a7fad1e5286161ba51b56b978901a12f; resonance_session=a3e501ee-46dc-4cc5-9f97-258d332ce846"
+  },
+  "biz-01-r1": {
+    "sessionId": 31795,
+    "cookie": "resonance_csrf=ee9cab1a3980eeef07c04c0dbcfb19f91586dc81361e9309a04513ae3fd53bbb; resonance_session=791c4279-d9fe-44ad-af46-258b7dff246b"
+  },
+  "biz-02-r2": {
+    "sessionId": 31799,
+    "cookie": "resonance_csrf=fe91af507b4126386628cb35ccc61667675f19f263a9f1bf92989ddb4139080a; resonance_session=2059bbe3-f1f9-4150-accc-7ef1fbe8987e"
+  },
+  "biz-02-r3": {
+    "sessionId": 31800,
+    "cookie": "resonance_csrf=7cd2dc6fb86720a9afd3ae9c92f366e50e3711662341aec98506477ee49a313f; resonance_session=c4f30d33-3694-48b2-9dc4-de621fd892b0"
+  },
+  "biz-03-r1": {
+    "sessionId": 31798,
+    "cookie": "resonance_csrf=54c394c5e8ce27e3e0d7b09d427a4d41c1e72730ec980575cd9387f4668a8c54; resonance_session=eb2201f6-bc58-4789-9129-73e56cf30f58"
+  },
+  "biz-03-r2": {
+    "sessionId": 31797,
+    "cookie": "resonance_csrf=afae426ab3cedc816cfe4e4b2b9c93d793bfec0cd1914f56fca09c0f7514555b; resonance_session=eca501f0-907e-4a79-9cb2-c0af2e64231c"
+  },
+  "biz-03-r3": {
+    "sessionId": 31801,
+    "cookie": "resonance_csrf=54f24b36c2d1a467ba28cacb271cb7f1b44998a463ec0d2f0d3df221074eb4d9; resonance_session=15a9058f-6577-4e9e-aaea-b1d7dd7d08d6"
+  },
+  "rel-01-r3": {
+    "sessionId": 31803,
+    "cookie": "resonance_csrf=e14646128faa3e7313ef45d48a783193e16c69a0e0b813faf8d4052c2888f3d2; resonance_session=e735f109-9480-40bf-b4e7-f02cfbb2de8c"
+  },
+  "rel-01-r2": {
+    "sessionId": 31802,
+    "cookie": "resonance_csrf=89cdd5c0c48a25aa8fe49ec1e3896b963a670410cfbe2026ebb11e6eb026e101; resonance_session=764838d3-075e-4cb0-9d7d-13be68b1719c"
+  },
+  "rel-01-r1": {
+    "sessionId": 31804,
+    "cookie": "resonance_csrf=c73fe22a03cd2c4b4117bc9181d6cd83eac5743946ade1242924559bda9c0aa6; resonance_session=765845b6-cbb9-4901-b3c1-0e2631205d23"
+  },
+  "rel-02-r2": {
+    "sessionId": 31806,
+    "cookie": "resonance_csrf=e0813ac1f246a6acc490c48efc0e68075726b0a3023817d52e46975e39f69ef2; resonance_session=a28bb6b8-96be-46ef-b2f1-5764df500fe3"
+  },
+  "rel-02-r1": {
+    "sessionId": 31805,
+    "cookie": "resonance_csrf=8b4b4d41b773e9b2cb7a4865e4ce0971cd09dec3b532a73a1310697dd84c5dc2; resonance_session=cf3adc71-e54c-4b6c-b083-7f6b75e85031"
+  },
+  "rel-02-r3": {
+    "sessionId": 31807,
+    "cookie": "resonance_csrf=2c7eea69ea7ca1f1d814173ad74cb0818ed9f800d36777a5592c763d23429d83; resonance_session=b334469a-e4c3-47c7-9a69-fa6ae764d73d"
+  },
+  "rel-03-r2": {
+    "sessionId": 31808,
+    "cookie": "resonance_csrf=5dae7e93373a2cb6f09f02cb4c55a94571b544c4383f0186b22962c2667f0dc1; resonance_session=bdf6036d-ce58-42a3-b553-9c24bc9ca847"
+  },
+  "rel-03-r1": {
+    "sessionId": 31809,
+    "cookie": "resonance_csrf=1410fc48c4ad339adf163af427dca6552329fc15d274fca1753aea37116fb0d4; resonance_session=794ae7d1-7002-46fc-848b-94aa074d1038"
+  },
+  "rel-03-r3": {
+    "sessionId": 31810,
+    "cookie": "resonance_csrf=f6006ac2f6ed26fc16c08f6142fae97f31ac3c0049dfa02d32523c78710547ff; resonance_session=dad9b3a3-68f7-45a7-a94e-8f7ec20dfd83"
+  }
+}
