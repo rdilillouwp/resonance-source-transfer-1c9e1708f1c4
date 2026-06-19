@@ -262,6 +262,52 @@ app.get("/healthz/ready", handleReadinessCheck);
 // proper 503/200 based on boot + bind + DB state.
 app.get("/healthz", handleReadinessCheck);
 
+// Sensitive field names that must never appear in server logs.
+// Matched case-insensitively against every key at every depth of a response body.
+const SENSITIVE_FIELD_NAMES = new Set([
+  // Auth / session bearer material
+  "resonance_session", "sessiontoken", "session_token", "token", "accesstoken",
+  "access_token", "refreshtoken", "refresh_token", "apikey", "api_key",
+  "apisecret", "api_secret",
+  // TOTP / MFA secrets
+  "secret", "totpsecret", "totp_secret", "seed", "provisioninguri",
+  "provisioning_uri", "provisioningurl", "provisioning_url",
+  "uri", "otpauth", "otpauth_uri", "otpauthuri",
+  "qrcode", "qr_code", "qrcodedataurl", "qr_code_data_url",
+  // Recovery / backup codes
+  "recoverycodes", "recovery_codes", "backupcodes", "backup_codes",
+  // Password material
+  "password", "passwordhash", "password_hash",
+  // Private session / report content
+  "output", "protocoloutput", "protocol_output", "synthesizedoutput",
+  "synthesized_output", "rawoutput", "raw_output",
+  "bundle", "outputbundle", "output_bundle",
+  "proof", "proofobject", "proof_object", "proofchain", "proof_chain",
+  "exportpayload", "export_payload",
+  "userprompt", "user_prompt", "userinput", "user_input", "prompt",
+  "phases", "phaseresults", "phase_results",
+  "content",
+]);
+
+// Maximum serialized length of the response snippet appended to a log line.
+const LOG_RESPONSE_MAX_BYTES = 512;
+
+/**
+ * Deep-walks `value` and returns a sanitized copy safe to emit in server logs.
+ * Any key whose lowercased form appears in SENSITIVE_FIELD_NAMES has its value
+ * replaced with the literal string "[REDACTED]". Arrays are walked element-wise.
+ * Primitives are returned as-is.
+ */
+function redactResponseForLogging(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(redactResponseForLogging);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = SENSITIVE_FIELD_NAMES.has(k.toLowerCase()) ? "[REDACTED]" : redactResponseForLogging(v);
+  }
+  return out;
+}
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
@@ -278,7 +324,12 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        const redacted = redactResponseForLogging(capturedJsonResponse);
+        const serialized = JSON.stringify(redacted);
+        const snippet = serialized.length > LOG_RESPONSE_MAX_BYTES
+          ? serialized.slice(0, LOG_RESPONSE_MAX_BYTES) + "…[truncated]"
+          : serialized;
+        logLine += ` :: ${snippet}`;
       }
 
       log(logLine);
