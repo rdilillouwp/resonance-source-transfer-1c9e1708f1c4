@@ -147,8 +147,7 @@ async function judgeWithOpenAI(
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      max_completion_tokens: 600,
-      response_format: { type: "json_object" },
+      max_completion_tokens: 1200,
     }, { Authorization: `Bearer ${apiKey}` }) as any;
 
     if (resp?.error) {

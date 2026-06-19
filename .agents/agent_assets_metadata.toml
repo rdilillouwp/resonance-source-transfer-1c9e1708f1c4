@@ -3726,3 +3726,9 @@ id = "AmjYxXQ18CCuG9wbLMKtM"
 uri = "file://.local/downloads/ux-state-truth-code-dump.md"
 type = "text"
 title = "UX State Truth — 7 Live Failures Code Dump"
+
+[[outputs]]
+id = "MfRs6Q0dz5v4G1lZTSbnH"
+uri = "file://.local/downloads/benchmark-results-inactivity-cap.md"
+type = "text"
+title = "Benchmark Results — Post SESSION_INACTIVITY_CAP_MS Fix"
