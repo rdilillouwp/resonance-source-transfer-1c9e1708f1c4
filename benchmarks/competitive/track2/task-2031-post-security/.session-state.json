@@ -30,5 +30,17 @@
   "biz-03-r2": {
     "sessionId": 31706,
     "cookie": "resonance_csrf=e33fb123c8fb24ef5e2595e3968cd542c566939c95ff6739d21ed50eb78326c1; resonance_session=fef9cf88-7c31-4bec-b449-989c2879d3eb"
+  },
+  "rel-01-r1": {
+    "sessionId": 31709,
+    "cookie": "resonance_csrf=fdd5a8a619251d9471e8e6a011426a834ef4826a1eb6c65cdbfaa57611f82531; resonance_session=9462accb-2fcd-4c26-85e2-78511600ccd9"
+  },
+  "rel-01-r2": {
+    "sessionId": 31708,
+    "cookie": "resonance_csrf=e1ed315631987c0181604418be5f50d6eb93bb4f0c1539762226fb5731fb2a52; resonance_session=c8b8d9c6-b1b9-4f2f-ab87-7ab5cc93d10f"
+  },
+  "biz-03-r3": {
+    "sessionId": 31707,
+    "cookie": "resonance_csrf=7025606c9be9175ece877f279ed7b5871d21d905a0a03c1e68b16ef2e97aa91b; resonance_session=4dc62c3f-f81e-4ef9-95c9-29cd3f4cf732"
   }
 }

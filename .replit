@@ -37,10 +37,6 @@ args = "Start application"
 task = "workflow.run"
 args = "typecheck"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "run-benchmarks"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -63,17 +59,6 @@ args = "npx tsc --noEmit"
 
 [workflows.workflow.metadata]
 isValidation = true
-
-[[workflows.workflow]]
-name = "run-benchmarks"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode t2a-batch --invite-codes BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --output benchmarks/competitive/track2/task-2031-post-security && echo '[BENCH] T2A COMPLETE' && npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 && echo '[BENCH] T1 COMPLETE'"
-
-[workflows.workflow.metadata]
-outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
