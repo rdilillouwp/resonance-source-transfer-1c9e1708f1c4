@@ -49,7 +49,8 @@ export async function buildShareOgMetaForVerificationId(
 
   const isViewableStatus = session.status === "completed" || session.status === "completed_with_errors";
   const isPublic = session.isPublic !== false;
-  if (!isViewableStatus || !isPublic) {
+  const isWithheld = (session as { publicationState?: string | null }).publicationState === "withheld";
+  if (!isViewableStatus || !isPublic || isWithheld) {
     return { metaHtml: "", robotsHtml: robotsDeny };
   }
 

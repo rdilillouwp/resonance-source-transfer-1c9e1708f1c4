@@ -19210,6 +19210,11 @@ Be specific about content differences, not process details. Do not mention inter
         // Owner-controlled gate: do not reveal anything about private sessions.
         return res.status(404).json({ message: "Not found" });
       }
+      if ((matchedSession as { publicationState?: string | null }).publicationState === "withheld") {
+        // Withheld sessions must not be accessible through any public surface,
+        // even when isPublic is still true (mirrors the /verify/:verificationId gate).
+        return res.status(404).json({ message: "Not found" });
+      }
 
       const sessionId = matchedSession.id;
       const phaseExecutionsList = await storage.getPhaseExecutions(sessionId);
@@ -19410,7 +19415,8 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const sess = await storage.getSessionByVerificationId(verificationId);
       const isViewable = !!sess && (sess.status === "completed" || sess.status === "completed_with_errors");
-      if (!sess || !isViewable || sess.isPublic === false) {
+      const isWithheld = !!sess && (sess as { publicationState?: string | null }).publicationState === "withheld";
+      if (!sess || !isViewable || sess.isPublic === false || isWithheld) {
         // Fall through to a generic neutral card so previews still render but
         // do not leak that the session exists.
         const generic = renderOgCardSvg({
@@ -20423,6 +20429,13 @@ Rules:
 
       if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
         return res.status(403).json({ message: "Session is still in progress" });
+      }
+
+      if (session.isPublic === false) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      if ((session as { publicationState?: string | null }).publicationState === "withheld") {
+        return res.status(404).json({ message: "Session not found" });
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
