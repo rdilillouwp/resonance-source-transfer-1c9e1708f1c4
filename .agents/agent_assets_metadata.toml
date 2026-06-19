@@ -3732,3 +3732,9 @@ id = "MfRs6Q0dz5v4G1lZTSbnH"
 uri = "file://.local/downloads/benchmark-results-inactivity-cap.md"
 type = "text"
 title = "Benchmark Results — Post SESSION_INACTIVITY_CAP_MS Fix"
+
+[[outputs]]
+id = "SLmnr_my2pk7Ye4k3C6uR"
+uri = "file://.local/downloads/waste-log.md"
+type = "text"
+title = "Waste Log — Task 2032 Benchmark Noncompliance"
