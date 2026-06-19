@@ -224,6 +224,26 @@ async function sendPasswordResetEmail(email: string, token: string): Promise<boo
   }
 }
 
+async function sendSensitiveOpChallengeEmail(email: string, token: string): Promise<boolean> {
+  const transporter = getTransporter();
+  if (!transporter) {
+    console.log(`[auth] Sensitive-op challenge email skipped (SMTP not configured). Token: ${token}`);
+    return false;
+  }
+  try {
+    await sendMailWithTimeout(transporter, {
+      from: getFromAddress(),
+      to: email,
+      subject: "RESONANCE security verification",
+      html: `<p>A security-sensitive change was requested on your account. Use the verification token below to confirm this action:</p><p style="font-family:monospace;font-size:1.1em;letter-spacing:0.05em;">${token}</p><p>This token expires in 10 minutes. If you did not initiate this action, your session may be compromised — change your password immediately.</p>`,
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
+    return true;
+  } catch (err) {
+    console.error("[auth] Failed to send sensitive-op challenge email:", err);
+    return false;
+  }
+}
+
 
 export async function ensureAccountTables(): Promise<void> {
   await db.execute(sql`
@@ -627,6 +647,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     res.json({ message: "If an account with that email exists, a reset link has been sent." });
 
     if (account) {
+      await storage.invalidatePasswordResetTokensByAccountId(account.id);
       const token = randomUUID();
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
       await storage.createPasswordResetToken({
@@ -650,17 +671,13 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     }
 
     const { token, password } = parsed.data;
-    const resetToken = await storage.getPasswordResetToken(token);
+    const resetToken = await storage.consumePasswordResetToken(token);
     if (!resetToken) {
       return res.status(400).json({ message: "Invalid or expired reset token." });
-    }
-    if (new Date(resetToken.expiresAt) < new Date()) {
-      return res.status(400).json({ message: "Reset token has expired." });
     }
 
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await storage.updateAccount(resetToken.accountId, { passwordHash });
-    await storage.markPasswordResetTokenUsed(resetToken.id);
 
     await db.execute(sql`DELETE FROM auth_sessions WHERE account_id = ${resetToken.accountId}`);
     await db.execute(sql`DELETE FROM user_sessions WHERE account_id = ${resetToken.accountId}`);
@@ -668,8 +685,28 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     res.json({ message: "Password reset successfully. All active sessions have been signed out." });
   });
 
+  app.post("/api/auth/sensitive-op-challenge", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    const rlKey = `sensitive-op-challenge:${account.id}`;
+    const rlResult = await storage.checkAndIncrementRateLimit(rlKey, 3, 10 * 60 * 1000);
+    if (!rlResult.allowed) {
+      return res.status(429).json({ message: "Too many requests. Please wait before requesting another verification code." });
+    }
+
+    const token = randomUUID();
+    const expires = new Date(Date.now() + 10 * 60 * 1000);
+    await storage.setSensitiveOpChallenge(account.id, token, expires);
+    await sendSensitiveOpChallengeEmail(account.email, token);
+
+    res.json({ message: "A verification code has been sent to your email address." });
+  });
+
   const setPasswordSchema = z.object({
     password: z.string().min(8),
+    code: z.string().optional(),
+    challengeToken: z.string().optional(),
   });
 
   app.post("/api/auth/set-password", async (req: Request, res: Response) => {
@@ -684,6 +721,44 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     const fullAccount = await storage.getAccountById(account.id);
     if (fullAccount?.passwordHash) {
       return res.status(400).json({ message: "Account already has a password. Use forgot password to change it." });
+    }
+
+    if (fullAccount?.totpEnabled && fullAccount.totpSecret) {
+      const { code } = parsed.data;
+      if (!code) {
+        return res.status(403).json({ message: "Your account has 2FA enabled. Provide your current authenticator code to set a password.", requiresTotp: true });
+      }
+      const rlKey = `set-password-2fa:${account.id}`;
+      const rlResult = await storage.checkAndIncrementRateLimit(rlKey, 5, 15 * 60 * 1000);
+      if (!rlResult.allowed) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+      }
+      const totp = new TOTP({
+        issuer: "RESONANCE",
+        label: account.email,
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+        secret: Secret.fromBase32(decryptTotpSecret(fullAccount.totpSecret)),
+      });
+      const delta = totp.validate({ token: code, window: 1 });
+      if (delta === null) {
+        return res.status(401).json({ message: "Invalid authenticator code." });
+      }
+    } else {
+      const { challengeToken } = parsed.data;
+      if (!challengeToken) {
+        return res.status(403).json({ message: "Email verification required. Request a verification code first.", requiresChallenge: true });
+      }
+      const rlKey = `set-password-challenge:${account.id}`;
+      const rlResult = await storage.checkAndIncrementRateLimit(rlKey, 5, 15 * 60 * 1000);
+      if (!rlResult.allowed) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+      }
+      const consumed = await storage.consumeSensitiveOpChallenge(account.id, challengeToken);
+      if (!consumed) {
+        return res.status(401).json({ message: "Invalid or expired verification code." });
+      }
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.password, BCRYPT_ROUNDS);
@@ -980,6 +1055,46 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     if (!account) return;
 
     try {
+      const fullAccount = await storage.getAccountById(account.id);
+
+      if (fullAccount?.totpEnabled && fullAccount.totpSecret) {
+        const { code } = req.body as { code?: string };
+        if (!code || typeof code !== "string") {
+          return res.status(403).json({ message: "2FA is already enabled. Provide your current authenticator code to replace it.", requiresTotp: true });
+        }
+        const rlSetupKey = `2fa-setup-replace:${account.id}`;
+        const rlSetupResult = await storage.checkAndIncrementRateLimit(rlSetupKey, 5, 15 * 60 * 1000);
+        if (!rlSetupResult.allowed) {
+          return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+        }
+        const existingTotp = new TOTP({
+          issuer: "RESONANCE",
+          label: account.email,
+          algorithm: "SHA1",
+          digits: 6,
+          period: 30,
+          secret: Secret.fromBase32(decryptTotpSecret(fullAccount.totpSecret)),
+        });
+        const delta = existingTotp.validate({ token: code, window: 1 });
+        if (delta === null) {
+          return res.status(401).json({ message: "Invalid authenticator code." });
+        }
+      } else {
+        const { challengeToken } = req.body as { challengeToken?: string };
+        if (!challengeToken || typeof challengeToken !== "string") {
+          return res.status(403).json({ message: "Email verification required before enrolling 2FA. Request a verification code first.", requiresChallenge: true });
+        }
+        const rl2faSetupKey = `2fa-setup-initial:${account.id}`;
+        const rl2faSetupResult = await storage.checkAndIncrementRateLimit(rl2faSetupKey, 5, 15 * 60 * 1000);
+        if (!rl2faSetupResult.allowed) {
+          return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+        }
+        const consumed = await storage.consumeSensitiveOpChallenge(account.id, challengeToken);
+        if (!consumed) {
+          return res.status(401).json({ message: "Invalid or expired verification code." });
+        }
+      }
+
       const secret = new Secret({ size: 20 });
       const totp = new TOTP({
         issuer: "RESONANCE",

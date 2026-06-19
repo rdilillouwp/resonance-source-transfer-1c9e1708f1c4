@@ -154,6 +154,9 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "organizations", column: "allow_share_certified_records" },
   // Task #1926: Web evidence snapshot for grounded_certified promotion (migration 0083)
   { table: "sessions", column: "web_evidence_snapshot" },
+  // Task #2029: Email OTP step-up gate for credential-escalation ops (migration 0084)
+  { table: "accounts", column: "sensitive_op_challenge" },
+  { table: "accounts", column: "sensitive_op_challenge_expires" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

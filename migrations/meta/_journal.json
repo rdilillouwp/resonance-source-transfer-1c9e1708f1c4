@@ -617,6 +617,13 @@
       "when": 1781913601000,
       "tag": "0083_web_evidence_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1750291200000,
+      "tag": "0084_sensitive_op_challenge",
+      "breakpoints": true
     }
   ]
 }

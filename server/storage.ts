@@ -1017,6 +1017,10 @@ export interface IStorage {
   createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken>;
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenUsed(id: number): Promise<void>;
+  invalidatePasswordResetTokensByAccountId(accountId: number): Promise<void>;
+  consumePasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  setSensitiveOpChallenge(accountId: number, token: string, expires: Date): Promise<void>;
+  consumeSensitiveOpChallenge(accountId: number, token: string): Promise<boolean>;
 
   getRewardsClaimed(inviteCodeId: number): Promise<RewardClaimed[]>;
   getRewardClaimed(inviteCodeId: number, rewardType: string): Promise<RewardClaimed | undefined>;
@@ -7163,6 +7167,44 @@ export class DatabaseStorage implements IStorage {
     await db.update(passwordResetTokens)
       .set({ usedAt: new Date() })
       .where(eq(passwordResetTokens.id, id));
+  }
+
+  async invalidatePasswordResetTokensByAccountId(accountId: number): Promise<void> {
+    await db.update(passwordResetTokens)
+      .set({ usedAt: new Date() })
+      .where(and(eq(passwordResetTokens.accountId, accountId), isNull(passwordResetTokens.usedAt)));
+  }
+
+  async consumePasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const now = new Date();
+    const [row] = await db.update(passwordResetTokens)
+      .set({ usedAt: now })
+      .where(and(
+        eq(passwordResetTokens.token, token),
+        isNull(passwordResetTokens.usedAt),
+        sql`${passwordResetTokens.expiresAt} > ${now}`,
+      ))
+      .returning();
+    return row;
+  }
+
+  async setSensitiveOpChallenge(accountId: number, token: string, expires: Date): Promise<void> {
+    await db.update(accounts)
+      .set({ sensitiveOpChallenge: token, sensitiveOpChallengeExpires: expires })
+      .where(eq(accounts.id, accountId));
+  }
+
+  async consumeSensitiveOpChallenge(accountId: number, token: string): Promise<boolean> {
+    const now = new Date();
+    const [row] = await db.update(accounts)
+      .set({ sensitiveOpChallenge: null, sensitiveOpChallengeExpires: null })
+      .where(and(
+        eq(accounts.id, accountId),
+        eq(accounts.sensitiveOpChallenge, token),
+        sql`${accounts.sensitiveOpChallengeExpires} > ${now}`,
+      ))
+      .returning({ id: accounts.id });
+    return !!row;
   }
 
   async createBenchmark(data: InsertBenchmark): Promise<Benchmark> {

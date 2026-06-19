@@ -1482,6 +1482,8 @@ export const accounts = pgTable("accounts", {
   // newly-created sessions are publicly viewable at /v/:verificationId. Default
   // is true so word-of-mouth works out of the box; user can flip it in settings.
   defaultSessionPublic: boolean("default_session_public").notNull().default(true),
+  sensitiveOpChallenge: text("sensitive_op_challenge"),
+  sensitiveOpChallengeExpires: timestamp("sensitive_op_challenge_expires"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
