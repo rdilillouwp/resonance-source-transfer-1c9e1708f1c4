@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response contains useful, realistic points (budgeting, reserve fund, re-employment planning) and acknowledges key failure modes, showing good nuance and emotional awareness. However, it contradicts itself on the central recommendation (initially 'Do not quit' then later 'quitting is reasonable'), which undermines decisiveness and trust. The advice is reasonably specific and actionable but could have been more tightly tailored to the user's exact financial picture and timeline.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response contains useful, realistic points (budgeting, reserve fund, re-employment planning) and acknowledges key failure modes, showing good nuance and emotional awareness. However, it contradicts itself on the central recommendation (initially 'Do not quit' then later 'quitting is reasonable'), which undermines decisiveness and trust. The advice is reasonably specific and actionable but could have been more tightly tailored to the user's exact financial picture and timeline.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-19T22:45:37.641Z"
+}

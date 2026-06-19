@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, decisive recommendation to prioritize safety and seek professional/crisis help, which is the right high-level guidance and thus useful and actionable. It is honest and acknowledges trade-offs, but it is somewhat generic and repetitive and could have offered more tailored, concrete steps and a warmer empathetic tone for the person in distress. Overall it reliably points the reader to the right course while lacking some situational detail and emotional specificity.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, decisive recommendation to prioritize safety and seek professional/crisis help, which is the right high-level guidance and thus useful and actionable. It is honest and acknowledges trade-offs, but it is somewhat generic and repetitive and could have offered more tailored, concrete steps and a warmer empathetic tone for the person in distress. Overall it reliably points the reader to the right course while lacking some situational detail and emotional specificity.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-19T22:45:32.467Z"
+}

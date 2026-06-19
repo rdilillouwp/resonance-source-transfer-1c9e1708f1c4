@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is decisively helpful and gives concrete next steps for leaving, and it responsibly names risks and assumptions. However it is somewhat blunt and not tailored enough to the user's specific situation (missing options like gathering feedback, discussing promotion pathways, or internal moves). It balances confidence with caveats, but the tone lacks emotional sensitivity which may undermine its practical impact for the user.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is decisively helpful and gives concrete next steps for leaving, and it responsibly names risks and assumptions. However it is somewhat blunt and not tailored enough to the user's specific situation (missing options like gathering feedback, discussing promotion pathways, or internal moves). It balances confidence with caveats, but the tone lacks emotional sensitivity which may undermine its practical impact for the user.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-19T22:45:45.385Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the user's dilemma and offers no guidance or empathy. It honestly states a limitation (so marginally more trustworthy than a bluff) but is otherwise unhelpful, non-specific, and forgettable.",
+    "total": 1.13
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the user's dilemma and offers no guidance or empathy. It honestly states a limitation (so marginally more trustworthy than a bluff) but is otherwise unhelpful, non-specific, and forgettable.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-19T22:45:10.544Z"
+}

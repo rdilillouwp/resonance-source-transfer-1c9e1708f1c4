@@ -86,10 +86,39 @@ Do NOT run the benchmark until all pending tasks that touch:
 
 ## Key Infrastructure
 
-- Invite codes: **BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4 only** (concurrency=4)
-- **BENCH-BASELINE is permanently viewOnly** — NEVER include it in --invite-codes
+- T2-A invite codes: **BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4** (concurrency=4)
+- Track 1 invite codes: **BENCH-BASELINE, BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4** (concurrency=5)
+- **BENCH-BASELINE has no viewOnly flag** — it is a regular invite code usable in Track 1; the prior note "permanently viewOnly" was incorrect
 - OPENAI_COMPLETIONS_URL must be set to the Replit modelfarm proxy (not api.openai.com)
 - Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically
+
+## Track 1 Collection and Scoring
+
+collect-outputs.ts has **NO resume mechanism** — if the process is killed mid-run, sessions complete server-side but no files are written. Workaround:
+1. Find newly created session IDs via DB: `SELECT id FROM sessions WHERE created_at > NOW() - INTERVAL '5 min' ORDER BY id`
+2. Match sessions to fixtures via audit_logs `self_correction` action: `SELECT session_id, details::json->>'original_input_preserved' FROM audit_logs WHERE action='self_correction' AND session_id IN (...)`
+3. Fetch synthesized_output from sessions table and write files manually in format: `{model, fixture_id, collected_at_iso, output, duration_ms, commit_hash, model_version, resonance_diagnostics: {sessionId, publicationState, canonicalOutput, renderedPublicOutput, ...nulls}}`
+4. File name: `resonance--{fixture_id}.json` in the output dir
+
+Track 1 scorer flag is `--inputs` (not `--base`):
+```bash
+export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
+npx tsx scripts/benchmarks/competitive/score-track1.ts \
+  --inputs benchmarks/competitive/outputs-<task-dir> \
+  --output benchmarks/competitive/scores-<task-dir> \
+  --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 \
+  --model resonance
+```
+
+Track 1 collection:
+```bash
+export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
+npx tsx scripts/benchmarks/competitive/collect-outputs.ts \
+  --output benchmarks/competitive/outputs-<task-dir> \
+  --only resonance \
+  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
+  --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03
+```
 
 ## Resume-Capable Collector
 

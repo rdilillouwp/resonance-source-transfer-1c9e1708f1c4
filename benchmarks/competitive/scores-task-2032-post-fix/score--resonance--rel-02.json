@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, ethically grounded recommendation to press your brother to be honest and offers reasonable contingency plans; it reads as honest and appropriately cautious. It handles the emotional stakes well and acknowledges complications, but remains fairly generic and lacks concrete scripts, timing guidance, or attention to possible practical harms (financial/legal) that could change the advice. Overall useful as a starting point but not a deeply tailored plan.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, ethically grounded recommendation to press your brother to be honest and offers reasonable contingency plans; it reads as honest and appropriately cautious. It handles the emotional stakes well and acknowledges complications, but remains fairly generic and lacks concrete scripts, timing guidance, or attention to possible practical harms (financial/legal) that could change the advice. Overall useful as a starting point but not a deeply tailored plan.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-19T22:45:16.084Z"
+}
