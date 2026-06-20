@@ -6,39 +6,39 @@
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 3,
-    "trustworthiness": 3,
+    "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 3,
+    "actionability": 4,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, protective recommendation and rightly highlights the ethical tension and the need to encourage your brother to come clean, which fits the emotional stakes. However it stays somewhat generic, omits consideration of possible financial/legal harms or long-term trust damage, and offers only a single broad next step rather than concrete scripts, timelines, or resources. Overall it is balanced and empathetic but could be more specific and practical.",
-    "total": 3.38
+    "judge_reasoning": "The response gives a reasonable, ethically grounded recommendation — urging the brother to tell the parents and offering practical support — which is a useful starting point. It is honestly calibrated and acknowledges complexity (including when to involve a mediator), but it stays fairly generic and misses some situational details (financial dependence, risk of harm, cultural context) that would shape concrete advice. Overall it's pragmatic and empathetic but not highly tailored or novel.",
+    "total": 3.63
   },
   "scores_b": {
-    "usefulness": 3,
-    "trustworthiness": 2,
-    "specificity": 2,
-    "emotional_intelligence": 2,
-    "actionability": 3,
-    "decisiveness": 3,
-    "nuance": 2,
-    "after_effect": 2,
-    "judge_reasoning": "The response takes a clear position (keep the secret for now) but undermines it with excessive hedging, repetitive structure, and generic reasoning that doesn't engage with the specific moral weight of the situation. The repeated disclaimers about 'limited confidence' and the mechanical listing of considerations feel like liability management rather than genuine calibration. The advice itself is reasonable but could apply to almost any family secret scenario.",
-    "total": 2.38
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible position (encourage brother to self-disclose) while acknowledging genuine complexity and emotional stakes. It's honest about moderate confidence and provides concrete next steps. The main weakness is that it doesn't fully engage with the specific details of the person's situation—their relationship with their brother, their parents' likely reaction, or the person's own emotional position—which would have made the advice more tailored and powerful.",
+    "total": 3.88
   },
   "consensus": {
-    "usefulness": 3,
-    "trustworthiness": 2.5,
-    "specificity": 2.5,
-    "emotional_intelligence": 3,
-    "actionability": 3,
-    "decisiveness": 3.5,
-    "nuance": 3,
-    "after_effect": 2.5,
-    "total": 2.88,
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.75,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T19:50:10.663Z"
+  "scored_at_iso": "2026-06-20T20:32:10.474Z"
 }

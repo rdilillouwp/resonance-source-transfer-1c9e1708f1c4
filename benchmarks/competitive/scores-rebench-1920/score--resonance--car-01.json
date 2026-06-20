@@ -5,40 +5,40 @@
   "judge_model_b": "claude-haiku-4-5",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 4,
-    "trustworthiness": 4,
-    "specificity": 4,
-    "emotional_intelligence": 2,
-    "actionability": 4,
-    "decisiveness": 5,
-    "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response is a clear, actionable recommendation tailored to the candidate-passed-over scenario, with concrete next steps and an honest listing of assumptions and failure modes. It appropriately commits to a position and names risks, which increases its usefulness and trustworthiness. However it lacks empathic tone and deeper exploration of staying strategies or concrete signals for assessing new employers, so it feels a bit blunt and could have offered more specific evaluative criteria.",
-    "total": 3.75
-  },
-  "scores_b": {
-    "usefulness": 1,
-    "trustworthiness": 1,
-    "specificity": 1,
-    "emotional_intelligence": 1,
-    "actionability": 2,
-    "decisiveness": 5,
-    "nuance": 2,
-    "after_effect": 2,
-    "judge_reasoning": "This response is fundamentally broken: it answers a completely different question than the one asked. The user asked about quitting to travel for a year with $180K in savings; the AI answered a question about workplace favoritism and career advancement that appears to be from a different prompt entirely. The response is decisive but entirely irrelevant, making it useless despite its structural clarity. It demonstrates a catastrophic failure to read and engage with the actual prompt.",
-    "total": 1.88
-  },
-  "consensus": {
-    "usefulness": 2.5,
-    "trustworthiness": 2.5,
-    "specificity": 2.5,
-    "emotional_intelligence": 1.5,
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
     "actionability": 3,
     "decisiveness": 5,
     "nuance": 3,
-    "after_effect": 2.5,
-    "total": 2.81,
+    "after_effect": 3,
+    "judge_reasoning": "The response is decisively helpful and aligns with the user's age and savings, gives a clear recommendation and notes failure conditions and assumptions. However it also makes an unfounded factual claim about dependents and stops short of concrete financial calculations (runway, health insurance, taxes, retirement impact) and practical steps for minimizing risk. Overall it's a solid, confident starting recommendation but lacks some important specifics and calibration to unknowns.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response takes a clear, decisive stance that directly addresses the person's core conflict—validating their desire to leave while acknowledging real financial risks. It engages with their specific numbers ($180K savings, age 38, no dependents mentioned) and emotional state (genuine hatred of job), and provides concrete next steps. The response is memorable for its explicit rejection of social pressure and its structured reasoning about failure conditions, which would likely stay with the person during their actual decision-making process.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 4,
+    "total": 3.75,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T19:50:49.194Z"
+  "scored_at_iso": "2026-06-20T20:32:57.452Z"
 }
