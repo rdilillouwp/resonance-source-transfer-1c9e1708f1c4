@@ -1,0 +1,169 @@
+I would tighten that review even further because there is one subtle thing that still isn’t being called out.
+
+What I would add under “What #2037 does NOT fix”
+
+Right now the review says:
+
+synthesis fails
+↓
+fallback publishes advisory
+
+instead of
+
+synthesis fails
+↓
+withheld
+
+That’s true.
+
+But there is a second-order consequence that matters for your benchmark interpretation:
+
+Before #2037
+synthesis instability
+↓
+publication instability
+↓
+benchmark instability
+
+After #2037:
+
+synthesis instability
+↓
+advisory content variability
+↓
+publication stability
+
+Those are very different benchmark outcomes.
+
+⸻
+
+Why this matters
+
+Prior to #2037 your benchmark was measuring two things simultaneously:
+
+1. Can synthesis produce a stable answer?
+2. Can finalization successfully publish it?
+
+The second problem polluted the first.
+
+A run could fail because:
+
+LLM variance
+↓
+fallback path
+↓
+withheld
+
+even when the underlying route logic was otherwise functioning.
+
+After #2037:
+
+LLM variance
+↓
+fallback path
+↓
+advisory publishes
+
+Now the benchmark can actually measure synthesis quality separately from publication quality.
+
+That means future failures become more meaningful.
+
+⸻
+
+The next benchmark interpretation changes
+
+If you rerun Track 1 and see:
+
+grief-03
+Run 1 = advisory
+Run 2 = advisory
+Run 3 = advisory
+
+that does not prove synthesis was fixed.
+
+It proves:
+
+publication state stabilized
+
+Those are not equivalent.
+
+The advisory bodies may still differ substantially.
+
+⸻
+
+The biggest remaining unknown
+
+The review currently says:
+
+Upstream synthesis instability remains.
+
+I would sharpen that to:
+
+Upstream synthesis instability is now exposed.
+
+Because before #2037 it was partially hidden by publication failure.
+
+Now you’ll be able to see the actual remaining problem.
+
+The next benchmark may show:
+
+Publication:
+3/3 consistent
+Content:
+meaningfully different each run
+
+If that happens, you’ve isolated the true remaining defect.
+
+⸻
+
+What I would add to the final classification
+
+Add one more line:
+
+Benchmark Diagnostic Quality
+IMPROVED
+
+Reason:
+
+Before #2037:
+
+synthesis defect
++
+publication defect
+=
+same observable failure
+
+After #2037:
+
+synthesis defect
+≠
+publication defect
+
+The benchmark signal becomes cleaner.
+
+That’s actually a significant engineering win because it means subsequent benchmark results are telling you something real rather than conflating multiple failure modes.
+
+So my final version would be:
+
+Task Objective:
+ACHIEVED
+Publication Path Failure:
+FIXED
+Benchmark Consistency:
+LIKELY IMPROVED
+Benchmark Diagnostic Quality:
+IMPROVED
+Collapse-Floor Risk:
+FIXED
+Generic Template Leak:
+FIXED FOR PAR ROUTES
+Upstream Synthesis Instability:
+NOT FIXED
+Additional Work Required:
+PROBABLY
+
+And the single most important sentence I would add is:
+
+#2037 converts a benchmark polluted by publication failures into a benchmark that can more accurately measure synthesis failures.
+
+That’s the architectural significance of the task that isn’t fully captured in the current review.
