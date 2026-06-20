@@ -56,6 +56,7 @@ import {
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import { isAnswerable } from "@shared/answerability";
 import { detectDecisionShape } from "@shared/decision-recovery-contract";
+import { isQuestionBlindTask1282Fallback } from "../../terminal-answer-guards";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -836,24 +837,32 @@ export function resolveTerminalOutcome(
       // Hard rule: answerable + no hard safety block must never publish
       // the canonical refusal envelope — produce a structured advisory.
       if (shouldApplyTask1282Fallback(input)) {
-        const fallbackBody = buildAnswerabilityFallbackAdvisory(
+        const fallback = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
         );
-        return buildOutcome({
-          input,
-          publicationState: "advisory",
-          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
-          sourceAnswerType: "substantive_answer",
-          // pipeline-verifier-allow:task-1282-answerable-fallback
-          finalAnswer: fallbackBody,
-          finalAnswerSource: "advisory_recovery",
-          advisoryCauses: [
-            "Primary synthesis was absent or invalid; structured conditional advisory produced for answerable prompt.",
-          ],
-          withheldCauses: [],
-          failureCause: null,
-          truthIntegrityMetadata: gate.metadata,
-        });
+        // buildAnswerabilityFallbackAdvisory() always returns the static
+        // question-blind template, so isQuestionBlindTask1282Fallback(fallback)
+        // is always true and this guard unconditionally falls through to the
+        // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
+        // made prompt-specific, the guard will allow that content through.
+        if (!isQuestionBlindTask1282Fallback(fallback)) {
+          return buildOutcome({
+            input,
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            sourceAnswerType: "substantive_answer",
+            // pipeline-verifier-allow:task-1282-answerable-fallback
+            finalAnswer: fallback,
+            finalAnswerSource: "advisory_recovery",
+            advisoryCauses: [
+              "Primary synthesis was absent or invalid; structured conditional advisory produced for answerable prompt.",
+            ],
+            withheldCauses: [],
+            failureCause: null,
+            truthIntegrityMetadata: gate.metadata,
+          });
+        }
+        // Known question-blind template — fall through to the existing withhold path.
       }
 
       const policyGate = runIntegrityGate({

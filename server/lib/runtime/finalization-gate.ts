@@ -1266,6 +1266,10 @@ export async function persistCanonicalTerminalState(
         standardOutput: std || null,
         synthesizedOutput: _synthRecovered || _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null,
         routeFamily: _effectiveRouteFamily,
+        protocolOutput:
+          typeof _auditLogRescueBody === "string" && _auditLogRescueBody.trim().length > 0
+            ? _auditLogRescueBody
+            : null,
         runtimeError:
           v2Pub === "failed"
             ? {

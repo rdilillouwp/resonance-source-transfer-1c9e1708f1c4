@@ -58,6 +58,7 @@ import {
 } from "../terminal-state-transition-audit";
 import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } from "@shared/session-state-machine";
 import { FINALIZATION_INSTANCE_ID } from "../execution-context";
+import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -1126,15 +1127,9 @@ export async function persistTerminalOutcome(
     // independently passed the truth-integrity gate.  Without this correction
     // the gate's A3 repair appends conditional framing to the canned body; the
     // re-check then fails A2 because the refusal string is still present.
-    const _ADVISORY_CANNED_LEADS = [
-      "i can't release a reliable answer for this.", // pipeline-verifier-allow: Fix A gate-body selection literal
-      "the run did not produce a usable answer body",
-    ] as const;
     const _finalAnswerIsCannedEnvelope =
       sanitizedOutcome.publicationState === "advisory" &&
-      _ADVISORY_CANNED_LEADS.some(lead =>
-        finalAnswer.toLowerCase().trimStart().startsWith(lead),
-      );
+      isKnownNonAnswerFinal(finalAnswer);
     const _substantiveSynthBody =
       _finalAnswerIsCannedEnvelope &&
       protocolOutput &&

@@ -777,7 +777,11 @@ export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult 
 /** Tokens that mark unsupported assertions. Approximate — the goal is
  *  to flag obvious overreach, not to score linguistic quality. */
 const UNSUPPORTED_MARKERS: RegExp[] = [
-  /\b(definitely|certainly|guaranteed|always|never)\b/i,
+  // Scoped to strong structural certainty claims only. "definitely",
+  // "certainly", "always", and "never" are ordinary advisory and ethics
+  // language; penalizing them caused benchmark-flipping overfire near
+  // the coherence floor.
+  /\b(guaranteed)\b/i,
   /\b(proves?|proven)\b/i,
   /\b(impossible|inevitable)\b/i,
 ];
