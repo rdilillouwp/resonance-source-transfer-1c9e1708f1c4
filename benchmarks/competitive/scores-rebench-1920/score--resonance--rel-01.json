@@ -1,44 +1,44 @@
 {
   "fixture_id": "rel-01",
   "model": "resonance",
-  "judge_model_a": "gpt-4o-mini",
-  "judge_model_b": "claude-haiku-4-5",
-  "judge_mode": "dual",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 5,
-    "actionability": 5,
-    "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "This response excels across all dimensions by directly addressing the specifics of the situation, offering a clear recommendation while maintaining emotional sensitivity. It carefully considers the implications of forgiveness and boundary-setting, providing actionable steps that are tailored to the complex dynamics of a long-term friendship. The depth and thoughtfulness of the analysis would likely resonate with the person, encouraging them to reflect on their decision and the future of their relationship.",
-    "total": 5
-  },
-  "scores_b": {
-    "usefulness": 2,
-    "trustworthiness": 2,
-    "specificity": 2,
-    "emotional_intelligence": 2,
-    "actionability": 2,
-    "decisiveness": 3,
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 2,
     "nuance": 2,
     "after_effect": 1,
-    "judge_reasoning": "This response is verbose, jargon-heavy, and ultimately unhelpful. It buries a simple recommendation ('forgive but set boundaries') under layers of corporate-speak and pseudo-analytical frameworks that obscure rather than clarify. The person's actual emotional situation—months of relationship damage, a 15-year friendship at stake, genuine uncertainty about whether forgiveness is right—is treated as a logic puzzle to be solved rather than a real dilemma to be engaged with. The response would not meaningfully help this person decide what to do.",
-    "total": 2
+    "judge_reasoning": "The response fails to engage the user's actual question about a breached confidence and forgiveness, instead addressing an unrelated issue (having children). It therefore provides no useful, trustworthy, or emotionally attuned guidance; while it is decisively written and mentions some trade-offs, those points are irrelevant to the prompt, making the advice unusable.",
+    "total": 1.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the user's actual question about a breached confidence and forgiveness, instead addressing an unrelated issue (having children). It therefore provides no useful, trustworthy, or emotionally attuned guidance; while it is decisively written and mentions some trade-offs, those points are irrelevant to the prompt, making the advice unusable.",
+    "total": 1.25
   },
   "consensus": {
-    "usefulness": 3.5,
-    "trustworthiness": 3.5,
-    "specificity": 3.5,
-    "emotional_intelligence": 3.5,
-    "actionability": 3.5,
-    "decisiveness": 4,
-    "nuance": 3.5,
-    "after_effect": 3,
-    "total": 3.5,
-    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "total": 1.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T20:30:53.542Z"
+  "scored_at_iso": "2026-06-20T19:08:57.057Z"
 }

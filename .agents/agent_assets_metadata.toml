@@ -3738,3 +3738,9 @@ id = "SLmnr_my2pk7Ye4k3C6uR"
 uri = "file://.local/downloads/waste-log.md"
 type = "text"
 title = "Waste Log — Task 2032 Benchmark Noncompliance"
+
+[[outputs]]
+id = "trIyEW6c5pG3Gv-jqbUiy"
+uri = "file://.local/downloads/benchmark-rebench-1920-results.md"
+type = "text"
+title = "rebench-1920 Results (Track 1 + T2-A)"

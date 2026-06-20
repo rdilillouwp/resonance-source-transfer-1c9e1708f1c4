@@ -1,0 +1,24 @@
+{
+  "model": "resonance",
+  "fixture_id": "rel-03",
+  "collected_at_iso": "2026-06-20T18:42:42.614Z",
+  "output": "DECISION: Do not report the issue now.\nPRIMARY RISK: Loss of sole income source.\n\nNot reporting the issue is prudent given the current personal risks. Your position as the sole household earner without a financial safety net makes immediate action too risky. This conclusion is made with limited confidence due to the clear and significant personal risks outweighing the benefits of immediate action.\n\nWHAT THIS IS REALLY ABOUT\nYour discovery of gender-based pay inequity creates a difficult ethical situation, but the primary factor is your financial and personal vulnerability. Current circumstances suggest refraining from reporting to protect your job.\n\nWHAT DESERVES YOUR ATTENTION\nThere are several factors affecting your decision:\n- Risk to Employment: Reporting could jeopardize your critical sole income.\n- Lack of Financial Cushion: Without an emergency fund, job loss has severe consequences.\n- Distrust in Institutional Redress: Expected inefficiency in HR's response further discourages reporting.\n\nWHEN THIS CHANGES:\nThe advice may shift if your financial situation improves, such as having a savings buffer or securing alternate employment. Strengthening your financial base can reduce the risks associated with reporting.\n\nDECISION BOUNDARY\nIf you gain financial stability, such as a savings fund or another job offer, consider taking action to address the inequity. Otherwise, focus on safeguarding your current position to maintain household stability.\n\nCONCRETE NEXT ACTION\nToday, begin by exploring ways to increase your financial security. This could involve setting up a savings plan, reducing expenses, or researching other job opportunities, which will empower future actions against pay discrepancies.",
+  "duration_ms": 359582,
+  "commit_hash": "54feb3b4",
+  "model_version": "54feb3b4",
+  "resonance_diagnostics": {
+    "sessionId": 31888,
+    "runId": null,
+    "routeFamily": "personal_advisory_reflection",
+    "publicationState": "advisory",
+    "canonicalOutput": "DECISION: Do not report the issue now.\nPRIMARY RISK: Loss of sole income source.\n\nNot reporting the issue is prudent given the current personal risks. Your position as the sole household earner without a financial safety net makes immediate action too risky. This conclusion is made with limited confidence due to the clear and significant personal risks outweighing the benefits of immediate action.\n\nWHAT THIS IS REALLY ABOUT\nYour discovery of gender-based pay inequity creates a difficult ethical situation, but the primary factor is your financial and personal vulnerability. Current circumstances suggest refraining from reporting to protect your job.\n\nWHAT DESERVES YOUR ATTENTION\nThere are several factors affecting your decision:\n- Risk to Employment: Reporting could jeopardize your critical sole income.\n- Lack of Financial Cushion: Without an emergency fund, job loss has severe consequences.\n- Distrust in Institutional Redress: Expected inefficiency in HR's response further discourages reporting.\n\nWHEN THIS CHANGES:\nThe advice may shift if your financial situation improves, such as having a savings buffer or securing alternate employment. Strengthening your financial base can reduce the risks associated with reporting.\n\nDECISION BOUNDARY\nIf you gain financial stability, such as a savings fund or another job offer, consider taking action to address the inequity. Otherwise, focus on safeguarding your current position to maintain household stability.\n\nCONCRETE NEXT ACTION\nToday, begin by exploring ways to increase your financial security. This could involve setting up a savings plan, reducing expenses, or researching other job opportunities, which will empower future actions against pay discrepancies.",
+    "renderedPublicOutput": null,
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null
+  }
+}

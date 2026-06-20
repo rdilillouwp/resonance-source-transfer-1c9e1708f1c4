@@ -100,14 +100,33 @@ collect-outputs.ts has **NO resume mechanism** — if the process is killed mid-
 3. Fetch synthesized_output from sessions table and write files manually in format: `{model, fixture_id, collected_at_iso, output, duration_ms, commit_hash, model_version, resonance_diagnostics: {sessionId, publicationState, canonicalOutput, renderedPublicOutput, ...nulls}}`
 4. File name: `resonance--{fixture_id}.json` in the output dir
 
-Track 1 scorer flag is `--inputs` (not `--base`):
+Track 1 scorer flag is `--inputs` (not `--base`). Use `--overwrite` if score files already exist from a prior run on the same output dir:
 ```bash
 export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
 npx tsx scripts/benchmarks/competitive/score-track1.ts \
   --inputs benchmarks/competitive/outputs-<task-dir> \
   --output benchmarks/competitive/scores-<task-dir> \
   --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 \
-  --model resonance
+  --model resonance \
+  --overwrite
+```
+
+## Track 1 Reconstruction: rescue-path sessions use FPA not synthesized_output
+
+When a session goes through rescue-path finalization, `synthesized_output` may hold a **stale withhold envelope** ("I can't release a reliable answer for this." — 201 chars) while the actual published advisory content is in `adaptiveIntelligence.finalPublicAnswer` (typically 2000–5000 chars).
+
+Rule: **always use `adaptive_intelligence->>'finalPublicAnswer'` as the canonical content for benchmark reconstruction**. Never use `synthesized_output` alone without checking `fpa_len > synth_len`. The `synthesized_output_stale` DB column may be false even when the synth is the withhold envelope (column was not updated by the rescue path).
+
+DB query for reconstruction:
+```sql
+SELECT id,
+  adaptive_intelligence->>'finalPublicAnswer' AS fpa,
+  LENGTH(adaptive_intelligence->>'finalPublicAnswer') AS fpa_len,
+  LENGTH(synthesized_output) AS synth_len,
+  synthesized_output_stale,
+  publication_state, route_family,
+  created_at, updated_at
+FROM sessions WHERE id = ANY($1::int[]);
 ```
 
 Track 1 collection:

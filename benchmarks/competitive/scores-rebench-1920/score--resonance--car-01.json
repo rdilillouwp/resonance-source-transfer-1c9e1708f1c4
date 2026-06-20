@@ -1,44 +1,44 @@
 {
   "fixture_id": "car-01",
   "model": "resonance",
-  "judge_model_a": "gpt-4o-mini",
-  "judge_model_b": "claude-haiku-4-5",
-  "judge_mode": "dual",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 5,
-    "actionability": 5,
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 2,
+    "actionability": 4,
     "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "The response is highly useful and trustworthy, as it directly addresses the user's unique situation while weighing the emotional and financial aspects thoughtfully. It provides concrete next steps, acknowledges potential risks, and offers a decisive recommendation, all while engaging empathetically with the user's feelings. This multifaceted approach makes the answer memorable and actionable, likely influencing the user's decision-making process.",
-    "total": 5
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is clear, decisive, and practically useful — it directly addresses being passed over for promotion, lists plausible failure conditions and assumptions, and gives concrete next steps (research, resume, networking). It errs on the side of prescription without acknowledging emotional impacts or intermediate options (e.g., internal discussion, seeking a sponsor, temporary stay while job-searching) and lacks empathetic language. Overall it is a strong, action-oriented recommendation with reasonable calibration, but it could be improved by acknowledging feelings and offering a few more tailored alternatives.",
+    "total": 3.75
   },
   "scores_b": {
     "usefulness": 4,
-    "trustworthiness": 3,
+    "trustworthiness": 4,
     "specificity": 4,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 2,
     "actionability": 4,
     "decisiveness": 5,
-    "nuance": 3,
-    "after_effect": 4,
-    "judge_reasoning": "This response takes a clear, decisive stance that directly addresses the person's core conflict—job dissatisfaction versus financial caution—and validates their situation as financially viable. It's specific to their $180K savings and emotional state, provides concrete next steps, and matches the emotional register of someone seeking permission to make a major life change. However, it oversimplifies some genuine tensions (what if travel doesn't provide clarity? what if reentry is harder than expected?) and relies on assumptions about budget discipline that may not hold. The response is memorable and actionable but slightly overconfident in its framing of emotional benefits.",
-    "total": 3.88
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is clear, decisive, and practically useful — it directly addresses being passed over for promotion, lists plausible failure conditions and assumptions, and gives concrete next steps (research, resume, networking). It errs on the side of prescription without acknowledging emotional impacts or intermediate options (e.g., internal discussion, seeking a sponsor, temporary stay while job-searching) and lacks empathetic language. Overall it is a strong, action-oriented recommendation with reasonable calibration, but it could be improved by acknowledging feelings and offering a few more tailored alternatives.",
+    "total": 3.75
   },
   "consensus": {
-    "usefulness": 4.5,
+    "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 4.5,
-    "emotional_intelligence": 4.5,
-    "actionability": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 2,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4.5,
-    "total": 4.44,
-    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-12T20:31:21.138Z"
+  "scored_at_iso": "2026-06-20T19:09:28.929Z"
 }

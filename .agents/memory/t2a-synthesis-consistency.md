@@ -5,11 +5,24 @@ description: Findings from Task #1967 — temperature lock + ASS direction const
 
 # T2-A Synthesis Consistency
 
-## Result
-- Before: 7/15 fully consistent (pub_state_consistent AND scoreable_dir_unique≤1)
-- After direction lock (ASS) + temp=0: 9/15
-- After temp=0→0.1 (eth-02 re-run): 10/15
-- Remaining failures (5): biz-01, rel-01, rel-03, grief-02, eth-02
+## Results over time
+- Before direction lock / ASS: 7/15
+- After ASS + temp=0: 9/15
+- After temp=0.1 (task-1967): 10/15
+- Post task-1969 (full 15-fixture run): 12/15 — best run on record
+- Post task-2034/#2035 (rebench-1920, Jun 20 2026): 10/15 (target 5 fixtures: 4/5)
+  - rel-01: ✗ (2/3 failed — truth-integrity gate blocks; no rescue path succeeds)
+  - biz-03: ✓ (all advisory)
+  - rel-02: ✓ (all advisory)
+  - grief-01: ✓ (all advisory)
+  - grief-03: ✓ (all withheld — consistent but produces no content)
+
+## Active failure fixtures (as of rebench-1920)
+- biz-01: pub=[failed, advisory, advisory]
+- rel-01: pub=[failed, failed, advisory] — persistent; pre-synthesis failures
+- grief-02: pub=[advisory, advisory, withheld]
+- eth-02: pub=[None, None, advisory]
+- eth-03: pub=[failed, advisory, advisory]
 
 ## Why temp=0 is wrong for primary synthesis
 Temperature=0 creates a deterministic failure path on borderline inputs. When a prompt is
