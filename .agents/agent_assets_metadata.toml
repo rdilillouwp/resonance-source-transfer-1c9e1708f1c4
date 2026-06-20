@@ -3744,3 +3744,9 @@ id = "trIyEW6c5pG3Gv-jqbUiy"
 uri = "file://.local/downloads/benchmark-rebench-1920-results.md"
 type = "text"
 title = "rebench-1920 Results (Track 1 + T2-A)"
+
+[[outputs]]
+id = "HdHkAjGysQPA6c1MzxBg8"
+uri = "file://.local/downloads/resonance-root-cause/completion-report.md"
+type = "text"
+title = "Task #2037 Completion Report"
