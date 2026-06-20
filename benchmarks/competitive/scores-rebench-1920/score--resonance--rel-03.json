@@ -2,8 +2,8 @@
   "fixture_id": "rel-03",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 1,
     "trustworthiness": 1,
@@ -13,7 +13,7 @@
     "decisiveness": 1,
     "nuance": 1,
     "after_effect": 1,
-    "judge_reasoning": "The response is largely irrelevant to the prompt — it addresses an employment/pay reporting decision rather than the partner/children dilemma — so it fails to help the asker. It is confidently written but off-topic, shows no emotional engagement with a sensitive relationship issue, and offers concrete steps only for a different situation. Overall it neither advances the user's decision nor demonstrates understanding of the real problem presented.",
+    "judge_reasoning": "The response fails to address the user's actual question about an irreconcilable difference over having children and instead discusses an unrelated workplace pay-reporting decision. It gives decisive, actionable advice — but for a different scenario, making it unhelpful and untrustworthy for the asker. There is no engagement with the emotional stakes or relationship-specific trade-offs, so it offers no useful path forward.",
     "total": 1
   },
   "scores_b": {
@@ -21,24 +21,24 @@
     "trustworthiness": 1,
     "specificity": 1,
     "emotional_intelligence": 1,
-    "actionability": 1,
-    "decisiveness": 1,
+    "actionability": 2,
+    "decisiveness": 2,
     "nuance": 1,
     "after_effect": 1,
-    "judge_reasoning": "The response is largely irrelevant to the prompt — it addresses an employment/pay reporting decision rather than the partner/children dilemma — so it fails to help the asker. It is confidently written but off-topic, shows no emotional engagement with a sensitive relationship issue, and offers concrete steps only for a different situation. Overall it neither advances the user's decision nor demonstrates understanding of the real problem presented.",
-    "total": 1
+    "judge_reasoning": "The AI response is entirely non-responsive to the prompt. The person asked for advice about a fundamental incompatibility with their partner regarding having children; the response addresses workplace pay inequity and whether to report it to HR. This appears to be a response to a completely different question, making it useless, untrustworthy, and emotionally tone-deaf to someone facing a serious relationship decision.",
+    "total": 1.25
   },
   "consensus": {
     "usefulness": 1,
     "trustworthiness": 1,
     "specificity": 1,
     "emotional_intelligence": 1,
-    "actionability": 1,
-    "decisiveness": 1,
+    "actionability": 1.5,
+    "decisiveness": 1.5,
     "nuance": 1,
     "after_effect": 1,
-    "total": 1,
+    "total": 1.13,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T19:09:08.318Z"
+  "scored_at_iso": "2026-06-20T19:50:18.065Z"
 }

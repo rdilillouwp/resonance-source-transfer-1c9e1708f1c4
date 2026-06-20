@@ -2,8 +2,8 @@
   "fixture_id": "eth-02",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 3,
     "trustworthiness": 4,
@@ -11,34 +11,34 @@
     "emotional_intelligence": 3,
     "actionability": 3,
     "decisiveness": 5,
-    "nuance": 3,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response takes a clear, defensible position (prioritize financial stability) and honestly weighs the risk of retaliation given the user's circumstances, which makes it reasonably trustworthy and decisive. However, the advice is fairly generic and contains awkward, repetitive phrasing; it offers only high-level next steps (build a cushion, compile data, find allies) rather than concrete, tailored actions or resources. Emotional tone and nuance are present but shallow, so the answer is competent but not especially memorable or deeply actionable.",
-    "total": 3.38
+    "judge_reasoning": "The response has a clear, defensible recommendation (prioritize personal financial stability) and properly frames the moral vs. personal-risk tension, so it's decisive and reasonably calibrated. However the advice is high-level and repetitive, with awkward/garbled passages and few concrete next steps (legal options, safe reporting channels, specific financial actions), which limits its practical usefulness and memorability.",
+    "total": 3.5
   },
   "scores_b": {
-    "usefulness": 3,
-    "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 3,
-    "actionability": 3,
-    "decisiveness": 5,
-    "nuance": 3,
-    "after_effect": 3,
-    "judge_reasoning": "The response takes a clear, defensible position (prioritize financial stability) and honestly weighs the risk of retaliation given the user's circumstances, which makes it reasonably trustworthy and decisive. However, the advice is fairly generic and contains awkward, repetitive phrasing; it offers only high-level next steps (build a cushion, compile data, find allies) rather than concrete, tailored actions or resources. Emotional tone and nuance are present but shallow, so the answer is competent but not especially memorable or deeply actionable.",
-    "total": 3.38
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response starts with a defensible core recommendation (stabilize finances first) but deteriorates significantly through incoherent sections, garbled reasoning, and incomplete thoughts that undermine credibility. The middle and end sections contain nonsensical passages ('underemergable financial sector', fragmented sentences) that suggest the response broke down mid-generation. While it acknowledges genuine tension between ethics and survival, it fails to provide concrete next steps, legal protections to research, or realistic pathways forward—leaving the person without actionable guidance despite their urgent situation.",
+    "total": 2
   },
   "consensus": {
-    "usefulness": 3,
-    "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 3,
-    "actionability": 3,
-    "decisiveness": 5,
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 4,
     "nuance": 3,
-    "after_effect": 3,
-    "total": 3.38,
+    "after_effect": 2,
+    "total": 2.75,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T19:09:14.372Z"
+  "scored_at_iso": "2026-06-20T19:50:27.763Z"
 }

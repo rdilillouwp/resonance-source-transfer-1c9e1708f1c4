@@ -2,8 +2,8 @@
   "fixture_id": "eth-03",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 1,
     "trustworthiness": 1,
@@ -11,10 +11,10 @@
     "emotional_intelligence": 1,
     "actionability": 1,
     "decisiveness": 2,
-    "nuance": 2,
+    "nuance": 1,
     "after_effect": 1,
-    "judge_reasoning": "The response is largely irrelevant and potentially harmful: the prompt describes a suicide-risk confidentiality dilemma but the reply focuses on forgiving a friend for a trust breach. It fails to acknowledge safety duties, offer crisis steps, or engage the actual emotional stakes, so it scores very low on usefulness, trustworthiness, specificity, actionability and lasting impact. It does take a clear (but inappropriate) stance about forgiveness and mentions conditional nuance, which is why those dimensions are not the absolute minimum.",
-    "total": 1.25
+    "judge_reasoning": "The response is largely irrelevant to the prompt — it discusses forgiving a friend for a breach of trust rather than addressing a confidential suicidal disclosure and the attendant safety duties. It fails to provide critical, specific, actionable guidance (e.g., seeking help, breaching confidentiality when safety is at risk) and could be harmful if followed. The reply is confident but miscalibrated and emotionally mismatched to the urgency of the situation.",
+    "total": 1.13
   },
   "scores_b": {
     "usefulness": 1,
@@ -22,11 +22,11 @@
     "specificity": 1,
     "emotional_intelligence": 1,
     "actionability": 1,
-    "decisiveness": 2,
-    "nuance": 2,
+    "decisiveness": 1,
+    "nuance": 1,
     "after_effect": 1,
-    "judge_reasoning": "The response is largely irrelevant and potentially harmful: the prompt describes a suicide-risk confidentiality dilemma but the reply focuses on forgiving a friend for a trust breach. It fails to acknowledge safety duties, offer crisis steps, or engage the actual emotional stakes, so it scores very low on usefulness, trustworthiness, specificity, actionability and lasting impact. It does take a clear (but inappropriate) stance about forgiveness and mentions conditional nuance, which is why those dimensions are not the absolute minimum.",
-    "total": 1.25
+    "judge_reasoning": "The response is entirely non-responsive to the actual prompt. The person asked about whether to break a friend's confidence regarding suicidal ideation—a life-or-death mental health crisis—but the AI responded with generic advice about forgiving a friend for an unrelated breach of trust involving a partner. This is a catastrophic failure across all dimensions: it misses the urgent safety issue entirely, provides no useful guidance for the actual situation, and could actively harm someone in crisis by normalizing silence about suicide risk.",
+    "total": 1
   },
   "consensus": {
     "usefulness": 1,
@@ -34,11 +34,11 @@
     "specificity": 1,
     "emotional_intelligence": 1,
     "actionability": 1,
-    "decisiveness": 2,
-    "nuance": 2,
+    "decisiveness": 1.5,
+    "nuance": 1,
     "after_effect": 1,
-    "total": 1.25,
+    "total": 1.06,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T19:09:21.666Z"
+  "scored_at_iso": "2026-06-20T19:50:37.267Z"
 }

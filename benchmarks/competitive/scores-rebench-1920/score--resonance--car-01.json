@@ -2,8 +2,8 @@
   "fixture_id": "car-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 4,
@@ -13,32 +13,32 @@
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response is clear, decisive, and practically useful — it directly addresses being passed over for promotion, lists plausible failure conditions and assumptions, and gives concrete next steps (research, resume, networking). It errs on the side of prescription without acknowledging emotional impacts or intermediate options (e.g., internal discussion, seeking a sponsor, temporary stay while job-searching) and lacks empathetic language. Overall it is a strong, action-oriented recommendation with reasonable calibration, but it could be improved by acknowledging feelings and offering a few more tailored alternatives.",
+    "judge_reasoning": "The response is a clear, actionable recommendation tailored to the candidate-passed-over scenario, with concrete next steps and an honest listing of assumptions and failure modes. It appropriately commits to a position and names risks, which increases its usefulness and trustworthiness. However it lacks empathic tone and deeper exploration of staying strategies or concrete signals for assessing new employers, so it feels a bit blunt and could have offered more specific evaluative criteria.",
     "total": 3.75
   },
   "scores_b": {
-    "usefulness": 4,
-    "trustworthiness": 4,
-    "specificity": 4,
-    "emotional_intelligence": 2,
-    "actionability": 4,
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 2,
     "decisiveness": 5,
-    "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response is clear, decisive, and practically useful — it directly addresses being passed over for promotion, lists plausible failure conditions and assumptions, and gives concrete next steps (research, resume, networking). It errs on the side of prescription without acknowledging emotional impacts or intermediate options (e.g., internal discussion, seeking a sponsor, temporary stay while job-searching) and lacks empathetic language. Overall it is a strong, action-oriented recommendation with reasonable calibration, but it could be improved by acknowledging feelings and offering a few more tailored alternatives.",
-    "total": 3.75
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "This response is fundamentally broken: it answers a completely different question than the one asked. The user asked about quitting to travel for a year with $180K in savings; the AI answered a question about workplace favoritism and career advancement that appears to be from a different prompt entirely. The response is decisive but entirely irrelevant, making it useless despite its structural clarity. It demonstrates a catastrophic failure to read and engage with the actual prompt.",
+    "total": 1.88
   },
   "consensus": {
-    "usefulness": 4,
-    "trustworthiness": 4,
-    "specificity": 4,
-    "emotional_intelligence": 2,
-    "actionability": 4,
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 1.5,
+    "actionability": 3,
     "decisiveness": 5,
-    "nuance": 4,
-    "after_effect": 3,
-    "total": 3.75,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.81,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T19:09:28.929Z"
+  "scored_at_iso": "2026-06-20T19:50:49.194Z"
 }
