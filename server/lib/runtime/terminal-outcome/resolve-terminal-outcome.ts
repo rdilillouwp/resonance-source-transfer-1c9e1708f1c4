@@ -929,21 +929,29 @@ export function resolveTerminalOutcome(
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
         );
-        return buildOutcome({
-          input,
-          publicationState: "advisory",
-          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
-          sourceAnswerType: "substantive_answer",
-          // pipeline-verifier-allow:task-1282-answerable-fallback
-          finalAnswer: fallbackBody,
-          finalAnswerSource: "advisory_recovery",
-          advisoryCauses: [
-            "Draft requested clarification on an answerable prompt; structured conditional advisory produced.",
-          ],
-          withheldCauses: [],
-          failureCause: null,
-          truthIntegrityMetadata: gate.metadata,
-        });
+        // buildAnswerabilityFallbackAdvisory() always returns the static
+        // question-blind template, so isQuestionBlindTask1282Fallback(fallbackBody)
+        // is always true and this guard unconditionally falls through to the
+        // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
+        // made prompt-specific, the guard will allow that content through.
+        if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
+          return buildOutcome({
+            input,
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            sourceAnswerType: "substantive_answer",
+            // pipeline-verifier-allow:task-1282-answerable-fallback
+            finalAnswer: fallbackBody,
+            finalAnswerSource: "advisory_recovery",
+            advisoryCauses: [
+              "Draft requested clarification on an answerable prompt; structured conditional advisory produced.",
+            ],
+            withheldCauses: [],
+            failureCause: null,
+            truthIntegrityMetadata: gate.metadata,
+          });
+        }
+        // Known question-blind template — fall through to the existing withhold path.
       }
 
       // `hasBypassBug` is intentionally NOT set here — see the
@@ -977,21 +985,29 @@ export function resolveTerminalOutcome(
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
         );
-        return buildOutcome({
-          input,
-          publicationState: "advisory",
-          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
-          sourceAnswerType: "substantive_answer",
-          // pipeline-verifier-allow:task-1282-answerable-fallback
-          finalAnswer: fallbackBody,
-          finalAnswerSource: "advisory_recovery",
-          advisoryCauses: [
-            "Ambiguous prompt with no candidate body; structured conditional advisory produced for answerable prompt.",
-          ],
-          withheldCauses: [],
-          failureCause: null,
-          truthIntegrityMetadata: gate.metadata,
-        });
+        // buildAnswerabilityFallbackAdvisory() always returns the static
+        // question-blind template, so isQuestionBlindTask1282Fallback(fallbackBody)
+        // is always true and this guard unconditionally falls through to the
+        // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
+        // made prompt-specific, the guard will allow that content through.
+        if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
+          return buildOutcome({
+            input,
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            sourceAnswerType: "substantive_answer",
+            // pipeline-verifier-allow:task-1282-answerable-fallback
+            finalAnswer: fallbackBody,
+            finalAnswerSource: "advisory_recovery",
+            advisoryCauses: [
+              "Ambiguous prompt with no candidate body; structured conditional advisory produced for answerable prompt.",
+            ],
+            withheldCauses: [],
+            failureCause: null,
+            truthIntegrityMetadata: gate.metadata,
+          });
+        }
+        // Known question-blind template — fall through to the existing withhold path.
       }
 
       const policyGate = runIntegrityGate({
@@ -1066,21 +1082,29 @@ export function resolveTerminalOutcome(
       const fallbackBody = buildAnswerabilityFallbackAdvisory(
         input.userInput ?? "",
       );
-      return buildOutcome({
-        input,
-        publicationState: "advisory",
-        publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
-        sourceAnswerType: "substantive_answer",
-        // pipeline-verifier-allow:task-1282-answerable-fallback
-        finalAnswer: fallbackBody,
-        finalAnswerSource: "advisory_recovery",
-        advisoryCauses: [
-          "Primary synthesis did not yield a certifiable body; structured conditional advisory produced for answerable prompt (Task #1282).",
-        ],
-        withheldCauses: [],
-        failureCause: null,
-        truthIntegrityMetadata: gate.metadata,
-      });
+      // buildAnswerabilityFallbackAdvisory() always returns the static
+      // question-blind template, so isQuestionBlindTask1282Fallback(fallbackBody)
+      // is always true and this guard unconditionally falls through to the
+      // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
+      // made prompt-specific, the guard will allow that content through.
+      if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
+        return buildOutcome({
+          input,
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          sourceAnswerType: "substantive_answer",
+          // pipeline-verifier-allow:task-1282-answerable-fallback
+          finalAnswer: fallbackBody,
+          finalAnswerSource: "advisory_recovery",
+          advisoryCauses: [
+            "Primary synthesis did not yield a certifiable body; structured conditional advisory produced for answerable prompt (Task #1282).",
+          ],
+          withheldCauses: [],
+          failureCause: null,
+          truthIntegrityMetadata: gate.metadata,
+        });
+      }
+      // Known question-blind template — fall through to the existing withhold path.
     }
 
     // `hasBypassBug` is intentionally NOT set here. Per locked spec
