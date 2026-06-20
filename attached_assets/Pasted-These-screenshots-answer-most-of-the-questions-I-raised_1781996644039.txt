@@ -1,0 +1,184 @@
+These screenshots answer most of the questions I raised earlier.
+
+Based solely on what is shown:
+
+What appears confirmed
+
+1. Route family is real
+The screenshots show an actual production string inventory:
+
+personal_advisory_reflection
+decision_ethics_tradeoff
+diagnostic_software_architecture
+unclassified
+
+and the PAR branch is checking:
+
+routeFamily === "personal_advisory_reflection"
+
+So this is not a guessed route name.
+
+⸻
+
+2. The PAR fallback actually executes
+
+The screenshots show:
+
+Input:
+"How do I cope with losing my father?"
+routeFamily:
+"personal_advisory_reflection"
+
+and then show the generated fallback body.
+
+So this is not theoretical code.
+
+⸻
+
+3. Character floor is satisfied
+
+The screenshot explicitly shows:
+
+char count: 2127
+passes 750 floor: true
+
+which is well above the collapse threshold.
+
+⸻
+
+4. All four call sites were patched
+
+The screenshots show four separate locations:
+
+buildAnswerabilityFallbackAdvisory(
+  input.userInput ?? "",
+  input.routeFamily
+)
+
+at:
+
+929
+1014
+1066
+1159
+
+So the “you only fixed one site” concern appears resolved.
+
+⸻
+
+5. Persist predicate was changed
+
+The screenshot shows:
+
+const _finalAnswerIsCannedEnvelope =
+  sanitizedOutcome.publicationState === "advisory" &&
+  isKnownNonAnswerFinal(finalAnswer);
+
+which is materially different from:
+
+startsWith(...)
+
+and matches the intended architecture.
+
+⸻
+
+What the screenshots also prove
+
+The implementation author understands the distinction:
+
+Publication failure solved.
+Upstream synthesis instability remains.
+
+That is exactly the distinction I would want made.
+
+Because:
+
+Fixed
+
+synthesis fails
+↓
+fallback executes
+↓
+PAR advisory publishes
+
+Not fixed
+
+synthesis fails
+
+The fallback now handles the failure better.
+
+The failure itself still exists.
+
+Those are different problems.
+
+⸻
+
+One thing I still dislike
+
+The generated fallback body contains:
+
+The verified material available for this run suggests that the situation centers on
+"How do I cope with losing my father?"
+
+That is not actually a summary.
+
+That is essentially the original prompt.
+
+Earlier task language said:
+
+sanitize
+summarize
+do not echo the full prompt
+
+The screenshot example appears to be passing the prompt through nearly verbatim.
+
+That is not a benchmark blocker.
+
+But if the specification truly required:
+
+theme extraction
+
+instead of
+
+prompt echo
+
+then this is the one place I would still challenge the implementation.
+
+A better anchor would be:
+
+coping with the loss of a parent
+
+rather than reproducing the user’s question.
+
+⸻
+
+My overall verdict
+
+If these screenshots are accurate representations of the codebase:
+
+The implementation appears to satisfy the task as written.
+
+The evidence shown covers:
+
+* route family proof
+* generated PAR output
+* measured character count
+* four call-site proof
+* persist predicate proof
+
+which were the major missing proofs.
+
+I would classify the state as:
+
+Task objective achieved:
+YES
+Publication-path failure fixed:
+YES
+Benchmark consistency likely improved:
+YES
+Underlying synthesis instability fixed:
+NO
+Additional remediation likely required later:
+PROBABLY
+
+The only thing I’d still audit is whether the “sanitized summary” requirement was actually met or whether the implementation is effectively echoing the original prompt into the fallback body. That is the only remaining item in the screenshots that stands out as potentially not matching the stricter wording of the task.

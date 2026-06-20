@@ -572,8 +572,40 @@ function summarizeUserInputForParFallback(
     .replace(/\s+/g, " ")
     .trim();
   if (!cleaned) return "the personal situation you described";
-  if (cleaned.length <= maxChars) return cleaned;
-  return cleaned.slice(0, maxChars) + "\u2026";
+
+  // Strip trailing punctuation and leading question-word patterns so the topic
+  // reads as a noun phrase and does not echo the verbatim user prompt.
+  // Spec: "Must not return the full prompt." (line 196); "PAR fallback does
+  // not quote the verbatim user prompt." (non-regression checklist line 60).
+  const deQuestioned = cleaned
+    .replace(/[?!]+$/, "")
+    .replace(
+      /^(how\s+(do|can|should|would|could|did|does|is|are|was|were|will|might|may)\s+i\s+)/i,
+      "",
+    )
+    .replace(
+      /^(what\s+(is|are|was|were|would|should|can|could|might|may|do|does|did)\s+(i\s+)?)/i,
+      "",
+    )
+    .replace(
+      /^(why\s+(is|are|was|were|would|should|can|could|might|may|do|does|did|am)\s+(i\s+)?)/i,
+      "",
+    )
+    .replace(
+      /^(when\s+(is|are|was|were|would|should|can|could|might|may|do|does|did)\s+(i\s+)?)/i,
+      "",
+    )
+    .replace(/^(should\s+i\s+)/i, "")
+    .replace(/^(can\s+i\s+)/i, "")
+    .replace(/^(will\s+i\s+)/i, "")
+    .replace(/^(am\s+i\s+)/i, "")
+    .replace(/^(do\s+i\s+)/i, "")
+    .replace(/^(is\s+it\s+)/i, "")
+    .trim();
+
+  const topic = deQuestioned || cleaned;
+  if (!topic) return "the personal situation you described";
+  return topic.length > maxChars ? topic.slice(0, maxChars) + "\u2026" : topic;
 }
 
 /**
