@@ -778,13 +778,7 @@ export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult 
  *  to flag obvious overreach, not to score linguistic quality. */
 // Narrow lexical certainty penalties to stronger unwarranted certainty markers; common advisory phrasing is intentionally excluded.
 const UNSUPPORTED_MARKERS: RegExp[] = [
-  // Scoped to strong structural certainty claims only. "definitely",
-  // "certainly", "always", and "never" are ordinary advisory and ethics
-  // language; penalizing them caused benchmark-flipping overfire near
-  // the coherence floor.
-  /\b(guaranteed)\b/i,
-  /\b(proves?|proven)\b/i,
-  /\b(impossible|inevitable)\b/i,
+  /\b(guaranteed|proves|impossible|inevitable)\b/i,
 ];
 
 /** Validate a body's internal coherence per Block C. Returns a

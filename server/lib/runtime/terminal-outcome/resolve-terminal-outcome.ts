@@ -620,7 +620,7 @@ function buildAnswerabilityFallbackAdvisory(
     const topic = summarizeUserInputForParFallback(userInput, 120);
 
     const body = [
-      "## Advisory \u2014 Personal Reflection",
+      "## Advisory — Personal Reflection",
       "",
       "_Conditional analytical fallback for a personal or emotionally charged question._",
       "",
@@ -645,9 +645,9 @@ function buildAnswerabilityFallbackAdvisory(
   const shape = detectDecisionShape(userInput);
   const shapeHint = shape ? ` (${shape.kind} decision framing detected)` : "";
   return [
-    "## Advisory \u2014 Conditional Analysis",
+    "## Advisory — Conditional Analysis",
     "",
-    "_Low confidence \u2014 treat as a directional read, not a certified answer._",
+    "_Low confidence — treat as a directional read, not a certified answer._",
     "",
     `**Bottom line.** Proceed conditionally given the assumptions listed below${shapeHint}; hold and re-evaluate when additional context becomes available.`,
     "",
