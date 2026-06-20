@@ -1,0 +1,423 @@
+You’re right. “90–95%” is not the bar.
+
+The only honest way to make this fully complete is to stop treating these as ordinary implementation tickets and make them closed-world execution contracts: every assumption must be verified, every branch must be either patched or explicitly documented, every output must prove the mechanism was fixed, and no benchmark/collection result can be accepted on vibes.
+
+Use these as the final hardened versions.
+
+TASK 1 — Fix Canned Template Leak on Answerable PAR Sessions
+
+Purpose
+
+Fix the terminal-outcome path where answerable personal-advisory-reflection sessions, especially grief and relationship prompts, sometimes publish or withhold incorrectly after synthesis returns a canned non-answer.
+
+This task addresses the rescue path only.
+
+It does not claim to fix the upstream synthesis failure itself.
+
+⸻
+
+Root Cause
+
+For answerable PAR-route prompts, synthesis can stochastically produce the canned envelope:
+
+I can't release a reliable answer for this.
+
+shouldApplyTask1282Fallback() correctly identifies these prompts as answerable.
+
+However, buildAnswerabilityFallbackAdvisory() currently returns a generic decision-template body:
+
+## Advisory — Conditional Analysis
+
+That template is detected by isQuestionBlindTask1282Fallback() as question-blind boilerplate.
+
+Therefore the rescue is dead: every generated fallback matches the guard and falls through to withheld.
+
+⸻
+
+Non-Negotiable Rules
+
+* Do not change certification math.
+* Do not change publication-state enums.
+* Do not change UI.
+* Do not weaken isQuestionBlindTask1282Fallback.
+* Do not remove the boilerplate guard.
+* Do not publish the old generic Task #1282 template.
+* Do not produce therapy, diagnosis, crisis guidance, or clinical advice.
+* Do not quote the full user prompt back to the user.
+* Do not use @ts-ignore, @ts-expect-error, or any as a shortcut.
+* npx tsc --noEmit must exit 0.
+
+⸻
+
+Required Discovery Before Editing
+
+Before changing code, inspect and document:
+
+1. All buildAnswerabilityFallbackAdvisory() call sites.
+2. All routeFamily values used in terminal outcome or routing logic.
+3. The exact personal_advisory_reflection value, or the actual discovered PAR value if different.
+4. The current isQuestionBlindTask1282Fallback() checks.
+5. The current FORBIDDEN_REFUSAL_STRINGS.
+6. The current advisory publication floor.
+7. Whether routeFamily is already available at every fallback call site.
+
+If any of these are not confirmed, stop and report.
+
+⸻
+
+Required Implementation
+
+1. Make buildAnswerabilityFallbackAdvisory route-aware
+
+Change its signature to:
+
+buildAnswerabilityFallbackAdvisory(
+  userInput: string,
+  routeFamily?: string | null,
+): string
+
+All existing call sites must be updated.
+
+⸻
+
+2. Add PAR-specific fallback body
+
+When:
+
+routeFamily === "personal_advisory_reflection"
+
+return a PAR-specific conditional advisory body.
+
+It must:
+
+* Be at least 850 characters.
+* Be prompt-specific.
+* Use a short sanitized theme summary from the user input.
+* Not quote the full prompt.
+* Not contain the old phrase: proceed conditionally given the assumptions listed below.
+* Not contain any FORBIDDEN_REFUSAL_STRINGS.
+* Not match isQuestionBlindTask1282Fallback.
+* Not present itself as therapy, diagnosis, clinical advice, or crisis support.
+* Remain clearly framed as conditional analysis.
+
+Required structure:
+
+## Advisory — Reflective Analysis
+_Low confidence — treat this as a directional reflection, not a certified answer._
+[Prompt-specific sanitized framing.]
+**Bottom line.**
+[Conditional, prompt-specific directional read.]
+**What matters most.**
+- [Prompt-specific anchor 1]
+- [Prompt-specific anchor 2]
+- [Prompt-specific anchor 3]
+**What would change this assessment.**
+- [Concrete missing context]
+- [Concrete contrary signal]
+**Next step.**
+[Safe, practical, non-clinical next step.]
+_This is a conditional advisory produced because primary synthesis did not yield a certifiable answer._
+
+The body must materially differ between grief, relationship, and personal-decision prompts.
+
+A reviewer must be able to infer the prompt theme from the fallback without seeing the original prompt.
+
+⸻
+
+3. Preserve existing generic fallback for non-PAR routes
+
+For every other route family, keep the existing template unchanged.
+
+Do not broaden this fix.
+
+Do not rewrite other route behavior.
+
+⸻
+
+4. Update all four call sites
+
+Update every buildAnswerabilityFallbackAdvisory(input.userInput...) call in resolve-terminal-outcome.ts to pass:
+
+input.routeFamily
+
+Expected pattern:
+
+buildAnswerabilityFallbackAdvisory(input.userInput ?? "", input.routeFamily)
+
+Do not miss any call site.
+
+⸻
+
+5. Add direct guard verification
+
+Add tests or small helper assertions proving:
+
+* PAR fallback does not match isQuestionBlindTask1282Fallback.
+* Old generic fallback still matches isQuestionBlindTask1282Fallback.
+* PAR fallback does not contain forbidden refusal strings.
+* PAR fallback length is above the advisory floor.
+* PAR fallback length is at least 850 characters.
+
+⸻
+
+Required Validation
+
+Run:
+
+npx tsc --noEmit
+
+It must pass.
+
+No fixture scripts are required unless a valid benchmark command exists and is explicitly authorized separately.
+
+⸻
+
+Completion Report Must Include
+
+* Files changed.
+* All fallback call sites updated.
+* Exact discovered PAR route value.
+* Exact advisory floor value.
+* Character count of PAR fallback.
+* Confirmation old generic fallback still matches question-blind detector.
+* Confirmation new PAR fallback does not match question-blind detector.
+* Confirmation no forbidden refusal strings appear.
+* Confirmation this fixes rescue publication behavior, not upstream synthesis failure.
+* Final npx tsc --noEmit result.
+
+⸻
+
+Final Acceptance Criteria
+
+This task is incomplete unless all are true:
+
+1. PAR fallback is route-specific.
+2. PAR fallback is prompt-specific.
+3. PAR fallback is at least 850 characters.
+4. PAR fallback does not match isQuestionBlindTask1282Fallback.
+5. Generic fallback still does match isQuestionBlindTask1282Fallback.
+6. All four fallback call sites pass routeFamily.
+7. No clinical/therapy/crisis language is introduced.
+8. No full prompt echoing is introduced.
+9. TypeScript passes.
+10. Completion report proves every condition above.
+
+TASK 2 — Collect and Score Track 1 Baseline Models
+
+Purpose
+
+Collect and score Track 1 baseline outputs for GPT-5 and Claude Sonnet 4.5 so RESONANCE can be compared against external model baselines.
+
+This is a benchmark collection and scoring task.
+
+It must not silently produce partial, invalid, unauthenticated, single-judge, or provider-error results.
+
+⸻
+
+Non-Negotiable Rules
+
+* Do not modify RESONANCE outputs.
+* Do not overwrite existing RESONANCE scores.
+* Do not create documents in the codebase.
+* Comparison output goes to .local/downloads/track1-full-comparison.md.
+* If provider smoke tests fail, stop.
+* If any output file contains an error field, stop.
+* If any model/fixture output is empty or invalid, stop.
+* If scoring falls back to one judge, stop.
+* No partial comparison table may be presented as complete.
+* npx tsc --noEmit must pass after code changes.
+* No unrelated files modified.
+
+⸻
+
+Required Code Fix
+
+collectGpt5 must support the local OpenAI-compatible proxy.
+
+In scripts/benchmarks/competitive/collect-outputs.ts, update GPT-5 collection to follow the same proxy-aware pattern already used in score-track1.ts.
+
+Required logic:
+
+const openaiUrl =
+  process.env.OPENAI_COMPLETIONS_URL ??
+  "https://api.openai.com/v1/chat/completions";
+const isLocalProxy =
+  openaiUrl.includes("localhost") ||
+  openaiUrl.includes("127.0.0.1");
+const apiKey =
+  process.env.OPENAI_API_KEY ??
+  (isLocalProxy ? "local-proxy" : undefined);
+
+Then use openaiUrl in the HTTP request.
+
+Do not hardcode https://api.openai.com/v1/chat/completions.
+
+Do not require OPENAI_API_KEY when using local proxy.
+
+⸻
+
+Required Preflight
+
+Before collecting all fixtures:
+
+1. Run npx tsc --noEmit.
+2. Confirm output directory exists or create it.
+3. Inventory existing files in:
+    * benchmarks/competitive/outputs-rebench-1920/
+    * benchmarks/competitive/scores-rebench-1920/
+4. Report files that will be created or overwritten.
+5. Confirm existing RESONANCE files will not be modified unless explicitly required.
+
+⸻
+
+GPT-5 Smoke Test
+
+Run exactly one GPT-5 fixture through the proxy.
+
+Required environment pattern:
+
+OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
+
+Smoke test must prove:
+
+* HTTP request succeeds.
+* Output file exists.
+* model field is GPT-5.
+* output is non-empty.
+* No error field exists.
+* Output is not provider-error text.
+* Output is at least 100 characters.
+
+If smoke test fails, stop.
+
+⸻
+
+Claude Smoke Test
+
+Run exactly one Claude fixture.
+
+Required environment pattern:
+
+ANTHROPIC_API_KEY="$Anthropic_API"
+
+Smoke test must prove:
+
+* HTTP request succeeds.
+* Output file exists.
+* model field is Claude Sonnet 4.5.
+* output is non-empty.
+* No error field exists.
+* Output is not provider-error text.
+* Output is at least 100 characters.
+
+If smoke test fails, stop.
+
+⸻
+
+Full Collection
+
+Only after both smoke tests pass:
+
+Collect all Track 1 fixtures for:
+
+* GPT-5
+* Claude Sonnet 4.5
+
+Expected:
+
+* 7 GPT-5 output files
+* 7 Claude output files
+* 14 new baseline output files total
+
+Each must be checked for:
+
+* no error field
+* non-empty output
+* output length >= 100 characters
+* no authentication failure text
+* no rate-limit text
+* no provider error text
+
+If any fail, stop and report.
+
+⸻
+
+Scoring
+
+Score all three models:
+
+* RESONANCE
+* GPT-5
+* Claude Sonnet 4.5
+
+Scoring must use both judges.
+
+Completion report must include:
+
+* OpenAI judge count.
+* Claude judge count.
+* Confirmation every fixture received both judge scores.
+* Confirmation no single-judge fallback occurred.
+* Confirmation judge_mode is dual for all scored records.
+
+If either judge is missing for any fixture, stop.
+
+⸻
+
+Comparison Report
+
+Write:
+
+.local/downloads/track1-full-comparison.md
+
+Report must include:
+
+* timestamp
+* commit SHA if available
+* fixture set
+* exact model identifiers used
+* per-fixture scores for all three models
+* average score per model
+* rank ordering
+* notes on any skipped/failed files
+* confirmation whether all 21 model-fixture combinations were scored
+
+No comparison is valid unless all three models × seven fixtures are present.
+
+⸻
+
+Completion Report Must Include
+
+* Files changed.
+* Exact GPT-5 proxy code change.
+* Typecheck result.
+* Smoke test command and outcome for GPT-5.
+* Smoke test command and outcome for Claude.
+* Output file count before collection.
+* Output file count after collection.
+* List of created files.
+* List of overwritten files.
+* Score file count.
+* Judge coverage proof.
+* Link/path to comparison report.
+
+⸻
+
+Final Acceptance Criteria
+
+This task is incomplete unless all are true:
+
+1. GPT-5 collection supports OPENAI_COMPLETIONS_URL.
+2. GPT-5 smoke test passes.
+3. Claude smoke test passes.
+4. All 14 baseline outputs exist.
+5. No output file contains error.
+6. No output is empty, under 100 characters, or provider-error text.
+7. Scoring covers RESONANCE, GPT-5, and Claude.
+8. Every scored fixture has both judges.
+9. No single-judge fallback occurs.
+10. Comparison report exists at .local/downloads/track1-full-comparison.md.
+11. npx tsc --noEmit passes.
+12. Existing RESONANCE results are not overwritten.
+
+These are the fully tightened forms. If Replit tries to execute anything less strict than this, it can still pass while producing garbage.
