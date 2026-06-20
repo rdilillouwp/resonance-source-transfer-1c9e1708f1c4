@@ -776,6 +776,7 @@ export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult 
 
 /** Tokens that mark unsupported assertions. Approximate — the goal is
  *  to flag obvious overreach, not to score linguistic quality. */
+// Narrow lexical certainty penalties to stronger unwarranted certainty markers; common advisory phrasing is intentionally excluded.
 const UNSUPPORTED_MARKERS: RegExp[] = [
   // Scoped to strong structural certainty claims only. "definitely",
   // "certainly", "always", and "never" are ordinary advisory and ethics

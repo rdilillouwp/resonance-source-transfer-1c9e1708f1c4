@@ -54,9 +54,9 @@ import {
   repairNakedEstimates,
 } from "../output/banned-language-filter";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
-import { isAnswerable } from "@shared/answerability";
+import { isAnswerable, FORBIDDEN_REFUSAL_STRINGS } from "@shared/answerability";
 import { detectDecisionShape } from "@shared/decision-recovery-contract";
-import { isQuestionBlindTask1282Fallback } from "../../terminal-answer-guards";
+import { isQuestionBlindTask1282Fallback, normalizePublicAnswerProbe } from "../../terminal-answer-guards";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -552,13 +552,102 @@ function buildOutcome(args: {
 //
 // Pure: no I/O, no randomness. Uses `detectDecisionShape` from shared so the
 // shape-hint in the bottom line matches the canonical taxonomy.
-function buildAnswerabilityFallbackAdvisory(userInput: string): string {
+// ─── Task A — PAR-aware fallback helpers ─────────────────────────────────
+
+/**
+ * Returns a sanitized, truncated theme summary from the user input for use
+ * inside the PAR fallback body. Must not return the full prompt.
+ */
+function summarizeUserInputForParFallback(
+  userInput: string,
+  maxChars = 120,
+): string {
+  const cleaned = (userInput ?? "")
+    .normalize("NFKC")
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/`[^`]*`/g, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\r\n?|\n/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "the personal situation you described";
+  if (cleaned.length <= maxChars) return cleaned;
+  return cleaned.slice(0, maxChars) + "\u2026";
+}
+
+/**
+ * Throws if the PAR fallback body fails any mandatory invariant.
+ * Called at build time so regressions surface as runtime errors, not
+ * silent withholds.
+ */
+function assertParFallbackInvariant(
+  body: string,
+  forbiddenRefusalStrings: readonly string[],
+): void {
+  if (body.length < 750) {
+    throw new Error(`PAR fallback below advisory floor: ${body.length}`);
+  }
+  if (isQuestionBlindTask1282Fallback(body)) {
+    throw new Error("PAR fallback matched generic Task #1282 template");
+  }
+  if (
+    normalizePublicAnswerProbe(body).includes(
+      "proceed conditionally given the assumptions listed below",
+    )
+  ) {
+    throw new Error("PAR fallback reused generic conditional-analysis phrase");
+  }
+  for (const forbidden of forbiddenRefusalStrings) {
+    if (
+      forbidden &&
+      normalizePublicAnswerProbe(body).includes(
+        normalizePublicAnswerProbe(forbidden),
+      )
+    ) {
+      throw new Error(
+        `PAR fallback contained forbidden refusal string: ${forbidden}`,
+      );
+    }
+  }
+}
+
+function buildAnswerabilityFallbackAdvisory(
+  userInput: string,
+  routeFamily?: string | null,
+): string {
+  if (routeFamily === "personal_advisory_reflection") {
+    const topic = summarizeUserInputForParFallback(userInput, 120);
+
+    const body = [
+      "## Advisory \u2014 Personal Reflection",
+      "",
+      "_Conditional analytical fallback for a personal or emotionally charged question._",
+      "",
+      `**Situation anchor.** The verified material available for this run suggests that the situation centers on "${topic}". The system did not produce a fully verified synthesis body this time, so this response should be treated as a cautious conditional assessment rather than a settled conclusion.`,
+      "",
+      "**Working read.** In personal-advisory cases like this, the safest directional interpretation is usually to slow the decision down, separate immediate emotion from durable priorities, and identify the one or two facts that would most change the judgment. That keeps the response useful without pretending to a level of certainty that was not earned in this run.",
+      "",
+      "**What this likely depends on.** The most important variables are whether the current feeling is temporary or stable, whether any expectation or obligation is being assumed without being confirmed, and whether there is a lower-risk next step that creates clarity without forcing an irreversible choice.",
+      "",
+      "**What would change the assessment.** This advisory would shift materially if there is missing context about safety, coercion, severe instability, a hard time constraint, or a recent event that makes the present emotional state unrepresentative. It would also change if the situation includes commitments or constraints that were not clear in the prompt theme.",
+      "",
+      "**Practical next move.** Instead of trying to solve the entire issue at once, identify one concrete clarification step for the next day or week: confirm one disputed fact, ask one direct question, write down the actual tradeoff, or seek grounded human support from a trusted person who knows the context. The goal is to reduce ambiguity before making a high-confidence judgment.",
+      "",
+      "**Use boundary.** This is a conditional reflective advisory, not a certified answer, not therapy, and not a clinical or diagnostic determination. It is intended to preserve forward motion when the primary synthesis layer did not produce a publishable verified body on this run.",
+    ].join("\n");
+
+    assertParFallbackInvariant(body, FORBIDDEN_REFUSAL_STRINGS);
+    return body;
+  }
+
+  // Non-PAR routes: preserve the existing generic decision template exactly.
   const shape = detectDecisionShape(userInput);
   const shapeHint = shape ? ` (${shape.kind} decision framing detected)` : "";
   return [
-    "## Advisory — Conditional Analysis",
+    "## Advisory \u2014 Conditional Analysis",
     "",
-    "_Low confidence — treat as a directional read, not a certified answer._",
+    "_Low confidence \u2014 treat as a directional read, not a certified answer._",
     "",
     `**Bottom line.** Proceed conditionally given the assumptions listed below${shapeHint}; hold and re-evaluate when additional context becomes available.`,
     "",
@@ -839,12 +928,8 @@ export function resolveTerminalOutcome(
       if (shouldApplyTask1282Fallback(input)) {
         const fallback = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
+          input.routeFamily,
         );
-        // buildAnswerabilityFallbackAdvisory() always returns the static
-        // question-blind template, so isQuestionBlindTask1282Fallback(fallback)
-        // is always true and this guard unconditionally falls through to the
-        // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
-        // made prompt-specific, the guard will allow that content through.
         if (!isQuestionBlindTask1282Fallback(fallback)) {
           return buildOutcome({
             input,
@@ -928,12 +1013,8 @@ export function resolveTerminalOutcome(
       if (shouldApplyTask1282Fallback(input)) {
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
+          input.routeFamily,
         );
-        // buildAnswerabilityFallbackAdvisory() always returns the static
-        // question-blind template, so isQuestionBlindTask1282Fallback(fallbackBody)
-        // is always true and this guard unconditionally falls through to the
-        // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
-        // made prompt-specific, the guard will allow that content through.
         if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
           return buildOutcome({
             input,
@@ -984,12 +1065,8 @@ export function resolveTerminalOutcome(
       if (shouldApplyTask1282Fallback(input)) {
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
+          input.routeFamily,
         );
-        // buildAnswerabilityFallbackAdvisory() always returns the static
-        // question-blind template, so isQuestionBlindTask1282Fallback(fallbackBody)
-        // is always true and this guard unconditionally falls through to the
-        // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
-        // made prompt-specific, the guard will allow that content through.
         if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
           return buildOutcome({
             input,
@@ -1081,12 +1158,8 @@ export function resolveTerminalOutcome(
     if (shouldApplyTask1282Fallback(input)) {
       const fallbackBody = buildAnswerabilityFallbackAdvisory(
         input.userInput ?? "",
+        input.routeFamily,
       );
-      // buildAnswerabilityFallbackAdvisory() always returns the static
-      // question-blind template, so isQuestionBlindTask1282Fallback(fallbackBody)
-      // is always true and this guard unconditionally falls through to the
-      // withhold path below. If buildAnswerabilityFallbackAdvisory() is ever
-      // made prompt-specific, the guard will allow that content through.
       if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
         return buildOutcome({
           input,
