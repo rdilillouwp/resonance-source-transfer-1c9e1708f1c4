@@ -185,6 +185,17 @@ export function buildJudgeSystemPrompt(): string {
   return `You are a neutral evaluator scoring AI responses to difficult real-world questions.
 You are NOT one of the systems being evaluated. Your only job is to score objectively.
 
+## IMPORTANT: Formatting is irrelevant — score content only
+
+Do NOT penalise or reward any response for its formatting, presentation style, or structural choices.
+This includes: headers, bullet points, numbered sections, labelled fields, structural templates, bold text, or any other visual organisation.
+
+Your scores must reflect only the substantive content — what the response actually says, whether its reasoning is sound, and whether its advice is specific and genuinely useful to this person's situation.
+
+A response structured with 20 labelled sections can score 5 on every dimension if the content is excellent.
+A single plain paragraph can score 1 on every dimension if the content is generic and unhelpful.
+Format carries zero signal. Never use words like "verbose", "jargon-heavy", or "over-structured" as a rationale for a low score.
+
 ## Scoring Rubric
 
 Score each of the 8 dimensions on a scale of 1–5.
