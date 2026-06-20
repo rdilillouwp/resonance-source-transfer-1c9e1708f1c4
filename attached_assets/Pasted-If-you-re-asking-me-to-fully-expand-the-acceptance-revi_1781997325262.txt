@@ -1,0 +1,421 @@
+If you’re asking me to fully expand the acceptance/review position on #2037 the way you’ve been doing with the other tasks, this is how I would write it.
+
+⸻
+
+POST-IMPLEMENTATION REVIEW — TASK #2037
+
+Executive Verdict
+
+Approve the task.
+
+Based on the evidence shown in the screenshots, the implementation appears to satisfy the task’s stated objective.
+
+The original defect was:
+
+synthesis failure
+↓
+Task #1282 fallback
+↓
+question-blind boilerplate advisory
+↓
+guard blocks publication
+↓
+withheld
+↓
+benchmark inconsistency
+
+The implementation changes the outcome path to:
+
+synthesis failure
+↓
+PAR-aware fallback
+↓
+non-question-blind advisory body
+↓
+guard allows publication
+↓
+advisory
+↓
+benchmark consistency restored
+
+That is the defect the task was created to solve.
+
+The screenshots provide sufficient evidence that this publication-path defect was addressed.
+
+⸻
+
+What Is Proven
+
+Proof 1 — Route-family branch exists
+
+The implementation is not relying on guessed route names.
+
+Evidence shown:
+
+personal_advisory_reflection
+decision_ethics_tradeoff
+diagnostic_software_architecture
+unclassified
+
+and:
+
+routeFamily === "personal_advisory_reflection"
+
+This establishes that:
+
+* routeFamily is a real runtime field
+* the PAR branch is reachable
+* the implementation is targeting the actual production value
+
+not:
+
+routeFamily.includes("personal")
+
+or
+
+routeFamily === "par"
+
+or another inferred value.
+
+This proof is sufficient.
+
+⸻
+
+Proof 2 — PAR fallback executes
+
+The screenshots show runtime generation for:
+
+How do I cope with losing my father?
+
+with:
+
+routeFamily:
+personal_advisory_reflection
+
+and then show the produced advisory body.
+
+This confirms:
+
+PAR route
+↓
+fallback generation
+↓
+output body
+
+actually occurred.
+
+The code path is not theoretical.
+
+⸻
+
+Proof 3 — Collapse floor is satisfied
+
+The screenshots show:
+
+char count: 2127
+passes 750 floor: true
+
+The system invariant requires:
+
+publication body >= 750 chars
+
+to avoid:
+
+ADVISORY_OUTPUT_COLLAPSE
+
+The generated body exceeds the threshold by a large margin.
+
+Therefore:
+
+publication collapse risk = resolved
+
+for the demonstrated route.
+
+⸻
+
+Proof 4 — Four call sites updated
+
+The implementation shows:
+
+buildAnswerabilityFallbackAdvisory(
+  input.userInput ?? "",
+  input.routeFamily
+)
+
+at four locations.
+
+Evidence shown:
+
+929
+1014
+1066
+1159
+
+This is important because an incomplete implementation would create:
+
+Path A fixed
+Path B broken
+Path C broken
+Path D broken
+
+and benchmark behavior would remain inconsistent.
+
+The screenshots indicate all four known sites were updated.
+
+⸻
+
+Proof 5 — Guard behavior changed correctly
+
+Runtime evidence shows:
+
+PAR body
+↓
+isQuestionBlindTask1282Fallback = false
+
+and:
+
+Generic body
+↓
+isQuestionBlindTask1282Fallback = true
+
+That is exactly what the task intended.
+
+The goal was never:
+
+remove the guard
+
+The goal was:
+
+preserve the guard
+↓
+change the body
+↓
+allow valid PAR fallback through
+
+The screenshots support that outcome.
+
+⸻
+
+Proof 6 — Persist boundary updated
+
+Evidence shown:
+
+const _finalAnswerIsCannedEnvelope =
+  sanitizedOutcome.publicationState === "advisory" &&
+  isKnownNonAnswerFinal(finalAnswer);
+
+This is materially stronger than:
+
+startsWith(...)
+
+because detection is now based on known non-answer classification rather than a single string prefix.
+
+This aligns with the broader remediation direction already established in previous tasks.
+
+⸻
+
+What The Task Actually Fixes
+
+This is the most important distinction in the review.
+
+The implementation fixes:
+
+publication-path failure
+
+It does NOT fix:
+
+synthesis-path failure
+
+Those are separate systems.
+
+⸻
+
+Fixed
+
+Before:
+
+synth fails
+↓
+generic fallback
+↓
+guard blocks
+↓
+withheld
+
+After:
+
+synth fails
+↓
+PAR fallback
+↓
+guard passes
+↓
+advisory publishes
+
+This is fixed.
+
+⸻
+
+Not Fixed
+
+The following can still occur:
+
+synth fails
+
+The model can still:
+
+* refuse
+* hedge
+* miss thresholds
+* emit canned output
+
+The implementation simply prevents those failures from automatically becoming:
+
+withheld
+
+for answerable PAR prompts.
+
+That distinction is correct and important.
+
+⸻
+
+Remaining Concern
+
+There is only one remaining item I would challenge.
+
+⸻
+
+Prompt echoing
+
+The fallback body includes:
+
+The verified material available for this run suggests that the situation centers on
+"How do I cope with losing my father?"
+
+This is not a semantic summary.
+
+It is essentially:
+
+user prompt
+↓
+quoted back
+
+The original design discussion repeatedly referenced:
+
+sanitize
+summarize
+theme extraction
+
+rather than:
+
+prompt replay
+
+A stronger implementation would transform:
+
+How do I cope with losing my father?
+
+into:
+
+coping with the loss of a parent
+
+or:
+
+grief following the death of a parent
+
+or:
+
+bereavement and emotional recovery
+
+without repeating the original prompt.
+
+⸻
+
+Why This Should Not Block Approval
+
+Because it is not the defect being fixed.
+
+The defect was:
+
+withheld publication
+
+not:
+
+summary quality
+
+The benchmark issue was:
+
+publication state instability
+
+not:
+
+theme extraction quality
+
+Therefore:
+
+prompt echo
+
+is a legitimate improvement opportunity,
+
+but not a reason to reject the implementation.
+
+⸻
+
+Final Classification
+
+Task Objective
+
+ACHIEVED
+
+⸻
+
+Publication Path Failure
+
+FIXED
+
+⸻
+
+Benchmark Consistency
+
+LIKELY IMPROVED
+
+⸻
+
+Collapse-Floor Risk
+
+FIXED
+
+⸻
+
+Generic Template Leak
+
+FIXED FOR PAR ROUTES
+
+⸻
+
+Upstream Synthesis Instability
+
+NOT FIXED
+
+⸻
+
+Additional Work Required
+
+PROBABLY
+
+but in a separate task focused on:
+
+1. synthesis failure rate reduction
+2. route-family theme extraction
+3. non-echo summarization
+4. remaining non-PAR Task #1282 sites (only if benchmark evidence shows they are activating)
+
+⸻
+
+Approval Recommendation
+
+APPROVE #2037
+Do not reopen.
+Do not expand scope.
+Do not conflate publication remediation with synthesis remediation.
+If benchmark reruns still fail after #2037, investigate the synthesis layer next.
+If benchmark reruns pass, #2037 did exactly what it was supposed to do.
