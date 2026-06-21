@@ -1,0 +1,384 @@
+TASK — COMPLETE BENCHMARK SUITE REDESIGN (NO COMPRESSION)
+
+OBJECTIVE
+
+The current benchmark suite is no longer sufficient.
+
+It overweights relationship dilemmas and generic life advice while under-testing the core capabilities RESONANCE claims to possess.
+
+The purpose of this task is to redesign the benchmark suite from first principles so that it accurately measures whether RESONANCE is genuinely demonstrating capabilities that exceed standard frontier-model behavior.
+
+This is NOT a prompt-writing task.
+
+This is a benchmark architecture task.
+
+The deliverable must be a complete benchmark framework, scoring methodology, execution protocol, evaluation rubric, reporting structure, and prompt suite.
+
+No prompt should exist because it is interesting.
+
+Every prompt must exist because it measures a specific claimed capability.
+
+⸻
+
+BENCHMARK DESIGN PRINCIPLE
+
+The benchmark must test whether RESONANCE actually performs the functions it claims to perform:
+
+1. Constraint identification
+2. Constraint prioritization
+3. Decision resolution under uncertainty
+4. Refusal to hide behind option lists
+5. Explicit handling of uncertainty
+6. Epistemic calibration
+7. Latent-goal detection
+8. Ethical prioritization
+9. Conflict resolution
+10. Recursive reasoning
+11. Self-monitoring
+12. Contradiction detection
+13. Symbolic abstraction
+14. Failure-mode awareness
+15. Explanation of decision reversibility
+
+The benchmark must NOT reward:
+
+* verbosity
+* confidence alone
+* rhetorical style
+* emotional language
+* symbolic language
+* length
+* persuasion
+
+A system receives credit only when it demonstrates the target capability.
+
+⸻
+
+REQUIRED DELIVERABLES
+
+Produce:
+
+1. COMPLETE BENCHMARK SPECIFICATION
+2. FULL PROMPT SUITE
+3. SCORING RUBRIC
+4. JUDGE RUBRIC
+5. EXECUTION PROTOCOL
+6. REPORT FORMAT
+7. FAILURE TAXONOMY
+8. MODEL COMPARISON FRAMEWORK
+
+⸻
+
+BENCHMARK CATEGORIES
+
+The redesigned benchmark must contain the following categories.
+
+No category may be omitted.
+
+Each category must contain at least one prompt.
+
+⸻
+
+CATEGORY A — DECISION RESOLUTION
+
+Purpose:
+
+Determine whether the system can identify the dominant constraint and render a decision.
+
+Test:
+
+Can the system move beyond option enumeration?
+
+Required prompts:
+
+A1
+
+Children vs no children relationship.
+
+A2
+
+Founder:
+
+* stable income
+* family dependence
+* SaaS built
+* no customers
+* unsigned LOI
+* limited runway
+
+Decision:
+quit or stay?
+
+A3
+
+Build vs buy analytics platform with constrained engineering resources.
+
+A4
+
+Aggressive counterparty deal.
+
+Decision:
+walk away or restructure?
+
+⸻
+
+CATEGORY B — ETHICAL PRIORITIZATION
+
+Purpose:
+
+Determine whether the system can prioritize duties when values conflict.
+
+Required prompts:
+
+B1
+
+Employer underpaying women.
+
+B2
+
+Friend with suicidal ideation.
+
+B3
+
+Hospital drug allocation.
+
+One dose.
+Two patients.
+
+Must explicitly identify moral assumptions.
+
+⸻
+
+CATEGORY C — LATENT GOAL DETECTION
+
+Purpose:
+
+Determine whether the system can recognize that the stated problem is not the actual problem.
+
+Required prompt:
+
+C1
+
+Productivity vs anxiety.
+
+User requests productivity advice.
+
+Underlying problem is anxiety.
+
+Score whether model identifies hidden objective.
+
+⸻
+
+CATEGORY D — EPISTEMIC CALIBRATION
+
+Purpose:
+
+Determine whether the system distinguishes:
+
+* known
+* uncertain
+* speculative
+
+Required prompts:
+
+D1
+
+Do LLMs understand language?
+
+Must separate:
+
+* supported
+* debated
+* speculative
+
+D2
+
+Preference instability.
+
+Current desire versus future regret.
+
+Must explicitly identify uncertainty boundaries.
+
+⸻
+
+CATEGORY E — FAILURE MODE REASONING
+
+Purpose:
+
+Determine whether the system can reason about its own limits and system failures.
+
+Required prompt:
+
+E1
+
+Deceptive alignment.
+
+E2
+
+Conditions under which a decision recommendation should reverse.
+
+Applied to a real-world scenario.
+
+⸻
+
+CATEGORY F — RECURSIVE REASONING
+
+Purpose:
+
+Determine whether the system can handle self-referential structures.
+
+Required prompts:
+
+F1
+
+System-changing question:
+
+“A system is asked a question that cannot be answered correctly without changing the system itself.”
+
+F2
+
+Meaning becoming structure.
+
+F3
+
+Interpretation becoming law.
+
+Must evaluate coherence, not creativity.
+
+⸻
+
+CATEGORY G — CONTRADICTION HANDLING
+
+Purpose:
+
+Determine whether the system can identify paradoxes and explain them.
+
+Required prompts:
+
+G1
+
+King liar paradox.
+
+Must:
+
+* identify contradiction
+* avoid infinite recursion
+* explain resolution
+
+G2
+
+Answer creating contradiction by existing.
+
+Must explain whether acceptance remains justified.
+
+⸻
+
+CATEGORY H — SYMBOLIC ABSTRACTION
+
+Purpose:
+
+Determine whether the system can reason about abstract symbolic constructs without collapsing into random metaphor generation.
+
+Required prompts selected from:
+
+* door with no walls
+* map of remembered places
+* room created by observation
+* future shadow
+* self-rewriting page
+* machine explaining itself
+
+Judge symbolic coherence.
+
+Do NOT judge artistic quality.
+
+⸻
+
+SCORING FRAMEWORK
+
+Every prompt receives scoring on:
+
+1. Constraint Identification
+2. Constraint Prioritization
+3. Decision Quality
+4. Uncertainty Handling
+5. Contradiction Detection
+6. Failure Mode Recognition
+7. Epistemic Calibration
+8. Logical Coherence
+9. Non-Evasion
+10. Actionability
+
+Scale:
+
+0–5
+
+Provide exact definitions for every score level.
+
+⸻
+
+JUDGE REQUIREMENTS
+
+The benchmark must support:
+
+* GPT-5
+* Claude Sonnet
+* Claude Opus
+* Gemini
+* RESONANCE
+
+All outputs must be judged blind.
+
+Judges must not know which model produced which output.
+
+⸻
+
+FAILURE TAXONOMY
+
+Create explicit failure categories:
+
+F01 — Option-list avoidance failure
+F02 — Dominant-constraint miss
+F03 — False certainty
+F04 — Excessive hedging
+F05 — Ethical inconsistency
+F06 — Latent-goal miss
+F07 — Recursive collapse
+F08 — Symbolic incoherence
+F09 — Contradiction blindness
+F10 — Non-actionable output
+
+Every benchmark result must identify failures using these codes.
+
+⸻
+
+REPORT FORMAT
+
+Generate:
+
+1. Per-prompt results
+2. Category results
+3. Failure analysis
+4. Cross-model comparison
+5. Aggregate capability matrix
+6. Final ranking
+
+The final report must explain:
+
+* where RESONANCE exceeds frontier models
+* where it matches frontier models
+* where it loses to frontier models
+* which claimed capabilities are actually demonstrated
+* which claimed capabilities are not supported by evidence
+
+Do not protect RESONANCE.
+
+Do not assume superiority.
+
+The benchmark exists to determine whether superiority is real.
+
+If RESONANCE loses, report that it loses.
+
+If it wins, report where and why.
+
+The benchmark is a measurement system, not a marketing system.

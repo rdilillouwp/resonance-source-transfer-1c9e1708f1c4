@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI } from "./providers/openai";
-import type { ModelCallResult, SynthesisJsonResponseFormat } from "./providers/openai";
+import type { ModelCallResult, SynthesisJsonResponseFormat, ModelMessage } from "./providers/openai";
 import { PROVIDER_DEFAULT_MODELS } from "./providers";
+import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { truthIntegrityGate } from "@shared/truth-integrity";
@@ -168,6 +169,17 @@ export interface SynthesisInput {
    * Null/absent means no grounding context was available.
    */
   groundingContext?: string | null;
+  /**
+   * LLM-classified domain subtype for personal_advisory_reflection sessions.
+   * Pre-computed in attemptPrimarySynthesis before prompt building to avoid
+   * cascading async changes through the sync prompt-builder chain.
+   * Falls back to regex classifier if the LLM call fails or times out.
+   * KNOWN LIMITATION: The 3 guard-only callers (scan-layer ~line 5163,
+   * CDL ~line 6974, DET enforcement ~line 7033) still use regex directly —
+   * they receive only a userInput string and cannot read this field.
+   * Fix when a real regression surfaces from the split-brain.
+   */
+  _detectedDomainSubtype?: PersonalAdvisoryDomainSubtype;
 }
 
 export interface BreachTrace {
@@ -3281,6 +3293,68 @@ function detectPersonalAdvisoryDomainSubtype(userInput: string): PersonalAdvisor
   return "general";
 }
 
+/**
+ * LLM-based domain classifier for personal_advisory_reflection sessions.
+ * Replaces brittle regex pattern matching with semantic intent classification
+ * so variant phrasing, typos, and non-standard grammar all route correctly.
+ * Uses gpt-5-mini (fast, cheap) with an 8s timeout and 20 max tokens.
+ * Falls back to detectPersonalAdvisoryDomainSubtype (regex) on any failure.
+ */
+async function classifyPersonalAdvisoryDomainViaLLM(
+  userInput: string,
+): Promise<PersonalAdvisoryDomainSubtype> {
+  const validDomains: PersonalAdvisoryDomainSubtype[] = [
+    "grief_loss",
+    "health_ethics_safety",
+    "business_strategic",
+    "career_financial",
+    "relationship_interpersonal",
+    "general",
+  ];
+  try {
+    const messages: ModelMessage[] = [
+      {
+        role: "system",
+        content: [
+          "You are a domain classifier for personal advisory questions.",
+          "Given a personal question or situation, reply with ONLY one of these exact labels — nothing else, no punctuation, no explanation:",
+          "",
+          "grief_loss — death, bereavement, mourning, loss of a loved one, miscarriage",
+          "health_ethics_safety — suicide, self-harm, safety disclosures, confidentiality vs safety conflicts",
+          "business_strategic — startup, fundraising, equity, B2B/SaaS, strategic business decisions",
+          "career_financial — job, career, salary, promotion, savings, retirement, financial decisions",
+          "relationship_interpersonal — romantic relationships, family conflict, friendship, betrayal, interpersonal dispute",
+          "general — anything not clearly fitting the above",
+        ].join("\n"),
+      },
+      { role: "user", content: userInput },
+    ];
+    const abortController = new AbortController();
+    const timeoutHandle = setTimeout(() => abortController.abort(), 8_000);
+    try {
+      const result = await callOpenAI(messages, OPENAI_MINI_MODEL, 20, abortController.signal);
+      const raw = result.output
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z_]/g, "") as PersonalAdvisoryDomainSubtype;
+      if (validDomains.includes(raw)) {
+        console.log(`[PAR-DOMAIN-LLM] "${userInput.slice(0, 60)}..." → ${raw}`);
+        return raw;
+      }
+      console.log(
+        `[PAR-DOMAIN-LLM] Unexpected label "${result.output.trim()}" — falling back to regex`,
+      );
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  } catch (err) {
+    console.log(
+      `[PAR-DOMAIN-LLM] Classifier failed (${(err as Error).message}) — falling back to regex`,
+    );
+  }
+  return detectPersonalAdvisoryDomainSubtype(userInput);
+}
+
 function buildPersonalAdvisoryDomainContract(domain: PersonalAdvisoryDomainSubtype): string {
   if (domain === "health_ethics_safety") {
     return `MANDATORY DELIVERY CONTRACT — SAFETY / CONFIDENTIALITY ETHICS:
@@ -3346,7 +3420,8 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
   // Task #1969 — inject domain-specific delivery contract based on detected domain sub-type.
-  const domain = detectPersonalAdvisoryDomainSubtype(input.originalUserInput);
+  const domain =
+    input._detectedDomainSubtype ?? detectPersonalAdvisoryDomainSubtype(input.originalUserInput);
   const domainContract = buildPersonalAdvisoryDomainContract(domain);
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
@@ -4839,6 +4914,18 @@ async function attemptPrimarySynthesis(
   // builder (personal_advisory_reflection / decision_ethics_tradeoff /
   // research_analysis_evidence) get their per-route prompt; everything
   // else falls back to the generic builder, preserving prior behavior.
+  //
+  // LLM-classify domain subtype for PAR sessions before the sync prompt
+  // builder runs. Avoids cascading async changes through the sync
+  // selectAndBuildSynthesisPrompt chain. Guard-only callers (scan-layer,
+  // CDL, DET enforcement) still use regex — documented split-brain
+  // limitation; fix when a real regression surfaces.
+  const _preClassifyRoute = (input.lockedRouteFamily || input.routeProfile || "").toLowerCase();
+  if (_preClassifyRoute === "personal_advisory_reflection" && !input._detectedDomainSubtype) {
+    input._detectedDomainSubtype = await classifyPersonalAdvisoryDomainViaLLM(
+      input.originalUserInput,
+    );
+  }
   const userPrompt = selectAndBuildSynthesisPrompt(input);
   const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput, temperature);
 

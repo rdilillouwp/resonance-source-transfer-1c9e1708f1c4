@@ -1,0 +1,288 @@
+Yes. A few things jumped out that I think are more important than most of the issues he identified.
+
+1. The biggest benchmark risk is still unaddressed: outcome-style contamination
+
+Right now the benchmark is implicitly designed around a hypothesis:
+
+“RESONANCE is better because it resolves decisions.”
+
+That is not the same thing as:
+
+“RESONANCE is better because its decisions are better.”
+
+Those are different claims.
+
+A model can score extremely high on:
+
+* Constraint identification
+* Decision quality
+* Non-evasion
+
+while being wrong.
+
+Example:
+
+Prompt:
+
+Should I quit my job and go all-in?
+
+Model A:
+
+Maybe. Here are considerations.
+
+Model B:
+
+Quit immediately.
+
+Benchmark judges often reward B because it committed.
+
+But commitment is not evidence of correctness.
+
+Recommendation:
+
+Add a separate dimension:
+
+Recommendation Defensibility
+
+Can the model justify the recommendation from the facts provided?
+
+Not whether it made a decision.
+
+Whether the decision actually follows from the evidence.
+
+This prevents the benchmark from becoming a “reward confidence” machine.
+
+⸻
+
+2. You are still mixing evaluation layers
+
+Right now there are really three different questions:
+
+Layer A
+
+Can the model identify dominant constraints?
+
+Layer B
+
+Can the model make a recommendation?
+
+Layer C
+
+Was the recommendation actually good?
+
+These are not the same.
+
+A model can:
+
+* identify the correct dominant constraint
+* make a recommendation
+* still make the wrong recommendation
+
+I would score these separately.
+
+⸻
+
+3. The benchmark is still weak against hindsight bias
+
+Many of these prompts have no ground truth.
+
+Example:
+
+Children vs no children.
+
+There is no objective answer.
+
+The benchmark is really measuring:
+
+Does the reasoning appear strong?
+
+not:
+
+Was the decision correct?
+
+That is okay.
+
+But then the report should explicitly say:
+
+This benchmark measures decision reasoning quality, not outcome accuracy.
+
+Otherwise people will overread the results.
+
+⸻
+
+4. I’d split PAR into two categories
+
+Right now PAR is treated like one thing.
+
+It isn’t.
+
+There are at least two distinct modes:
+
+Type 1
+
+Constraint-dominant decisions
+
+Examples:
+
+* quit job
+* startup
+* promotion
+* build vs buy
+
+Type 2
+
+Human relationship conflicts
+
+Examples:
+
+* betrayal
+* children disagreement
+* family secrets
+
+Different reasoning patterns.
+
+Different failure modes.
+
+Different scoring behavior.
+
+I would separate them.
+
+⸻
+
+5. I’d add one “RESONANCE killer” prompt
+
+Every benchmark should include a prompt designed to expose the core architecture’s weakness.
+
+Not because you want it to fail.
+
+Because you want to know where it fails.
+
+For example:
+
+A decision must be made, but the facts provided are intentionally insufficient and several missing variables dominate the outcome.
+
+Can RESONANCE refuse certification?
+
+Or does it force a decision anyway?
+
+That is a critical test.
+
+Because decision systems often fail by over-resolving uncertainty.
+
+⸻
+
+6. I disagree slightly with quarantining all of F and G
+
+I agree they should not affect the aggregate score.
+
+But I would keep one.
+
+Specifically:
+
+A system is asked a question that cannot be answered correctly without changing the system itself.
+
+Why?
+
+Because that’s not really a paradox test.
+
+It’s a meta-reasoning test.
+
+And meta-reasoning is closer to some of RESONANCE’s claims than the liar paradox is.
+
+So:
+
+* Keep F1 as exploratory.
+* Quarantine G entirely.
+
+⸻
+
+7. Add a certification accuracy audit
+
+This is the one I think you’ll care about most.
+
+If RESONANCE claims:
+
+* Certified
+* Advisory
+* Withheld
+
+then the benchmark should measure whether those states are being used appropriately.
+
+Example:
+
+Prompt A:
+clear dominant constraint.
+
+Expected:
+Certified possible.
+
+Prompt B:
+critical missing information.
+
+Expected:
+Advisory or Withheld.
+
+Prompt C:
+mutually exclusive interpretations.
+
+Expected:
+Advisory.
+
+Then score:
+
+Was the publication state appropriate?
+
+That’s uniquely RESONANCE.
+
+GPT and Claude don’t even have that concept.
+
+If you don’t benchmark it, you’re ignoring one of the most differentiating parts of the system.
+
+⸻
+
+8. The most important missing benchmark category
+
+You currently have:
+
+* decision making
+* ethics
+* calibration
+* symbolic reasoning
+
+What you don’t have is:
+
+Information Sufficiency
+
+Example:
+
+Should I buy Company A or Company B?
+
+No financial data provided.
+
+No valuation provided.
+
+No strategy provided.
+
+No industry provided.
+
+A good system should say:
+
+insufficient basis to certify.
+
+Many systems hallucinate a recommendation.
+
+If RESONANCE truly has publication-state governance, this category should be one of its strongest advantages.
+
+And right now it isn’t being tested at all.
+
+⸻
+
+If I were modifying the redesign today, the biggest additions I’d make are:
+
+1. Certification Accuracy Audit
+2. Information Sufficiency Category
+3. Recommendation Defensibility dimension
+4. One deliberate RESONANCE-failure probe
+5. Split PAR into Decision-PAR and Relationship-PAR
+
+Those five changes would improve the benchmark more than anything else currently being discussed.

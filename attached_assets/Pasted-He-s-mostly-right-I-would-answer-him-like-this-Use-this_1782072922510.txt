@@ -1,0 +1,44 @@
+He’s mostly right. I would answer him like this:
+
+Use this:
+
+⸻
+
+Accept the pushback.
+
+Plan 1: Proceed. Use 20 max tokens. Document the 3 guard-caller split-brain limitation. Do not refactor now unless a real regression appears.
+
+Plan 2: Proceed. Report it explicitly as a Track 1 / PAR-only benchmark, not a general RESONANCE benchmark. Include all five limitations in the report.
+
+Plan 3 decisions:
+
+1. Quarantine F and G. Do not cut them.
+    They are useful exploratory probes, but they are not claimed-core capability evidence. Put them in a separate Non-Aggregate Exploratory Tier. They may be reported, but they must not affect the main score.
+2. Accept the 7-dimension scoring collapse.
+    Use the 7 independent dimensions:
+    * Constraint Identification
+    * Constraint Prioritization
+    * Decision Quality
+    * Epistemic Calibration
+    * Latent Goal Detection
+    * Failure Mode Recognition
+    * Ethical Prioritization
+3. Add output normalization. Mandatory.
+    Strip RESONANCE block markers and normalize all model outputs before blind judging.
+4. Add timing acknowledgment. Mandatory.
+    Report RESONANCE as a deep-analysis pipeline with higher latency, not equivalent to a single standard model call.
+5. Operationalize all failure codes. Mandatory.
+    Every failure code needs detection criteria, severity threshold, and examples.
+6. Expand Category C. Mandatory.
+    Add controls so latent-goal detection is not rewarded for always inventing hidden motives.
+7. Remove RESONANCE as judge. Mandatory.
+    RESONANCE is an evaluated system, not an evaluator.
+8. Add route hints. Mandatory.
+    Every fixture must declare target route family so misrouting does not corrupt results.
+
+Final instruction:
+
+Proceed with Plans 1 and 2.
+For Plan 3, implement the corrected benchmark architecture above before writing prompts or benchmark code.
+
+Do not market the benchmark as proof of superiority. Build it as a falsification test. If RESONANCE wins, the evidence will show it. If it loses, report that cleanly.

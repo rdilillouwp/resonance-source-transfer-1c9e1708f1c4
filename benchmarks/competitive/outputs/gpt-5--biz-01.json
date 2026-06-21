@@ -1,0 +1,7 @@
+{
+  "model": "gpt-5",
+  "fixture_id": "biz-01",
+  "collected_at_iso": "2026-06-21T20:56:01.433Z",
+  "output": "",
+  "error": "OPENAI_API_KEY not set"
+}

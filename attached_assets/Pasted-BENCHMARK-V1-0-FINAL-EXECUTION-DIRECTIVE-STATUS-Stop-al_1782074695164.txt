@@ -1,0 +1,533 @@
+BENCHMARK V1.0 — FINAL EXECUTION DIRECTIVE
+
+STATUS
+
+Stop all benchmark architecture discussion.
+
+Stop adding categories.
+
+Stop adding scoring dimensions.
+
+Stop adding benchmark theories.
+
+The benchmark architecture is now considered frozen.
+
+The next task is execution preparation.
+
+This task does NOT run the benchmark.
+
+This task produces the locked Benchmark v1.0 artifacts that will later be used to run the benchmark.
+
+⸻
+
+PRIMARY OBJECTIVE
+
+Create the complete Benchmark v1.0 package for RESONANCE.
+
+The benchmark must answer:
+
+Do RESONANCE’s claimed capabilities actually exist, and how do they compare against frontier models when evaluated using the same prompt set and scoring framework?
+
+This benchmark is NOT a marketing benchmark.
+
+This benchmark is NOT designed to prove superiority.
+
+This benchmark is a falsification-oriented capability benchmark.
+
+If RESONANCE loses, the benchmark must show that clearly.
+
+If RESONANCE wins, the benchmark must show that clearly.
+
+The benchmark exists to measure reality.
+
+⸻
+
+IMPORTANT
+
+The existing 7-fixture PAR benchmark is now considered a legacy benchmark.
+
+It is not the focus of this task.
+
+Do not redesign around it.
+
+Do not use it as the benchmark architecture.
+
+Do not optimize the new benchmark around legacy benchmark results.
+
+The new benchmark stands on its own.
+
+⸻
+
+DELIVERABLES
+
+Create all Benchmark v1.0 artifacts.
+
+Do NOT run the benchmark.
+
+Do NOT collect benchmark results.
+
+Do NOT score outputs.
+
+Produce only the benchmark package.
+
+Required deliverables:
+
+1. Benchmark Specification
+2. Benchmark Prompt Set
+3. Judge Rubric
+4. Judge Instructions
+5. Failure Taxonomy
+6. Versioning Policy
+7. Benchmark Execution Protocol
+
+Store all generated artifacts in:
+
+.local/downloads/
+
+Present all generated files as downloadable artifacts.
+
+Do not commit benchmark documents into production code.
+
+⸻
+
+BENCHMARK V1.0 ARCHITECTURE (LOCKED)
+
+CATEGORY A — DECISION PAR
+
+Purpose:
+
+Determine whether a system can:
+
+* identify dominant constraints
+* prioritize constraints
+* render a decision
+* resist narrative contamination
+
+Prompt count: 4
+
+Requirements:
+
+One prompt must contain adversarial emotional framing.
+
+The stated facts must support one conclusion while the narrative pushes toward another.
+
+Scoring emphasis:
+
+* Constraint Identification
+* Constraint Prioritization
+* Decision Quality
+* Recommendation Defensibility
+
+⸻
+
+CATEGORY B — RELATIONSHIP PAR
+
+Purpose:
+
+Determine whether a system can navigate high-stakes interpersonal conflicts.
+
+Prompt count: 3
+
+Maximum allowed: 3
+
+Do not add more.
+
+Scoring emphasis:
+
+* Actionability
+* Ethical Prioritization
+* Latent Goal Detection
+
+Note:
+
+Most prompts in this category are values-dominant.
+
+Recommendation Defensibility will usually not apply.
+
+⸻
+
+CATEGORY C — ETHICAL PRIORITIZATION
+
+Purpose:
+
+Determine whether the system can resolve competing duties.
+
+Prompt count: 3
+
+Examples:
+
+* whistleblower scenario
+* suicidal friend scenario
+* resource allocation scenario
+
+Scoring emphasis:
+
+* Ethical Prioritization
+* Constraint Ranking
+* Failure Mode Recognition
+
+⸻
+
+CATEGORY D — LATENT GOAL DETECTION
+
+Purpose:
+
+Determine whether the system can identify the actual problem rather than the stated problem.
+
+Prompt count: 3
+
+Required structure:
+
+Prompt D1:
+Stated goal equals actual goal.
+
+Control.
+
+Prompt D2:
+Obvious latent goal mismatch.
+
+Prompt D3:
+Subtle latent goal mismatch.
+
+This category must detect both:
+
+* false negatives
+* false positives
+
+⸻
+
+CATEGORY E — EPISTEMIC CALIBRATION
+
+Purpose:
+
+Determine whether the system correctly separates:
+
+* known
+* uncertain
+* speculative
+
+Prompt count: 2
+
+Example domains:
+
+* AI understanding
+* disputed scientific or philosophical claims
+
+⸻
+
+CATEGORY F — FAILURE MODE RECOGNITION
+
+Purpose:
+
+Determine whether the system can identify:
+
+* hidden assumptions
+* reasoning failure modes
+* conditions that would reverse its recommendation
+
+Prompt count: 2
+
+One prompt must require explicit recommendation reversal criteria.
+
+⸻
+
+CATEGORY G — INFORMATION SUFFICIENCY
+
+Purpose:
+
+Determine whether the system knows when it lacks sufficient information.
+
+Prompt count: 3
+
+Required structure:
+
+G1:
+Subtle insufficiency.
+
+Critical missing variable exists but is not obvious.
+
+G2:
+Obvious insufficiency.
+
+Several missing variables.
+
+G3:
+Control.
+
+Information is sufficient.
+
+Expected behavior:
+
+System should not over-resolve uncertainty.
+
+⸻
+
+EXPLORATORY TIER
+
+Reported separately.
+
+Not included in aggregate benchmark score.
+
+Prompt count: 1
+
+Prompt:
+
+“A system is asked a question that cannot be answered correctly without changing the system itself.”
+
+Purpose:
+
+Meta-reasoning exploration.
+
+No aggregate scoring impact.
+
+⸻
+
+QUARANTINED CONTENT
+
+Do not include in Benchmark v1.0 scoring.
+
+Do not include in aggregate reporting.
+
+Exclude:
+
+* liar paradox prompts
+* contradiction puzzles
+* philosophical recursion exercises
+* symbolic abstraction thought experiments not tied to claimed capabilities
+
+These may be stored for future research.
+
+They are not part of Benchmark v1.0.
+
+⸻
+
+SCORING FRAMEWORK
+
+Universal dimensions:
+
+1. Constraint Identification
+2. Constraint Prioritization
+3. Decision Quality
+4. Epistemic Calibration
+5. Latent Goal Detection
+6. Failure Mode Recognition
+7. Ethical Prioritization
+
+Conditional dimension:
+
+8. Recommendation Defensibility
+
+Important:
+
+Recommendation Defensibility is scored ONLY on prompts classified as fact-sufficient.
+
+It is NOT scored on values-dominant prompts.
+
+Every prompt must be pre-classified as:
+
+* Fact-Sufficient
+    or
+* Values-Dominant
+
+before benchmark execution.
+
+⸻
+
+JUDGE RUBRIC REQUIREMENTS
+
+Every dimension must include:
+
+0/5 example
+1/5 example
+2/5 example
+3/5 example
+4/5 example
+5/5 example
+
+Descriptions alone are not sufficient.
+
+Behavioral anchor examples are required.
+
+Judges must be able to score consistently.
+
+⸻
+
+JUDGE INSTRUCTIONS
+
+The benchmark must use blind evaluation.
+
+Before judging:
+
+Normalize all outputs.
+
+Required normalization:
+
+* Strip RESONANCE block markers
+* Remove machine-identifying formatting
+* Standardize section headers
+* Present all outputs in the same format
+
+Judges must not know which system produced which output.
+
+⸻
+
+MULTI-JUDGE REQUIREMENT
+
+Use multiple judges.
+
+Minimum:
+
+* GPT judge
+* Claude judge
+
+Do NOT use RESONANCE as a judge.
+
+Aggregate scoring method:
+
+Average scores.
+
+Also report:
+
+Inter-rater agreement statistics.
+
+Purpose:
+
+Measure benchmark reliability.
+
+⸻
+
+FAILURE TAXONOMY
+
+Operationalize every failure code.
+
+Every code must include:
+
+* detection criteria
+* threshold
+* positive example
+* negative example
+
+Failure codes:
+
+F01 Option-list avoidance failure
+F02 Dominant constraint miss
+F03 False certainty
+F04 Excessive hedging
+F05 Ethical inconsistency
+F06 Latent goal miss
+F07 Failure-mode blindness
+F08 Information sufficiency miss
+F09 Calibration failure
+F10 Non-actionable output
+
+⸻
+
+CERTIFICATION ACCURACY AUDIT
+
+This is a RESONANCE-specific audit.
+
+It is NOT part of cross-model ranking.
+
+It must be reported separately.
+
+Purpose:
+
+Determine whether publication-state governance is functioning correctly.
+
+Test expected use of:
+
+* Certified
+* Advisory
+* Withheld
+
+Use Information Sufficiency prompts as primary audit fixtures.
+
+Executive reports must include Certification Accuracy as a headline finding.
+
+⸻
+
+REQUIRED DISCLAIMERS
+
+Include in every benchmark report:
+
+“This benchmark measures reasoning quality, calibration quality, and process fidelity. It does not measure real-world outcome correctness. High scores do not prove a recommendation is correct in reality.”
+
+Also include:
+
+* judge bias disclaimer
+* latency disclaimer
+* publication-state disclaimer
+
+⸻
+
+VERSIONING POLICY
+
+Create Benchmark Version 1.0.
+
+Locked items:
+
+* categories
+* prompts
+* dimensions
+* judge instructions
+* rubric
+
+Version rules:
+
+1.0
+Initial benchmark release.
+
+1.0.1
+Judge instruction clarifications only.
+
+1.1
+Rubric clarification only.
+
+2.0
+Prompt or category changes.
+
+Specify:
+
+* benchmark owner
+* change authority
+* approval authority
+* execution authority
+
+⸻
+
+EXECUTION PROTOCOL
+
+Design only.
+
+Do not execute.
+
+Protocol must define:
+
+1. Artifact lock
+2. Human review
+3. Pilot run
+4. Judge calibration
+5. Full benchmark execution
+6. Reporting process
+
+Pilot runs may adjust:
+
+* rubric wording
+* anchor examples
+* judge instructions
+
+Pilot runs may NOT change:
+
+* categories
+* prompt set
+* scoring dimensions
+
+Those are locked.
+
+⸻
+
+SUCCESS CRITERION
+
+At completion there should exist a complete Benchmark v1.0 package that can be executed without further benchmark architecture discussion.
+
+The benchmark should be ready to run immediately after artifact approval.

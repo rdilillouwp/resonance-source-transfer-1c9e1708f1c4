@@ -1,0 +1,127 @@
+At this point, I have very little substantive pushback left. Most of what I’d say now is execution-risk management rather than architecture criticism.
+
+Three final observations:
+
+1. Don’t let the pilot become a hidden redesign cycle
+
+This is the biggest remaining risk.
+
+You currently have:
+
+1. Architecture
+2. Prompt set
+3. Rubric
+4. Pilot
+5. Calibration
+6. Full run
+
+That’s correct.
+
+The danger is:
+
+Pilot → discover something unexpected → redesign category → rewrite rubric → add dimensions → add prompts → new pilot → repeat.
+
+That is how benchmark projects stall for months.
+
+The rule I’d impose:
+
+The pilot can change rubric wording, anchor examples, and judge instructions. It cannot change benchmark architecture.
+
+If a pilot reveals that a category itself is flawed, document it and run anyway. Fix it in Benchmark v2, not during Benchmark v1.
+
+Otherwise you’ll never get baseline data.
+
+⸻
+
+2. You need a benchmark versioning policy before the first run
+
+This sounds bureaucratic but matters.
+
+The moment you run:
+
+* Prompts
+* Judges
+* Rubrics
+* Dimensions
+* Categories
+
+become part of historical comparisons.
+
+If six weeks later somebody tweaks:
+
+* one prompt
+* one scoring definition
+* one judge instruction
+
+your scores are no longer comparable.
+
+Before execution, define:
+
+Benchmark Version 1.0
+
+Locked:
+
+* categories
+* prompts
+* rubric
+* dimensions
+* judge instructions
+
+Any future change:
+
+* 1.1 = rubric clarification only
+* 2.0 = prompt/category changes
+
+Without versioning, you’ll eventually compare incompatible runs and not realize it.
+
+⸻
+
+3. The first benchmark should optimize for signal, not coverage
+
+This is where I slightly disagree with the tendency of the design.
+
+The architecture is now broad.
+
+That’s good.
+
+But the first benchmark’s job is not to prove everything.
+
+Its job is to answer:
+
+Is there evidence that RESONANCE is doing something materially different?
+
+You don’t need 40 prompts to answer that.
+
+You need enough prompts to generate a strong signal.
+
+Personally I’d keep the first production run around:
+
+* 18–25 prompts total
+* spread across the frozen categories
+* not 40+
+* not 60+
+
+You can always expand later.
+
+You can’t easily recover from a benchmark that takes forever to run and nobody trusts because it’s too complex.
+
+⸻
+
+The one statement in the writeup I’d endorse completely is:
+
+Lock the deliverables first. Execute against locked deliverables.
+
+That’s the line that separates a benchmark from an experiment in progress.
+
+If I were reviewing this as a CTO or patent advisor, my final instruction would be:
+
+Architecture approved.
+No further category additions.
+Author prompts.
+Author rubric.
+Lock Benchmark v1.0.
+Pilot.
+Calibrate judges.
+Run.
+
+After that, stop theorizing and look at the data. The data will tell you which arguments were right.
