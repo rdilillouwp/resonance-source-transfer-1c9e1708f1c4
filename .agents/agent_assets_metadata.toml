@@ -3786,3 +3786,9 @@ id = "6bUPXWdCVw7k2TR_FpMrH"
 uri = "file://.local/downloads/CANONICAL_PARITY_IMPLEMENTATION_PLAN.md"
 type = "text"
 title = "CANONICAL_PARITY_IMPLEMENTATION_PLAN.md — R01–R09 implementation specs"
+
+[[outputs]]
+id = "l53qCdVFgMMKdo1jRUI65"
+uri = "file://.local/downloads/CANONICAL_PARITY_CODE_DUMP.md"
+type = "text"
+title = "CANONICAL_PARITY_CODE_DUMP.md — 20 files, full source, 40,855 lines"
