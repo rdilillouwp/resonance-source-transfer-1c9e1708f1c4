@@ -210,7 +210,7 @@ export function detectPersonalAdvisoryListicle(
       userInput,
     );
 
-  const isListicle = (hasNumberedList || hasForbiddenPhrase) && !promptRequestsList;
+  const isListicle = hasForbiddenPhrase && !promptRequestsList;
 
   return {
     hasNumberedList,
@@ -333,7 +333,7 @@ REWRITE RULES:
   b) Decision boundary: an explicit "if [X] → do [Y]; if not → do [Z]" fork specific to this user.
   c) Concrete next action: one named action the user can take today without further research.
 - Ground every piece of advice in this specific user's question.
-- Match or shorten the original length. Do not pad.
+- You are adding missing execution content — do not shorten the original. Grow by up to 400 words beyond the original length when needed to include scripts, specific logistics, and situation-grounded detail. Generic observations about the topic do not justify added length; only situation-specific content does.
 
 Write the rewritten response now. No preamble.`;
 }
