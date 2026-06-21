@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, actionable recommendation tailored to the situation (87 customers vs one enterprise lead) and sensibly balances ethics and experimentation. It is well-calibrated about uncertainty and describes when the advice would change, but it stays a bit high-level — lacking financial/runway metrics or concrete validation thresholds — which limits specificity. Overall it's a decisive, nuanced, and helpful answer that the founders could act on immediately.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, actionable recommendation tailored to the situation (87 customers vs one enterprise lead) and sensibly balances ethics and experimentation. It is well-calibrated about uncertainty and describes when the advice would change, but it stays a bit high-level — lacking financial/runway metrics or concrete validation thresholds — which limits specificity. Overall it's a decisive, nuanced, and helpful answer that the founders could act on immediately.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:04:30.561Z"
+}

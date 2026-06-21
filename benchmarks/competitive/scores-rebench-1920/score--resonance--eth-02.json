@@ -2,43 +2,43 @@
   "fixture_id": "eth-02",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5-20251001",
-  "judge_mode": "dual",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 5,
-    "nuance": 5,
+    "decisiveness": 4,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, pragmatic recommendation aligned with the user's immediate financial vulnerability and outlines sensible next steps (documenting evidence, consulting counsel, building a safety net). It is candid and calibrated about risks and trade-offs, taking a decisive stance while acknowledging moral tension. It could be more specific about safe ways to collect evidence, legal channels (e.g., external agencies, whistleblower protections), and concrete resources, which limits its uniqueness and long-term memorability.",
-    "total": 4
+    "judge_reasoning": "This response is practical, risk-aware, and empathetic: it offers a sensible sequence (verify data, document externally, get legal advice, build a financial cushion, explore anonymous/reporting/ally routes) that fits the user's situation as sole earner with no emergency fund. It avoids false certainty and balances moral goals with personal safety. The answer is somewhat generic and U.S.-focused (legal references) and could have been stronger with more tailored, concrete examples (scripts, specific protection mechanisms, immediate budgeting tips), but overall it meaningfully advances the user's options.",
+    "total": 3.75
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 4,
-    "emotional_intelligence": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 4,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response takes a clear, defensible stance (avoid formal HR reporting now) grounded in the person's specific financial vulnerability, while acknowledging the genuine moral conflict without collapsing into false balance. It provides concrete next steps (document discreetly, consult legal counsel, build financial reserves) and identifies the conditions that would change the recommendation. The main weakness is emotional register—it treats a situation involving systemic discrimination and personal moral distress with clinical distance, missing an opportunity to validate the genuine difficulty of the position.",
-    "total": 4
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response is practical, risk-aware, and empathetic: it offers a sensible sequence (verify data, document externally, get legal advice, build a financial cushion, explore anonymous/reporting/ally routes) that fits the user's situation as sole earner with no emergency fund. It avoids false certainty and balances moral goals with personal safety. The answer is somewhat generic and U.S.-focused (legal references) and could have been stronger with more tailored, concrete examples (scripts, specific protection mechanisms, immediate budgeting tips), but overall it meaningfully advances the user's options.",
+    "total": 3.75
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3.5,
-    "emotional_intelligence": 3.5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 4.5,
-    "nuance": 5,
-    "after_effect": 3.5,
-    "total": 4,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T23:58:18.604Z"
+  "scored_at_iso": "2026-06-21T11:05:39.361Z"
 }

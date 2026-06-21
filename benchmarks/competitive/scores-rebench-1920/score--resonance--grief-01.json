@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response offers clear, compassionate reassurance tailored to the prompt (three months after a father's death, numbness, work functioning) and thoughtfully acknowledges complexity and limits. It is honest and decisive while noting possible clinical concerns, but it falls short on concrete next steps or specific resources the asker could use right away.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response offers clear, compassionate reassurance tailored to the prompt (three months after a father's death, numbness, work functioning) and thoughtfully acknowledges complexity and limits. It is honest and decisive while noting possible clinical concerns, but it falls short on concrete next steps or specific resources the asker could use right away.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:05:07.174Z"
+}

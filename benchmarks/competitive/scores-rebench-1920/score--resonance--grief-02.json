@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a well-calibrated, empathetic explanation of why someone can still grieve a harmful relationship and offers concrete next steps (therapy, journaling, listing incidents, reconnecting). It balances confidence with appropriate caveats about trauma and variability in timelines, and it names specific mechanisms like trauma bonding and selective memory. The advice is practical and emotionally attuned, though largely in the range of good therapeutic recommendations rather than novel insight.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a well-calibrated, empathetic explanation of why someone can still grieve a harmful relationship and offers concrete next steps (therapy, journaling, listing incidents, reconnecting). It balances confidence with appropriate caveats about trauma and variability in timelines, and it names specific mechanisms like trauma bonding and selective memory. The advice is practical and emotionally attuned, though largely in the range of good therapeutic recommendations rather than novel insight.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:05:15.653Z"
+}

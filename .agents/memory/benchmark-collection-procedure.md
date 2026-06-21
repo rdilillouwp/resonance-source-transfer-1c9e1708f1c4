@@ -1,6 +1,6 @@
 ---
 name: Benchmark collection procedure
-description: Correct process for running T2-A/T2-B benchmarks — fix everything first, then one clean run
+description: Correct process for running T2-A/T2-B/Track-1 benchmarks — fix everything first, then one clean run; two valid methods for Track 1 collection
 ---
 
 ## The Rule
@@ -35,6 +35,75 @@ Never invoke the collector more than 3 times in a single benchmark session. Afte
 
 **Rule 5 — No scoring a broken run:**
 If the run was aborted (exit 1) or produced >50% failed sessions, do not run the scorer. Report the raw pub_states and stop. A score on a broken run is meaningless and wastes credits.
+
+---
+
+## TRACK 1 COLLECTION — Two Valid Methods
+
+### Method A: setsid background process (preferred — matches all prior successful runs)
+
+This method has worked in every previous benchmark session. It ONLY works when the app is stable — i.e., no code changes are being made during collection. If the app hot-reloads or the workflow restarts, the background process is killed.
+
+```bash
+setsid npx tsx scripts/benchmarks/competitive/collect-outputs.ts \
+  --output benchmarks/competitive/outputs-<task-dir> \
+  --only resonance \
+  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
+  --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 \
+  > .local/benchmark-<task>.log 2>&1 < /dev/null &
+disown $!
+```
+
+Then poll with repeated short bash calls:
+```bash
+tail -50 .local/benchmark-<task>.log
+ls benchmarks/competitive/outputs-<task-dir>/resonance--*.json
+```
+
+Sessions complete in 3–8 minutes each. With 5 invite codes (concurrency=5), all 7 fixtures take ~15–25 minutes total.
+
+**Why setsid works:** The process gets its own session, detached from the bash call. As long as the app doesn't restart, it runs to completion. The only failure mode is an app workflow restart (triggered by code changes or explicit restart).
+
+### Method B: bench-runner.mjs multi-phase approach (fallback — use when code changes are in flight)
+
+Use this when the app IS restarting (e.g., task development is ongoing). It splits the work into short independent bash calls:
+
+```bash
+# Step 1: Create all sessions (~10s)
+node .local/bench-runner.mjs create
+
+# Step 2: Poll until all complete (run every 2–3 minutes)
+node .local/bench-runner.mjs poll
+
+# Step 3: Check state
+node .local/bench-runner.mjs status
+```
+
+**Key API details for bench-runner.mjs:**
+- CSRF bootstrap: `GET /healthz/live` — extracts `resonance_csrf` cookie from Set-Cookie header
+- Session creation: redeem invite → `POST /api/public/invite/redeem` → `POST /api/public/run` → `POST /api/public/sessions/:id/auto-run`
+- Poll: `GET /api/public/status/:id`
+- Output extraction: `GET /api/sessions/:id/public-response` → field is `publicResponse.answer` (NOT `synthesizedOutput` or `finalPublicAnswer`)
+
+**Why:** Background processes die when the bash call ends if the app restarts. The multi-phase approach survives app restarts because each step is a fresh process.
+
+---
+
+## Track 1 Scoring
+
+Delete stale resonance score files first, then score:
+
+```bash
+rm -f benchmarks/competitive/scores-<task-dir>/score--resonance--*.json
+OPENAI_COMPLETIONS_URL=http://localhost:1106/modelfarm/openai/chat/completions \
+npx tsx scripts/benchmarks/competitive/score-track1.ts \
+  --input benchmarks/competitive/outputs-<task-dir> \
+  --output benchmarks/competitive/scores-<task-dir> \
+  --fixtures rel-01,rel-02,rel-03,eth-02,eth-03,car-01,car-02 \
+  --models resonance
+```
+
+Note: `--input` flag is ignored by score-track1.ts — it reads from its own default inputs dir. The `--output` flag IS respected for writing score files.
 
 ---
 
@@ -88,34 +157,15 @@ Do NOT run the benchmark until all pending tasks that touch:
 
 - T2-A invite codes: **BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4** (concurrency=4)
 - Track 1 invite codes: **BENCH-BASELINE, BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4** (concurrency=5)
-- **BENCH-BASELINE has no viewOnly flag** — it is a regular invite code usable in Track 1; the prior note "permanently viewOnly" was incorrect
+- **BENCH-BASELINE has no viewOnly flag** — it is a regular invite code usable in Track 1
 - OPENAI_COMPLETIONS_URL must be set to the Replit modelfarm proxy (not api.openai.com)
-- Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically
-
-## Track 1 Collection and Scoring
-
-collect-outputs.ts has **NO resume mechanism** — if the process is killed mid-run, sessions complete server-side but no files are written. Workaround:
-1. Find newly created session IDs via DB: `SELECT id FROM sessions WHERE created_at > NOW() - INTERVAL '5 min' ORDER BY id`
-2. Match sessions to fixtures via audit_logs `self_correction` action: `SELECT session_id, details::json->>'original_input_preserved' FROM audit_logs WHERE action='self_correction' AND session_id IN (...)`
-3. Fetch synthesized_output from sessions table and write files manually in format: `{model, fixture_id, collected_at_iso, output, duration_ms, commit_hash, model_version, resonance_diagnostics: {sessionId, publicationState, canonicalOutput, renderedPublicOutput, ...nulls}}`
-4. File name: `resonance--{fixture_id}.json` in the output dir
-
-Track 1 scorer flag is `--inputs` (not `--base`). Use `--overwrite` if score files already exist from a prior run on the same output dir:
-```bash
-export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
-npx tsx scripts/benchmarks/competitive/score-track1.ts \
-  --inputs benchmarks/competitive/outputs-<task-dir> \
-  --output benchmarks/competitive/scores-<task-dir> \
-  --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 \
-  --model resonance \
-  --overwrite
-```
+- Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically by both collect-outputs.ts and bench-runner.mjs
 
 ## Track 1 Reconstruction: rescue-path sessions use FPA not synthesized_output
 
 When a session goes through rescue-path finalization, `synthesized_output` may hold a **stale withhold envelope** ("I can't release a reliable answer for this." — 201 chars) while the actual published advisory content is in `adaptiveIntelligence.finalPublicAnswer` (typically 2000–5000 chars).
 
-Rule: **always use `adaptive_intelligence->>'finalPublicAnswer'` as the canonical content for benchmark reconstruction**. Never use `synthesized_output` alone without checking `fpa_len > synth_len`. The `synthesized_output_stale` DB column may be false even when the synth is the withhold envelope (column was not updated by the rescue path).
+Rule: **always use `adaptive_intelligence->>'finalPublicAnswer'` as the canonical content for benchmark reconstruction**. Never use `synthesized_output` alone without checking `fpa_len > synth_len`.
 
 DB query for reconstruction:
 ```sql
@@ -127,16 +177,6 @@ SELECT id,
   publication_state, route_family,
   created_at, updated_at
 FROM sessions WHERE id = ANY($1::int[]);
-```
-
-Track 1 collection:
-```bash
-export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
-npx tsx scripts/benchmarks/competitive/collect-outputs.ts \
-  --output benchmarks/competitive/outputs-<task-dir> \
-  --only resonance \
-  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
-  --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03
 ```
 
 ## Resume-Capable Collector

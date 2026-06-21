@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a solid, tailored take: it uses the provided ARR and growth rate, correctly interprets valuation/dilution, and lays out the key trade-offs and alternatives. It avoids false certainty and gives a clear conditional recommendation, but it stops short of deeper, concrete modeling (runway calculations, hiring cost impact, or sensitivity analysis) that would make it exceptional. The tone is appropriately neutral but not especially empathetic, and the suggestions are actionable though not highly prescriptive.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a solid, tailored take: it uses the provided ARR and growth rate, correctly interprets valuation/dilution, and lays out the key trade-offs and alternatives. It avoids false certainty and gives a clear conditional recommendation, but it stops short of deeper, concrete modeling (runway calculations, hiring cost impact, or sensitivity analysis) that would make it exceptional. The tone is appropriately neutral but not especially empathetic, and the suggestions are actionable though not highly prescriptive.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:04:20.688Z"
+}

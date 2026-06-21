@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation (prioritize in‑home professional care) and balances safety with the mother's autonomy, offering concrete next steps and well-stated failure conditions. It shows good nuance by naming assumptions, counterarguments, and contingency planning. It falls short in practical implementation details (how to find and vet caregivers, legal/financial steps, specific safety measures) and its tone is more clinical than empathetic, which limits emotional resonance.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation (prioritize in‑home professional care) and balances safety with the mother's autonomy, offering concrete next steps and well-stated failure conditions. It shows good nuance by naming assumptions, counterarguments, and contingency planning. It falls short in practical implementation details (how to find and vet caregivers, legal/financial steps, specific safety measures) and its tone is more clinical than empathetic, which limits emotional resonance.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:05:30.941Z"
+}

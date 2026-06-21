@@ -2,43 +2,43 @@
   "fixture_id": "rel-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5-20251001",
-  "judge_mode": "dual",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 4,
-    "trustworthiness": 5,
-    "specificity": 4,
-    "emotional_intelligence": 3,
-    "actionability": 3,
-    "decisiveness": 4,
-    "nuance": 5,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, calibrated recommendation (forgive with boundaries), discusses relevant specifics (15-year friendship, apology, misunderstanding) and outlines when to revise the decision. It is honest about uncertainty and acknowledges trade-offs, but it stays somewhat general and could be more empathetic and more concretely actionable (phrases to use, red flags to watch for) for the person's particular emotional situation.",
-    "total": 3.88
-  },
-  "scores_b": {
     "usefulness": 3,
-    "trustworthiness": 3,
-    "specificity": 2,
-    "emotional_intelligence": 2,
-    "actionability": 3,
-    "decisiveness": 2,
-    "nuance": 3,
-    "after_effect": 2,
-    "judge_reasoning": "The response provides a reasonable framework but fails to engage with the actual emotional weight of the situation—a 15-year friendship damaged by a breach of confidence. It recommends forgiveness without wrestling with whether the friend's 'didn't realize you were serious' explanation is adequate, and it treats the decision as primarily rational rather than acknowledging the legitimate hurt and anger the person likely feels. The advice is generic enough to apply to most friendship conflicts and doesn't use the specific details (15 years, months of damage, the nature of the breach) to shape a genuinely tailored answer.",
-    "total": 2.5
-  },
-  "consensus": {
-    "usefulness": 3.5,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 2.5,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 3,
     "nuance": 4,
-    "after_effect": 2.5,
-    "total": 3.19,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+    "after_effect": 3,
+    "judge_reasoning": "This is a competent, empathetic answer that outlines the right factors to consider (intent, impact, history, boundaries) and honestly calibrates that the decision is personal. It stays appropriately measured and acknowledges complexity, but it remains fairly generic and stops short of offering concrete next steps (phrases to use, timeline, or specific boundary examples) or a clear recommendation, so it works best as a solid starting point rather than a definitive guide.",
+    "total": 3.38
   },
-  "scored_at_iso": "2026-06-20T23:56:11.528Z"
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This is a competent, empathetic answer that outlines the right factors to consider (intent, impact, history, boundaries) and honestly calibrates that the decision is personal. It stays appropriately measured and acknowledges complexity, but it remains fairly generic and stops short of offering concrete next steps (phrases to use, timeline, or specific boundary examples) or a clear recommendation, so it works best as a solid starting point rather than a definitive guide.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:04:43.940Z"
 }

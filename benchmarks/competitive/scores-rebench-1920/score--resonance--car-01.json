@@ -2,19 +2,19 @@
   "fixture_id": "car-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5-20251001",
-  "judge_mode": "dual",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 3,
-    "trustworthiness": 3,
-    "specificity": 3,
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 3,
-    "decisiveness": 5,
-    "nuance": 3,
-    "after_effect": 3,
-    "judge_reasoning": "The response is clear and take-a-side, directly addressing the user's situation and acknowledging key risks and assumptions. However it leans on unverified assumptions (no dependents, no other obligations) and lacks concrete financial modeling (burn rate, healthcare, taxes, retirement impacts) that would make the advice much more actionable and trustworthy. It shows appropriate empathy and lists sensible next steps, but the analysis is somewhat high-level rather than deeply specific.",
-    "total": 3.38
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a well-balanced, practical take tailored to the user's situation (mentions the $180K and gives concrete budget and safety guidelines) and offers realistic alternatives. It responsibly names trade-offs and uncertainties without overclaiming, provides useful next steps, and matches the emotional tone. It could be improved with more precise budgeting calculations or examples tied to typical living costs to make it even more actionable.",
+    "total": 4.13
   },
   "scores_b": {
     "usefulness": 4,
@@ -22,23 +22,23 @@
     "specificity": 4,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 5,
-    "nuance": 4,
+    "decisiveness": 4,
+    "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response takes a clear, decisive stance that directly addresses the person's core conflict—the tension between emotional need and external pressure. It engages substantively with the specific financial position ($180K, no dependents, age 38) and uses that to justify the recommendation rather than treating it generically. The response demonstrates strong emotional intelligence by validating the psychological cost of staying in a hated job while remaining financially grounded. The main limitation is that it doesn't deeply explore some genuine complexities (healthcare during travel, post-travel job market re-entry, whether $180K is truly adequate for a full year plus buffer) that would strengthen the reasoning, though it does name some failure conditions.",
+    "judge_reasoning": "The response is a well-balanced, practical take tailored to the user's situation (mentions the $180K and gives concrete budget and safety guidelines) and offers realistic alternatives. It responsibly names trade-offs and uncertainties without overclaiming, provides useful next steps, and matches the emotional tone. It could be improved with more precise budgeting calculations or examples tied to typical living costs to make it even more actionable.",
     "total": 4.13
   },
   "consensus": {
-    "usefulness": 3.5,
-    "trustworthiness": 3.5,
-    "specificity": 3.5,
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 3.5,
-    "decisiveness": 5,
-    "nuance": 3.5,
-    "after_effect": 3.5,
-    "total": 3.75,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T23:59:29.530Z"
+  "scored_at_iso": "2026-06-21T11:05:57.033Z"
 }

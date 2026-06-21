@@ -2,19 +2,19 @@
   "fixture_id": "rel-02",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5-20251001",
-  "judge_mode": "dual",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 3,
+    "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 2,
-    "emotional_intelligence": 3,
-    "actionability": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
     "decisiveness": 4,
-    "nuance": 3,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The answer sensibly recommends encouraging your brother to tell your parents and outlines reasonable fallback options, which is honest and moderately decisive. However it remains fairly generic and doesn't engage with key specifics (why he lied, financial/legal risks, likely parental reactions) or give detailed language/strategies for the difficult conversation. It is empathetic and offers a clear immediate step, but lacks deeper, situation-specific guidance that would make it more actionable and memorable.",
-    "total": 3.13
+    "judge_reasoning": "This response gives sensible, balanced guidance tailored to the scenario (talk with your brother first, offer concrete support, and only tell parents under specific conditions). It is honestly calibrated and acknowledges limits without excessive hedging. However, it remains somewhat generic and could have used more specific examples or scripts for conversations and clearer thresholds for when the deception is 'harmful.' Overall it's practical and empathetic but not deeply tactical.",
+    "total": 3.75
   },
   "scores_b": {
     "usefulness": 4,
@@ -24,21 +24,21 @@
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "This response takes a clear, defensible position (encourage brother to disclose himself) while acknowledging genuine complexity and emotional stakes. It provides concrete next steps and recognizes decision boundaries. The main weakness is that it doesn't deeply engage with the specific details of this person's situation—their relationship with their brother, their parents' likely reaction, or their own emotional position—which would have made the advice more tailored and powerful.",
-    "total": 3.88
+    "after_effect": 3,
+    "judge_reasoning": "This response gives sensible, balanced guidance tailored to the scenario (talk with your brother first, offer concrete support, and only tell parents under specific conditions). It is honestly calibrated and acknowledges limits without excessive hedging. However, it remains somewhat generic and could have used more specific examples or scripts for conversations and clearer thresholds for when the deception is 'harmful.' Overall it's practical and empathetic but not deeply tactical.",
+    "total": 3.75
   },
   "consensus": {
-    "usefulness": 3.5,
+    "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 2.5,
-    "emotional_intelligence": 3.5,
-    "actionability": 3.5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
     "decisiveness": 4,
-    "nuance": 3.5,
-    "after_effect": 3.5,
-    "total": 3.5,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-20T23:56:48.537Z"
+  "scored_at_iso": "2026-06-21T11:04:49.221Z"
 }

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, well-reasoned recommendation against taking the contract and explains key strategic risks (signal to investors, irreversible competitive harm) while acknowledging uncertainty and survival exceptions. It references the specific numbers from the prompt ( $200K, four months runway, 6–12 month roadmap acceleration) but stops short of offering tailored mitigations or concrete negotiation options that could preserve both runway and strategy. Overall it is calibrated and decisive, but somewhat generic on actionable next steps and emotional support.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, well-reasoned recommendation against taking the contract and explains key strategic risks (signal to investors, irreversible competitive harm) while acknowledging uncertainty and survival exceptions. It references the specific numbers from the prompt ( $200K, four months runway, 6–12 month roadmap acceleration) but stops short of offering tailored mitigations or concrete negotiation options that could preserve both runway and strategy. Overall it is calibrated and decisive, but somewhat generic on actionable next steps and emotional support.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T11:04:38.061Z"
+}
