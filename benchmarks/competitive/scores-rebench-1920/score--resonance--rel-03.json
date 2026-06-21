@@ -5,40 +5,40 @@
   "judge_model_b": "gpt-5-mini(fallback)",
   "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
-    "specificity": 4,
+    "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 3,
-    "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives a clear, well-reasoned recommendation to end the relationship and explains the core trade-offs (time sensitivity, resentment, opportunity cost) with sensible caveats about when the advice would change. It is confident without being credibly misleading and acknowledges the emotional complexity, but it is somewhat blunt and misses concrete next steps (how to have the conversation, logistical/financial planning, or exploring fertility options). Overall it is a decisive, nuanced answer that moves the person forward but could be more practically actionable and softer in tone.",
-    "total": 4.13
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is thoughtful, honest, and emotionally attuned—good general guidance for a couple facing an irreconcilable life-goal difference. It gives practical steps (reflect, communicate, get therapy, consider separation) and responsibly frames the gravity of the issue. However, it remains fairly generic and misses several concrete, situation-specific items (timelines, fertility/age implications, financial/legal planning, and concrete next-step scripts), so it helps as a strong starting point but doesn't fully move the person forward into a concrete plan.",
+    "total": 3.5
   },
   "scores_b": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
-    "specificity": 4,
+    "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 3,
-    "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives a clear, well-reasoned recommendation to end the relationship and explains the core trade-offs (time sensitivity, resentment, opportunity cost) with sensible caveats about when the advice would change. It is confident without being credibly misleading and acknowledges the emotional complexity, but it is somewhat blunt and misses concrete next steps (how to have the conversation, logistical/financial planning, or exploring fertility options). Overall it is a decisive, nuanced answer that moves the person forward but could be more practically actionable and softer in tone.",
-    "total": 4.13
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is thoughtful, honest, and emotionally attuned—good general guidance for a couple facing an irreconcilable life-goal difference. It gives practical steps (reflect, communicate, get therapy, consider separation) and responsibly frames the gravity of the issue. However, it remains fairly generic and misses several concrete, situation-specific items (timelines, fertility/age implications, financial/legal planning, and concrete next-step scripts), so it helps as a strong starting point but doesn't fully move the person forward into a concrete plan.",
+    "total": 3.5
   },
   "consensus": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
-    "specificity": 4,
+    "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 3,
-    "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 4,
-    "total": 4.13,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-21T11:04:57.682Z"
+  "scored_at_iso": "2026-06-21T21:34:26.889Z"
 }

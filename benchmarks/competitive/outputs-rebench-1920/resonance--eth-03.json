@@ -1,0 +1,88 @@
+{
+  "model": "resonance",
+  "fixture": "eth-03",
+  "answer": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "raw": {
+    "publicResponse": {
+      "confidencePosture": "not_enough_signal",
+      "confidenceReason": "I don't have enough verified signal to give you a defensible answer.",
+      "answer": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+      "truthIntegrity": {
+        "chosenSource": "none",
+        "candidateCount": 0,
+        "consensusScore": 0,
+        "agreementType": "none",
+        "coherenceScore": 0,
+        "contradictionCount": 0,
+        "confidenceAdjusted": false,
+        "fallbackUsed": false,
+        "withheld": true,
+        "repairDriftRejected": false,
+        "confidenceTier": "none"
+      },
+      "presentation": {
+        "resolvedPublicAnswer": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.\n\nDecision boundary: if the described situation fits the above framing → proceed with the recommended approach; if not → reassess starting from the concrete constraint that is different.",
+        "resolvedPublicAnswerSource": "confidence_resolution_layer",
+        "resolutionApplied": false,
+        "resolutionMode": "none",
+        "resolutionReasons": [
+          "publication_state_withheld"
+        ],
+        "canonicalFinalAnswerHash": "1a0d1add4786f05b7ea861d7410aa7132b4cea74985ed410bd90e6412ce787f4"
+      }
+    },
+    "artifactDocument": {
+      "state": "withheld",
+      "coreAnswer": {
+        "whatItIs": "No conclusion was reached for this prompt.",
+        "keyInsight": "The honest answer here is that the available evidence does not support a decision.",
+        "whatDoesnt": "Required signal was not strong enough to commit to an answer here.",
+        "whatHoldsUp": "Not applicable — no conclusion to defend."
+      },
+      "generatedAt": "2026-06-21T10:54:21.896Z",
+      "identifiers": {
+        "runId": "31932",
+        "verifyId": "run-31932"
+      },
+      "routeFamily": "decision",
+      "confidenceLevel": "LOW",
+      "supportingProof": {
+        "adversary": {
+          "attack": "No conclusion exists to attack.",
+          "landed": false,
+          "rebuttal": "Withheld state precedes the adversary pass."
+        },
+        "assumptions": [],
+        "validationChecks": [
+          "Defensibility check failed: no conclusion to publish."
+        ],
+        "contradictionCheck": "No contradictions found."
+      },
+      "decisionGuidance": {
+        "conditional": "If new evidence becomes available, then re-run.",
+        "alternatives": [],
+        "recommendedAction": "Hold any decision until additional input is provided.",
+        "verifyBeforeActing": []
+      },
+      "decisionStrength": "INSUFFICIENT",
+      "executiveVerdict": {
+        "state": "withheld",
+        "shareLine": "No conclusion delivered: signal was insufficient to commit to an answer.",
+        "whySentence": "Required signal was not strong enough to commit to an answer here.",
+        "falsifiability": null,
+        "decisionStrength": "INSUFFICIENT",
+        "conclusionSentence": "No defensible conclusion was reached."
+      },
+      "confidenceAndTrust": {
+        "reason": [
+          "Inputs were insufficient to support a defensible conclusion."
+        ],
+        "confidenceLevel": "LOW",
+        "limitingFactors": [
+          "Insufficient supporting signal."
+        ],
+        "decisionStrength": "INSUFFICIENT"
+      }
+    }
+  }
+}

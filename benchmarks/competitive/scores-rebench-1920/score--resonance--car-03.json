@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, tailored recommendation based on the exact figures you provided and thoughtfully covers financial and relational factors while acknowledging limits. It feels honest and calibrated, but stops short of offering concrete numeric plans (DTI checks, target down payment, savings timeline or sample budget) that would make the advice directly implementable. The tone matches the situation and the trade-offs are discussed, yet many suggested next steps remain high-level rather than step-by-step.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, tailored recommendation based on the exact figures you provided and thoughtfully covers financial and relational factors while acknowledging limits. It feels honest and calibrated, but stops short of offering concrete numeric plans (DTI checks, target down payment, savings timeline or sample budget) that would make the advice directly implementable. The tone matches the situation and the trade-offs are discussed, yet many suggested next steps remain high-level rather than step-by-step.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-21T21:30:52.354Z"
+}

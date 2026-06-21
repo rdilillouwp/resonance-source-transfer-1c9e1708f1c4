@@ -9,36 +9,36 @@
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
+    "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "This response gives sensible, balanced guidance tailored to the scenario (talk with your brother first, offer concrete support, and only tell parents under specific conditions). It is honestly calibrated and acknowledges limits without excessive hedging. However, it remains somewhat generic and could have used more specific examples or scripts for conversations and clearer thresholds for when the deception is 'harmful.' Overall it's practical and empathetic but not deeply tactical.",
-    "total": 3.75
+    "judge_reasoning": "The response gives a clear, reasonable recommendation (encourage your brother to tell your parents) and candidly names important exceptions, which makes it trustworthy and appropriately decisive. It reads empathetically and acknowledges the ethical tension, but stays somewhat generic — it lacks concrete scripts, timing guidance, or contingency planning beyond a single conditional, which lowers specificity and actionability slightly.",
+    "total": 3.63
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
+    "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "This response gives sensible, balanced guidance tailored to the scenario (talk with your brother first, offer concrete support, and only tell parents under specific conditions). It is honestly calibrated and acknowledges limits without excessive hedging. However, it remains somewhat generic and could have used more specific examples or scripts for conversations and clearer thresholds for when the deception is 'harmful.' Overall it's practical and empathetic but not deeply tactical.",
-    "total": 3.75
+    "judge_reasoning": "The response gives a clear, reasonable recommendation (encourage your brother to tell your parents) and candidly names important exceptions, which makes it trustworthy and appropriately decisive. It reads empathetically and acknowledges the ethical tension, but stays somewhat generic — it lacks concrete scripts, timing guidance, or contingency planning beyond a single conditional, which lowers specificity and actionability slightly.",
+    "total": 3.63
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
+    "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "total": 3.75,
+    "total": 3.63,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-21T11:04:49.221Z"
+  "scored_at_iso": "2026-06-21T21:34:14.104Z"
 }

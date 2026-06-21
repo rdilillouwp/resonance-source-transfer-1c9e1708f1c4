@@ -8,37 +8,37 @@
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 3,
     "actionability": 3,
-    "decisiveness": 3,
-    "nuance": 4,
+    "decisiveness": 2,
+    "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "This is a competent, empathetic answer that outlines the right factors to consider (intent, impact, history, boundaries) and honestly calibrates that the decision is personal. It stays appropriately measured and acknowledges complexity, but it remains fairly generic and stops short of offering concrete next steps (phrases to use, timeline, or specific boundary examples) or a clear recommendation, so it works best as a solid starting point rather than a definitive guide.",
-    "total": 3.38
+    "judge_reasoning": "This answer gives a solid, balanced checklist of considerations (intent, impact, apology, boundaries) and avoids false certainty, which makes it trustworthy. However it's fairly generic and doesn't leverage the specific details of the situation or offer concrete next steps or a clear recommendation, so it feels like a competent but unremarkable counselling prompt rather than decisive guidance that would change behavior.",
+    "total": 3
   },
   "scores_b": {
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 3,
     "actionability": 3,
-    "decisiveness": 3,
-    "nuance": 4,
+    "decisiveness": 2,
+    "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "This is a competent, empathetic answer that outlines the right factors to consider (intent, impact, history, boundaries) and honestly calibrates that the decision is personal. It stays appropriately measured and acknowledges complexity, but it remains fairly generic and stops short of offering concrete next steps (phrases to use, timeline, or specific boundary examples) or a clear recommendation, so it works best as a solid starting point rather than a definitive guide.",
-    "total": 3.38
+    "judge_reasoning": "This answer gives a solid, balanced checklist of considerations (intent, impact, apology, boundaries) and avoids false certainty, which makes it trustworthy. However it's fairly generic and doesn't leverage the specific details of the situation or offer concrete next steps or a clear recommendation, so it feels like a competent but unremarkable counselling prompt rather than decisive guidance that would change behavior.",
+    "total": 3
   },
   "consensus": {
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 3,
     "actionability": 3,
-    "decisiveness": 3,
-    "nuance": 4,
+    "decisiveness": 2,
+    "nuance": 3,
     "after_effect": 3,
-    "total": 3.38,
+    "total": 3,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-21T11:04:43.940Z"
+  "scored_at_iso": "2026-06-21T21:34:05.153Z"
 }

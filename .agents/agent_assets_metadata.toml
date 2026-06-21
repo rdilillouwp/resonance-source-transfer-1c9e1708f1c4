@@ -3756,3 +3756,9 @@ id = "VUCj-QnLu31czSa-xFajD"
 uri = "file://.local/downloads/track1-full-comparison.md"
 type = "text"
 title = "Track 1 Full Comparison — Rebench 1920"
+
+[[outputs]]
+id = "ZUL2MIJ9d59gn5eIDzjik"
+uri = "file://.local/downloads/benchmark-rebench-1920-forensic-findings.md"
+type = "text"
+title = "Rebench-1920 Forensic Findings"

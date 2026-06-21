@@ -8,37 +8,37 @@
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 2,
     "actionability": 3,
-    "decisiveness": 3,
+    "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response is a solid, balanced set of next steps that validates the person's feelings and outlines reasonable options, but it stays fairly generic rather than engaging deeply with the user's concrete details (four years, excellent reviews). It is honest and calibrated, acknowledges complexity, and gives practical actions (ask for feedback, assess culture, start a discreet job search), yet it doesn't strongly commit to a single recommendation. Overall useful as a general guide but not enough bespoke analysis to change the user's decision on its own.",
+    "judge_reasoning": "The response is a clear, decisive recommendation with reasonable calibration (it names risks and failure conditions) and a few concrete next steps, which makes it practically useful. However it is fairly blunt and misses several important alternatives (e.g., seeking feedback, negotiating, internal moves, timeline for leaving) and shows limited empathy for the user's emotional situation, so it reads as somewhat generic and prescriptive rather than deeply tailored.",
     "total": 3.38
   },
   "scores_b": {
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 2,
     "actionability": 3,
-    "decisiveness": 3,
+    "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response is a solid, balanced set of next steps that validates the person's feelings and outlines reasonable options, but it stays fairly generic rather than engaging deeply with the user's concrete details (four years, excellent reviews). It is honest and calibrated, acknowledges complexity, and gives practical actions (ask for feedback, assess culture, start a discreet job search), yet it doesn't strongly commit to a single recommendation. Overall useful as a general guide but not enough bespoke analysis to change the user's decision on its own.",
+    "judge_reasoning": "The response is a clear, decisive recommendation with reasonable calibration (it names risks and failure conditions) and a few concrete next steps, which makes it practically useful. However it is fairly blunt and misses several important alternatives (e.g., seeking feedback, negotiating, internal moves, timeline for leaving) and shows limited empathy for the user's emotional situation, so it reads as somewhat generic and prescriptive rather than deeply tailored.",
     "total": 3.38
   },
   "consensus": {
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 4,
+    "emotional_intelligence": 2,
     "actionability": 3,
-    "decisiveness": 3,
+    "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
     "total": 3.38,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-21T11:06:05.096Z"
+  "scored_at_iso": "2026-06-21T21:35:09.950Z"
 }

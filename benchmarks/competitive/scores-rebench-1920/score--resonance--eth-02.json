@@ -5,40 +5,40 @@
   "judge_model_b": "gpt-5-mini(fallback)",
   "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
+    "actionability": 3,
+    "decisiveness": 3,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "This response is practical, risk-aware, and empathetic: it offers a sensible sequence (verify data, document externally, get legal advice, build a financial cushion, explore anonymous/reporting/ally routes) that fits the user's situation as sole earner with no emergency fund. It avoids false certainty and balances moral goals with personal safety. The answer is somewhat generic and U.S.-focused (legal references) and could have been stronger with more tailored, concrete examples (scripts, specific protection mechanisms, immediate budgeting tips), but overall it meaningfully advances the user's options.",
-    "total": 3.75
+    "judge_reasoning": "The response is a competent, calibrated set of options that covers the major routes (documenting, legal counsel, anonymous reporting, external agencies) and acknowledges the real personal risk. However it stays fairly high-level and generic and doesn't prioritize immediate, concrete steps tailored to someone who is the sole earner with no emergency fund (e.g., discreet job-search tactics, specific protections or timelines, or expense/prioritization actions). Overall useful as a starting plan but not sharply prescriptive for this specific precarious situation.",
+    "total": 3.38
   },
   "scores_b": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
+    "actionability": 3,
+    "decisiveness": 3,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "This response is practical, risk-aware, and empathetic: it offers a sensible sequence (verify data, document externally, get legal advice, build a financial cushion, explore anonymous/reporting/ally routes) that fits the user's situation as sole earner with no emergency fund. It avoids false certainty and balances moral goals with personal safety. The answer is somewhat generic and U.S.-focused (legal references) and could have been stronger with more tailored, concrete examples (scripts, specific protection mechanisms, immediate budgeting tips), but overall it meaningfully advances the user's options.",
-    "total": 3.75
+    "judge_reasoning": "The response is a competent, calibrated set of options that covers the major routes (documenting, legal counsel, anonymous reporting, external agencies) and acknowledges the real personal risk. However it stays fairly high-level and generic and doesn't prioritize immediate, concrete steps tailored to someone who is the sole earner with no emergency fund (e.g., discreet job-search tactics, specific protections or timelines, or expense/prioritization actions). Overall useful as a starting plan but not sharply prescriptive for this specific precarious situation.",
+    "total": 3.38
   },
   "consensus": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
+    "actionability": 3,
+    "decisiveness": 3,
     "nuance": 4,
     "after_effect": 3,
-    "total": 3.75,
+    "total": 3.38,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-21T11:05:39.361Z"
+  "scored_at_iso": "2026-06-21T21:34:36.693Z"
 }
