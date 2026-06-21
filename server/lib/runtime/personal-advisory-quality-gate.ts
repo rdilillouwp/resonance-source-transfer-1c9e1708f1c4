@@ -180,6 +180,19 @@ const FORBIDDEN_LISTICLE_HEADER_PATTERNS: RegExp[] = [
   /(?:^\s*\d+[.)]\s+|\n\s*#+ )Be\s+Consistent\b/im,
 ];
 
+// Generic "Here are some..." openers that signal listicle format regardless of
+// what the numbered list items say. Checked against the first 400 chars of output.
+// These catch patterns like "Here are some thoughtful points to consider: 1. ..."
+// that task #2040's narrowing of FORBIDDEN_LISTICLE_HEADER_PATTERNS missed.
+const FORBIDDEN_OPENER_PATTERNS: RegExp[] = [
+  /\bhere\s+are\s+(some|a\s+few|several|the|these|my|a\s+couple)\b/i,
+  /\bsome\s+(things?|points?|factors?|considerations?|steps?|tips?|aspects?|key\s+things?)\s+(to\s+(consider|think\s+about|keep\s+in\s+mind|reflect\s+on)|I['']d\s+(suggest|recommend))\b/i,
+  /\bhere['']?s?\s+(what|how)\s+(to|you\s+(can|could|should|might))\b/i,
+  /\ba\s+few\s+(things?|points?|factors?|considerations?|steps?)\s+(to\s+(consider|think\s+about|keep\s+in\s+mind))\b/i,
+  /\blet\s+me\s+(share|give\s+you|offer\s+you|walk\s+you\s+through)\s+(some|a\s+few)\b/i,
+  /\b(some|a\s+few)\s+(thoughtful|helpful|important|key|practical)\s+(points?|steps?|things?|factors?|considerations?|insights?|thoughts?|tips?)\b/i,
+];
+
 // Matches both `1.` and `1)` numbering styles (markdown ordered list variants).
 const NUMBERED_LIST_HAS_ITEM_1 = /^\s*1[.)]\s+\S/m;
 const NUMBERED_LIST_HAS_ITEM_2 = /^\s*2[.)]\s+\S/m;
@@ -203,6 +216,16 @@ export function detectPersonalAdvisoryListicle(
     const m = output.match(pat);
     if (m) forbiddenPhrasesFound.push(m[0].trim());
   }
+
+  // Also check for generic opener patterns in the first 400 chars of output.
+  // These catch "Here are some thoughtful points to consider: 1. ..." style
+  // listicles whose numbered list items don't match FORBIDDEN_LISTICLE_HEADER_PATTERNS.
+  const opener400 = output.slice(0, 400);
+  for (const pat of FORBIDDEN_OPENER_PATTERNS) {
+    const m = opener400.match(pat);
+    if (m) forbiddenPhrasesFound.push(m[0].trim());
+  }
+
   const hasForbiddenPhrase = forbiddenPhrasesFound.length > 0;
 
   const promptRequestsList =
