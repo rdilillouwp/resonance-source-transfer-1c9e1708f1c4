@@ -3762,3 +3762,9 @@ id = "ZUL2MIJ9d59gn5eIDzjik"
 uri = "file://.local/downloads/benchmark-rebench-1920-forensic-findings.md"
 type = "text"
 title = "Rebench-1920 Forensic Findings"
+
+[[outputs]]
+id = "EQ9cEOrnHQKAYqUQYJx2T"
+uri = "file://.local/downloads/RESONANCE_ARCHITECTURE_PARITY_FORENSIC_AUDIT.md"
+type = "text"
+title = "RESONANCE Architecture Parity Forensic Audit"
