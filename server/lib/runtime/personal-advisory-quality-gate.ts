@@ -276,7 +276,7 @@ export function buildDeterministicAdvisoryFallback(
 // ─── Expansion pass ───────────────────────────────────────────────────────────
 
 const EXPANSION_SYSTEM_PROMPT =
-  "You are rewriting a personal advisory response to introduce specific structural elements that are missing. You are not adding length — you are adding precision.";
+  "You are rewriting a personal advisory response to introduce specific structural elements and execution-level content that are missing. Adding precision often requires adding length — you may grow the response by up to 400 words beyond the original when the added content is situation-specific (scripts, concrete logistics, grounded reasoning). Do not add generic observations.";
 
 function buildExpansionPrompt(
   originalOutput: string,
