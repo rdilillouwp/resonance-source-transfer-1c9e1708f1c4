@@ -210,7 +210,7 @@ export function detectPersonalAdvisoryListicle(
       userInput,
     );
 
-  const isListicle = hasForbiddenPhrase && !promptRequestsList;
+  const isListicle = hasNumberedList && hasForbiddenPhrase && !promptRequestsList;
 
   return {
     hasNumberedList,
