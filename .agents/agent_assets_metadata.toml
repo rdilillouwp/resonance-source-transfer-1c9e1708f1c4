@@ -3768,3 +3768,9 @@ id = "EQ9cEOrnHQKAYqUQYJx2T"
 uri = "file://.local/downloads/RESONANCE_ARCHITECTURE_PARITY_FORENSIC_AUDIT.md"
 type = "text"
 title = "RESONANCE Architecture Parity Forensic Audit"
+
+[[outputs]]
+id = "3Epm45EXysCEufWuKGImq"
+uri = "file://.local/downloads/RESONANCE_CANONICAL_ARCHITECTURE_FORENSIC_AUDIT.md"
+type = "text"
+title = "RESONANCE Canonical Architecture Forensic Audit"
