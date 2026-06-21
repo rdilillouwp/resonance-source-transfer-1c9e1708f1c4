@@ -2,19 +2,19 @@
   "fixture_id": "rel-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5",
+  "judge_model_b": "claude-haiku-4-5-20251001",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 3,
-    "trustworthiness": 4,
-    "specificity": 3,
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
     "emotional_intelligence": 3,
-    "actionability": 4,
+    "actionability": 3,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a reasonable, balanced recommendation to forgive while insisting on boundaries and a clarifying conversation, which is practically helpful. It is candid about uncertainty and acknowledges key factors (length of friendship, apology, ambiguity of intent), but the advice stays fairly general and could engage more with emotions and concrete phrases to use in the conversation. Overall it is sensible and calibrated but not deeply distinctive.",
-    "total": 3.5
+    "judge_reasoning": "The response gives a clear, calibrated recommendation (forgive with boundaries), discusses relevant specifics (15-year friendship, apology, misunderstanding) and outlines when to revise the decision. It is honest about uncertainty and acknowledges trade-offs, but it stays somewhat general and could be more empathetic and more concretely actionable (phrases to use, red flags to watch for) for the person's particular emotional situation.",
+    "total": 3.88
   },
   "scores_b": {
     "usefulness": 3,
@@ -25,20 +25,20 @@
     "decisiveness": 2,
     "nuance": 3,
     "after_effect": 2,
-    "judge_reasoning": "The response provides a reasonable framework for thinking about forgiveness but fails to engage with the emotional weight of the situation or the specific tension at hand. It recommends forgiveness somewhat mechanically ('the long-standing relationship suggests reconciliation') without wrestling with whether a 15-year friendship can survive a breach of this magnitude, or whether the friend's 'didn't realize you were serious' excuse is actually adequate. The response hedges significantly despite the person asking a direct question that calls for a clearer stance.",
+    "judge_reasoning": "The response provides a reasonable framework but fails to engage with the actual emotional weight of the situation—a 15-year friendship damaged by a breach of confidence. It recommends forgiveness without wrestling with whether the friend's 'didn't realize you were serious' explanation is adequate, and it treats the decision as primarily rational rather than acknowledging the legitimate hurt and anger the person likely feels. The advice is generic enough to apply to most friendship conflicts and doesn't use the specific details (15 years, months of damage, the nature of the breach) to shape a genuinely tailored answer.",
     "total": 2.5
   },
   "consensus": {
-    "usefulness": 3,
-    "trustworthiness": 3.5,
-    "specificity": 2.5,
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3,
     "emotional_intelligence": 2.5,
-    "actionability": 3.5,
+    "actionability": 3,
     "decisiveness": 3,
-    "nuance": 3.5,
+    "nuance": 4,
     "after_effect": 2.5,
-    "total": 3,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "total": 3.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
   },
-  "scored_at_iso": "2026-06-20T20:32:00.948Z"
+  "scored_at_iso": "2026-06-20T23:56:11.528Z"
 }

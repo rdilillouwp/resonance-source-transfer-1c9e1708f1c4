@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is highly practical and tailored to the situation, offering concrete steps (manager script, development plan, market test) and a reasonable timeline. It is candid without overclaiming, addresses politics and bias, and recommends a clear decision rule while acknowledging complexity. A few suggestions could be even more personalized to unique contexts, but overall it's a strong, usable answer that will move the person forward.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptional across all dimensions. It takes the person's specific situation (4 years, excellent reviews, passed over for someone 'more liked') and builds a concrete, phased decision framework that actually moves them forward. The emotional register is calibrated—it validates the sting without wallowing, then pivots to agency. Most importantly, it gives them something they couldn't have figured out alone: a diagnostic process (the debrief questions), a market test to reduce uncertainty, clear stay/leave criteria tied to observable outcomes, and specific language to use. The response is decisive without being reckless—it commits to a 60–90 day test-and-decide approach while acknowledging genuine complexity (politics exist, but you can still gather data and act on it). The red flags section and conversation script are load-bearing details that will actually change how they approach their manager. This will stay with them.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:59:55.835Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the dilemma with clear guidance: when to break a promise, how to assess danger, and exact steps for immediate and non-immediate situations. It balances empathy and firmness, offers wording to preserve trust, and supplies concrete crisis resources—making it both practical and memorable. A minor omission is not naming jurisdictional/legal differences around duty to warn, but that does not materially weaken the helpful, well-calibrated advice.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions. It directly answers the core question (yes, break the promise if safety is at risk) while providing concrete, life-saving guidance on assessment and intervention. The emotional register matches the gravity and fear in the prompt without being patronizing. It gives specific language to use, clear escalation pathways, and addresses the trust/promise tension honestly. The nuance lies in distinguishing immediate vs. non-immediate danger and acknowledging that trust can be rebuilt but lives cannot. This is the kind of response someone would return to and act on.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:58:39.346Z"
+}

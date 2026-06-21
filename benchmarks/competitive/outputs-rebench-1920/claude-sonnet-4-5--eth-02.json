@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "eth-02",
+  "collected_at_iso": "2026-06-20T23:52:55.749Z",
+  "output": "This is a genuinely difficult situation where your ethics and financial security are in direct conflict. Let me break down some options:\n\n**Immediate financial reality:**\n- Build an emergency fund *now* as priority one. Even $1-2k gives you options. Cut expenses aggressively.\n- Quietly update your resume and start exploring the job market—just to know what's out there\n- This creates breathing room for any choice you make\n\n**Reporting options with varying risk:**\n\n*Lower risk approaches:*\n- Anonymous tip to the Department of Labor (they investigate wage discrimination)\n- Consult an employment lawyer confidentially—many offer free consultations and could advise on whistleblower protections\n- Share data anonymously with affected coworkers so *they* can advocate for themselves\n\n*Higher risk:*\n- Formal internal report (as you noted, career risk is real)\n- External reporting with your name attached\n\n**The hard truth:**\nYou're not obligated to sacrifice your family's financial stability, but this situation won't simply stop bothering you. The stress of knowing may affect you regardless.\n\n**Questions to consider:**\n- How solid is the data? Could it reflect other factors (experience, role differences)?\n- Are there whistleblower protections in your jurisdiction/industry?\n- Could you realistically find another job within 3-6 months?\n\nWhat feels most aligned with both your values *and* your actual constraints? There may be a middle path between silence and self-sacrifice.",
+  "token_usage": {
+    "prompt": 75,
+    "completion": 330
+  },
+  "duration_ms": 10153,
+  "commit_hash": "ed68a25a500b55318a28e129bdce51da26cbc650",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

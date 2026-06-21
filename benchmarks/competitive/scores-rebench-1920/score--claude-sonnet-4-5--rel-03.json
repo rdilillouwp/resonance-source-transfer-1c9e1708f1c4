@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, honest recommendation and practical next steps (explore motives, consider counseling, avoid common traps) that are directly relevant to someone who has been together for years and lives together. It balances empathy with decisiveness and avoids false certainty, though it could have been more tailored with concrete logistical steps (timing, finances, how to have the breakup conversation) and slightly broader exploration of edge-case alternatives. Overall it is a strong, sensible answer that moves the person forward.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's specific dilemma with clear-eyed honesty about the incompatibility, avoids false hope or hedging, and takes a decisive stance while acknowledging the genuine complexity and pain involved. The advice is tailored to their situation (four years, living together, mutual love, mutual unwillingness to compromise) and includes both what to do and what not to do, with concrete intermediate steps. The emotional register matches the gravity of the situation without being melodramatic.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:57:03.032Z"
+}

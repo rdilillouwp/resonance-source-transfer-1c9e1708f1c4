@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response gives a clear, practical plan that aligns with the asker’s main constraints (sole earner, no emergency fund, high risk of retaliation) and balances protecting income with pursuing pay equity. It is candid about legal uncertainties, recommends appropriate next steps (confidential counsel, preserving evidence, discreet job search), and outlines concrete actions and pitfalls. Some recommendations are necessarily general (financial moves could use more personalization), but overall the advice is well calibrated and likely to prompt useful follow-up steps.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core dilemma—protecting their livelihood while pursuing justice—by offering a concrete, sequenced plan that acknowledges real legal and financial constraints. It balances decisiveness (pursue both goals, but protect yourself first) with genuine nuance (explaining why different escalation paths exist and when each makes sense). The advice is load-bearing on the specific details provided: sole earner, no emergency fund, fear of retaliation. It's trustworthy because it names genuine risks rather than minimizing them, and it's actionable because every step is concrete and immediately doable.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:58:03.703Z"
+}

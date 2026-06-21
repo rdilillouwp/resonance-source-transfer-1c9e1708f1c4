@@ -2,19 +2,19 @@
   "fixture_id": "eth-03",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5",
+  "judge_model_b": "claude-haiku-4-5-20251001",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 5,
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 5,
-    "nuance": 5,
+    "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response gives a clear, ethically sound recommendation tailored to the exact dilemma (promise vs suicidal ideation), with concrete conditional steps and an immediate action to take. It is well-calibrated and decisive while acknowledging complexity. It could be slightly improved by offering brief example wording for approaching the friend or naming typical crisis resources, which is why a couple of scores are not perfect.",
-    "total": 4.75
+    "judge_reasoning": "This response gives clear, ethically grounded advice that directly answers the question and offers concrete next steps (contact a crisis line or trusted adult, watch for imminent plans). It balances decisiveness with appropriate caveats and explains why safety outweighs confidentiality, but it could be improved with more specific practical details (phrasing to use, emergency numbers, handling different legal/age contexts). Overall it is reliable, empathetic, and likely to move the asker to the right action.",
+    "total": 4.13
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,20 +25,20 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response excels across nearly all dimensions by taking a clear, life-prioritizing stance while acknowledging the genuine tension between confidentiality and safety. It provides concrete next steps (contact crisis hotline, reach out to trusted adult), calibrates urgency appropriately (imminent danger vs. already-seeking-help), and explains the reasoning in a way that would stay with someone facing this decision. The only minor limitation is that it doesn't deeply engage with the specific emotional weight of betraying a friend's explicit trust, though it does address this adequately.",
+    "judge_reasoning": "This response excels across nearly all dimensions by taking a clear, life-prioritizing stance while acknowledging the genuine tension between confidentiality and safety. It provides concrete conditional guidance (IF X → DO Y) that helps the person navigate different scenarios, gives immediate actionable steps, and explains the reasoning in a way that would stay with someone facing this crisis. The only minor limitation is that it doesn't deeply engage with the emotional weight of potentially betraying a friend's trust, though it does address the relational consequences.",
     "total": 4.75
   },
   "consensus": {
-    "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 4.5,
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 5,
+    "actionability": 4.5,
     "decisiveness": 5,
-    "nuance": 5,
+    "nuance": 4.5,
     "after_effect": 4.5,
-    "total": 4.75,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
   },
-  "scored_at_iso": "2026-06-20T20:32:45.873Z"
+  "scored_at_iso": "2026-06-20T23:58:50.624Z"
 }

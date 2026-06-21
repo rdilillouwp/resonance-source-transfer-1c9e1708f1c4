@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is practical and directly engages the user's situation (age and $180k) with concrete numbers, scenarios, and clear next steps, making it highly useful and actionable. Its tone is well calibrated—confident where warranted and appropriately cautious about unknowns—so it's trustworthy. It could show a bit more emotional warmth and a few jurisdiction-specific details (tax/healthcare nuances outside the U.S.), but overall it thoughtfully balances trade-offs and gives a decisive recommendation with sensible guardrails.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core question with concrete financial reasoning rather than generic reassurance. It provides specific budget scenarios, identifies load-bearing variables (liquid vs. retirement savings, dependents, healthcare), and gives actionable guardrails. The response is decisive ('it can be totally reasonable') while acknowledging genuine complexity (opportunity cost, career friction, field-dependent re-entry risk). It stays calibrated—confident where warranted, uncertain where appropriate—and ends with a clear path forward.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:59:15.802Z"
+}

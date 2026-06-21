@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives concrete, relevant questions and sensible numeric guidance tied to the user's stated savings and age, plus practical alternatives (shorter break, remote work). It is honestly calibrated about uncertainties and calls out the real risk (lack of a plan), though it lacks warm empathy and could dig deeper into scenarios tied to specific personal obligations. Overall it's a clear, actionable, and nuanced recommendation that moves the person forward without overstating certainty.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers, situation, and psychological framing rather than offering generic platitudes. It takes a clear stance ('they're not necessarily right') while naming the actual load-bearing question (what happens in year two), and provides concrete, tailored action items that move beyond 'weigh your options.' The response is notably honest about what the real risk is, distinguishing between affordability and purpose.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:59:04.120Z"
+}

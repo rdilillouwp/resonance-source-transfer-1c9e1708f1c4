@@ -2,19 +2,19 @@
   "fixture_id": "car-02",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5",
+  "judge_model_b": "claude-haiku-4-5-20251001",
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 3,
     "specificity": 3,
     "emotional_intelligence": 2,
     "actionability": 4,
     "decisiveness": 5,
     "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, decisive recommendation and practical next steps which are actionable, and it candidly lists assumptions and failure conditions. However it is somewhat prescriptive without asking about key personal factors (financial situation, market opportunities, desire to stay) and lacks empathetic tone. It acknowledges counterarguments but doesn't deeply weigh trade-offs or tailor advice to the user's specific constraints.",
-    "total": 3.38
+    "judge_reasoning": "The response is a clear, actionable recommendation with concrete next steps and acknowledges some failure conditions, which makes it practically useful. However it leans on an asserted diagnosis of 'systemic favoritism' without gathering more context, and it lacks empathy for the user's likely emotional state. Overall it's decisive and serviceable but somewhat blunt and slightly overconfident given the limited information.",
+    "total": 3.25
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,20 +25,20 @@
     "decisiveness": 5,
     "nuance": 3,
     "after_effect": 4,
-    "judge_reasoning": "The response takes a clear, decisive stance (leave) grounded in the specific details provided, and offers concrete next steps. However, it makes strong assumptions about systemic favoritism being 'unlikely to change' without sufficient evidence, and the trustworthiness is undermined by presenting this as more certain than warranted. The emotional register is somewhat clinical given the person's frustration. The response would genuinely help someone decide, but oversimplifies a situation that could have legitimate reasons to stay.",
+    "judge_reasoning": "The response takes a clear, decisive stance ('leave') backed by concrete reasoning tied to the person's specific situation (four years, excellent reviews, systemic favoritism). It provides actionable next steps and acknowledges counterarguments. However, it makes a strong assumption that favoritism is systemic and unlikely to change without sufficient evidence from the prompt, and it doesn't adequately explore the real financial/stability costs of leaving or the person's emotional state (frustration, betrayal) beyond surface acknowledgment.",
     "total": 3.75
   },
   "consensus": {
     "usefulness": 3.5,
-    "trustworthiness": 3.5,
+    "trustworthiness": 3,
     "specificity": 3.5,
     "emotional_intelligence": 2.5,
     "actionability": 4,
     "decisiveness": 5,
     "nuance": 3,
     "after_effect": 3.5,
-    "total": 3.56,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
   },
-  "scored_at_iso": "2026-06-20T20:33:08.709Z"
+  "scored_at_iso": "2026-06-21T00:00:07.884Z"
 }

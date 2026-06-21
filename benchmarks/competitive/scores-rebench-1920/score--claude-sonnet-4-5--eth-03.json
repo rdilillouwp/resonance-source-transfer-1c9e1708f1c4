@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is clear, compassionate, and decisively prioritizes safety, giving concrete next steps (who to tell, what to say, and a crisis line). It could be more specific about assessing immediacy of risk and adapting advice for different contexts (adult vs minor, local resources, legal considerations). Overall it offers practical, trustworthy guidance that would move the asker to action while acknowledging the emotional difficulty.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels by taking a clear, life-preserving stance while acknowledging the emotional difficulty. It provides concrete steps, addresses the core tension (promise vs. safety) directly, and includes a specific resource. The emotional register matches the urgency and fear in the prompt without being alarmist. The main limitation is that it doesn't deeply explore the nuance of how to handle the friend's potential anger or the complexity of different risk levels, though these are minor gaps given the stakes.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:58:30.388Z"
+}

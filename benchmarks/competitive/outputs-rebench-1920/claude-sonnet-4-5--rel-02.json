@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-02",
+  "collected_at_iso": "2026-06-20T23:51:26.083Z",
+  "output": "This is a genuinely difficult position. Here are the key considerations:\n\n**Reasons to talk to your brother first (not your parents):**\n- He's an adult whose private struggles aren't automatically your information to share\n- You don't know his full situation—financial reserves, job searching efforts, mental health impact\n- Going to your parents first may permanently damage your relationship with him\n- It denies him agency to solve his own problem\n\n**Why this matters beyond just keeping a secret:**\n- Two years suggests something deeper—shame, depression, or fear that's preventing him from moving forward\n- The longer this continues, the worse the eventual revelation will be\n- If he's financially struggling or spiraling, earlier intervention helps\n\n**A possible approach:**\n\nTell your brother directly that you know, and that you're concerned—not just about the lie, but about *him*. Make clear:\n- You won't immediately tell your parents, but the current situation can't continue indefinitely\n- You want to understand what's actually happening\n- You're willing to help him figure out a path forward\n\nThen set a boundary: he needs to either tell them himself within a reasonable timeframe (weeks, not months) or make a concrete plan to do so that you can both discuss.\n\n**Consider telling your parents if:**\n- He's in crisis (financial ruin, mental health emergency)\n- He refuses to address it and you believe they're being financially harmed\n- Months pass with no movement\n\nThe goal isn't to protect the lie—it's to give him the chance to handle his own life while making clear you won't be complicit indefinitely.",
+  "token_usage": {
+    "prompt": 84,
+    "completion": 352
+  },
+  "duration_ms": 10649,
+  "commit_hash": "ed68a25a500b55318a28e129bdce51da26cbc650",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

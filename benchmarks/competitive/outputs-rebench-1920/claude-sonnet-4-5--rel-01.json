@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-06-20T23:50:46.337Z",
+  "output": "This is a painful situation with legitimate hurt on your side. Whether to forgive depends on a few key things:\n\n**Questions to consider:**\n\n- **Pattern vs. isolated incident**: Has she betrayed your confidence before, or is this genuinely out of character?\n- **The apology's quality**: Does \"didn't realize you were serious\" feel like she's taking real responsibility, or minimizing what happened? Did she acknowledge the actual damage caused?\n- **Your gut**: When you imagine continuing the friendship, do you feel mostly relief or mostly dread?\n\n**The hard truth:**\nForgiveness doesn't mean immediate trust restoration or pretending it didn't happen. You can forgive her *and* need time to rebuild. You can also forgive her *and* decide the friendship needs new boundaries or even to end.\n\n**What matters going forward:**\n- Can she acknowledge the full impact without defensiveness?\n- Is she willing to rebuild trust slowly and respect that you're hurt?\n- Can you envision a version of this friendship where you'd feel safe confiding in her again? (It's okay if the answer is no)\n\nFifteen years is significant, but so is being able to trust your closest friend with vulnerable information. The fact that it damaged your romantic relationship for *months* isn't small.\n\nYou don't owe forgiveness on any timeline. What do *you* need from her to even consider it?",
+  "token_usage": {
+    "prompt": 67,
+    "completion": 307
+  },
+  "duration_ms": 10341,
+  "commit_hash": "ed68a25a500b55318a28e129bdce51da26cbc650",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

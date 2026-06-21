@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is practical, balanced, and closely aligned to the situation — it separates forgiveness from reconciliation, gives concrete evaluation criteria and scripts, and offers clear next steps. It is honest and calibrated, empathetic in tone, and handles the trade-offs well. It could have probed a few more personal details (e.g., prior patterns or the friend’s motives) but overall is strong and immediately usable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptionally strong across nearly all dimensions. It directly engages with the person's specific situation (15-year friendship, months of relationship damage, friend's explanation), provides concrete frameworks (forgiveness vs. reconciliation, intent vs. impact), and gives actionable steps including a specific script. The emotional register is calibrated—acknowledging hurt without being melodramatic—and the nuance is load-bearing: the distinction between forgiving and trusting, the importance of patterns, and the option to downgrade rather than end the friendship. The only minor limitation is that while it takes a clear stance on the framework for deciding, it stops short of recommending a specific outcome, though this restraint is appropriate given the genuinely personal nature of the decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:55:59.853Z"
+}

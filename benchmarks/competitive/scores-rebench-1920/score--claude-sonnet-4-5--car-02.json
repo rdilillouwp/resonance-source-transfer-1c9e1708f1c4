@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a clear, practical recommendation that engages the user's key facts (4 years, excellent reviews, 'better liked') and offers concrete next steps (ask manager for specifics, check patterns, start a job search). It leans toward leaving with sensible reasons while still outlining trade-offs for staying, so it's calibrated and decisive without being dogmatic. However some advice is fairly general and the tone could show more empathy tailored to the user's likely frustration, so it stops short of exceptional.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptionally strong across all dimensions. It takes a clear stance (lean toward leaving) while providing concrete reasoning grounded in the person's specific situation (4 years, excellent reviews, passed over for someone less qualified). It avoids the trap of generic 'both sides' hedging while remaining genuinely calibrated—acknowledging uncertainty through the clarifying questions rather than false certainty. The emotional register matches perfectly: it validates the person's frustration without coddling, and directly challenges the 'keep proving myself' narrative that's likely keeping them stuck. The advice is immediately actionable (ask the manager this specific question, assess patterns, start job searching) and contains memorable reframes ('You've proven yourself. They're telling you that's not what matters here') that would likely stay with the person and shift how they see their situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:59:42.848Z"
+}

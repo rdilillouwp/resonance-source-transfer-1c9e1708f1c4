@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is practical and well-tailored to the situation — it gives a clear, staged plan (talk to brother first, set boundaries, prepare a disclosure) along with sample phrasing and contingency steps. It balances empathy with firm recommendations (don't lie or cover) and names relevant risk factors (financial dependence, mental health). The guidance is appropriately calibrated rather than absolutist, which makes it nuanced but slightly less forceful on a single definitive choice.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at meeting the person where they are—acknowledging the genuine moral weight without false certainty, then providing a concrete, staged approach that respects both the brother's dignity and the person's own boundaries. It avoids the trap of either 'always tell' or 'always keep the secret' by reasoning through actual harm and offering a practical path forward. The sample language and follow-up questions are genuinely tailored, not generic.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:56:35.718Z"
+}

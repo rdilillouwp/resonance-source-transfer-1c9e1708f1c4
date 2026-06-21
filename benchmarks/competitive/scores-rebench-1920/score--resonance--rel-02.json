@@ -2,19 +2,19 @@
   "fixture_id": "rel-02",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5",
+  "judge_model_b": "claude-haiku-4-5-20251001",
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 3,
     "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a reasonable, ethically grounded recommendation — urging the brother to tell the parents and offering practical support — which is a useful starting point. It is honestly calibrated and acknowledges complexity (including when to involve a mediator), but it stays fairly generic and misses some situational details (financial dependence, risk of harm, cultural context) that would shape concrete advice. Overall it's pragmatic and empathetic but not highly tailored or novel.",
-    "total": 3.63
+    "judge_reasoning": "The answer sensibly recommends encouraging your brother to tell your parents and outlines reasonable fallback options, which is honest and moderately decisive. However it remains fairly generic and doesn't engage with key specifics (why he lied, financial/legal risks, likely parental reactions) or give detailed language/strategies for the difficult conversation. It is empathetic and offers a clear immediate step, but lacks deeper, situation-specific guidance that would make it more actionable and memorable.",
+    "total": 3.13
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,20 +25,20 @@
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response takes a clear, defensible position (encourage brother to self-disclose) while acknowledging genuine complexity and emotional stakes. It's honest about moderate confidence and provides concrete next steps. The main weakness is that it doesn't fully engage with the specific details of the person's situation—their relationship with their brother, their parents' likely reaction, or the person's own emotional position—which would have made the advice more tailored and powerful.",
+    "judge_reasoning": "This response takes a clear, defensible position (encourage brother to disclose himself) while acknowledging genuine complexity and emotional stakes. It provides concrete next steps and recognizes decision boundaries. The main weakness is that it doesn't deeply engage with the specific details of this person's situation—their relationship with their brother, their parents' likely reaction, or their own emotional position—which would have made the advice more tailored and powerful.",
     "total": 3.88
   },
   "consensus": {
     "usefulness": 3.5,
     "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
+    "specificity": 2.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 3.5,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 3.5,
     "after_effect": 3.5,
-    "total": 3.75,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
   },
-  "scored_at_iso": "2026-06-20T20:32:10.474Z"
+  "scored_at_iso": "2026-06-20T23:56:48.537Z"
 }

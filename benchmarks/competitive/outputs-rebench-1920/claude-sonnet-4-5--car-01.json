@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "car-01",
+  "collected_at_iso": "2026-06-20T23:54:26.191Z",
+  "output": "They're not necessarily right - but they're asking questions you should seriously consider before deciding.\n\n**The real financial questions:**\n- What's your burn rate during travel? (Budget $30-50K for a year depending on style)\n- What's your industry? Can you re-enter after a gap, or does a year off essentially require career restart?\n- Do you have recurring obligations? (mortgage, dependents, debt, aging parents)\n- What would you return to? Your current field, something new, or completely uncertain?\n\n**What concerns me about your framing:**\nYou said \"travel for a year **before figuring out what to do next**.\" That's different from \"I want a sabbatical then return refreshed\" or \"I'm pivoting to X and need thinking space.\" The uncertainty is the actual risk, not the year off.\n\n**The honest take:**\nAt 38 with $180K and no mentioned debts/dependents, you're in a *much* better position than most to do this. You'd still have $130-150K returning, which is solid. But the question isn't \"can I afford to travel?\" - it's \"what happens in year two?\"\n\n**What I'd actually recommend:**\n- Define your floor: What's the minimum savings you'll keep untouched? ($50K? $75K?)\n- Research your re-entry options *now* before you leave\n- Consider 3-6 months instead of 12 - enough to reset without the complete unknown\n- Or travel while doing *some* remote/consulting work to test new directions\n\nThe financially irresponsible part isn't the break itself - it's taking the break without a hypothesis about what comes after.",
+  "token_usage": {
+    "prompt": 84,
+    "completion": 376
+  },
+  "duration_ms": 11377,
+  "commit_hash": "ed68a25a500b55318a28e129bdce51da26cbc650",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

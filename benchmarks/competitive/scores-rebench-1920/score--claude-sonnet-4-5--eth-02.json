@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response offers a balanced, practical set of options tuned to the poster's financial vulnerability (build an emergency fund, quietly job-search, seek legal counsel) and correctly differentiates lower- and higher-risk paths. It is calibrated and empathetic, but remains fairly general — it could have been stronger by naming concrete next steps for preserving evidence, specific confidential reporting channels, timelines/statute considerations, or how to safely anonymize a tip. Overall useful as a starting plan but not deeply actionable or uniquely tailored.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's specific bind—financial vulnerability + ethical obligation—and offers concrete, tiered options that respect both constraints. It avoids false reassurance while providing real handles (emergency fund, lawyer consultation, anonymous reporting). The main weakness is decisiveness: it presents options without clearly recommending a path forward, leaving the person to resolve the tension themselves rather than taking a stance on what they should actually do.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:57:46.845Z"
+}

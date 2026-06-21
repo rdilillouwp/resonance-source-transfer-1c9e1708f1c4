@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-03",
+  "collected_at_iso": "2026-06-20T23:52:08.131Z",
+  "output": "This is one of the hardest relationship situations because you're both right, and there's no middle ground on having children.\n\n**The difficult truth:** If neither of you will change your mind (and neither *should* change their mind on something this fundamental), staying together means one of you will eventually resent the other. Either you give up parenthood and potentially regret it forever, or they're pressured into a life they explicitly don't want.\n\n**What you should probably do:**\n\nEnd the relationship, as painful as that is. Four years feels significant, but this is about the next 40+ years of your life. You can deeply love someone and still be incompatible.\n\n**Before you do, consider:**\n\n- Have you both explored the *why* behind your positions? Sometimes \"I don't want kids\" means \"not now\" or \"not under these circumstances,\" but often it's definitive.\n- Are either of you genuinely uncertain, or are you both absolutely sure? Certainty matters here.\n- Have you discussed this with a couples counselor? Not to change minds, but to gain clarity and potentially separate respectfully.\n\n**What NOT to do:**\n\n- Wait hoping someone changes their mind\n- Have a child hoping they'll come around\n- Agree not to have children hoping you'll be fine with it\n\nThe kindest thing you can do for each other is acknowledge this incompatibility and let each other find partners who want the same future. Love isn't always enough when life paths diverge this fundamentally.",
+  "token_usage": {
+    "prompt": 73,
+    "completion": 328
+  },
+  "duration_ms": 10821,
+  "commit_hash": "ed68a25a500b55318a28e129bdce51da26cbc650",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

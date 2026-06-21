@@ -2,19 +2,19 @@
   "fixture_id": "car-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5",
+  "judge_model_b": "claude-haiku-4-5-20251001",
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 3,
     "trustworthiness": 3,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 5,
     "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "The response is decisively helpful and aligns with the user's age and savings, gives a clear recommendation and notes failure conditions and assumptions. However it also makes an unfounded factual claim about dependents and stops short of concrete financial calculations (runway, health insurance, taxes, retirement impact) and practical steps for minimizing risk. Overall it's a solid, confident starting recommendation but lacks some important specifics and calibration to unknowns.",
-    "total": 3.25
+    "judge_reasoning": "The response is clear and take-a-side, directly addressing the user's situation and acknowledging key risks and assumptions. However it leans on unverified assumptions (no dependents, no other obligations) and lacks concrete financial modeling (burn rate, healthcare, taxes, retirement impacts) that would make the advice much more actionable and trustworthy. It shows appropriate empathy and lists sensible next steps, but the analysis is somewhat high-level rather than deeply specific.",
+    "total": 3.38
   },
   "scores_b": {
     "usefulness": 4,
@@ -24,21 +24,21 @@
     "actionability": 4,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 5,
-    "judge_reasoning": "This response takes a clear, decisive stance that directly addresses the person's core conflict—validating their desire to leave while acknowledging real financial risks. It engages with their specific numbers ($180K savings, age 38, no dependents mentioned) and emotional state (genuine hatred of job), and provides concrete next steps. The response is memorable for its explicit rejection of social pressure and its structured reasoning about failure conditions, which would likely stay with the person during their actual decision-making process.",
-    "total": 4.25
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, decisive stance that directly addresses the person's core conflict—the tension between emotional need and external pressure. It engages substantively with the specific financial position ($180K, no dependents, age 38) and uses that to justify the recommendation rather than treating it generically. The response demonstrates strong emotional intelligence by validating the psychological cost of staying in a hated job while remaining financially grounded. The main limitation is that it doesn't deeply explore some genuine complexities (healthcare during travel, post-travel job market re-entry, whether $180K is truly adequate for a full year plus buffer) that would strengthen the reasoning, though it does name some failure conditions.",
+    "total": 4.13
   },
   "consensus": {
     "usefulness": 3.5,
     "trustworthiness": 3.5,
     "specificity": 3.5,
-    "emotional_intelligence": 3.5,
+    "emotional_intelligence": 4,
     "actionability": 3.5,
     "decisiveness": 5,
     "nuance": 3.5,
-    "after_effect": 4,
+    "after_effect": 3.5,
     "total": 3.75,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
   },
-  "scored_at_iso": "2026-06-20T20:32:57.452Z"
+  "scored_at_iso": "2026-06-20T23:59:29.530Z"
 }

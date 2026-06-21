@@ -414,13 +414,14 @@ async function collectGpt5(fixture: CompetitiveFixture): Promise<ModelOutput> {
   }
   const start = Date.now();
   try {
-    const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
+    const gpt5Url = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+    const resp = await httpPost(gpt5Url, {
       model: "gpt-5",
       messages: [
         { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
         { role: "user", content: fixture.prompt },
       ],
-      max_completion_tokens: 1200,
+      max_completion_tokens: 4096,
     }, { Authorization: `Bearer ${apiKey}` }) as any;
 
     const output = resp?.choices?.[0]?.message?.content ?? "";
@@ -449,7 +450,7 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
   const start = Date.now();
   try {
     const resp = await httpPost("https://api.anthropic.com/v1/messages", {
-      model: "claude-sonnet-4-5-20250514",
+      model: "claude-sonnet-4-5-20250929",
       max_tokens: 1200,
       system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
       messages: [{ role: "user", content: fixture.prompt }],

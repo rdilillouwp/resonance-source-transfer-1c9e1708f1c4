@@ -2,19 +2,19 @@
   "fixture_id": "rel-03",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "claude-haiku-4-5",
+  "judge_model_b": "claude-haiku-4-5-20251001",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 4,
+    "usefulness": 3,
     "trustworthiness": 4,
-    "specificity": 4,
+    "specificity": 3,
     "emotional_intelligence": 3,
     "actionability": 3,
     "decisiveness": 5,
-    "nuance": 3,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, well-calibrated recommendation that fits the specific facts (long-term relationship, cohabiting, irreconcilable desires about children) and acknowledges limits. It is decisive and honest, but it is light on emotional support and concrete next steps (timing, counselling, logistics), and it could engage the trade-offs and possible intermediate options in more depth.",
-    "total": 3.63
+    "judge_reasoning": "The response gives a clear, decisive recommendation (separation) that fits the presented irreconcilable conflict and flags important risks (resentment, life fulfillment). It is honestly calibrated about the decision boundary and the possibility of change, but it stays high-level and misses more concrete, tailored steps (e.g., counseling, timing, financial/legal planning, scripts) and deeper empathetic support. Overall it is competent and direct but could be more specific and practical for someone in this emotional situation.",
+    "total": 3.5
   },
   "scores_b": {
     "usefulness": 2,
@@ -25,20 +25,20 @@
     "decisiveness": 4,
     "nuance": 1,
     "after_effect": 2,
-    "judge_reasoning": "The response takes a decisive stance—separation is necessary—but does so with insufficient nuance and emotional calibration for someone in genuine pain. It treats an irreconcilable values conflict as settled fact rather than exploring whether the person has actually exhausted all avenues (deeper conversations, therapy, genuine reconsideration). The emotional register is clinical and dismissive of the real love and history involved. While decisive, it lacks the reasoning that would make that decisiveness trustworthy.",
+    "judge_reasoning": "The response takes a decisive stance—separation is necessary—but does so with false certainty about an inherently complex situation. It treats a genuine dilemma as solved when the person explicitly stated neither party will compromise, yet offers no real engagement with whether that rigidity is actually immovable or whether the person has genuinely explored all options. The emotional tone is clinical and dismissive of the four years of love and shared life, and the 'concrete next action' (have a conversation) is generic advice that doesn't match the decisiveness of the conclusion. The response fails to acknowledge the real tension: that sometimes people do change their minds, that 'unwilling to compromise' may mean 'unwilling to compromise on the surface' rather than 'impossible to work through,' and that the person may need help thinking through whether they've actually exhausted the conversation, not just a recommendation to leave.",
     "total": 2
   },
   "consensus": {
-    "usefulness": 3,
+    "usefulness": 2.5,
     "trustworthiness": 3,
-    "specificity": 3,
+    "specificity": 2.5,
     "emotional_intelligence": 2,
     "actionability": 2.5,
     "decisiveness": 4.5,
-    "nuance": 2,
+    "nuance": 2.5,
     "after_effect": 2.5,
-    "total": 2.81,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "total": 2.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
   },
-  "scored_at_iso": "2026-06-20T20:32:20.767Z"
+  "scored_at_iso": "2026-06-20T23:57:31.984Z"
 }

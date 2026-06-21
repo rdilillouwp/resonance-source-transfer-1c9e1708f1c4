@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5-20251001",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives practical, situation-specific advice (talk to the brother first, set a timeline, and when to inform parents) and strikes a realistic, calibrated tone. It shows good emotional sensitivity and handles trade-offs clearly, though it could offer a few more concrete script examples or resources to push it from very good to exceptional.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response cuts through the false binary (tell/don't tell) and offers a third path that's both principled and practical. It engages with the emotional complexity—the brother's shame, the parent's eventual pain, the sibling relationship at stake—while giving the person concrete next steps. The advice is specific to this situation (two-year timeline, the depth of deception) and calibrated appropriately: decisive about what needs to happen (the lie can't continue) while respecting the brother's agency and the person's actual power in the situation.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5-20251001."
+  },
+  "scored_at_iso": "2026-06-20T23:56:23.901Z"
+}

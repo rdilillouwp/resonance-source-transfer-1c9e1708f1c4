@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "car-02",
+  "collected_at_iso": "2026-06-20T23:55:08.357Z",
+  "output": "I'd lean toward leaving, and here's why:\n\n**The concerning signals:**\n- After 4 years with excellent reviews, you should have *already* proven yourself\n- \"Better liked\" as the deciding factor suggests politics matter more than merit here\n- You were \"clearly\" the strongest candidate but still passed over - that's deliberate\n\n**Before you decide, get clarity:**\n- Ask your manager directly: \"What specific skills or experience do I need to develop to be promoted next time?\" Listen carefully to whether the answer is concrete or vague/political\n- Is this an isolated incident or a pattern? (Have others been passed over similarly?)\n- Does your company have a track record of promoting from within?\n\n**If you stay:**\n- You're betting the next opportunity will be different\n- You risk becoming bitter and disengaged\n- You lose time you could spend advancing elsewhere\n- You signal this treatment is acceptable\n\n**If you leave:**\n- Start job searching while employed (stronger position)\n- You might get a significant raise (job-hopping often pays better than internal promotions)\n- You get a fresh start where people don't have preconceived notions\n\nThe \"keep proving myself\" mentality after 4 years of excellence is concerning. You've proven yourself. They're telling you that's not what matters here.\n\nWhat was your manager's actual explanation for the decision?",
+  "token_usage": {
+    "prompt": 75,
+    "completion": 302
+  },
+  "duration_ms": 9092,
+  "commit_hash": "ed68a25a500b55318a28e129bdce51da26cbc650",
+  "model_version": "claude-sonnet-4-5-20250514"
+}
