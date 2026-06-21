@@ -355,6 +355,8 @@ REWRITE RULES:
   a) Conditional reasoning: at least one "WHEN THIS CHANGES:" passage or equivalent that names when advice does not apply.
   b) Decision boundary: an explicit "if [X] → do [Y]; if not → do [Z]" fork specific to this user.
   c) Concrete next action: one named action the user can take today without further research.
+- SPECIFICITY REQUIREMENT: Reference the specific details the person gave — the actual relationship, timeframes, incidents, dollar amounts, or circumstances they described. Generic advice that could apply to anyone in this general situation does NOT satisfy this requirement. If the person described a 15-year friendship, name it. If they named a specific incident, anchor your advice in it.
+- AFTER_EFFECT REQUIREMENT: The final section must give the person one concrete thing they can DO in the next 24–48 hours — the actual message to send (write it out verbatim), the conversation to initiate (give the opening line), or the decision to make and act on. Not "think about your options" or "reflect on what you want."
 - Ground every piece of advice in this specific user's question.
 - You are adding missing execution content — do not shorten the original. Grow by up to 400 words beyond the original length when needed to include scripts, specific logistics, and situation-grounded detail. Generic observations about the topic do not justify added length; only situation-specific content does.
 

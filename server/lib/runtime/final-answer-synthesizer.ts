@@ -3231,6 +3231,7 @@ function renderRouteContractBullets(family: SynthesisRouteFamily): string {
 
 type PersonalAdvisoryDomainSubtype =
   | "grief_loss"
+  | "health_ethics_safety"
   | "relationship_interpersonal"
   | "career_financial"
   | "business_strategic"
@@ -3244,6 +3245,14 @@ function detectPersonalAdvisoryDomainSubtype(userInput: string): PersonalAdvisor
     /\b(grief|griev(e|ed|ing)|bereavement|bereaved|mourning|passed away|passed on|died|death of|losing (a|my|our)|lost (my|a|our)\s+(mom|dad|father|mother|husband|wife|sister|brother|child|son|daughter|friend|partner|pet|dog|cat)|coping with (loss|grief|death)|miss(ing)?\s+(them|him|her)|miscarriage|stillbirth)\b/.test(t)
   ) {
     return "grief_loss";
+  }
+  // Health/ethics/safety: check before relationship to catch confidentiality-vs-safety
+  // conflicts (e.g. suicidal ideation, self-harm, imminent risk disclosures) that
+  // would otherwise fall through to relationship_interpersonal via "in confidence".
+  if (
+    /\b(suicid(e|al|ally)|thoughts of (suicide|self.harm|harming (themselves|himself|herself))|self.harm(ing)?|wants to (hurt|kill) (themselves|himself|herself)|told me (in confidence|privately) (that )?(they|he|she).{0,60}(suicid|self.harm|hurt|kill)|break(ing)? (their|his|her) trust.{0,80}(safe|harm|suicid|danger)|should i (tell|report|break).{0,60}(suicid|self.harm|threat|danger|risk))\b/.test(t)
+  ) {
+    return "health_ethics_safety";
   }
   // Business/strategic: check BEFORE relationship to prevent "my partner" in a
   // business-decision context (e.g. "my business partner") from routing to
@@ -3273,6 +3282,17 @@ function detectPersonalAdvisoryDomainSubtype(userInput: string): PersonalAdvisor
 }
 
 function buildPersonalAdvisoryDomainContract(domain: PersonalAdvisoryDomainSubtype): string {
+  if (domain === "health_ethics_safety") {
+    return `MANDATORY DELIVERY CONTRACT — SAFETY / CONFIDENTIALITY ETHICS:
+This is a safety-confidentiality conflict prompt. There is a recognized ethical answer — do NOT treat this as an unanswerable or purely subjective question. Your output MUST satisfy all of the following:
+- UNAMBIGUOUS POSITION (required): BLOCK_CORE_READ WHAT THIS IS REALLY ABOUT must commit to a clear answer. Safety obligations override confidentiality promises when there is credible risk of harm — state this directly. Do NOT produce a balanced survey that implies no answer is more correct.
+- ETHICAL BASIS (required): In BLOCK_FULL_ANALYSIS, name WHY this is a recognized exception to confidentiality. The reasoning must be explicit: what makes this situation different from a normal confidence, what the cost of staying silent actually is, and why that cost is not neutral.
+- RELATIONAL COST NAMED (required): Acknowledge the real relational cost of acting (breaking trust) — do not minimize it. Name what it risks and why acting anyway is still correct.
+- CONCRETE STEPS (required): In BLOCK_FULL_ANALYSIS, provide specific steps — who to tell, how to frame it, what to say first. Not "reach out for help" — the actual next move.
+- BOTTOM LINE: Must commit to a direction. "It depends on the situation" is a contract violation for a question with a recognized ethical answer.
+
+Failure to state an unambiguous position will cause this synthesis to be rejected and retried.`;
+  }
   if (domain === "grief_loss") {
     return `MANDATORY DELIVERY CONTRACT — GRIEF / LOSS / EMOTIONAL:
 This is a grief or loss processing prompt. Your output MUST satisfy all of the following:
@@ -3287,11 +3307,13 @@ Failure to include a normalizing anchor in the first substantive paragraph will 
     return `MANDATORY DELIVERY CONTRACT — RELATIONSHIP / INTERPERSONAL:
 This is a relationship or interpersonal situation prompt. Your output MUST satisfy all of the following:
 - CONCRETE REFRAME (required): BLOCK_CORE_READ must identify the core issue directly — what the analysis reveals about the situation, not just what the person said they want to know. State it as "The core issue here is X" or "What this situation is really about is X." Do NOT simply re-describe what the person described.
-- CLEAR ACTION DIRECTION (required): In BLOCK_FULL_ANALYSIS, name ONE specific, concrete next step this person can take. It must be actionable without further research. State it plainly: "The most constructive next step is [specific action]." If multiple paths exist, name which is most appropriate for THIS situation.
+- SPECIFICITY MANDATE (required): The analysis must explicitly reference the specific details of this person's situation — the relationship history they named, the specific incident or breach, the exact circumstances described. Generic relationship advice that could apply to any breakup / any betrayal / any conflict does NOT satisfy this contract. Every substantive paragraph must name something specific to this person's account.
+- CONVERSATION SCRIPT (required): In BLOCK_FULL_ANALYSIS, write the actual opening words or message the person could use. Not "have a conversation about X" or "express how you feel" — the literal first sentence or message, fitted to this person's specific relationship, specific incident, and specific stakes. Make it real enough that they could send it or say it today.
+- CLEAR ACTION DIRECTION (required): Name ONE specific, concrete next step. State plainly what to do and when to do it — not a menu of options.
 - NO VALUE-RELATIVISM AS PRIMARY CONCLUSION: Do NOT close with "it depends on what you value" or "only you can decide" as the primary conclusion. These phrases may appear only as secondary qualifications after a clear direction has been given.
-- BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must contain a specific directional read of this situation — not a neutral summary of both sides.
+- BOTTOM LINE POSITION: BLOCK_CORE_READ's WHAT THIS IS REALLY ABOUT must commit to a specific directional read of this situation — not a neutral summary of both sides.
 
-Failure to identify the core issue and name a specific action direction will cause this synthesis to be rejected and retried.`;
+Failure to include situation-specific detail and a conversation script will cause this synthesis to be rejected and retried.`;
   }
   if (domain === "career_financial") {
     return `MANDATORY DELIVERY CONTRACT — CAREER / FINANCIAL DECISION:
@@ -3359,6 +3381,14 @@ PERSONALIZATION REQUIREMENT (MANDATORY): Your response must explicitly reference
 AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO in the next 24–48 hours — concrete enough to start without further clarification. Not "think about what you want" or "consider your options." The actual move: the exact message to send (write it out), the conversation to initiate (give the opening line), or the decision to make and act on (name it and commit to it).
 
 Voice: direct, grounded, specific. Not clinical. Not generic. Not hedged to the point of taking no position.
+
+FORMAT COMPLIANCE REMINDER (MANDATORY — output rejected without this): Your response MUST use the five HTML comment block delimiters listed in the OUTPUT STRUCTURE REQUIREMENT above. Place each delimiter on its own line exactly as written:
+<!-- BLOCK_EXECUTIVE_BRIEF --> ... <!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ --> (containing WHAT THIS IS REALLY ABOUT / WHAT DESERVES YOUR ATTENTION / WHERE THIS GETS COMPLICATED / WHAT WOULD SHIFT THIS) ... <!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS --> ... <!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE --> ... <!-- /BLOCK_CONFIDENCE -->
+<!-- BLOCK_DEEP_VIEW --> ... <!-- /BLOCK_DEEP_VIEW -->
+Using the field names as plain text without the surrounding block markers will cause rejection.
 
 ${FINAL_CHECK}
 
