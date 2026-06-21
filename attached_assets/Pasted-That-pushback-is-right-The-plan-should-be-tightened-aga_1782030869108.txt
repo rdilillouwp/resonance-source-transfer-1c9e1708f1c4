@@ -1,0 +1,133 @@
+That pushback is right. The plan should be tightened again.
+
+The biggest correction is this:
+
+#1784 should not pretend all listed bugs belong in one “confirmed crash fix” bucket. Some are crash fixes, some are mock/test isolation fixes, some are behavior changes, and some are product/spec decisions.
+
+I would update #1784 like this:
+
+Keep in #1784
+
+Group A must land together
+
+A1, A2, and A3 are coupled.
+
+Do not ship A1 without A3.
+
+A1 makes the stale evidence result stop crashing, but that may allow the background cognitive IIFE to continue farther and hit unmocked real LLM calls. So the test-hang fix is:
+
+A1 + A2 + A3 together
+
+not independently.
+
+Add this acceptance gate:
+
+After Group A, run realtime-grounding-injection.test.ts only.
+R3 and R6 must both pass.
+If either still times out, stop. Do not proceed to Groups B–F.
+
+A1 must explicitly verify downstream layer behavior
+
+Resetting evidenceGroundingResult = null is correct, but it changes downstream truth:
+
+layer1Present: true  →  false
+
+when evidence grounding fails.
+
+That is good if the old value was stale/invalid, but it must be verified.
+
+Add:
+
+When evidence grounding fails and evidenceGroundingResult is reset to null,
+four-layer enforcement must treat layer 1 as absent, not present.
+This must produce the existing intended degraded/advisory path, not a crash and not a false pass.
+
+A3 must verify mock shapes against consumers
+
+Do not let Replit paste guessed mocks.
+
+Add:
+
+Before finalizing mocks, inspect every downstream property read from each mocked return value.
+Each mock must include exactly the fields consumed by phase-controller and cognitive pipeline paths.
+No mock may return null unless the production consumer is explicitly null-safe.
+
+That prevents fake green tests from hiding shape errors.
+
+⸻
+
+Keep Group B and C as mechanical safety fixes
+
+Those are mostly fine.
+
+But change the phrasing to:
+
+Group B/C fixes are mechanical crash guards only.
+If any fix requires choosing a new business fallback, stop and flag it.
+
+For example, falsifiability/evaluator.ts missing match: returning 0 vs throwing is a semantic choice. The task should force the implementer to choose based on existing semantics, not invent a default.
+
+⸻
+
+Move or isolate from #1784
+
+Provider health Promise.allSettled
+
+This is not a simple crash fix.
+
+It changes the health-check result shape and every consumer must be audited.
+
+Either:
+
+Move to separate task
+
+or require:
+
+Update provider-health normalization so public return shape remains backward-compatible.
+Internal Promise.allSettled may be used, but exported health result must preserve the existing consumer contract unless every consumer is updated and tested.
+
+I prefer separate task unless provider health is currently failing production.
+
+Delivery gate rerun blocking
+
+Remove from #1784.
+
+That is a product/spec decision.
+
+rerun may mean “do not deliver current output yet,” but it may also mean “rerun produced replacement output.” You cannot safely decide that in a crash audit.
+
+pendingOrders
+
+Already removed / do not include.
+
+Good.
+
+⸻
+
+Revised framing
+
+#1784 should become:
+
+Fix confirmed crash/test-blocking failures and mechanical null-safety defects.
+Behavior-changing items are explicitly excluded unless they are required to fix R3/R6 and are tested.
+
+Then create follow-up tasks for:
+
+Provider health per-provider partial failure behavior
+Delivery gate rerun semantics
+Pending order persistent state
+Full silent-catch observability sweep
+
+My verdict
+
+The plan is good only if tightened this way.
+
+The high-confidence path is:
+
+1. A1/A2/A3 together
+2. run R3/R6 only
+3. if green, Groups B/C mechanical guards
+4. only then consider D/E items individually
+5. remove delivery rerun and provider-health shape change from this task unless separately tested
+
+That gives you the fixes without accidentally changing product semantics while you’re trying to stabilize crashes.
