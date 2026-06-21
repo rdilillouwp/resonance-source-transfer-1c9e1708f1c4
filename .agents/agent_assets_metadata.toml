@@ -3750,3 +3750,9 @@ id = "HdHkAjGysQPA6c1MzxBg8"
 uri = "file://.local/downloads/resonance-root-cause/completion-report.md"
 type = "text"
 title = "Task #2037 Completion Report"
+
+[[outputs]]
+id = "VUCj-QnLu31czSa-xFajD"
+uri = "file://.local/downloads/track1-full-comparison.md"
+type = "text"
+title = "Track 1 Full Comparison — Rebench 1920"
