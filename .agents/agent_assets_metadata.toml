@@ -3774,3 +3774,15 @@ id = "3Epm45EXysCEufWuKGImq"
 uri = "file://.local/downloads/RESONANCE_CANONICAL_ARCHITECTURE_FORENSIC_AUDIT.md"
 type = "text"
 title = "RESONANCE Canonical Architecture Forensic Audit"
+
+[[outputs]]
+id = "wwnW0WDtnJ2h9alS-Ax0d"
+uri = "file://.local/downloads/CANONICAL_PARITY_CODE_DUMP_INDEX.md"
+type = "text"
+title = "CANONICAL_PARITY_CODE_DUMP_INDEX.md — 10-subsystem file map"
+
+[[outputs]]
+id = "6bUPXWdCVw7k2TR_FpMrH"
+uri = "file://.local/downloads/CANONICAL_PARITY_IMPLEMENTATION_PLAN.md"
+type = "text"
+title = "CANONICAL_PARITY_IMPLEMENTATION_PLAN.md — R01–R09 implementation specs"
