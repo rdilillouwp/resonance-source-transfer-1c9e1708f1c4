@@ -24,13 +24,6 @@ The RESONANCE Runtime Engine is a full-stack application for multi-phase AI cont
 - The baseline panel is labeled "Standard AI First-Pass" with a "BASELINE" badge and explanatory subtitle. The protocol panel is labeled "Deep Analysis" during runs and "Validated Analysis" when complete.
 - Time estimates are shown during analysis (e.g., "~3–8 minutes"), with stage labels (Analyzing, Validating, etc.) and long-wait reassurance after 3 minutes.
 - Completed analysis shows a "Final analysis ready" completion banner and the synthesized result is visually promoted as the hero output.
-- **No documents in the codebase**: Never write documentation files (markdown, text, HTML reports, etc.) into the repository as a deliverable or audit artifact. Write all document deliverables to `.local/downloads/` (which is gitignored and never committed). Present them as downloadable items in chat using the asset-presentation tool. Do not delete them — the user will delete them when ready. "Not committed to the codebase" means gitignored, not deleted by the agent.
-- **Follow-up tasks**: Only propose follow-up tasks that are genuinely required for correctness, completeness, or system integrity — not cosmetic improvements, admin dashboards, observability enhancements, or analytics. One or two high-impact tasks maximum; never fragment a single concern into multiple sub-tasks.
-- **Deliverable presentation**: ALWAYS present every output file (reports, JSON exports, bundles, audit results, COMBINED.md, tarballs, etc.) as a downloadable item directly in the chat using the asset-presentation tool. Never leave a deliverable referenced only by file path. When a task produces multiple files, present all of them; when it produces both individual files and a consolidated/bundled file, present both.
-- **Adversarial spec review**: When reviewing specifications, task plans, architecture decisions, or design documents — actively look for flaws, over-scope, false assumptions, unimplementable requirements, and dangerous or fragile implementations before accepting anything. Push back directly and specifically. Do not treat explicit framing from the user as automatically correct. If something in a spec is wrong, risky, or will cause regressions, say so and explain why, even if the user wrote it with confidence. Blind obedience to a bad spec is a failure mode, not helpfulness.
-- **Copy-block task presentation**: After proposing any task(s) during a planning session, always present the complete markdown body of each task plan as a fenced code block in chat (one block per task, in task-ref order), so plans can be copied directly without navigating the task UI.
-- **Benchmark authority**: Benchmarks run only when the user explicitly says to run them — never as a verification step, never mid-task, never as part of another task's completion. When implementation work on a task that mentions a benchmark as a verification step is done, report what was done and stop. The user will initiate the benchmark when ready. Benchmarks consume real credits, take 15–90 minutes, and the user controls when they run.
-- **Complete what you say you will complete — no exceptions**: When an agent says it will read, verify, or investigate something, it must finish the entire scope in that same response before drawing any conclusions or producing any output. All file reads required to verify a claim must be batched into one parallel tool call set and fully executed before writing conclusions — never spread across multiple rounds. Never write "I need to read X" and then omit X from the tool calls in that response. Never claim a verification or investigation is complete when files remain unread. If a gap is discovered mid-response, read the missing file immediately in that same response without announcing the gap or asking permission. "Triple-check" or any equivalent instruction means: identify every file relevant to every claim, read all of them in one parallel batch, cross-reference every line number and function name against what the plan says, and only then produce output. Partial reads followed by conclusions are a hard failure mode. The user must never have to call out an incomplete read.
 
 ## System Architecture
 
@@ -121,16 +114,6 @@ A `[PASS]` result confirms no new terminal NULL sessions were introduced by the 
 
 - **Migration `0076` (finalization_claimed_at / finalization_claimed_by) must be applied before running multiple server processes or container replicas.** Without migration 0076, the DB-level cross-process finalization guard (`tryClaimFinalization`) is disabled; only the in-memory per-process guard is active. In a multi-process deployment this allows two processes to both finalize the same session concurrently. Run in **single-process mode only** until migration 0076 is confirmed applied. The schema-health check at startup will emit a `[CRITICAL]` error and refuse to start if these columns are missing.
 
-## Agent Authority Constraints
-
-These rules are non-negotiable and apply to every agent working in this project. Read them before touching any workflow or `.replit` config.
-
-- **Benchmarks run only on explicit user instruction.** An agent may never add a benchmark workflow to the Project runButton, wire a benchmark to fire on project open, or execute a benchmark as a side effect of an unrelated task. The only valid trigger is the user explicitly saying "run the benchmark."
-- **Agents must never modify the Project runButton.** The only workflow that belongs in the runButton is "Start application". Any agent that needs to run a script must execute it directly in its task shell — not by wiring it into startup.
-- **Agents must never add workflows to `.replit` without explicit user instruction.** Creating a workflow as a convenience for future use, or to make a task easier to re-run, is not authorized. If a workflow must be created for a task, it must be removed when the task is complete unless the user explicitly says to keep it.
-- **`.replit` is a controlled file.** Changes to it are infrastructure changes, not task side effects. Every modification must be traceable to a direct user request.
-
-> **Platform note:** The Replit platform auto-wires every registered workflow into the `Project` runButton's parallel task list. Benchmark workflows cannot be kept as registered Replit workflows without firing on every project open. Run benchmarks directly via bash using the commands below.
 
 ## Benchmark Commands (run manually via bash)
 
@@ -149,32 +132,19 @@ OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini
 - **IP Geolocation**: ip-api.com
 
-## MANDATE PREFLIGHT — REQUIRED FOR EVERY TASK PLAN
+## Agent Rules
 
-Every task plan must include this section before implementation steps.
-Agents must read and apply every item. These are not suggestions.
+Non-negotiable. Apply on every task without exception.
 
-### Mandates
-
-**From User Preferences:**
-- [ ] 1. **No documents in the codebase**: Never write documentation files (markdown, text, HTML reports, etc.) into the repository as a deliverable or audit artifact. Write all document deliverables to `.local/downloads/` (which is gitignored and never committed). Present them as downloadable items in chat using the asset-presentation tool. Do not delete them — the user will delete them when ready. "Not committed to the codebase" means gitignored, not deleted by the agent.
-- [ ] 2. **Follow-up tasks**: Only propose follow-up tasks that are genuinely required for correctness, completeness, or system integrity — not cosmetic improvements, admin dashboards, observability enhancements, or analytics. One or two high-impact tasks maximum; never fragment a single concern into multiple sub-tasks.
-- [ ] 3. **Deliverable presentation**: ALWAYS present every output file (reports, JSON exports, bundles, audit results, COMBINED.md, tarballs, etc.) as a downloadable item directly in the chat using the asset-presentation tool. Never leave a deliverable referenced only by file path. When a task produces multiple files, present all of them; when it produces both individual files and a consolidated/bundled file, present both.
-- [ ] 4. **Adversarial spec review**: When reviewing specifications, task plans, architecture decisions, or design documents — actively look for flaws, over-scope, false assumptions, unimplementable requirements, and dangerous or fragile implementations before accepting anything. Push back directly and specifically. Do not treat explicit framing from the user as automatically correct. If something in a spec is wrong, risky, or will cause regressions, say so and explain why, even if the user wrote it with confidence. Blind obedience to a bad spec is a failure mode, not helpfulness.
-- [ ] 5. **Copy-block task presentation**: After proposing any task(s) during a planning session, always present the complete markdown body of each task plan as a fenced code block in chat (one block per task, in task-ref order), so plans can be copied directly without navigating the task UI.
-- [ ] 6. **Benchmark authority**: Benchmarks run only when the user explicitly says to run them — never as a verification step, never mid-task, never as part of another task's completion. When implementation work on a task that mentions a benchmark as a verification step is done, report what was done and stop. The user will initiate the benchmark when ready. Benchmarks consume real credits, take 15–90 minutes, and the user controls when they run.
-- [ ] 7. **Complete what you say you will complete — no exceptions**: When an agent says it will read, verify, or investigate something, it must finish the entire scope in that same response before drawing any conclusions or producing any output. All file reads required to verify a claim must be batched into one parallel tool call set and fully executed before writing conclusions — never spread across multiple rounds. Never write "I need to read X" and then omit X from the tool calls in that response. Never claim a verification or investigation is complete when files remain unread. If a gap is discovered mid-response, read the missing file immediately in that same response without announcing the gap or asking permission. "Triple-check" or any equivalent instruction means: identify every file relevant to every claim, read all of them in one parallel batch, cross-reference every line number and function name against what the plan says, and only then produce output. Partial reads followed by conclusions are a hard failure mode. The user must never have to call out an incomplete read.
-
-**From Agent Authority Constraints:**
-- [ ] 8. **Benchmarks run only on explicit user instruction.** An agent may never add a benchmark workflow to the Project runButton, wire a benchmark to fire on project open, or execute a benchmark as a side effect of an unrelated task. The only valid trigger is the user explicitly saying "run the benchmark."
-- [ ] 9. **Agents must never modify the Project runButton.** The only workflow that belongs in the runButton is "Start application". Any agent that needs to run a script must execute it directly in its task shell — not by wiring it into startup.
-- [ ] 10. **Agents must never add workflows to `.replit` without explicit user instruction.** Creating a workflow as a convenience for future use, or to make a task easier to re-run, is not authorized. If a workflow must be created for a task, it must be removed when the task is complete unless the user explicitly says to keep it.
-- [ ] 11. **`.replit` is a controlled file.** Changes to it are infrastructure changes, not task side effects. Every modification must be traceable to a direct user request.
-
-**From persistent memory (behavioral mandates):**
-- [ ] 12. **No partial tasks — complete what is asked, always.** When asked to do a complete job on a defined set, EVERY item MUST be processed; grepping instead of reading, or stopping after the first batch, is a failure mode identical to refusing.
-- [ ] 13. **Planning sessions require active dialogue.** Always push back, flag risks, raise sequencing issues, and challenge assumptions during any planning work; silent execution is not acceptable.
-- [ ] 14. **Fix bugs found during task execution.** TypeScript errors or bugs found while running a task must be fixed inline, not skipped because they are outside the task scope.
+1. **No documents in the codebase** — All deliverables (reports, markdown, HTML, audit files) go to `.local/downloads/` (gitignored). Present them via the asset tool. Never commit documentation artifacts.
+2. **Follow-up tasks** — Propose only tasks required for correctness, completeness, or system integrity. Max 2. Never cosmetic improvements, dashboards, or observability.
+3. **Deliverable presentation** — Always present every output file as a downloadable item via the asset tool. Never reference a deliverable only by file path.
+4. **Adversarial spec review + active planning dialogue** — Actively look for flaws, risks, and false assumptions in any spec, plan, or design before accepting it. Push back directly. Never silently execute a bad plan. Always raise sequencing issues and challenge assumptions during planning work.
+5. **Benchmark authority** — Benchmarks run only when the user explicitly says to run them. Never as a verification step, never mid-task, never as a side effect. The user controls all benchmark runs. Benchmark commands in verification sections are listed for reference and are deferred to explicit user instruction.
+6. **Complete investigations fully** — All file reads required to verify a claim must be done before writing conclusions — never spread across rounds. Never claim verification is complete when files remain unread.
+7. **Infrastructure control** — Never modify the Project runButton. Never add workflows to `.replit` without explicit user instruction. `.replit` is a controlled file; all changes must trace to a direct user request. The only workflow in the runButton is "Start application".
+8. **No partial task execution** — When given a defined scope, every item must be processed. Grepping instead of reading, or stopping after the first batch, is a failure mode identical to refusing.
+9. **Fix bugs found during execution** — TypeScript errors and bugs found while running a task must be fixed inline, not deferred as out-of-scope.
 
 ### Task Completion Checklist
 Required before closing any task:

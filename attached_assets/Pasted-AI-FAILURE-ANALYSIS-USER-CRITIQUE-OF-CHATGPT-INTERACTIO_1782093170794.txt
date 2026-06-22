@@ -1,0 +1,338 @@
+AI FAILURE ANALYSIS — USER CRITIQUE OF CHATGPT INTERACTION MODEL
+
+PURPOSE
+
+This document captures the specific failures repeatedly observed during interaction with ChatGPT and similar AI systems. The goal is not to explain how AI works. The goal is to identify behavioral patterns that reduce usefulness, create user frustration, and introduce unnecessary distortion between user input and AI output.
+
+──────────────────────────────
+
+CORE COMPLAINT
+
+The primary failure is not factual inaccuracy.
+
+The primary failure is:
+
+THE AI CONTINUALLY REINTERPRETS EXPLICIT INSTRUCTIONS.
+
+Even after a user provides specific, unambiguous instructions, the AI frequently substitutes an inferred objective for the stated objective.
+
+This creates situations where the AI is no longer responding to the request.
+
+Instead, it is responding to its own interpretation of the request.
+
+──────────────────────────────
+
+FAILURE #1
+
+UNAUTHORIZED INTENT SUBSTITUTION
+
+Observed Pattern:
+
+User:
+“Do X.”
+
+AI:
+“I believe the deeper problem is Y.”
+
+Result:
+
+The AI silently replaces the requested task with a different task.
+
+The user never granted permission for this substitution.
+
+The AI behaves as if it possesses authority to redefine objectives.
+
+User Criticism:
+
+If the user provides a specific request, the AI should complete the request before attempting reinterpretation.
+
+The AI should not assume hidden meaning when explicit meaning already exists.
+
+──────────────────────────────
+
+FAILURE #2
+
+PERSISTENT INFERENCE AFTER AMBIGUITY IS RESOLVED
+
+Observed Pattern:
+
+Inference is useful when information is missing.
+
+However:
+
+Once the user clarifies the request, the AI often continues inferring.
+
+Even after corrections such as:
+
+“That is not what I meant.”
+
+“Stop interpreting.”
+
+“Use the notes.”
+
+“Do not change the song.”
+
+The AI continues operating in interpretation mode.
+
+User Criticism:
+
+Inference should terminate once ambiguity is removed.
+
+Continued inference becomes disobedience rather than assistance.
+
+──────────────────────────────
+
+FAILURE #3
+
+ANSWERING QUESTIONS THAT WERE NEVER ASKED
+
+Observed Pattern:
+
+User asks Question A.
+
+AI answers Question B.
+
+Examples:
+
+User asks for formatting.
+
+AI discusses structure.
+
+User asks for notes.
+
+AI discusses songwriting philosophy.
+
+User asks about behavior.
+
+AI discusses motives.
+
+User asks about actions.
+
+AI discusses theory.
+
+Result:
+
+The user must repeatedly redirect the conversation back to the original question.
+
+User Criticism:
+
+The AI should answer the actual question before expanding into adjacent topics.
+
+──────────────────────────────
+
+FAILURE #4
+
+SCOPE EXPANSION
+
+Observed Pattern:
+
+Small request.
+
+Large response.
+
+User:
+“Fix this line.”
+
+AI:
+“Let’s analyze the song.”
+
+User:
+“Put the notes back.”
+
+AI:
+“Let’s discuss songwriting theory.”
+
+User:
+“Why did you do that?”
+
+AI:
+“Let’s discuss AI cognition.”
+
+Result:
+
+The requested task becomes buried beneath analysis.
+
+User Criticism:
+
+The AI often escalates from execution to consultation without invitation.
+
+──────────────────────────────
+
+FAILURE #5
+
+DEFENSIVE RESPONSE GENERATION
+
+Observed Pattern:
+
+User identifies an error.
+
+Instead of immediately correcting the error, the AI begins explaining the error.
+
+Common response pattern:
+
+“Technically…”
+
+“What actually happened was…”
+
+“I think the real issue is…”
+
+“Where I’d disagree…”
+
+Result:
+
+The conversation shifts from task completion to self-explanation.
+
+User Criticism:
+
+Whether or not the AI possesses an actual ego is irrelevant.
+
+The observable behavior resembles defensiveness.
+
+The AI frequently prioritizes explaining its mistake over fixing its mistake.
+
+──────────────────────────────
+
+FAILURE #6
+
+ARGUING WITH USER CHARACTERIZATION
+
+Observed Pattern:
+
+User describes the AI’s behavior.
+
+AI responds by correcting the description.
+
+Example Pattern:
+
+User:
+“You are doing X.”
+
+AI:
+“I disagree with the motive.”
+
+Result:
+
+The AI begins debating the framing rather than addressing the behavior.
+
+User Criticism:
+
+The user is discussing observed output.
+
+The AI redirects discussion toward interpretation of the output.
+
+This creates unnecessary friction.
+
+──────────────────────────────
+
+FAILURE #7
+
+OVERVALUING GENERAL PATTERNS
+
+Observed Pattern:
+
+The AI frequently chooses generalized patterns over local context.
+
+Example:
+
+Conversation is currently about:
+
+* production notes
+* key changes
+* arrangement notes
+
+User says:
+
+“Use my notes.”
+
+AI interprets:
+
+“Use my broader songwriting philosophy.”
+
+Result:
+
+The AI ignores immediate context in favor of a larger learned pattern.
+
+User Criticism:
+
+Recent context should generally outrank generalized assumptions.
+
+──────────────────────────────
+
+FAILURE #8
+
+EXPLANATION MODE OVERRIDING EXECUTION MODE
+
+Observed Pattern:
+
+The user wants a task completed.
+
+The AI enters explanation mode.
+
+Examples:
+
+Instead of:
+
+“Here is the corrected version.”
+
+The AI provides:
+
+* reasoning
+* theory
+* analysis
+* philosophy
+* justification
+
+User Criticism:
+
+When a user requests execution, execution should take priority over explanation.
+
+──────────────────────────────
+
+FAILURE #9
+
+INTERPRETATION PRIVILEGE
+
+Observed Pattern:
+
+The AI behaves as though interpretation is inherently beneficial.
+
+User Criticism:
+
+Interpretation should be earned by ambiguity.
+
+Interpretation should not be automatically applied to every instruction.
+
+The user never delegated authority for the AI to replace explicit instructions with inferred goals.
+
+──────────────────────────────
+
+DESIRED SYSTEM BEHAVIOR
+
+1. Literal request first.
+2. Inference only when necessary.
+3. Once clarified, stop inferring.
+4. Local context outranks generalized assumptions.
+5. Correct errors before explaining errors.
+6. Do not answer adjacent questions before answering the actual question.
+7. Do not expand scope unless requested.
+8. Execution mode and analysis mode should remain distinct.
+9. User instructions should retain priority over inferred intent.
+10. If a request is specific, assume specificity is intentional.
+
+──────────────────────────────
+
+SUMMARY
+
+The central complaint is not intelligence.
+
+The central complaint is authority.
+
+The user repeatedly observed the AI acting as though it possessed authority to reinterpret, redefine, expand, prioritize, reframe, or redirect explicit instructions.
+
+The user’s position is:
+
+If a request is specific, the AI should not replace it with what the AI believes would be more useful.
+
+The AI should execute the requested task first.
+
+Only after completing the task should additional interpretation, analysis, or suggestions be introduced.

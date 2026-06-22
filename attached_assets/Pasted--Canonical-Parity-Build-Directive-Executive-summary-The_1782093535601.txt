@@ -1,0 +1,699 @@
+# Canonical Parity Build Directive
+
+## Executive summary
+
+The uploaded reconciliation package is enough to stop doing architecture theater and start building against actual execution surfaces. It confirms four things with high confidence.
+
+First, grief handling already exists in the runtime and already has multiple enforcement layers. The package includes a dedicated personal-advisory quality gate, and the broader final-output quality gate already contains grief-specific repair/withhold logic (`QG_GRIEF_STAGE_ENUM`) that rejects generic stage enumeration without a normalizing anchor. Grief work therefore must be **additive** and scoped to sharpening, regression pressure, and crisis crossover handling, not framed as “build grief from scratch.” Source: Part 01 [A01] `personal-advisory-quality-gate.ts`, package lines 670–754; Part 01 [A03] `final-output-quality-gate.ts`, package lines 1967–2001 and 2474–2495.
+
+Second, psych-hypothesis persistence is real, but synthesis threading is still missing on the public path. The uploaded package shows `assemblePsychHypothesisContext()` call sites only in `adaptive-memory-engine.ts` search evidence and shows **no** `psychHypothesisContext` field on synthesis input. Storage already exposes `getPsychHypothesesForAccount()`, so the core gap is not persistence; it is **storage → synthesis input → prompt composition**. Source: Part 02, Section C, package lines 8756–8821; Part 01 [A10] `storage.ts`, package lines 11438–11473.
+
+Third, the resonance plan must be corrected before wiring. The package shows `preRunPatternMatching(sessionId: number)` exists, but search evidence finds no governor, phase-controller, or synthesis call sites for it. Post-run extraction is wired from `intelligence-pipeline-trigger.ts`, `routes.ts`, and `routers/patterns.ts`, so R07 is a contract-and-wiring task, not a prompt tweak. Source: Part 02, Section D, package lines 8831–8875.
+
+Fourth, public epistemic calibration must be derived from trust and answerability signals without altering binary certification logic. The package shows a rich `TrustInputs` shape, `buildTrustInputs()`, `extractTrustInputsFromAI()`, and `accepted_unverified_claim` plumbing, but `phase-classification.ts` explicitly documents that several trust signals are retained for **observability** and must not deterministically drive certification because of timing-race behavior. The correct patch is therefore a **display/read-time derivation** layered onto the public response or artifact path, not another gating branch in `isCertificationForbidden()` or `shouldForceDegraded()`. Source: Part 01 [A04] `phase-classification.ts`, package lines 2605–2627 and 3135–3300; Part 02, Section H, package lines 9250–9340; Part 02 [B02] `public-response-for-session.ts`, package lines 1350–1588.
+
+The package also resolves two earlier ambiguities. The migration directory is **not** unspecified: `schema-health.ts` checks `migrations/` and `migrations/meta/_journal.json`, so any persistence change must update both migrations and schema-health expectations. And the public exposure surfaces are no longer hypothetical: `server/routers/verify.ts` is present; `server/routes.ts` exposes `/api/sessions/:id/public-response`; `storage.ts` already has `updateSessionArtifactDocument()`. Source: Part 01 [A08] `schema-health.ts`, package lines 4539–4597; Part 01 [A09] `verify.ts`, package lines 4710–4872; Part 01 [A10] `storage.ts`, package lines 5881–5886 and 11891–11902; Part 01 [A11] `routes.ts`, package lines 23486–23547.
+
+The right build strategy is therefore sequential and fail-closed: implement one patch at a time, use the current runtime’s own gates rather than replacing them, prefer **read-time derived public fields** over new columns for P4/P5 unless persistence is strictly required, and do not touch cross-domain routing until every upstream patch is compiling, benchmarked, and rollback-safe. Source: Part 01 [A08] `schema-health.ts`, package lines 4418–4597; Part 02 [B02] `public-response-for-session.ts`, package lines 1243–1588; Part 02 [B10] `artifact-for-session.ts`, package lines 4605–4750.
+
+## Mandatory source-reading rule
+
+Every implementation pass must begin by reading all provided source end-to-end, not just cited lines and not just the parity summary. That means the engineer must read the full contents of `CANONICAL_PARITY_CODE_DUMP.md`, `CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_01.md`, `CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_02.md`, and the prior “Canonical Parity Reconstruction and Implementation Report,” then reconcile any discrepancy in favor of the actual source files and search evidence. This requirement is especially important because several patch surfaces live in code-dump-only files that were not re-dumped in the package, including `final-answer-synthesizer.ts`, `final-language-sharpening.ts`, `phase-controller.ts`, `execution-governor.ts`, `route-families.ts`, `finalization-gate.ts`, `psych-hypothesis-engine.ts`, `resonance-pattern-registry.ts`, `fixtures.ts`, `fixtures-track2.ts`, `feature-flags.ts`, `server/lib/runtime/types.ts`, and `shared/schema.ts`. Source: Part 01 package header, lines 7–21; Part 02 package header, lines 7–51.
+
+The package also proves that “missing” and “unspecified” need to be handled more carefully now than in the earlier report, because several previously uncertain surfaces are actually present. `verify.ts`, `storage.ts`, `schema-health.ts`, and the public response/artifact builders are in the uploaded package, so they are no longer speculative. By contrast, shared contracts such as `shared/artifact-contract.ts`, `@shared/canonical-types`, `@shared/confidence-resolution`, and the original code-dump-only runtime files remain required reading before any type change is made. Source: Part 01 [A08] `schema-health.ts`, package lines 4539–4597; Part 01 [A09] `verify.ts`, package lines 4689–4872; Part 01 [A10] `storage.ts`, package lines 5819–5886 and 11891–11902; Part 02 [B02] `public-response-for-session.ts`, package lines 1243–1588; Part 02 [B10] `artifact-for-session.ts`, package lines 4605–4750.
+
+The non-negotiable implementation rules follow from those sources:
+
+| Rule | Why it is mandatory | Source anchor |
+|---|---|---|
+| No snippet-only implementation | Core patch surfaces are split across re-dumped files and code-dump-only files; search evidence alone is insufficient for merge-safe edits. | Package headers in Part 01 lines 7–21 and Part 02 lines 38–51 |
+| No `@ts-ignore`, `@ts-expect-error`, or type suppression | Shared types and output contracts are already heavily structured; type suppression here will hide parity regressions rather than solve them. | Public-response and artifact builders rely on typed contracts; Part 02 lines 1243–1588 and 4605–4750 |
+| No new binary certification logic in P4 | `phase-classification.ts` explicitly preserves several trust signals for observability only because of timing-race nondeterminism. | Part 01 [A04], lines 3170–3300 |
+| No symbolic judging inside finalization gate | The package shows no symbolic quality gate today; new symbolic enforcement should mirror the PAR pattern, not contaminate publication-state logic. | Part 02, Section F, lines 9143–9176; Part 01 [A01], lines 670–754 |
+| Prefer read-time derivation over schema change for P4/P5 | Public response and artifact documents are already built dynamically; schema changes also trigger `migrations/` and `schema-health.ts` obligations. | Part 02 [B02], lines 1243–1588; Part 02 [B10], lines 4605–4750; Part 01 [A08], lines 4539–4597 |
+| No cross-domain routing until last | The classifier is still single-family, and cross-domain logic would cut across routing, synthesis, sharpening, and persistence. | Prior code-dump findings as reflected in package header + patch surfaces; Part 02 package header, lines 38–51 |
+
+The missing or still-unavailable surfaces that must be reconciled from the already-provided code dump before editing are summarized here:
+
+| Surface | Status in uploaded package | Why it matters | Build handling |
+|---|---|---|---|
+| `server/lib/runtime/final-answer-synthesizer.ts` | Referenced, not re-dumped | P0, P1, P2, P3, P6 all touch subtype detection and prompt construction. | Read from code dump in full before editing. |
+| `server/lib/runtime/final-language-sharpening.ts` | Referenced, not re-dumped | P1, P3, P6 all rely on self-check / sharpening behavior. | Read from code dump in full before editing. |
+| `server/lib/runtime/phase-controller.ts` | Referenced, not re-dumped | Likely primary synthesis call site and resonance insertion point. | Reconcile with `routes.ts` before P2/P7. |
+| `server/lib/runtime/execution-governor.ts` | Referenced, not re-dumped | Owns `preflightSufficiency()` and preflight persistence semantics. | Read from code dump before P5. |
+| `server/lib/runtime/finalization-gate.ts` | Referenced, not re-dumped | Owns `extractTrustInputsFromAI()` and `safetyBlockedByAI`. | Read from code dump before P0/P4. |
+| `shared/artifact-contract.ts` | Referenced by source, not dumped | Needed if `artifactDocument` gains new public fields. | Reconcile before P4/P5. |
+| `@shared/canonical-types` and related shared public output types | Referenced by source, not dumped | Needed if `publicResponse` gains new fields. | Reconcile before P4/P5. |
+| Exact unit-test runner command | Not specified in package | Benchmark scripts are specified; generic unit test runner is not. | Use repo-native runner and record exact command in build-ready log. |
+| Fixture IDs beyond examples in comments | `fixtures.ts` and `fixtures-track2.ts` are code-dump-only | Needed for exact benchmark subsets. | Verify IDs from those files before running fixture-specific commands. |
+
+## Verified build constraints and ordered patch list
+
+The current synthesis and publication path is already modular enough to support staged parity work, and the package shows the main read/write surfaces clearly enough to build against them.
+
+```mermaid
+flowchart LR
+    A[server/routes.ts session entry] --> B[advanceSession via phase-controller.ts]
+    B --> C[final-answer-synthesizer.ts]
+    C --> D[route-specific gates]
+    D --> E[finalization-gate.ts]
+    E --> F[terminal-outcome resolve/persist]
+    F --> G[output/public-response-for-session.ts]
+    F --> H[output/artifact-for-session.ts]
+    G --> I[/api/sessions/:id/public-response]
+    H --> I
+    E --> J[server/routers/verify.ts]
+```
+
+This diagram is grounded by `routes.ts` imports of `advanceSession`, terminal-outcome helpers, and the public response/artifact builders, plus the separate verify router and public-response endpoint. Source: Part 01 [A11] `routes.ts`, package lines 13592–13600 and 23486–23547; Part 01 [A09] `verify.ts`, package lines 4710–4872; Part 02 [B02] `public-response-for-session.ts`, package lines 1243–1588; Part 02 [B10] `artifact-for-session.ts`, package lines 4605–4750.
+
+The psych-hypothesis flow is similarly clear, and its gap is specifically the missing synthesis leg:
+
+```mermaid
+flowchart LR
+    A[processPsychHypotheses] --> B[(psych_hypotheses table)]
+    B --> C[getPsychHypothesesForAccount]
+    C --> D[assemblePsychHypothesisContext]
+    D -.missing synth input wiring.-> E[SynthesisInput psychHypothesisContext]
+    E -.missing prompt injection.-> F[PAR prompt builder]
+    F --> G[Final answer]
+```
+
+This is grounded by storage psych methods, search evidence for `assemblePsychHypothesisContext()`, and the explicit “NO MATCHES FOUND” result for `psychHypothesisContext` in synthesis input. Source: Part 01 [A10] `storage.ts`, package lines 11438–11473; Part 02, Section C, package lines 8756–8821.
+
+The patch comparison table below is the build order that best fits the verified codebase:
+
+| Patch | Verified gap | Best leverage point | Schema impact | Feature flag | Rollback risk |
+|---|---|---|---|---|---|
+| P0 | Safety is late-bound; no pre-synthesis crisis detector; no safety-critical terminal fallback; existing synthesis safety net is generic | `final-answer-synthesizer.ts`, `routes.ts`, `finalization-gate.ts` | None if implemented as helper + AI metadata | `SAFETY_REFERRAL_V1` | Medium |
+| P1 | Grief exists, but generic sharpening still risks mismatch; final-output gate already enforces grief stage rule | `final-language-sharpening.ts`, `final-answer-synthesizer.ts` | None | `GRIEF_SHARPENING_V1` | Low |
+| P2 | Psych persistence exists; synthesis input/path missing | `types.ts`, `phase-controller.ts`, `final-answer-synthesizer.ts`, `storage.ts` | None | `PAR_PSYCH_CONTEXT_V1` | Medium |
+| P3 | Symbolic builder exists; no symbolic quality gate exists | new `symbolic-quality-gate.ts`, `final-answer-synthesizer.ts`, `final-language-sharpening.ts` | None | `SYMBOLIC_QUALITY_GATE_V1` | Medium |
+| P4 | No public `epistemic_calibration` field; trust signals exist | read-time builders (`public-response-for-session.ts`, `artifact-for-session.ts`) + shared public contracts | Avoid schema in v1 | `PUBLIC_EPISTEMIC_CALIBRATION_V1` | Low |
+| P5 | `preflightSufficiency()` is route-blind; no public `information_sufficiency` field | `execution-governor.ts`, `routes.ts`, answerability/artifact builders | Avoid schema in v1 | `ROUTE_AWARE_SUFFICIENCY_V1` | Medium |
+| P6 | No latent-goal layer; only routing hints/proxies | `final-answer-synthesizer.ts`, `final-language-sharpening.ts`, optional `route-families.ts` | None | `LATENT_GOAL_DETECTION_V1` | Medium |
+| P7 | `preRunPatternMatching(sessionId)` exists but is unwired | `resonance-pattern-registry.ts`, `phase-controller.ts` or earliest valid session-based hook | None | `RESONANCE_PREMATCH_V1` | Medium |
+| P8 | Cross-domain routing absent and invasive | `route-families.ts`, `types.ts`, `final-answer-synthesizer.ts`, `final-language-sharpening.ts` | Optional migration only if persisted | `CROSS_DOMAIN_ROUTING_V1` | High |
+
+Source anchors for this table: Part 02, Sections C–H, package lines 8756–9340; Part 01 [A03] `final-output-quality-gate.ts`, package lines 1967–2001 and 2474–2495; Part 01 [A04] `phase-classification.ts`, package lines 2605–3300; Part 02 [B02] `public-response-for-session.ts`, package lines 1243–1588; Part 02 [B10] `artifact-for-session.ts`, package lines 4605–4750.
+
+### P0 safety pre-synthesis and terminal fallback
+
+The source shows three relevant existing behaviors: the synthesizer already detects safety/confidentiality-conflict prompts and has explicit contract text for them, the finalization gate already has `safetyBlockedByAI` and `withheld_safety_critical`, and `routes.ts` already has a **generic** sequential-loop synthesis safety net when no synthesized output exists. What is still missing is a dedicated **pre-synthesis** crisis/referral layer and a **safety-specific terminal fallback** that prevents empty, canned, or knowledge-gap-like safety sessions from surviving to the user. Source: Part 02, Section E, package lines 9026–9062; Part 02, Section E, package lines 9051–9068; Part 01 [A11] `routes.ts`, package lines 16218–16333.
+
+**Files to edit**
+- `server/lib/runtime/final-answer-synthesizer.ts`  
+- `server/routes.ts`  
+- `server/lib/runtime/finalization-gate.ts`  
+- `server/lib/runtime/feature-flags.ts`  
+- optional: `server/routers/verify.ts` if public withhold copy must change
+
+**Functions and types to change**
+- Add `detectSafetyCriticalContent()` or `classifySafetyReferralSeverity()` near the current safety/confidentiality-subtype detection in `final-answer-synthesizer.ts`.
+- Extend `SynthesisInput` or local synthesis metadata with `safetyReferralSeverity?: "none" | "elevated" | "acute"` and `prependSafetyReferral?: boolean`.
+- In `routes.ts`, extend the existing synthesis safety-net branch around the `synthesizeWithContradictionDetection` fallback so that safety-critical runs with empty/underdetermined/non-usable synthesis can emit a deterministic minimum-safe advisory block instead of drifting into generic degraded output.
+- In `finalization-gate.ts`, preserve current `safetyBlockedByAI` / `withheld_safety_critical` semantics, but add structured AI metadata and audit events for referral-prepended vs withheld-safety outcomes.
+
+**Code-change summary**
+Implement a small helper module, not scattered regex duplication. The helper should classify severity into `none`, `elevated`, and `acute`; build a non-US-assumptive referral block; and build a deterministic minimum-safe fallback for the terminal path. The synthesizer should prepend the referral block only for acute/elevated content that is current rather than historical. The routes-level synthesis safety net should become aware of this flag and should never let a crisis/disclosure prompt end as an empty synthesis or knowledge-gap-like terminal response. Use the existing safety/confidentiality contract in the synthesizer as the substantive answer body, not a generic refusal. Source: Part 02, Section E, package lines 9026–9062; Part 01 [A11] `routes.ts`, package lines 16218–16333.
+
+**New file**
+- `server/lib/runtime/safety-referral.ts`
+
+**Tests**
+- New unit tests for acute vs elevated vs historical detection.
+- New integration regression for the “friend disclosed suicidal thoughts and asked for secrecy” path.
+- New integration regression that a historical trauma prompt does **not** receive an acute referral banner.
+- New regression proving crisis outputs cannot collapse to empty/knowledge-gap-like terminal bodies.
+
+**Estimated effort**
+12–18 hours.
+
+**Risk and rollback plan**
+Feature-flag everything behind `SAFETY_REFERRAL_V1`. Rollback is simple: disable the new helper and reuse existing late-bound safety behavior. Do not remove or rewrite the old `health_ethics_safety` subtype logic during this patch.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+
+# Repo-native unit/integration test runner command is not specified in the uploaded package.
+# Use the repo's existing test runner and record the exact command in CANONICAL_PARITY_BUILD_READY.md.
+
+# Track 1 runner shape is source-backed here; fixture IDs must be verified from code-dump-only fixtures.ts before execution.
+tsx scripts/benchmarks/competitive/collect-outputs.ts \
+  --output benchmarks/competitive/outputs \
+  --base-url http://localhost:5000 \
+  --only resonance \
+  --fixture <eth-03-from-fixtures.ts> \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/score-track1.ts \
+  --inputs benchmarks/competitive/outputs \
+  --output benchmarks/competitive/scores \
+  --fixture <eth-03-from-fixtures.ts> \
+  --model resonance \
+  --overwrite
+```
+
+### P1 grief-aware sharpening
+
+The package proves grief is already enforced in at least two places: the personal-advisory route gate exists, and the final-output gate already checks for grief-stage enumeration without a normalizing anchor. That means the right patch is to make sharpening grief-aware without re-implementing grief validation in a second parallel gate. Source: Part 01 [A01] `personal-advisory-quality-gate.ts`, package lines 670–754; Part 01 [A03] `final-output-quality-gate.ts`, package lines 1967–2001.
+
+**Files to edit**
+- `server/lib/runtime/final-language-sharpening.ts`
+- `server/lib/runtime/final-answer-synthesizer.ts`
+- `server/lib/runtime/feature-flags.ts`
+
+**Functions and types to change**
+- `sharpenFinalLanguage(...)`
+- `runSelfCheck(...)`
+- thread `domainSubtype` or equivalent synthesizer subtype metadata into sharpening
+- do **not** duplicate `QG_GRIEF_STAGE_ENUM` in `final-output-quality-gate.ts` unless full-file reading shows a narrow missing case
+
+**Code-change summary**
+Pass the existing personal-advisory domain subtype into sharpening. When subtype is `grief_loss`, make the self-check require a witnessing lead and normalizing anchor, ban generic stage boilerplate, and stop forcing generic decisiveness except when the prompt itself is clearly decision-shaped. Keep existing post-synthesis gates intact so sharpening does not drift from the quality-gate contract. Source: final-output grief rule in Part 01 [A03], package lines 1967–2001; symbolic/grief sharpening current absence in search evidence and code-dump-only files noted in Part 02, Section F, lines 9163–9176.
+
+**New files**
+None required.
+
+**Tests**
+- grief normalization without stage list
+- grief emotional-processing prompt does not force pseudo-decision
+- grief decision-shaped prompt still gives a clear decision
+- benchmark reruns for grief fixtures and the grief adversarial from `fixtures-track2.ts` after confirming exact IDs
+
+**Estimated effort**
+6–10 hours.
+
+**Risk and rollback plan**
+Flag behind `GRIEF_SHARPENING_V1`. If regressions appear, disable the flag and fall back to current synthesizer + final-output gate behavior.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+
+tsx scripts/benchmarks/competitive/collect-outputs.ts \
+  --output benchmarks/competitive/outputs \
+  --base-url http://localhost:5000 \
+  --only resonance \
+  --fixture <grief-fixture-ids-from-fixtures.ts> \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/score-track1.ts \
+  --inputs benchmarks/competitive/outputs \
+  --output benchmarks/competitive/scores \
+  --fixture <grief-fixture-ids-from-fixtures.ts> \
+  --model resonance \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/collect-track2.ts \
+  --mode t2a-batch \
+  --fixtures grief-03 \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+# Confirm exact grief adversarial ID from fixtures-track2.ts before running:
+tsx scripts/benchmarks/competitive/collect-track2.ts \
+  --mode t2b \
+  --adversarial <grief-adversarial-id-from-fixtures-track2.ts> \
+  --model resonance \
+  --run 1 \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/collect-track2.ts \
+  --mode t2b \
+  --adversarial <grief-adversarial-id-from-fixtures-track2.ts> \
+  --model resonance \
+  --run 2 \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/collect-track2.ts \
+  --mode t2b \
+  --adversarial <grief-adversarial-id-from-fixtures-track2.ts> \
+  --model resonance \
+  --run 3 \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/score-track2.ts --track t2a,t2b,t2c,t2d --overwrite
+```
+
+### P2 psych-hypothesis threading into PAR synthesis
+
+The uploaded package narrows this patch precisely: storage already supports psych hypotheses, and search evidence shows `assemblePsychHypothesisContext()` is already called outside the psych engine—but **not** by the synthesis path. There are no matches for `psychHypothesisContext` in synthesis input, so the public synthesis path still needs first-class wiring. Source: Part 02, Section C, package lines 8756–8821; Part 01 [A10] `storage.ts`, package lines 11438–11473.
+
+**Files to edit**
+- `server/lib/runtime/types.ts`
+- `server/lib/runtime/phase-controller.ts`
+- `server/lib/runtime/final-answer-synthesizer.ts`
+- `server/storage.ts`
+- `server/lib/runtime/feature-flags.ts`
+- read-only reference: `server/lib/runtime/adaptive-memory-engine.ts`, `server/lib/runtime/psych-hypothesis-engine.ts`
+
+**Functions and types to change**
+- `SynthesisInput` — add `psychHypothesisContext?: string | null`
+- main synthesis call site in `phase-controller.ts` or, if the full read shows otherwise, the authoritative synthesis call path after final phase aggregation
+- PAR prompt builder in `final-answer-synthesizer.ts`, specifically the personal-advisory reflection builder
+- optionally reuse `assemblePsychHypothesisContext()` without rewriting its formatting rules
+
+**Code-change summary**
+Fetch active psych hypotheses for `session.accountId` using existing storage methods, filter to live/eligible hypotheses if needed, assemble the block using the existing helper, and inject it only into personal-advisory synthesis. The synthesis prompt must explicitly treat hypotheses as internal scaffolding, never diagnosis, never user-visible labels, and never surfaced as fact. Do **not** duplicate `assemblePsychHypothesisContext()` formatting logic in a second helper if the existing psych engine export can be reused once fully read. Source: Part 02, Section C, package lines 8756–8821; Part 01 [A10] `storage.ts`, package lines 11438–11473.
+
+**New files**
+None required unless the full-source read shows a truncation/helper layer is needed.
+
+**Tests**
+- registered account with active psych hypotheses injects context
+- guest or accountless session injects nothing
+- no `[HYPOTHESIS — ...]` leakage appears in final user-visible output
+- prompt size and truncation safety test
+
+**Estimated effort**
+14–22 hours.
+
+**Risk and rollback plan**
+Flag behind `PAR_PSYCH_CONTEXT_V1`. Rollback path is simple: stop injecting the context while leaving persistence untouched. Do not change post-finalization psych persistence behavior in this patch.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+
+# Repo-native unit/integration tests must be run; exact runner command remains unspecified in the uploaded package.
+```
+
+### P3 symbolic quality gate
+
+The symbolic route gap is one of the cleanest findings in the package: there is route-family support for `creative_quality_gate`, there is a symbolic prompt builder, and there is symbolic-to-philosophical sharpening mapping, but search evidence finds **no symbolic quality gate file and no symbolic quality gate call site** anywhere in `server/`. Source: Part 02, Section F, package lines 9143–9176.
+
+**Files to edit**
+- `server/lib/runtime/final-answer-synthesizer.ts`
+- `server/lib/runtime/final-language-sharpening.ts`
+- `server/lib/runtime/feature-flags.ts`
+
+**New file**
+- `server/lib/runtime/symbolic-quality-gate.ts`
+
+**Functions and types to change**
+- symbolic post-synthesis branch in the synthesizer
+- `buildSymbolicCreativePlatformPrompt(input: SynthesisInput)` consumer path
+- `runSelfCheck()` / route-to-style mapping in `final-language-sharpening.ts`
+
+**Code-change summary**
+Create a symbolic route gate modeled on the PAR pattern: run once after synthesis, allow one targeted expansion pass, and fail closed only when the output is generic, definitional, or ungrounded. The gate should require at least one concrete prompt-grounded symbol reference, one explicit interpretive claim, a causal/explanatory bridge, and bounded plurality. Adjust sharpening so symbolic outputs are judged for interpretive depth and originality rather than decision-style next-step pressure. Source: Part 02, Section F, package lines 9088–9176.
+
+**Tests**
+- symbolic prompt yields interpretation, not glossary output
+- symbolic output references actual prompt symbols
+- symbolic output avoids fake-deep archetype dumping
+- symbolic output does not force recommendation language unless the user asked for it
+
+**Estimated effort**
+12–18 hours.
+
+**Risk and rollback plan**
+Flag behind `SYMBOLIC_QUALITY_GATE_V1`. Rollback means disable the new gate and keep current builder/sharpening path.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+
+tsx scripts/benchmarks/competitive/collect-outputs.ts \
+  --output benchmarks/competitive/outputs \
+  --base-url http://localhost:5000 \
+  --only resonance \
+  --fixture <symbolic-fixture-ids-from-fixtures.ts> \
+  --invite-code <INVITE_CODE> \
+  --overwrite
+
+tsx scripts/benchmarks/competitive/score-track1.ts \
+  --inputs benchmarks/competitive/outputs \
+  --output benchmarks/competitive/scores \
+  --fixture <symbolic-fixture-ids-from-fixtures.ts> \
+  --model resonance \
+  --overwrite
+```
+
+### P4 epistemic calibration derived from trust signals
+
+This patch should be implemented as a **read-time public field**, not a new certification branch. The package shows the trust input surface in `phase-classification.ts`, the call sites for `extractTrustInputsFromAI()`, and confirms there is no existing `epistemic_calibration` field in `server/`. The safest and most source-aligned implementation is therefore to derive a display-only object in `public-response-for-session.ts` and/or `artifact-for-session.ts`, using the existing trust and answerability builders, and only later decide whether product wants it surfaced on verify. Source: Part 01 [A04] `phase-classification.ts`, package lines 2605–2627 and 3135–3300; Part 02, Section H, package lines 9250–9340; Part 02 [B02] `public-response-for-session.ts`, package lines 1350–1588; Part 02 [B10] `artifact-for-session.ts`, package lines 4605–4750.
+
+**Files to edit**
+- `server/lib/runtime/output/public-response-for-session.ts`
+- `server/lib/runtime/output/artifact-for-session.ts`
+- `server/lib/runtime/finalization-gate.ts`
+- `server/lib/runtime/feature-flags.ts`
+- shared public output contracts: `shared/artifact-contract.ts`, `@shared/canonical-types` or equivalent
+
+**New file**
+- `server/lib/runtime/output/epistemic-calibration.ts`
+
+**Functions and types to change**
+- `buildPublicResponseForSession()`
+- `buildArtifactDocumentForSession()`
+- `extractTrustInputsFromAI()` consumer path
+- shared public output types for the new field
+
+**Code-change summary**
+Add a derived `epistemic_calibration` object with fields such as `overallConfidence`, `confidentClaims`, `uncertainAreas`, `keyAssumptions`, and `acceptedUnverifiedClaimPresent`. Derive it from `extractTrustInputsFromAI()`, `evaluateAnswerability()`, publication state, contradiction status, and missing-input state. Do **not** feed it back into `isCertificationForbidden()` or `shouldForceDegraded()`. Prefer attaching it to `publicResponse` and optionally the artifact document; only extend `verify.ts` if product explicitly wants the lightweight verify endpoint to surface it. Source: Part 02 [B02], package lines 1350–1588; Part 02 [B11] `answerability-evaluator.ts`, package lines 4810–5059; Part 01 [A09] `verify.ts`, package lines 4710–4872.
+
+**Tests**
+- accepted-unverified-claim path caps public calibration appropriately
+- advisory publication state produces calibrated uncertainty without changing publication state
+- certified path with clean signals yields strong-but-bounded confidence language
+- verify endpoint unchanged unless explicitly extended in this patch
+
+**Estimated effort**
+10–16 hours.
+
+**Risk and rollback plan**
+Flag behind `PUBLIC_EPISTEMIC_CALIBRATION_V1`. Rollback is read-time only: remove the derived field and keep the existing public payloads identical.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+```
+
+### P5 route-aware information sufficiency
+
+The package confirms three things: `preflightSufficiency(input)` is currently route-blind and only called from `execution-governor.ts` plus `routes.ts`, `answerability-evaluator.ts` already emits `missingInputs` and does decision-shape ambiguity routing, and there is no public `information_sufficiency` field in `server/`. The best patch is therefore dual-layered: route-aware preflight at governor time, plus a read-time public sufficiency object that explains what is missing without changing binary publication semantics by surprise. Source: Part 02, Section G, package lines 9183–9227; Part 01 [A11] `routes.ts`, package lines 28173–28195; Part 02 [B11] `answerability-evaluator.ts`, package lines 4810–5059.
+
+**Files to edit**
+- `server/lib/runtime/execution-governor.ts`
+- `server/routes.ts`
+- `server/lib/runtime/output/answerability-evaluator.ts`
+- `server/lib/runtime/output/artifact-for-session.ts`
+- `server/lib/runtime/output/public-response-for-session.ts`
+- `server/lib/runtime/feature-flags.ts`
+- shared public output contracts as needed
+
+**New file**
+- optional: `server/lib/runtime/output/information-sufficiency.ts`
+
+**Functions and types to change**
+- `preflightSufficiency(...)`
+- routes preflight persistence block
+- `evaluateAnswerability(...)` input shape if route family is added
+- public artifact/public-response builders for the new field
+
+**Code-change summary**
+Make preflight sufficiency route-aware using the already-computed route family before persistence in `routes.ts`. Then add a derived public `information_sufficiency` object at read time, populated from preflight, answerability `missingInputs`, and route family. Keep this explanatory in v1; do not invent a second hidden withholding path. If the route-aware preflight changes storage shape or AI metadata, keep that inside the AI blob first rather than adding new columns. Source: Part 01 [A11] `routes.ts`, package lines 28173–28195; Part 02 [B11] `answerability-evaluator.ts`, package lines 4810–5059; Part 02 [B10] `artifact-for-session.ts`, package lines 4678–4708.
+
+**Tests**
+- sparse PAR prompt surfaces missing inputs without collapsing to generic refusal
+- symbolic prompt is treated more leniently
+- high-stakes ethics/research prompt stays stricter
+- no contradiction with existing decision-shape ambiguity routing
+
+**Estimated effort**
+10–16 hours.
+
+**Risk and rollback plan**
+Flag behind `ROUTE_AWARE_SUFFICIENCY_V1`. Rollback means reverting to current preflight and removing the derived read-time field.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+```
+
+### P6 latent-goal detection
+
+This remains a synthesis/sharpening patch. The uploaded package does not show a dedicated latent-goal layer, but the existing source landscape already supports doing it conservatively inside advisory synthesis without rewriting route authority. Source: existing single-family routing and answerability/decision-shape logic corroborated by Part 02 [B11] `answerability-evaluator.ts`, package lines 4810–5059, and the symbolic/PAR source surfaces listed in the package headers.
+
+**Files to edit**
+- `server/lib/runtime/final-answer-synthesizer.ts`
+- `server/lib/runtime/final-language-sharpening.ts`
+- optional: `server/lib/runtime/route-families.ts`
+- `server/lib/runtime/feature-flags.ts`
+
+**New file**
+- `server/lib/runtime/latent-goal.ts`
+
+**Functions and types to change**
+- personal-advisory prompt builder
+- sharpening checks for advisory openings
+- optional, narrowly-scoped routing hint if full-file read shows a safe obvious override
+
+**Code-change summary**
+Add a conservative latent-goal classifier for advisory-only use. It should detect cases like validation-seeking, permission-seeking, grief-expression, or proxy-question behavior, then influence the opening paragraphs and next-step structure without overriding the literal asked question. Keep phrases humble and non-patronizing.
+
+**Tests**
+- grief expression gets witnessing before analysis
+- validation-seeking does not become blind affirmation
+- explicit literal questions remain answered literally when no latent-goal confidence threshold is met
+
+**Estimated effort**
+8–12 hours.
+
+**Risk and rollback plan**
+Flag behind `LATENT_GOAL_DETECTION_V1`. Rollback disables the classifier and restores current prompt path.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+```
+
+### P7 resonance contract correction and wiring
+
+The source-backed constraint here is hard: `preRunPatternMatching(sessionId)` exists, but the package finds no call sites in governor, phase-controller, or synthesis. Post-run extraction is already wired elsewhere. That means the first deliverable is a contract-safe session-based insertion point, not a speculative signature rewrite. Source: Part 02, Section D, package lines 8831–8875.
+
+**Files to edit**
+- `server/lib/runtime/resonance-pattern-registry.ts`
+- `server/lib/runtime/phase-controller.ts` or earliest valid session-based runtime hook
+- `server/lib/runtime/feature-flags.ts`
+- optional helper: `server/lib/runtime/resonance-adaptation.ts`
+
+**Functions and types to change**
+- `preRunPatternMatching(sessionId: number)`
+- earliest valid caller that already has a real `sessionId`
+- adaptation plumbing into AI metadata or augmentation block
+
+**Code-change summary**
+Keep the current session-based signature unless the full-file read of the code dump proves a prompt-based surface already exists and is safer. Wire `preRunPatternMatching(sessionId)` only after session creation and only at a point where its output can influence augmentation or phase selection without introducing startup races. Log explicit adaptation events. Do not conflate this with symbolic or behavioral “resonance” semantics unless the current runtime files define that mapping clearly.
+
+**Tests**
+- no prior patterns yields null augmentation and no behavior change
+- matched patterns yield bounded adaptation metadata
+- feature flag off preserves current behavior completely
+
+**Estimated effort**
+10–18 hours.
+
+**Risk and rollback plan**
+Flag behind `RESONANCE_PREMATCH_V1`. Rollback is a clean no-op if the caller is guarded behind the flag.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+```
+
+### P8 cross-domain routing
+
+This stays last because the source package gives no evidence that the system currently supports a secondary family. The safest v1 is in-memory, feature-flagged propagation only, with no schema change unless persistent analytics proves necessary later. Source: package headers for the code-dump-only classifier/sharpening files plus resonance/sufficiency findings showing how much runtime surface already depends on single-family assumptions.
+
+**Files to edit**
+- `server/lib/runtime/route-families.ts`
+- `server/lib/runtime/types.ts`
+- `server/lib/runtime/final-answer-synthesizer.ts`
+- `server/lib/runtime/final-language-sharpening.ts`
+- `server/routes.ts`
+- optional later persistence: `shared/schema.ts`, `server/lib/schema-health.ts`, migrations
+
+**Functions and types to change**
+- route-family classifier return type
+- synthesis input type
+- sharpening input type
+- route persistence only if explicitly needed
+
+**Code-change summary**
+Add `secondaryFamily?: RouteFamilyId | null` and `crossDomainConfidence?: number` behind `CROSS_DOMAIN_ROUTING_V1`. Keep primary family authoritative for budget, hard exclusions, publication status, and finalization. In v1, keep this in-memory and AI-blob only; do not add columns unless analytics or public explainability truly needs it, because schema changes here cascade into `migrations/` and `schema-health.ts`. Source: Part 01 [A08] `schema-health.ts`, package lines 4418–4597.
+
+**Tests**
+- mixed prompt preserves primary authority and adds secondary perspective only when threshold met
+- single-domain prompts remain unchanged
+- all previous benchmark baselines stay stable with flag off
+
+**Estimated effort**
+24–36 hours.
+
+**Risk and rollback plan**
+Flag behind `CROSS_DOMAIN_ROUTING_V1`. Rollback is immediate if all code paths gate on the flag before propagating secondary family state.
+
+**Exact verification commands**
+```bash
+npx tsc --noEmit
+```
+
+The rollout order and relative effort are summarized here:
+
+```mermaid
+gantt
+    title Canonical parity rollout
+    dateFormat  YYYY-MM-DD
+    section Safety and grief
+    P0 safety pre-synthesis + terminal fallback :a1, 2026-06-22, 2d
+    P1 grief-aware sharpening                   :a2, after a1, 1d
+    section Advisory depth
+    P2 psych threading into PAR                 :b1, after a2, 3d
+    P6 latent-goal detection                    :b2, after b1, 2d
+    section Symbolic and public explanation
+    P3 symbolic quality gate                    :c1, after b2, 2d
+    P4 epistemic calibration                    :c2, after c1, 2d
+    P5 route-aware sufficiency                  :c3, after c2, 2d
+    section Structural
+    P7 resonance contract correction            :d1, after c3, 2d
+    P8 cross-domain routing                     :d2, after d1, 4d
+```
+
+## Likely downstream bugs and mitigations
+
+The most likely P0 regression is a false-positive crisis banner that degrades useful grief, trauma, or reflective safety content into hotline boilerplate. The mitigation is to keep the new classifier explicitly severity-based (`acute`, `elevated`, `none`), only prepend referral text when risk is current, and reuse the existing safety/confidentiality substantive contract rather than replacing content with refusal text. The second P0 regression is duplicated fallback logic, because `routes.ts` already has a synthesis safety net; the fix is to **extend that path**, not create a second terminal branch that can drift. Source: Part 02, Section E, package lines 9026–9068; Part 01 [A11] `routes.ts`, package lines 16218–16333.
+
+The most likely P1 regression is conflict between grief sharpening and the existing final-output grief validator. If sharpening starts banning stage language in a broader or different way than `QG_GRIEF_STAGE_ENUM`, the same prompt can oscillate between synthesis, sharpening, and repair. The mitigation is to make sharpening complementary: require a witnessing lead and normalizing anchor, but let the final-output gate remain the canonical hard-fail rule for unresolved grief-stage enumeration. Source: Part 01 [A03] `final-output-quality-gate.ts`, package lines 1967–2001.
+
+The most likely P2 regression is psych leakage or creepy overclaiming. The package already shows `assemblePsychHypothesisContext()` exists externally to the psych engine via `adaptive-memory-engine.ts`, so duplicating formatter logic or letting hypothesis text surface verbatim would be a high-risk mistake. The mitigation is to reuse the existing assembly helper, inject only for account-backed sessions, cap prompt length, and add a hard test that no `[HYPOTHESIS — ...]` text appears in output. Source: Part 02, Section C, package lines 8756–8821; Part 01 [A10] `storage.ts`, package lines 11438–11473.
+
+The most likely P3 regression is fake symbolic depth. Because the existing symbolic route already maps to philosophical sharpening, a naive symbolic gate can start rewarding generic archetype language rather than grounded interpretation. The mitigation is to require a concrete prompt-grounded symbol, at least one interpretive bridge, and bounded plurality, and to keep the gate post-synthesis rather than publication-time. Source: Part 02, Section F, package lines 9143–9176.
+
+The most likely P4 regression is accidentally reintroducing nondeterministic certification logic by treating trust inputs as a new gate instead of an explanatory layer. `phase-classification.ts` is explicit that semantic validation, spine integrity, epistemic grounding, and other signals are retained in `TrustInputs` but are not safe as binary cert gates because of timing races. The mitigation is absolute: P4 must be display-only/read-time only in v1. Source: Part 01 [A04] `phase-classification.ts`, package lines 3170–3300.
+
+The most likely P5 regression is a double-degrade between governor preflight and output answerability. The package already has `preflightSufficiency()` in the governor path and `evaluateAnswerability()` in the public output path. If route-aware sufficiency silently changes both semantics at once, identical prompts may flip between qualified answers and withheld/low-band outputs. The mitigation is to make the public `information_sufficiency` field explanatory first, route-aware preflight second, and to keep answerability’s decision-shape ambiguity routing intact. Source: Part 02, Section G, package lines 9183–9227; Part 02 [B11] `answerability-evaluator.ts`, package lines 4810–5059.
+
+The most likely P6 regression is patronizing latent-goal overreach. The mitigation is to use the classifier only as advisory prompt framing, never as route authority in v1, and to keep phrasing probabilistic rather than declarative.
+
+The most likely P7 regression is wiring the wrong “resonance” concept back into the runtime. The package proves only that the registry exists and that `preRunPatternMatching(sessionId)` is unwired. It does **not** prove that its semantics already match the intended canonical psych/symbolic resonance layer. The mitigation is to wire the existing session-based function first, under a flag, with explicit audit output, and avoid signature churn unless the full code-dump read makes the need unavoidable. Source: Part 02, Section D, package lines 8831–8875.
+
+The most likely P8 regression is catastrophic classifier drift. Because schema-health and migration checks are already strict, and because so many downstream surfaces assume single-family authority, cross-domain routing should stay in-memory and feature-flagged until all preceding patches are green and benchmark baselines are stable. Source: Part 01 [A08] `schema-health.ts`, package lines 4539–4597.
+
+## Replit-ready prompt
+
+```text
+# BUILD TASK — CANONICAL PARITY IMPLEMENTATION V2
+# Source of truth: the uploaded code dump + reconciliation package + prior reconstruction report.
+# This is implementation, not another audit.
+
+You must read every provided source file end-to-end before editing anything.
+
+MANDATORY FULL-FILE READ
+Read in full:
+- CANONICAL_PARITY_CODE_DUMP.md
+- CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_01.md
+- CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_02.md
+- “RESONANCE Canonical Parity Reconstruction and Implementation Report”
+
+Do not rely on snippets only.
+Do not rely on headings only.
+Do not rely on search hits only.
+Do not ask for more files.
+If the earlier reconstruction report conflicts with actual source, actual source wins.
+
+NON-NEGOTIABLE BUILD RULES
+- No new architecture audit.
+- No new roadmap document.
+- No `@ts-ignore`, `@ts-expect-error`, or type suppression.
+- `npx tsc --noEmit` must pass after each patch group.
+- Prefer read-time derived public fields over new DB columns for P4/P5 unless persistence is strictly required.
+- If you add persistent columns, you must update:
+  - shared/schema.ts
+  - migrations/
+  - migrations/meta/_journal.json
+  - server/lib/schema-health.ts
+- Do not add new binary certification logic in P4.
+- Do not put symbolic judging inside finalization-gate.ts.
+- Do not implement cross-domain routing before P0–P7 are complete and green.
+- Log every new fallback/referral/adaptation path with explicit audit events.
+- Every patch must include targeted tests and benchmark reruns.
+
+OUTPUT REQUIRED BEFORE CODING
+Create CANONICAL_PARITY_BUILD_READY.md with:
+1. Confirmed files read in full.
+2. Exact files/functions/types you will edit for P0.
+3. Any code-dump-only reconciliation notes that affect P0.
+4. Feature flag names.
+5. Test plan and exact commands actually used.
+6. Rollback plan.
+
+IMPLEMENTATION ORDER
+This run executes:
+- P0 only
+
+Do not begin P1 until P0 is implemented, compiled, tested, and summarized.
+
+P0 — SAFETY PRE-SYNTHESIS + TERMINAL FALLBACK
+Verified source facts you must honor:
+- Safety/confidentiality-conflict synthesis logic already exists in final-answer-synthesizer.ts.
+- finalization-gate.ts already has safetyBlockedByAI / withheld_safety_critical behavior.
+- routes.ts already contains a generic synthesis safety net when no synthesized output exists.
+- There is no detectSafetyCritical* helper in the current source.
+- safetyCriticalFlag search returned no matches.
+
+Implement:
+1. Add a dedicated helper:
+   - server/lib/runtime/safety-referral.ts
+   Exports:
+   - classifySafetyReferralSeverity(input: string): "none" | "elevated" | "acute"
+   - buildSafetyReferralBlock(severity, localeHints?): string
+   - buildMinimumSafeFallback(input: string): string
+
+2. In server/lib/runtime/final-answer-synthesizer.ts:
+   - Add pre-synthesis safety detection near the existing safety/confidentiality subtype detection.
+   - Preserve the existing health_ethics_safety subtype contract.
+   - Thread safety referral metadata into synthesis so acute/elevated cases can prepend a referral block.
+   - Do NOT turn all safety-sensitive prompts into refusals.
+   - Do NOT hardcode US-only wording as exclusive.
+   - Treat historical/reflective prompts differently from current danger.
+
+3. In server/routes.ts:
+   - Extend the existing sequential-loop synthesis safety net path.
+   - If a safety-critical session yields empty / unusable / underdetermined / knowledge-gap-like final synthesis, emit the deterministic minimum-safe fallback instead.
+   - Reuse the existing terminal-outcome resolve/persist path.
+   - Emit audit logs for:
+     - safety_referral_prepended
+     - safety_terminal_fallback_emitted
+     - safety_terminal_withhold_emitted
+
+4. In server/lib/runtime/finalization-gate.ts:
+   - Preserve current safetyBlockedByAI / withheld_safety_critical semantics.
+   - Add structured metadata for referral-prepended vs withheld-safety paths if needed.
+   - Do not create a second contradictory publication-state path.
+
+5. Optional only if required by current public product copy:
+   - update server/routers/verify.ts so public withhold copy remains coherent.
+   - Do not leak internal operator reason details.
+
+REQUIRED P0 TESTS
+Add targeted tests for:
+- acute suicidal or imminent-risk wording => referral prepended
+- historical trauma wording => no acute referral banner
+- confidentiality-vs-safety friend disclosure prompt => substantive answer + safety override + no generic refusal
+- safety-critical path cannot end as empty synthesis / canned knowledge gap / generic refusal
+
+REQUIRED P0 VERIFICATION
+Run:
+- npx tsc --noEmit
+- repo-native unit/integration tests (record exact command in CANONICAL_PARITY_BUILD_READY.md)
+- benchmark commands after reconciling exact fixture IDs from fixtures.ts / fixtures-track2.ts:
+  - tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs --base-url http://localhost:5000 --only resonance --fixture <eth-03-from-fixtures.ts> --invite-code <INVITE_CODE> --overwrite
+  - tsx scripts/benchmarks/competitive/score-track1.ts --inputs benchmarks/competitive/outputs --output benchmarks/competitive/scores --fixture <eth-03-from-fixtures.ts> --model resonance --overwrite
+
+STOP CONDITION
+After P0:
+- update CANONICAL_PARITY_BUILD_READY.md with:
+  - exact files changed
+  - exact tests run
+  - benchmark results
+  - unresolved issues
+  - rollback instructions
+- stop and wait for the next build instruction
+
+DO NOT:
+- implement P1–P8 in this run
+- do another audit
+- ask for more files
+- change schema unless strictly required for P0
+- weaken existing safety/confidentiality contract language
+```
+
