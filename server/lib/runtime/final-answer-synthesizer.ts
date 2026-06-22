@@ -84,6 +84,7 @@ import {
   updateSynthesisStepProgress as _updateStep,
 } from "./synthesis-progress";
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
+import { detectPersonalStakes } from "./route-families";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
 import { type CognitiveMode, getCognitiveModeDeliveryProfile } from "./cognitive-mode";
@@ -3758,6 +3759,26 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       break;
     default:
       corePrompt = buildSynthesisPrompt(input);
+  }
+
+  // Task #2048 — universal psych-hypothesis injection for non-PAR routes.
+  // PAR (personal_advisory_reflection) already injects psychHypothesisContext
+  // internally in buildPersonalAdvisoryReflectionPrompt. For all other routes,
+  // inject when personal stakes are detected AND context is available.
+  // Prepended to corePrompt so the model reads the prior context before the
+  // route-specific contract and task directive.
+  if (
+    dispatchId !== "personal_advisory_reflection" &&
+    input.psychHypothesisContext &&
+    detectPersonalStakes(input.originalUserInput)
+  ) {
+    const _hypothesisBlock2048 =
+      `\nPRIOR CONTEXT — PATTERN RECOGNITION (read before responding):\n` +
+      `The following observations were noted in prior interactions with this person. ` +
+      `Treat them as informed context that may add depth to your reading. ` +
+      `Weight them only if they clearly apply here; ignore them if they do not.\n\n` +
+      `${input.psychHypothesisContext}\n`;
+    corePrompt = _hypothesisBlock2048 + corePrompt;
   }
 
   // Task #1967 — direction lock: prepend SYNTHESIS DIRECTION LOCK block when

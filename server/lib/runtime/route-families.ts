@@ -489,9 +489,12 @@ export interface RouteFamilyClassification {
   /** Name of the override hint that was applied, if any. Non-null means a hardcoded hint overrode the
    *  raw keyword winner. Used by routes.ts shadow-mode: LLM is run in parallel and disagreements logged. */
   hintApplied: string | null;
+  /** Task #2048: True when the input contains first-person personal framing + emotional/stakes signals.
+   *  Set independently of routeFamily — useful for downstream injection gating even after PAR promotion. */
+  hasPersonalStakes: boolean;
 }
 
-export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.3.0"; // Task #1972: added ROUTE_LLM_CONFIDENCE_THRESHOLD, ambiguity detection, hint tracking
+export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.4.0"; // Task #2048: added detectPersonalStakes, hasPersonalStakes field, personal-stakes classifier promotion
 export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
 /**
  * Task #1972 — LLM invocation threshold.
@@ -551,6 +554,55 @@ function scoreFamily(input: string, family: RouteFamilyDefinition): { score: num
   const score = (baseScore + additionalScore) * weight;
 
   return { score: Math.min(1.0, score), matchedSignals };
+}
+
+// ─── Task #2048: Personal-stakes signal detector ─────────────────────────────
+//
+// Returns true when the input contains an UNAMBIGUOUSLY personal-stakes
+// expression. Designed to fire only when the person is clearly describing
+// their own distress, not when they mention related terms as research topics
+// (e.g. "I'm interested in anxiety disorders" must NOT trigger; "I'm anxious
+// about my career" MUST trigger).
+//
+// Implementation: a single combined pattern of specific personal-distress
+// phrases. Each branch requires a clear subject + distress/stakes relationship:
+//   Branch A — "I'm/I've/I feel" + explicit distress word
+//   Branch B — decisive personal-uncertainty phrases ("I don't know what to do")
+//   Branch C — personal ownership + explicit deterioration verb
+//
+// Biases toward false negatives. Academic, clinical, or research contexts that
+// happen to use words like "anxiety" or "struggling" as topic terms do NOT fire.
+//
+// Used by:
+//   1. classifyRouteFamily — to promote personally-framed prompts to PAR.
+//   2. selectAndBuildSynthesisPrompt — to gate psychHypothesisContext injection.
+
+const _PERSONAL_STAKES_RX = new RegExp(
+  [
+    // Branch A: first-person subject + explicit personal-distress predicate
+    String.raw`\bI'm\s+(?:worried|scared|afraid|terrified|overwhelmed|desperate|struggling|anxious|helpless|hopeless|devastated|panicking|lost|stuck|not\s+sure\s+what)\b`,
+    String.raw`\bI['']?ve\s+been\s+(?:struggling|worried|scared|failing|falling\s+apart|spiraling|overwhelmed|losing\s+(?:my|everything|sleep))\b`,
+    String.raw`\bI\s+(?:feel|felt)\s+(?:lost|stuck|scared|afraid|overwhelmed|desperate|helpless|hopeless|anxious|devastated|completely\s+lost)\b`,
+    String.raw`\bI\s+am\s+(?:scared|afraid|terrified|overwhelmed|desperate|lost|at\s+a\s+loss)\b`,
+    // Branch B: decisive uncertainty expressions
+    String.raw`\bI\s+don['']t\s+know\s+what\s+to\s+do\b`,
+    String.raw`\bI\s+have\s+no\s+idea\s+what\s+to\s+do\b`,
+    String.raw`\bI\s+can['']t\s+(?:decide|figure\s+out\s+what)\b`,
+    // Branch C: personal ownership noun + explicit deterioration verb (tight verb set)
+    String.raw`\bmy\s+(?:business|company|startup|relationship|marriage|career|job|family)\s+(?:is|has|was|might\s+be|could\s+be)\s+(?:failing|failed|falling\s+apart|collapsing|over|broken|gone|at\s+risk)\b`,
+  ].join("|"),
+  "i",
+);
+
+/**
+ * Task #2048 — Returns true when the user input signals personal stakes:
+ * requires an unambiguous personal-distress or personal-crisis expression.
+ * Clean analytical, research, or third-person factual prompts always return false.
+ */
+export function detectPersonalStakes(input: string): boolean {
+  if (!input || typeof input !== "string") return false;
+  _PERSONAL_STAKES_RX.lastIndex = 0;
+  return _PERSONAL_STAKES_RX.test(input);
 }
 
 export function classifyRouteFamily(
@@ -757,6 +809,28 @@ export function classifyRouteFamily(
     );
   }
 
+  // ── Task #2048: personal-stakes promotion ────────────────────────────────────
+  // When the input contains first-person personal framing + emotional/stakes
+  // language AND the best family is not already PAR, promote to PAR.
+  // This catches personally-framed prompts on business/decision/research routes
+  // where the person's emotional state is the real subject, not the topic surface.
+  // Runs after all topic-specific overrides so those take precedence when they fire.
+  const _hasPersonalStakes2048 = detectPersonalStakes(input);
+  if (
+    bestFamily !== "personal_advisory_reflection" &&
+    _hasPersonalStakes2048
+  ) {
+    hintApplied = "PERSONAL_STAKES_DETECTED";
+    const _prevFamily2048 = bestFamily;
+    const _prevScore2048 = bestScore;
+    const _parScore2048 = scores.personal_advisory_reflection.score;
+    bestFamily = "personal_advisory_reflection";
+    bestScore = Math.max(_parScore2048, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    scores.personal_advisory_reflection.matchedSignals.push(
+      `personal_stakes_promotion(from=${_prevFamily2048},prevScore=${_prevScore2048.toFixed(3)},personal=${_parScore2048.toFixed(3)})`,
+    );
+  }
+
   const fallbackUsed = bestScore < ROUTE_FAMILY_CONFIDENCE_THRESHOLD;
 
   // Ambiguity: top-2 families within ROUTE_AMBIGUITY_MARGIN of each other.
@@ -779,6 +853,7 @@ export function classifyRouteFamily(
       secondBestScore,
       isAmbiguous: false,
       hintApplied,
+      hasPersonalStakes: _hasPersonalStakes2048,
     };
   }
 
@@ -792,6 +867,7 @@ export function classifyRouteFamily(
     secondBestScore,
     isAmbiguous,
     hintApplied,
+    hasPersonalStakes: _hasPersonalStakes2048,
   };
 }
 

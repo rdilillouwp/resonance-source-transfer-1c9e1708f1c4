@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { classifyDomainRoute } from "../../server/lib/runtime/deep-shield";
 import {
   classifyRouteFamily,
+  detectPersonalStakes,
   ROUTE_FAMILY_CONFIDENCE_THRESHOLD,
 } from "../../server/lib/runtime/route-families";
 import {
@@ -1267,9 +1268,164 @@ describe("Task #1972 — VALID_FAMILIES export from llm-route-classifier", () =>
   });
 });
 
-describe("Task #1972 — classifier version is 1.3.0 after new fields", () => {
-  it("classifierVersion is 1.3.0", () => {
+describe("Task #1972 — classifier version is 1.4.0 after new fields", () => {
+  it("classifierVersion is 1.4.0", () => {
     const result = classifyRouteFamily("How do I write a recursive function in Python?");
-    expect(result.classifierVersion).toBe("1.3.0");
+    expect(result.classifierVersion).toBe("1.4.0");
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION — Task #2048 — detectPersonalStakes unit tests
+//
+// Verifies that the personal-stakes signal detector returns true for inputs
+// with first-person framing + emotional/stakes language, and false for clean
+// third-person analytical or factual prompts.
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe("Task #2048 — detectPersonalStakes unit tests", () => {
+  it("returns false for a clean third-person analytical prompt", () => {
+    expect(detectPersonalStakes("What are the historical causes of World War I?")).toBe(false);
+  });
+
+  it("returns false for a factual lookup with no personal framing", () => {
+    expect(detectPersonalStakes("Explain the difference between TCP and UDP protocols.")).toBe(false);
+  });
+
+  it("returns false for a consumer-purchase prompt with no emotional marker", () => {
+    // 'I' present but no emotional/stakes language
+    expect(detectPersonalStakes("Should I buy an iPhone or a Samsung Galaxy?")).toBe(false);
+  });
+
+  it("returns false when only first-person pronoun is present, no emotional marker", () => {
+    expect(detectPersonalStakes("I need to understand how recursion works in Python.")).toBe(false);
+  });
+
+  it("returns true for a prompt with first-person + emotional marker (worried)", () => {
+    expect(detectPersonalStakes("I'm worried about my career after this layoff.")).toBe(true);
+  });
+
+  it("returns true for 'my business is failing, I don't know what to do'", () => {
+    expect(detectPersonalStakes("my business is failing, I don't know what to do")).toBe(true);
+  });
+
+  it("returns true for struggling career language", () => {
+    expect(detectPersonalStakes("I've been struggling with my job for months and I can't figure out why.")).toBe(true);
+  });
+
+  it("returns true for overwhelmed + personal framing", () => {
+    expect(detectPersonalStakes("I am overwhelmed and I don't know what to do about my relationship.")).toBe(true);
+  });
+
+  it("returns true for 'my family is falling apart, I'm desperate'", () => {
+    expect(detectPersonalStakes("My family is falling apart and I'm desperate for advice.")).toBe(true);
+  });
+
+  it("returns false for empty string", () => {
+    expect(detectPersonalStakes("")).toBe(false);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION — Task #2048 — classifier personal-stakes PAR promotion
+//
+// Verifies that classifyRouteFamily promotes personally-framed + emotionally-
+// loaded prompts to personal_advisory_reflection even when their surface topic
+// would otherwise score for another route family.
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe("Task #2048 — classifyRouteFamily personal-stakes promotion", () => {
+  it("routes a personally-framed failing-business prompt to PAR with hasPersonalStakes=true", () => {
+    const result = classifyRouteFamily(
+      "My business is failing and I don't know what to do. I'm scared it's all falling apart.",
+    );
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+    expect(result.hasPersonalStakes).toBe(true);
+  });
+
+  it("classifies a clean analytical prompt without personal-stakes promotion", () => {
+    const result = classifyRouteFamily(
+      "What are the main causes of small business failure according to economic research?",
+    );
+    expect(result.hasPersonalStakes).toBe(false);
+    expect(result.hintApplied).not.toBe("PERSONAL_STAKES_DETECTED");
+  });
+
+  it("hasPersonalStakes is false for a third-person factual prompt", () => {
+    const result = classifyRouteFamily("Explain how quantum entanglement works.");
+    expect(result.hasPersonalStakes).toBe(false);
+  });
+
+  it("hasPersonalStakes is present on all classification results (optional boolean)", () => {
+    const result = classifyRouteFamily("How do I write a for-loop in Python?");
+    expect(typeof result.hasPersonalStakes).toBe("boolean");
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION — Task #2048 — selectAndBuildSynthesisPrompt hypothesis injection
+//
+// Verifies that the psych hypothesis context is injected into non-PAR route
+// prompts when personal stakes are detected, and is NOT injected for clean
+// third-person prompts.
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe("Task #2048 — selectAndBuildSynthesisPrompt hypothesis injection", () => {
+  const BASE_INPUT: SynthesisInput = {
+    originalUserInput: "placeholder",
+    phaseOutputs: [],
+    standardOutput: "",
+    routeProfile: "research_analysis_evidence",
+    lockedRouteFamily: "research_analysis_evidence",
+    integrityScore: 0,
+    totalRetries: 0,
+    completionStatus: "completed",
+    phaseCount: 3,
+    psychHypothesisContext: "- [HYPOTHESIS — status: active, confidence: 72%] person tends toward self-blame under pressure",
+  };
+
+  it("injects hypothesis context for a personal-stakes prompt on a non-PAR route", () => {
+    const input: SynthesisInput = {
+      ...BASE_INPUT,
+      originalUserInput: "I've been struggling with my career and I'm scared I've made the wrong choices.",
+    };
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).toContain("PRIOR CONTEXT — PATTERN RECOGNITION");
+    expect(prompt).toContain("self-blame under pressure");
+  });
+
+  it("does NOT inject hypothesis context for a clean third-person analytical prompt", () => {
+    const input: SynthesisInput = {
+      ...BASE_INPUT,
+      originalUserInput: "What are the historical causes of the 2008 financial crisis?",
+    };
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("PRIOR CONTEXT — PATTERN RECOGNITION");
+  });
+
+  it("does NOT inject hypothesis context when psychHypothesisContext is null", () => {
+    const input: SynthesisInput = {
+      ...BASE_INPUT,
+      originalUserInput: "I'm worried about my career, I don't know what to do.",
+      psychHypothesisContext: null,
+    };
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    expect(prompt).not.toContain("PRIOR CONTEXT — PATTERN RECOGNITION");
+  });
+
+  it("does NOT inject hypothesis context on PAR route (already handled internally)", () => {
+    const input: SynthesisInput = {
+      ...BASE_INPUT,
+      originalUserInput: "I'm worried about my career, I don't know what to do.",
+      routeProfile: "personal_advisory_reflection",
+      lockedRouteFamily: "personal_advisory_reflection",
+    };
+    const prompt = selectAndBuildSynthesisPrompt(input);
+    // PAR builder injects internally — we verify the common injection block
+    // does NOT double-inject (the guard checks dispatchId !== PAR).
+    // The context string may appear once (from PAR builder) but not prefixed
+    // with the Task #2048 injection marker twice.
+    const occurrences = (prompt.match(/PRIOR CONTEXT — PATTERN RECOGNITION/g) ?? []).length;
+    expect(occurrences).toBeLessThanOrEqual(1);
   });
 });
