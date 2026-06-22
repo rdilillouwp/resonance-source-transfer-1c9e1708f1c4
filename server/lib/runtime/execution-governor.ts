@@ -36,6 +36,7 @@ import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthorit
 import { isRequiredPhase, getPhaseClassification, resolveCanonicalRouteAuthority } from "./phase-classification";
 import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation } from "./route-detection";
+import { classifyRouteFamily } from "./route-families";
 import { type RoutingDecisionTrace, inferTierFromPhaseCount } from "../route-governance";
 
 // Local copy for sync access in governorAdaptRoute
@@ -865,7 +866,11 @@ export function governorDetectRoute(
   const detected = detectPhaseRoute(input, inputContentType, analysisType, goalClassification);
 
   const classification = classifyInput(input);
-  const preflight = preflightSufficiency(input, lockedRouteFamily);
+  // R07: when lockedRouteFamily is not yet known (most routes.ts call sites), classify
+  // the route family on the fly to ensure PAR sessions get the preflight bypass even
+  // before the route is locked. classifyRouteFamily is regex-only (fast, no I/O).
+  const _preflightFamily = lockedRouteFamily ?? classifyRouteFamily(input).routeFamily;
+  const preflight = preflightSufficiency(input, _preflightFamily);
   let tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
 
   // BUG B - H8 Fix: If route is explicitly express, don't apply FORCE_HIGH
