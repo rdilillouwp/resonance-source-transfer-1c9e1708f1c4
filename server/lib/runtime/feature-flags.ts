@@ -377,27 +377,29 @@ export const featureFlags = {
   },
   /**
    * SAFETY_PRE_SYNTH_V1 — Task #2046 P0.
-   * When ON, personal-advisory synthesis classifies crisis/distress severity
-   * and prepends a safety referral block to the output. Default OFF.
+   * When ON, synthesis classifies crisis/distress severity on every
+   * full-protocol session and prepends a safety referral block when elevated
+   * or acute signals are detected. Always ON.
    */
   get safetyPreSynth(): boolean {
-    return flag("SAFETY_PRE_SYNTH_V1", false);
+    return true;
   },
   /**
    * PSYCH_HYPOTHESIS_CONTEXT_V1 — Task #2046 P3.
    * When ON, the synthesis layer fetches and injects active psych hypotheses
-   * for PAR sessions with an accountId. Default OFF.
+   * for any full-protocol session with an accountId. Always ON.
    */
   get psychContext(): boolean {
-    return flag("PSYCH_HYPOTHESIS_CONTEXT_V1", false);
+    return true;
   },
   /**
    * SYMBOLIC_QUALITY_GATE_V1 — Task #2046 P4.
-   * When ON, symbolic/creative synthesis outputs are validated post-synthesis
-   * (log-only, non-fatal). Default OFF.
+   * When ON, synthesis outputs are validated post-synthesis via the symbolic
+   * quality gate (log-only, non-fatal) for every full-protocol session.
+   * Always ON.
    */
   get symbolicQualityGate(): boolean {
-    return flag("SYMBOLIC_QUALITY_GATE_V1", false);
+    return true;
   },
 };
 

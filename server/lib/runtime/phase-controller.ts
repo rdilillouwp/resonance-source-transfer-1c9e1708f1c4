@@ -3364,7 +3364,7 @@ Return ONLY the question text, nothing else.`,
 
         // P3 — fetch psych hypothesis context for PAR sessions (non-fatal, gated).
         let _psychHypCtx2046: string | null = null;
-        if (featureFlags.psychContext && synthLockedRouteFamily === "personal_advisory_reflection") {
+        if (featureFlags.psychContext) {
           const _synthAccId2046 = synthSession?.accountId as number | null | undefined;
           if (_synthAccId2046 != null) {
             try {

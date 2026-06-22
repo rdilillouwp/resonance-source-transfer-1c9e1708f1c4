@@ -4947,10 +4947,9 @@ async function attemptPrimarySynthesis(
       input.originalUserInput,
     );
   }
-  // P0: classify safety/crisis severity for PAR sessions (non-fatal, runs once).
+  // P0: classify safety/crisis severity for all full-protocol sessions (non-fatal, runs once).
   if (
     featureFlags.safetyPreSynth &&
-    _preClassifyRoute === "personal_advisory_reflection" &&
     !input._safetyReferralSeverity
   ) {
     const _sev2046 = classifySafetyReferralSeverity(input.originalUserInput);
@@ -8600,7 +8599,6 @@ async function applyFinalIntentGuard(
   // P4: Symbolic quality gate — log only; never modifies or blocks output.
   if (
     featureFlags.symbolicQualityGate &&
-    lockedRouteFamily === "symbolic_creative_platform" &&
     currentResult.synthesizedOutput
   ) {
     try {
