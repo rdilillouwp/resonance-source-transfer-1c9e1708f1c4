@@ -401,6 +401,7 @@ function isGenericInsight(text: string): boolean {
 export function runSelfCheck(
   text: string,
   family: SharpeningRouteFamily,
+  domainSubtype?: string | null,
 ): SharpeningSelfCheck {
   const coreRead = extractCoreRead(text);
   const head800 = text.slice(0, 800);
@@ -432,11 +433,15 @@ export function runSelfCheck(
 
   const failureReasons: string[] = [];
   const personalAdvisory = isPersonalAdvisoryFamily(family);
-  const requireDecisive = isHighStakesFamily(family) || personalAdvisory;
+  // P2: grief/loss outputs are contemplative by nature — decisive directive
+  // language, a front-loaded recommendation, and a concrete next-move are
+  // contraindicated. Gate all three requirements off for grief_loss domain.
+  const isGriefLoss = personalAdvisory && domainSubtype === "grief_loss";
+  const requireDecisive = (isHighStakesFamily(family) || personalAdvisory) && !isGriefLoss;
   const requireDriver = isHighStakesFamily(family);
   const requireInsight = isHighStakesFamily(family) || personalAdvisory;
-  const requireNextMove = family === "decision" || personalAdvisory;
-  const requireFrontLoaded = isHighStakesFamily(family) || personalAdvisory;
+  const requireNextMove = (family === "decision" || personalAdvisory) && !isGriefLoss;
+  const requireFrontLoaded = (isHighStakesFamily(family) || personalAdvisory) && !isGriefLoss;
   const requireEvidence = requiresEvidenceToChangeView(family) || isHighStakesFamily(family);
   const requireStrongest = requiresStrongestDistinction(family);
 
@@ -791,12 +796,14 @@ export interface ApplySharpeningParams {
   sessionId?: number | null;
   isHighStakesPrompt?: boolean;
   disabled?: boolean;
+  /** P2: domain subtype forwarded from the synthesizer to gate grief-aware checks. */
+  domainSubtype?: string | null;
 }
 
 export function applyFinalLanguageSharpening(
   params: ApplySharpeningParams,
 ): SharpeningResult {
-  const { output, routeProfile, lockedRouteFamily, sessionId = null, isHighStakesPrompt } = params;
+  const { output, routeProfile, lockedRouteFamily, sessionId = null, isHighStakesPrompt, domainSubtype } = params;
   const disabled = params.disabled ?? (process.env.DISABLE_FINAL_LANGUAGE_SHARPENING === "1");
   const family = resolveRouteFamily(routeProfile);
 
@@ -807,8 +814,8 @@ export function applyFinalLanguageSharpening(
     weakPhraseMatches: [],
     rewriteCount: 0,
     retryAttempted: false,
-    initialSelfCheck: runSelfCheck(output || "", family),
-    finalSelfCheck: runSelfCheck(output || "", family),
+    initialSelfCheck: runSelfCheck(output || "", family, domainSubtype),
+    finalSelfCheck: runSelfCheck(output || "", family, domainSubtype),
     failedHard: false,
     reverted: false,
   };
@@ -871,7 +878,7 @@ export function applyFinalLanguageSharpening(
 
   let totalRewriteCount = triggered.length;
 
-  let intermediateCheck = runSelfCheck(rewritten, family);
+  let intermediateCheck = runSelfCheck(rewritten, family, domainSubtype);
   emitLog("REWRITE", sessionId, family, intermediateCheck, {
     triggeredRules: triggered,
     weakPhraseMatches: weakMatches,
@@ -921,7 +928,7 @@ export function applyFinalLanguageSharpening(
       rewritten = injectStrongestDistinction(rewritten, triggered);
     }
     totalRewriteCount = triggered.length;
-    selfCheck = runSelfCheck(rewritten, family);
+    selfCheck = runSelfCheck(rewritten, family, domainSubtype);
   }
 
   let failedHard = false;
@@ -943,7 +950,7 @@ export function applyFinalLanguageSharpening(
   if (structurallyEmpty || rewritten.trim().length < output.trim().length * lossThreshold) {
     finalOutput = output;
     reverted = true;
-    emitLog("FAIL", sessionId, family, runSelfCheck(output, family), {
+    emitLog("FAIL", sessionId, family, runSelfCheck(output, family, domainSubtype), {
       reason: "rewrite_caused_excessive_text_loss",
       originalLength: output.length,
       rewrittenLength: rewritten.length,
@@ -962,7 +969,7 @@ export function applyFinalLanguageSharpening(
         rewriteCount: totalRewriteCount,
         retryAttempted,
         initialSelfCheck: baseDiagnostics.initialSelfCheck,
-        finalSelfCheck: runSelfCheck(output, family),
+        finalSelfCheck: runSelfCheck(output, family, domainSubtype),
         failedHard: true,
         reverted: true,
       },

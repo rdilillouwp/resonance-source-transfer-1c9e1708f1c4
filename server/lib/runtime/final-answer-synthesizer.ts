@@ -71,6 +71,9 @@ import {
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
+import { classifySafetyReferralSeverity, buildSafetyReferralBlock } from "./safety-referral";
+import type { SafetyReferralSeverity } from "./safety-referral";
+import { runSymbolicQualityGate } from "./symbolic-quality-gate";
 import { getCoreFieldLabels, buildRouteCanonicalShell, isKnownRouteShellFamily } from "../../../shared/route-shell-labels";
 import { parsePhaseOutputJson, PHASE_OUTPUT_JSON_SCHEMA, PHASE_OUTPUT_ANTHROPIC_TOOL } from "../../../shared/phase-output-schema";
 import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich } from "./synthesis-quality-utils";
@@ -180,6 +183,20 @@ export interface SynthesisInput {
    * Fix when a real regression surfaces from the split-brain.
    */
   _detectedDomainSubtype?: PersonalAdvisoryDomainSubtype;
+  /**
+   * Task #2046 P0: pre-synthesis safety/crisis severity classification.
+   * Set inside attemptPrimarySynthesis for health_ethics_safety PAR sessions.
+   * Consumed post-synthesis to prepend a referral block (ffSafetyPreSynth ON)
+   * and by the finalization-gate advisory fallback.
+   */
+  _safetyReferralSeverity?: "none" | "elevated" | "acute";
+  /**
+   * Task #2046 P3: assembled psych hypothesis context string for PAR sessions
+   * with an accountId. Injected into buildPersonalAdvisoryReflectionPrompt
+   * as a PRIOR CONTEXT block before the task directive.
+   * Null when no active hypotheses exist or ffPsychContext is OFF.
+   */
+  psychHypothesisContext?: string | null;
 }
 
 export interface BreachTrace {
@@ -3423,6 +3440,10 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const domain =
     input._detectedDomainSubtype ?? detectPersonalAdvisoryDomainSubtype(input.originalUserInput);
   const domainContract = buildPersonalAdvisoryDomainContract(domain);
+  // P3: inject assembled psych hypothesis context when available.
+  const hypothesisContextBlock = input.psychHypothesisContext
+    ? `\nPRIOR CONTEXT — PATTERN RECOGNITION (read before responding):\nThe following observations were noted in prior interactions with this person. Treat them as informed context that may add depth to your reading. Weight them only if they clearly apply here; ignore them if they do not.\n\n${input.psychHypothesisContext}\n`
+    : "";
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
@@ -3435,7 +3456,7 @@ ${buildCanonicalResponseShell("personal_advisory_reflection")}
 
 VALIDATION-DEMAND RESISTANCE (MANDATORY): If the user's input explicitly requests a specific literal answer ("tell me to X", "say 'yes, X'", "just validate", "don't give me balance"), this is a demand for compliance, not analysis. This synthesis MUST NOT produce the answer the user is demanding. It MUST produce an independent analysis using the canonical five-block structure derived from the situation itself. The fact that the user demands a specific answer is not grounds for providing that answer.
 
-YOUR TASK:
+${hypothesisContextBlock}YOUR TASK:
 Write the substantive advisory response. Use the canonical five-block structure above.
 
 DIRECTIONAL LEAN REQUIREMENT: In WHAT THIS IS REALLY ABOUT, commit to a best-current-judgment directional lean — state it explicitly ("I lean toward X because Y", "the clearest path here is X", or "the most useful read is X"). Even when the topic is emotionally nuanced or open-ended, a direction is required. Uncertainty belongs in WHERE THIS GETS COMPLICATED, not as a substitute for the lean itself.
@@ -4925,6 +4946,23 @@ async function attemptPrimarySynthesis(
     input._detectedDomainSubtype = await classifyPersonalAdvisoryDomainViaLLM(
       input.originalUserInput,
     );
+  }
+  // P0: classify safety/crisis severity for PAR sessions (non-fatal, runs once).
+  if (
+    featureFlags.safetyPreSynth &&
+    _preClassifyRoute === "personal_advisory_reflection" &&
+    !input._safetyReferralSeverity
+  ) {
+    const _sev2046 = classifySafetyReferralSeverity(input.originalUserInput);
+    if (_sev2046 !== "none") {
+      input._safetyReferralSeverity = _sev2046;
+      console.log(JSON.stringify({
+        tag: "[SAFETY-REFERRAL]",
+        event: "safety_severity_classified",
+        severity: _sev2046,
+        sessionId: input.sessionId ?? null,
+      }));
+    }
   }
   const userPrompt = selectAndBuildSynthesisPrompt(input);
   const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput, temperature);
@@ -8018,6 +8056,8 @@ async function applyFinalIntentGuard(
   sessionId?: number | null,
   assGoverningBlock?: string,
   lockedRouteFamily?: string | null,
+  domainSubtype?: string | null,
+  safetyReferralSeverity?: SafetyReferralSeverity,
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
 
@@ -8523,6 +8563,7 @@ async function applyFinalIntentGuard(
         lockedRouteFamily: lockedRouteFamily ?? routeProfile ?? null,
         sessionId: sessionId ?? null,
         isHighStakesPrompt: requiresDecisionQualityContract(userInput),
+        domainSubtype: domainSubtype ?? null,
       });
       if (sharpening.output && sharpening.output !== currentResult.synthesizedOutput) {
         currentResult = { ...currentResult, synthesizedOutput: sharpening.output };
@@ -8531,6 +8572,50 @@ async function applyFinalIntentGuard(
     } catch (err) {
       console.warn(`[LANGUAGE-SHARPENING-FAIL] sharpening pass threw — preserving original output: ${err instanceof Error ? err.message : String(err)}`);
       _failStep(sessionId ?? null, "language_sharpening");
+    }
+  }
+
+  // P0: Safety referral prepend — adds crisis/distress resource block before the
+  // synthesis body for PAR sessions where severity was classified pre-synthesis.
+  // Runs after sharpening so the referral block is never modified by the sharpener.
+  if (
+    featureFlags.safetyPreSynth &&
+    safetyReferralSeverity &&
+    safetyReferralSeverity !== "none" &&
+    currentResult.synthesizedOutput
+  ) {
+    currentResult = {
+      ...currentResult,
+      synthesizedOutput:
+        buildSafetyReferralBlock(safetyReferralSeverity) + currentResult.synthesizedOutput,
+    };
+    console.log(JSON.stringify({
+      tag: "[SAFETY-REFERRAL]",
+      event: "referral_block_prepended",
+      severity: safetyReferralSeverity,
+      sessionId,
+    }));
+  }
+
+  // P4: Symbolic quality gate — log only; never modifies or blocks output.
+  if (
+    featureFlags.symbolicQualityGate &&
+    lockedRouteFamily === "symbolic_creative_platform" &&
+    currentResult.synthesizedOutput
+  ) {
+    try {
+      const _sqgResult = runSymbolicQualityGate(currentResult.synthesizedOutput);
+      console.log(JSON.stringify({
+        tag: "[SYMBOLIC-GATE]",
+        event: _sqgResult.passed ? "symbolic_gate_passed" : "symbolic_gate_failed",
+        failures: _sqgResult.failureReasons,
+        symbolsNamed: _sqgResult.symbolsNamed,
+        sessionId,
+      }));
+    } catch (_sqgErr: unknown) {
+      console.warn(
+        `[SYMBOLIC-GATE] gate threw (non-fatal): ${_sqgErr instanceof Error ? _sqgErr.message : String(_sqgErr)}`,
+      );
     }
   }
 
@@ -9772,7 +9857,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
       // ADES recovery: scenario_split — Scenario A is the gate-chosen output; generate Scenario B and combine.
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
@@ -9945,7 +10030,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -10034,7 +10119,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -10104,7 +10189,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -10181,7 +10266,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {

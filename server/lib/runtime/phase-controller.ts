@@ -3362,6 +3362,26 @@ Return ONLY the question text, nothing else.`,
           } // end if (_isGrounding1926())
         } // end grounding block
 
+        // P3 — fetch psych hypothesis context for PAR sessions (non-fatal, gated).
+        let _psychHypCtx2046: string | null = null;
+        if (featureFlags.psychContext && synthLockedRouteFamily === "personal_advisory_reflection") {
+          const _synthAccId2046 = synthSession?.accountId as number | null | undefined;
+          if (_synthAccId2046 != null) {
+            try {
+              const { assemblePsychHypothesisContext: _assembleHyp2046 } = await import("./psych-hypothesis-engine");
+              const _hyps2046 = await storage.getPsychHypothesesForAccount(_synthAccId2046);
+              if (_hyps2046.length > 0) {
+                _psychHypCtx2046 = _assembleHyp2046(_hyps2046, [], new Date()) ?? null;
+              }
+            } catch (_hypErr2046: unknown) {
+              console.warn(
+                `[PSYCH-CONTEXT] session=${sessionId}: hypothesis fetch failed (non-fatal): `,
+                _hypErr2046 instanceof Error ? _hypErr2046.message : String(_hypErr2046),
+              );
+            }
+          }
+        }
+
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: _1701SynthInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
@@ -3386,6 +3406,8 @@ Return ONLY the question text, nothing else.`,
           hasSourceDocument: _synthHasSourceDocument,
           // Task #1926: live web evidence context injected before the LLM call.
           groundingContext: _1926GroundingContext,
+          // P3: psych hypothesis context for PAR sessions.
+          psychHypothesisContext: _psychHypCtx2046,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -3420,6 +3442,8 @@ Return ONLY the question text, nothing else.`,
                 warmStartArtifacts: _t905WarmArtifacts,
                 hasSourceDocument: _synthHasSourceDocument,
                 groundingContext: _1926GroundingContext,
+                // P3: psych hypothesis context threaded to retry path.
+                psychHypothesisContext: _psychHypCtx2046,
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 synthResult = _retryCollected1968.result;

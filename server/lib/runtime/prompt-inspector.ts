@@ -116,6 +116,8 @@ const PROTOCOL_LEAK_PATTERNS: LeakPattern[] = [
   { description: "Internal term: Audit Log Entry", regex: /\baudit log entry\b/i },
   { description: "Internal term: governor tier", regex: /\bgovernor[\s-]?tier\b/i },
   { description: "Internal term: progressive decision state", regex: /\bprogressive[\s-]?decision[\s-]?state\b/i },
+
+  { description: "Internal hypothesis label (psych engine)", regex: /\[HYPOTHESIS\s*[-—]\s*(?:status|family|confidence|priority)\s*:/i },
 ];
 
 function extractTextContent(content: ModelMessage["content"]): string {

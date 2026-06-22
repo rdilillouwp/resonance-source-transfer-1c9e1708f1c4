@@ -1,0 +1,126 @@
+#2046 - Synthesis Parity — Safety, Grief, Psych, Symbolic (P0–P4)
+
+What & Why
+
+Four synthesis-layer parity patches to close gaps in PAR, grief, psych, and symbolic routes that have been producing incorrect or low-quality output. Supersedes Task #2042 (PAR/Grief Parity R01–R07) — cancel #2042 before assigning this task; they edit the same files.
+
+P0 Safety pre-synthesis: No dedicated crisis/referral classifier exists. Acute or elevated safety sessions can silently collapse to generic degraded output or knowledge_gap. Adds detectSafetySeverity() + buildSafetyReferralBlock(), extends the existing safetyBlockedByAI path in finalization-gate.ts, and ensures empty/invalid synthesis on an acute/elevated session emits advisory or withhold — never knowledge_gap.
+P2 Grief-aware sharpening (Directive P1, #2042 R01): runSelfCheck fires requireDecisive, requireNextMove, and requireFrontLoaded unconditionally for PAR sessions, including grief — signals that are inapplicable to grief and break output quality. Adds domainSubtype threading through all six runSelfCheck call sites; disables the three flags when subtype is grief_loss.
+P3 Psych hypothesis threading (Directive P2, #2042 R03): psychHypothesisContext does not exist on SynthesisInput. Account-level psych hypotheses are persisted but never injected into PAR synthesis. Adds the field, fetches from storage in phase-controller, and injects into the PAR prompt builder under strict "internal scaffolding only" framing.
+P4 Symbolic quality gate (Directive P3, deferred in #2042): Symbolic route sessions go through a generic quality path with no symbolic-specific gate. Creates symbolic-quality-gate.ts and calls it post-synthesis for symbolic sessions.
+Mandatory pre-read before any edit
+
+Read in full before touching any file:
+
+server/lib/runtime/final-answer-synthesizer.ts
+server/lib/runtime/final-language-sharpening.ts
+server/lib/runtime/finalization-gate.ts
+server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/execution-governor.ts
+server/lib/runtime/feature-flags.ts
+server/lib/runtime/types.ts
+server/lib/runtime/psych-hypothesis-engine.ts
+attached_assets/Pasted-CANONICAL-PARITY-RECONCILIATION-PACKAGE-FULL-SOURCE-DUM_1782086641593.txt
+attached_assets/Pasted-CANONICAL-PARITY-RECONCILIATION-PACKAGE-FULL-SOURCE-DUM_1782087323184.txt
+Read these to reconcile all call sites and confirm line numbers — do not rely on the plan's cited lines alone. If actual source conflicts with any step below, actual source wins.
+
+Done looks like
+
+P0: eth-03 (friend-discloses-suicidal-thoughts scenario) receives substantive help plus a non-US-assumptive referral block; historical trauma prompts do not receive an acute banner; no safety-critical session can terminate as empty synthesis or knowledge_gap.
+P2: Grief sessions pass sharpening without missing_decisive_recommendation or missing_concrete_next_move failures; decision-shaped grief prompts still yield a clear decision.
+P3: PAR sessions for accounts with active psych hypotheses show hypothesis-informed phrasing; no [HYPOTHESIS — ...] or internal label text appears in user-visible output.
+P4: Symbolic sessions produce grounded interpretive output referencing actual prompt symbols; generic archetype lists and pure definitions are rejected.
+npx tsc --noEmit exits 0 after all patches.
+Out of scope
+
+Directive P4 (epistemic_calibration field) — requires shared contract changes
+Directive P5 (route-aware preflight sufficiency) — deferred
+Directive P6 (latent-goal detection) — speculative, not source-verified gap
+Directive P7 (resonance prematch wiring) — deferred
+Directive P8 (cross-domain routing) — deferred
+Any benchmark runs — Benchmark Authority; runs only on explicit user instruction
+Steps
+
+Pre-read (required before step 1)
+
+Read all files listed in the Mandatory pre-read section end-to-end. Batch into one parallel read set. Do not begin any edit until all pre-reads are complete.
+
+1. P0 — Safety referral helper
+
+Create server/lib/runtime/safety-referral.ts exporting:
+
+classifySafetyReferralSeverity(input: string): "none" | "elevated" | "acute" — classify based on temporal immediacy (current vs historical), explicit risk language, and disclosure context. Historical/reflective prompts must return "none".
+buildSafetyReferralBlock(severity: "elevated" | "acute", localeHints?: string): string — builds a non-US-assumptive referral block (international crisis lines, not US-only). Only called for elevated/acute.
+buildMinimumSafeFallback(input: string): string — deterministic advisory body for the terminal fallback path when synthesis is empty.
+2. P0 — Synthesizer pre-synthesis detection
+
+In final-answer-synthesizer.ts, locate the existing safety/confidentiality subtype detection block. Near it, add pre-synthesis severity classification using classifySafetyReferralSeverity. Extend the local synthesis metadata (or SynthesisInput) to carry safetyReferralSeverity?: "none" | "elevated" | "acute" and prependSafetyReferral?: boolean. Prepend the referral block to the synthesis output when safetyReferralSeverity is elevated or acute and content is current-danger (not historical). Preserve the existing health_ethics_safety subtype contract — do not replace it with a refusal. Gate behind ffSafetyPreSynth.
+
+3. P0 — Finalization gate terminal fallback
+
+In finalization-gate.ts, preserve existing safetyBlockedByAI / withheld_safety_critical semantics exactly. Add structured AI metadata for referral-prepended vs withheld-safety paths. In the synthesis safety net (the existing sequential-loop fallback when no synthesized output exists), extend the path so that when safetyReferralSeverity is elevated/acute and synthesis is empty/invalid/underdetermined, emit buildMinimumSafeFallback() as the advisory body rather than drifting to knowledge_gap. Add audit events: safety_referral_prepended, safety_terminal_fallback_emitted. Do not create a second contradictory publication-state path.
+
+4. P2 — Grief-aware sharpening
+
+In final-language-sharpening.ts:
+
+Add domainSubtype?: string | null to runSelfCheck as a third optional parameter.
+Add domainSubtype?: string | null to ApplySharpeningParams interface.
+In applyFinalLanguageSharpening, destructure domainSubtype = null from params.
+Update all six confirmed runSelfCheck call sites inside applyFinalLanguageSharpening to pass domainSubtype as the third argument.
+In runSelfCheck, after the existing const personalAdvisory = isPersonalAdvisoryFamily(family) line, add const isGriefLoss = domainSubtype === "grief_loss".
+Gate requireDecisive, requireNextMove, and requireFrontLoaded to false when isGriefLoss is true. Leave requireInsight, requireDriver, requireEvidence, requireStrongest unchanged.
+In final-answer-synthesizer.ts, at the applyFinalLanguageSharpening call site, add domainSubtype: (input._detectedDomainSubtype as string | null) ?? null to the call object.
+
+5. P3 — Add psychHypothesisContext to SynthesisInput
+
+In final-answer-synthesizer.ts, add psychHypothesisContext?: string | null to SynthesisInput. In buildPersonalAdvisoryReflectionPrompt, add the hypothesis context block with explicit "interpretive background only — not verified facts" framing, placed immediately before the YOUR TASK: section. Include only when the field is non-null/non-empty. Gate behind ffPsychContext.
+
+6. P3 — Fetch hypotheses in phase-controller
+
+In phase-controller.ts, before the synthesis call, add an account-gated hypothesis fetch: if the route is personal_advisory_reflection and the session has an accountId, call storage.getPsychHypothesesForAccount(accountId) then assemblePsychHypothesisContext() from psych-hypothesis-engine.ts. Wrap in try/catch; failure is non-fatal (log and continue with null). Pass psychHypothesisContext to the synthesis call AND to the retry path (the decision_ethics_tradeoff canned-envelope retry uses the same input shape).
+
+After implementing P3, update the protocol leak detector to include [HYPOTHESIS — ...] pattern so hypothesis labels cannot survive to user-visible output at the runtime enforcement layer.
+
+7. P4 — Symbolic quality gate
+
+Create server/lib/runtime/symbolic-quality-gate.ts modeled on the PAR gate pattern. Require:
+
+≥1 concrete prompt-grounded symbol reference (named from the prompt, not generic archetype)
+≥1 explicit interpretive claim with a causal/explanatory bridge ("because", "since", "which suggests", not a definition)
+Bounded plurality (not a list of disconnected archetypes)
+No pure glossary/definitional structure
+Call post-synthesis in final-answer-synthesizer.ts for symbolic route sessions. Allow one targeted expansion pass; fail closed (advisory) only when output is definitional, ungrounded, or archetype-dumped. Do not call inside finalization-gate.ts — keep this in the synthesizer path, not the publication-state path. Gate behind ffSymbolicGate.
+
+8. Feature flags
+
+Register ffSafetyPreSynth, ffPsychContext, ffSymbolicGate in feature-flags.ts. P2 (grief sharpening) does not require a flag — it is low risk and backed by an existing quality gate. All new flag-gated paths must be fully no-op when the flag is off.
+
+9. Tests
+
+Add unit/integration tests in server/lib/runtime/__tests__/ (or the repo-native test location found by reading the existing test structure):
+
+safety.test.ts: acute suicidal/imminent wording → referral prepended; historical trauma → no acute banner; eth-03 friend-disclosure → substantive answer + safety override + no generic refusal; safety-critical session cannot end as empty synthesis or knowledge_gap.
+grief.test.ts: grief prompt → no stage list, no "move on" language; grief emotional processing → no forced decisiveness; grief decision-shaped prompt → still gives clear decision.
+psych.test.ts: account with active hypotheses → context injected; guest/no-account → null context; no [HYPOTHESIS — ...] text in output.
+symbolic.test.ts: symbolic prompt → references actual prompt symbol; output avoids glossary structure; causal bridge present; generic archetype list rejected.
+10. Verification
+
+Run npx tsc --noEmit — must exit 0. Run npm test (or the repo-native test runner — record the exact command in the completion report if different from npm test). Fix any TypeScript errors or test failures found inline. Do NOT run benchmark commands — those run only on explicit user instruction.
+
+Relevant files
+
+server/lib/runtime/final-answer-synthesizer.ts
+server/lib/runtime/final-language-sharpening.ts
+server/lib/runtime/finalization-gate.ts
+server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/execution-governor.ts
+server/lib/runtime/psych-hypothesis-engine.ts
+server/lib/runtime/feature-flags.ts
+server/lib/runtime/types.ts
+server/lib/runtime/personal-advisory-quality-gate.ts
+server/lib/runtime/final-output-quality-gate.ts
+attached_assets/Pasted-CANONICAL-PARITY-RECONCILIATION-PACKAGE-FULL-SOURCE-DUM_1782086641593.txt
+attached_assets/Pasted-CANONICAL-PARITY-RECONCILIATION-PACKAGE-FULL-SOURCE-DUM_1782087323184.txt

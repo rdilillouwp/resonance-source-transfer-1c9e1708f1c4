@@ -1,6 +1,6 @@
 import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
-import { isWebGroundingEnabled } from "./feature-flags";
+import { isWebGroundingEnabled, featureFlags } from "./feature-flags";
 import { fetchWebEvidence } from "./web-grounding";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
 type _V2Env = { finalAnswer?: string | null; sourceAnswerType?: string | null; publicationState?: string | null } | null | undefined;
@@ -727,6 +727,46 @@ export async function persistCanonicalTerminalState(
       const _rawPdo = typeof ai.publicDecisionOutput === "string" ? (ai.publicDecisionOutput as string) : "";
       const _pdoSanitized = _rawPdo ? sanitizePublicOutput(_rawPdo) : null;
       const _pdoIsSubstantive = (_pdoSanitized?.length ?? 0) >= 300;
+
+      // P0: Safety advisory fallback — when synthesis is null and this is a PAR session
+      // with crisis/distress signals, build a minimum-safe advisory so the session
+      // publishes as "advisory" rather than knowledge_gap. Gate: SAFETY_PRE_SYNTH_V1 ON.
+      if (!_synthSanitized && featureFlags.safetyPreSynth) {
+        const _aiLockedFamily2046 =
+          typeof ai.lockedRouteFamily === "string"
+            ? (ai.lockedRouteFamily as string)
+            : typeof ai.routeProfile === "string"
+            ? (ai.routeProfile as string)
+            : "";
+        if (
+          _aiLockedFamily2046 === "personal_advisory_reflection" ||
+          _aiLockedFamily2046.includes("personal_advisory")
+        ) {
+          try {
+            const {
+              classifySafetyReferralSeverity: _classSev2046,
+              buildMinimumSafeFallback: _buildFb2046,
+            } = await import("./safety-referral");
+            const _ui2046 = (session as Record<string, unknown>)?.userInput as string | undefined;
+            if (_ui2046) {
+              const _sev2046 = _classSev2046(_ui2046);
+              if (_sev2046 !== "none") {
+                _synthSanitized = _buildFb2046(_sev2046);
+                console.log(JSON.stringify({
+                  tag: "[SAFETY-REFERRAL]",
+                  event: "finalization_safety_fallback",
+                  severity: _sev2046,
+                  sessionId,
+                }));
+              }
+            }
+          } catch (_sfe2046: unknown) {
+            console.warn(
+              `[SAFETY-REFERRAL] finalization safety fallback failed (non-fatal): ${_sfe2046 instanceof Error ? _sfe2046.message : String(_sfe2046)}`,
+            );
+          }
+        }
+      }
 
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
       const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
