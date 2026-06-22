@@ -2270,8 +2270,10 @@ export { isGroundedInUserInput };
 // These are pure helpers not needed at runtime outside this module; exported
 // only so unit tests can exercise the adversarial-firewall logic without having
 // to drive the full CSE pipeline.
+// Test-only. Do not import in production code.
 export {
   normalizeAndDeduplicateCandidates as _testNormalizeAndDeduplicateCandidates,
   buildCandidate as _testBuildCandidate,
   expandProxyConstraint as _testExpandProxyConstraint,
+  PROXY_EXPANSION_MAP as _testProxyExpansionMap,
 };
