@@ -635,7 +635,11 @@ function applyDeploymentBias(tier: GovernorTier, composite: number, thresholds: 
   return tier;
 }
 
-export function preflightSufficiency(input: string): PreflightResult {
+// R07 — route-aware preflight: PAR sessions must never be blocked by high-risk
+// domain patterns because grief/trauma language is intrinsic to the route and
+// withholding those sessions serves no safety purpose (they are already routed
+// to the personal_advisory_reflection path which has its own safety referral layer).
+export function preflightSufficiency(input: string, routeFamily?: string | null): PreflightResult {
   const signals: string[] = [];
   const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
 
@@ -658,8 +662,10 @@ export function preflightSufficiency(input: string): PreflightResult {
     estimatedComplexity = "HIGH";
   }
 
+  const isParRoute = routeFamily === "personal_advisory_reflection";
+
   return {
-    pass: !highRisk,
+    pass: isParRoute ? true : !highRisk,
     estimatedComplexity,
     signals,
   };
@@ -859,7 +865,7 @@ export function governorDetectRoute(
   const detected = detectPhaseRoute(input, inputContentType, analysisType, goalClassification);
 
   const classification = classifyInput(input);
-  const preflight = preflightSufficiency(input);
+  const preflight = preflightSufficiency(input, lockedRouteFamily);
   let tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
 
   // BUG B - H8 Fix: If route is explicitly express, don't apply FORCE_HIGH
@@ -1549,7 +1555,7 @@ export function createGovernorDecision(
   const classification = classifyInput(input, weights, thresholds);
   const budget = getExecutionBudget(classification.tier, lockedRouteFamily);
   const synthesisBudget = getSynthesisBudget(classification.tier);
-  const preflight = preflightSufficiency(input);
+  const preflight = preflightSufficiency(input, lockedRouteFamily);
 
   const skipDecisions = new Map<string, PhaseSkipDecision>();
   for (let i = 0; i < phaseRoute.length; i++) {
