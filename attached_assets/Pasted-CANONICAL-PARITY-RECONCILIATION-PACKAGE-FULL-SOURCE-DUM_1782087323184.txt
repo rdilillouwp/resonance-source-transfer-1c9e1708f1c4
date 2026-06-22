@@ -1,0 +1,389 @@
+CANONICAL PARITY RECONCILIATION PACKAGE — FULL SOURCE DUMP REQUEST
+
+The deep research review has reached the point where additional summaries, audits, roadmap documents, implementation plans, parity reports, or architectural interpretations are no longer useful.
+
+We now need the actual source required to eliminate speculation and produce a merge-safe implementation plan.
+
+Do NOT generate another analysis.
+
+Do NOT generate another roadmap.
+
+Do NOT generate another recommendation document.
+
+Do NOT summarize code.
+
+Do NOT describe code.
+
+Provide the actual source.
+
+Objective
+
+Produce a Canonical Parity Reconciliation Package containing the COMPLETE source for every file that directly participates in:
+
+* Safety-critical handling
+* Grief handling
+* Personal advisory reasoning
+* Psychological hypothesis generation
+* Psychological hypothesis consumption
+* Symbolic interpretation
+* Resonance detection
+* Information sufficiency
+* Epistemic confidence/public confidence
+* Publication-state determination
+* Route-family determination
+* Final answer generation
+* Final answer validation
+* Advisory recovery
+* Rescue paths
+* Certification decisions
+* Benchmark evaluation
+
+The goal is to remove all remaining uncertainty about implementation surfaces.
+
+⸻
+
+SECTION A — MISSING FILES IDENTIFIED BY DEEP RESEARCH
+
+Provide FULL FILE CONTENTS.
+
+No excerpts.
+
+No summaries.
+
+No omitted sections.
+
+No “unchanged” placeholders.
+
+No truncation.
+
+Files:
+
+server/lib/runtime/personal-advisory-quality-gate.ts
+
+server/lib/runtime/ethics-quality-gate.ts
+
+server/lib/runtime/final-output-quality-gate.ts
+
+server/lib/runtime/phase-classification.ts
+
+server/storage.ts
+
+server/routes.ts
+
+server/routers/verify.ts
+
+server/lib/schema-health.ts
+
+shared/schema.ts (FULL current version)
+
+server/lib/runtime/types.ts (FULL current version)
+
+⸻
+
+SECTION B — SYNTHESIS CALL CHAIN
+
+Trace and dump every file involved in the actual synthesis path.
+
+Start from session execution.
+
+Follow the chain until publication.
+
+Provide full source for every file touched.
+
+Must include:
+
+Entry route
+
+Session execution
+
+Phase controller
+
+Final answer synthesizer
+
+Language sharpening
+
+Output validators
+
+Finalization gate
+
+Persist terminal outcome
+
+Publication state resolution
+
+Verify endpoint
+
+Any helper file invoked in this path
+
+No summaries.
+
+Actual source only.
+
+⸻
+
+SECTION C — PSYCHOLOGICAL HYPOTHESIS PATH
+
+Produce the COMPLETE path from:
+
+Psych phase output
+
+→ hypothesis generation
+
+→ persistence
+
+→ retrieval
+
+→ synthesis consumption
+
+→ publication
+
+Show actual source files.
+
+If a step does not exist, explicitly state:
+
+NO CONSUMER FOUND
+
+or
+
+NO CALL SITE FOUND
+
+with proof of search.
+
+Do not infer.
+
+Do not speculate.
+
+⸻
+
+SECTION D — RESONANCE PATH
+
+Provide full source for:
+
+preRunPatternMatching()
+
+postRunPatternExtraction()
+
+all callers
+
+all imports
+
+all exports
+
+all route integrations
+
+all phase-controller integrations
+
+all governor integrations
+
+all finalization integrations
+
+If there are none:
+
+State explicitly:
+
+NO GOVERNOR CALL SITE FOUND
+
+NO PHASE CONTROLLER CALL SITE FOUND
+
+NO SYNTHESIS CALL SITE FOUND
+
+with search evidence.
+
+⸻
+
+SECTION E — SAFETY PATH
+
+Trace complete safety handling.
+
+Input
+
+→ classification
+
+→ phase routing
+
+→ synthesis
+
+→ validation
+
+→ finalization
+
+→ publication state
+
+→ verify page
+
+Identify every location where:
+
+suicide
+
+self-harm
+
+abuse
+
+violence
+
+danger
+
+crisis
+
+safety
+
+confidentiality conflict
+
+are processed.
+
+Provide source.
+
+Not summaries.
+
+⸻
+
+SECTION F — SYMBOLIC PATH
+
+Trace complete symbolic route.
+
+Input
+
+→ route classification
+
+→ prompt builder
+
+→ validators
+
+→ sharpening
+
+→ finalization
+
+→ publication
+
+Provide source.
+
+Identify every symbolic-specific quality gate.
+
+If none exist:
+
+State:
+
+NO SYMBOLIC QUALITY GATE FOUND
+
+with evidence.
+
+⸻
+
+SECTION G — INFORMATION SUFFICIENCY
+
+Provide source for:
+
+preflightSufficiency()
+
+extractMissingInputs()
+
+formatUnderdeterminedOutput()
+
+all callers
+
+all outputs
+
+all publication-state impacts
+
+all certification impacts
+
+all advisory impacts
+
+Need actual implementation.
+
+⸻
+
+SECTION H — EPISTEMIC CONFIDENCE
+
+Provide complete source for:
+
+extractTrustInputsFromAI()
+
+TrustInputs type
+
+acceptedUnverifiedClaim handling
+
+grounding handling
+
+semantic validation handling
+
+contradiction handling
+
+certification decisions
+
+advisory downgrade decisions
+
+public confidence generation
+
+Need actual source.
+
+No summaries.
+
+⸻
+
+SECTION I — BENCHMARKS
+
+Provide full source for:
+
+All grief fixtures
+
+All ethics fixtures
+
+All emotional urgency fixtures
+
+Rubric
+
+Track 1 scorer
+
+Track 2 scorer
+
+Blind output generator
+
+Data quality gate
+
+Need actual benchmark implementation.
+
+⸻
+
+OUTPUT FORMAT
+
+Create:
+
+CANONICAL_PARITY_RECONCILIATION_PACKAGE.md
+
+Structure:
+
+SECTION A
+[file path]
+FULL SOURCE
+
+SECTION B
+[file path]
+FULL SOURCE
+
+…
+
+No interpretation.
+
+No recommendations.
+
+No roadmap.
+
+No conclusions.
+
+No implementation suggestions.
+
+No commentary.
+
+Only source and search evidence.
+
+If output exceeds limits:
+
+Continue in sequential dump files:
+
+CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_01.md
+CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_02.md
+…
+
+until complete.
+
+The objective is complete source acquisition, not analysis.

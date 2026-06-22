@@ -3792,3 +3792,15 @@ id = "l53qCdVFgMMKdo1jRUI65"
 uri = "file://.local/downloads/CANONICAL_PARITY_CODE_DUMP.md"
 type = "text"
 title = "CANONICAL_PARITY_CODE_DUMP.md — 20 files, full source, 40,855 lines"
+
+[[outputs]]
+id = "WEZvoQ8-MEyEeetqYA0c4"
+uri = "file://.local/downloads/CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_01.md"
+type = "text"
+title = "PART 01 — Section A: 11 missing files (35,078 lines)"
+
+[[outputs]]
+id = "tgARtFHxP98mSbBGvg_KK"
+uri = "file://.local/downloads/CANONICAL_PARITY_RECONCILIATION_PACKAGE_PART_02.md"
+type = "text"
+title = "PART 02 — Sections B–I: output/ terminal-outcome/ search evidence benchmarks (12,038 lines)"

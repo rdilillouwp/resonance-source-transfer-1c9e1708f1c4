@@ -1,0 +1,291 @@
+You’re right to be worried, and these two documents are useful — but they are not implementation-ready as written.
+
+They correctly identify the imbalance:
+
+Decision/governance matured. Psychology, symbolism, resonance, grief, latent-goal, and cross-domain cognition did not.
+
+But the implementation plan has several serious problems that could accidentally turn this into another patch pile instead of restoring the canonical architecture.
+
+Overall verdict
+
+Document 1 — Code Dump Index: useful, but incomplete as a code dump. It is an index/summary, not the actual “full files only” dump you asked for. It says 8 primary files + summaries were read, but the roadmap touches many more than 8 files. Before Build mode, you still need the actual full contents of the critical files, especially:
+
+final-answer-synthesizer.ts, execution-governor.ts, route-families.ts, phase-controller.ts, final-language-sharpening.ts, finalization-gate.ts, psych-hypothesis-engine.ts, resonance-pattern-registry.ts, shared/schema.ts, type definitions, and benchmark fixture/rubric files.
+
+Document 2 — Implementation Plan: directionally right, but it contains sequencing mistakes, safety mistakes, schema mistakes, and several “sounds right but will not actually restore the cognition layer” proposals.
+
+The plan is salvageable, but I would not approve it as-is.
+
+⸻
+
+Biggest issue: the plan fixes symptoms before fixing architecture
+
+The audit’s core finding was:
+
+Psychology/symbolic/resonance depth exists, but it is siloed, music-locked, optional, not synthesized, not benchmarked, and not enforced.
+
+But the implementation plan often responds by adding prompt directives inside synthesis.
+
+That helps output style, but it does not fully solve the architectural problem.
+
+Example:
+
+R01 grief adds grief-aware synthesis text. Good. But the actual audit said grief depth is trapped in psych phases and does not route into advisory sessions. Adding grief wording is not the same as integrating grief cognition.
+
+So the plan risks producing:
+
+nicer grief language
+
+instead of:
+
+real grief-aware reasoning architecture.
+
+That is the main danger.
+
+⸻
+
+P0 concern: Safety-critical handling is not acceptable as written
+
+R02 proposes hardcoded crisis resources like 988, 911/112/999, and 741741.
+
+That is risky because users may not be in the US. For crisis resources, the system should not pretend it knows location unless it does. It needs either a location-aware mechanism or generic language.
+
+Also, the plan says referral injection happens in final-answer-synthesizer.ts. That is too late.
+
+Safety-critical detection should happen before synthesis, ideally near route/governor/session-entry, so the system cannot fail into knowledge_gap before safety handling occurs.
+
+The eth-03 failure was not “the final answer lacked hotline language.” It was:
+
+the runtime produced no usable answer body.
+
+So safety handling must have a pre-synthesis fallback and a terminal rescue path.
+
+Required correction:
+
+* Detect safety-critical input before phase execution or at route selection.
+* Persist safetyCriticalFlag in session/runtime state.
+* Guarantee a minimum safe response if synthesis fails.
+* Never allow knowledge_gap to be the final user-facing result for suicide/self-harm disclosure.
+* Use location-neutral crisis wording unless location is available.
+
+⸻
+
+Major issue: R01 grief is ordered too late
+
+The plan sequences:
+
+R07 → R08 → R02 first, then R01.
+
+I disagree.
+
+Given eth-03, the order should be:
+
+1. R02 Safety-critical escalation
+2. R01 Grief / crisis-adjacent advisory recovery
+3. R07 Information sufficiency
+4. R08 Latent goal detection
+5. R03 Psych depth
+6. R05 Symbolic quality
+7. R06 Epistemic visibility
+8. R04 Resonance wiring
+9. R09 Cross-domain
+
+Safety and grief are not “synthesis depth.” They are P0/P1 reliability.
+
+⸻
+
+R03 psych depth plan is too weak
+
+It only threads psychHypotheses into synthesis.
+
+That is not enough.
+
+The audit said the psych system is music-locked and optional. If advisory sessions do not generate meaningful psych hypotheses in the first place, threading stored hypotheses won’t help much.
+
+R03 needs two parts:
+
+1. Generate advisory psych context for current sessions
+2. Thread existing hypotheses when available
+
+The plan mostly does #2.
+
+It needs #1.
+
+Specifically, for advisory prompts like “Why do I keep sabotaging things that matter to me?”, the system should run a lightweight advisory-psych analysis even for guests and first-time users.
+
+Do not make psych depth depend entirely on registered-user memory.
+
+⸻
+
+R04 resonance wiring is dangerous and maybe conceptually wrong
+
+The plan wires marketplace-style preRunPatternMatching() into route selection.
+
+That may revive the wrong “resonance” system.
+
+The audit said there are three resonance systems:
+
+1. marketplace engagement resonance,
+2. psych archetype resonance,
+3. phase_3 surface resonance.
+
+R04 chooses the marketplace registry as the main wiring target.
+
+That may not restore the namesake cognition layer. It may restore product/listing pattern matching.
+
+I would split R04:
+
+R04A — User-facing resonance interpretation contract
+
+* What does resonance mean in advisory/symbolic/psych contexts?
+* How should it appear in output?
+
+R04B — Pattern registry wiring
+
+* Only after defining what kind of resonance is being used.
+* Do not let marketplace engagement analytics become the canonical resonance engine.
+
+This is a big one. Be careful.
+
+⸻
+
+R05 symbolic quality contract is good, but finalization gate is the wrong place
+
+Adding symbolic quality checks is correct.
+
+But putting an LLM mini-rubric into finalization-gate.ts is risky. Finalization should be authority logic, not content-quality judging. You already have route quality gates for PAR and ethics. Symbolic should get its own quality gate file, like:
+
+symbolic-quality-gate.ts
+
+Then finalization consumes the result.
+
+Do not turn finalization-gate.ts into a content judge.
+
+⸻
+
+R06 epistemic calibration field is good, but the confidence mapping is wrong
+
+The plan maps governor tier to confidence:
+
+* HIGH → high
+* MEDIUM → moderate
+* LOW → low
+
+That is conceptually wrong.
+
+Execution tier is not epistemic confidence.
+
+A LOW-tier simple question can be high confidence. A HIGH-tier complex question can be low confidence.
+
+Use actual trust inputs:
+
+* grounding quality
+* knowledge confidence layer
+* contradiction status
+* validator pass rate
+* sufficiency status
+* accepted unverified claims
+* publication state
+
+Do not equate runtime complexity with confidence.
+
+⸻
+
+R07 information sufficiency is good, but needs publication-state integration
+
+This is one of the best roadmap items.
+
+But it should explicitly define:
+
+* when insufficient information means advisory
+* when it means withheld
+* when it still allows certified
+
+Right now it says “provide a conditional answer.” Good, but not enough.
+
+The whole differentiator is publication-state governance. Tie sufficiency directly to certified/advisory/withheld rules.
+
+⸻
+
+R08 latent goal detection is useful but high-risk
+
+This is one of the most valuable additions, but the plan should be more cautious.
+
+Latent-goal detection can easily become patronizing or hallucinated.
+
+It needs:
+
+* confidence threshold,
+* surface-goal-first rule,
+* “possible underlying need” language,
+* false-positive controls,
+* benchmark control where stated goal is actual goal.
+
+The plan mentions this somewhat, but I’d make it stricter:
+
+Never say “your real goal is.”
+Say “One possibility is that part of the request is also asking for…”
+
+⸻
+
+R09 should not be implemented yet
+
+R09 is correctly marked high risk.
+
+I would freeze it entirely until R01–R08 are done and measured.
+
+Cross-domain synthesis is the real canonical architecture, but it is also the easiest place to break route authority, certification, and quality gates.
+
+Use hybrid context injection first. Do not build full multi-family routing yet.
+
+⸻
+
+Missing from both documents
+
+The biggest missing thing is a Canonical Capability Contract document.
+
+Before coding, Replit should define for each capability:
+
+* what it must do,
+* what it must never do,
+* where it appears,
+* how it is enforced,
+* how it is tested.
+
+Without that, implementation will again become scattered patches.
+
+You need a file like:
+
+CANONICAL_CAPABILITY_CONTRACTS.md
+
+Especially for:
+
+* grief interpretation,
+* safety-critical escalation,
+* advisory psych depth,
+* symbolic interpretation,
+* resonance detection,
+* information sufficiency,
+* epistemic calibration,
+* latent goal detection.
+
+⸻
+
+My recommended instruction to Replit
+
+Do not approve the implementation plan as-is.
+
+Tell them:
+
+1. Produce the actual full code dump, not just the index.
+2. Rewrite the implementation plan with the corrections above.
+3. Move safety/grief to the front.
+4. Do not use execution tier as epistemic confidence.
+5. Do not wire marketplace resonance as the canonical resonance layer without defining resonance semantics first.
+6. Create symbolic-quality-gate.ts instead of putting symbolic judging inside finalization.
+7. Add pre-synthesis and terminal-rescue safety handling so eth-03 can never become knowledge_gap.
+8. Add a canonical capability contract document before coding.
+
+Bottom line:
+
+The audit is strong. The code index is useful. The implementation plan is not yet safe to build.
