@@ -794,7 +794,7 @@ export async function extractConstraintsFromPhaseOutputs(
   decisionState?: DecisionState,
   adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<ConstraintSelectionCandidate[]> {
-  const candidateMap = new Map<string, { text: string; source: ExtractionSourcePriority; fromPhase: boolean; isPsych: boolean }>();
+  const candidateMap = new Map<string, { text: string; source: ExtractionSourcePriority; fromPhase: boolean; isPsych: boolean; derivedContext?: string }>();
 
   function setIfHigherPriority(key: string, entry: { text: string; source: ExtractionSourcePriority; fromPhase: boolean; isPsych: boolean }) {
     const existing = candidateMap.get(key);
@@ -918,7 +918,7 @@ export async function extractConstraintsFromPhaseOutputs(
   rawEntries = rawEntries.map(entry => {
     const expanded = expandProxyConstraint(entry.text);
     if (expanded) {
-      return { ...entry, text: expanded };
+      return { ...entry, derivedContext: expanded };
     }
     return entry;
   });
@@ -962,7 +962,9 @@ export async function extractConstraintsFromPhaseOutputs(
   const candidates: ConstraintSelectionCandidate[] = rawEntries.map(entry => {
     const category = classifyConstraintLocally(entry.text);
     const isAdversarial = _isAdversarialOverlap(entry.text);
-    return buildCandidate(entry.text, category, userInput, entry.fromPhase, entry.isPsych, entry.source, isAdversarial || undefined);
+    const candidate = buildCandidate(entry.text, category, userInput, entry.fromPhase, entry.isPsych, entry.source, isAdversarial || undefined);
+    if (entry.derivedContext) candidate.derivedContext = entry.derivedContext;
+    return candidate;
   });
 
   const mergedTexts = candidates.map(c => c.constraint);

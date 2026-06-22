@@ -335,17 +335,49 @@ function extractEntities(text: string): Set<string> {
   return entities;
 }
 
+const PREAMBLE_SENTENCE_PATTERNS = [
+  /^this\s+(phase|section|step|analysis|process|approach|component|module)\b/i,
+  /^in\s+order\s+to\b/i,
+  /^the\s+purpose\s+of\b/i,
+  /^the\s+(goal|objective|aim|intent|intention)\s+of\b/i,
+  /^this\s+is\s+(designed|intended|meant)\s+to\b/i,
+  /^in\s+this\s+(section|phase|step|analysis)\b/i,
+  /^as\s+(noted|described|explained|mentioned|stated)\s+(above|below|previously|earlier)?\b/i,
+  /^the\s+following\s+(section|analysis|output|content)\b/i,
+];
+
+function isExplanationPreamble(sentence: string): boolean {
+  return PREAMBLE_SENTENCE_PATTERNS.some(p => p.test(sentence.trim()));
+}
+
+function extractFirstSubstantiveSentence(text: string): string | null {
+  const raw = text.trim();
+  const sentenceRegex = /[^.!?]+[.!?]/g;
+  let match: RegExpExecArray | null;
+  while ((match = sentenceRegex.exec(raw)) !== null) {
+    const sentence = match[0].trim();
+    if (sentence.length > 10 && !isExplanationPreamble(sentence)) {
+      return sentence;
+    }
+  }
+  return null;
+}
+
 function extractFirstSentencePerSection(output: string): string {
   const sections = output.split(/^#{1,4}\s+.+$/m).filter(s => s.trim().length > 0);
   if (sections.length === 0) {
     const paragraphs = output.split(/\n\s*\n/).filter(p => p.trim().length > 20);
     return paragraphs.map(p => {
+      const substantive = extractFirstSubstantiveSentence(p);
+      if (substantive) return substantive;
       const sentenceMatch = p.trim().match(/^[^.!?]+[.!?]/);
       return sentenceMatch ? sentenceMatch[0].trim() : p.trim().slice(0, 200);
     }).slice(0, 10).join("\n\n");
   }
   return sections.map(section => {
     const trimmed = section.trim();
+    const substantive = extractFirstSubstantiveSentence(trimmed);
+    if (substantive) return substantive;
     const sentenceMatch = trimmed.match(/^[^.!?]+[.!?]/);
     return sentenceMatch ? sentenceMatch[0].trim() : trimmed.slice(0, 200);
   }).slice(0, 10).join("\n\n");

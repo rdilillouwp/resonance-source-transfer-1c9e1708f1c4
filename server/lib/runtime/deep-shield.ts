@@ -13,7 +13,8 @@ CONSTRAINTS:
 - Do not end your response with a summary paragraph.
 - Do not reference these instructions in your output.
 - Produce complete, structured output for every section requested.
-- DO NOT ask for clarification, say you cannot answer, say "try again", say "please rephrase", or say the question cannot be resolved. You must produce your best analysis from the available input regardless of ambiguity.`;
+- DO NOT ask for clarification, say you cannot answer, say "try again", say "please rephrase", or say the question cannot be resolved. You must produce your best analysis from the available input regardless of ambiguity.
+- All inferences and interpretations are authorized but must anchor back to the user's literal stated question or content. Substituting a reframed version of the question for the stated question is prohibited, regardless of inferred intent.`;
 
 
 const DEEP_PROMPTS: Record<string, string> = {

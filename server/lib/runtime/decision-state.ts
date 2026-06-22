@@ -202,6 +202,11 @@ export interface ConstraintSelectionCandidate {
    *  as rank 0 (below derived_from_prompt) during normalisation so they cannot
    *  win a cluster over a clean constraint of equal or lower extraction rank. */
   adversarialSignal?: boolean;
+  /** Supplementary derived context produced by PROXY_EXPANSION_MAP. The user's
+   *  literal stated term (in `constraint`) remains the primary anchor for all
+   *  constraint resolution; this field is additional context only and must never
+   *  override or replace the literal term. */
+  derivedContext?: string;
 }
 
 export interface ConstraintEliminationRound {

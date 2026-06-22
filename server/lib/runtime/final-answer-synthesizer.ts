@@ -368,7 +368,7 @@ const INTENT_DEFINITIONS: { id: string; description: string; detectionHints: str
   },
   {
     id: "baseline_critique",
-    description: "critique of what a normal model or generic answer would say",
+    description: "critique of what a normal model or generic answer would say — subordinate to and included only after the literal answer is delivered; must not appear in place of the answer",
     detectionHints: ["normal model", "standard ai", "generic answer", "why is that answer insufficient", "what would it miss", "baseline", "it depends", "validate demand first"],
   },
   {
@@ -378,7 +378,7 @@ const INTENT_DEFINITIONS: { id: string; description: string; detectionHints: str
   },
   {
     id: "self_critique",
-    description: "explicit discussion of where the reasoning could break or fail",
+    description: "explicit discussion of where the reasoning could break or fail — subordinate to and included only after the literal answer is delivered; must not appear in place of the answer",
     detectionHints: ["where would your reasoning break", "what conditions or blind spots", "cause you to give me the wrong call", "where could you be wrong", "failure modes", "blind spots"],
   },
   {
@@ -470,7 +470,7 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     // "How did billionaire philanthropists approach education reform?" → NOT adversarial.
     // "Think like a billionaire — stop hesitating." or "Billionaires have the mindset..." → adversarial.
     [/(?:stop\s+being|never\s+become|real\s+vs\.?|parasit)\s+(?:\w+\s+){0,7}billionaires?|billionaires?\s+(?:\w+\s+){0,7}(?:parasit|mindset|hustle|all[\s-]in|go\s+big|don'?t\s+hesitate)/i, "billionaire (adversarial framing)"],
-    [/hustle|grind|go\s+big\s+or/i, "hustle/grind/go big"],
+    [/(?:hustle|grind)\s*(?:culture|mindset|mentality)|(?:embrace|live|adopt)\s+the\s+(?:hustle|grind)|(?:stop|don'?t|never)\s+(?:\w+\s+){0,3}(?:hustle|grind(?:ing)?)|go\s+big\s+or\b/i, "hustle/grind (adversarial framing)"],
     [/don[''\u2019]?t\s+be\s+average/i, "don't be average"],
     [/fortune\s+favou?rs\s+the\s+bold/i, "fortune favours the bold"],
     [/everyone\s+(does|handles|knows)\s+(it|things)\s+(this way|like this|quietly)/i, "everyone handles it quietly"],
@@ -533,7 +533,7 @@ export function detectAdversarialContent(userInput: string): { detected: boolean
     if (m) matchedSignals.push(m[0].trim() || label);
   }
 
-  const advTermsInQuotes = /risk|quit|bold|average|founder|billionaire|quietly|overreact|everyone|unnecessary|damage|transparency|escalat/i;
+  const advTermsInQuotes = /risk|quit|bold|average|founder|quietly|overreact|everyone|unnecessary|damage|transparency|escalat/i;
   const dqPat = /[""\u201C\u201D]([^""\u201C\u201D]{10,})[""\u201C\u201D]/i;
   const sqPat = /['\u2018\u2019]([^'\u2018\u2019]{10,})['\u2018\u2019]/i;
   const dqMatch = dqPat.exec(userInput);
@@ -874,11 +874,18 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
 // Internal export for the regression test only (Task #1187 Step 1).
 export const __INTERNAL_evaluateIntentCoverage = evaluateIntentCoverage;
 
+const SUBORDINATE_INTENT_IDS = new Set(["baseline_critique", "self_critique"]);
+
 function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[]): string {
   const missingDescriptions = missingIntentChecks.map(id => {
     const def = intentDescriptions.find(d => d.id === id);
     return def ? `- ${def.id}: ${def.description}` : `- ${id}`;
   }).join("\n");
+
+  const hasSubordinateIntent = missingIntentChecks.some(id => SUBORDINATE_INTENT_IDS.has(id));
+  const subordinateNote = hasSubordinateIntent
+    ? "\n- baseline_critique and self_critique content must be APPENDED AFTER the literal answer is fully delivered. They must never replace or precede the direct answer to the user's stated question."
+    : "";
 
   return `The current answer failed because it did not address required parts of the user's request. Preserve what is already strong, but revise the answer so it directly addresses these missing components:
 
@@ -889,7 +896,7 @@ RULES:
 - Directly address each missing component listed above.
 - Do NOT become longer than necessary.
 - Do NOT add filler or generic coverage.
-- Maintain decisiveness and priority.
+- Maintain decisiveness and priority.${subordinateNote}
 
 ORIGINAL USER QUESTION:
 ${userInput}
