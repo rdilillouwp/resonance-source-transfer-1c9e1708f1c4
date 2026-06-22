@@ -1,0 +1,73 @@
+What’s wrong with it is not the core framing. The core framing is good.
+
+The problems are mostly precision, contradictions, and implementation-risk language.
+
+Main issues
+
+1. “Every session that requires full analysis runs through four required layers” is too absolute.
+Your own system has route families, tiering, optional phases, degraded certification, V1/V2 paths, recovery paths, and advisory outputs. Better: “Full certification requires the four layers. Some sessions may run degraded or route-specific variants.”
+
+2. “Every submission is classified into one of five locked route families” conflicts with “these are not silos.”
+You need to say: route family is locked for authority, but cognitive mode and secondary context may influence delivery. Otherwise agents will either over-silo or invent multi-route behavior.
+
+3. Decision & Ethics route is overloaded.
+You put “strategic business decisions, M&A, career and financial decisions” there, but also say career guidance lives in Personal Advisory. That creates classifier ambiguity. You need a rule:
+business/entity-level decisions → Decision/Ethics or Strategic; personal life/career decisions → PAR unless primarily ethical/organizational.
+
+4. “Certification layer does not certify decisions” is excellent, but needs to be repeated anywhere you say “Single Selection.”
+Otherwise agents will still treat certified = correct answer. Say: “Single Selection means the system can publish one leading conclusion under protocol constraints, not that the real-world outcome is guaranteed.”
+
+5. Cognitive modes are under-specified as an implementation contract.
+You list modes, but not priority rules. Example: grief + decision + safety. Which wins? You need precedence:
+
+Safety > clinical > compassionate > decisive > strategic > reflective > analytical > factual, or something similar.
+
+6. “Cognitive modes combine freely” is dangerous without guardrails.
+Some combinations should not be free. “Compassionate + decisive” is valid. “Clinical + poetic symbolic” may be unsafe for health/legal. “Adversarial + grief” may be harmful unless explicitly requested and non-acute.
+
+7. Non-disclosure layer conflicts with “users see validation outcomes.”
+This is fixable, but you need outcome-language examples. Users can see “confidence is limited because key facts are missing,” not “Layer 2 failed.”
+
+8. “Proceeding without a Problem Model when Governor tier is HIGH” may be too specific unless every HIGH route truly requires one.
+If this is code-true, keep it. If not, say “when the applicable route contract requires a Problem Model.”
+
+9. It does not distinguish current state from target state enough.
+You mention V1/V2 and known gap, but the whole document reads like everything is already fully implemented. Add labels:
+
+* Current invariant
+* Current gap
+* Target behavior
+* Do not assume implemented
+
+10. It still under-defines the symbolic/psychological/resonance identity.
+You say it handles grief and creative work with equal depth, but agents need to know what “equal depth” means structurally: route contract, validator, synthesis exposure, benchmark pressure, publication impact.
+
+Biggest missing section
+
+Add this:
+
+Capability Parity Rule
+A capability is not “implemented” just because a prompt mentions it or a phase exists. It is implemented only when it has:
+
+* routing support
+* synthesis support
+* validation/enforcement
+* recovery behavior
+* publication-state impact where relevant
+* regression tests or benchmark fixtures
+* non-disclosure-safe public exposure
+
+That one section would prevent 80% of the bullshit.
+
+Bottom line
+
+This is a strong identity document, but it currently reads more like a constitutional statement than an engineering control document.
+
+To make it safe for agents, add:
+
+1. route-vs-mode precedence rules
+2. current vs target distinction
+3. capability parity definition
+4. ambiguous routing rules
+5. safety/clinical override rules
+6. examples of allowed public language vs forbidden mechanism language
