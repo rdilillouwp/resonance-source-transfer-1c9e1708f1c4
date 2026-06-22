@@ -1,7 +1,20 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-The RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. Its primary purpose is to ensure trustworthy, auditable, and reproducible AI-generated content through "Controlled AI, Certified Output." This is achieved via strict phase sequencing, deterministic validation, robust retry mechanisms, global constraint enforcement, and verifiable execution proofs. The project aims to address the market need for reliable and traceable AI content.
+RESONANCE is a governed analytical runtime and post-model enforcement architecture whose primary purpose is to govern publication of AI-generated analysis.
+
+The system separates:
+
+1. Initial model generation
+2. Post-generation validation
+3. Publication eligibility
+4. Delivery state enforcement
+
+Certification does not assert that a conclusion is correct. Certification asserts that the analysis cleared the governance requirements defined by the runtime.
+
+RESONANCE is not primarily a decision engine. However, decision-classified workflows may invoke specialized enforcement systems that require publication-ready outputs to resolve into a committed decision state.
+
+RESONANCE does not perform the initial generation of the primary analytical artifact. However, governance-directed recovery, synthesis, and repair mechanisms may generate additional analytical content when required to satisfy enforcement requirements.
 
 ## User Preferences
 - I prefer a premium command-platform visual design with a three-zone layout (left sidebar, center workspace, right telemetry panel).
