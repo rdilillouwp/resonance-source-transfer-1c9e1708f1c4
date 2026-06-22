@@ -2273,4 +2273,5 @@ export { isGroundedInUserInput };
 export {
   normalizeAndDeduplicateCandidates as _testNormalizeAndDeduplicateCandidates,
   buildCandidate as _testBuildCandidate,
+  expandProxyConstraint as _testExpandProxyConstraint,
 };
