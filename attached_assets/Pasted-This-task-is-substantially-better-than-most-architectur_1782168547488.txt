@@ -1,0 +1,83 @@
+This task is substantially better than most architecture-documentation tasks because it is:
+
+* Narrowly scoped
+* Single-file
+* Code-verified beforehand
+* Explicitly out-of-scope protected
+* Tied to a specific replacement block
+
+I see only three things worth tightening.
+
+1. Remove “verbatim” or freeze formatting explicitly
+
+The task currently says:
+
+replace its body with the following canonical description, exactly as written
+
+That’s good, but agents will sometimes preserve bullets, convert numbered items, or add markdown formatting.
+
+Add:
+
+Preserve line breaks, ordering, and wording exactly. Do not convert the four separation items into a numbered list, bullet list, or alternate markdown structure.
+
+That prevents formatting drift.
+
+⸻
+
+2. Strengthen the diff requirement
+
+Current wording:
+
+confirm only the Overview body changed
+
+I would make it operational:
+
+The final diff must show modifications only within the existing ## Overview section boundaries. Any modification outside the Overview section is a task failure.
+
+That gives you an objective acceptance criterion.
+
+⸻
+
+3. Clarify the TypeScript step
+
+Right now:
+
+Run npx tsc –noEmit to confirm the edit introduced no issues
+
+Technically correct, but misleading because a markdown edit cannot affect TypeScript compilation.
+
+I’d replace it with:
+
+Run npx tsc --noEmit as a repository health check required by project policy. This command is not expected to validate the markdown change itself.
+
+That prevents agents from treating a TS pass as evidence the documentation update was correct.
+
+⸻
+
+What I would not change
+
+I would keep the canonical description exactly as written.
+
+Specifically, after the earlier review cycle, the language now correctly reflects:
+
+* post-model enforcement architecture
+* separation of generation / validation / publication / delivery
+* certification of governance clearance rather than truth
+* scoped qualification for ADES
+* scoped qualification for governance-directed synthesis and repair
+
+Those were the two architectural corrections Replit surfaced during the code dives.
+
+Overall Assessment
+
+Score: 9.5/10
+
+The task is ready to execute.
+
+The only remaining improvements are procedural safeguards around:
+
+1. formatting preservation,
+2. section-boundary enforcement,
+3. clarifying why the TypeScript check exists.
+
+None of those change the substance of the task. The architectural content itself appears properly scoped and code-aligned based on the findings you’ve collected.

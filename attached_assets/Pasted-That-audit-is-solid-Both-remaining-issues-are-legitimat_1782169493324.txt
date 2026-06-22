@@ -1,0 +1,92 @@
+That audit is solid. Both remaining issues are legitimate implementation-friction issues rather than conceptual issues.
+
+My final assessment:
+
+Issue 1 — Export Style
+
+I agree.
+
+If the file already contains:
+
+export {
+  normalizeAndDeduplicateCandidates as _testNormalizeAndDeduplicateCandidates,
+  buildCandidate as _testBuildCandidate,
+};
+
+then the task should instruct:
+
+export {
+  normalizeAndDeduplicateCandidates as _testNormalizeAndDeduplicateCandidates,
+  buildCandidate as _testBuildCandidate,
+  expandProxyConstraint as _testExpandProxyConstraint,
+};
+
+instead of:
+
+export const _testExpandProxyConstraint = expandProxyConstraint;
+
+Reason:
+
+* consistent with existing convention
+* lower risk of lint/style churn
+* matches the apparent intent of the existing test-helper export block
+* easier for an implementation agent to follow without inventing a new pattern
+
+⸻
+
+Issue 2 — DecisionState Cast
+
+Also agree.
+
+The task currently assumes:
+
+{
+  dominantConstraint: "money",
+  activeConstraints: [],
+} as DecisionState
+
+will compile.
+
+That depends entirely on how strict the project configuration is and how the interface is defined.
+
+Given your code dive confirms DecisionState has many required members, the safer instruction is:
+
+{
+  dominantConstraint: "money",
+  activeConstraints: [],
+} as unknown as DecisionState
+
+or:
+
+const decisionState = {
+  dominantConstraint: "money",
+  activeConstraints: [],
+} as unknown as DecisionState;
+
+That prevents the agent from burning a cycle fighting a type assertion error unrelated to the purpose of the test.
+
+⸻
+
+Final Readiness
+
+At this point the task is in unusually good shape because every critical assumption has now been verified against the actual implementation:
+
+Area	Status
+Proxy expansion fixture	✅ verified
+Return type	✅ verified
+Literal preservation path	✅ verified
+Candidate construction path	✅ verified
+DerivedContext assignment timing	✅ verified
+No DB dependency	✅ verified
+Correct unit-test seam	✅ verified
+Length-gate bypass	✅ verified
+Atomic split edge case	✅ verified
+DecisionState fixture viability	✅ verified
+
+If I were scoring implementation risk:
+
+* Original task: 7/10
+* First revision: 8.5/10
+* Current audited version with these last two fixes: 9.8/10
+
+At this point I’d stop auditing and hand it to the implementation agent. The remaining failure modes are no longer specification problems—they’d be coding mistakes.

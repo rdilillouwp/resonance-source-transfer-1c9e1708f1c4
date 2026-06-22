@@ -1,0 +1,138 @@
+Use this revised version:
+
+Task #2052 — Verify Derived Constraint Context Flows Correctly Into Downstream Scoring
+
+Objective
+
+Add focused unit test coverage proving that proxy constraint expansion preserves the literal constraint anchor and stores expansion data only in derivedContext.
+
+This task is test-only unless the new tests expose a real regression.
+
+Background
+
+PROXY_EXPANSION_MAP handling was fixed so proxy expansions are stored in derivedContext instead of overwriting the candidate’s literal constraint field.
+
+Required invariant:
+
+1. constraint remains the exact literal user-facing term.
+2. Proxy expansion is stored separately in derivedContext.
+3. Downstream candidate construction preserves both values.
+4. No selection/scoring path replaces the literal constraint with the expansion.
+
+Relevant Files
+
+* server/lib/runtime/constraint-selection-engine.ts
+    * expandProxyConstraint
+    * extractConstraintsFromPhaseOutputs around line ~791
+    * rawEntries.map around line ~919
+    * candidate construction around line ~962
+    * existing _test* export block around lines ~2269–2276
+* server/lib/runtime/decision-state.ts
+    * ConstraintSelectionCandidate.derivedContext
+
+Required Export Change
+
+expandProxyConstraint is currently private.
+
+The file already has a test-only export block near the bottom using _test* names, including:
+
+* _testBuildCandidate
+* _testNormalizeAndDeduplicateCandidates
+
+Add:
+
+export const _testExpandProxyConstraint = expandProxyConstraint;
+
+Use this direct test seam for Test 1.
+
+Required Fixture
+
+Use the deterministic proxy fixture:
+
+const literal = "money";
+const expectedDerivedContext =
+  "financial shortfall leading to inability to meet mandatory obligations (mortgage, childcare, debt)";
+
+money matches /^money$/i in PROXY_EXPANSION_MAP.
+
+Use this same fixture in both tests unless the existing test helpers require a different exact shape.
+
+Test 1 — Direct Proxy Expansion Preserves Literal Constraint
+
+Call _testExpandProxyConstraint("money").
+
+Assert:
+
+result.constraint === "money"
+result.derivedContext === expectedDerivedContext
+result.constraint !== expectedDerivedContext
+
+The test must fail if proxy expansion ever replaces the literal constraint.
+
+Test 2 — Candidate Construction Preserves Derived Context
+
+Call extractConstraintsFromPhaseOutputs directly.
+
+Do not drive runConstraintSelectionEngine.
+
+Reason: runConstraintSelectionEngine is the full end-to-end engine and requires full DecisionState, audit logging, grounding gates, and database access. It is not the correct seam for this unit test.
+
+extractConstraintsFromPhaseOutputs is exported and contains the relevant path:
+
+* raw entry mapping
+* proxy expansion
+* candidate construction
+* derivedContext assignment
+
+Construct the smallest valid phase-output fixture that causes the extracted constraint list to include "money".
+
+Assert at least one returned ConstraintSelectionCandidate satisfies:
+
+candidate.constraint === "money"
+candidate.derivedContext === expectedDerivedContext
+candidate.constraint !== expectedDerivedContext
+
+Also assert no returned candidate has:
+
+candidate.constraint === expectedDerivedContext
+
+Important Scoring Note
+
+Do not assert exact score values.
+
+derivedContext is assigned onto the candidate after buildCandidate returns. Candidate score fields are computed inside buildCandidate, before derivedContext exists on the candidate.
+
+Therefore Test 2 should focus entirely on structural preservation:
+
+* literal constraint survives
+* derived context survives
+* expansion does not replace the literal field
+
+Optional Edge-Case Note
+
+Be aware that parseAtomicConstraints may build new candidates through buildCandidate without reassigning derivedContext to split sub-constraints.
+
+Do not expand the task into this unless the "money" fixture unexpectedly enters the atomic split path. This task is about the existing proxy expansion invariant, not compound constraint behavior.
+
+Acceptance Criteria
+
+The task is complete only when:
+
+1. _testExpandProxyConstraint is exposed through the existing _test* export pattern.
+2. A direct unit test proves "money" remains the literal constraint.
+3. The same direct unit test proves the expansion is stored in derivedContext.
+4. A downstream extractConstraintsFromPhaseOutputs test proves candidate construction preserves both fields.
+5. No test depends on database access, audit logging, or full runConstraintSelectionEngine.
+6. No brittle exact scoring assertions are added.
+7. Existing tests continue to pass.
+
+Completion Report Required
+
+Include:
+
+* Test file(s) added or modified.
+* Confirmation that _testExpandProxyConstraint was added to the existing test export block.
+* The exact "money" fixture assertions.
+* The extractConstraintsFromPhaseOutputs fixture used.
+* Confirmation that no full engine/database path was used.
+* Whether production behavior changed.
