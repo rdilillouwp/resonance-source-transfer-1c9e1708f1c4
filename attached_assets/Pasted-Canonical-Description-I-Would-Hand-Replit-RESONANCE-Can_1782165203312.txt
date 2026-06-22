@@ -1,0 +1,123 @@
+Canonical Description I Would Hand Replit
+
+⸻
+
+RESONANCE — Canonical System Identity
+
+RESONANCE is a governed analytical runtime and post-model enforcement architecture designed to improve the reliability, consistency, auditability, and epistemic integrity of AI-generated analysis.
+
+RESONANCE does not operate as a prompt framework, chatbot wrapper, agent shell, or decision engine.
+
+Instead, it functions as an independent analytical governance layer positioned between model generation and user delivery.
+
+The system separates reasoning from publication.
+
+Model outputs are treated as provisional analytical artifacts rather than final answers.
+
+Before publication, outputs pass through a structured sequence of validation, challenge, recovery, coherence, evidence, and consistency layers.
+
+These layers evaluate the analytical quality of the generated reasoning rather than accepting the model’s output at face value.
+
+The runtime may:
+
+* Challenge conclusions
+* Search for contradictions
+* Detect unsupported claims
+* Measure evidentiary grounding
+* Evaluate internal coherence
+* Attempt recovery of incomplete reasoning
+* Assess confidence and uncertainty
+* Enforce publication standards
+* Generate audit records
+
+Outputs are only released after satisfying publication requirements defined by the governance architecture.
+
+The certification layer does not certify that a conclusion is correct.
+
+The certification layer certifies that the analysis successfully completed all required analytical validation stages and cleared publication requirements.
+
+The system therefore governs analytical quality rather than decision outcomes.
+
+RESONANCE is designed around five foundational principles:
+
+1. Reasoning Is Separate From Delivery
+
+Model generation and user publication are independent operations.
+
+Generated content must survive governance review before publication.
+
+2. Analysis Must Be Challengeable
+
+Every conclusion must be capable of being challenged, questioned, stress-tested, and re-evaluated.
+
+3. Validation Is Independent
+
+Validation layers operate independently of generation layers whenever possible.
+
+A model should not be trusted to certify itself.
+
+4. Publication Is Governed
+
+Publication is a controlled state transition rather than a direct consequence of generation.
+
+5. Outputs Must Be Auditable
+
+The analytical path leading to publication must be reconstructable through audit artifacts and runtime records.
+
+⸻
+
+What RESONANCE Is
+
+RESONANCE is:
+
+* A governed analytical runtime
+* A post-model enforcement layer
+* An epistemic quality-control system
+* An analysis validation architecture
+* A publication governance framework
+* An audit and traceability system
+* A reasoning quality enforcement engine
+
+⸻
+
+What RESONANCE Is Not
+
+RESONANCE is not:
+
+* A chatbot
+* A prompt library
+* A chain-of-thought wrapper
+* A symbolic interpretation engine
+* An emotional analysis engine
+* A decision engine
+* A recommendation engine
+* A simple AI agent framework
+* A UI feature set
+
+⸻
+
+Relationship To The Original Protocol
+
+The original RESONANCE protocol described symbolic cognition, emotional validation, archetypal modeling, and recursive interpretation layers.  
+
+These concepts represent historical and conceptual origins of the project.
+
+However, the current software implementation generalizes beyond symbolic-emotional analysis and operates as a domain-independent analytical governance architecture.
+
+The modern runtime is therefore best understood as:
+
+A universal analysis governance engine whose original design lineage emerged from symbolic and emotional cognition research.
+
+⸻
+
+That is the description I would ask Replit to either:
+
+CONFIRM, or
+
+PROVE WRONG USING CODE REFERENCES.
+
+The key instruction to Replit would be:
+
+“Do not compare this description against old protocol documents. Compare it against the actual codebase, runtime flow, publication gates, state machine, persistence model, certification architecture, benchmark framework, and audit systems. If any statement is inaccurate, cite the exact files and call paths that contradict it.”
+
+That forces a code-based answer instead of another interpretation war over documents

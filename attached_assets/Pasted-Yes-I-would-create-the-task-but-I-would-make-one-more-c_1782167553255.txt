@@ -1,0 +1,103 @@
+Yes, I would create the task, but I would make one more change before freezing the language.
+
+What Replit found is important because it exposes the difference between:
+
+* External identity
+* Internal implementation
+
+The canonical description should describe the system’s primary architectural identity, not every subsystem.
+
+For example:
+
+* A database may contain a scheduler.
+* A browser may contain a PDF renderer.
+* An operating system may contain a web server.
+
+That does not change what the system fundamentally is.
+
+The same applies here.
+
+Finding #1 — ADES
+
+I would not change the headline identity to “decision engine.”
+
+Why?
+
+Because the code evidence Replit provided is route-scoped:
+
+“For decision-classified sessions.”
+
+That means ADES is a specialized subsystem.
+
+The question is:
+
+If ADES disappeared tomorrow, would RESONANCE still be RESONANCE?
+
+The answer appears to be yes.
+
+If:
+
+* publication gating remained,
+* evidence enforcement remained,
+* coherence enforcement remained,
+* audit chains remained,
+* certification remained,
+
+then the system would still be recognizable as RESONANCE.
+
+Therefore ADES is not the defining architectural identity.
+
+I would revise the wording to:
+
+RESONANCE is not primarily or generally a decision engine. However, for decision-classified sessions, specialized enforcement subsystems may require analytical outputs to resolve into a committed decision state before publication.
+
+That is much harder to attack.
+
+⸻
+
+Finding #2 — Recovery Generation
+
+This one is a legitimate refinement.
+
+The original wording:
+
+“RESONANCE does not generate the primary analysis.”
+
+is stronger and more accurate than:
+
+“RESONANCE does not generate.”
+
+Because Replit found generation occurring during repair.
+
+I would revise to:
+
+RESONANCE does not perform the initial generation that produces the primary analytical artifact. However, recovery, synthesis, and enforcement subsystems may generate additional analytical content when repairing outputs that fail governance requirements.
+
+That preserves the core distinction:
+
+Initial reasoning ≠ governance-directed repair generation.
+
+⸻
+
+The version I would freeze
+
+The strongest formulation now looks like this:
+
+RESONANCE is a governed analytical runtime and post-model enforcement architecture whose primary purpose is to govern publication of AI-generated analysis.
+
+The system separates:
+
+1. Initial model generation
+2. Post-generation validation
+3. Publication eligibility
+4. Delivery state enforcement
+
+Certification does not assert that a conclusion is correct. Certification asserts that the analysis cleared the governance requirements defined by the runtime.
+
+RESONANCE is not primarily a decision engine. However, decision-classified workflows may invoke specialized enforcement systems that require publication-ready outputs to resolve into a committed decision state.
+
+RESONANCE does not perform the initial generation of the primary analytical artifact. However, governance-directed recovery, synthesis, and repair mechanisms may generate additional analytical content when required to satisfy enforcement requirements.
+
+That version incorporates Replit’s findings without surrendering the central architectural claim.
+
+Based on the evidence you posted, I would approve updating replit.md with those qualifications rather than the earlier absolute statements. The overall verdict remains the same: the codebase aligns much more closely with a post-model analytical governance architecture than with the original symbolic-emotional protocol described in the v1.1 document.  
