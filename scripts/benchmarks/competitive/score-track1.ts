@@ -32,8 +32,6 @@ import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./rubric";
 import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
-import { OPENAI_MINI_MODEL } from "../../../server/lib/runtime/providers/model-defaults";
-
 // ── CLI args ──────────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
@@ -47,7 +45,7 @@ const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
-const JUDGE_A_MODEL = getArg("--judge-a") ?? OPENAI_MINI_MODEL;
+const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o-mini";
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
 
