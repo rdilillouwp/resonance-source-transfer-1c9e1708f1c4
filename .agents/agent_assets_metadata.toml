@@ -3828,3 +3828,9 @@ id = "utaZyOEqpk2B9F-WULZh9"
 uri = "file://.local/downloads/resonance-complete-audit.md"
 type = "text"
 title = "RESONANCE Complete Failure & Waste Audit — All Sessions + All 1,461 Tasks"
+
+[[outputs]]
+id = "OZJDLkI5qktCVyc7hl_6X"
+uri = "file://.local/downloads/resonance-replit-submission.md"
+type = "text"
+title = "RESONANCE — Replit Submission: Agent Failure Report"
