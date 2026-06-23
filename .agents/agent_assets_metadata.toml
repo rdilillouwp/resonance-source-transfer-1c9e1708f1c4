@@ -3834,3 +3834,9 @@ id = "OZJDLkI5qktCVyc7hl_6X"
 uri = "file://.local/downloads/resonance-replit-submission.md"
 type = "text"
 title = "RESONANCE — Replit Submission: Agent Failure Report"
+
+[[outputs]]
+id = "r-Ko_Pz6WcJL1KuOZFLzi"
+uri = "file://.local/downloads/resonance-master-audit.md"
+type = "text"
+title = "RESONANCE Master Audit — Complete Record (8.7MB, 131,348 lines)"
