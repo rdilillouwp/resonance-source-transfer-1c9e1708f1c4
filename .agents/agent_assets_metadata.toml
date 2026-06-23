@@ -3816,3 +3816,15 @@ id = "AlifBUB2z9LHjRULeT3iq"
 uri = "file://.local/downloads/resonance-agent-failure-audit.md"
 type = "text"
 title = "RESONANCE Agent Failure & Waste Audit — All Sessions"
+
+[[outputs]]
+id = "mbzSTex4xLrAI4LYZXv1S"
+uri = "file://replit.md"
+type = "text"
+title = "replit.md — Agent Mandates & Project Overview"
+
+[[outputs]]
+id = "utaZyOEqpk2B9F-WULZh9"
+uri = "file://.local/downloads/resonance-complete-audit.md"
+type = "text"
+title = "RESONANCE Complete Failure & Waste Audit — All Sessions + All 1,461 Tasks"
