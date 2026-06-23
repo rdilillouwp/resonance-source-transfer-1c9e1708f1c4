@@ -8379,14 +8379,34 @@ async function applyFinalIntentGuard(
         const lines = rawText.split("\n");
         let found = false;
         const collected: string[] = [];
+        // Strip markdown heading markers (##, ###) and bold/italic markers (**, *, __, _)
+        // from a trimmed+uppercased line before comparing against canonical field labels.
+        // The LLM occasionally wraps headers in markdown formatting (e.g. **WHAT THIS IS
+        // REALLY ABOUT** or ## WHERE THIS GETS COMPLICATED) even when the canonical shell
+        // instructs plain-text headers. Exact-string comparison silently fails for all 4
+        // fields, producing a canned envelope. Stripping here makes the parser robust to
+        // LLM formatting variation without weakening the semantic match.
+        function normalizeLine(s: string): string {
+          return s
+            .replace(/^#+\s*/, "")          // strip leading # heading markers
+            .replace(/^[*_]+/, "")          // strip leading bold/italic markers
+            .replace(/[*_]+$/, "")          // strip trailing bold/italic markers
+            .replace(/:$/, "")              // strip trailing colon (already handled above, belt+suspenders)
+            .trim();
+        }
+        const labelUpper = label.toUpperCase();
+        const fieldLabelsUpper = CORE_FIELD_LABELS.map(fl => fl.toUpperCase());
         for (let i = 0; i < lines.length; i++) {
           const trimmed = lines[i].trim().toUpperCase();
-          if (trimmed === label.toUpperCase() || trimmed === label.toUpperCase() + ":") {
+          const normalized = normalizeLine(trimmed);
+          const isLabel = trimmed === labelUpper || trimmed === labelUpper + ":" || normalized === labelUpper;
+          if (isLabel) {
             found = true;
             continue;
           }
           if (found) {
-            if (CORE_FIELD_LABELS.some(fl => trimmed === fl || trimmed === fl + ":")) break;
+            const isBoundary = fieldLabelsUpper.some(fl => trimmed === fl || trimmed === fl + ":" || normalizeLine(trimmed) === fl);
+            if (isBoundary) break;
             collected.push(lines[i]);
           }
         }
