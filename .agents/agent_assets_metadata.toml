@@ -3810,3 +3810,9 @@ id = "OvCg2w-INr3PRPR_MnJQx"
 uri = "file://.local/downloads/waste-audit-20260622.md"
 type = "text"
 title = "RESONANCE Waste Audit — Complete Record (2026-06-22)"
+
+[[outputs]]
+id = "AlifBUB2z9LHjRULeT3iq"
+uri = "file://.local/downloads/resonance-agent-failure-audit.md"
+type = "text"
+title = "RESONANCE Agent Failure & Waste Audit — All Sessions"
