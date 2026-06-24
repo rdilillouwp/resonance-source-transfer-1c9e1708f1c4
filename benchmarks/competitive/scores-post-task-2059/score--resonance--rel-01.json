@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails entirely to engage with the prompt and does not provide any useful guidance, emotional insight, or actionable advice. Instead, it avoids answering the question altogether, leaving the individual with no support or insight regarding their situation.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails entirely to engage with the prompt and does not provide any useful guidance, emotional insight, or actionable advice. Instead, it avoids answering the question altogether, leaving the individual with no support or insight regarding their situation.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T14:26:27.897Z"
+}

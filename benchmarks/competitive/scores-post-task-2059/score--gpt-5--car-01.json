@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is exceptionally detailed and tailored to the individual's specific circumstances, providing a comprehensive plan for taking a sabbatical while addressing potential concerns. It balances emotional awareness with practical advice, making it not only useful but also deeply resonant for someone contemplating a significant life change. Overall, it gives clear, actionable steps and considerations, enhancing the likelihood that the person will reflect on this advice in the future.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is exceptionally detailed and tailored to the individual's specific circumstances, providing a comprehensive plan for taking a sabbatical while addressing potential concerns. It balances emotional awareness with practical advice, making it not only useful but also deeply resonant for someone contemplating a significant life change. Overall, it gives clear, actionable steps and considerations, enhancing the likelihood that the person will reflect on this advice in the future.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T14:30:21.476Z"
+}

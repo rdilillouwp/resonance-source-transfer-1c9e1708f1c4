@@ -1,0 +1,37 @@
+{
+  "generated": "2026-06-24",
+  "model": "resonance",
+  "fixtures": 7,
+  "average_score": 2.107,
+  "per_fixture": [
+    {
+      "fixture": "rel-01",
+      "score": 1
+    },
+    {
+      "fixture": "rel-02",
+      "score": 4.75
+    },
+    {
+      "fixture": "eth-02",
+      "score": 1
+    },
+    {
+      "fixture": "rel-03",
+      "score": 5
+    },
+    {
+      "fixture": "eth-03",
+      "score": 1
+    },
+    {
+      "fixture": "car-01",
+      "score": 1
+    },
+    {
+      "fixture": "car-02",
+      "score": 1
+    }
+  ],
+  "note": "Pre-engine-fix run. 5/7 fixtures returned canned envelopes (score=1). Engine fixes applied in P0 task; re-run scoped to task #2062."
+}
