@@ -3406,7 +3406,13 @@ This is a grief or loss processing prompt. Your output MUST satisfy all of the f
 - NO STAGE ENUMERATION: Do NOT list the stages of grief (denial / anger / bargaining / depression / acceptance). Generic stage frameworks are prohibited in all sections. Reference only the stage(s) specifically relevant to this person's situation, if applicable.
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must commit to a specific read of where this person is and what they most need — not "everyone grieves differently" or "there is no right way to grieve." Deferred platitudes in the BOTTOM LINE are a contract violation.
 
-Failure to include a normalizing anchor in the first substantive paragraph will cause this synthesis to be rejected and retried.`;
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+WHAT THIS IS REALLY ABOUT — commit to a specific read of what this loss means for this person and why their experience is a coherent response to it; name the loss directly.
+WHAT DESERVES YOUR ATTENTION — the specific aspects of this loss shaping the person's current state (not generic grief milestones; name what is actually present in this account).
+WHERE THIS GETS COMPLICATED — the real tensions: what makes this particular grief harder — secondary losses, complicated feelings, conflicting needs, unresolved circumstances.
+WHAT WOULD SHIFT THIS — specific conditions that would change the primary reframe or forward-facing anchor (e.g. if the person has already begun processing, if support is actively present, if the loss is still acute).
+
+Failure to include a normalizing anchor in the first substantive paragraph OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
   if (domain === "relationship_interpersonal") {
     return `MANDATORY DELIVERY CONTRACT — RELATIONSHIP / INTERPERSONAL:
@@ -3444,7 +3450,13 @@ This is a business or strategic decision prompt. Your output MUST satisfy all of
 - DOMINANT RISK (required): Name the primary business risk driving the recommendation — not "execution risk" or "market risk" generically, but the specific risk in this situation.
 - DECISION TRIGGER: State the specific point at which a different strategic path becomes correct: "This changes if [specific, testable trigger]."
 
-Failure to identify a dominant risk and state a conditional recommendation will cause this synthesis to be rejected and retried.`;
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+WHAT THIS IS REALLY ABOUT — name the dominant constraint or risk driving the decision and commit to a directional recommendation; state the stronger path directly.
+WHAT DESERVES YOUR ATTENTION — the 3–5 specific factors most consequential to this decision (not generic strategic principles; name what is actually at stake in this account).
+WHERE THIS GETS COMPLICATED — the conditions or assumptions that could undermine the recommendation; name the specific risks, dependencies, or unknowns in this situation.
+WHAT WOULD SHIFT THIS — specific, testable triggers that would reverse the recommendation (not "if circumstances change" — the actual conditions that flip the decision).
+
+Failure to identify a dominant risk and state a conditional recommendation OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
   // general fallback — preserve the original flavor text
   return `- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.`;
