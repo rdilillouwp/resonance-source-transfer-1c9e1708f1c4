@@ -3266,7 +3266,7 @@ function renderRouteContractBullets(family: SynthesisRouteFamily): string {
 // MANDATORY DELIVERY CONTRACT into the synthesis prompt. Runs at synthesis time,
 // not at classification time — no routing changes required.
 
-type PersonalAdvisoryDomainSubtype =
+export type PersonalAdvisoryDomainSubtype =
   | "grief_loss"
   | "health_ethics_safety"
   | "relationship_interpersonal"
@@ -3389,14 +3389,14 @@ async function classifyPersonalAdvisoryDomainViaLLM(
  * introduce a one-off variant; the enforcement contract depends on exact label
  * equality across all domains.
  */
-const PAR_CORE_READ_HEADERS = Object.freeze({
+export const PAR_CORE_READ_HEADERS = Object.freeze({
   reallyAbout: "WHAT THIS IS REALLY ABOUT",
   deserves: "WHAT DESERVES YOUR ATTENTION",
   complicated: "WHERE THIS GETS COMPLICATED",
   wouldShift: "WHAT WOULD SHIFT THIS",
 } as const);
 
-function buildPersonalAdvisoryDomainContract(domain: PersonalAdvisoryDomainSubtype): string {
+export function buildPersonalAdvisoryDomainContract(domain: PersonalAdvisoryDomainSubtype): string {
   const { reallyAbout, deserves, complicated, wouldShift } = PAR_CORE_READ_HEADERS;
   if (domain === "health_ethics_safety") {
     return `MANDATORY DELIVERY CONTRACT — SAFETY / CONFIDENTIALITY ETHICS:
