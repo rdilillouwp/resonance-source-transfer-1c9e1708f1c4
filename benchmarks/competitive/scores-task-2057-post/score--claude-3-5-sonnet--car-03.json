@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response offers sound, specific advice tailored to the individual's financial situation. It effectively breaks down the reasons against buying a house now while providing actionable steps for improvement. The emotional complexity of the relationship is also considered, enhancing the overall quality of the response.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly contradicts the person's social pressure with clear, load-bearing reasoning tied to their specific numbers ($67K debt, $52K income, 6.8% rate). It takes a decisive stance while acknowledging genuine complexity (the rent vs. mortgage interest framing), provides concrete next steps, and raises a critical non-financial issue (unmarried property ownership) that most generic advice misses. The response is honest about uncertainty where it exists and confident where the math supports it.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:49:13.294Z"
+}

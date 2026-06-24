@@ -1,0 +1,47 @@
+{
+  "rel-01-r2": {
+    "sessionId": 32002
+  },
+  "biz-03-r3": {
+    "sessionId": 32005
+  },
+  "biz-03-r2": {
+    "sessionId": 32004
+  },
+  "biz-03-r1": {
+    "sessionId": 32003
+  },
+  "rel-01-r1": {
+    "sessionId": 32006
+  },
+  "rel-02-r1": {
+    "sessionId": 32007
+  },
+  "rel-01-r3": {
+    "sessionId": 32008
+  },
+  "rel-02-r2": {
+    "sessionId": 32009
+  },
+  "grief-01-r1": {
+    "sessionId": 32011
+  },
+  "rel-02-r3": {
+    "sessionId": 32010
+  },
+  "grief-01-r2": {
+    "sessionId": 32012
+  },
+  "grief-01-r3": {
+    "sessionId": 32013
+  },
+  "grief-03-r1": {
+    "sessionId": 32014
+  },
+  "grief-03-r2": {
+    "sessionId": 32015
+  },
+  "grief-03-r3": {
+    "sessionId": 32016
+  }
+}

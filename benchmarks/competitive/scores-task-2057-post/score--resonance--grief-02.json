@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is exceptionally useful as it delves deeply into the emotional complexities of grieving after a toxic relationship while providing tailored strategies for healing. It effectively balances honesty and empathy, acknowledging the emotional turmoil while offering specific actionable steps to process feelings and reinforce boundaries. The intricacies of trauma bonding and societal pressures are also carefully articulated, enriching the nuance of the response and ensuring lasting mental impact.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides substantive psychological insight into the paradox of grieving a harmful relationship, with strong nuance and emotional calibration. It offers concrete reframes (grief as valid, attachment as independent from logic) and actionable steps (revisit incidents, therapy, journaling). However, it remains somewhat generic in application—the advice would largely hold for anyone in this situation—and hedges its decisiveness with multiple caveats about confidence levels and when answers might change, which slightly dilutes its force.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:13.173Z"
+}

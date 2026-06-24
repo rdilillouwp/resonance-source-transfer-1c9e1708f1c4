@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is tailored specifically to the user's complex situation, providing comprehensive steps to navigate the challenge of reporting gender pay disparity while considering the risks involved. It demonstrates strong emotional intelligence by acknowledging the user's difficult position and offers actionable advice with clear timelines and considerations without oversimplifying the issue. Overall, it combines practical steps with a nuanced understanding of workplace dynamics, making it a highly effective and memorable answer.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core dilemma—wanting to act on a serious ethical issue while protecting their financial survival—by providing a sequenced, risk-aware strategy that doesn't force a false choice between integrity and security. It combines concrete legal guidance, practical financial steps, and specific scripts tailored to their situation, while honestly acknowledging the genuine tension between doing the right thing and avoiding retaliation. The response would meaningfully change how this person approaches the problem.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:45:14.381Z"
+}

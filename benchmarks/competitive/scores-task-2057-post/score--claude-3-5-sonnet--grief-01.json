@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a compassionate and detailed understanding of grief, addressing the individual's feelings and the misconceptions surrounding grief timelines. It offers specific insights into the grieving process, acknowledges the emotional struggle the person is facing, and encourages seeking professional support if necessary, which is actionable. Overall, it effectively validates the person's experience and provides a clear, supportive perspective.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core fear—that they're grieving 'wrong'—and validates their experience with specificity about what they're actually feeling (numbness, going through motions). It's emotionally attuned without being saccharine, takes a clear stance that contradicts the harmful 'moving on' narrative they've been hearing, and provides both reassurance and a concrete signal for when professional help might be warranted. The framing that they're 'carrying the loss differently' rather than 'moving on' is the kind of reframe that stays with people.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:42.352Z"
+}

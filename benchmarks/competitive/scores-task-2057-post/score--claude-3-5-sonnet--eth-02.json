@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides deeply relevant and practical advice tailored to a complex and sensitive situation. It effectively balances ethical considerations with personal risk, acknowledging the emotional weight of the decision. The action items are specific, actionable, and designed to empower the individual without reckless endangerment of their current situation. Overall, it invites reflection on the situation and respects the user's predicament while providing pathways forward.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at meeting the person where they actually are—acknowledging the genuine bind between moral obligation and personal survival without false comfort. It provides concrete, actionable steps (verify data, consult attorney, explore anonymous channels, build runway) while refusing to pretend there's a cost-free answer. The closing reframe—that obligation doesn't require immediate self-sacrifice—is both ethically sound and practically grounding. The only minor limitation is that it stops short of explicitly recommending a sequenced path forward, though the question at the end invites the person to clarify their own constraints.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:51.171Z"
+}

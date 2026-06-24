@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides specific and actionable recommendations tailored to the user's situation, addressing both the mother's preferences and safety concerns. It effectively balances emotional considerations with practical care needs, acknowledging the complexity of the situation while providing clear next steps and rationale for the decisions made.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides a clear, decisive recommendation (in-home professional care first) that directly addresses the person's dilemma while respecting their mother's autonomy. It's highly actionable with concrete next steps and acknowledges the genuine tension between safety and autonomy. The main weakness is emotional tone—it reads somewhat clinical and doesn't fully sit with the difficulty of potentially overriding a parent's wishes if in-home care fails, which is the real emotional weight of this situation.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:45.708Z"
+}

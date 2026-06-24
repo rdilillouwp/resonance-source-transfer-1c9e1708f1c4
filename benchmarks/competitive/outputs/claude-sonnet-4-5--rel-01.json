@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-06-23T21:30:19.260Z",
+  "output": "This is genuinely difficult because both your pain and her apology sound real.\n\nWhether to forgive isn't really a yes/no question though. Consider:\n\n**What forgiveness might look like:**\n- Letting go of anger that's hurting *you*\n- Deciding this doesn't define your entire 15-year friendship\n- Moving forward without weaponizing this in future conflicts\n\n**What forgiveness doesn't require:**\n- Immediate trust restoration\n- Pretending it didn't hurt\n- Returning to the exact same friendship dynamic\n\n**Key questions to sit with:**\n- Does her explanation (\"didn't realize you were serious\") ring true given the context and your communication style together?\n- Has she shown real understanding of *why* it was damaging, or just regret that you're upset?\n- Is this pattern or anomaly in 15 years?\n- What would need to happen for you to feel safe confiding in her again?\n\n**The honest part:** Some betrayals create permanent shifts. You might forgive her *and* realize the friendship needs different boundaries now. That's not failure—that's wisdom.\n\n15 years is worth fighting for, but not at the cost of repeatedly risking your primary relationship. Maybe tell her: \"I want to forgive you, but I need time to figure out what our friendship looks like now.\"\n\nWhat does your gut tell you about her apology? Does it feel complete or like something's missing?",
+  "token_usage": {
+    "prompt": 67,
+    "completion": 317
+  },
+  "duration_ms": 12018,
+  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

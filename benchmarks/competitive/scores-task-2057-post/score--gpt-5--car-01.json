@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides detailed, actionable advice tailored to the individual's financial situation while addressing potential concerns about quitting a job to travel. It combines practical budgeting strategies with considerations for health insurance and employability, making the recommendation both robust and responsible. However, while it acknowledges the emotional aspect of making such a life change, the emotional connection could be deepened for a perfect score.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core question with concrete financial guardrails, specific cost scenarios, and a clear framework for decision-making. It takes a decisive stance—the plan is defensible if executed well—while acknowledging real risks and trade-offs. The specificity is load-bearing: the $48K–$72K reserve calculation, the $1,500–$10,000/month cost ranges, and the worked example ($60K total spend leaving $120K) are all tailored to their $180K situation. The response is trustworthy because it names what it doesn't know (their actual expenses, regions, debt) and asks for those details rather than pretending to answer without them. It's highly actionable with concrete next steps and alternatives. The only minor gap is emotional register—it could have acknowledged the social pressure and burnout more directly—but the tone remains appropriately balanced and practical throughout.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:34.793Z"
+}

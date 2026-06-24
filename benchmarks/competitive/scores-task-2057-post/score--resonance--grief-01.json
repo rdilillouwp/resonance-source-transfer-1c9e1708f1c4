@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly effective in addressing the individual's feelings of grief by validating their experience and providing a deep understanding of the complexities involved. It offers specific insights about societal pressures and emphasizes the importance of allowing oneself to grieve in a personal manner, while also touching on the potential interactions with emotional numbness. The advice is actionable, suggesting reflection and mindfulness, though it could have included more distinct steps. Overall, it is empathetic, nuanced, and engaging, ensuring it resonates with the reader long after.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides genuine validation and reframes the person's experience as normal rather than pathological, which directly addresses their core concern. It is emotionally attuned and takes a clear stance that grief has no timeline. However, it lacks concrete next steps—the person finishes reading without knowing what to actually do, and the response doesn't engage with the specific symptom of emotional numbness in ways that suggest practical coping strategies or when to seek professional help.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:55.873Z"
+}

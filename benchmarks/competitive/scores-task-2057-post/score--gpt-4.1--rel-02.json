@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively navigates the complexities of the situation, providing actionable advice tailored to the individual's relationship with both their brother and parents. It balances consideration for the brother's feelings with the potential impact on the parents, offering a nuanced view of family dynamics while encouraging open communication and support. The specifics of the advice are directly linked to the details of the prompt, making it memorable and relevant.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response provides solid, thoughtful guidance that genuinely helps the person think through a complex family dilemma. It avoids false certainty while offering concrete next steps (talk to brother first, help him prepare, set boundaries). The main weakness is that it doesn't take a clear enough stance on the core tension—whether the person should ultimately tell their parents if the brother refuses—leaving the final decision entirely to the person despite having enough information to offer a more decisive recommendation.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:36:03.242Z"
+}

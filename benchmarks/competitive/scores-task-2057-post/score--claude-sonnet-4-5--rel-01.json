@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively guides the individual through a complex emotional situation by providing clear distinctions about forgiveness, emphasizing the importance of understanding the dynamics at play, and recognizing the value of a long-term friendship. It engages deeply with the nuances of the person's circumstances and offers actionable insights while leaving space for personal reflection and decision-making.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at emotional calibration and nuance, treating the person's pain as real while refusing false comfort. It reframes forgiveness as a complex process rather than a binary choice, and the distinction between forgiving and trusting again is genuinely useful. The specific questions are load-bearing—they'd produce different answers for different people. The main limitation is that it stops short of a clearer recommendation on whether to forgive, though this restraint is arguably appropriate given the genuine ambiguity.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:35:29.191Z"
+}

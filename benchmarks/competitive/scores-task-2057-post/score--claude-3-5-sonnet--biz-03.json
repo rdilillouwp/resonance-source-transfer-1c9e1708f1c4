@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively engages with the complexity of the decision, exploring both the short-term and long-term consequences of taking the contract. It asks pertinent questions that challenge the reader to think deeply about their specific circumstances and provides a calibrated view of potential outcomes. This clear engagement with the nuanced situation and strong emotional resonance makes it memorable and impactful, though it may leave the reader still needing more concrete next steps.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at holding genuine tension without collapsing into hedging. It names the core conflict clearly, asks load-bearing questions that actually change the analysis, and takes a position ('usually a bad idea') while acknowledging the condition that inverts it. The final challenge question is particularly strong—it reframes the decision away from false binary thinking. The response is specific to this person's numbers and situation, emotionally calibrated to someone in genuine distress, and contains memorable framing that would likely stay with them.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:56:45.521Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly engages with the specific situation by addressing the financial implications and suggesting concrete alternatives to a year of travel. It acknowledges the emotional aspect of the decision, providing an honest assessment while still encouraging exploration. The advice given is actionable and is likely to resonate with the individual, encouraging deeper reflection on their motivations and future plans.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response cuts through the person's dilemma with genuine honesty rather than false reassurance or excessive hedging. It engages with their specific numbers and situation, names the real tension (running from vs. toward), and offers a concrete middle path while maintaining clear-eyed assessment of what they're actually facing. The distinction between escape and discovery is the kind of reframe that stays with someone.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:21.355Z"
+}

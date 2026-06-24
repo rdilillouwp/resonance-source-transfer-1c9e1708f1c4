@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the specific decision of whether to accept investment or remain bootstrapped, providing detailed analysis of valuation, growth potential, and implications of equity dilution. It balances emotional considerations and practical advice, offering several clear strategies and scenarios. While it could enhance emotional intelligence with more direct acknowledgment of the stress of decision-making, overall, it provides a comprehensive, actionable framework for evaluation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is comprehensive and well-structured but fails to deliver what the founder actually needs: a clear recommendation grounded in their specific situation. It repeatedly hedges with 'it depends' and 'ultimately, your decision' despite having concrete data ($180K ARR, 15% MoM growth, specific offer terms) that should enable a more decisive stance. The repeated use of 'inferred estimate' undermines trustworthiness by suggesting uncertainty about basic facts the founder provided. While it covers relevant considerations, it reads like generic VC decision-making advice rather than analysis tailored to this founder's position.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 2.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:56:22.729Z"
+}

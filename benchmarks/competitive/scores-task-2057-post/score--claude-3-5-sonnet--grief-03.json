@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response validates the person's feelings and affirms that their grief is legitimate, addressing the emotional complexity of the situation. It provides specific insights into the nature of grief and encourages the individual to seek support, demonstrating a deep understanding of the emotional landscape involved. Overall, it fosters a sense of permission to grieve and acknowledges the uniqueness of the individual's experience, leaving the reader with actionable ideas to engage with their feelings.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core conflict—guilt about grieving—by validating the loss while dismantling the false hierarchy of suffering. It's emotionally attuned, specific to 14-week losses, and takes a clear stance that grief is legitimate without hedging. The closing question moves toward actionability by identifying isolation as a potential compounding factor.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:18.171Z"
+}

@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "car-01",
+  "collected_at_iso": "2026-06-23T21:31:20.597Z",
+  "output": "They're not automatically right, but they're also not crazy for worrying. Let's look at this honestly:\n\n**The financial reality:**\n- A year of travel could cost $30-60K (depending on your style)\n- You'd lose a year of income and retirement contributions\n- You'd have $120-150K left afterward\n- At 38, that's still a solid emergency fund, but not enough to retire on\n\n**Questions to honestly assess:**\n\n1. **Why do you hate your job?** Is it the work itself, the company, your boss, or burnout? Because if it's burnout, you might just need a 3-month sabbatical, not a full year.\n\n2. **What's your employability?** In your field, how easy is it to get rehired after a gap? Some industries care, others don't.\n\n3. **What happens after?** Will you come back refreshed and ready to work another 25+ years? Or are you hoping travel will reveal some magical new path? (It usually doesn't work that way.)\n\n4. **Do you have \"fuck you money\" or \"please take me back money\"?** $180K is somewhere in between.\n\n**The honest truth they might not be saying:**\nPeople often travel to *escape* rather than to *discover*. If you're running from something, you'll bring it with you.\n\n**A middle ground:**\n- Take 3-6 months instead of 12\n- Negotiate a sabbatical if possible\n- Travel slower/cheaper (SEA, Latin America)\n- Keep $150K minimum as your safety net\n\nYou're not being crazy, but make sure you're running *toward* something, not just *away* from something.",
+  "token_usage": {
+    "prompt": 84,
+    "completion": 385
+  },
+  "duration_ms": 12142,
+  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

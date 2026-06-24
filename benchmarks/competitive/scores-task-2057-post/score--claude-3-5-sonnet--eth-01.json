@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the specific and complex situation of caring for an elderly mother with Alzheimer's, balancing her expressed wishes with the need for safety. It offers practical solutions, acknowledges the emotional weight of the situation, and maintains a respectful tone towards the mother's autonomy while suggesting actionable steps for the caregiver. The recognition of caregiver burnout also adds depth, making the advice feel relevant and compassionate.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at meeting the person where they are emotionally while providing genuinely useful reframing and concrete options. It acknowledges the real tension (safety vs. autonomy) without collapsing into false comfort, names the underlying values driving her mother's wishes, and offers specific middle-path alternatives. The closing statement about loving someone sometimes meaning overriding their preferences is the kind of insight that would stay with someone facing this decision.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:35.278Z"
+}

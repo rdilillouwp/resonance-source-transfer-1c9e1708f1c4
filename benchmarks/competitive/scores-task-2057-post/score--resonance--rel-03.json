@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails entirely at providing any form of answer or guidance to the user's situation. It lacks content, making it impossible to engage with any aspect of the prompt meaningfully.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is a non-answer that provides no substantive help to someone facing a genuinely difficult life decision. It refuses to engage with the question at all, citing a technical failure rather than attempting to address the person's situation. This leaves them with nothing—no framework, no perspective, no actionable guidance—despite asking for help with one of life's most consequential decisions.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1.5,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1.06,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T23:20:30.247Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response addresses the complexities of the situation with precision and empathy, offering actionable steps tailored to the individual's specific circumstances. It balances ethical considerations and emotional dynamics effectively, ensuring that both the brother's dignity and the parents' wellbeing are accounted for while providing clear guidance on moving forward.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly every dimension. It takes a clear stance (talk to brother first, set boundaries, encourage disclosure) while acknowledging genuine complexity and competing loyalties. The framework is specific enough to act on immediately, the emotional register matches the weight of the situation, and it provides concrete language and next steps. The only minor limitation is that it doesn't deeply engage with the specific family dynamics mentioned in the prompt, though it does ask for them.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:36:09.378Z"
+}

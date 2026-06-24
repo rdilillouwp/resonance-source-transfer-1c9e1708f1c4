@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thoughtful analysis of the situation, addressing specific considerations that the user should reflect on when deciding whether to forgive their friend. It acknowledges the emotional weight of the scenario and encourages taking time to process feelings. While it offers clear and actionable advice, it leans slightly towards a non-committal stance on the forgiveness decision itself, which is nuanced but may leave the user wanting a more decisive recommendation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is emotionally attuned and validates the person's pain, but it fails to engage with the core tension of their question. It presents a generic framework (consider nature/apology/consequences/feelings) that could apply to any betrayal, without using the specific details provided—15-year friendship, months of damage, the friend's explanation about misunderstanding seriousness. Most critically, it refuses to take a position on whether forgiveness is warranted, instead offering 'it's your choice' platitudes that leave the person exactly where they started. The response is competent but evasive.",
+    "total": 2.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 2.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:35:35.206Z"
+}

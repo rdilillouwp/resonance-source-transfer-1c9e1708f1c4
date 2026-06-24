@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the individual's feelings and encourages introspection about the situation, making it relevant and useful. It provides specific questions to consider, fostering a deeper understanding of the dynamics at play, which adds a rich layer of nuance. While it suggests actionable steps, it hedges slightly in the decisiveness dimension by framing the decision as not merely binary, and the memorable quality of the advice could be stronger.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at emotional calibration and nuance—it validates the person's frustration while genuinely challenging their framing without being dismissive. It identifies a real blind spot (the assumption that 'clearly strongest' and 'better liked' are separate from job performance) and reframes the decision as potentially containing useful feedback rather than pure politics. The main weakness is decisiveness: it stops short of actually recommending a path, instead asking what the manager said—which is good advice but leaves the person without a clear stance on whether they should stay or leave.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:45.157Z"
+}

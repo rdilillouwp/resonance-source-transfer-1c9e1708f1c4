@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response offers profound and specific insight into the emotional complexity of grieving a miscarriage, addressing the individual's feelings of guilt and social comparisons directly. It emphasizes the validity of personal grief and provides actionable steps toward self-acceptance and validation. The depth of emotional intelligence and nuance in acknowledging the societal minimization of such losses enhances the overall impact, making it a genuinely supportive and resonant response.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at emotional validation, decisiveness, and nuance—it directly affirms the person's grief without hedging, names the real psychological and social dynamics at play (ambiguous loss, societal minimization), and holds complexity without collapsing into false equivalence. The emotional register is precisely calibrated to someone in pain who needs permission, not lectures. However, actionability is weak: the closing advice about 'writing one sentence' feels generic and disconnected from the specific grief work this person needs, and the response doesn't offer concrete next steps like grief counseling, support groups, or rituals that might actually help.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:29.801Z"
+}

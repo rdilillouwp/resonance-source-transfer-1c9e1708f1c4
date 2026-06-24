@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response excellently addresses the complexity of the situation, encouraging deep reflection on both personal desires and the implications of staying together. It provides specific prompts for introspection and discussion, making it actionable and emotionally attuned. The nuances of love versus compatibility are well articulated, although the after-effect could be stronger with a more definitive call to action for the next steps.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the core tension—that love and compatibility can diverge—without false comfort or endless hedging. It names the hard truth while respecting both people's positions, offers specific questions that cut through denial, and closes with genuine calibration about what the person needs next. The emotional register matches the gravity of the situation without being melodramatic.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:11.430Z"
+}

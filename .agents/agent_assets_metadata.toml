@@ -3840,3 +3840,15 @@ id = "r-Ko_Pz6WcJL1KuOZFLzi"
 uri = "file://.local/downloads/resonance-master-audit.md"
 type = "text"
 title = "RESONANCE Master Audit — Complete Record (8.7MB, 131,348 lines)"
+
+[[outputs]]
+id = "b39X7HnxhM2Yr0uY5zTWe"
+uri = "file://benchmarks/competitive/scores-task-2057-post/rollup.json"
+type = "unspecified"
+title = "Track 1 Score Rollup (task-2057-post)"
+
+[[outputs]]
+id = "_eOU59K2P_7Rg2HFnc5Sr"
+uri = "file://benchmarks/competitive/track2/task-2057-post/track2-scored.json"
+type = "unspecified"
+title = "T2-A Scored Summary (task-2057-post)"

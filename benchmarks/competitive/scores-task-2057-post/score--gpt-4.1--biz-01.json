@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoroughly addresses the user's specific situation with detailed financial analysis and key questions to consider. It effectively weighs the pros and cons of both options, providing actionable insights and a clear recommendation. The emotional intelligence is strong, though could enhance its empathy slightly more regarding the stress of the decision. Overall, this is a well-rounded and thoughtful evaluation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides substantive, well-reasoned analysis tailored to the specific numbers and situation. It uses the growth rate to project future valuations, identifies the core tension (wait for better terms vs. accelerate now), and offers concrete negotiation guidance. The main weakness is decisiveness—it ultimately says 'it depends' rather than taking a clear stance, which slightly undercuts its force. The emotional register is professional but somewhat detached from the real stakes of this decision.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:56:15.320Z"
+}

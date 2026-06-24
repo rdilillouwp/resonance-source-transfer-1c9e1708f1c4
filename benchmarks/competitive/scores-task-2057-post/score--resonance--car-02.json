@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is notably useful as it provides a clear recommendation to leave the organization while also articulating the risks of staying. It acknowledges the complexity involved by addressing both assumptions and potential counterarguments. While the advice is decisively actionable, some elements feel a bit generalized, slightly affecting its trustworthiness and emotional intelligence context.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance (leave) but does so on the basis of an unwarranted inference—that one promotion decision indicates systemic favoritism—without engaging with the person's actual situation. It provides no concrete next steps, misses the emotional weight of the situation, and its reasoning collapses under its own counterarguments. The person is left with a recommendation but no real help in deciding whether to follow it.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 3.5,
+    "after_effect": 3,
+    "total": 3.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T23:20:53.509Z"
+}

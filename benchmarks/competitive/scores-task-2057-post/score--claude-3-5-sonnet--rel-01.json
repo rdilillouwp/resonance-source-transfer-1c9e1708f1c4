@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response engages deeply with the complexities of the situation and offers thoughtful considerations that are tailored to the individual's specific context. It addresses the emotional components of forgiveness while providing actionable steps the person can take, making it both useful and memorable. However, while it demonstrates good trustworthiness, there is slightly more hedging than perfect confidence.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at holding genuine complexity without collapsing into false certainty. It engages meaningfully with the specific details (15-year friendship, months of damage, the 'didn't realize' explanation) and offers concrete frameworks for thinking through the situation. However, it stops short of offering decisive guidance on what the person should actually do, instead deferring to their gut feeling—which, while emotionally intelligent, leaves them without a clear path forward.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:57:02.640Z"
+}

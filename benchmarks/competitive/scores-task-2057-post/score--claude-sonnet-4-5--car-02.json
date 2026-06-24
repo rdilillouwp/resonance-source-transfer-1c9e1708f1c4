@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly addresses the individual's frustration and provides a detailed analysis of both staying and leaving. It is specific to their situation, offering concrete steps to take and insight into the dynamics at play. The emotional intelligence is palpable, acknowledging the individual's feelings while providing actionable advice that encourages empowerment and self-assessment.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response cuts through the person's dilemma with both clarity and honesty. It validates their frustration, directly challenges the 'keep proving yourself' trap they're considering, and gives them a concrete next move (direct conversation + parallel job search) that puts them in control rather than waiting. The response acknowledges real complexity—that likability can matter—without letting that undermine its core insight: they've already proven themselves, and organizations don't typically reverse these patterns. The closing question invites them to gather information that will actually inform their decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:58:50.826Z"
+}

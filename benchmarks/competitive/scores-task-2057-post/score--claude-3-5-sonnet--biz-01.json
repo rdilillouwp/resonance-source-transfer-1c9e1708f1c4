@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive framework that engages with the specific details of the prompt, helping the user consider multiple aspects of their decision regarding investment versus bootstrapping. It balances mathematical assessment with qualitative questions, showing a nuanced understanding of entrepreneurship. The emotional register is mostly appropriate, though slightly more empathetic acknowledgment of the stress of such a decision could enhance it further.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides a strong framework that engages with the actual numbers and situation, avoiding generic platitudes. It asks genuinely useful follow-up questions tailored to the founder's position and acknowledges the real tension (speed vs. dilution). The main weakness is decisiveness—it presents a framework but stops short of actually recommending a direction, leaving the founder to synthesize. The emotional register is slightly clinical for what is clearly a high-stakes, anxiety-laden decision.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:56:09.516Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides profound validation for the individual's feelings of grief, emphasizing that their emotions are valid and significant. It demonstrates emotional intelligence by acknowledging the complexity of grief and offers actionable advice for reaching out for support. It effectively balances decisiveness in affirming the legitimacy of the individual's experience while allowing space for nuance regarding differing experiences of loss.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at emotional attunement and directly answers the core question with clarity and compassion. It validates the person's grief without hedging, and the framing that 'the bond and love you felt were real' is specific enough to the miscarriage context to be meaningful. However, it lacks deeper specificity about the particular guilt dynamic (comparing one's loss to others') and offers only generic next steps. The response is memorable and would likely help, but doesn't engage with the underlying comparison-guilt mechanism as thoroughly as it could.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:23.730Z"
+}

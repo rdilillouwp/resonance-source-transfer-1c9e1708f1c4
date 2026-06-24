@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response clearly addresses the individual's specific financial situation and provides tailored recommendations. It highlights the downsides of buying a home given their high student debt and lack of a down payment while also giving actionable steps and considerations, making it very relevant and helpful. The emotional register is appropriate, acknowledging the gravity of the decision without oversimplifying the complexities involved.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides substantive, well-reasoned guidance tailored to the person's specific numbers and situation. It takes a clear position (don't buy now) while acknowledging genuine complexity, and offers concrete next steps. The main weakness is emotional tone—it reads somewhat clinical and doesn't fully engage with the relational tension (partner wants to buy) that's likely driving the anxiety here.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:49:18.824Z"
+}

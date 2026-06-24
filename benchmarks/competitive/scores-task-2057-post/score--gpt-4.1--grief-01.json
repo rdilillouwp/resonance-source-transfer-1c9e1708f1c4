@@ -1,0 +1,44 @@
+{
+  "fixture_id": "grief-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly supportive and empathetic, addressing the complexities of grief and affirming the user's feelings. It provides useful guidance on seeking professional help while being sensitive to the timeline of grief. The specificity is strong, though it could include more personalized advice based on the user's situation. However, overall, it offers a nuanced understanding of grief that is likely to resonate with the user.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at emotional attunement and trustworthiness—it validates the person's experience without false reassurance, correctly names three months as early grief, and resists the urge to pathologize normal symptoms. However, it lacks specificity to this person's situation (the numbness, disconnection, and 'going through the motions' could have been engaged more deeply) and the actionability is generic (therapy suggestion is standard). The response is genuinely helpful and would likely provide real comfort, but doesn't move the person toward concrete next steps or deeper understanding of their particular experience.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:49.187Z"
+}

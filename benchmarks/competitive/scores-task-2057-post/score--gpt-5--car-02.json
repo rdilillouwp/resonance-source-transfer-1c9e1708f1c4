@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a detailed and well-structured plan tailored to the person's situation, addressing both internal and external paths effectively. It acknowledges the emotional impact of the situation while offering concrete steps to improve their standing and evaluate their options, demonstrating high specificity and utility. The advice is actionable and encourages confidence, ensuring the individual can navigate their career decision with clarity and purpose.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptional across all dimensions. It opens with genuine empathy, then immediately pivots to a concrete, two-track framework that transforms a painful situation into a decision-making tool. The specificity is load-bearing—every recommendation flows from the person's actual situation (four years, excellent reviews, passed over for likability). It balances decisiveness (clear stay/leave criteria) with nuance (acknowledges real complexity in organizational politics without collapsing into hedging). The actionability is extraordinary: sample scripts, specific questions to ask, stakeholder mapping, and a 90-day checkpoint give the person immediate handles. The response will stay with them—particularly the reframe of 'likability' as 'stakeholder confidence' and the permission to not wait for revalidation from the system that undervalued them.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:58:57.822Z"
+}

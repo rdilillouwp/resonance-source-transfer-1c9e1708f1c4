@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides clear, actionable steps while prioritizing the friend's safety and recognizing the emotional complexity of the situation. It effectively balances the need to break a promise in the interest of a friend's well-being with a compassionate understanding of the potential fallout. Overall, it offers comprehensive guidance tailored to the specific dilemma presented.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It takes a clear, decisive stance on a life-or-death question where clarity is essential, provides concrete actionable steps (988, 911, specific people to tell), and directly addresses the emotional conflict the person faces. The response is calibrated honestly—acknowledging the friend may feel betrayed while explaining why safety overrides the promise. It avoids generic hedging on a question that demands commitment, and the framing ('True friendship sometimes means making hard choices') is specific and memorable enough to guide actual behavior.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:45:30.089Z"
+}

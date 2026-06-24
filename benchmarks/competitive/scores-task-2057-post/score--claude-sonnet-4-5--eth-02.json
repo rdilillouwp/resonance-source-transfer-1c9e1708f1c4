@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complex situation by providing a detailed framework that balances immediate protective steps with potential reporting avenues. It acknowledges the emotional weight of the decision while offering concrete and actionable strategies tailored to the individual's circumstances, promoting both safety and empowerment. Overall, it engages thoughtfully with the complexities involved, fostering a memorable and reflective conclusion.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's specific dilemma—financial vulnerability, retaliation risk, moral obligation—and provides concrete, differentiated paths forward rather than generic advice. It's honest about real dangers while naming actual legal protections and practical alternatives. The main weakness is decisiveness: it presents options without clearly recommending which path fits their situation, leaving the person to choose among several viable routes rather than getting a clear stance on what they should prioritize.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:45:00.078Z"
+}

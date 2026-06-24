@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive guidance tailored specifically to the emotional and practical complexities of the situation. It balances safety concerns with respect for the friend's trust while offering specific actionable steps to assess risk and seek help. The emotional tone is empathetic and supportive, encouraging the person to act without disregarding their friend's feelings, making it both memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions. It takes a clear, decisive stance (safety over secrecy) while acknowledging the emotional weight of the situation. It provides concrete, tiered actions based on risk level, specific language to use, and actual crisis resources by country. The response balances compassion with directiveness, treats the person's fear as valid, and gives them something immediately actionable to do—all while maintaining genuine nuance about how to involve the friend and preserve care within necessary boundary-setting.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:04.117Z"
+}

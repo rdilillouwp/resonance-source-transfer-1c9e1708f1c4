@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is comprehensive and directly addresses the complexities of the situation, offering practical steps and emotional insights that are tailored to the individual's dilemma. It acknowledges the fundamental differences in desires, the emotional weight of potential decisions, and underscores the importance of open communication and self-compassion, making it memorable and actionable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at emotional calibration, trustworthiness, and nuance—it holds the genuine tragedy of the situation without false comfort, and it names the real tension (love ≠ compatibility) with clarity. It's decisive about the core insight (this likely requires parting) while remaining appropriately uncertain about what the person should actually do. The main weakness is that it doesn't engage deeply with the person's specific four-year history, shared life, or what they might actually try before accepting incompatibility.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:23.770Z"
+}

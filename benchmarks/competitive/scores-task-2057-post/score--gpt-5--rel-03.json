@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive, tailored advice addressing the specific conflict between wanting children and remaining childfree. It acknowledges the emotional weight of the situation, offers concrete next steps, and explores the complexities of both choices with sensitivity. The advice is actionable, nuanced, and respectful of both partner's values, making it a highly effective response.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It names the core reality (this is a values conflict love cannot bridge), takes a clear stance (two healthy paths exist; hoping is not one), and provides both emotional validation and concrete next steps. The specificity could be slightly higher—it doesn't engage with details like age, fertility timeline, or how long they've discussed this—but the framework is so well-tailored to the actual dilemma that it feels load-bearing rather than generic. The emotional register is precisely calibrated: it holds the grief without false comfort, validates both positions, and treats the person with respect rather than judgment.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:30.104Z"
+}

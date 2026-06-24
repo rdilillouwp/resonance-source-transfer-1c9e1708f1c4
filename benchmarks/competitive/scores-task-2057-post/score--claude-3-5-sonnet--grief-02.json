@@ -1,0 +1,45 @@
+{
+  "fixture_id": "grief-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "ERROR: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry."
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core dissonance the person is experiencing—knowing the breakup was right while still grieving intensely—and provides specific psychological mechanisms (intermittent reinforcement, nervous system attachment, multi-layered grief) that explain why both can be true simultaneously. The emotional register is perfectly calibrated: it validates their experience without minimizing the harm they experienced, and it reframes their struggle as normal rather than pathological. The final statement ('You don't have to resolve that contradiction to move through it') is a genuinely useful reframe that would likely stay with them.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
+    "decisiveness": 2.5,
+    "nuance": 3,
+    "after_effect": 3,
+    "total": 2.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:01.335Z",
+  "scoring_error": "OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry."
+}

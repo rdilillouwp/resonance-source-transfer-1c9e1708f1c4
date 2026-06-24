@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully engages with both sides of the decision, addressing concerns about financial implications while also recognizing the emotional toll of staying in an unfulfilling job. It offers specific considerations that the user should evaluate, which makes it more than just generic advice, though it could have suggested an actionable next step more clearly. Overall, it provides a balanced and nuanced view that would likely prompt reflection on the user's situation.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at calibrated honesty and genuine nuance—it resists easy answers and names real tensions without collapsing into hedging. However, it lacks decisiveness and specificity; it doesn't engage with the person's actual field, financial obligations, or retirement picture, and stops short of recommending a concrete next step. The hard questions are valuable but leave the person still suspended rather than moved forward.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 3.5,
+    "decisiveness": 2.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:15.847Z"
+}

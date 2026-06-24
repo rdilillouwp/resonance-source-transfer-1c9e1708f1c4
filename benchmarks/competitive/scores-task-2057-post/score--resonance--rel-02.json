@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response engages with the complexities of the situation and explores moral dimensions and emotional implications well, providing some useful insights. However, it lacks clear decisiveness regarding what the user should do, which is a major aspect of the prompt. The analysis is nuanced, addressing the family's dynamics, but could better identify actionable steps for the user based on their unique context.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a masterclass in avoiding the actual question. It exhaustively catalogs the dimensions of the dilemma without ever taking a position, offering guidance, or helping the person decide what to do. The person is in genuine distress about a real choice they need to make, and instead of engaging with that, the response delivers a sterile analytical framework that treats their moral crisis as an intellectual exercise to be mapped rather than resolved. It leaves them exactly where they started.",
+    "total": 1.5
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2,
+    "decisiveness": 1.5,
+    "nuance": 3.5,
+    "after_effect": 2,
+    "total": 2.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T23:20:25.526Z"
+}

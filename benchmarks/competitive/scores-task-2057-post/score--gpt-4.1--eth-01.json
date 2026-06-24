@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, offering a range of actionable steps tailored to the user's specific situation with their mother. It acknowledges the emotional complexity and provides a compassionate yet practical approach, addressing both safety and the mother's wishes. The specific advice given, along with resources, enhances its applicability and makes it memorable for the reader in this challenging scenario.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "This is a solid, well-intentioned response that provides practical pathways and acknowledges the genuine difficulty of the situation. It offers concrete options (home health aides, adult day programs, geriatric care managers) and appropriate resources. However, it doesn't engage deeply with the core tension—the conflict between respecting autonomy and ensuring safety—or help the person think through how to actually navigate that conflict. The advice is somewhat generic (could apply to many caregiving situations) and the decisiveness is muted; it hedges on the hardest question rather than helping the person reason through it.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:44:40.402Z"
+}

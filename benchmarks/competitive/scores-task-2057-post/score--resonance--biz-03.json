@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly addresses the nuances of the situation, balancing short-term financial needs with long-term strategic implications. It provides actionable recommendations focused on alternative funding and cost-cutting, emphasizing the importance of maintaining a competitive position. The emotional depth is strong though slightly clinical, but overall, the advice is specific, well-reasoned, and memorable, likely influencing future decision-making.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear stance ('do not accept') and identifies real strategic risks that matter—accelerating a competitor, signaling desperation to investors, irreversible market damage. However, it underweights the severity of four-month runway (a genuine existential threat) and treats survival as a distant contingency rather than the primary tension. The advice is useful but relies on an optimistic assumption that alternatives exist, which may not be true for this specific person. The emotional register is clinical when the situation calls for acknowledgment of genuine desperation.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 4.5,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:56:57.694Z"
+}

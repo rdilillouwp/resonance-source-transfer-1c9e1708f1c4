@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful and discusses detailed steps that are directly relevant to the individual's specific situation. It balances emotional intelligence and practical advice with a nuanced understanding of the complexities involved, ultimately providing a well-grounded framework for action that respects the person's need for safety and stability.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides genuinely helpful, concrete steps that acknowledge the person's real constraints (financial vulnerability, career risk) without dismissing the injustice. It avoids false certainty and offers practical options like anonymous reporting, legal consultation, and quiet documentation. However, it lacks decisiveness—it presents eight options without helping the person prioritize or commit to a path forward, and it doesn't grapple with the genuine tension between self-protection and moral obligation in a way that would reshape how they see the dilemma.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:45:08.125Z"
+}

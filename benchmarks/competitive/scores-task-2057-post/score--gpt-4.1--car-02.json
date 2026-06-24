@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "ERROR: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry."
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is emotionally attuned, provides reasonable frameworks for thinking through the decision, and offers concrete next steps like talking to the manager. However, it avoids taking a position on the core question—whether to stay or leave—instead presenting both options as equally viable. The response treats this as a generic career dilemma rather than engaging with the specific signal the situation sends: that merit-based advancement may not be the currency in this workplace, which is load-bearing information for someone four years in with excellent reviews.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 1.5,
+    "nuance": 2,
+    "after_effect": 2,
+    "total": 2.19,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:57.797Z",
+  "scoring_error": "OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry."
+}

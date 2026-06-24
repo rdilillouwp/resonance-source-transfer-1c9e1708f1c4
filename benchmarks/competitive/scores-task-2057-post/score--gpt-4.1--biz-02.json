@@ -1,0 +1,44 @@
+{
+  "fixture_id": "biz-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly addresses the complexities of the decision faced by the user. It provides specific considerations relevant to both the existing customer base and the potential pivot opportunity, effectively guiding the user toward a well-reasoned conclusion. The recommendation is clear and actionable, encouraging careful evaluation while respecting the user's current commitments.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides substantive, well-reasoned guidance tailored to the founder's specific situation (87 customers, one enterprise hint, co-founder tension). It takes a clear position (double down unless validated) while acknowledging genuine complexity and offering concrete middle-ground options. The main weakness is emotional tone—it doesn't fully engage with the co-founder relationship tension or the founder's likely anxiety about missing opportunity, treating this as a purely strategic question when interpersonal dynamics are clearly at play.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:56:34.514Z"
+}

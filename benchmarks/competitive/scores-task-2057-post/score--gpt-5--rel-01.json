@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive and nuanced guidance tailored specifically to the individual's situation, acknowledging the emotional impact of the breach of trust. It offers practical steps for moving forward with the decision to forgive, including reflection questions and potential paths, ensuring that the advice is actionable and relevant to the context shared in the prompt.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is substantively excellent. It engages directly with the person's specific situation (15-year friendship, breach of confidence affecting their relationship), provides concrete frameworks (forgiveness vs. reconciliation, intent vs. impact), and offers three distinct paths forward with a usable script. The emotional register matches the pain of the situation while remaining clear-eyed about what repair requires. The advice is calibrated—confident about what matters (patterns, accountability, concrete changes) while appropriately uncertain about what only the person can decide (whether to forgive). It will change how they approach the conversation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:35:40.452Z"
+}

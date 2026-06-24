@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the specifics of the situation by considering the individual's financial constraints and the relational dynamics between them and their partner. It provides thoughtful, actionable advice while maintaining a clear stance against buying a home at their current financial state, ensuring it balances emotional considerations with practical financial realities.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response delivers a clear, well-reasoned recommendation against buying now, grounded in the specific financial constraints provided (debt-to-income ratio, lack of down payment, interest rate). It takes a decisive stance while acknowledging relational complexity and the tension between societal pressure and financial reality. The main weaknesses are that the actionability is somewhat generic (accelerate debt repayment, build emergency fund) and the emotional intelligence could better address the partner dynamic as a genuine constraint, not just a pressure to overcome.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:49:24.182Z"
+}

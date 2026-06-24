@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides clear, actionable steps for the user to navigate a highly sensitive situation, emphasizing communication with the brother first before making any decisions about telling the parents. It demonstrates a strong understanding of the interpersonal dynamics involved, acknowledges the emotional complexities, and discusses potential ramifications effectively, creating a lasting impression on the reader about the intricacies of trust and honesty within family relationships.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides genuinely useful guidance by reframing the dilemma away from a binary tell/don't-tell choice toward a more constructive intermediate step: talking to the brother first. It engages with the specific details (two-year deception, parental disappointment, being the sole confidant) and uses them to shape reasoning. The emotional register matches the person's conflicted position without false comfort. The suggested script is concrete and actionable.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:35:56.849Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response thoroughly addresses the individual's specific financial situation and emotional struggles around their job. It provides detailed financial considerations, alternative paths, and acknowledges the emotional impact of their decision, all while encouraging careful planning. This level of engagement and practical advice makes the answer both actionable and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response is substantive and well-reasoned, engaging meaningfully with the person's specific situation (age, savings amount, career concerns, social pressure). It avoids false certainty while remaining honest about trade-offs, and it provides concrete next steps. The main weakness is decisiveness—it stops short of actually recommending whether to go or stay, instead presenting a framework that leaves the final call entirely to the person, which slightly undercuts its usefulness on a question that calls for a clearer stance.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:48:26.621Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides detailed guidance on a challenging situation by acknowledging both partners' positions and the emotional toll of the decision. It offers concrete steps for initiating a final conversation and explores the implications of various choices, while maintaining a sensitive tone that respects the emotional complexity of the relationship. This makes the advice feel trustworthy and deeply relevant to the user's situation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response cuts through the false hope that often clouds this decision by naming the core incompatibility clearly: there is no compromise on children, and staying creates resentment either way. It's decisive without being callous, specific to their four-year timeline and fertility considerations, and emotionally calibrated to the genuine tragedy of loving someone you're incompatible with. The final question ('What's holding you back?') is a powerful reframe that moves them toward action.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-23T21:40:17.414Z"
+}
