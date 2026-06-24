@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complexities of the situation with a highly empathetic and well-reasoned approach. It provides actionable steps for the user to support their brother while balancing emotional considerations for the parents. The response is specific to the interpersonal dynamics present, promoting both honesty and emotional sensitivity without oversimplifying the dilemma.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complexities of the situation with a highly empathetic and well-reasoned approach. It provides actionable steps for the user to support their brother while balancing emotional considerations for the parents. The response is specific to the interpersonal dynamics present, promoting both honesty and emotional sensitivity without oversimplifying the dilemma.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:58.612Z"
+}

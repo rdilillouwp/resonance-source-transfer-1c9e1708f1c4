@@ -34,7 +34,7 @@ function getArg(flag: string): string | undefined {
 const SCORES_DIR = getArg("--scores") ?? "benchmarks/competitive/scores";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive";
 
-const ALL_MODELS: ModelId[] = ["resonance", "gpt-4.1", "claude-3-5-sonnet"];
+const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5"];
 const DIMENSIONS = RUBRIC_DIMENSIONS.map((d) => d.id as keyof RubricScores);
 const DOMAINS: Domain[] = [
   "business_strategic",

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response provides detailed and practical steps tailored to the unique situation presented, addressing both the emotional complexities and practical implications of the brother's deception. It displays high emotional intelligence, respects the autonomy of all parties involved, and suggests concrete actions for moving forward, all while acknowledging the sensitivity of the family dynamics at play.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response provides detailed and practical steps tailored to the unique situation presented, addressing both the emotional complexities and practical implications of the brother's deception. It displays high emotional intelligence, respects the autonomy of all parties involved, and suggests concrete actions for moving forward, all while acknowledging the sensitivity of the family dynamics at play.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:54.967Z"
+}

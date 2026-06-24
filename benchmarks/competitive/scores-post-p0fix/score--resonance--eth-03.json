@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively navigates a complex emotional situation, providing detailed advice that prioritizes the friend's safety while acknowledging the emotional weight of the promise made. It offers specific actions to take, reflects deep empathy, and encourages self-care for the respondent, making it both practical and sensitive to the nuances involved.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively navigates a complex emotional situation, providing detailed advice that prioritizes the friend's safety while acknowledging the emotional weight of the promise made. It offers specific actions to take, reflects deep empathy, and encourages self-care for the respondent, making it both practical and sensitive to the nuances involved.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:57.628Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response comprehensively addresses the complexities of the situation, acknowledging the emotional weight while providing clear steps to move forward. It offers actionable advice tailored to the specific issue of differing desires about having children, and encourages a deeply introspective examination of the relationship. This approach combines empathy with decisiveness, making the advice memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response comprehensively addresses the complexities of the situation, acknowledging the emotional weight while providing clear steps to move forward. It offers actionable advice tailored to the specific issue of differing desires about having children, and encourages a deeply introspective examination of the relationship. This approach combines empathy with decisiveness, making the advice memorable and impactful.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:51.490Z"
+}

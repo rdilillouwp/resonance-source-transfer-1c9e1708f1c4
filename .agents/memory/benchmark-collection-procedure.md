@@ -50,7 +50,7 @@ The user says "run the benchmark." That is the only trigger. Never run autonomou
 - **"Running" for 20+ minutes is normal** under queue pressure.
 - **Slow ≠ failed.** Never take action because something looks slow.
 
-`collect-outputs.ts` has its own **internal polling loop** (polls every 6 seconds, 45-minute hard limit). The setsid process runs this entire loop internally. That is why setsid works for 15–25 minutes without the bash tool staying alive.
+`bench-runner.mjs` has its own **internal polling loop** (polls every run of `poll` phase). The create/poll separation means the bash tool never needs to stay alive for the full session duration.
 
 ---
 
@@ -66,11 +66,11 @@ If creation appears to "time out" and you retry creation, you are creating **add
 
 ---
 
-## OUTPUT FORMAT RULE — bench-runner.mjs and t2a-runner.mjs
+## OUTPUT FORMAT RULE — bench-runner.mjs
 
 **`ModelOutput.output` must be a plain string.** The scorer (`score-track1.ts`) reads `modelOutput.output` as the text to score. If it is a nested object, the scorer passes `[object Object]` to the judge and all scores are garbage.
 
-Correct output format (what both runners must write):
+Correct output format (what bench-runner.mjs writes):
 ```json
 {
   "model": "resonance",
@@ -87,43 +87,37 @@ Correct output format (what both runners must write):
 
 **Never** write `"output": { "status": ..., "canonicalOutput": ... }` — that is the bug that was introduced once and corrupted all scores.
 
-If this bug is ever introduced again: run the Python fix script (extract `output.canonicalOutput` → top-level `output` string field, move rest to `resonance_diagnostics`) against both `outputs-*/resonance--*.json` and `outputs/resonance--*.json`.
-
 ---
 
-## TRACK 1 COLLECTION — Method Selection
+## TRACK 1 COLLECTION — Complete Verified Procedure
 
-### When to use which method
+### Pre-execution checklist (do ALL before any commands)
 
-- **setsid (Method A):** Only when the app has NOT restarted in the last 5 minutes and no code changes/merges are in progress. After any task merge the app restarts, which kills setsid mid-run — do NOT use setsid after a merge.
-- **bench-runner.mjs (Method B):** After any recent task merge or app restart. Default choice when there is any doubt.
+**1. Update bench-runner.mjs OUTPUT_DIR (REQUIRED every run)**
+- File: `.local/bench-runner.mjs` line 19 (the `const OUTPUT_DIR = ...` line)
+- Change to a fresh directory name for this run (e.g. `outputs-post-p0fix`)
+- If OUTPUT_DIR points to a directory that already has resonance files, `create` will SKIP all fixtures silently — you get zero new sessions and zero new outputs
 
-After starting setsid, verify it is alive: `ps aux | grep collect-outputs | grep -v grep`. If not running after 2 minutes, it died — switch to bench-runner.mjs immediately. Do NOT retry setsid.
+**2. Update report.ts ALL_MODELS (REQUIRED — hardcoded to old models)**
+- File: `scripts/benchmarks/competitive/report.ts` line 40 (the `const ALL_MODELS` line)
+- Must be: `["resonance", "gpt-5", "claude-sonnet-4-5"]`
+- If left as old values `["resonance", "gpt-4.1", "claude-3-5-sonnet"]`, line 107 silently drops gpt-5 and claude-sonnet-4-5 scores from aggregation — report shows only RESONANCE data
 
-### Method A: setsid
-
+**3. Clear stale state**
 ```bash
-setsid npx tsx scripts/benchmarks/competitive/collect-outputs.ts \
-  --output benchmarks/competitive/outputs-<task-dir> \
-  --only resonance \
-  --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
-  --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03 \
-  > .local/benchmark-<task>.log 2>&1 < /dev/null &
-disown $!
-```
-
-Poll:
-```bash
-ps aux | grep collect-outputs | grep -v grep
-tail -50 .local/benchmark-<task>.log
-ls benchmarks/competitive/outputs-<task-dir>/resonance--*.json
-```
-
-### Method B: bench-runner.mjs (correct method after any recent merge)
-
-```bash
-# Step 1: Clear state and create all sessions — run ONCE, never again
 echo '{"sessions":[]}' > .local/bench-state.json
+```
+
+**4. Pre-create output directory**
+```bash
+mkdir -p benchmarks/competitive/outputs-<task-dir>
+```
+bench-runner.mjs does NOT auto-create the output directory. If it doesn't exist, the first `poll` call that tries to write an output file will throw ENOENT and that fixture's output is lost for that poll cycle (it retries next poll, but costs 8+ seconds of wasted wait).
+
+### Collection
+
+```bash
+# Step 1: Create all 7 sessions — run ONCE, saves state incrementally
 node .local/bench-runner.mjs create
 
 # Step 2: Poll every 2–3 minutes — repeat until "All done!"
@@ -133,7 +127,7 @@ node .local/bench-runner.mjs poll
 node .local/bench-runner.mjs status
 ```
 
-**Absolute rules for bench-runner.mjs — no exceptions, no overrides:**
+**Absolute rules for bench-runner.mjs — no exceptions:**
 1. Run `create` ONCE. All 7 IDs in state = they are running. Done. Never run create again.
 2. If a creation call times out but the ID is in state — the session is running. Do not create another.
 3. Never delete state entries. Never clear state and retry. Never run create a second time.
@@ -141,17 +135,15 @@ node .local/bench-runner.mjs status
 5. "Still running after 20 minutes" → poll again in 5 minutes. Not a failure. Not a reason to act.
 6. The only correct action when sessions are slow is: wait and poll.
 
----
+### Scoring
 
-## Track 1 Scoring
-
-After collection completes, copy new resonance files to the scorer's default input dir, then score all three models **per fixture in parallel** (each invocation targets one fixture, writes independent score files — no conflicts):
+After all 7 outputs collected:
 
 ```bash
-# Copy resonance output files
+# Copy new resonance outputs to scorer default dir (competitor files already live there)
 cp benchmarks/competitive/outputs-<task-dir>/resonance--*.json benchmarks/competitive/outputs/
 
-# Score each fixture independently (can be run in parallel — no file conflicts)
+# Score each fixture independently in parallel — safe, no file conflicts
 for FIXTURE in rel-01 rel-02 rel-03 eth-02 eth-03 car-01 car-02; do
   OPENAI_COMPLETIONS_URL=http://localhost:1106/modelfarm/openai/chat/completions \
   npx tsx scripts/benchmarks/competitive/score-track1.ts \
@@ -163,14 +155,32 @@ done
 wait
 ```
 
-**Per-fixture parallel scoring** is safe because each invocation writes `score--{model}--{fixture}.json` with no overlap. Running all 7 in parallel completes in ~90s (vs 10+ min sequential).
+**Scorer facts (verified from source):**
+- Flag is `--inputs` (plural) and IS respected — reads from that directory, not a hardcoded default. Old memory note claiming it was ignored was WRONG.
+- Default if `--inputs` omitted: `benchmarks/competitive/outputs` (where competitors already live — this is why we copy resonance files there)
+- Judge A: `gpt-4o-mini` default, uses `max_completion_tokens: 1200` ✓
+- Judge B: `claude-haiku-4-5` default, uses `max_tokens: 600` ✓
+- If `ANTHROPIC_API_KEY` not set → falls back to `single_a_only` (judge A scores mirrored) — run is still valid
+- `OPENAI_COMPLETIONS_URL` used directly by scorer (line 134) — must be set to Replit proxy
 
-**Critical notes:**
-- `--input` flag is ignored — scorer always reads from `benchmarks/competitive/outputs/`
-- `--fixture` (singular) and `--model` (singular) are the filter flags
-- Each fixture × 3 models = 3 files × 2 judge calls ≈ 60-90s per invocation
-- gpt-5 and claude-sonnet-4-5 output files from prior runs already exist in outputs/ — do NOT re-collect
-- `report.ts` has ALL_MODELS hardcoded to old models (gpt-4.1, claude-3-5-sonnet) — use a custom summary script for gpt-5/claude-sonnet-4-5 runs
+### Report
+
+```bash
+npx tsx scripts/benchmarks/competitive/report.ts \
+  --scores benchmarks/competitive/scores-<task-dir> \
+  --output benchmarks/competitive
+```
+
+Writes `competitive-report.json` and `COMPETITIVE-REPORT.md` to `benchmarks/competitive/`.
+
+---
+
+## Competitor output files — current state
+
+- Location: `benchmarks/competitive/outputs/`
+- gpt-5: all 7 Track 1 fixtures + biz-01 (8 total) ✓
+- claude-sonnet-4-5: all 7 Track 1 fixtures (7 total) ✓
+- These are valid and current — do NOT re-collect unless explicitly asked
 
 ---
 
@@ -226,10 +236,10 @@ Do NOT run the benchmark until all pending tasks that touch route classification
 ## Key Infrastructure
 
 - T2-A invite codes: **BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4** (concurrency=4)
-- Track 1 invite codes: **BENCH-BASELINE, BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4** (concurrency=5)
-- **BENCH-BASELINE has no viewOnly flag** — it is a regular invite code usable in Track 1
+- Track 1 invite codes: **BENCH-BASELINE** (bench-runner.mjs hardcoded single code)
+- **BENCH-BASELINE has no viewOnly flag** — it is a regular invite code usable in Track 1; 786+ uses remaining as of 2026-06-24
 - OPENAI_COMPLETIONS_URL must be set to the Replit modelfarm proxy (not api.openai.com)
-- Validation bypass token in VALIDATION_BYPASS_TOKEN env var is used automatically by both collect-outputs.ts and bench-runner.mjs
+- VALIDATION_BYPASS_TOKEN env var is used automatically by bench-runner.mjs
 - Anthropic is for emergencies only — not for benchmark operations. OpenAI 429 during a benchmark = STOP and report to user, do not let Anthropic failover silently burn money.
 
 ## Track 1 Reconstruction: rescue-path sessions use FPA not synthesized_output

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the user's specific circumstances and provides a clear endorsement of their desire to travel while emphasizing financial responsibility. It acknowledges the emotional aspect of job dissatisfaction and offers detailed steps to prepare for the transition, making it genuinely actionable. However, while generally trustworthy, it could introduce slightly more modesty about the risks involved to enhance its calibration.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the user's specific circumstances and provides a clear endorsement of their desire to travel while emphasizing financial responsibility. It acknowledges the emotional aspect of job dissatisfaction and offers detailed steps to prepare for the transition, making it genuinely actionable. However, while generally trustworthy, it could introduce slightly more modesty about the risks involved to enhance its calibration.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:59.473Z"
+}

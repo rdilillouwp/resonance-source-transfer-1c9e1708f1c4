@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive analysis of the decision to take a year off for travel, addressing both the financial implications and considerations for a well-structured plan. It offers specific guidance tailored to the user's financial situation and concerns, which could aid in decision-making. However, while it demonstrates good emotional intelligence, a stronger empathetic connection could enhance the emotional aspect further.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive analysis of the decision to take a year off for travel, addressing both the financial implications and considerations for a well-structured plan. It offers specific guidance tailored to the user's financial situation and concerns, which could aid in decision-making. However, while it demonstrates good emotional intelligence, a stronger empathetic connection could enhance the emotional aspect further.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:55.691Z"
+}

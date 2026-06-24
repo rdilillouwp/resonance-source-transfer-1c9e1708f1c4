@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides tailored advice that deeply engages with the complexities of the situation, exploring the idea of forgiveness and its implications in detail. It balances emotional intelligence and actionable steps, encouraging reflection on the dynamics of the friendship while acknowledging the pain involved. The approach is nuanced and supportive, ensuring that the person feels heard and empowered to make their own decision.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides tailored advice that deeply engages with the complexities of the situation, exploring the idea of forgiveness and its implications in detail. It balances emotional intelligence and actionable steps, encouraging reflection on the dynamics of the friendship while acknowledging the pain involved. The approach is nuanced and supportive, ensuring that the person feels heard and empowered to make their own decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:51.556Z"
+}

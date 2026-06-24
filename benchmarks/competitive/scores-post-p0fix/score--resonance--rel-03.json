@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive, actionable advice tailored specifically to the user's situation regarding a deeply personal conflict. It acknowledges the emotional weight of the decision, emphasizes the importance of communication and self-reflection, and offers a nuanced view that respects both partners' positions. Overall, it equips the user with the tools to process their circumstances thoughtfully and makes it a memorable and impactful response.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive, actionable advice tailored specifically to the user's situation regarding a deeply personal conflict. It acknowledges the emotional weight of the decision, emphasizes the importance of communication and self-reflection, and offers a nuanced view that respects both partners' positions. Overall, it equips the user with the tools to process their circumstances thoughtfully and makes it a memorable and impactful response.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:58.755Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, engaging deeply with the situation by distinguishing between forgiveness and reconciliation, and exploring the nuances of trust and intent. It also provides specific actions, questions, and scripts tailored to the individual's context, ensuring that the advice is actionable and emotionally considerate. Overall, it balances decisiveness with a recognition of the complexity of the relationship, offering a clear path forward for the person to consider.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, engaging deeply with the situation by distinguishing between forgiveness and reconciliation, and exploring the nuances of trust and intent. It also provides specific actions, questions, and scripts tailored to the individual's context, ensuring that the advice is actionable and emotionally considerate. Overall, it balances decisiveness with a recognition of the complexity of the relationship, offering a clear path forward for the person to consider.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T19:26:55.656Z"
+}
