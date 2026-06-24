@@ -5336,7 +5336,13 @@ export async function registerRoutes(
             s.standardOutput && s.standardOutput.trim().length > 0 &&
             (!s.synthesizedOutput || s.synthesizedOutput.trim().length === 0) &&
             ageMs > SYNTH_COMPLETE_TIMEOUT_MS &&
-            (Date.now() - new Date(s.updatedAt).getTime()) > 10 * 60 * 1000
+            // Task #2063: 10-min guard is insufficient when a single phase encounters a
+            // provider failover (Anthropic → OpenAI) that blocks the heartbeat for >10 min.
+            // The heartbeat fires every 120s during active execution, but a long provider
+            // retry chain can exceed 10 min without a heartbeat, causing the watchdog to
+            // fire while phase 8 is still actively running. Raised to 15 min to give
+            // long-running phases adequate buffer before marking as synthesis-missing.
+            (Date.now() - new Date(s.updatedAt).getTime()) > 15 * 60 * 1000
           ) {
             try {
               const stdLen = s.standardOutput.trim().length;

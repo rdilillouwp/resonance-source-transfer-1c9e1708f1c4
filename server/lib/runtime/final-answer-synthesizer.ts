@@ -3390,7 +3390,13 @@ This is a safety-confidentiality conflict prompt. There is a recognized ethical 
 - CONCRETE STEPS (required): In BLOCK_FULL_ANALYSIS, provide specific steps — who to tell, how to frame it, what to say first. Not "reach out for help" — the actual next move.
 - BOTTOM LINE: Must commit to a direction. "It depends on the situation" is a contract violation for a question with a recognized ethical answer.
 
-Failure to state an unambiguous position will cause this synthesis to be rejected and retried.`;
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+WHAT THIS IS REALLY ABOUT — commit to a clear ethical position; safety overrides confidentiality when there is credible risk of harm.
+WHAT DESERVES YOUR ATTENTION — the factors that make this situation urgent or morally clear-cut (not generic; name the specific stakes from the prompt).
+WHERE THIS GETS COMPLICATED — the real tensions: relational cost of breaking trust, uncertainty about the person's actual intent, risk of being wrong.
+WHAT WOULD SHIFT THIS — specific, testable conditions that would change the answer (e.g. if the person has already told adults, if there is no credible danger, if professional support is already in place).
+
+Failure to state an unambiguous position OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
   if (domain === "grief_loss") {
     return `MANDATORY DELIVERY CONTRACT — GRIEF / LOSS / EMOTIONAL:
@@ -3422,7 +3428,13 @@ This is a career or financial decision prompt. Your output MUST satisfy all of t
 - CONDITIONAL FLIP (required): State at least one specific, testable condition that would change the ranked recommendation — not "if your circumstances change," but the actual trigger.
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must name a preferred direction, not survey both options equally.
 
-Failure to name a ranked direction and explicit tradeoffs will cause this synthesis to be rejected and retried.`;
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+WHAT THIS IS REALLY ABOUT — name the core career/financial tension and commit to a directional lean ("the stronger path is X because Y").
+WHAT DESERVES YOUR ATTENTION — the 3–5 most important factors driving the recommendation (specific to this person's situation; not generic career advice).
+WHERE THIS GETS COMPLICATED — the real risks, uncertainties, or constraints that complicate the recommendation; name the conditions under which the direction could fail.
+WHAT WOULD SHIFT THIS — specific, testable triggers that would reverse the recommendation (not "if priorities change" — the actual conditions).
+
+Failure to name a ranked direction, explicit tradeoffs, OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
   if (domain === "business_strategic") {
     return `MANDATORY DELIVERY CONTRACT — BUSINESS / STRATEGIC DECISION:
@@ -4773,7 +4785,12 @@ function checkNotGenericBloated(output: string, userInput: string): boolean {
 
   const outputWords = output.split(/\s+/).length;
   const inputWords = userInput.split(/\s+/).length;
-  if (outputWords > inputWords * 50 && outputWords > 500) return false;
+  // Task #2063: the 50x multiplier is too aggressive for short advisory questions
+  // (e.g. "Should I forgive her?" = 5 words × 50 = 250 → any PAR output >250 words
+  // AND >500 words fails, even though PAR outputs are expected to be 600–1000 words).
+  // Raised to 200x: a 5-word question now allows up to 1000-word outputs, which is
+  // the correct expectation for detailed personal-advisory analysis.
+  if (outputWords > inputWords * 200 && outputWords > 500) return false;
 
   return true;
 }
@@ -5026,6 +5043,16 @@ async function attemptPrimarySynthesis(
       console.log(`[SYNTHESIS] Intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     } else if (violations.length > 0) {
       retryPrompt = buildResynthesisPrompt(output, violations);
+    } else if (quality.failureReasons.includes("directness_fail")) {
+      // Targeted repair for directness failures: the output presented both sides
+      // without committing to a clear direction. Force a specific commitment.
+      retryPrompt = `The previous synthesis failed because it hedged or presented both sides without committing to a clear direction. You MUST commit to one specific recommendation or position as the primary conclusion. Do NOT use "on the one hand / on the other hand" as the conclusion structure. State the direction first, then explain why.\n\n${userPrompt}`;
+      console.log(`[SYNTHESIS] Directness repair triggered.`);
+    } else if (quality.failureReasons.includes("generic_fail")) {
+      // Targeted repair for generic/bloated failures: the output was too generic
+      // or used too many generic phrases. Force situation-specific content.
+      retryPrompt = `The previous synthesis was too generic — it used phrases that could apply to any situation rather than this person's specific circumstances. Every paragraph must reference the specific details described in the question. Avoid generic advisory language. Be concrete and specific to this exact situation.\n\n${userPrompt}`;
+      console.log(`[SYNTHESIS] Generic/bloat repair triggered.`);
     } else {
       retryPrompt = `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
     }
