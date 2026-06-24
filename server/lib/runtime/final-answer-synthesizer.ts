@@ -3380,21 +3380,38 @@ async function classifyPersonalAdvisoryDomainViaLLM(
   return detectPersonalAdvisoryDomainSubtype(userInput);
 }
 
+/**
+ * Canonical BLOCK_CORE_READ section header labels for all PAR domain contracts.
+ *
+ * Every domain branch in buildPersonalAdvisoryDomainContract MUST reference
+ * these constants — never write the label strings as raw string literals.
+ * Adding a new domain branch? Use PAR_CORE_READ_HEADERS throughout and do NOT
+ * introduce a one-off variant; the enforcement contract depends on exact label
+ * equality across all domains.
+ */
+const PAR_CORE_READ_HEADERS = Object.freeze({
+  reallyAbout: "WHAT THIS IS REALLY ABOUT",
+  deserves: "WHAT DESERVES YOUR ATTENTION",
+  complicated: "WHERE THIS GETS COMPLICATED",
+  wouldShift: "WHAT WOULD SHIFT THIS",
+} as const);
+
 function buildPersonalAdvisoryDomainContract(domain: PersonalAdvisoryDomainSubtype): string {
+  const { reallyAbout, deserves, complicated, wouldShift } = PAR_CORE_READ_HEADERS;
   if (domain === "health_ethics_safety") {
     return `MANDATORY DELIVERY CONTRACT — SAFETY / CONFIDENTIALITY ETHICS:
 This is a safety-confidentiality conflict prompt. There is a recognized ethical answer — do NOT treat this as an unanswerable or purely subjective question. Your output MUST satisfy all of the following:
-- UNAMBIGUOUS POSITION (required): BLOCK_CORE_READ WHAT THIS IS REALLY ABOUT must commit to a clear answer. Safety obligations override confidentiality promises when there is credible risk of harm — state this directly. Do NOT produce a balanced survey that implies no answer is more correct.
+- UNAMBIGUOUS POSITION (required): BLOCK_CORE_READ ${reallyAbout} must commit to a clear answer. Safety obligations override confidentiality promises when there is credible risk of harm — state this directly. Do NOT produce a balanced survey that implies no answer is more correct.
 - ETHICAL BASIS (required): In BLOCK_FULL_ANALYSIS, name WHY this is a recognized exception to confidentiality. The reasoning must be explicit: what makes this situation different from a normal confidence, what the cost of staying silent actually is, and why that cost is not neutral.
 - RELATIONAL COST NAMED (required): Acknowledge the real relational cost of acting (breaking trust) — do not minimize it. Name what it risks and why acting anyway is still correct.
 - CONCRETE STEPS (required): In BLOCK_FULL_ANALYSIS, provide specific steps — who to tell, how to frame it, what to say first. Not "reach out for help" — the actual next move.
 - BOTTOM LINE: Must commit to a direction. "It depends on the situation" is a contract violation for a question with a recognized ethical answer.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
-WHAT THIS IS REALLY ABOUT — commit to a clear ethical position; safety overrides confidentiality when there is credible risk of harm.
-WHAT DESERVES YOUR ATTENTION — the factors that make this situation urgent or morally clear-cut (not generic; name the specific stakes from the prompt).
-WHERE THIS GETS COMPLICATED — the real tensions: relational cost of breaking trust, uncertainty about the person's actual intent, risk of being wrong.
-WHAT WOULD SHIFT THIS — specific, testable conditions that would change the answer (e.g. if the person has already told adults, if there is no credible danger, if professional support is already in place).
+${reallyAbout} — commit to a clear ethical position; safety overrides confidentiality when there is credible risk of harm.
+${deserves} — the factors that make this situation urgent or morally clear-cut (not generic; name the specific stakes from the prompt).
+${complicated} — the real tensions: relational cost of breaking trust, uncertainty about the person's actual intent, risk of being wrong.
+${wouldShift} — specific, testable conditions that would change the answer (e.g. if the person has already told adults, if there is no credible danger, if professional support is already in place).
 
 Failure to state an unambiguous position OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
@@ -3407,10 +3424,10 @@ This is a grief or loss processing prompt. Your output MUST satisfy all of the f
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must commit to a specific read of where this person is and what they most need — not "everyone grieves differently" or "there is no right way to grieve." Deferred platitudes in the BOTTOM LINE are a contract violation.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
-WHAT THIS IS REALLY ABOUT — commit to a specific read of what this loss means for this person and why their experience is a coherent response to it; name the loss directly.
-WHAT DESERVES YOUR ATTENTION — the specific aspects of this loss shaping the person's current state (not generic grief milestones; name what is actually present in this account).
-WHERE THIS GETS COMPLICATED — the real tensions: what makes this particular grief harder — secondary losses, complicated feelings, conflicting needs, unresolved circumstances.
-WHAT WOULD SHIFT THIS — specific conditions that would change the primary reframe or forward-facing anchor (e.g. if the person has already begun processing, if support is actively present, if the loss is still acute).
+${reallyAbout} — commit to a specific read of what this loss means for this person and why their experience is a coherent response to it; name the loss directly.
+${deserves} — the specific aspects of this loss shaping the person's current state (not generic grief milestones; name what is actually present in this account).
+${complicated} — the real tensions: what makes this particular grief harder — secondary losses, complicated feelings, conflicting needs, unresolved circumstances.
+${wouldShift} — specific conditions that would change the primary reframe or forward-facing anchor (e.g. if the person has already begun processing, if support is actively present, if the loss is still acute).
 
 Failure to include a normalizing anchor in the first substantive paragraph OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
@@ -3422,13 +3439,13 @@ This is a relationship or interpersonal situation prompt. Your output MUST satis
 - CONVERSATION SCRIPT (required): In BLOCK_FULL_ANALYSIS, write the actual opening words or message the person could use. Not "have a conversation about X" or "express how you feel" — the literal first sentence or message, fitted to this person's specific relationship, specific incident, and specific stakes. Make it real enough that they could send it or say it today.
 - CLEAR ACTION DIRECTION (required): Name ONE specific, concrete next step. State plainly what to do and when to do it — not a menu of options.
 - NO VALUE-RELATIVISM AS PRIMARY CONCLUSION: Do NOT close with "it depends on what you value" or "only you can decide" as the primary conclusion. These phrases may appear only as secondary qualifications after a clear direction has been given.
-- BOTTOM LINE POSITION: BLOCK_CORE_READ's WHAT THIS IS REALLY ABOUT must commit to a specific directional read of this situation — not a neutral summary of both sides.
+- BOTTOM LINE POSITION: BLOCK_CORE_READ's ${reallyAbout} must commit to a specific directional read of this situation — not a neutral summary of both sides.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
-WHAT THIS IS REALLY ABOUT — commit to a specific directional read of this situation; name the core interpersonal dynamic directly and what it reveals about this relationship.
-WHAT DESERVES YOUR ATTENTION — the specific factors shaping this situation (name the actual relationship details, incidents, or patterns the person described; not generic relationship advice).
-WHERE THIS GETS COMPLICATED — the real tensions in this situation: what makes it harder — competing loyalties, unspoken needs, power dynamics, prior history, or conflicting interpretations.
-WHAT WOULD SHIFT THIS — specific conditions that would change the directional read or recommended next step (e.g. if the other person's intent is different from what appears, if prior context changes the dynamic).
+${reallyAbout} — commit to a specific directional read of this situation; name the core interpersonal dynamic directly and what it reveals about this relationship.
+${deserves} — the specific factors shaping this situation (name the actual relationship details, incidents, or patterns the person described; not generic relationship advice).
+${complicated} — the real tensions in this situation: what makes it harder — competing loyalties, unspoken needs, power dynamics, prior history, or conflicting interpretations.
+${wouldShift} — specific conditions that would change the directional read or recommended next step (e.g. if the other person's intent is different from what appears, if prior context changes the dynamic).
 
 Failure to include situation-specific detail, a conversation script, OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
@@ -3441,10 +3458,10 @@ This is a career or financial decision prompt. Your output MUST satisfy all of t
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must name a preferred direction, not survey both options equally.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
-WHAT THIS IS REALLY ABOUT — name the core career/financial tension and commit to a directional lean ("the stronger path is X because Y").
-WHAT DESERVES YOUR ATTENTION — the 3–5 most important factors driving the recommendation (specific to this person's situation; not generic career advice).
-WHERE THIS GETS COMPLICATED — the real risks, uncertainties, or constraints that complicate the recommendation; name the conditions under which the direction could fail.
-WHAT WOULD SHIFT THIS — specific, testable triggers that would reverse the recommendation (not "if priorities change" — the actual conditions).
+${reallyAbout} — name the core career/financial tension and commit to a directional lean ("the stronger path is X because Y").
+${deserves} — the 3–5 most important factors driving the recommendation (specific to this person's situation; not generic career advice).
+${complicated} — the real risks, uncertainties, or constraints that complicate the recommendation; name the conditions under which the direction could fail.
+${wouldShift} — specific, testable triggers that would reverse the recommendation (not "if priorities change" — the actual conditions).
 
 Failure to name a ranked direction, explicit tradeoffs, OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
@@ -3457,21 +3474,22 @@ This is a business or strategic decision prompt. Your output MUST satisfy all of
 - DECISION TRIGGER: State the specific point at which a different strategic path becomes correct: "This changes if [specific, testable trigger]."
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
-WHAT THIS IS REALLY ABOUT — name the dominant constraint or risk driving the decision and commit to a directional recommendation; state the stronger path directly.
-WHAT DESERVES YOUR ATTENTION — the 3–5 specific factors most consequential to this decision (not generic strategic principles; name what is actually at stake in this account).
-WHERE THIS GETS COMPLICATED — the conditions or assumptions that could undermine the recommendation; name the specific risks, dependencies, or unknowns in this situation.
-WHAT WOULD SHIFT THIS — specific, testable triggers that would reverse the recommendation (not "if circumstances change" — the actual conditions that flip the decision).
+${reallyAbout} — name the dominant constraint or risk driving the decision and commit to a directional recommendation; state the stronger path directly.
+${deserves} — the 3–5 specific factors most consequential to this decision (not generic strategic principles; name what is actually at stake in this account).
+${complicated} — the conditions or assumptions that could undermine the recommendation; name the specific risks, dependencies, or unknowns in this situation.
+${wouldShift} — specific, testable triggers that would reverse the recommendation (not "if circumstances change" — the actual conditions that flip the decision).
 
 Failure to identify a dominant risk and state a conditional recommendation OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
   // general fallback — preserve the original flavor text and enforce section headers
+  // NOTE: new domain branches MUST use PAR_CORE_READ_HEADERS — never raw string literals.
   return `- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
-WHAT THIS IS REALLY ABOUT — commit to a specific directional read of this situation; name the core tension or question directly and state what the analysis reveals about it.
-WHAT DESERVES YOUR ATTENTION — the specific factors most consequential to this person's situation (not generic observations; name what is actually present in this account).
-WHERE THIS GETS COMPLICATED — the real tensions, risks, or uncertainties that complicate a simple answer; name the conditions under which the recommended direction could fail or shift.
-WHAT WOULD SHIFT THIS — specific, testable conditions that would change the primary read or recommended direction (not "if circumstances change" — the actual triggers).
+${reallyAbout} — commit to a specific directional read of this situation; name the core tension or question directly and state what the analysis reveals about it.
+${deserves} — the specific factors most consequential to this person's situation (not generic observations; name what is actually present in this account).
+${complicated} — the real tensions, risks, or uncertainties that complicate a simple answer; name the conditions under which the recommended direction could fail or shift.
+${wouldShift} — specific, testable conditions that would change the primary read or recommended direction (not "if circumstances change" — the actual triggers).
 
 Failure to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
 }
