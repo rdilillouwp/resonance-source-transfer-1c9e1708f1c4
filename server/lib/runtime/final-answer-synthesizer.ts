@@ -3424,7 +3424,13 @@ This is a relationship or interpersonal situation prompt. Your output MUST satis
 - NO VALUE-RELATIVISM AS PRIMARY CONCLUSION: Do NOT close with "it depends on what you value" or "only you can decide" as the primary conclusion. These phrases may appear only as secondary qualifications after a clear direction has been given.
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's WHAT THIS IS REALLY ABOUT must commit to a specific directional read of this situation — not a neutral summary of both sides.
 
-Failure to include situation-specific detail and a conversation script will cause this synthesis to be rejected and retried.`;
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+WHAT THIS IS REALLY ABOUT — commit to a specific directional read of this situation; name the core interpersonal dynamic directly and what it reveals about this relationship.
+WHAT DESERVES YOUR ATTENTION — the specific factors shaping this situation (name the actual relationship details, incidents, or patterns the person described; not generic relationship advice).
+WHERE THIS GETS COMPLICATED — the real tensions in this situation: what makes it harder — competing loyalties, unspoken needs, power dynamics, prior history, or conflicting interpretations.
+WHAT WOULD SHIFT THIS — specific conditions that would change the directional read or recommended next step (e.g. if the other person's intent is different from what appears, if prior context changes the dynamic).
+
+Failure to include situation-specific detail, a conversation script, OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
   if (domain === "career_financial") {
     return `MANDATORY DELIVERY CONTRACT — CAREER / FINANCIAL DECISION:
