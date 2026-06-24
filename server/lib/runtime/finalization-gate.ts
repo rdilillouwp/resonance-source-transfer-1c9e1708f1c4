@@ -32,6 +32,7 @@ import {
   // shadows the legacy default.
   assertTerminalOutcomeReasonCodeForWrite,
 } from "../../../shared/terminal-outcome";
+import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import {
   type TrustInputs,
   type ExecutionCoverage,
@@ -632,6 +633,21 @@ export async function persistCanonicalTerminalState(
       // Task #1571 Fix-B: declared as `let` so the collapse-rescue branch below
       // can rebind it to the FOQG-repaired body read from DB.
       let _synthSanitized = synth ? sanitizePublicOutput(synth) : null;
+      // Task P0: Null the canned "no usable answer" envelope before any downstream gate
+      // evaluates it. Without this guard, the 201-char canned envelope is TRUTHY and flows
+      // into the output integrity gate as _synthBodyForGate, triggering BREACH_OUTPUT_COLLAPSE
+      // (201 chars << baseline), which downgrades the session from advisory → withheld → failed
+      // even when standardOutput carries substantive content. Nulling here lets _synthBodyForGate
+      // fall through to _stdSanitized (the correct published body) and allows the audit-log
+      // rescue path to evaluate clean content channels.
+      if (_synthSanitized && isCannedNoUsableAnswerEnvelope(_synthSanitized)) {
+        console.log(
+          `[CANNED-NULL][P0] session=${sessionId}: synthesizedOutput is the canned "no usable answer" ` +
+          `envelope (${_synthSanitized.length} chars) — nulling before downstream gates to prevent ` +
+          `BREACH_OUTPUT_COLLAPSE false-positive and allow rescue paths to see clean content channels.`,
+        );
+        _synthSanitized = null;
+      }
       // Task #1431: mutable post-recovery body. When the synthesis recovery
       // ladder succeeds (BREACH_OUTPUT_COLLAPSE path), the recovered body is
       // written to DB but _synthSanitized remains the pre-recovery (collapsed)

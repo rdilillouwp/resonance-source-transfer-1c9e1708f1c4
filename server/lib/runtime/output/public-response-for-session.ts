@@ -49,6 +49,7 @@ import { repairNakedEstimates } from "./banned-language-filter";
 import { containsBannedLanguage } from "./banned-language-filter";
 import { containsNakedEstimate } from "./banned-language-filter";
 import { coerceTerminalState } from "@shared/terminal-state";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
@@ -342,8 +343,27 @@ export async function buildPublicResponseForSession(
     nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
     nakedEstimatePredicate: containsNakedEstimate,
   };
+  // Task P0: When synthesized_output is the canned "no usable answer" envelope but the
+  // V2 terminal outcome has a substantive finalAnswer (written during the withheld→advisory
+  // reclassification path where synthesizedOutputMode="preserve_and_mark_stale" leaves the
+  // DB column untouched), substitute the V2 finalAnswer so the truth-integrity gate evaluates
+  // the actual published body rather than the canned stub. Without this, advisory sessions
+  // whose synth column holds the canned envelope always surface a withheld/canned response
+  // to users even though the terminal outcome correctly carries substantive content.
+  const _terminalFinalAnswer = (() => {
+    const to = (ai as Record<string, unknown>).terminalOutcome;
+    if (to && typeof to === "object") {
+      const fa = (to as Record<string, unknown>).finalAnswer;
+      return typeof fa === "string" && fa.length > 300 ? fa : null;
+    }
+    return null;
+  })();
+  const _synthForGate =
+    synthesized && isCannedNoUsableAnswerEnvelope(synthesized) && _terminalFinalAnswer
+      ? _terminalFinalAnswer
+      : synthesized;
   const gateResult = truthIntegrityGate({
-    synth: synthesized,
+    synth: _synthForGate,
     advisoryRecovery,
     validatorOptions,
   });

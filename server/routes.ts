@@ -5328,10 +5328,15 @@ export async function registerRoutes(
 
           // (F) in_progress with standardOutput (baseline complete) but synthesizedOutput null > 20 min
           // — validated/baseline complete but synthesis never started.
+          // Task P0: also require that session.updatedAt is more than 10 min ago — the heartbeat
+          // refreshes updatedAt every 120s during active phase execution. Without this guard,
+          // the watchdog fires at the 20-min mark while long-running phases (e.g. ethics phase_8)
+          // are still active, claiming finalization prematurely before synthesis runs.
           if (
             s.standardOutput && s.standardOutput.trim().length > 0 &&
             (!s.synthesizedOutput || s.synthesizedOutput.trim().length === 0) &&
-            ageMs > SYNTH_COMPLETE_TIMEOUT_MS
+            ageMs > SYNTH_COMPLETE_TIMEOUT_MS &&
+            (Date.now() - new Date(s.updatedAt).getTime()) > 10 * 60 * 1000
           ) {
             try {
               const stdLen = s.standardOutput.trim().length;
