@@ -3600,10 +3600,11 @@ Return ONLY the question text, nothing else.`,
       const _synthMs = _synthFinishedAt - _t905SynthStart;
       // Synthesis metadata contract — all six required fields written atomically.
       // If this write fails the terminalization guard will fire (synthesisMs null)
-      // and override the session to failed/failed. The catch is fail-loud: it emits
-      // a structured audit record so the missing stamp is traceable, rather than
-      // silently accepting metadata loss.
-      await patchAdaptiveIntelligence(sessionId, {
+      // and override the session to failed/failed. A single retry with a 1s delay
+      // is attempted first (guards against transient DB contention under concurrent
+      // session load); if the retry also fails, a structured audit record is emitted
+      // so the missing stamp is traceable.
+      const _synthStampPayload = {
         synthesisMs: _synthMs,
         synthesisDurationMs: _synthMs,
         synthesisStartedAt: new Date(_t905SynthStart).toISOString(),
@@ -3619,24 +3620,34 @@ Return ONLY the question text, nothing else.`,
         ...(synthResult.decisionStackDetail
           ? { decisionStackDetail: synthResult.decisionStackDetail }
           : {}),
-      }).catch((stampErr: unknown) => {
+      };
+      await patchAdaptiveIntelligence(sessionId, _synthStampPayload).catch(async (stampErr: unknown) => {
         const stampErrMsg = stampErr instanceof Error ? stampErr.message : String(stampErr);
-        console.error(
-          `[SYNTHESIS][STAMP-FAILED] Session ${sessionId}: synthesis metadata stamp failed — ` +
-          `synthesisMs and required fields NOT written. Terminalization guard will fail-close ` +
-          `this session (synthesisMs will be null). Error: ${stampErrMsg}`,
+        console.warn(
+          `[SYNTHESIS][STAMP-RETRY] Session ${sessionId}: synthesis metadata stamp failed on first attempt — ` +
+          `retrying once after 1s. Error: ${stampErrMsg}`,
         );
-        storage.createAuditLog({
-          sessionId,
-          action: "synthesis_metadata_stamp_failed",
-          details: {
-            error: stampErrMsg.slice(0, 400),
-            synthesisMs: _synthMs,
-            synthesisStartedAt: new Date(_t905SynthStart).toISOString(),
-            synthesisFinishedAt: new Date(_synthFinishedAt).toISOString(),
-            note: "synthesisMs not persisted; terminalization guard will override session to failed/failed",
-          },
-        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        await new Promise<void>(resolve => setTimeout(resolve, 1000));
+        await patchAdaptiveIntelligence(sessionId, _synthStampPayload).catch((retryErr: unknown) => {
+          const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          console.error(
+            `[SYNTHESIS][STAMP-FAILED] Session ${sessionId}: synthesis metadata stamp failed after retry — ` +
+            `synthesisMs and required fields NOT written. Terminalization guard will fail-close ` +
+            `this session (synthesisMs will be null). Error: ${retryErrMsg}`,
+          );
+          storage.createAuditLog({
+            sessionId,
+            action: "synthesis_metadata_stamp_failed",
+            details: {
+              error: retryErrMsg.slice(0, 400),
+              firstAttemptError: stampErrMsg.slice(0, 200),
+              synthesisMs: _synthMs,
+              synthesisStartedAt: new Date(_t905SynthStart).toISOString(),
+              synthesisFinishedAt: new Date(_synthFinishedAt).toISOString(),
+              note: "synthesisMs not persisted after retry; terminalization guard will override session to failed/failed",
+            },
+          }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+        });
       });
       // Task #1243 — invalidate the AsyncLocalStorage phase snapshot so the
       // delivery-gate read (and every other downstream getCachedSession)

@@ -353,8 +353,15 @@ async function pollResonanceSession(
 }> {
   const ABSOLUTE_HARD_LIMIT_MS = hardLimitMs ?? 45 * 60 * 1000;
   const MAX_CONSECUTIVE_POLL_FAILURES = 10;
+  // When the status endpoint returns a 409 quarantine response (baseline missing), the
+  // response body contains session.status (e.g. "completed") but publicationState may not
+  // yet be present — the V2 terminal-outcome bypass (terminalStateLocked) races with the
+  // session reaching terminal status under concurrent load. Allow up to this many retries
+  // before treating the session as terminal-with-null-pub-state.
+  const MAX_QUARANTINE_RETRIES = 5;
   const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
   let consecutivePollFailures = 0;
+  let quarantineRetries = 0;
 
   while (Date.now() < hardStop) {
     await sleep(6000);
@@ -372,6 +379,22 @@ async function pollResonanceSession(
       continue;
     }
     const st: string = (status as any)?.status ?? (status as any)?.sessionStatus ?? "";
+    const _quarantineReason: string | null =
+      typeof (status as any)?.quarantineReason === "string" ? (status as any).quarantineReason : null;
+    // 409 quarantine with terminal session.status: the V2 terminal-outcome bypass
+    // (terminalStateLocked + publicationState) may not have settled yet — the finalization
+    // gate writes publicationState and terminalStateLocked just before calling
+    // updateSessionStatus, but under concurrency the status poll can land in the
+    // narrow window between these writes. Retry briefly to let the V2 write settle
+    // rather than exiting immediately with publicationState=null.
+    if (_quarantineReason === "baseline_missing_unclassified" && TERMINAL.has(st)) {
+      if (quarantineRetries < MAX_QUARANTINE_RETRIES) {
+        quarantineRetries++;
+        console.warn(`    [POLL-QUARANTINE] Session ${sessionId}: 409 quarantine (status=${st}) — V2 bypass may not have settled yet, retry ${quarantineRetries}/${MAX_QUARANTINE_RETRIES}`);
+        continue;
+      }
+      console.warn(`    [POLL-QUARANTINE] Session ${sessionId}: 409 quarantine persisted after ${MAX_QUARANTINE_RETRIES} retries — proceeding with available publication state`);
+    }
     if (TERMINAL.has(st)) {
       const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, headers) as any;
       const pr = pubResp?.publicResponse ?? {};

@@ -17098,6 +17098,7 @@ Be specific about content differences, not process details. Do not mention inter
           quarantineReason: "baseline_missing_unclassified",
           sessionId,
           status: session.status,
+          publicationState: session.publicationState ?? null,
           baselineSourceType: persistedBaselineSourceType,
         });
       }
