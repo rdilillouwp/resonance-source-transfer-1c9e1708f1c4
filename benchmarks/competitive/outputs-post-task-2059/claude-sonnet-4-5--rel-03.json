@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-03",
+  "collected_at_iso": "2026-06-23T21:30:44.390Z",
+  "output": "This is one of the hardest relationship situations because you're both right, and there's no middle ground on having children.\n\n**The difficult reality:** If neither of you will change your mind (and you shouldn't force yourself to), staying together means one of you will eventually resent the other. Either you'll grieve the children you never had, or they'll resent being pressured into parenthood they never wanted. Both outcomes poison love over time.\n\n**What you should do:**\n\n**End the relationship now rather than later.** Waiting won't make it easier—it just delays both of you finding compatible partners and, crucially for you, affects your fertility timeline.\n\n**Before you do:**\n- Have one final, clear conversation: \"Is there any possibility you might change your mind?\" Listen to their honest answer, not the answer you hope for.\n- If they're uncertain (truly uncertain, not just afraid to lose you), consider setting a deadline—maybe 3-6 months—for them to work through it. But if they're certain? Respect that.\n\n**This breakup is different** because there's no villain. You can love someone deeply and still be wrong for each other. That's actually harder to accept than if someone had betrayed you.\n\n**Practical note:** At four years in and living together, you've invested heavily. But think forward 10 years—which regret would be harder to live with?\n\nThis will hurt terribly. But staying in a fundamentally incompatible relationship hurts more, just slowly.\n\nWhat's holding you back from making this decision?",
+  "token_usage": {
+    "prompt": 73,
+    "completion": 343
+  },
+  "duration_ms": 11835,
+  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

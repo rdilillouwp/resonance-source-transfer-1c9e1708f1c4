@@ -1,16 +1,28 @@
 {
   "model": "resonance",
   "fixture_id": "car-02",
-  "collected_at_iso": "2026-06-23T20:03:13.878Z",
-  "output": "DECISION: Leave the organization and pursue growth in a merit-based environment.\nPRIMARY RISK: Underestimating systemic bias and its long-term impact on career progression. — compounding consequences from unresolved inaction\n---\n\n**DECISION:**\nLeave the organization to prioritize self-respect, meritocracy, and long-term growth due to evidence of systemic favoritism.\n\n**DO NOT:**\nStay in the organization unless credible signs emerge that systemic favoritism is not present or conditions drastically improve to support merit-based advancement.\n\n**RATIONALE (CONDENSED CORE):**\n- Systemic favoritism undermines meritocracy and career progression.\n- Remaining may erode morale and alignment with personal values.\n- Departing allows pursuit of supportive environments that prioritize fairness and growth.\n\n**PRIMARY FAILURE CONDITION:**\nBias in promotion decisions is situational rather than systemic.\n\n**WHY THIS MATTERS:**\nIf favoritism is isolated rather than systemic, leaving prematurely may close off viable pathways for growth and alignment within the current organization.\n\n**STRONGEST COUNTERARGUMENT:**\nLeadership may be unaware of the perception of favoritism, and providing respectful feedback could influence positive change, making it unnecessary to leave.\n\n**WHERE MY REASONING BREAKS:**\n- **Assumption 1:** Favoritism is systemic rather than isolated.\n - **If false, then:** Staying might lead to better advancement opportunities if internal practices shift.\n- **Assumption 2:** Departing will lead to better opportunities.\n - **If false, then:** Transitioning could result in higher risk and dissatisfaction in unfamiliar environments.",
-  "duration_ms": 1404228,
+  "collected_at_iso": "2026-06-24T05:03:38.023Z",
+  "output": {
+    "status": "failed",
+    "publicationState": null,
+    "canonicalOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "renderedPublicOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null
+  },
+  "duration_ms": 1255600,
   "commit_hash": "post-2040",
   "model_version": "post-2040",
   "resonance_diagnostics": {
-    "sessionId": 32001,
-    "status": "completed_with_errors",
+    "sessionId": 32014,
+    "status": "failed",
     "publicationState": null,
-    "canonicalOutput": "DECISION: Leave the organization and pursue growth in a merit-based environment.\nPRIMARY RISK: Underestimating systemic bias and its long-term impact on career progression. — compounding consequences from unresolved inaction\n---\n\n**DECISION:**\nLeave the organization to prioritize self-respect, meritocracy, and long-term growth due to evidence of systemic favoritism.\n\n**DO NOT:**\nStay in the organization unless credible signs emerge that systemic favoritism is not present or conditions drastically improve to support merit-based advancement.\n\n**RATIONALE (CONDENSED CORE):**\n- Systemic favoritism undermines meritocracy and career progression.\n- Remaining may erode morale and alignment with personal values.\n- Departing allows pursuit of supportive environments that prioritize fairness and growth.\n\n**PRIMARY FAILURE CONDITION:**\nBias in promotion decisions is situational rather than systemic.\n\n**WHY THIS MATTERS:**\nIf favoritism is isolated rather than systemic, leaving prematurely may close off viable pathways for growth and alignment within the current organization.\n\n**STRONGEST COUNTERARGUMENT:**\nLeadership may be unaware of the perception of favoritism, and providing respectful feedback could influence positive change, making it unnecessary to leave.\n\n**WHERE MY REASONING BREAKS:**\n- **Assumption 1:** Favoritism is systemic rather than isolated.\n - **If false, then:** Staying might lead to better advancement opportunities if internal practices shift.\n- **Assumption 2:** Departing will lead to better opportunities.\n - **If false, then:** Transitioning could result in higher risk and dissatisfaction in unfamiliar environments.",
-    "renderedPublicOutput": "DECISION: Leave the organization and pursue growth in a merit-based environment.\nPRIMARY RISK: Underestimating systemic bias and its long-term impact on career progression. — compounding consequences from unresolved inaction\n---\n\n**DECISION:**\nLeave the organization to prioritize self-respect, meritocracy, and long-term growth due to evidence of systemic favoritism.\n\n**DO NOT:**\nStay in the organization unless credible signs emerge that systemic favoritism is not present or conditions drastically improve to support merit-based advancement.\n\n**RATIONALE (CONDENSED CORE):**\n- Systemic favoritism undermines meritocracy and career progression.\n- Remaining may erode morale and alignment with personal values.\n- Departing allows pursuit of supportive environments that prioritize fairness and growth.\n\n**PRIMARY FAILURE CONDITION:**\nBias in promotion decisions is situational rather than systemic.\n\n**WHY THIS MATTERS:**\nIf favoritism is isolated rather than systemic, leaving prematurely may close off viable pathways for growth and alignment within the current organization.\n\n**STRONGEST COUNTERARGUMENT:**\nLeadership may be unaware of the perception of favoritism, and providing respectful feedback could influence positive change, making it unnecessary to leave.\n\n**WHERE MY REASONING BREAKS:**\n- **Assumption 1:** Favoritism is systemic rather than isolated.\n - **If false, then:** Staying might lead to better advancement opportunities if internal practices shift.\n- **Assumption 2:** Departing will lead to better opportunities.\n - **If false, then:** Transitioning could result in higher risk and dissatisfaction in unfamiliar environments."
+    "canonicalOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "renderedPublicOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer"
   }
 }

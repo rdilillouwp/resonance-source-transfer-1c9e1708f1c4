@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "rel-02",
+  "collected_at_iso": "2026-06-23T21:30:31.479Z",
+  "output": "This is a genuinely difficult position. Here are the key considerations:\n\n**Reasons to talk to your brother first (strongly recommended):**\n- He's an adult whose situation to disclose\n- Understanding *why* he's lying matters - is it shame, protecting parents' health, fear of judgment?\n- Gives him the chance to come clean on his own terms\n- Preserves your relationship with him\n- You might learn he has a plan you're unaware of\n\n**The core question:** Is anyone being actively harmed?\n- Are your parents giving him money based on the lie?\n- Is he in danger (severe depression, financial ruin)?\n- Are there immediate decisions your parents are making based on false information?\n\nIf the answer is no, this likely stays between you and your brother for now.\n\n**What I'd suggest:**\nTell your brother you know, without judgment. Something like: \"I found out about your job situation. I'm not here to lecture you, but this affects me too - I'm now keeping secrets from our parents. Can we talk about what's happening?\"\n\nThen work toward: \"What's your plan for telling them? Do you need help figuring out how?\"\n\n**You might tell your parents if:**\n- They're being financially exploited\n- He's in crisis and won't get help\n- You're being pressured to actively participate in the deception\n\nBut generally, forcing this revelation would damage both relationships while likely not helping anyone.\n\nWhat's the dynamic that made him so afraid of disappointing them in the first place?",
+  "token_usage": {
+    "prompt": 84,
+    "completion": 338
+  },
+  "duration_ms": 11153,
+  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
+  "model_version": "claude-sonnet-4-5-20250514"
+}

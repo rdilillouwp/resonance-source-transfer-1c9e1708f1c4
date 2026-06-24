@@ -1,0 +1,13 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "car-02",
+  "collected_at_iso": "2026-06-23T21:31:33.605Z",
+  "output": "This is frustrating, and I understand why you're questioning your next move. A few things to consider:\n\n**Why leaving might be right:**\n- The promotion decision reveals what's actually valued: being \"well-liked\" trumped qualifications and a 4-year track record\n- You've already been proving yourself for four years with excellent reviews. That *was* the proof\n- This pattern rarely reverses itself. If they passed you over once, they're likely to rationalize it again\n- Your market value may be higher elsewhere, especially with those strong reviews\n\n**Before deciding:**\n- Have a direct conversation with your manager asking specifically what you need to do to advance. Listen carefully to whether their answer is concrete and achievable, or vague and moving-goalpost-ish\n- Consider whether \"better liked\" means the other person has skills you're discounting (relationship-building, collaboration, stakeholder management actually do matter for many roles)\n- Assess if this is one bad decision or a pattern of how this company operates\n\n**The uncomfortable truth:**\n\"Keep proving myself\" rarely works when you've already proven yourself. Organizations that require extended auditions from strong performers while promoting weaker ones based on likability don't usually change.\n\n**Most likely best path:** Start exploring other opportunities while having that direct conversation. If the conversation goes well and you get concrete commitments, you can pause your search. If not, you'll already have momentum. Either way, you're taking control rather than waiting to see if they'll eventually appreciate you.\n\nWhat did your manager actually say when they told you about the decision?",
+  "token_usage": {
+    "prompt": 75,
+    "completion": 344
+  },
+  "duration_ms": 11945,
+  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
+  "model_version": "claude-sonnet-4-5-20250514"
+}
