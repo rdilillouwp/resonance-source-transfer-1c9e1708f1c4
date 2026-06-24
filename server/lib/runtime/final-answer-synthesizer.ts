@@ -3464,8 +3464,16 @@ WHAT WOULD SHIFT THIS — specific, testable triggers that would reverse the rec
 
 Failure to identify a dominant risk and state a conditional recommendation OR to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
   }
-  // general fallback — preserve the original flavor text
-  return `- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.`;
+  // general fallback — preserve the original flavor text and enforce section headers
+  return `- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+WHAT THIS IS REALLY ABOUT — commit to a specific directional read of this situation; name the core tension or question directly and state what the analysis reveals about it.
+WHAT DESERVES YOUR ATTENTION — the specific factors most consequential to this person's situation (not generic observations; name what is actually present in this account).
+WHERE THIS GETS COMPLICATED — the real tensions, risks, or uncertainties that complicate a simple answer; name the conditions under which the recommended direction could fail or shift.
+WHAT WOULD SHIFT THIS — specific, testable conditions that would change the primary read or recommended direction (not "if circumstances change" — the actual triggers).
+
+Failure to use the four exact section headers above will cause this synthesis to be rejected and retried.`;
 }
 
 function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
