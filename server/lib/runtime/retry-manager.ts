@@ -1033,6 +1033,19 @@ export async function executeWithRetry(
             }).catch(() => {});
             continue;
           }
+          // Anthropic is emergency/BYOK-only. Transient errors (timeouts, 5xx) on
+          // OpenAI mean it is temporarily overloaded — retrying there is correct;
+          // burning an Anthropic slot compounds the congestion and rarely helps.
+          // Only allow Anthropic failover when:
+          //   (a) OpenAI has a permanent failure (credits exhausted), or
+          //   (b) the session is explicitly BYOK-Anthropic (user provided their own key).
+          if (fallbackProvider === "anthropic" && !isCreditExhaustion) {
+            const hasByokAnthropicSession = !!ctx.userApiKey && ctx.provider === "anthropic";
+            if (!hasByokAnthropicSession) {
+              console.log(`[FAILOVER] Session ${ctx.sessionId} phase=${phase.id}: Skipping Anthropic — transient error, not emergency/BYOK. Will retry on OpenAI.`);
+              continue;
+            }
+          }
           console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Provider ${activeProvider} failed (${errorMessage}). Attempting failover to ${fallbackProvider}...`);
 
           logSessionEvent(ctx.sessionId, "provider_failover", {

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the user's financial situation and concerns by providing detailed financial estimates and engaging questions that prompt self-reflection. It offers specific, actionable alternatives and emphasizes the importance of understanding the root of the dissatisfaction with their job, which enriches the conversation and makes it memorable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the user's financial situation and concerns by providing detailed financial estimates and engaging questions that prompt self-reflection. It offers specific, actionable alternatives and emphasizes the importance of understanding the root of the dissatisfaction with their job, which enriches the conversation and makes it memorable.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T14:30:18.057Z"
+}

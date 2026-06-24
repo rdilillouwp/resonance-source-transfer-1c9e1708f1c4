@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides highly specific and actionable advice tailored to the individual's unique and precarious situation regarding gender pay disparity in the workplace. It demonstrates a deep understanding of the complexities involved, including the legal landscape and the need for discretion. The emotional tone acknowledges the individual's fears while empowering them to consider various strategic options. Overall, it addresses the multifaceted problem effectively.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides highly specific and actionable advice tailored to the individual's unique and precarious situation regarding gender pay disparity in the workplace. It demonstrates a deep understanding of the complexities involved, including the legal landscape and the need for discretion. The emotional tone acknowledges the individual's fears while empowering them to consider various strategic options. Overall, it addresses the multifaceted problem effectively.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T14:26:50.599Z"
+}

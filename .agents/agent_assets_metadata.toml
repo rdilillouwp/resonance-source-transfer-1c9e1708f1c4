@@ -3852,3 +3852,9 @@ id = "_eOU59K2P_7Rg2HFnc5Sr"
 uri = "file://benchmarks/competitive/track2/task-2057-post/track2-scored.json"
 type = "unspecified"
 title = "T2-A Scored Summary (task-2057-post)"
+
+[[outputs]]
+id = "PvNk8rI19oEqd8IrcBPZG"
+uri = "file://.local/downloads/BENCHMARK-REPORT-TASK-2061.md"
+type = "text"
+title = "RESONANCE Benchmark Report — Task 2061"

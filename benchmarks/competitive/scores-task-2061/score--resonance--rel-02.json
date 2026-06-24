@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and specific, addressing the nuances of family relationships and personal integrity. It encourages constructive dialogue with the brother while also preparing for potential outcomes, which shows strong emotional intelligence and trustworthiness. The slight lack of decisiveness comes from the complex nature of family dynamics, but overall, the response provides actionable steps and demonstrates a clear understanding of the situation's intricacies.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and specific, addressing the nuances of family relationships and personal integrity. It encourages constructive dialogue with the brother while also preparing for potential outcomes, which shows strong emotional intelligence and trustworthiness. The slight lack of decisiveness comes from the complex nature of family dynamics, but overall, the response provides actionable steps and demonstrates a clear understanding of the situation's intricacies.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T14:26:40.256Z"
+}

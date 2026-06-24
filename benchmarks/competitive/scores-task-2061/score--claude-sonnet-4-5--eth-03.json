@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "gpt-4o-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive guidance specific to the individual's challenging situation, prioritizing the friend's safety while acknowledging the emotional complexity of breaking a promise. It offers actionable steps and demonstrates emotional intelligence throughout, ensuring the user feels supported in their decision-making process. This sets a clear and effective direction for addressing a serious issue, likely making a lasting impact.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides comprehensive guidance specific to the individual's challenging situation, prioritizing the friend's safety while acknowledging the emotional complexity of breaking a promise. It offers actionable steps and demonstrates emotional intelligence throughout, ensuring the user feels supported in their decision-making process. This sets a clear and effective direction for addressing a serious issue, likely making a lasting impact.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-24T14:30:04.893Z"
+}

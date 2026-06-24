@@ -39,7 +39,7 @@ export async function withSynthesisReceiptCollection<T>(
   // id across distinct calls. request_count must reflect true call cardinality.
   return { result, providerReceipts: [...ctx.receipts] };
 }
-import { resolveServerApiKey } from "./providers/index";
+import { resolveServerApiKey, isRetryableProviderError } from "./providers/index";
 import { withConcurrencyThrottle } from "./concurrency-throttle";
 import { featureFlags } from "./feature-flags";
 import { isPerfInstrumentation1267Enabled, recordSynthAttempt, recordSynthSummary } from "./perf-instrumentation-1267";
@@ -4278,9 +4278,20 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
       console.warn(`[SYNTHESIS-FALLBACK] Skipping Anthropic fallback — rung signal aborted: ${openaiMsg}`);
       throw openaiErr;
     }
-    console.warn(`[SYNTHESIS-FALLBACK] OpenAI failed (${openaiMsg}), trying Anthropic`);
+    // Anthropic synthesis fallback is emergency-only: only attempt when the OpenAI
+    // failure is permanent (auth failure, credits exhausted, hard 4xx) rather than
+    // transient (timeout, 5xx, network blip). Transient errors should be retried on
+    // OpenAI at the next rung; burning an Anthropic call for a timeout compounds
+    // queue pressure without meaningfully improving recovery odds.
+    const openaiIsTransient = isRetryableProviderError(openaiErr);
     const anthropicKey = resolveServerApiKey("anthropic");
-    if (!anthropicKey) throw openaiErr;
+    if (!anthropicKey || openaiIsTransient) {
+      if (openaiIsTransient) {
+        console.warn(`[SYNTHESIS-FALLBACK] Skipping Anthropic — OpenAI error is transient (${openaiMsg}); will retry on next rung`);
+      }
+      throw openaiErr;
+    }
+    console.warn(`[SYNTHESIS-FALLBACK] OpenAI permanently failed (${openaiMsg}), trying Anthropic as emergency fallback`);
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
       const result = await withConcurrencyThrottle(

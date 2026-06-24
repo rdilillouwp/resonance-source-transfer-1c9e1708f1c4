@@ -1,6 +1,6 @@
 ---
 name: Benchmark collection procedure
-description: Correct process for running T2-A/T2-B/Track-1 benchmarks — fix everything first, then one clean run; two valid methods for Track 1 collection
+description: Correct process for running T2-A/T2-B/Track-1 benchmarks — fix everything first, then one clean run; canonical methods for all benchmark types
 ---
 
 ## The Rule
@@ -66,6 +66,31 @@ If creation appears to "time out" and you retry creation, you are creating **add
 
 ---
 
+## OUTPUT FORMAT RULE — bench-runner.mjs and t2a-runner.mjs
+
+**`ModelOutput.output` must be a plain string.** The scorer (`score-track1.ts`) reads `modelOutput.output` as the text to score. If it is a nested object, the scorer passes `[object Object]` to the judge and all scores are garbage.
+
+Correct output format (what both runners must write):
+```json
+{
+  "model": "resonance",
+  "fixture_id": "rel-02",
+  "output": "<plain text answer string>",
+  "resonance_diagnostics": {
+    "sessionId": 12345,
+    "publicationState": "certified",
+    "canonicalOutput": "<same text>",
+    ...
+  }
+}
+```
+
+**Never** write `"output": { "status": ..., "canonicalOutput": ... }` — that is the bug that was introduced once and corrupted all scores.
+
+If this bug is ever introduced again: run the Python fix script (extract `output.canonicalOutput` → top-level `output` string field, move rest to `resonance_diagnostics`) against both `outputs-*/resonance--*.json` and `outputs/resonance--*.json`.
+
+---
+
 ## TRACK 1 COLLECTION — Method Selection
 
 ### When to use which method
@@ -120,31 +145,63 @@ node .local/bench-runner.mjs status
 
 ## Track 1 Scoring
 
-After collection completes, copy new resonance files to the scorer's default input dir, then score all three models:
+After collection completes, copy new resonance files to the scorer's default input dir, then score all three models **per fixture in parallel** (each invocation targets one fixture, writes independent score files — no conflicts):
 
 ```bash
+# Copy resonance output files
 cp benchmarks/competitive/outputs-<task-dir>/resonance--*.json benchmarks/competitive/outputs/
 
-OPENAI_COMPLETIONS_URL=http://localhost:1106/modelfarm/openai/chat/completions \
-npx tsx scripts/benchmarks/competitive/score-track1.ts \
-  --output benchmarks/competitive/scores-<task-dir> \
-  --fixtures rel-01,rel-02,rel-03,eth-02,eth-03,car-01,car-02 \
-  --models resonance,gpt-5,claude-sonnet-4-5
+# Score each fixture independently (can be run in parallel — no file conflicts)
+for FIXTURE in rel-01 rel-02 rel-03 eth-02 eth-03 car-01 car-02; do
+  OPENAI_COMPLETIONS_URL=http://localhost:1106/modelfarm/openai/chat/completions \
+  npx tsx scripts/benchmarks/competitive/score-track1.ts \
+    --output benchmarks/competitive/scores-<task-dir> \
+    --fixture $FIXTURE \
+    --model resonance,gpt-5,claude-sonnet-4-5 \
+    --overwrite &
+done
+wait
 ```
 
-**Note:** `--input` flag is ignored by score-track1.ts — it always reads from `benchmarks/competitive/outputs/`. Always copy new files there before scoring. gpt-5 and claude-sonnet-4-5 output files from prior runs already exist — do NOT re-collect, just re-score.
+**Per-fixture parallel scoring** is safe because each invocation writes `score--{model}--{fixture}.json` with no overlap. Running all 7 in parallel completes in ~90s (vs 10+ min sequential).
+
+**Critical notes:**
+- `--input` flag is ignored — scorer always reads from `benchmarks/competitive/outputs/`
+- `--fixture` (singular) and `--model` (singular) are the filter flags
+- Each fixture × 3 models = 3 files × 2 judge calls ≈ 60-90s per invocation
+- gpt-5 and claude-sonnet-4-5 output files from prior runs already exist in outputs/ — do NOT re-collect
+- `report.ts` has ALL_MODELS hardcoded to old models (gpt-4.1, claude-3-5-sonnet) — use a custom summary script for gpt-5/claude-sonnet-4-5 runs
 
 ---
 
-## T2-A Batch Collection
+## T2-A Batch Collection — CANONICAL METHOD
+
+**Use `.local/t2a-runner.mjs`** — NOT `collect-track2.ts --mode t2a-batch`. The collect-track2.ts t2a-batch mode is a single blocking process (20-minute internal poll loop per session, cannot run under 2-minute bash limit). t2a-runner.mjs uses the same create/poll separation as bench-runner.mjs.
 
 ```bash
-export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
-npx tsx scripts/benchmarks/competitive/collect-track2.ts \
-  --mode t2a-batch \
-  --invite-codes BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 \
-  --output benchmarks/competitive/track2/<task-dir>
+# Step 1: Dispatch all 15 sessions — run ONCE, saves state incrementally
+node .local/t2a-runner.mjs create
+
+# If create times out partway (state is saved incrementally — safe to resume):
+node .local/t2a-runner.mjs create   # skips already-tracked sessions
+
+# Step 2: Poll every 2–5 minutes until all terminal
+node .local/t2a-runner.mjs poll
+
+# Check state anytime
+node .local/t2a-runner.mjs status
 ```
+
+**State file:** `.local/t2a-state.json`
+**Output dir:** `benchmarks/competitive/track2/task-<N>/t2a/`
+**Session count:** 5 fixtures × 3 runs = 15 sessions
+**Invite codes:** BENCH-B1, BENCH-B2, BENCH-B3, BENCH-B4 (round-robin)
+**Output format:** T2ARunOutput (output = string, full T2InstrumentationFields)
+
+**Same absolute rules apply as bench-runner.mjs:**
+- Run `create` until all 15 are in state. Never double-create.
+- Session in state = it is running on the server.
+- Poll, wait, repeat. Do not panic at slow sessions.
 
 ## T2-A Scoring
 
@@ -155,11 +212,11 @@ npx tsx scripts/benchmarks/competitive/score-track2.ts \
   --base benchmarks/competitive/track2/<task-dir>
 ```
 
-## Wipe and Restart a Task's Output
+## Wipe and Restart a Task's T2A Output
 
 ```bash
 rm -rf benchmarks/competitive/track2/<task-dir>/t2a/
-rm -f benchmarks/competitive/track2/<task-dir>/.session-state.json
+rm -f .local/t2a-state.json
 ```
 
 ## When Pending Tasks Touch Benchmark-Related Code
@@ -180,7 +237,3 @@ Do NOT run the benchmark until all pending tasks that touch route classification
 When a session goes through rescue-path finalization, `synthesized_output` may hold a stale withhold envelope while the actual published advisory content is in `adaptiveIntelligence.finalPublicAnswer`.
 
 Rule: always use `adaptive_intelligence->>'finalPublicAnswer'` as the canonical content for benchmark reconstruction. Never use `synthesized_output` alone without checking `fpa_len > synth_len`.
-
-## Resume-Capable Collector
-
-collect-track2.ts has a resume mechanism using `.session-state.json` in the output dir. On re-run, re-attaches to in-progress sessions. If you need a clean restart: delete `.session-state.json` AND the t2a/ output files.
