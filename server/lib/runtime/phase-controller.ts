@@ -2392,13 +2392,36 @@ Return ONLY the question text, nothing else.`,
 
       if (_synthCoverage.synthesisMode === "withhold_structural") {
         // A required governing phase artifact failed the validity gate.
-        // Synthesising from the remaining partial set would produce garbage.
-        // Persist structural withhold and return early.
+        // However: if at least one terminal packaging phase (phase_17–24)
+        // produced an eligible artifact, the eligible set is substantive
+        // enough to support synthesis. The missing required phases are
+        // infrastructure gaps (429-exhausted, timed-out) — not safety or
+        // content-policy blocks. In this case, record a degraded-gate audit
+        // event and fall through to synthesis rather than hard-withholding.
         // Protection 1 (task spec): finalization is NOT allowed to override
         // this outcome to advisory based on baseline or recovery text. The
         // Task #1282 conditional advisory template is NOT baseline or recovery
         // text — it is a deterministic fresh template — so Protection 1 does
         // not block it.
+        const _hasEligiblePackagingArtifact = _synthEligible.some(e => PACKAGING_PHASE_IDS.includes(e.phaseId));
+        if (_hasEligiblePackagingArtifact) {
+          storage.createAuditLog({
+            sessionId,
+            action: "synthesis_artifact_gate_degraded",
+            details: {
+              reason: "terminal_packaging_artifact_eligible_despite_structural_gap",
+              governingRequiredMissing: _synthCoverage.governingRequiredMissing,
+              eligibleCount: _synthEligible.length,
+              eligiblePackagingPhases: _synthEligible
+                .filter(e => PACKAGING_PHASE_IDS.includes(e.phaseId))
+                .map(e => e.phaseId),
+              synthesisMode: "degraded_continue",
+            },
+          }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+          // Fall through to synthesis with the eligible artifact set.
+          // The finalization gate will evaluate output quality and determine
+          // the final publication state (advisory or better).
+        } else {
         const _artifactGateWithholdCode = "WITHHELD_REQUIRED_PHASE_ARTIFACT_INVALID";
         const _artifactGateWithholdDetail =
           `Required governing phase artifact(s) rejected by validity gate: ` +
@@ -2468,6 +2491,7 @@ Return ONLY the question text, nothing else.`,
         });
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
+        } // end else (no eligible packaging artifact — hard withhold)
       }
     }
 

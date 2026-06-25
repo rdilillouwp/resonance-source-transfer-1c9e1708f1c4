@@ -562,9 +562,15 @@ export function computeSynthesisCoverage(
   let degradedEligible = 0;
   const governingRequiredMissing: string[] = [];
 
+  // ── Per-artifact collection pass ─────────────────────────────────────────
+  // All rejected artifacts are recorded for audit regardless of whether the
+  // same phase also produced an eligible artifact via a later retry/rerun.
+  // The per-phase coverage determination happens in the second pass below.
+  const phaseEligibleSet = new Set<string>();
+  const phaseWithholdRejected = new Set<string>();
+
   for (const e of evaluated) {
     const isRequired = e.eligibility.requiredPhase;
-    if (isRequired) requiredTotal++;
 
     if (!e.eligibility.eligible) {
       rejectedArtifacts.push({
@@ -575,25 +581,50 @@ export function computeSynthesisCoverage(
         outputLength: e.output.length,
         auditLogId: e.auditLogId,
       });
-      if (isRequired) {
-        // "degrade"-severity rejections (e.g. DEGRADED_NOT_SYNTHESIS_ELIGIBLE from
-        // validator_not_passed_best_available) have real substantive output but failed
-        // their per-phase validation gate. They contribute uncertainty — degrading
-        // synthesis to advisory_partial — but do NOT constitute a structural gap that
-        // warrants withhold_structural. Only "withhold" / "fail" severity rejections
-        // on required phases represent a true structural gap in the evidence chain.
-        if (e.eligibility.severity === "degrade") {
-          optionalRejected++;
-        } else {
-          requiredRejected++;
-          governingRequiredMissing.push(e.phaseId);
-        }
-      } else {
-        optionalRejected++;
+      // Track which required phases have withhold/fail-severity rejections.
+      // "degrade"-severity rejections are not structural gaps — they degrade
+      // to advisory_partial but do not block synthesis.
+      if (isRequired && e.eligibility.severity !== "degrade") {
+        phaseWithholdRejected.add(e.phaseId);
       }
     } else {
-      if (isRequired) requiredEligible++;
+      phaseEligibleSet.add(e.phaseId);
       if (e.eligibility.severity === "degrade") degradedEligible++;
+    }
+  }
+
+  // ── Per-phase coverage pass ───────────────────────────────────────────────
+  // A required phase is structurally MISSING only when it has zero eligible
+  // artifacts. If a phase produced a rejected artifact (e.g. from a 429-
+  // exhausted first attempt) AND an eligible artifact (e.g. from a successful
+  // semantic rerun), the phase is COVERED — the eligible artifact is usable.
+  //
+  // Previously this loop iterated artifacts and incremented requiredRejected
+  // for every rejected artifact from a required phase, causing withhold even
+  // when the same phase also had a clean eligible artifact. That was wrong.
+  const seenRequiredPhases = new Set<string>();
+  for (const e of evaluated) {
+    const isRequired = e.eligibility.requiredPhase;
+    if (!isRequired) {
+      // Count optional rejections once per artifact (they degrade, not withhold).
+      if (!e.eligibility.eligible) optionalRejected++;
+      continue;
+    }
+    if (seenRequiredPhases.has(e.phaseId)) continue;
+    seenRequiredPhases.add(e.phaseId);
+    requiredTotal++;
+
+    const hasCoverage = phaseEligibleSet.has(e.phaseId);
+    if (hasCoverage) {
+      requiredEligible++;
+    } else if (phaseWithholdRejected.has(e.phaseId)) {
+      // All artifacts from this required phase are rejected at withhold/fail
+      // severity — there is a genuine structural gap in the evidence chain.
+      requiredRejected++;
+      governingRequiredMissing.push(e.phaseId);
+    } else {
+      // All rejections were degrade-severity — treat as optional degradation.
+      optionalRejected++;
     }
   }
 

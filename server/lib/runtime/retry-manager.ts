@@ -44,9 +44,41 @@ const PHASE_CALL_TIMEOUT_MS = 180_000;
 // Task #1491 — exponential back-off constants for transient-error retries.
 const RETRY_BACKOFF_BASE_MS = 1_000;
 const RETRY_BACKOFF_MAX_MS = 8_000;
+// Rate limit (429) windows reset on 60s boundaries. The standard transient
+// backoff ceiling of 8s is far too short — all retries fire inside the same
+// window and also 429. Use a 60s floor and honour the provider's Retry-After
+// header when present.
+const RATE_LIMIT_BACKOFF_FLOOR_MS = 60_000;
+const RATE_LIMIT_BACKOFF_MAX_MS = 90_000;
 
 function retryBackoffDelayMs(attempt: number): number {
   return Math.min(RETRY_BACKOFF_BASE_MS * Math.pow(2, attempt), RETRY_BACKOFF_MAX_MS);
+}
+
+function isRateLimitError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.constructor.name === "RateLimitError") return true;
+  const status = (error as unknown as Record<string, unknown>).status;
+  return status === 429;
+}
+
+function rateLimitBackoffMs(error: unknown): number {
+  if (error != null && typeof error === "object") {
+    const rawHeaders = (error as Record<string, unknown>).headers;
+    const retryAfterStr: unknown =
+      (rawHeaders != null && typeof (rawHeaders as Record<string, unknown>).get === "function")
+        ? (rawHeaders as { get(k: string): unknown }).get("retry-after")
+        : (rawHeaders != null && typeof rawHeaders === "object")
+          ? (rawHeaders as Record<string, unknown>)["retry-after"]
+          : null;
+    if (retryAfterStr != null) {
+      const seconds = parseFloat(String(retryAfterStr));
+      if (!isNaN(seconds) && seconds > 0) {
+        return Math.min(Math.ceil(seconds) * 1_000, RATE_LIMIT_BACKOFF_MAX_MS);
+      }
+    }
+  }
+  return RATE_LIMIT_BACKOFF_FLOOR_MS;
 }
 
 function sleepMs(ms: number): Promise<void> {
@@ -1291,12 +1323,13 @@ export async function executeWithRetry(
           // the provider rate-limit window can reset between infrastructure retries.
           // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
           if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
-            const backoffMs = retryBackoffDelayMs(attempt);
+            const backoffMs = isRateLimitError(error) ? rateLimitBackoffMs(error) : retryBackoffDelayMs(attempt);
             logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
               phaseId: phase.id,
               attempt,
               delayMs: backoffMs,
               path: "failover_exhausted",
+              isRateLimit: isRateLimitError(error),
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             await sleepMs(backoffMs);
           }
@@ -1333,12 +1366,13 @@ export async function executeWithRetry(
           // the provider rate-limit window can reset between infrastructure retries.
           // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
           if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
-            const backoffMs = retryBackoffDelayMs(attempt);
+            const backoffMs = isRateLimitError(error) ? rateLimitBackoffMs(error) : retryBackoffDelayMs(attempt);
             logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
               phaseId: phase.id,
               attempt,
               delayMs: backoffMs,
               path: "no_failover",
+              isRateLimit: isRateLimitError(error),
             }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             await sleepMs(backoffMs);
           }
