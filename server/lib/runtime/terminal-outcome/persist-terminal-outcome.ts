@@ -815,9 +815,12 @@ export async function persistTerminalOutcome(
         `(qualityGatePassed=true but publication was suppressed by a later gate).`,
       );
     }
+    // C-3: Pass extractionFailed so the assertion enforces the hard gate at
+    // the persistence write boundary as defense-in-depth.
     assertCanonicalPublicationStateTuple("persist-terminal-outcome", {
       publicationState: sanitizedOutcome.publicationState,
       certificationStatus: _coercedCertStatus,
+      extractionFailed: sanitizedOutcome.extractionFailed === true,
     });
   }
 

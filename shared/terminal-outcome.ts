@@ -204,6 +204,11 @@ export interface TerminalOutcome {
 
   completedAt: string;
 
+  /** C-3: Set to true when trust-signal extraction threw during finalization.
+   *  When true, the session cannot receive publicationState='certified'.
+   *  Carried through aligned outcome to persistence boundary assertion. */
+  extractionFailed?: boolean;
+
   // ─── Task #1168 — gate-driven outcome metadata ──────────────────────────
   // Locked semantics:
   //   - `truthIntegrityMetadata` is set whenever the resolver invoked the

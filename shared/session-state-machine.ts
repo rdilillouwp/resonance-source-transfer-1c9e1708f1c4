@@ -441,13 +441,24 @@ export function isCanonicalPublicationStateTuple(opts: {
    *  publicationState ∈ {"withheld","failed"} — a cert badge that says "CERTIFIED" while
    *  the canonical state says the output was withheld or failed is a lie. */
   certificationStatus?: string | null | undefined;
+  /** C-3: when true, trust-signal extraction threw during finalization.
+   *  Certified publication is impossible — we cannot verify the trust state.
+   *  Fail-closed: any publication_state='certified' with extractionFailed=true is forbidden. */
+  extractionFailed?: boolean;
 }): PublicationStateTupleCheck {
-  const { publicationState, status, finalStatus, outputStatus, publicationReasonCode, certificationStatus } = opts;
+  const { publicationState, status, finalStatus, outputStatus, publicationReasonCode, certificationStatus, extractionFailed } = opts;
 
   // No publication_state set — skip (non-terminal rows legitimately have null).
   if (!publicationState) return { valid: true };
 
   if (publicationState === "certified") {
+    // C-3: trust extraction failure blocks certification absolutely — we cannot verify trust state.
+    if (extractionFailed === true) {
+      return {
+        valid: false,
+        reason: `publication_state='certified' is forbidden when extractionFailed=true (trust-signal extraction threw; trust state unverifiable)`,
+      };
+    }
     // final_status must be certified or null (null = not yet finalized; we only
     // enforce when a concrete incompatible value is present).
     const badFinalStatus = ["failed", "degraded", "in_progress", "hardlocked", "knowledge_gap"];

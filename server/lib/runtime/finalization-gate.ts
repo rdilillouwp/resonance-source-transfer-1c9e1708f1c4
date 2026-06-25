@@ -250,6 +250,10 @@ export async function persistCanonicalTerminalState(
   // dispatch below reads instead of the caller-supplied parameters.
   let _effectiveFinalStatus = finalStatus;
   let _effectiveOutputStatus = outputStatus;
+  // L-6: tracks whether the synthesisMs guard overrode status to failed/failed.
+  // The V2 dispatch re-reads synthesisMs from a fresh session snapshot and
+  // corrects the override if synthesisMs appeared after the guard read.
+  let _synthMsGuardOverrode = false;
 
   try {
     const _guardSession = await storage.getSession(sessionId).catch((err: unknown) => {
@@ -403,6 +407,7 @@ export async function persistCanonicalTerminalState(
             `synthesisStatus=${_synthStatusValue ?? "null"} ` +
             `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
           );
+          _synthMsGuardOverrode = true;
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             failedTerminalEvidence: _bypassEvidence,
             failedTerminalAt: _bypassEvidence.detectedAt,
@@ -565,6 +570,24 @@ export async function persistCanonicalTerminalState(
     }
     const _preCheckAi = (_preCheckRow.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const _preLocked = _preCheckAi.terminalStateLocked === true;
+    // L-6: Re-read synthesisMs from the V2 pre-check session snapshot (read after most guard
+    // logic runs) to detect late-arriving stamps that raced the earlier guard read at line ~267.
+    // If the synthesisMs guard incorrectly overrode status to failed/failed based on a stale
+    // null read, and synthesisMs is now present in the fresher snapshot, correct the override
+    // before computing the derived terminal state.
+    if (_synthMsGuardOverrode) {
+      const _postPreCheckSynthMs = _preCheckAi.synthesisMs ?? _preCheckAi.synthesisDurationMs ?? null;
+      if (_postPreCheckSynthMs !== null) {
+        console.warn(
+          `[L-6][SYNTHMS-REREAD] session=${sessionId}: synthesisMs now present in V2 pre-check read ` +
+          `(was null in guard read) — stale pre-claim read detected; correcting failed override ` +
+          `back to (${finalStatus}, ${outputStatus}).`,
+        );
+        _effectiveFinalStatus = finalStatus;
+        _effectiveOutputStatus = outputStatus;
+        _synthMsGuardOverrode = false;
+      }
+    }
     const _derivedTerm = terminalStateFromFinalStatus(_effectiveFinalStatus, _effectiveOutputStatus);
     if (!_derivedTerm) {
       // V2 fail-loud: refuse to fall through to the legacy HARDLOCK column write.
@@ -1130,7 +1153,13 @@ export async function persistCanonicalTerminalState(
       // gate so a collapsed session can NEVER be re-classified to advisory/certified
       // after exhausting recovery. A non-zero flag here means: the output was
       // collapsed AND all recovery attempts failed — publish nothing.
-      let _breachCollapseNonPromotable = false;
+      //
+      // H-6: Hydrate from persisted AI blob field on initial assignment. This
+      // guards against stall-sweeper reruns where the in-memory flag was not set
+      // in the current execution path but breach-collapse was recorded in a prior
+      // run. Without this, a sweeper rerun can see _breachCollapseNonPromotable=false
+      // and incorrectly re-promote a collapsed session to advisory.
+      let _breachCollapseNonPromotable = (ai.breachCollapseNonPromotable === true);
       if (v2Pub === "certified" || v2Pub === "advisory") {
         const _synthBodyForGate = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
         const _integrityResult = checkOutputIntegrityGate({
@@ -1232,11 +1261,49 @@ export async function persistCanonicalTerminalState(
               `recovery EXHAUSTED after ${_recoveryResult.ladderStepsAttempted.length} step(s) — ` +
               `downgrading ${v2Pub} → withheld (NON-PROMOTABLE). detail: ${_recoveryResult.detail}`,
             );
-            storage.updateSessionAdaptiveIntelligence(sessionId, {
+            // H-6: Set primary in-memory breach markers BEFORE any persistence.
+            // These in-memory values gate all subsequent downstream decisions
+            // (forcedTerminalWithhold, resolveTerminalOutcome). Setting them first ensures
+            // the breach state is applied even if any persistence write below fails.
+            v2Pub = "withheld";
+            _breachCollapseNonPromotable = true;
+
+            // H-6: Write durable primary breach marker to audit_logs FIRST — before the AI
+            // blob write. audit_logs is a separate table from adaptive_intelligence JSONB, so
+            // breach state is durably recorded even if the AI blob write subsequently throws.
+            // Non-retryable: if the primary marker write fails, re-throw immediately so the
+            // finalization pipeline fails loud rather than silently proceeding.
+            const _breachCollapseAt = new Date().toISOString();
+            try {
+              await storage.createAuditLog({
+                sessionId,
+                action: "breach_output_collapse",
+                details: {
+                  breachDetail: _integrityResult.breachDetail,
+                  downgradedFrom: v2Pub,
+                  outputLen: _integrityResult.outputLen,
+                  baselineLen: _integrityResult.baselineLen,
+                  ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
+                  recoveryExhaustionDetail: _recoveryResult.detail,
+                  nonPromotable: true,
+                  persistedAt: _breachCollapseAt,
+                },
+              });
+            } catch (e: unknown) {
+              throw new Error(
+                `[OUTPUT-INTEGRITY][BREACH-AUDIT-FAILED] session=${sessionId}: ` +
+                `primary breach marker write to audit_logs failed — cannot proceed. ` +
+                `Original error: ${e instanceof Error ? e.message : String(e)}`
+              );
+            }
+
+            // Secondary AI blob write — best-effort after primary marker is durable.
+            // If this throws, the primary audit log marker is already persisted.
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
               breachOutputCollapse: true,
-              breachOutputCollapseAt: new Date().toISOString(),
+              breachOutputCollapseAt: _breachCollapseAt,
               breachOutputCollapseDetail: _integrityResult.breachDetail,
-              breachOutputCollapseDowngradedFrom: v2Pub,
+              breachOutputCollapseDowngradedFrom: "withheld",
               breachOutputCollapseOutputLen: _integrityResult.outputLen,
               breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
               outputIntegrityPassed: false,
@@ -1248,13 +1315,10 @@ export async function persistCanonicalTerminalState(
               recoveryExhaustionDetail: _recoveryResult.detail,
               breachCollapseNonPromotable: true,
             }).catch((e: unknown) => console.error(
-              `[OUTPUT-INTEGRITY][EXHAUSTION-STAMP-FAILED] session=${sessionId}: ` +
-              `recovery exhaustion stamp failed — breachCollapseNonPromotable NOT persisted; ` +
-              `downstream withheld→advisory gate may incorrectly re-classify this session. Error:`,
-              e instanceof Error ? e.message : String(e),
+              `[OUTPUT-INTEGRITY][BREACH-AI-BLOB-FAILED] session=${sessionId}: ` +
+              `secondary AI blob breach marker failed (primary audit log marker is durable). ` +
+              `Error: ${e instanceof Error ? e.message : String(e)}`
             ));
-            v2Pub = "withheld";
-            _breachCollapseNonPromotable = true;
           }
           // ── END Task #1358: SYNTHESIS RECOVERY LADDER ───────────────────
         } else {
@@ -1352,7 +1416,7 @@ export async function persistCanonicalTerminalState(
         // business questions because phases timed out produces unnecessary full
         // withholds on routine prompts (e.g., vendor-selection, employee-promotion).
         forcedTerminalWithhold:
-          v2Pub === "withheld" && callerReason === "hard_withhold" && !(_synthIsSubstantive || _stdIsSubstantive || _pdoIsSubstantive) && !ai.artifactGateTimeoutCausedWithhold
+          v2Pub === "withheld" && callerReason === "hard_withhold" && !hasSubstantivePublicCandidate({ synthesizedOutput: session.synthesizedOutput as string | null | undefined, adaptiveIntelligence: ai }) && !ai.artifactGateTimeoutCausedWithhold
             ? {
                 reason: "hard_withhold",
                 cause: "empty_or_invalid_output",
@@ -1729,6 +1793,9 @@ export async function persistCanonicalTerminalState(
         // Thread WHY logic contradiction flag from session AI data so
         // persistTerminalOutcome can cap certified → advisory when set.
         whyLogicContradicted: Boolean(ai.whyLogicContradicted) || undefined,
+        // C-3: Thread trust-extraction failure flag so persist-terminal-outcome
+        // can enforce the certified-forbidden invariant at the write boundary.
+        extractionFailed: (extra as Record<string, unknown>).extractionFailed === true || undefined,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
 
@@ -2368,6 +2435,42 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
  * provider-error scenario (null synth + substantive phase-passed audit body)
  * results in "advisory" rather than "failed".
  */
+/**
+ * M-6: Checks whether a session has ANY substantive public output candidate,
+ * evaluating all candidates in priority order:
+ *   1. Resolved final public answer (v2 committed answer from AI blob)
+ *   2. publicDecisionOutput (decision-route PDO from AI blob)
+ *   3. synthesizedOutput (raw session column)
+ *
+ * Used by the `forcedTerminalWithhold` gate so that substantive PDO or a
+ * resolved final answer prevents an unnecessary forced withhold.
+ *
+ * Exported for unit testing.
+ */
+export function hasSubstantivePublicCandidate(
+  session: {
+    synthesizedOutput?: string | null | undefined;
+    adaptiveIntelligence?: Record<string, unknown> | null | undefined;
+  },
+  substanceFloor = 300,
+): boolean {
+  const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+
+  // Priority 1: resolved final public answer (set by _readV2FinalAnswer path)
+  const fpaValue = _readV2FinalAnswer(ai);
+  if (fpaValue && fpaValue.trim().length >= substanceFloor) return true;
+
+  // Priority 2: publicDecisionOutput (decision-route answer)
+  const pdoValue = typeof ai.publicDecisionOutput === "string" ? ai.publicDecisionOutput : null;
+  if (pdoValue && pdoValue.length >= substanceFloor) return true;
+
+  // Priority 3: synthesizedOutput (raw session column)
+  const synthValue = session.synthesizedOutput ?? null;
+  if (synthValue && synthValue.length >= substanceFloor) return true;
+
+  return false;
+}
+
 export function computeV2PubWithRescue(
   v2PubBase: TerminalOutcomePublicationState,
   options: {
@@ -3703,6 +3806,10 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   // Once a session is delivered, the finalization-gate may only write advisory metadata.
   // True structural failures (empty output, corrupt payload) are still allowed through.
   // Safety-critical post-delivery wipes are excluded from suppression via isSafetyCriticalWiped.
+  // C-3: Declare at outer scope so it remains accessible after the delivery-gate block
+  // (used at the persistCanonicalTerminalState call site to thread extractionFailed).
+  let extractionFailed = false;
+
   if (isDelivered && !isSafetyCriticalWiped && (
     result.finalStatus === "failed" || result.outputStatus === "failed" ||
     result.finalStatus === "degraded" || result.outputStatus === "degraded"
@@ -3719,7 +3826,11 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     // re-certify.
     let trustDegraded = false;
     let trustReasons: string[] = [];
-    let extractionFailed = false;
+    // C-3: Do NOT redeclare extractionFailed here — the outer `let extractionFailed = false`
+    // above the delivery-gate block is intentionally in the enclosing scope so that
+    // `_finalExtra` at the persistCanonicalTerminalState call site can read it.
+    // Declaring a new `let` here would shadow the outer variable and leave `_finalExtra`
+    // always carrying `extractionFailed: false` regardless of catch-branch assignment.
     let extractionError: string | null = null;
     try {
       const tracker = await import("./phase-degradation-tracker");
@@ -3743,6 +3854,12 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     } catch (e) {
       extractionFailed = true;
       extractionError = e instanceof Error ? e.message : String(e);
+      // C-3: Trust extraction threw — mark trustDegraded immediately so the delivery-gate
+      // suppression branch (else if !isStructural && !trustDegraded) cannot re-certify.
+      // Without this, the suppression branch sees trustDegraded=false and writes
+      // finalStatus="certified" even though we cannot verify the trust state.
+      trustDegraded = true;
+      trustReasons.push("trust_extraction_failed");
     }
 
     // Task #1968: PAR cert-forbidden reason is route-family-derived, not trust-input-derived.
@@ -3777,7 +3894,10 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
         if (result.finalStatus !== "failed") result.finalStatus = "degraded";
         if (result.outputStatus !== "failed") result.outputStatus = "delivered";
       } else {
-        if (result.finalStatus !== "failed") result.finalStatus = "certified";
+        // C-3: extractionFailed non-substantive branch must produce degraded (advisory withheld),
+        // NOT certified. The session has no verifiable trust state and no substantive answer —
+        // certifying it would be a lie. Use degraded so the output is correctly withheld.
+        if (result.finalStatus !== "failed") result.finalStatus = "degraded";
         result.outputStatus = "withheld";
       }
       console.warn(
@@ -3832,7 +3952,109 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   const hasSynthNow = result.details.hasSynthesizedOutput || result.details.hasPublicDecisionOutput || result.details.hasStandardOutput;
   const existingFailureReason = session?.failureReason || "";
   const wasFailedWithNoOutput = existingOutputStatus === "failed" && existingFinalStatus === "failed" && existingFailureReason.includes("No deliverable output produced");
-  const shouldAllowUpgrade = wasFailedWithNoOutput && hasSynthNow && newSeverity < existingSeverity;
+  let shouldAllowUpgrade = wasFailedWithNoOutput && hasSynthNow && newSeverity < existingSeverity;
+
+  // L-7: Before allowing a failed→advisory upgrade, re-run rule-based validators on the new
+  // synthesized output. LLM-based validator failures must deny the upgrade (we cannot re-run
+  // them without spinning up a model call). Legacy sessions with no failedContractReason are
+  // allowed through with a log. Rule-based failures re-run a substance floor check.
+  //
+  // Source for failedContractReason: sessionAI.failedContractReason (AI blob), NOT
+  // session.failureReason. The general failureReason describes the gate that triggered
+  // (e.g. "No deliverable output produced"), not which contract validator failed.
+  // If the AI blob field is absent, the session is legacy — allow upgrade, log it.
+  if (shouldAllowUpgrade) {
+    const _l7ContractReason = typeof (sessionAI?.failedContractReason) === "string"
+      ? (sessionAI.failedContractReason as string)
+      : "";
+    const _l7IsLlmValidator = _l7ContractReason.length > 0 &&
+      /\bllm\b|ai_validation|coherence_check|semantic_val|llm_judge|model_judge/i.test(_l7ContractReason);
+    if (_l7IsLlmValidator) {
+      console.warn(
+        `[L-7][UPGRADE-DENIED] session=${sessionId}: failed→advisory upgrade denied — ` +
+        `original failure reason indicates LLM-based validator ("${_l7ContractReason.slice(0, 80)}…"); ` +
+        `cannot re-run without a model call. Preserving failed status.`,
+      );
+      shouldAllowUpgrade = false;
+    } else if (!_l7ContractReason) {
+      // Legacy session: no failedContractReason in AI blob — allow upgrade with observability log.
+      // These are sessions finalized before failedContractReason was persisted, or sessions
+      // whose validators didn't record a contract reason. Upgrading is safe because the
+      // substance candidate check at wasFailedWithNoOutput already confirmed hasSynthNow.
+      console.info(
+        `[L-7][UPGRADE-UNCHECKED] session=${sessionId}: failed→advisory upgrade allowed for ` +
+        `legacy session (no failedContractReason in AI blob). Proceeding without validator re-run.`,
+      );
+      storage.createAuditLog({
+        sessionId,
+        action: "legacy_upgrade_unchecked",
+        details: {
+          upgradeFrom: "failed",
+          upgradeTo: result.outputStatus,
+          reason: "no_failed_contract_reason_recorded",
+          note: "L-7: legacy session allowed through without rule-based validator re-run",
+        },
+      }).catch((e: unknown) => console.warn(
+        `[L-7][AUDIT-FAIL] session=${sessionId}: legacy_upgrade_unchecked audit log write failed:`,
+        e instanceof Error ? e.message : String(e),
+      ));
+    } else {
+      // Rule-based failure: re-run the three rule-based validators against the candidate output.
+      //
+      // Validator 1 — Substance: hasSubstantivePublicCandidate checks resolvedPublicAnswer → PDO →
+      //   synthesizedOutput in priority order. Uses SUBSTANCE_FLOOR_ADVISORY (300 chars).
+      // Validator 2 — Format: evaluateAuditLogRescueCandidate checks the candidate text for
+      //   refusal language (detectRefusal), non-deliverable artifact markers, and the 300-char floor.
+      //   This is a superset of the substance floor but also catches format violations.
+      // Validator 3 — Known constraint: isCannedNoUsableAnswerEnvelope rejects canned
+      //   no-answer stubs that meet the length floor but fail content constraints.
+      //
+      // All three must pass. If any fails, the upgrade is denied and the session stays failed.
+      const _l7HasSubstance = hasSubstantivePublicCandidate({
+        synthesizedOutput: session?.synthesizedOutput as string | null | undefined,
+        adaptiveIntelligence: sessionAI,
+      });
+
+      // For format + constraint checks, use the best available candidate text.
+      const _l7CandidateText =
+        (sessionAI?.resolvedFinalPublicAnswer as string | null | undefined) ??
+        (sessionAI?.publicDecisionOutput as string | null | undefined) ??
+        (session?.synthesizedOutput as string | null | undefined) ??
+        "";
+      const _l7FormatResult = evaluateAuditLogRescueCandidate(_l7CandidateText);
+      const _l7IsConstraintViolation =
+        _l7CandidateText.length > 0 && isCannedNoUsableAnswerEnvelope(_l7CandidateText);
+
+      if (!_l7HasSubstance) {
+        console.warn(
+          `[L-7][UPGRADE-DENIED] session=${sessionId}: failed→advisory upgrade denied — ` +
+          `validator-1 (substance) failed on all public candidates ` +
+          `(contractReason="${_l7ContractReason.slice(0, 80)}"). Preserving failed status.`,
+        );
+        shouldAllowUpgrade = false;
+      } else if (!_l7FormatResult.isSubstantive) {
+        console.warn(
+          `[L-7][UPGRADE-DENIED] session=${sessionId}: failed→advisory upgrade denied — ` +
+          `validator-2 (format/refusal) failed: ${_l7FormatResult.rejectionReason ?? "below-floor-or-artifact"} ` +
+          `(contractReason="${_l7ContractReason.slice(0, 80)}"). Preserving failed status.`,
+        );
+        shouldAllowUpgrade = false;
+      } else if (_l7IsConstraintViolation) {
+        console.warn(
+          `[L-7][UPGRADE-DENIED] session=${sessionId}: failed→advisory upgrade denied — ` +
+          `validator-3 (constraint: canned-no-answer-envelope) failed ` +
+          `(contractReason="${_l7ContractReason.slice(0, 80)}"). Preserving failed status.`,
+        );
+        shouldAllowUpgrade = false;
+      } else {
+        console.info(
+          `[L-7][UPGRADE-ALLOWED] session=${sessionId}: all 3 rule-based validators passed ` +
+          `(substance ✓, format ✓, constraint ✓) (contractReason="${_l7ContractReason.slice(0, 80)}") ` +
+          `— upgrade from failed to ${result.outputStatus}/${result.finalStatus} approved.`,
+        );
+      }
+    }
+  }
 
   if (existingSeverity > newSeverity && existingOutputStatus && !shouldAllowUpgrade) {
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Preserving stricter prior status ${existingOutputStatus}/${existingFinalStatus} (severity ${existingSeverity}) over computed ${result.outputStatus}/${result.finalStatus} (severity ${newSeverity})`);
@@ -3858,6 +4080,40 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     publicationState: null,
   };
 
+  // C-3: Thread extractionFailed into persistCanonicalTerminalState's extra so
+  // the aligned outcome carries the flag to assertCanonicalPublicationStateTuple
+  // at the persistence write boundary.
+  const _finalExtra = extractionFailed
+    ? { ..._hardlockExtra, extractionFailed: true as const }
+    : _hardlockExtra;
+
+  // C-3: Durable persistence of trust_extraction_failed marker.
+  // Writing the marker before the terminal-state write ensures any future
+  // finalization re-read of AI signals sees the flag and cannot re-certify.
+  // Non-blocking: a failure here is logged but does not abort finalization.
+  if (extractionFailed) {
+    storage.updateSessionAdaptiveIntelligence(sessionId, {
+      trustExtractionFailed: true,
+      trustExtractionFailedAt: new Date().toISOString(),
+    }).catch((e: unknown) => console.error(
+      `[C-3][TRUST-EXTRACTION-MARKER-FAILED] session=${sessionId}: ` +
+      `durable trustExtractionFailed marker write failed. ` +
+      `Error: ${e instanceof Error ? e.message : String(e)}`
+    ));
+    storage.createAuditLog({
+      sessionId,
+      action: "c3_trust_extraction_failed",
+      details: {
+        reason: "trust_extraction_failed_certified_forbidden",
+        outputStatus: result.outputStatus,
+        finalStatus: result.finalStatus,
+      },
+    }).catch((e: unknown) => console.error(
+      `[C-3][TRUST-EXTRACTION-AUDIT-FAILED] session=${sessionId}: audit log write failed. ` +
+      `Error: ${e instanceof Error ? e.message : String(e)}`
+    ));
+  }
+
   if (legacyTerminalWriteShouldBypass()) {
     try {
       _canonicalTerminal = await persistCanonicalTerminalState(
@@ -3865,7 +4121,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
         session?.status,
         result.finalStatus,
         result.outputStatus,
-        _hardlockExtra,
+        _finalExtra,
       );
     } catch (e) {
       throw new Error(
@@ -3899,7 +4155,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
         session?.status,
         result.finalStatus,
         result.outputStatus,
-        _hardlockExtra,
+        _finalExtra,
       );
     } catch (e) {
       console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal-state stamp failed (final write) — ${(e as Error).message}`);

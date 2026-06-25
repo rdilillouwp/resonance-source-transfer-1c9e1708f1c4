@@ -515,6 +515,10 @@ export interface IStorage {
     synthValidationState: string;
     advisoryReason?: string | null;
     withholdReason?: string | null;
+    /** C-3 defense-in-depth: when true, certified publication is forbidden at
+     *  this write site. Passed from finalization gate where trust extraction
+     *  failed so the assertion at the storage boundary also enforces the invariant. */
+    extractionFailed?: boolean;
   }): Promise<PublicationStateWriteReceipt>;
   /**
    * Task #1926 — web grounding promotion writer.
@@ -3973,6 +3977,8 @@ export class DatabaseStorage implements IStorage {
     // Task #933: master coherence reason enums (mutually exclusive with state).
     advisoryReason?: string | null;
     withholdReason?: string | null;
+    // C-3 defense-in-depth: when true, certified publication is forbidden.
+    extractionFailed?: boolean;
   }): Promise<PublicationStateWriteReceipt> {
     // Task #995: write-side enforcement of the strict 4-code withhold
     // whitelist via the single shared `assertStrictWithholdCodeForWrite`
@@ -4001,11 +4007,14 @@ export class DatabaseStorage implements IStorage {
     // publicationReasonCode; we do NOT add a DB pre-read here to avoid
     // an extra round-trip — the status-level check is covered by the
     // persistTerminalTruthAtomic path which is the atomic chokepoint.
+    // C-3: Pass extractionFailed flag so the assertion enforces the certified-forbidden
+    // invariant at this legacy write boundary as defense-in-depth.
     assertCanonicalPublicationStateTuple(
       `updateSessionPublicationState(${sessionId})`,
       {
         publicationState: fields.publicationState,
         publicationReasonCode: fields.publicationReasonCode,
+        extractionFailed: fields.extractionFailed === true,
       },
     );
     // Task #1846 — guard against illegal (publicationState, status) combinations.
