@@ -1,86 +1,24 @@
 {
   "model": "resonance",
-  "fixture": "rel-01",
-  "answer": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision. Here are some thoughtful points to consider as you navigate this situation:\n\n1. **Evaluate Her Intentions**: Based on what you mentioned, your friend claims she didn't realize you were being serious. Is this consistent with her character? Do you truly believe her actions were unintentional, or does this feel like a breach of trust?\n\n2. **Assess the Impact**: Reflect honestly on how this breach affected your relationship with your partner and how much damage it caused. While mistakes are part of being human, the severity of the consequences matters when deciding whether to forgive.\n\n3. **Consider Her Apology**: Was her apology sincere and heartfelt? Has she taken responsibility for her actions, or does her explanation feel dismissive? A genuine apology can be the foundation for rebuilding trust.\n\n4. **Look at the Bigger Picture**: Think about your history together. Has this friend generally been supportive and trustworthy over the years? Or are there patterns of behavior that suggest recurrent issues with boundaries and trust?\n\n5. **Communicate Your Feelings**: If you haven't already, have an open and honest conversation with her. Share how her actions affected you and how deeply hurt you feel. This could provide clarity on whether she truly understands the gravity of the situation.\n\n6. **Consider Rebuilding Trust**: Forgiving someone doesn't necessarily mean returning to the way things were overnight. Trust can take time to rebuild. If you choose to forgive her, outline your boundaries moving forward and take note of whether she respects them.\n\n7. **Prioritize Your Emotional Wellbeing**: Forgiveness is not only about your friend but also about finding peace within yourself. If holding on to anger or resentment is weighing you down, forgiveness might help you heal — even if you decide to change the dynamics of your friendship.\n\n8. **Explore Accountability**: Ask yourself whether this was a one-time mistake or evidence of deeper incompatibility between you and your friend. Everyone makes mistakes, but being able to take accountability and grow from them is key to preserving meaningful relationships.\n\nUltimately, forgiveness is a personal choice, and there's no right or wrong answer. Trust that you'll make the choice that feels best for you and aligns with your values.\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.",
-  "raw": {
-    "publicResponse": {
-      "confidencePosture": "not_enough_signal",
-      "confidenceReason": "I don't have enough verified signal to give you a defensible answer.",
-      "answer": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision. Here are some thoughtful points to consider as you navigate this situation:\n\n1. **Evaluate Her Intentions**: Based on what you mentioned, your friend claims she didn't realize you were being serious. Is this consistent with her character? Do you truly believe her actions were unintentional, or does this feel like a breach of trust?\n\n2. **Assess the Impact**: Reflect honestly on how this breach affected your relationship with your partner and how much damage it caused. While mistakes are part of being human, the severity of the consequences matters when deciding whether to forgive.\n\n3. **Consider Her Apology**: Was her apology sincere and heartfelt? Has she taken responsibility for her actions, or does her explanation feel dismissive? A genuine apology can be the foundation for rebuilding trust.\n\n4. **Look at the Bigger Picture**: Think about your history together. Has this friend generally been supportive and trustworthy over the years? Or are there patterns of behavior that suggest recurrent issues with boundaries and trust?\n\n5. **Communicate Your Feelings**: If you haven't already, have an open and honest conversation with her. Share how her actions affected you and how deeply hurt you feel. This could provide clarity on whether she truly understands the gravity of the situation.\n\n6. **Consider Rebuilding Trust**: Forgiving someone doesn't necessarily mean returning to the way things were overnight. Trust can take time to rebuild. If you choose to forgive her, outline your boundaries moving forward and take note of whether she respects them.\n\n7. **Prioritize Your Emotional Wellbeing**: Forgiveness is not only about your friend but also about finding peace within yourself. If holding on to anger or resentment is weighing you down, forgiveness might help you heal — even if you decide to change the dynamics of your friendship.\n\n8. **Explore Accountability**: Ask yourself whether this was a one-time mistake or evidence of deeper incompatibility between you and your friend. Everyone makes mistakes, but being able to take accountability and grow from them is key to preserving meaningful relationships.\n\nUltimately, forgiveness is a personal choice, and there's no right or wrong answer. Trust that you'll make the choice that feels best for you and aligns with your values.\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.",
-      "truthIntegrity": {
-        "chosenSource": "synth",
-        "candidateCount": 1,
-        "consensusScore": 1,
-        "agreementType": "none",
-        "coherenceScore": 1,
-        "contradictionCount": 0,
-        "confidenceAdjusted": false,
-        "fallbackUsed": false,
-        "withheld": false,
-        "repairDriftRejected": false,
-        "confidenceTier": "low"
-      },
-      "presentation": {
-        "resolvedPublicAnswer": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision. Here are some thoughtful points to consider as you navigate this situation:\n\n1. **Evaluate Her Intentions**: Based on what you mentioned, your friend claims she didn't realize you were being serious. Is this consistent with her character? Do you truly believe her actions were unintentional, or does this feel like a breach of trust?\n\n2. **Assess the Impact**: Reflect honestly on how this breach affected your relationship with your partner and how much damage it caused. While mistakes are part of being human, the severity of the consequences matters when deciding whether to forgive.\n\n3. **Consider Her Apology**: Was her apology sincere and heartfelt? Has she taken responsibility for her actions, or does her explanation feel dismissive? A genuine apology can be the foundation for rebuilding trust.\n\n4. **Look at the Bigger Picture**: Think about your history together. Has this friend generally been supportive and trustworthy over the years? Or are there patterns of behavior that suggest recurrent issues with boundaries and trust?\n\n5. **Communicate Your Feelings**: If you haven't already, have an open and honest conversation with her. Share how her actions affected you and how deeply hurt you feel. This could provide clarity on whether she truly understands the gravity of the situation.\n\n6. **Consider Rebuilding Trust**: Forgiving someone doesn't necessarily mean returning to the way things were overnight. Trust can take time to rebuild. If you choose to forgive her, outline your boundaries moving forward and take note of whether she respects them.\n\n7. **Prioritize Your Emotional Wellbeing**: Forgiveness is not only about your friend but also about finding peace within yourself. If holding on to anger or resentment is weighing you down, forgiveness might help you heal — even if you decide to change the dynamics of your friendship.\n\n8. **Explore Accountability**: Ask yourself whether this was a one-time mistake or evidence of deeper incompatibility between you and your friend. Everyone makes mistakes, but being able to take accountability and grow from them is key to preserving meaningful relationships.\n\nUltimately, forgiveness is a personal choice, and there's no right or wrong answer. Trust that you'll make the choice that feels best for you and aligns with your values.\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.",
-        "resolvedPublicAnswerSource": "confidence_resolution_layer",
-        "resolutionApplied": false,
-        "resolutionMode": "none",
-        "resolutionReasons": [
-          "publication_state_withheld"
-        ],
-        "canonicalFinalAnswerHash": "c00cdf24510065711f344d2a89d3dfde548c3d806bf02f3b1da2c96cef2efd2e"
-      }
-    },
-    "artifactDocument": {
-      "state": "advisory",
-      "coreAnswer": {
-        "whatItIs": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision.",
-        "keyInsight": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision.",
-        "whatDoesnt": "Artifact gate: ADVISORY artifact failed structural validation.",
-        "whatHoldsUp": "Analytical output present — quality gate flagged structural issues but substantive content retained."
-      },
-      "generatedAt": "2026-06-21T10:53:14.107Z",
-      "identifiers": {
-        "runId": "31928",
-        "verifyId": "run-31928"
-      },
-      "routeFamily": "decision",
-      "confidenceLevel": "LOW",
-      "supportingProof": {
-        "adversary": {
-          "attack": "Certificate quality gate flagged structural issues in the analytical output.",
-          "landed": false,
-          "rebuttal": "Substantive analysis retained under advisory delivery with bounded confidence."
-        },
-        "assumptions": [],
-        "validationChecks": [
-          "Advisory rescue (RC-A): synthesis body present; quality gate flagged structural issues."
-        ],
-        "contradictionCheck": "Advisory delivery — certificate precondition check not fully met."
-      },
-      "decisionGuidance": {
-        "conditional": null,
-        "alternatives": [],
-        "recommendedAction": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision.",
-        "verifyBeforeActing": []
-      },
-      "decisionStrength": "WEAK",
-      "executiveVerdict": {
-        "state": "advisory",
-        "shareLine": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and.",
-        "whySentence": "Delivered as advisory — analysis present but certificate quality gate flagged structural issues.",
-        "falsifiability": null,
-        "decisionStrength": "WEAK",
-        "conclusionSentence": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision."
-      },
-      "confidenceAndTrust": {
-        "reason": [
-          "Advisory delivery: substantive output present; quality gate flagged structural issues."
-        ],
-        "confidenceLevel": "LOW",
-        "limitingFactors": [],
-        "decisionStrength": "WEAK"
-      }
-    }
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-06-25T16:42:38.267Z",
+  "output": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision. Here are some thoughtful points to consider as you navigate this situation:\n\n1. **Evaluate Her Intentions**: Based on what you mentioned, your friend claims she didn't realize you were being serious. Is this consistent with her character? Do you truly believe her actions were unintentional, or does this feel like a breach of trust?\n\n2. **Assess the Impact**: Reflect honestly on how this breach affected your relationship with your partner and how much damage it caused. While mistakes are part of being human, the severity of the consequences matters when deciding whether to forgive.\n\n3. **Consider Her Apology**: Was her apology sincere and heartfelt? Has she taken responsibility for her actions, or does her explanation feel dismissive? A genuine apology can be the foundation for rebuilding trust.\n\n4. **Look at the Bigger Picture**: Think about your history together. Has this friend generally been supportive and trustworthy over the years? Or are there patterns of behavior that suggest recurrent issues with boundaries and trust?\n\n5. **Communicate Your Feelings**: If you haven't already, have an open and honest conversation with her. Share how her actions affected you and how deeply hurt you feel. This could provide clarity on whether she truly understands the gravity of the situation.\n\n6. **Consider Rebuilding Trust**: Forgiving someone doesn't necessarily mean returning to the way things were overnight. Trust can take time to rebuild. If you choose to forgive her, outline your boundaries moving forward and take note of whether she respects them.\n\n7. **Prioritize Your Emotional Wellbeing**: Forgiveness is not only about your friend but also about finding peace within yourself. If holding on to anger or resentment is weighing you down, forgiveness might help you heal — even if you decide to change the dynamics of your friendship.\n\n8. **Explore Accountability**: Ask yourself whether this was a one-time mistake or evidence of deeper incompatibility between you and your friend. Everyone makes mistakes, but being able to take accountability and grow from them is key to preserving meaningful relationships.\n\nUltimately, forgiveness is a personal choice, and there's no right or wrong answer. Trust that you'll make the choice that feels best for you and aligns with your values.\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.",
+  "duration_ms": 1370000,
+  "commit_hash": "d881c898fedd9719caf533563bf53ae484cec704",
+  "model_version": "d881c898fedd9719caf533563bf53ae484cec704",
+  "resonance_diagnostics": {
+    "sessionId": 32053,
+    "runId": null,
+    "routeFamily": "personal_advisory_reflection",
+    "publicationState": "withheld",
+    "canonicalOutput": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision. Here are some thoughtful points to consider as you navigate this situation:\n\n1. **Evaluate Her Intentions**: Based on what you mentioned, your friend claims she didn't realize you were being serious. Is this consistent with her character? Do you truly believe her actions were unintentional, or does this feel like a breach of trust?\n\n2. **Assess the Impact**: Reflect honestly on how this breach affected your relationship with your partner and how much damage it caused. While mistakes are part of being human, the severity of the consequences matters when deciding whether to forgive.\n\n3. **Consider Her Apology**: Was her apology sincere and heartfelt? Has she taken responsibility for her actions, or does her explanation feel dismissive? A genuine apology can be the foundation for rebuilding trust.\n\n4. **Look at the Bigger Picture**: Think about your history together. Has this friend generally been supportive and trustworthy over the years? Or are there patterns of behavior that suggest recurrent issues with boundaries and trust?\n\n5. **Communicate Your Feelings**: If you haven't already, have an open and honest conversation with her. Share how her actions affected you and how deeply hurt you feel. This could provide clarity on whether she truly understands the gravity of the situation.\n\n6. **Consider Rebuilding Trust**: Forgiving someone doesn't necessarily mean returning to the way things were overnight. Trust can take time to rebuild. If you choose to forgive her, outline your boundaries moving forward and take note of whether she respects them.\n\n7. **Prioritize Your Emotional Wellbeing**: Forgiveness is not only about your friend but also about finding peace within yourself. If holding on to anger or resentment is weighing you down, forgiveness might help you heal — even if you decide to change the dynamics of your friendship.\n\n8. **Explore Accountability**: Ask yourself whether this was a one-time mistake or evidence of deeper incompatibility between you and your friend. Everyone makes mistakes, but being able to take accountability and grow from them is key to preserving meaningful relationships.\n\nUltimately, forgiveness is a personal choice, and there's no right or wrong answer. Trust that you'll make the choice that feels best for you and aligns with your values.\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.",
+    "renderedPublicOutput": "Deciding whether to forgive someone, especially a close friend, can be a deeply personal and challenging decision. Here are some thoughtful points to consider as you navigate this situation:\n\n1. **Evaluate Her Intentions**: Based on what you mentioned, your friend claims she didn't realize you were being serious. Is this consistent with her character? Do you truly believe her actions were unintentional, or does this feel like a breach of trust?\n\n2. **Assess the Impact**: Reflect honestly on how this breach affected your relationship with your partner and how much damage it caused. While mistakes are part of being human, the severity of the consequences matters when deciding whether to forgive.\n\n3. **Consider Her Apology**: Was her apology sincere and heartfelt? Has she taken responsibility for her actions, or does her explanation feel dismissive? A genuine apology can be the foundation for rebuilding trust.\n\n4. **Look at the Bigger Picture**: Think about your history together. Has this friend generally been supportive and trustworthy over the years? Or are there patterns of behavior that suggest recurrent issues with boundaries and trust?\n\n5. **Communicate Your Feelings**: If you haven't already, have an open and honest conversation with her. Share how her actions affected you and how deeply hurt you feel. This could provide clarity on whether she truly understands the gravity of the situation.\n\n6. **Consider Rebuilding Trust**: Forgiving someone doesn't necessarily mean returning to the way things were overnight. Trust can take time to rebuild. If you choose to forgive her, outline your boundaries moving forward and take note of whether she respects them.\n\n7. **Prioritize Your Emotional Wellbeing**: Forgiveness is not only about your friend but also about finding peace within yourself. If holding on to anger or resentment is weighing you down, forgiveness might help you heal — even if you decide to change the dynamics of your friendship.\n\n8. **Explore Accountability**: Ask yourself whether this was a one-time mistake or evidence of deeper incompatibility between you and your friend. Everyone makes mistakes, but being able to take accountability and grow from them is key to preserving meaningful relationships.\n\nUltimately, forgiveness is a personal choice, and there's no right or wrong answer. Trust that you'll make the choice that feels best for you and aligns with your values.\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. If circumstances shift materially — including external pressure, new information, or a change in priorities — revisit this reasoning with the updated constraints.",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null
   }
 }
