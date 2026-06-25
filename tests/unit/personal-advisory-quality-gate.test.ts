@@ -4,7 +4,7 @@
  * Tests:
  *   1. Structural element detector (pure function — no LLM)
  *   2. Listicle detector (pure function — no LLM)
- *   3. Deterministic fallback builder (pure function — no LLM)
+ *   3. Deterministic fallback builder — M-8 targeted stripping, C-2 no hardcoded appends
  *   4. Expansion pass with injected callModel (deterministic)
  *   5. Full gate with injected callModel — expansion fires and produces
  *      structurally correct output (contracts the requirement)
@@ -20,8 +20,11 @@ import {
   checkPersonalAdvisoryStructure,
   detectPersonalAdvisoryListicle,
   buildDeterministicAdvisoryFallback,
+  stripListicleFormatting,
   runPersonalAdvisoryExpansionPass,
   runPersonalAdvisoryQualityGate,
+  isBinaryCareerPrompt,
+  isExpansionOutputAcceptable,
 } from "../../server/lib/runtime/personal-advisory-quality-gate";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -278,36 +281,101 @@ describe("detectPersonalAdvisoryListicle", () => {
     const r = detectPersonalAdvisoryListicle(P11_HIGH_SCORING_BODY, P11_PROMPT);
     expect(r.isListicle).toBe(false);
   });
+
+  // M-9: canonical-shell listicle detection (canonical markers push content past position 400)
+  it("M-9: flags a listicle whose opener appears after canonical shell markers", () => {
+    const canonicalHeader = `<!-- BLOCK_EXECUTIVE_BRIEF -->\nSome executive brief content that takes up space.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n\n<!-- BLOCK_CORE_READ -->\n`.padEnd(420, ' ');
+    const listicleBody = `Here are some helpful points to consider:\n\n1. Clarify Your Why\nExplanation.\n\n2. Stay Consistent\nMore.`;
+    const output = canonicalHeader + listicleBody;
+    const r = detectPersonalAdvisoryListicle(output, P14_PROMPT);
+    // M-9 fix: post-canonical opener check detects "Here are some helpful points"
+    expect(r.hasForbiddenPhrase).toBe(true);
+    expect(r.isListicle).toBe(true);
+  });
 });
 
-// ─── 3. Deterministic fallback builder ───────────────────────────────────────
+// ─── 3. Deterministic fallback builder (M-8, C-2) ────────────────────────────
 
 describe("buildDeterministicAdvisoryFallback", () => {
-  it("always passes all three structural checks", () => {
-    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY, P14_PROMPT);
+  // C-2: fallback is degraded — hardcoded structural boilerplate is NOT appended.
+  // The output is a targeted-stripped version of the original (M-8: preserves
+  // substantive numbered items, strips only forbidden generic headers).
+  it("C-2: is degraded — does NOT guarantee passing all structural checks", () => {
+    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY);
     const r = checkPersonalAdvisoryStructure(fallback);
-    expect(r.hasConditionalReasoning).toBe(true);
-    expect(r.hasDecisionBoundary).toBe(true);
-    expect(r.hasConcreteAction).toBe(true);
-    expect(r.passesStructureCheck).toBe(true);
+    // Fallback strips listicle format but does NOT inject synthetic structural elements
+    // (no "WHEN THIS CHANGES:", "Start today:", or equivalent hardcoded phrases).
+    // So the fallback itself may be structurally incomplete — that is expected.
+    expect(fallback).not.toBe(P14_LISTICLE_BODY);
+    // The fallback must not be a listicle after stripping
+    const l = detectPersonalAdvisoryListicle(fallback, P14_PROMPT);
+    expect(l.isListicle).toBe(false);
+    // Structural pass is NOT guaranteed (C-2: no hardcoded elements appended)
+    // This is the breaking contract from the previous implementation.
+    // A caller receiving degraded=true should treat the output as advisory quality.
+    expect(r.passesStructureCheck).toBe(false);
   });
 
-  it("is never itself a listicle", () => {
-    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY, P14_PROMPT);
+  it("M-8: is never itself a listicle after targeted stripping", () => {
+    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY);
     const r = detectPersonalAdvisoryListicle(fallback, P14_PROMPT);
     expect(r.isListicle).toBe(false);
   });
 
-  it("strips numbered list headers from the source content", () => {
-    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY, P14_PROMPT);
-    // Numbered headers like "1. Clarify Your Why" should be stripped
-    expect(fallback).not.toMatch(/^\s*\d+\.\s+[A-Z]/m);
+  it("M-8: strips forbidden numbered list headers from the source content", () => {
+    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY);
+    // Forbidden headers like "1. Clarify Your Why" should be stripped
+    expect(fallback).not.toMatch(/^\s*\d+[.)]\s+Clarify\s+Your\s+Why/im);
+    expect(fallback).not.toMatch(/^\s*\d+[.)]\s+Fight\s+Perfectionism/im);
+    expect(fallback).not.toMatch(/^\s*\d+[.)]\s+Stay\s+Consistent/im);
   });
 
-  it("preserves substantive content from the source body", () => {
-    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY, P14_PROMPT);
-    // Body text under list items should be kept
+  it("M-8: preserves substantive body text from under stripped list headers", () => {
+    const fallback = buildDeterministicAdvisoryFallback(P14_LISTICLE_BODY);
+    // Body text under the list headers should be kept (e.g., motivation, milestones)
     expect(fallback).toMatch(/motivation|milestones|consistency|perfectionism/i);
+  });
+
+  it("M-8: preserves substantive numbered items (not generic headers)", () => {
+    // Substantive numbered items (not matching FORBIDDEN_LISTICLE_HEADER_PATTERNS) should
+    // have their content preserved (numeric prefix stripped, content kept as prose)
+    const body = `Advice:\n\n1. The core issue is execution bandwidth, not willpower.\nHere is why.\n\n2. Fight Perfectionism\nThe standard is irrelevant to progress.`;
+    const fallback = buildDeterministicAdvisoryFallback(body);
+    // "The core issue is execution bandwidth" is substantive — should be preserved
+    expect(fallback).toMatch(/execution bandwidth/i);
+    // "Fight Perfectionism" is a forbidden header — should be stripped
+    expect(fallback).not.toMatch(/^\s*\d+[.)]\s+Fight\s+Perfectionism/im);
+  });
+});
+
+// ─── 3a. stripListicleFormatting unit tests ────────────────────────────────────
+
+describe("stripListicleFormatting (M-8)", () => {
+  it("removes forbidden generic header lines entirely", () => {
+    const body = `1. Clarify Your Why\nContent here.\n\n2. Fight Perfectionism\nMore content.`;
+    const result = stripListicleFormatting(body);
+    expect(result).not.toMatch(/Clarify\s+Your\s+Why/);
+    expect(result).not.toMatch(/Fight\s+Perfectionism/);
+  });
+
+  it("converts substantive numbered items to prose paragraphs", () => {
+    const body = `1. The most important thing is to start with a clear goal.\nMore context here.`;
+    const result = stripListicleFormatting(body);
+    // Numeric prefix stripped, content preserved
+    expect(result).toMatch(/The most important thing is to start with a clear goal/);
+    expect(result).not.toMatch(/^\s*1[.)]/m);
+  });
+
+  it("preserves non-numbered lines unchanged", () => {
+    const body = `Some prose paragraph.\n\nAnother paragraph.`;
+    const result = stripListicleFormatting(body);
+    expect(result).toBe(body);
+  });
+
+  it("collapses multiple blank lines into one", () => {
+    const body = `1. Clarify Your Why\n\n\n\n2. Fight Perfectionism\nContent.`;
+    const result = stripListicleFormatting(body);
+    expect(result).not.toMatch(/\n{3,}/);
   });
 });
 
@@ -323,13 +391,14 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     );
     expect(result.expanded).toBe(true);
     expect(result.usedFallback).toBe(false);
+    expect(result.degraded).toBe(false);
     expect(result.output).toBe(P14_GOOD_EXPANSION);
     expect(result.postExpansionStructurePassed).toBe(true);
     expect(result.postExpansionListiclePassed).toBe(true);
     expect(mock).toHaveBeenCalledOnce();
   });
 
-  it("uses deterministic fallback (not original) when LLM returns another listicle", async () => {
+  it("C-2: uses degraded fallback (not original) when LLM returns another listicle", async () => {
     const mock = makeMockCallModel(P14_LISTICLE_BODY);
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
@@ -340,14 +409,14 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
     expect(result.expanded).toBe(false);
     expect(result.usedFallback).toBe(true);
-    // Fallback must itself pass structural checks
-    const postStructure = checkPersonalAdvisoryStructure(result.output);
-    expect(postStructure.passesStructureCheck).toBe(true);
+    // C-2: fallback is degraded — hardcoded structural boilerplate is NOT appended
+    expect(result.degraded).toBe(true);
+    // M-8: fallback must not itself be a listicle
     const postListicle = detectPersonalAdvisoryListicle(result.output, P14_PROMPT);
     expect(postListicle.isListicle).toBe(false);
   });
 
-  it("uses deterministic fallback (not original) when LLM returns empty output", async () => {
+  it("C-2: uses degraded fallback (not original) when LLM returns empty output", async () => {
     const mock = makeMockCallModel("");
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
@@ -356,10 +425,14 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     );
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
     expect(result.usedFallback).toBe(true);
-    expect(checkPersonalAdvisoryStructure(result.output).passesStructureCheck).toBe(true);
+    expect(result.degraded).toBe(true);
+    // C-2: fallback is structurally incomplete (no hardcoded elements appended)
+    // — do NOT assert passesStructureCheck: true
+    const postListicle = detectPersonalAdvisoryListicle(result.output, P14_PROMPT);
+    expect(postListicle.isListicle).toBe(false);
   });
 
-  it("uses deterministic fallback (not original) when LLM call throws", async () => {
+  it("C-2: uses degraded fallback (not original) when LLM call throws", async () => {
     const mock = vi.fn().mockRejectedValue(new Error("API unavailable"));
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
@@ -368,10 +441,12 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     );
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
     expect(result.usedFallback).toBe(true);
-    expect(checkPersonalAdvisoryStructure(result.output).passesStructureCheck).toBe(true);
+    expect(result.degraded).toBe(true);
+    const postListicle = detectPersonalAdvisoryListicle(result.output, P14_PROMPT);
+    expect(postListicle.isListicle).toBe(false);
   });
 
-  it("1) style listicle input + LLM throws → fallback strips 1) headers and is non-listicle", async () => {
+  it("M-8: 1) style listicle input + LLM throws → fallback strips 1) forbidden headers, preserves body text", async () => {
     const parenListicle = `Here is what to do:\n\n1) Clarify your motivation\nKnow why this matters.\n\n2) Set a routine\nConsistency beats motivation.\n\n3) Fight perfectionism\nDone beats perfect.`;
     const mock = vi.fn().mockRejectedValue(new Error("API unavailable"));
     const result = await runPersonalAdvisoryExpansionPass(
@@ -380,15 +455,16 @@ describe("runPersonalAdvisoryExpansionPass", () => {
       null, mock,
     );
     expect(result.usedFallback).toBe(true);
+    expect(result.degraded).toBe(true);
     expect(result.output).not.toBe(parenListicle);
-    // Fallback must pass structural checks (validated with real checks, not hardcoded)
-    expect(result.postExpansionStructurePassed).toBe(true);
+    // M-8: fallback must not itself be a listicle
     expect(result.postExpansionListiclePassed).toBe(true);
-    expect(checkPersonalAdvisoryStructure(result.output).passesStructureCheck).toBe(true);
     expect(detectPersonalAdvisoryListicle(result.output, P14_PROMPT).isListicle).toBe(false);
+    // C-2: structural pass is not guaranteed on the degraded path
+    // The postExpansionStructurePassed flag must reflect actual validation (may be false)
   });
 
-  it("fallback postExpansion flags reflect actual validation, not hardcoded true", async () => {
+  it("C-2: fallback postExpansion flags reflect actual validation, not hardcoded true", async () => {
     const mock = vi.fn().mockRejectedValue(new Error("API down"));
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
@@ -403,15 +479,16 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     expect(result.postExpansionListiclePassed).toBe(!actualListicle.isListicle);
   });
 
-  it("sets expansionReason to include listicle_detected and missing_structural", async () => {
+  it("expansionReason contains listicle marker and missing element marker", async () => {
     const mock = makeMockCallModel(P14_GOOD_EXPANSION);
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning", "decision_boundary"], true, [],
       null, mock,
     );
-    expect(result.expansionReason).toContain("listicle_detected");
-    expect(result.expansionReason).toContain("missing_structural");
+    // Format: "listicle+missing:conditional_reasoning,decision_boundary"
+    expect(result.expansionReason).toContain("listicle");
+    expect(result.expansionReason).toContain("missing:");
   });
 });
 
@@ -426,6 +503,7 @@ describe("runPersonalAdvisoryQualityGate with injected callModel", () => {
     expect(result.gateRan).toBe(true);
     expect(result.expansionAttempted).toBe(true);
     expect(result.expansionFired).toBe(true);
+    expect(result.degraded).toBe(false);
     expect(result.output).toBe(P14_GOOD_EXPANSION);
     // Final output must pass all structural elements
     const postStructure = checkPersonalAdvisoryStructure(result.output);
@@ -483,7 +561,7 @@ describe("runPersonalAdvisoryQualityGate with injected callModel", () => {
 // ─── 6. Fail-closed contract ─────────────────────────────────────────────────
 
 describe("fail-closed contract — no listicle is ever returned unchanged", () => {
-  it("gate uses fallback when LLM returns another listicle — output is not the original", async () => {
+  it("C-2: gate uses degraded fallback when LLM returns another listicle — output differs from original", async () => {
     const mock = makeMockCallModel(P14_LISTICLE_BODY);
     const result = await runPersonalAdvisoryQualityGate(
       P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", null, mock,
@@ -492,21 +570,25 @@ describe("fail-closed contract — no listicle is ever returned unchanged", () =
     expect(result.expansionAttempted).toBe(true);
     expect(result.expansionFired).toBe(false);
     expect(result.usedFallback).toBe(true);
+    // C-2: fallback is degraded — no hardcoded structural elements appended
+    expect(result.degraded).toBe(true);
     // Must NOT return the original listicle
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
-    // Fallback output must pass structural checks
-    expect(checkPersonalAdvisoryStructure(result.output).passesStructureCheck).toBe(true);
+    // M-8: fallback must not itself be a listicle
     expect(detectPersonalAdvisoryListicle(result.output, P14_PROMPT).isListicle).toBe(false);
+    // gateLog must record the fallback_degraded path
+    expect(result.gateLog.path).toBe("fallback_degraded");
   });
 
-  it("gate uses fallback when LLM throws — output is not the original listicle", async () => {
+  it("C-2: gate uses degraded fallback when LLM throws — output differs from original listicle", async () => {
     const mock = vi.fn().mockRejectedValue(new Error("LLM unavailable"));
     const result = await runPersonalAdvisoryQualityGate(
       P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", null, mock,
     );
     expect(result.usedFallback).toBe(true);
+    expect(result.degraded).toBe(true);
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
-    expect(checkPersonalAdvisoryStructure(result.output).passesStructureCheck).toBe(true);
+    expect(detectPersonalAdvisoryListicle(result.output, P14_PROMPT).isListicle).toBe(false);
   });
 });
 
@@ -533,6 +615,7 @@ describe("P14 regression — listicle body flagged and expansion produces compli
       P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", null, mock,
     );
     expect(result.expansionFired).toBe(true);
+    expect(result.degraded).toBe(false);
     const finalStructure = checkPersonalAdvisoryStructure(result.output);
     expect(finalStructure.passesStructureCheck).toBe(true);
     expect(finalStructure.hasConditionalReasoning).toBe(true);
@@ -541,15 +624,18 @@ describe("P14 regression — listicle body flagged and expansion produces compli
     expect(detectPersonalAdvisoryListicle(result.output, P14_PROMPT).isListicle).toBe(false);
   });
 
-  it("P14 gate: when expansion fails, fallback output passes structural checks (fail-closed)", async () => {
+  it("C-2: P14 gate when expansion fails — returns degraded fallback (not original listicle)", async () => {
     const mock = vi.fn().mockRejectedValue(new Error("API down"));
     const result = await runPersonalAdvisoryQualityGate(
       P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", null, mock,
     );
     expect(result.usedFallback).toBe(true);
+    expect(result.degraded).toBe(true);
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
-    expect(checkPersonalAdvisoryStructure(result.output).passesStructureCheck).toBe(true);
+    // M-8: fallback must not itself be a listicle
     expect(detectPersonalAdvisoryListicle(result.output, P14_PROMPT).isListicle).toBe(false);
+    // C-2: structural pass NOT guaranteed (no hardcoded elements injected)
+    // do NOT assert checkPersonalAdvisoryStructure(result.output).passesStructureCheck === true
   });
 });
 
@@ -620,7 +706,7 @@ describe("integration simulation — synthesizer gate application contract", () 
 
     // The final output delivered to the user must NOT be the original listicle
     expect(finalSynthesizedOutput).not.toBe(P14_LISTICLE_BODY);
-    // It must pass all three structural element checks
+    // It must pass all three structural element checks (LLM expansion succeeded)
     const finalStructure = checkPersonalAdvisoryStructure(finalSynthesizedOutput);
     expect(finalStructure.passesStructureCheck).toBe(true);
     expect(finalStructure.hasConditionalReasoning).toBe(true);
@@ -630,7 +716,7 @@ describe("integration simulation — synthesizer gate application contract", () 
     expect(detectPersonalAdvisoryListicle(finalSynthesizedOutput, P14_PROMPT).isListicle).toBe(false);
   });
 
-  it("P14 listicle: even when LLM fails, synthesizer receives fallback (never the original listicle)", async () => {
+  it("C-2: P14 listicle: synthesizer receives degraded fallback when LLM fails (never the original listicle)", async () => {
     const mock = vi.fn().mockRejectedValue(new Error("LLM unavailable"));
 
     const gateOutcome = await runPersonalAdvisoryQualityGate(
@@ -640,9 +726,12 @@ describe("integration simulation — synthesizer gate application contract", () 
       ? gateOutcome.output
       : P14_LISTICLE_BODY;
 
+    // Must NOT be the original listicle (M-8 targeted stripping)
     expect(finalSynthesizedOutput).not.toBe(P14_LISTICLE_BODY);
-    expect(checkPersonalAdvisoryStructure(finalSynthesizedOutput).passesStructureCheck).toBe(true);
+    // M-8: fallback must not be a listicle
     expect(detectPersonalAdvisoryListicle(finalSynthesizedOutput, P14_PROMPT).isListicle).toBe(false);
+    // C-2: fallback is degraded — structural pass NOT guaranteed
+    expect(gateOutcome.degraded).toBe(true);
   });
 
   it("P12: gate does not replace output — synthesizer keeps original unchanged", async () => {
@@ -657,5 +746,147 @@ describe("integration simulation — synthesizer gate application contract", () 
 
     expect(finalSynthesizedOutput).toBe(P12_HIGH_SCORING_BODY);
     expect(mock).not.toHaveBeenCalled();
+  });
+});
+
+// ─── 11. M-10: Binary career fast-pass ────────────────────────────────────────
+
+describe("M-10: binary career fast-pass", () => {
+  describe("isBinaryCareerPrompt", () => {
+    it("detects 'should I stay or leave' pattern", () => {
+      expect(isBinaryCareerPrompt("Should I stay in my current job or leave for this new offer?")).toBe(true);
+    });
+    it("detects 'should I accept the job offer' pattern", () => {
+      expect(isBinaryCareerPrompt("Should I accept this job offer from Google?")).toBe(true);
+    });
+    it("detects 'should I quit my job' pattern", () => {
+      expect(isBinaryCareerPrompt("I'm wondering if I should quit my job. What do you think?")).toBe(true);
+    });
+    it("detects 'should I take this role' pattern", () => {
+      expect(isBinaryCareerPrompt("Should I take this senior role or stay where I am?")).toBe(true);
+    });
+    it("detects 'accept or decline the promotion' pattern", () => {
+      expect(isBinaryCareerPrompt("Should I accept or decline the promotion I was offered?")).toBe(true);
+    });
+    it("does NOT detect non-binary career prompt", () => {
+      expect(isBinaryCareerPrompt("I feel stuck in my career and don't know what direction to take.")).toBe(false);
+    });
+    it("does NOT detect unrelated decision prompt", () => {
+      expect(isBinaryCareerPrompt("Should I move to a new city for personal reasons?")).toBe(false);
+    });
+    it("does NOT detect empty input", () => {
+      expect(isBinaryCareerPrompt("")).toBe(false);
+    });
+  });
+
+  it("M-10: binary career prompt with directional content skips conditional_reasoning requirement", async () => {
+    // Binary career output with decision boundary + concrete action, but NO "WHEN THIS CHANGES"
+    const binaryOutput = `The question of whether to accept this offer comes down to one diagnostic: is this role taking you toward what you want to build over the next five years, or away from it?
+
+BOTTOM LINE: Accept the offer if the role is directionally right; decline if you are accepting it primarily because it is available and pays more.
+
+If the role builds toward the trajectory you have named → accept. If you are primarily motivated by the money or the fact that the offer arrived → decline; you are accepting for the wrong reasons and you will be back in the same position in two years.
+
+The concrete step today: write one sentence about what you want your career to look like in five years. Then re-read the offer description. If the two align, you have your answer.`;
+
+    const binaryPrompt = "Should I accept this job offer from Google or stay at my current company?";
+
+    // Should NOT fire expansion — binary career fast-pass applies
+    const mock = makeMockCallModel("should not be called");
+    const result = await runPersonalAdvisoryQualityGate(
+      binaryOutput, binaryPrompt, "personal_advisory_reflection", null, mock,
+    );
+    expect(result.binaryCareerFastPass).toBe(true);
+    expect(result.expansionAttempted).toBe(false);
+    expect(result.degraded).toBe(false);
+    expect(result.output).toBe(binaryOutput);
+    expect(mock).not.toHaveBeenCalled();
+    expect(result.gateLog.path).toBe("binary_fast_pass");
+  });
+
+  it("M-10: binary career prompt still fires expansion when output is a listicle", async () => {
+    // Even with a binary career prompt, a listicle is a hard disqualifier (M-9 ordering)
+    const mock = makeMockCallModel(P14_GOOD_EXPANSION);
+    const binaryPrompt = "Should I quit my job and take this offer?";
+    const result = await runPersonalAdvisoryQualityGate(
+      P14_LISTICLE_BODY, binaryPrompt, "personal_advisory_reflection", null, mock,
+    );
+    // Listicle is a hard disqualifier — binary career fast-pass does NOT apply
+    expect(result.expansionAttempted).toBe(true);
+    expect(result.binaryCareerFastPass).toBe(false);
+  });
+});
+
+// ─── 12. gateLog audit record ─────────────────────────────────────────────────
+
+describe("gateLog structured audit record", () => {
+  it("records 'skipped' path for non-advisory routes", async () => {
+    const mock = makeMockCallModel("unreachable");
+    const result = await runPersonalAdvisoryQualityGate(
+      P14_LISTICLE_BODY, P14_PROMPT, "research_analysis_evidence", null, mock,
+    );
+    expect(result.gateLog.path).toBe("skipped");
+    expect(result.gateLog.gateRan ?? result.gateRan).toBe(false);
+  });
+
+  it("records 'natural_pass' for compliant non-canonical output", async () => {
+    const mock = makeMockCallModel("unreachable");
+    const result = await runPersonalAdvisoryQualityGate(
+      P12_HIGH_SCORING_BODY, P12_PROMPT, "personal_advisory_reflection", null, mock,
+    );
+    // P12 passes naturally (has all structural elements, no canonical markers)
+    expect(["natural_pass", "canonical_pass"]).toContain(result.gateLog.path);
+    expect(result.gateLog.expansionFired).toBe(false);
+  });
+
+  it("records 'expansion_used' for successful LLM expansion", async () => {
+    const mock = makeMockCallModel(P14_GOOD_EXPANSION);
+    const result = await runPersonalAdvisoryQualityGate(
+      P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", null, mock,
+    );
+    expect(result.gateLog.path).toBe("expansion_used");
+    expect(result.gateLog.expansionFired).toBe(true);
+    expect(result.gateLog.degraded).toBe(false);
+  });
+
+  it("records 'fallback_degraded' when LLM fails", async () => {
+    const mock = vi.fn().mockRejectedValue(new Error("API down"));
+    const result = await runPersonalAdvisoryQualityGate(
+      P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", null, mock,
+    );
+    expect(result.gateLog.path).toBe("fallback_degraded");
+    expect(result.gateLog.usedFallback).toBe(true);
+    expect(result.gateLog.degraded).toBe(true);
+  });
+
+  it("gateLog includes sessionId and routeFamily", async () => {
+    const mock = makeMockCallModel(P14_GOOD_EXPANSION);
+    const result = await runPersonalAdvisoryQualityGate(
+      P14_LISTICLE_BODY, P14_PROMPT, "personal_advisory_reflection", 42, mock,
+    );
+    expect(result.gateLog.sessionId).toBe(42);
+    expect(result.gateLog.routeFamily).toBe("personal_advisory_reflection");
+  });
+});
+
+// ─── 13. isExpansionOutputAcceptable ─────────────────────────────────────────
+
+describe("isExpansionOutputAcceptable", () => {
+  it("accepts P14_GOOD_EXPANSION", () => {
+    expect(isExpansionOutputAcceptable(P14_GOOD_EXPANSION)).toBe(true);
+  });
+
+  it("rejects empty string", () => {
+    expect(isExpansionOutputAcceptable("")).toBe(false);
+  });
+
+  it("rejects output under 150 chars", () => {
+    expect(isExpansionOutputAcceptable("Short output.")).toBe(false);
+  });
+
+  it("rejects output that is 150+ chars but has zero structural signals", () => {
+    // Pure generic filler — no conditional reasoning, no decision boundary, no action
+    const filler = "This is a very generic response that does not contain any specific advice. ".repeat(3);
+    expect(isExpansionOutputAcceptable(filler)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
+import { ADVISORY_FALLBACK_FORBIDDEN_APPENDS } from "./output/advisory-vocabulary";
 
 /**
  * Task #1398 — Synthesis Quality Gate Utilities
@@ -179,6 +180,18 @@ export function detectBoilerplate(text: string): { flagged: boolean; codes: Boil
     if (rx.test(text)) {
       codes.add("TEMPLATE_RESIDUE_IN_PUBLIC_OUTPUT");
       break; // one match is sufficient to flag the code
+    }
+  }
+
+  // 1b. Advisory fallback boilerplate — phrases that were historically appended
+  // by buildDeterministicAdvisoryFallback. Imported from advisory-vocabulary.ts
+  // so both the gate and the resolver share the same phrase list without drift.
+  if (!codes.has("TEMPLATE_RESIDUE_IN_PUBLIC_OUTPUT")) {
+    for (const phrase of ADVISORY_FALLBACK_FORBIDDEN_APPENDS) {
+      if (text.includes(phrase)) {
+        codes.add("TEMPLATE_RESIDUE_IN_PUBLIC_OUTPUT");
+        break;
+      }
     }
   }
 

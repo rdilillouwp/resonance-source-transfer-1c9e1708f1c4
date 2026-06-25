@@ -4,14 +4,17 @@
  * Enforces required structural elements on `personal_advisory_reflection` route
  * outputs and blocks generic listicle format. When either check fails, one
  * targeted expansion pass fires. If the expansion pass cannot produce a compliant
- * rewrite, a deterministic fallback is used instead of returning the original
- * violating output (fail-closed: no listicle or structurally-deficient output
- * is ever delivered unchanged).
+ * rewrite, the original output (with M-8 targeted listicle stripping) is returned
+ * marked degraded — no hardcoded boilerplate is ever appended.
  *
  * Required elements (ALL three must be present):
  *   1. Conditional reasoning — "WHEN THIS CHANGES" or equivalent framing
  *   2. Decision boundary    — explicit "if X → Y; if not → Z" branch
  *   3. Concrete next action — something the user can do today
+ *
+ * Exception (M-10): binary career prompts (stay/leave, accept/decline) require
+ * only a directional recommendation. Conditional framing is already embedded
+ * in the binary decision frame and must not be forced on decisive outputs.
  */
 
 import { callModel } from "./providers";
@@ -22,6 +25,7 @@ import {
   REFUSAL_PHRASES,
   detectBoilerplateOpener,
 } from "./output/output-quality-patterns";
+import { BINARY_CAREER_PROMPT_PATTERNS } from "./output/advisory-vocabulary";
 
 // ─── Type alias for the callModel signature (injectable for tests) ─────────────
 
@@ -37,6 +41,10 @@ type CallModelFn = typeof callModel;
 // checks on top produces false failures and triggers unnecessary expansion
 // passes. When both canonical block markers are present the structure check
 // passes unconditionally.
+//
+// M-9 EXCEPTION: canonical fast-pass is disabled when the output is a
+// listicle. Listicle detection runs BEFORE canonical fast-pass in the gate
+// entry point, and canonical markers can never bypass disqualifying checks.
 const CANONICAL_SHELL_MARKER =
   /<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->|<!--\s*BLOCK_CORE_READ\s*-->/;
 
@@ -114,12 +122,30 @@ const CONCRETE_ACTION_PATTERNS: RegExp[] = [
   /\b(recommended?\s+(course|path|action|approach|choice|decision)|the\s+(right|best|clear)\s+(move|call|choice|decision))\b/i,
 ];
 
+// ─── Binary career detection (M-10) ───────────────────────────────────────────
+
+/**
+ * Returns true when the user's prompt is structurally a binary career yes/no decision.
+ * For these prompts, the binary decision frame already supplies conditional reasoning
+ * (one side vs. the other) — forcing "WHEN THIS CHANGES" on a decisive recommendation
+ * degrades output quality and produces redundant framing.
+ * Exported for unit testing.
+ */
+export function isBinaryCareerPrompt(userInput: string): boolean {
+  if (!userInput) return false;
+  return BINARY_CAREER_PROMPT_PATTERNS.some(p => p.test(userInput));
+}
+
 export interface PersonalAdvisoryStructureResult {
   hasConditionalReasoning: boolean;
   hasDecisionBoundary: boolean;
   hasConcreteAction: boolean;
   missingElements: string[];
   passesStructureCheck: boolean;
+  /** True when the canonical shell fast-pass was applied. */
+  canonicalFastPass?: boolean;
+  /** True when the binary career fast-pass was applied (M-10). */
+  binaryCareerFastPass?: boolean;
 }
 
 export function checkPersonalAdvisoryStructure(
@@ -130,6 +156,11 @@ export function checkPersonalAdvisoryStructure(
   // UNSTABLE, and WHAT WOULD SHIFT THIS — satisfying all three required
   // elements. Skip pattern checks to prevent false failures and unnecessary
   // expansion passes on well-structured synthesis output.
+  //
+  // M-9: canonical fast-pass must NOT be applied when the output is a listicle.
+  // The gate entry point (runPersonalAdvisoryQualityGate) runs listicle detection
+  // BEFORE calling this function, and will NOT call this function if a listicle
+  // was detected — ensuring canonical markers can never bypass the listicle disqualifier.
   if (CANONICAL_SHELL_MARKER.test(output)) {
     return {
       hasConditionalReasoning: true,
@@ -137,6 +168,7 @@ export function checkPersonalAdvisoryStructure(
       hasConcreteAction: true,
       missingElements: [],
       passesStructureCheck: true,
+      canonicalFastPass: true,
     };
   }
 
@@ -155,6 +187,7 @@ export function checkPersonalAdvisoryStructure(
     hasConcreteAction,
     missingElements,
     passesStructureCheck: missingElements.length === 0,
+    canonicalFastPass: false,
   };
 }
 
@@ -181,7 +214,8 @@ const FORBIDDEN_LISTICLE_HEADER_PATTERNS: RegExp[] = [
 ];
 
 // Generic "Here are some..." openers that signal listicle format regardless of
-// what the numbered list items say. Checked against the first 400 chars of output.
+// what the numbered list items say. Checked against the first 400 chars of output
+// AND (M-9) against the first 400 chars of content after any canonical markers.
 // These catch patterns like "Here are some thoughtful points to consider: 1. ..."
 // that task #2040's narrowing of FORBIDDEN_LISTICLE_HEADER_PATTERNS missed.
 const FORBIDDEN_OPENER_PATTERNS: RegExp[] = [
@@ -217,13 +251,30 @@ export function detectPersonalAdvisoryListicle(
     if (m) forbiddenPhrasesFound.push(m[0].trim());
   }
 
-  // Also check for generic opener patterns in the first 400 chars of output.
+  // Check for generic opener patterns in the first 400 chars of output.
   // These catch "Here are some thoughtful points to consider: 1. ..." style
   // listicles whose numbered list items don't match FORBIDDEN_LISTICLE_HEADER_PATTERNS.
   const opener400 = output.slice(0, 400);
   for (const pat of FORBIDDEN_OPENER_PATTERNS) {
     const m = opener400.match(pat);
     if (m) forbiddenPhrasesFound.push(m[0].trim());
+  }
+
+  // M-9: Canonical shell markers may appear at the top of synthesis output,
+  // pushing listicle opener phrases beyond position 400. When canonical markers
+  // are present, also check the content after the last canonical close tag so
+  // that "Here are some..." openers inside the shell body are detected.
+  if (CANONICAL_SHELL_MARKER.test(output) && hasNumberedList) {
+    const lastCloseIdx = output.lastIndexOf('-->');
+    if (lastCloseIdx !== -1) {
+      const postCanonical = output.slice(lastCloseIdx + 3, lastCloseIdx + 403);
+      if (postCanonical.trim().length > 0) {
+        for (const pat of FORBIDDEN_OPENER_PATTERNS) {
+          const m = postCanonical.match(pat);
+          if (m) forbiddenPhrasesFound.push(`[post-canonical] ${m[0].trim()}`);
+        }
+      }
+    }
   }
 
   const hasForbiddenPhrase = forbiddenPhrasesFound.length > 0;
@@ -233,7 +284,12 @@ export function detectPersonalAdvisoryListicle(
       userInput,
     );
 
-  const isListicle = hasNumberedList && hasForbiddenPhrase && !promptRequestsList;
+  // Numbered lists are forbidden on personal advisory outputs regardless of whether
+  // a specific "forbidden phrase" was matched. `hasForbiddenPhrase` is kept as a
+  // diagnostic field for the expansion prompt (logging which phrases were found) and
+  // for the M-9 post-canonical opener check, but it does NOT gate `isListicle`.
+  // Any multi-item numbered list that the user did not explicitly request is a listicle.
+  const isListicle = hasNumberedList && !promptRequestsList;
 
   return {
     hasNumberedList,
@@ -243,57 +299,78 @@ export function detectPersonalAdvisoryListicle(
   };
 }
 
-// ─── Deterministic fallback ───────────────────────────────────────────────────
+// ─── Targeted listicle stripping (M-8) ────────────────────────────────────────
 
 /**
- * Build a deterministic prose fallback that always passes structural checks.
+ * M-8: Strip only forbidden generic listicle shell headers from the output.
+ * Numbered items with substantive unique content are preserved by removing
+ * only the numeric prefix (converting them to prose paragraphs).
+ * Generic forbidden headers (matching FORBIDDEN_LISTICLE_HEADER_PATTERNS) are
+ * removed entirely since they contribute no situation-specific value.
  *
- * Used when the LLM expansion pass cannot produce a compliant rewrite (API
- * error, too-short output, or rewrite that still fails post-expansion contract).
- * Strips numbered-list formatting from the original and appends the three
- * required structural elements as prose sections ONLY when they are genuinely
- * absent from the stripped content.
+ * Unlike the previous broad strip (`/^\s*\d+[.)]\s+[^\n]*\n/gm`), this
+ * function preserves numbered items whose content is not a generic header.
+ * Exported for unit testing.
+ */
+export function stripListicleFormatting(text: string): string {
+  const lines = text.split('\n');
+  const result: string[] = [];
+
+  for (const line of lines) {
+    // Is this line a numbered list item?
+    const numberedMatch = line.match(/^(\s*)(\d+[.)]\s+)(.*)$/);
+    if (!numberedMatch) {
+      result.push(line);
+      continue;
+    }
+
+    const content = numberedMatch[3];
+
+    // Check if this line is a forbidden generic header (M-8: remove entirely)
+    const isForbiddenHeader = FORBIDDEN_LISTICLE_HEADER_PATTERNS.some(p => p.test(line));
+    if (isForbiddenHeader) {
+      // Remove the entire forbidden header line — it contributes no substantive content
+      result.push('');
+      continue;
+    }
+
+    // Otherwise: substantive numbered item — strip numeric prefix, preserve content as prose
+    result.push(content);
+  }
+
+  return result.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// ─── Deterministic fallback (C-2, M-8) ────────────────────────────────────────
+
+/**
+ * Build a deterministic prose fallback for use when the LLM expansion pass
+ * cannot produce a compliant rewrite (API error, too-short output, or rewrite
+ * that still fails post-expansion contract).
  *
- * If the stripped content already contains all three structural elements the
- * boilerplate is NOT appended — returning already-compliant content unchanged
- * is always preferable to appending generic context-blind sentences.
+ * C-2 FIX: This function NEVER appends hardcoded structural boilerplate.
+ * Previous versions appended context-blind strings ("WHEN THIS CHANGES: ...",
+ * "A safe next step: ...", "Start today: ...") which created a quality problem:
+ *   (1) The appended content is not grounded in the user's specific situation
+ *   (2) Future TEMPLATE_RESIDUE_PHRASES additions could cause detectBoilerplate rejection
+ *   (3) Generic filler inflates output length without adding value
  *
- * If stripping removed more than 40% of the original content (e.g. the output
- * was almost entirely numbered lists), the original unstripped content is used
- * as the base so we never return an empty shell.
+ * M-8 FIX: The stripping uses targeted header detection (stripListicleFormatting)
+ * instead of the broad `/^\s*\d+[.)]\s+[^\n]*\n/gm` that removed ALL numbered
+ * content including substantive enumerated reasoning.
+ *
+ * The result is marked `degraded: true` by the caller (useDeterministicFallback)
+ * to allow the synthesizer and admin telemetry to distinguish fallback-path outputs.
+ *
+ * The result is always the M-8 targeted-stripped form — never the original.
+ * The caller's `degraded: true` flag already signals low quality; returning the
+ * unstripped original to "avoid an empty shell" would re-introduce listicle
+ * formatting and defeat the purpose of the fix.
  */
 export function buildDeterministicAdvisoryFallback(
   originalOutput: string,
-  userInput: string,
 ): string {
-  // Strip numbered list headers (both `1.` and `1)` styles, any case).
-  // The regex matches an optional leading whitespace, a number, a `.` or `)`,
-  // whitespace, and the rest of the header line. Body text below each header is kept.
-  // Always strip — the listicle guarantee (no numbered list in output) must hold.
-  const strippedContent = originalOutput
-    .replace(/^\s*\d+[.)]\s+[^\n]*\n/gm, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  // If all three structural elements are already present in the stripped content,
-  // do NOT append the hardcoded boilerplate. Generic filler appended after a
-  // substantive synthesis degrades output quality and leaks context-blind advice
-  // into sessions whose route family was assigned via safe fallback rather than
-  // positive classification (confidence < ROUTE_FAMILY_CONFIDENCE_THRESHOLD).
-  // Returning already-compliant stripped content is always preferable to
-  // appending generic sentences that address an unrelated personal context.
-  const postStripStructure = checkPersonalAdvisoryStructure(strippedContent);
-  if (postStripStructure.passesStructureCheck) {
-    return strippedContent;
-  }
-
-  const structural = [
-    `WHEN THIS CHANGES: This applies when the core barrier is a matter of structure or clarity. If external circumstances shift significantly — a hard deadline, a health concern, a change in what you actually want — revisit this before acting on it.`,
-    `If the path itself feels right and the main obstacle is execution → take the step below. If you are not sure the path is right → name the smallest version of this that would feel meaningful, complete it, and let that inform whether to continue.`,
-    `Start today: write one sentence describing what the outcome you actually want looks like. That is the anchor for every decision this involves.`,
-  ].join("\n\n");
-
-  return `${strippedContent}\n\n${structural}`;
+  return stripListicleFormatting(originalOutput);
 }
 
 // ─── Expansion pass ───────────────────────────────────────────────────────────
@@ -366,6 +443,14 @@ Write the rewritten response now. No preamble.`;
 export interface ExpansionPassResult {
   expanded: boolean;
   usedFallback: boolean;
+  /**
+   * C-2: Set true when LLM expansion failed and the deterministic fallback path
+   * was used. Callers use this to mark the output as advisory-quality rather than
+   * certified, and to record it in admin telemetry separately from successful expansion.
+   * The fallback no longer appends hardcoded boilerplate — it returns the
+   * targeted-stripped original so detectBoilerplate in the resolver will not flag it.
+   */
+  degraded: boolean;
   output: string;
   expansionReason: string;
   postExpansionStructurePassed: boolean;
@@ -384,6 +469,7 @@ async function _emitExpansionAuditLog(
   data: {
     expanded: boolean;
     usedFallback: boolean;
+    degraded: boolean;
     modelUsed: string;
     originalLength: number;
     resultLength: number;
@@ -398,6 +484,7 @@ async function _emitExpansionAuditLog(
         event: "advisory_expansion_pass",
         expanded: data.expanded,
         usedFallback: data.usedFallback,
+        degraded: data.degraded,
         modelUsed: data.modelUsed,
         originalLength: data.originalLength,
         resultLength: data.resultLength,
@@ -449,12 +536,9 @@ export function isExpansionOutputAcceptable(output: string): boolean {
  * Run one targeted expansion pass for a `personal_advisory_reflection` output
  * that failed the structural or listicle check.
  *
- * Fail-closed contract: this function NEVER returns a listicle or structurally
- * deficient output. When the LLM rewrite cannot produce a compliant result, it
- * falls back to a deterministic prose rewrite that always passes all three
- * structural checks.
- *
- * @param _callModelFn Injectable for tests — defaults to the production callModel.
+ * C-2: When the LLM expansion call fails (empty output, unacceptable output after
+ * retry), the original is returned with M-8 targeted stripping and `degraded: true`.
+ * No hardcoded structural boilerplate is appended.
  */
 export async function runPersonalAdvisoryExpansionPass(
   originalOutput: string,
@@ -463,53 +547,34 @@ export async function runPersonalAdvisoryExpansionPass(
   isListicle: boolean,
   forbiddenPhrasesFound: string[],
   sessionId?: number | null,
-  _callModelFn?: CallModelFn,
+  callFn: CallModelFn = callModel,
 ): Promise<ExpansionPassResult> {
-  const callFn = _callModelFn ?? callModel;
-  const sidTag = sessionId != null ? ` session=${sessionId}` : "";
-
-  const reasonParts: string[] = [];
-  if (isListicle) reasonParts.push("listicle_detected");
-  if (missingStructural.length > 0)
-    reasonParts.push(`missing_structural=[${missingStructural.join(",")}]`);
-  const expansionReason = reasonParts.join(";");
-
-  // B-6: Two independent guards — keep them separate in intent:
-  //   • `!_callModelFn` — no injected model fn, meaning this is the production callModel path
-  //     in a non-user-session context (e.g. integration test with real synthesis calls).
-  //   • `sessionId == null` — no session → no audit write possible (see X-2 below).
-  // When _callModelFn IS provided (test injection), expansion runs regardless of sessionId;
-  // the sessionId==null condition only gates audit log writes in that path, not LLM invocation.
-  // When _callModelFn is NOT provided AND sessionId is null, use deterministic fallback to
-  // avoid unintended real API calls in sessionless non-test evaluation paths.
-  if (!_callModelFn && sessionId == null) {
-    const fallback = buildDeterministicAdvisoryFallback(originalOutput, userInput);
-    const fallbackStructure = checkPersonalAdvisoryStructure(fallback);
-    const fallbackListicle = detectPersonalAdvisoryListicle(fallback, userInput);
-    console.log(
-      `[ADVISORY-EXPANSION]${sidTag} Skipping LLM expansion — no sessionId and no injected callModel. Using deterministic fallback.`,
-    );
-    return {
-      expanded: false,
-      usedFallback: true,
-      output: fallback,
-      expansionReason,
-      postExpansionStructurePassed: fallbackStructure.passesStructureCheck,
-      postExpansionListiclePassed: !fallbackListicle.isListicle,
-    };
-  }
+  const sidTag = sessionId != null ? ` [sid=${sessionId}]` : "";
+  const expansionReason = [
+    isListicle ? "listicle" : null,
+    missingStructural.length > 0 ? `missing:${missingStructural.join(",")}` : null,
+  ]
+    .filter(Boolean)
+    .join("+");
 
   console.log(`[ADVISORY-EXPANSION]${sidTag} Firing expansion pass: ${expansionReason}`);
 
+  // C-2: When LLM expansion fails, return M-8 targeted-stripped original + degraded=true.
+  // No hardcoded structural additions are appended. The stripped output does not
+  // contain template residue phrases so detectBoilerplate in the resolver will accept it.
   const useDeterministicFallback = (reason: string): ExpansionPassResult => {
-    console.warn(`[ADVISORY-EXPANSION]${sidTag} Using deterministic fallback — ${reason}`);
-    const fallback = buildDeterministicAdvisoryFallback(originalOutput, userInput);
+    console.warn(`[ADVISORY-EXPANSION]${sidTag} Using deterministic fallback (degraded) — ${reason}`);
+    // M-8: use targeted stripping, not broad strip
+    const fallback = buildDeterministicAdvisoryFallback(originalOutput);
     // Validate fallback with actual checks — do not hardcode compliance.
     const fallbackStructure = checkPersonalAdvisoryStructure(fallback);
     const fallbackListicle = detectPersonalAdvisoryListicle(fallback, userInput);
     if (!fallbackStructure.passesStructureCheck || fallbackListicle.isListicle) {
-      console.error(
-        `[ADVISORY-EXPANSION]${sidTag} CRITICAL: deterministic fallback itself failed checks ` +
+      // C-2: structure may be incomplete on the fallback path — that is expected
+      // (degraded quality) and is logged here for diagnostics only. The output is
+      // still returned because it is the best we can do without a working LLM.
+      console.warn(
+        `[ADVISORY-EXPANSION]${sidTag} Fallback output is structurally incomplete (degraded) ` +
           `(structurePassed=${fallbackStructure.passesStructureCheck}, listicleFree=${!fallbackListicle.isListicle}) — ` +
           `missing=${fallbackStructure.missingElements.join(",")}`,
       );
@@ -519,6 +584,7 @@ export async function runPersonalAdvisoryExpansionPass(
       void _emitExpansionAuditLog(sessionId, {
         expanded: false,
         usedFallback: true,
+        degraded: true,
         modelUsed: OPENAI_DEFAULT_MODEL,
         originalLength: originalOutput.length,
         resultLength: fallback.length,
@@ -527,12 +593,20 @@ export async function runPersonalAdvisoryExpansionPass(
     return {
       expanded: false,
       usedFallback: true,
+      degraded: true,
       output: fallback,
       expansionReason,
       postExpansionStructurePassed: fallbackStructure.passesStructureCheck,
       postExpansionListiclePassed: !fallbackListicle.isListicle,
     };
   };
+
+  // Sessionless guard: bench/diagnostic/offline callers pass sessionId=null.
+  // Do not fire a real LLM call in that context — use the deterministic fallback.
+  // Production synthesizer calls always supply a sessionId.
+  if (sessionId == null && callFn === callModel) {
+    return useDeterministicFallback("sessionless context — real model call suppressed");
+  }
 
   const expansionPrompt = buildExpansionPrompt(
     originalOutput,
@@ -617,6 +691,7 @@ export async function runPersonalAdvisoryExpansionPass(
     void _emitExpansionAuditLog(sessionId, {
       expanded: true,
       usedFallback: false,
+      degraded: false,
       modelUsed: OPENAI_DEFAULT_MODEL,
       originalLength: originalOutput.length,
       resultLength: expandedOutput.length,
@@ -626,6 +701,7 @@ export async function runPersonalAdvisoryExpansionPass(
   return {
     expanded: true,
     usedFallback: false,
+    degraded: false,
     output: expandedOutput,
     expansionReason,
     postExpansionStructurePassed: true,
@@ -641,19 +717,46 @@ export interface PersonalAdvisoryGateResult {
   expansionAttempted: boolean;
   expansionFired: boolean;
   usedFallback: boolean;
+  /**
+   * C-2: True when the expansion LLM failed and the targeted-stripped original
+   * was returned without hardcoded boilerplate. Callers should treat this as
+   * advisory-quality output and log accordingly.
+   */
+  degraded: boolean;
   structureResult: PersonalAdvisoryStructureResult;
   listicleResult: PersonalAdvisoryListicleResult;
   expansionReason: string | null;
+  /** M-10: True when the binary career fast-pass was applied. */
+  binaryCareerFastPass: boolean;
+  /** Structured log entry for this gate execution. */
+  gateLog: PersonalAdvisoryGateLog;
+}
+
+/** Structured log entry emitted for every PAR gate execution. */
+export interface PersonalAdvisoryGateLog {
+  sessionId: number | null | undefined;
+  routeFamily: string | null | undefined;
+  path: "skipped" | "natural_pass" | "canonical_pass" | "binary_fast_pass" | "expansion_used" | "fallback_degraded";
+  listicleDetected: boolean;
+  canonicalFastPass: boolean;
+  binaryCareerFastPass: boolean;
+  expansionFired: boolean;
+  usedFallback: boolean;
+  degraded: boolean;
+  missingElements: string[];
 }
 
 /**
  * Run the full personal advisory quality gate. Only fires for
  * `personal_advisory_reflection` route. Returns the (possibly expanded or
- * deterministically rewritten) output and a full audit record.
+ * targeted-stripped) output and a full audit record.
  *
- * Fail-closed: when violations are detected, the returned output is ALWAYS
- * compliant (LLM expansion or deterministic fallback). The original violating
- * output is never returned unchanged.
+ * Gate ordering (M-9 fix):
+ *   1. Disqualifying listicle check — canonical markers CANNOT bypass this
+ *   2. Binary career fast-pass (M-10) — skip conditional_reasoning requirement
+ *   3. Canonical shell fast-pass — only fires when output is NOT a listicle
+ *   4. Structural requirements check
+ *   5. Expansion pass (LLM) or degraded fallback (C-2)
  *
  * @param _callModelFn Injectable for tests — defaults to the production callModel.
  */
@@ -664,46 +767,187 @@ export async function runPersonalAdvisoryQualityGate(
   sessionId?: number | null,
   _callModelFn?: CallModelFn,
 ): Promise<PersonalAdvisoryGateResult> {
-  const structureResult = checkPersonalAdvisoryStructure(output);
+  // M-9: Run disqualifying listicle check FIRST — before canonical fast-pass.
+  // Canonical markers in the output cannot bypass listicle detection.
   const listicleResult = detectPersonalAdvisoryListicle(output, userInput);
 
+  // Compute structure result — but canonical fast-pass only applies when NOT a listicle (M-9).
+  // If a listicle is detected, we skip the structure check because expansion will fire anyway.
+  const structureResult: PersonalAdvisoryStructureResult = listicleResult.isListicle
+    ? {
+        hasConditionalReasoning: false,
+        hasDecisionBoundary: false,
+        hasConcreteAction: false,
+        missingElements: ["listicle_disqualified"],
+        passesStructureCheck: false,
+        canonicalFastPass: false,
+      }
+    : checkPersonalAdvisoryStructure(output);
+
   if (routeFamily !== "personal_advisory_reflection") {
+    const gateLog: PersonalAdvisoryGateLog = {
+      sessionId,
+      routeFamily,
+      path: "skipped",
+      listicleDetected: listicleResult.isListicle,
+      canonicalFastPass: structureResult.canonicalFastPass ?? false,
+      binaryCareerFastPass: false,
+      expansionFired: false,
+      usedFallback: false,
+      degraded: false,
+      missingElements: structureResult.missingElements,
+    };
+    console.log(`[ADVISORY-GATE] ${JSON.stringify(gateLog)}`);
     return {
       output,
       gateRan: false,
       expansionAttempted: false,
       expansionFired: false,
       usedFallback: false,
+      degraded: false,
       structureResult,
       listicleResult,
       expansionReason: null,
+      binaryCareerFastPass: false,
+      gateLog,
     };
   }
 
-  const needsExpansion = !structureResult.passesStructureCheck || listicleResult.isListicle;
+  // M-10: Binary career fast-pass — for stay/leave/accept/decline prompts,
+  // require only a directional recommendation. Conditional framing is implicit
+  // in the binary decision frame; forcing "WHEN THIS CHANGES" onto decisive
+  // output degrades quality.
+  const isBinaryCareer = isBinaryCareerPrompt(userInput);
+  if (isBinaryCareer && !listicleResult.isListicle) {
+    // For binary career prompts: require decision_boundary as the directional signal.
+    // "Concrete action" alone is insufficient — e.g. "Start today: send this email"
+    // is execution, not a stay/leave recommendation. Only a decision boundary
+    // ("if X → leave; if Y → stay") confirms the output gave a directional answer.
+    // conditional_reasoning is NOT required (the binary framing supplies it implicitly).
+    const hasDirectionalContent = structureResult.hasDecisionBoundary;
+    if (hasDirectionalContent || structureResult.passesStructureCheck || structureResult.canonicalFastPass) {
+      const binaryGateLog: PersonalAdvisoryGateLog = {
+        sessionId,
+        routeFamily,
+        path: "binary_fast_pass",
+        listicleDetected: false,
+        canonicalFastPass: structureResult.canonicalFastPass ?? false,
+        binaryCareerFastPass: true,
+        expansionFired: false,
+        usedFallback: false,
+        degraded: false,
+        missingElements: structureResult.missingElements,
+      };
+      console.log(`[ADVISORY-GATE] ${JSON.stringify(binaryGateLog)}`);
+      return {
+        output,
+        gateRan: true,
+        expansionAttempted: false,
+        expansionFired: false,
+        usedFallback: false,
+        degraded: false,
+        structureResult: {
+          ...structureResult,
+          passesStructureCheck: true,
+          missingElements: [],
+          binaryCareerFastPass: true,
+        },
+        listicleResult,
+        expansionReason: null,
+        binaryCareerFastPass: true,
+        gateLog: binaryGateLog,
+      };
+    }
+  }
 
-  if (!needsExpansion) {
+  // Canonical fast-pass (only reaches here when NOT a listicle — M-9 ordering)
+  if (structureResult.canonicalFastPass && !listicleResult.isListicle) {
+    const canonicalLog: PersonalAdvisoryGateLog = {
+      sessionId,
+      routeFamily,
+      path: "canonical_pass",
+      listicleDetected: false,
+      canonicalFastPass: true,
+      binaryCareerFastPass: false,
+      expansionFired: false,
+      usedFallback: false,
+      degraded: false,
+      missingElements: [],
+    };
+    console.log(`[ADVISORY-GATE] ${JSON.stringify(canonicalLog)}`);
     return {
       output,
       gateRan: true,
       expansionAttempted: false,
       expansionFired: false,
       usedFallback: false,
+      degraded: false,
       structureResult,
       listicleResult,
       expansionReason: null,
+      binaryCareerFastPass: false,
+      gateLog: canonicalLog,
+    };
+  }
+
+  const needsExpansion = !structureResult.passesStructureCheck || listicleResult.isListicle;
+
+  if (!needsExpansion) {
+    const naturalLog: PersonalAdvisoryGateLog = {
+      sessionId,
+      routeFamily,
+      path: "natural_pass",
+      listicleDetected: false,
+      canonicalFastPass: false,
+      binaryCareerFastPass: false,
+      expansionFired: false,
+      usedFallback: false,
+      degraded: false,
+      missingElements: [],
+    };
+    console.log(`[ADVISORY-GATE] ${JSON.stringify(naturalLog)}`);
+    return {
+      output,
+      gateRan: true,
+      expansionAttempted: false,
+      expansionFired: false,
+      usedFallback: false,
+      degraded: false,
+      structureResult,
+      listicleResult,
+      expansionReason: null,
+      binaryCareerFastPass: false,
+      gateLog: naturalLog,
     };
   }
 
   const expansionResult = await runPersonalAdvisoryExpansionPass(
     output,
     userInput,
-    structureResult.missingElements,
+    structureResult.missingElements.filter(e => e !== "listicle_disqualified"),
     listicleResult.isListicle,
     listicleResult.forbiddenPhrasesFound,
     sessionId,
     _callModelFn,
   );
+
+  const expansionPath: PersonalAdvisoryGateLog["path"] = expansionResult.degraded
+    ? "fallback_degraded"
+    : "expansion_used";
+
+  const expansionLog: PersonalAdvisoryGateLog = {
+    sessionId,
+    routeFamily,
+    path: expansionPath,
+    listicleDetected: listicleResult.isListicle,
+    canonicalFastPass: false,
+    binaryCareerFastPass: false,
+    expansionFired: expansionResult.expanded,
+    usedFallback: expansionResult.usedFallback,
+    degraded: expansionResult.degraded,
+    missingElements: structureResult.missingElements,
+  };
+  console.log(`[ADVISORY-GATE] ${JSON.stringify(expansionLog)}`);
 
   return {
     output: expansionResult.output,
@@ -711,8 +955,11 @@ export async function runPersonalAdvisoryQualityGate(
     expansionAttempted: true,
     expansionFired: expansionResult.expanded,
     usedFallback: expansionResult.usedFallback,
+    degraded: expansionResult.degraded,
     structureResult,
     listicleResult,
     expansionReason: expansionResult.expansionReason,
+    binaryCareerFastPass: false,
+    gateLog: expansionLog,
   };
 }
