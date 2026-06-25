@@ -1,0 +1,107 @@
+Yes. Give Replit this exact prompt:
+
+You are helping build the RESONANCE AI Engineering Alignment Package.
+Goal:
+Create a complete repository-ready institutional knowledge package so future Replit agents, AI engineers, and human engineers understand RESONANCE before touching code.
+Do NOT modify application code yet.
+Create a new directory:
+/resonance-engineering-os
+Inside it, generate the following files:
+01_ENGINEERING_CONSTITUTION.md
+02_CANONICAL_SYSTEM_MANIFEST.md
+03_ARCHITECTURE_HANDBOOK.md
+04_CODEBASE_INDEX.md
+05_MASTER_AGENT_BOOT_SEQUENCE.md
+06_SKILLS_LIBRARY_INDEX.md
+07_GOVERNANCE_MANUAL.md
+08_TESTING_AND_BENCHMARKING_MANUAL.md
+09_RELEASE_AND_DEPLOYMENT_MANUAL.md
+10_COMPLETION_REPORT_TEMPLATE.md
+Then create this directory:
+/resonance-engineering-os/skills
+Create one markdown skill file for each of the following:
+001-system-overview.md
+002-runtime-philosophy.md
+003-phase-engine.md
+004-decision-engine.md
+005-terminal-outcomes.md
+006-publication-engine.md
+007-certification-engine.md
+008-evidence-engine.md
+009-proof-chain.md
+010-synthesis-pipeline.md
+011-provider-normalization.md
+012-session-state-machine.md
+013-database-migrations.md
+014-feature-flags.md
+015-api-contracts.md
+016-public-copy.md
+017-public-terminology.md
+018-patent-boundaries.md
+019-ui-result-states.md
+020-benchmarking.md
+021-fixtures.md
+022-scoring-and-judges.md
+023-testing-standards.md
+024-regression-analysis.md
+025-governance-updates.md
+026-definition-of-done.md
+027-code-review.md
+028-audit-procedure.md
+029-waste-detection.md
+030-performance-safety.md
+031-security-and-privacy.md
+032-deployment-validation.md
+033-release-process.md
+034-hotfix-process.md
+035-refactoring-rules.md
+036-documentation-sync.md
+037-diagram-and-architecture-sync.md
+038-runtime-invariants.md
+039-error-recovery.md
+040-recursion-rules.md
+041-validation-gates.md
+042-schema-health.md
+043-prompt-and-agent-behavior.md
+044-debugging-procedure.md
+045-observability-and-logs.md
+046-quality-control.md
+047-engineering-checklists.md
+048-completion-reports.md
+049-ssot-enforcement.md
+050-master-orchestrator.md
+Each skill file must use this exact structure:
+# Skill Name
+## Purpose
+## When To Invoke
+## When Not To Invoke
+## Required Reading Before Action
+## Relevant Files To Inspect
+## Files / Areas That Must Not Be Changed Without Explicit Permission
+## Core Invariants
+## Required Search Procedure
+## Implementation Rules
+## Required Tests
+## Required Documentation Updates
+## Common Failure Modes
+## Forbidden Shortcuts
+## Completion Checklist
+## Completion Report Requirements
+Rules:
+1. Do not invent certainty. If a detail is unknown, write: NEEDS CODEBASE CONFIRMATION.
+2. Search the actual repository before filling file paths.
+3. Use the existing codebase, docs, README files, governance docs, tests, benchmark folders, migration files, and Replit memory/docs as evidence.
+4. Do not summarize away invariants.
+5. Do not optimize for brevity.
+6. Do not create generic software advice. Every file must be RESONANCE-specific.
+7. Every skill must include concrete file paths where possible.
+8. Every skill must include “forbidden shortcuts.”
+9. Every skill must include “required verification before declaring done.”
+10. Every skill must distinguish architecture-level rules from implementation-level details.
+11. Treat publication, certification, terminal outcomes, evidence, synthesis, validation, public terminology, and benchmarks as contractual systems, not casual features.
+12. Do not modify runtime code.
+13. When finished, output a full directory tree and a list of every NEEDS CODEBASE CONFIRMATION marker.
+Expected result:
+A complete RESONANCE Engineering OS package that can be handed to any future AI agent before it works on the application.
+
+Then send me the generated package or zip. I’ll turn it into the actual clean final version and fix anything Replit guessed wrong.
