@@ -17,6 +17,7 @@ export default mergeConfig(
         "tests/contracts/**/*.test.ts",
         "tests/telemetry/**/*.test.ts",
         "tests/par-gate/**/*.test.ts",
+        "tests/synthesis/**/*.test.ts",
       ],
       exclude: [...SHARED_EXCLUDES],
     },

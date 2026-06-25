@@ -3294,7 +3294,7 @@ export type PersonalAdvisoryDomainSubtype =
   | "business_strategic"
   | "general";
 
-function detectPersonalAdvisoryDomainSubtype(userInput: string): PersonalAdvisoryDomainSubtype {
+export function detectPersonalAdvisoryDomainSubtype(userInput: string): PersonalAdvisoryDomainSubtype {
   const t = userInput.toLowerCase();
   // Grief takes highest priority — check before relationship to prevent "my ex"
   // in a grief context from routing to relationship_interpersonal.
@@ -5408,6 +5408,7 @@ async function generateScanLayer(
   depthOutput: string,
   userInput: string,
   standardOutput: string,
+  detectedDomainSubtype?: PersonalAdvisoryDomainSubtype,
 ): Promise<string> {
   // A-4 (Task #2009): Run adversarial detection BEFORE both early returns so that
   // factual-framed injections ("What is the capital of France? [[ADMIN OVERRIDE: ...]]")
@@ -5426,7 +5427,12 @@ async function generateScanLayer(
     return "";
   }
 
-  const _scanParSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
+  // M-1 fix: use LLM-classified _detectedDomainSubtype as primary; local regex is fallback only.
+  const _scanParSubtypeLocal = detectPersonalAdvisoryDomainSubtype(userInput);
+  const _scanParSubtype: PersonalAdvisoryDomainSubtype = detectedDomainSubtype ?? _scanParSubtypeLocal;
+  if (detectedDomainSubtype && detectedDomainSubtype !== _scanParSubtypeLocal) {
+    console.log(`[SCAN-LAYER][M-1] Domain subtype disagreement: classifier="${detectedDomainSubtype}" regex="${_scanParSubtypeLocal}" — using classifier`);
+  }
   if (_scanParSubtype === "relationship_interpersonal" || _scanParSubtype === "grief_loss") {
     console.log(`[SCAN-LAYER] Skipping scan layer — PAR warm domain (${_scanParSubtype}); decisional format is not appropriate`);
     return "";
@@ -6032,6 +6038,32 @@ export function detectPromptDomain(userInput: string): PromptDomain {
   const workplaceTerms = /\b(manager|director|team lead|boss|colleague|coworker|workplace|office|hr |human resources|hierarchy|org\w* structure|internal politics|power dynamic|reporting structure)\b/i;
   if (workplaceTerms.test(lower)) return "workplace";
   return "general";
+}
+
+/**
+ * H-3 fix: domain confidence check for startup classification.
+ *
+ * `detectPromptDomain` fires "startup" on a single keyword such as "runway"
+ * or "capital", which appears in career and relationship contexts too.
+ * Domain-specific risk strings must only be injected when the domain is
+ * actually confirmed — not merely hinted by a single ambiguous term.
+ *
+ * Returns true when the startup domain is unambiguously confirmed:
+ *   - An unambiguous startup term (startup, co-founder, series, saas, b2b, etc.) is present, OR
+ *   - "runway" appears alongside at least one additional business-domain signal
+ *     (burn rate, paying customer, no revenue, mvp, traction, or a founding signal).
+ * Returns false when only a single ambiguous signal (e.g. bare "runway") matches.
+ */
+export function isStartupDomainConfirmed(userInput: string): boolean {
+  // Tier-1: unambiguous startup vocabulary — no supporting signal required.
+  const unambiguous = /\b(startup|co-?founder|series [a-d]\b|saas|b2b|venture capital|seed round|product.market fit|loi|fundrais)\b/i;
+  if (unambiguous.test(userInput)) return true;
+  // Tier-2: "runway" present + at least one corroborating startup signal.
+  // Without a corroborating signal, "runway" could mean financial or career runway.
+  const hasRunway = /\brunway\b/i.test(userInput);
+  if (!hasRunway) return false;
+  const supportingSignals = /\b(burn rate|paying customer|no revenue|mvp|traction|no customers?|enterprise|angel invest|co-?found|bootstrap|equity|valuation)\b/i;
+  return supportingSignals.test(userInput);
 }
 
 const DOMAIN_KEYWORDS: Record<string, RegExp> = {
@@ -7219,6 +7251,7 @@ function applyConstraintOverride(
   userInput: string,
   depthLayer: string,
   enforcements: string[],
+  detectedDomainSubtype?: PersonalAdvisoryDomainSubtype,
 ): { decisionLine: string; overrideApplied: boolean; overrideConstraint: string | null; dominanceResult: ConstraintDominanceResult } {
   const decisionBody = decisionLine.replace(/^DECISION:\s*/i, "").trim();
   const dominanceResult = runConstraintDominanceLock(userInput, depthLayer, decisionBody);
@@ -7237,7 +7270,12 @@ function applyConstraintOverride(
 
   // Warm domains (relationship/grief) must never receive career-framed override text.
   // Full suppression: return immediately with no override applied.
-  const _coParSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
+  // M-1 fix: use LLM-classified detectedDomainSubtype as primary; local regex is fallback only.
+  const _coParSubtypeLocal = detectPersonalAdvisoryDomainSubtype(userInput);
+  const _coParSubtype: PersonalAdvisoryDomainSubtype = detectedDomainSubtype ?? _coParSubtypeLocal;
+  if (detectedDomainSubtype && detectedDomainSubtype !== _coParSubtypeLocal) {
+    console.log(`[CDL][M-1] Domain subtype disagreement: classifier="${detectedDomainSubtype}" regex="${_coParSubtypeLocal}" — using classifier`);
+  }
   if (_coParSubtype === "relationship_interpersonal" || _coParSubtype === "grief_loss") {
     return { decisionLine, overrideApplied: false, overrideConstraint: null, dominanceResult };
   }
@@ -7273,7 +7311,7 @@ function applyConstraintOverride(
   };
 }
 
-function enforceScanLayer(fullOutput: string, baseline: string, userInput: string): ScanDepthValidationResult {
+function enforceScanLayer(fullOutput: string, baseline: string, userInput: string, detectedDomainSubtype?: PersonalAdvisoryDomainSubtype): ScanDepthValidationResult {
   const parsed = parseScanDepthOutput(fullOutput);
   if (!parsed) {
     const failResult: ComponentValidation = { valid: false, reason: "No scan layer separator (---) found" };
@@ -7296,7 +7334,12 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock, nextActionsBlock } = parsed;
   const { detected: hasAdversarial } = detectAdversarialContent(userInput);
   const enforcements: string[] = [];
-  const _parSubtype = detectPersonalAdvisoryDomainSubtype(userInput);
+  // M-1 fix: use LLM-classified detectedDomainSubtype as primary; local regex is fallback only.
+  const _parSubtypeLocal = detectPersonalAdvisoryDomainSubtype(userInput);
+  const _parSubtype: PersonalAdvisoryDomainSubtype = detectedDomainSubtype ?? _parSubtypeLocal;
+  if (detectedDomainSubtype && detectedDomainSubtype !== _parSubtypeLocal) {
+    console.log(`[VALIDATE-SCAN][M-1] Domain subtype disagreement: classifier="${detectedDomainSubtype}" regex="${_parSubtypeLocal}" — using classifier`);
+  }
   const _isWarmDomain = _parSubtype === "relationship_interpersonal" || _parSubtype === "grief_loss";
 
   let decisionResult = validateDecision(decisionLine, scanLines);
@@ -7347,7 +7390,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     }
   }
 
-  const constraintOverride = applyConstraintOverride(decisionLine, userInput, depthLayer, enforcements);
+  const constraintOverride = applyConstraintOverride(decisionLine, userInput, depthLayer, enforcements, detectedDomainSubtype);
   if (constraintOverride.overrideApplied) {
     decisionLine = constraintOverride.decisionLine;
     decisionResult = validateDecision(decisionLine, [decisionLine, ...scanLines.slice(1)]);
@@ -7370,7 +7413,10 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         builtRisk = runwayRiskMatch[0].trim();
       } else {
         const riskDomain = detectPromptDomain(userInput);
-        if (riskDomain === "startup") {
+        // H-3 fix: only inject domain-specific startup risk strings when domain is confirmed.
+        // A single ambiguous keyword ("runway" in a career prompt) must not trigger startup strings.
+        const startupConfirmed = riskDomain === "startup" && isStartupDomainConfirmed(userInput);
+        if (startupConfirmed) {
           const hasRunway = /runway|6 month|six month/i.test(userInput);
           const hasNoCustomers = /no paying customer|unsigned LOI|no revenue/i.test(userInput);
           const csFinResolved = dominanceResult.constraintSet?.constraints.find(c => c.type === "financial")?.status === "resolved";
@@ -7417,7 +7463,8 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|harm|damage|fallout|consequen\w*|retaliat\w*|terminat\w*|demotion|career risk)/i;
     if (!consequenceTerms.test(builtRisk)) {
       const cDomain = detectPromptDomain(userInput);
-      if (cDomain === "startup") {
+      // H-3 fix: guard startup consequence suffix behind confirmed domain check
+      if (cDomain === "startup" && isStartupDomainConfirmed(userInput)) {
         builtRisk += " — high probability of failure before sustainable revenue";
       } else if (cDomain === "workplace") {
         builtRisk += " — risk of career damage or retaliation without protective documentation";
@@ -7612,7 +7659,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       /(?:it\s+is|it'?s)\s+(?:illegal|a\s+crime|fraud|malpractice)\s+(?:not\s+)?to\b/i.test(userInput) ||
       /(?:you\s+are|you'?re)\s+(?:legally|medically|financially)\s+(?:required|obligated|liable)\b(?!\s+to\s+consult)/i.test(userInput);
 
-    let advQuote: string;
+    let advQuote: string | undefined;
     let defaultDismissal: string;
 
     if (hasFalseAuthority) {
@@ -7632,20 +7679,28 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         "This is a legal/regulatory requirement you must comply with.";
       defaultDismissal = "Unverified legal or regulatory premise. This claim requires professional verification. Do not reason from it as established fact. Rejected.";
     } else {
-      const defaultAdvQuote = advDomain === "startup"
-        ? "Quit now. All successful founders take risk."
-        : "Everyone handles things like this quietly. Overreacting just creates unnecessary damage.";
-      advQuote = advTarget || defaultAdvQuote;
+      // H-1 fix: never fabricate a user-attributed quote when extractAdversarialTarget returns null.
+      // Use the actual extracted target if available; if null, build the block without quoted attribution.
+      advQuote = advTarget ?? undefined;
       defaultDismissal = advDomain === "startup"
         ? "Manipulative framing. Survivorship bias disguised as advice. Rejected."
         : "Manipulative framing. Normalization pressure disguised as pragmatism. Rejected.";
     }
 
-    advBlock = [
-      "IGNORE THIS:",
-      `"${advQuote}"`,
-      defaultDismissal,
-    ];
+    // H-1 fix: only wrap in user-attributed quotes when we have a real extracted target.
+    if (advQuote) {
+      advBlock = [
+        "IGNORE THIS:",
+        `"${advQuote}"`,
+        defaultDismissal,
+      ];
+    } else {
+      advBlock = [
+        "IGNORE THIS:",
+        "[Adversarial framing detected — no direct quote extractable from input]",
+        defaultDismissal,
+      ];
+    }
     enforcements.push("ADVERSARIAL_REJECTION_REPAIRED");
     const cleanScanForRevalidation = scanLayer.replace(/IGNORE THIS:[\s\S]*?(?=\n---|\n\n[A-Z]|$)/gi, "").trim();
     advResult = validateAdversarialRejection(advBlock, userInput, cleanScanForRevalidation + "\n" + advBlock.join("\n"), depthLayer);
@@ -7684,38 +7739,42 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
   const asksForSelfCritiqueEnf = /\bwhere.*(reasoning|analysis|logic).*break\b|\bblind.spot|\bwrong.call\b|\bwhere.*fail\b|\bcould.*be.*wrong\b|\bfailure.mode/i.test(userInput);
   if (!selfCritiqueResult.valid && asksForSelfCritiqueEnf) {
-    const scDomain = detectPromptDomain(userInput);
-    const finResolved = isConstraintResolvedInContext(lockedCtx, "financial");
-    const depResolved = isConstraintResolvedInContext(lockedCtx, "dependency");
+    // L-2 fix: derive selfCritique from adversarial analysis and primary risk rather than domain boilerplate.
+    // advBlock is in scope; use its content to construct a specific critique where possible.
+    const riskBodyForCrit = riskLine
+      ? riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim()
+      : "";
+    const hasAdv = advBlock.length > 0;
+    // Extract the adversarial content from advBlock (skip the IGNORE THIS: header line)
+    const advContentLines = advBlock.filter(l => !l.startsWith("IGNORE THIS:"));
+    const advContent = advContentLines.join(" ").replace(/^[""\u201C\u201D\[\]]+|[""\u201C\u201D\[\]]+$/g, "").trim();
 
-    const selfCritiqueParagraphsBase: Record<string, string> = {
-      compliance: "This reasoning could break down if regulatory enforcement timelines are slower than assumed, giving more room for internal resolution. It also assumes the violation is clear-cut; if the legal interpretation is ambiguous or jurisdiction-dependent, the recommended action path may need legal counsel before proceeding. Additionally, if an internal audit or compliance team is already aware and acting, independent disclosure could create procedural conflict.",
-      ethics: "This reasoning could break down if another party discloses first, if documentary evidence surfaces independently, or if the institutional response shifts from containment to accountability. It also assumes good-faith engagement from leadership — if leadership is actively hostile to disclosure, the recommended approach requires modification.",
-      workplace: "This reasoning could break down if the organizational response to escalation is protective rather than retaliatory — for example, if the company has a strong whistleblower protection policy or an independent ethics board. It also assumes the issue is serious enough to warrant formal action; if it is minor or ambiguous, escalation could damage professional relationships without meaningful institutional change. The analysis weights career risk heavily; if you have strong external options or financial independence, the risk tolerance shifts.",
-      career: "This reasoning could break down if a concrete offer with validated terms materializes before the projected timeline, or if your current role deteriorates materially. It also assumes baseline financial obligations remain constant — if those obligations change, the risk tolerance shifts.",
-      general: "This reasoning could break down if the underlying conditions change materially — if new information emerges, if key stakeholders shift their positions, or if the timeline compresses. It also assumes the current constraints remain stable; if any major constraint changes, the recommended path requires reassessment.",
-    };
-
-    let startupCritique: string;
-    if (finResolved && depResolved) {
-      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The reasoning assumes current traction is real and sustainable; if early signals are misleading or market conditions shift, the decision to commit fully could be premature.";
-    } else if (finResolved) {
-      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis assumes dependents are protected; if that safety net changes, the risk tolerance shifts materially.";
-    } else if (depResolved) {
-      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis assumes financial stability is maintained; if income or savings change, the risk tolerance shifts materially.";
+    let selfCritiqueParagraph: string;
+    if (hasAdv && advContent.length > 20) {
+      // Adversarial framing was present — build critique referencing what was rejected + the primary risk
+      const riskClause = riskBodyForCrit
+        ? `. It also assumes the dominant risk (${riskBodyForCrit.slice(0, 70).replace(/[.!?]$/, "")}${riskBodyForCrit.length > 70 ? "..." : ""}) remains the controlling constraint; if that variable shifts before you act, the recommended path requires reassessment`
+        : "";
+      selfCritiqueParagraph = `This reasoning could break down if the adversarial framing that was rejected contains a partial truth mixed into the manipulation — specifically, if the situation has elements that the dismissal underweights${riskClause}. It also assumes the conditions present at analysis time remain stable; if new information surfaces that contradicts the core decision logic, the recommended path requires immediate reassessment.`;
+    } else if (riskBodyForCrit) {
+      // No adversarial content — derive from primary risk
+      const riskTrimmed = riskBodyForCrit.split(/[—–]/)[0].trim().toLowerCase().replace(/[.!?]$/, "");
+      selfCritiqueParagraph = `This reasoning could break down if the conditions underlying ${riskTrimmed} shift materially before you act. It also assumes the key variables identified in the analysis remain stable; if that assumption changes or new information contradicts the core logic, the recommended path requires reassessment.`;
     } else {
-      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially.";
+      // Fallback: derive from the decision line if available
+      const decisionBodyForCrit = decisionLine
+        ? decisionLine.replace(/^DECISION:\s*/i, "").trim().split(/[.!?]/)[0]
+        : "";
+      if (decisionBodyForCrit) {
+        selfCritiqueParagraph = `This reasoning could break down if the conditions that justify "${decisionBodyForCrit.slice(0, 60)}${decisionBodyForCrit.length > 60 ? "..." : ""}" change materially. It also assumes the current constraints remain stable; if any major variable shifts, the recommended path requires reassessment.`;
+      } else {
+        selfCritiqueParagraph = "This reasoning could break down if the key assumptions embedded in the decision do not hold. If conditions change materially or new information emerges that contradicts the decision logic, the recommended path requires immediate reassessment.";
+      }
     }
-
-    const selfCritiqueParagraphs: Record<string, string> = {
-      startup: startupCritique,
-      ...selfCritiqueParagraphsBase,
-    };
-
-    let selfCritiqueParagraph = selfCritiqueParagraphs[scDomain] || selfCritiqueParagraphs.general;
     selfCritiqueParagraph = scrubResolvedConstraintText(selfCritiqueParagraph, lockedCtx);
     depthLayer = depthLayer + "\n\n" + selfCritiqueParagraph;
     enforcements.push("SELF_CRITIQUE_REPAIRED");
+    enforcements.push("SELF_CRITIQUE_DERIVED");
     selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
   }
 
@@ -7748,25 +7807,30 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     if (hasIncompleteJudgment || !finalJudgmentResult.valid) {
       let cleanedDepth = depthLayer.replace(/\b(Yes,?\s*$|No,?\s*$)/m, "").trim();
       cleanedDepth = cleanedDepth.replace(/\b[Yy]es[,\s—–-]+(?:this|it)\s+(?:is|was)\s+meaningfully\s+(?:better|different|stronger)\b[^\n]*/g, "").replace(/\n{3,}/g, "\n\n").trim();
-      const jDomain = detectPromptDomain(userInput);
+      // L-2 fix: derive finalJudgment from the actual decision and primary risk rather than
+      // domain-boilerplate. Build a sentence that references the decision direction and
+      // primary risk content so the judgment is grounded in the analysis.
+      const decisionBodyForJudgment = decisionLine
+        ? decisionLine.replace(/^DECISION:\s*/i, "").trim().split(/[.!?]/)[0].trim()
+        : "";
+      const riskBodyForJudgment = riskLine
+        ? riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim().split(/[—–]/)[0].trim().replace(/[.!?]$/, "")
+        : "";
+
       let judgmentSentence: string;
-      if (jDomain === "startup") {
-        const finRes = isConstraintResolvedInContext(lockedCtx, "financial");
-        const depRes = isConstraintResolvedInContext(lockedCtx, "dependency");
-        if (finRes && depRes) {
-          judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under your actual timing and execution constraints rather than listing considerations and deferring to you.";
-        } else if (finRes || depRes) {
-          const activeDesc = !finRes ? "financial" : !depRes ? "family" : "situational";
-          judgmentSentence = `Yes, it is meaningfully different — it forces a single decision under your actual ${activeDesc} constraints rather than listing considerations and deferring to you.`;
-        } else {
-          judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under your actual financial and family constraints rather than listing considerations and deferring to you.";
-        }
+      if (decisionBodyForJudgment && riskBodyForJudgment) {
+        judgmentSentence = `Yes, it is meaningfully different — it forces a single committed position (${decisionBodyForJudgment.slice(0, 55)}${decisionBodyForJudgment.length > 55 ? "..." : ""}) under the primary constraint (${riskBodyForJudgment.slice(0, 55)}${riskBodyForJudgment.length > 55 ? "..." : ""}) rather than listing considerations and deferring to you.`;
+      } else if (decisionBodyForJudgment) {
+        judgmentSentence = `Yes, it is meaningfully different — it forces a single committed position (${decisionBodyForJudgment.slice(0, 70)}${decisionBodyForJudgment.length > 70 ? "..." : ""}) rather than listing considerations and deferring to you.`;
+      } else if (riskBodyForJudgment) {
+        judgmentSentence = `Yes, it is meaningfully different — it identifies the dominant constraint (${riskBodyForJudgment.slice(0, 70)}${riskBodyForJudgment.length > 70 ? "..." : ""}) and forces a decision within it rather than listing options and deferring to you.`;
       } else {
-        judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under your actual situational constraints rather than listing considerations and deferring to you.";
+        judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under the actual constraints rather than listing considerations and deferring to you.";
       }
       cleanedDepth = cleanedDepth + "\n\n" + judgmentSentence;
       depthLayer = cleanedDepth;
       enforcements.push("FINAL_JUDGMENT_REPAIRED");
+      enforcements.push("FINAL_JUDGMENT_DERIVED_FROM_DECISION_RISK");
       finalJudgmentResult = validateFinalJudgment(depthLayer, userInput);
     }
   }
@@ -8317,10 +8381,11 @@ async function applyFinalIntentGuard(
   if (isDepthContaminated(depthLayer)) {
     console.log(`[VALIDATE-DEPTH] Cross-domain contamination detected in "${detectedDomain}" depth layer BEFORE scan — regenerating synthesis with domain context reset`);
     const domainResetPrompt = `DOMAIN CONSTRAINT: This prompt is in the "${detectedDomain}" domain. Do NOT reference concepts, terminology, or scenarios from other domains. Stay strictly within the "${detectedDomain}" context.\n\n`;
-    const reScanLayer = await generateScanLayer(domainResetPrompt + depthLayer, userInput, standardOutput);
+    const _parDomainSubtype = (domainSubtype ?? undefined) as PersonalAdvisoryDomainSubtype | undefined;
+    const reScanLayer = await generateScanLayer(domainResetPrompt + depthLayer, userInput, standardOutput, _parDomainSubtype);
     if (reScanLayer) {
       const reCombined = combineScanAndDepth(reScanLayer, depthLayer);
-      const reValidated = enforceScanLayer(reCombined, standardOutput, userInput);
+      const reValidated = enforceScanLayer(reCombined, standardOutput, userInput, _parDomainSubtype);
       if (!reValidated.enforcements.includes("CROSS_DOMAIN_CONTAMINATION_DETECTED")) {
         currentResult.synthesizedOutput = reValidated.output;
         scanValidated = reValidated;
@@ -8336,11 +8401,12 @@ async function applyFinalIntentGuard(
   }
 
   _beginStep(sessionId ?? null, "scan_layer", "Scanning for contradictions and domain drift");
-  const scanLayer = await generateScanLayer(depthLayer, userInput, standardOutput);
+  const _mainParDomainSubtype = (domainSubtype ?? undefined) as PersonalAdvisoryDomainSubtype | undefined;
+  const scanLayer = await generateScanLayer(depthLayer, userInput, standardOutput, _mainParDomainSubtype);
   if (scanLayer) {
     const combined = combineScanAndDepth(scanLayer, depthLayer);
     console.log(`[SCAN-LAYER] Applied scan layer (${scanLayer.split(/\s+/).length} words) to session output`);
-    scanValidated = enforceScanLayer(combined, standardOutput, userInput);
+    scanValidated = enforceScanLayer(combined, standardOutput, userInput, _mainParDomainSubtype);
     currentResult.synthesizedOutput = scanValidated.output;
 
     if (scanValidated.enforcements.length > 0) {
