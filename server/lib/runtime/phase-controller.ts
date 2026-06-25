@@ -24,7 +24,7 @@ import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisory
 // state matches what the resolver actually delivers. The validator is
 // pure; importing it does not pull in any server-only deps.
 import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
-import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog } from "./decision-recovery";
+import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
 import { executePhase } from "./executors/phase-executor";
@@ -120,7 +120,7 @@ import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
 import { featureFlags, isRuntimeAttributionEnabled } from "./feature-flags";
-import { detectAdversarialContent, isPromptInjectionInput } from "./final-answer-synthesizer";
+import { detectAdversarialContent, isPromptInjectionInput, checkHasFalseAuthority } from "./final-answer-synthesizer";
 import { isPerfInstrumentation1267Enabled, recordPhase } from "./perf-instrumentation-1267";
 import {
   computePhaseCacheKey,
@@ -1093,6 +1093,15 @@ export async function finalizeSession(
           const safetyBlockedAtGate = /safety|policy[_ -]?block|harm|prohibited/.test(detail);
           const structurallyIncoherentAtGate = /incoheren|structurally|malformed|unparse/.test(detail);
           const subjectMissingAtGate = /subject[_ -]?(matter[_ -]?)?missing|out[_ -]?of[_ -]?scope/.test(detail);
+          // H-2: Attempt to salvage usable fragments from the failed synthesis
+          // before falling back to clean signal recovery. Fast scan only —
+          // deep LLM enforceScanLayer is excluded from this path.
+          const _phaseGateSalvageFns = { detectAdversarialContent, checkHasFalseAuthority };
+          const _phaseGateSalvage = trySalvageFailedSynthesis(
+            preFinalizeSession?.synthesizedOutput ?? null,
+            finalizePassedPhaseCount > 0,
+            _phaseGateSalvageFns,
+          );
           const outcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             decisionShape: shape,
@@ -1109,6 +1118,7 @@ export async function finalizeSession(
                   ? "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
                   : null,
             synthesizedOutput: preFinalizeSession?.synthesizedOutput ?? undefined,
+            ...(_phaseGateSalvage ?? {}),
           });
           // Task #995 — phase-gate path now persists the same shared
           // DecisionRecoveryLog telemetry the resolver path emits, so
@@ -1451,12 +1461,20 @@ export async function finalizeSession(
         let capExhaustedRecoveryReason: string | null = null;
         try {
           const capExhShape = detectDecisionShape(userInput || "");
+          // H-2: Attempt to salvage usable fragments from the cap-exhausted synthesis.
+          const _capExhSalvageFns = { detectAdversarialContent, checkHasFalseAuthority };
+          const _capExhSalvage = trySalvageFailedSynthesis(
+            capSynthRaw || null,
+            finalizePassedPhaseCount > 0,
+            _capExhSalvageFns,
+          );
           const capExhOutcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             ...(capExhShape ? { decisionShape: capExhShape } : {}),
             confidenceBand: "LOW",
             missingInputs: [],
             synthesizedOutput: capSynthRaw || undefined,
+            ...(_capExhSalvage ?? {}),
           });
           capExhaustedRecoveryLog = buildDecisionRecoveryLog({
             shape: capExhShape,
@@ -5591,6 +5609,14 @@ Return ONLY the question text, nothing else.`,
       try {
         const shape = detectDecisionShape(userInput || "");
         if (shape) {
+          // H-2: Attempt to salvage usable fragments from the gate-fail synthesis body.
+          // Advisory release means phases ran; hasPhasePassedOutput is always true here.
+          const _gateFailSalvageFns = { detectAdversarialContent, checkHasFalseAuthority };
+          const _gateFailSalvage = trySalvageFailedSynthesis(
+            deliverySession?.synthesizedOutput ?? null,
+            true,
+            _gateFailSalvageFns,
+          );
           const outcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             decisionShape: shape,
@@ -5601,6 +5627,7 @@ Return ONLY the question text, nothing else.`,
             subjectMissingBeyondRecovery: false,
             strictWithholdReasonCode: null,
             synthesizedOutput: deliverySession?.synthesizedOutput ?? undefined,
+            ...(_gateFailSalvage ?? {}),
           });
           gateFailRecoveryLog = buildDecisionRecoveryLog({
             shape,

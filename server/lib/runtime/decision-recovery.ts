@@ -41,6 +41,180 @@ import {
   emptyDecisionRecoveryLog,
 } from "../../../shared/decision-recovery-contract";
 
+// ─── H-2: Salvage scan function interface ────────────────────────────────────
+// Caller injects the two fast pattern-based adversarial checks. The deep
+// LLM-backed `enforceScanLayer` is explicitly EXCLUDED from this path.
+export interface SalvageScanFunctions {
+  detectAdversarialContent: (text: string) => { detected: boolean; matchedSignals: string[] };
+  checkHasFalseAuthority: (text: string) => boolean;
+}
+
+export interface SalvagedFragments {
+  preBakedDecisionFrame?: string;
+  preBakedRecommendedAction?: string;
+  preBakedNextAction?: string;
+  preBakedDecisionDrivers?: string[];
+}
+
+// Threshold 2: Protocol metadata markers — presence rejects the salvage body.
+const PROTOCOL_METADATA_MARKERS: string[] = [
+  "<!-- BLOCK_",
+  "<!-- /BLOCK_",
+  "BLOCK_CORE_READ",
+  "BLOCK_FULL_ANALYSIS",
+  "BLOCK_CONFIDENCE",
+  "BLOCK_DEEP_VIEW",
+];
+
+// Threshold 3: Template residue patterns that indicate non-substantive content.
+const TEMPLATE_RESIDUE_PATTERNS: RegExp[] = [
+  /\[HYPOTHESIS\s*—/i,
+  /\bphase_\d+\b/,
+  /\brecoverDecision\b/,
+  /\bphase_passed\b/,
+  /\baudited_output\b/,
+  /\bcanonical_proof\b/,
+  /\bpublication_state\b/,
+  /\badesContamination\b/,
+  /\bwithhold_reason\b/,
+  /\[placeholder\]/i,
+  /\[TODO\]/i,
+  /\[insert\s/i,
+  /\bfinal-answer-synthesizer\b/,
+];
+
+const SALVAGE_MIN_LENGTH = 200;
+const SALVAGE_FRAGMENT_MIN = 30;
+const SALVAGE_FRAGMENT_MAX = 240;
+
+// Section header patterns for each known output section.
+const SECTION_PATTERNS: Record<string, RegExp[]> = {
+  decisionFrame: [
+    /(?:^|\n)##?\s*(?:decision|bottom\s+line|verdict|answer|summary|assessment)[:\s]*\n([\s\S]+?)(?=\n##?|\n\n|$)/i,
+    /\bBOTTOM\s+LINE[:\s]+([^\n]{15,200})/i,
+  ],
+  recommendation: [
+    /(?:^|\n)##?\s*(?:recommendation|recommended\s+action?|direction|lean|conclusion)[:\s]*\n([\s\S]+?)(?=\n##?|\n\n|$)/i,
+    /\bRecommendation[:\s]+([^\n]{15,200})/i,
+    /\bI\s+recommend\b[^.]{5,150}[.]/i,
+  ],
+  nextAction: [
+    /(?:^|\n)##?\s*(?:next\s+(?:step|action)|what\s+to\s+do\s+next|action\s+items?)[:\s]*\n([\s\S]+?)(?=\n##?|\n\n|$)/i,
+    /\bNext\s+(?:step|action)[:\s]+([^\n]{15,200})/i,
+  ],
+  drivers: [
+    /(?:^|\n)##?\s*(?:key\s+(?:factors?|drivers?|considerations?|points?)|rationale|reasoning|risks?)[:\s]*\n([\s\S]+?)(?=\n##?|\n\n|$)/i,
+  ],
+};
+
+function _extractFirstMatch(body: string, patterns: RegExp[]): string | null {
+  for (const rx of patterns) {
+    rx.lastIndex = 0;
+    const m = body.match(rx);
+    if (m) {
+      const captured = (m[1] ?? m[0]).trim();
+      if (captured.length >= SALVAGE_FRAGMENT_MIN) {
+        return captured.slice(0, SALVAGE_FRAGMENT_MAX);
+      }
+    }
+  }
+  return null;
+}
+
+function _extractBulletDrivers(body: string, scanFns: SalvageScanFunctions): string[] {
+  // Threshold #6: only extract bullet drivers when a recognized drivers/rationale/risk
+  // section is present. No fallback to the entire body — doing so would allow salvage
+  // from arbitrary bullet lists that are not mapped to a known section, violating the
+  // contract that requires at least one fragment to map to a known section.
+  const driversSection = _extractFirstMatch(body, SECTION_PATTERNS.drivers);
+  if (!driversSection) return [];
+  const bullets = driversSection.match(/^\s*[-*•]\s+(.{15,180})$/gm);
+  if (!bullets) return [];
+  return bullets
+    .map(b => b.replace(/^\s*[-*•]\s+/, "").trim().slice(0, SALVAGE_FRAGMENT_MAX))
+    .filter(b => b.length >= SALVAGE_FRAGMENT_MIN && !scanFns.checkHasFalseAuthority(b))
+    .slice(0, 4);
+}
+
+/**
+ * H-2: Attempt to salvage usable fragments from a synthesis body that failed
+ * quality validation. All 6 thresholds must pass for fragments to be returned.
+ *
+ * Thresholds enforced (ALL must be true):
+ *   1. Body is at least SALVAGE_MIN_LENGTH (200) chars.
+ *   2. Body contains no protocol metadata markers (canonical shell sentinels).
+ *   3. Body contains no template residue patterns.
+ *   4. At least one prior phase passed (hasPhasePassedOutput).
+ *   5. Fast adversarial scan passes (detectAdversarialContent + checkHasFalseAuthority).
+ *   6. At least one fragment maps to a known section (decisionFrame / recommendation /
+ *      nextAction / drivers). Each extracted fragment additionally passes
+ *      checkHasFalseAuthority individually.
+ *
+ * Returns a SalvagedFragments object when all thresholds pass, null otherwise.
+ * The deep LLM-backed enforceScanLayer is intentionally excluded — this path
+ * is a fast fallback, not a full validation pipeline.
+ */
+export function trySalvageFailedSynthesis(
+  failedSynthesis: string | null | undefined,
+  hasPhasePassedOutput: boolean,
+  scanFns: SalvageScanFunctions,
+): SalvagedFragments | null {
+  // Threshold 1: minimum substantive length
+  if (!failedSynthesis || typeof failedSynthesis !== "string") return null;
+  const body = failedSynthesis.trim();
+  if (body.length < SALVAGE_MIN_LENGTH) return null;
+
+  // Threshold 2: no protocol metadata markers
+  for (const marker of PROTOCOL_METADATA_MARKERS) {
+    if (body.includes(marker)) return null;
+  }
+
+  // Threshold 3: no template residue
+  for (const rx of TEMPLATE_RESIDUE_PATTERNS) {
+    rx.lastIndex = 0;
+    if (rx.test(body)) return null;
+  }
+
+  // Threshold 4: at least one prior phase passed
+  if (!hasPhasePassedOutput) return null;
+
+  // Threshold 5: fast adversarial scan on the full body
+  if (scanFns.detectAdversarialContent(body).detected) return null;
+  if (scanFns.checkHasFalseAuthority(body)) return null;
+
+  // Threshold 6: extract fragments that map to known sections
+  const fragments: SalvagedFragments = {};
+
+  const rawDecisionFrame = _extractFirstMatch(body, SECTION_PATTERNS.decisionFrame);
+  if (rawDecisionFrame && !scanFns.checkHasFalseAuthority(rawDecisionFrame)) {
+    fragments.preBakedDecisionFrame = rawDecisionFrame;
+  }
+
+  const rawRecommendation = _extractFirstMatch(body, SECTION_PATTERNS.recommendation);
+  if (rawRecommendation && !scanFns.checkHasFalseAuthority(rawRecommendation)) {
+    fragments.preBakedRecommendedAction = rawRecommendation;
+  }
+
+  const rawNextAction = _extractFirstMatch(body, SECTION_PATTERNS.nextAction);
+  if (rawNextAction && !scanFns.checkHasFalseAuthority(rawNextAction)) {
+    fragments.preBakedNextAction = rawNextAction;
+  }
+
+  const driverFragments = _extractBulletDrivers(body, scanFns);
+  if (driverFragments.length > 0) {
+    fragments.preBakedDecisionDrivers = driverFragments;
+  }
+
+  // Must map to at least one known section
+  const hasAnyFragment =
+    !!fragments.preBakedDecisionFrame ||
+    !!fragments.preBakedRecommendedAction ||
+    !!fragments.preBakedNextAction ||
+    (fragments.preBakedDecisionDrivers && fragments.preBakedDecisionDrivers.length > 0);
+
+  return hasAnyFragment ? fragments : null;
+}
+
 export type ConfidenceBand = "LOW" | "MODERATE" | "HIGH";
 
 export interface RecoveryContext {

@@ -203,11 +203,45 @@ const SHAPE_PATTERNS: Array<{ kind: DecisionShapeKind; rx: RegExp }> = [
   { kind: "remediation", rx: /\b(?:survival|recovery|crisis|emergency|action|rescue|turnaround|contingency)\s+(?:plan|playbook|strategy|roadmap)\b/i },
 ];
 
+// L-1: Context signals for the evaluative "Are they right?" pattern.
+// Requires at least one context signal indicating accusation, conflict,
+// career pressure, relational conflict, or self-doubt. Without context,
+// "Are they right?" is too generic to classify as evaluative/binary.
+const ARE_THEY_RIGHT_CONTEXT_SIGNALS: RegExp[] = [
+  // accusation / fault
+  /\b(?:blame[sd]?|accused?|criticize[sd]?|attacked?|called\s+me\s+(?:out|wrong)|at\s+fault|in\s+the\s+wrong|put\s+the\s+blame)\b/i,
+  // conflict / disagreement
+  /\b(?:argument|fight|disagree(?:ment)?|tension|dispute|confrontation|conflict|falling\s+out|falling-out|fight(?:ing)?|quarrel|row)\b/i,
+  // career pressure / workplace
+  /\b(?:boss|manager|supervisor|colleague|coworker|co-worker|workplace|performance\s+review|my\s+job|at\s+work|work\s+situation)\b/i,
+  // relational conflict / interpersonal
+  /\b(?:partner|spouse|husband|wife|boyfriend|girlfriend|ex(?:-|\s+)?partner|relationship|divorce|breaking\s+up|break(?:ing)?\s+up|my\s+(?:friend|sibling|sister|brother|parent|mother|father|family))\b/i,
+  // self-doubt / uncertainty about own judgment
+  /\b(?:wonder(?:ing)?\s+if\s+(?:i|my)|doubt(?:ing)?\s+(?:myself|my)|confused\s+(?:about|whether)|unsure\s+(?:whether|if)|not\s+sure\s+(?:whether|if)\s+i|questioning\s+myself|second-?guess)\b/i,
+];
+
+function _hasAreTheyRightContext(text: string): boolean {
+  for (const rx of ARE_THEY_RIGHT_CONTEXT_SIGNALS) {
+    rx.lastIndex = 0;
+    if (rx.test(text)) return true;
+  }
+  return false;
+}
+
 export function detectDecisionShape(promptText: string): DecisionShape | null {
   if (typeof promptText !== "string" || promptText.trim().length === 0) {
     return null;
   }
   const text = promptText.slice(0, 4000); // cap scan cost
+
+  // L-1: Evaluative "Are they right?" — context-scored before the main loop
+  // so it is correctly classified as binary/evaluative rather than falling
+  // to NO_DECISION_OBJECT. Requires at least one accusation/conflict/career
+  // pressure/relational conflict/self-doubt signal in surrounding context.
+  if (/\bare\s+they\s+right\b/i.test(text) && _hasAreTheyRightContext(text)) {
+    return { kind: "binary", signal: "are they right (evaluative/binary with context)" };
+  }
+
   for (const { kind, rx } of SHAPE_PATTERNS) {
     rx.lastIndex = 0;
     const m = text.match(rx);

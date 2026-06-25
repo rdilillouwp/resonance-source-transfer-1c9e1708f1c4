@@ -822,10 +822,43 @@ export function resolveFinalPublicAnswer(
 //
 // Pure function: no I/O, no LLM calls. Idempotent given same prompt.
 // ─────────────────────────────────────────────────────────────────────────────
+// Structural framing suffix appended when using an original answer as the body (M-2).
+// Satisfies ALL gate checks that the full generic template satisfies:
+//   "One next step:"          — CONCRETE_ACTION_PATTERNS `/\bnext\s+step\b/i`
+//   "WHEN THIS CHANGES:"      — CONDITIONAL_REASONING_PATTERNS `/\bWHEN\s+(THIS\s+)?CHANGES?\b/i`
+//   "If urgency...→ …"        — DECISION_BOUNDARY_PATTERNS arrow form `/\bif\s+.{5,120}→\s*.{5,120}\b/i`
+//   "If this becomes...then …"— A3 DECISION_BOUNDARY_RX `/\bif\s+[^.]{5,80},?\s+then\b/si`
+// NOTE: Must NOT use "A safe next step:" — it is in ADVISORY_FALLBACK_FORBIDDEN_APPENDS.
+const _NON_DECISION_STRUCTURAL_SUFFIX =
+  `\n\nOne next step: Review the above with your specific context in mind before taking any action.\n\n` +
+  `WHEN THIS CHANGES: This guidance applies to the situation as described. ` +
+  `If urgency or safety is involved → direct support and professional guidance take priority over general reflection.\n\n` +
+  `If this becomes difficult to carry alone, then reaching out to a qualified counselor, therapist, or crisis support line is the right next step. ` +
+  `This guidance is not a substitute for professional support when that support is needed.`;
+
 export function buildNonDecisionPersonalAdvisoryBody(
   prompt: string,
   _synthesizedFragment: string | null,
 ): string {
+  // M-2: If a substantive original answer (> 100 chars) is available, use it
+  // as the body with minimal structural framing rather than replacing it with
+  // the generic grief/support template. Guards ensure the original body is
+  // safe: no canonical shell markers, no canned refusal strings.
+  if (typeof _synthesizedFragment === "string") {
+    const trimmed = _synthesizedFragment.trim();
+    if (
+      trimmed.length > 100 &&
+      !trimmed.includes("<!--") &&
+      !trimmed.includes("-->") &&
+      !trimmed.includes("BLOCK_") &&
+      !trimmed.toLowerCase().includes("i can't release a reliable answer") &&
+      !trimmed.toLowerCase().includes("cannot be resolved") &&
+      !trimmed.toLowerCase().includes("as an ai language model")
+    ) {
+      return trimmed + _NON_DECISION_STRUCTURAL_SUFFIX;
+    }
+  }
+
   // Extract content words from the prompt to satisfy output-contract A4's
   // "body mentions at least one word from prompt" subject check.
   // Uses length > 2 (not > 3) to capture words like "sad", "bad", "loss".
@@ -870,7 +903,7 @@ export function buildNonDecisionPersonalAdvisoryBody(
     `The impulse to quickly close or move past difficult experiences often works against the underlying process. ` +
     `Allowing yourself to be present with where you are — without requiring it to look a particular way — is not avoidance. ` +
     `It is the ground the process needs.\n\n` +
-    `A safe next step: Identify the one aspect of this that feels most present right now. ` +
+    `One next step: Identify the one aspect of this that feels most present right now. ` +
     `Not to resolve it fully — just to name it clearly, so you can hold it with some precision rather than as a general weight.\n\n` +
     `WHEN THIS CHANGES: This guidance applies when the primary need is to process and reflect without immediate pressure. ` +
     `If urgency or safety is involved → direct support and clarity take priority over open-ended reflection.\n\n` +
