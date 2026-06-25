@@ -1,0 +1,76 @@
+Yes — this is much stronger. Main pushback:
+
+1. Golden cases in Task 1 should not “fail expected” in CI.
+Create them as skipped/marked pending until owning task enables each one. Otherwise Task 1 introduces red tests and trains agents to ignore failing tests.
+
+Better:
+
+describe.skip('GC-1 rel-01', ...)
+
+Then each task unskips its owned case:
+
+* Task 3: GC-1, GC-3, GC-6 maybe partial
+* Task 4: GC-2
+* Task 5: GC-4
+* Task 8: GC-5
+* Task 10: all unskipped required
+
+2. Task 7 now owns L-3 and Task 2 also owns L-3.
+That is a conflict. Remove L-3 from Task 7. Keep Task 7 only C-1. Put L-3 only in Task 2.
+
+3. Task 4 says Task 2 handles route-family mapping, but Task 2 merges after Task 8.
+So Task 4 cannot rely on Task 2. Either move L-3 earlier, or remove that route-family check from Task 4. Best: make Task 2 merge right after Task 1 if it owns L-3. If you want Task 2 after Task 8 for report shape, split it:
+
+* Task 2A: L-3 route-family mapping, after Task 1
+* Task 2B: L-4/L-5 report formatting, after Task 8
+
+4. Mandatory merge order conflicts with “parallel implementation.”
+Task 5 says it can be implemented in parallel but merges after Task 4/6. That is fine, but add this:
+
+Before merge, rebase against latest main after Tasks 4 and 6 and re-run full publication tests plus golden cases.
+
+Same for Task 8 after Task 5.
+
+5. Task 6 touches final-answer-resolver.ts, which Task 3 also owns.
+That is okay because Task 6 depends on Task 3, but say explicitly:
+
+Task 6 may modify resolver only after Task 3 is merged and rebased.
+
+6. Task 1 file ownership allows finalization-gate.ts import-only edits, but also says “Do not touch finalization-gate.ts.”
+Contradiction. Change to:
+
+Do not touch finalization-gate.ts except replacing substance-floor constants/imports. No logic changes.
+
+7. Backfill reverse script is good, but add dry-run-first hard rule.
+
+For Task 5:
+
+Production backfill must run first with --dry-run, save output artifact, then run live only after operator approval.
+
+8. “Golden case exact fixtures” may require live system state.
+Make them two-layer:
+
+* unit/contract version with mocked session objects
+* integration version requiring server/db
+
+Task agents can run unit/contract. Main agent runs integration.
+
+9. Add branch contamination check.
+Before completion each task runs:
+
+git diff --name-only main...HEAD
+
+and confirms every modified file is in its ownership table.
+
+10. Add final artifact requirement.
+Every task completion report should include:
+
+* files changed
+* tests run
+* golden cases status
+* deferred issues
+* branch diff list
+* rollback command
+* whether historical benchmark comparability changed
+
+Biggest fix: remove L-3 from Task 7 and split Task 2 into 2A/2B. That prevents the main downstream collision.
