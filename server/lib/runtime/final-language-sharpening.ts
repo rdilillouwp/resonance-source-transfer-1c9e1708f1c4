@@ -267,7 +267,11 @@ export function resolveRouteFamily(routeProfile?: string | null): SharpeningRout
   // BUG-012: An unrecognised route family must NOT silently fall through to
   // "general" — doing so disables all quality-enforcement rules for the output.
   // Any new route family added to the synthesizer MUST also be registered here.
-  // Throw to make the omission loud rather than silently degrading quality.
+  // Warn loudly so the omission is visible in logs, then throw so tests fail fast.
+  console.warn(
+    `[FINAL-LANGUAGE-SHARPENING] Unregistered route family: "${routeProfile}". ` +
+    `Add a mapping in resolveRouteFamily() or the route family cannot be sharpened.`,
+  );
   throw new Error(
     `[FINAL-LANGUAGE-SHARPENING] Unregistered route family: "${routeProfile}". ` +
     `Add a mapping in resolveRouteFamily() or the route family cannot be sharpened.`,

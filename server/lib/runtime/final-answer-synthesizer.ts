@@ -200,6 +200,26 @@ export interface SynthesisInput {
   psychHypothesisContext?: string | null;
 }
 
+/**
+ * Per-call telemetry object for synthesizeFinalAnswer. Instantiated fresh
+ * on every call via createSynthesisTelemetry(). Threaded explicitly through
+ * the internal attempt functions so concurrent synthesis sessions cannot read,
+ * steal, or inherit each other's flags. No global state is involved.
+ *
+ * Replaces the console.log monkey-patch that previously intercepted
+ * "borderline short", "completion accepted", and "overexpansion" messages
+ * from helper functions (C-1 fix).
+ */
+export interface SynthesisTelemetry {
+  completionTriggered: boolean;
+  completionAccepted: boolean;
+  overexpansionTriggered: boolean;
+}
+
+export function createSynthesisTelemetry(): SynthesisTelemetry {
+  return { completionTriggered: false, completionAccepted: false, overexpansionTriggered: false };
+}
+
 export interface BreachTrace {
   firstCorruptedLayer: string | null;
   cascade: string[];
@@ -5029,7 +5049,8 @@ async function attemptPrimarySynthesis(
   input: SynthesisInput,
   systemPrompt: string,
   useStructuredOutput?: boolean,
-  temperature?: number
+  temperature?: number,
+  _telemetry?: SynthesisTelemetry
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
   // Task #1227 — route-aware prompt dispatch. Routes with a registered
   // builder (personal_advisory_reflection / decision_ethics_tradeoff /
@@ -5130,6 +5151,7 @@ async function attemptPrimarySynthesis(
 
   if (!quality.pass && quality.borderlineValidShortOutput) {
     console.log(`[SYNTHESIS] Borderline short detected (${output.trim().length} chars), running controlled completion...`);
+    if (_telemetry) _telemetry.completionTriggered = true;
     const originalLength = output.trim().length;
     const completion = await completeToClosure(output, input.originalUserInput);
     totalPrompt += completion.tokens.prompt;
@@ -5138,12 +5160,14 @@ async function attemptPrimarySynthesis(
 
     if (completion.output.trim().length > 2.2 * originalLength) {
       console.log(`[SYNTHESIS] Completion rejected: overexpansion (${completion.output.trim().length} > ${Math.floor(2.2 * originalLength)})`);
+      if (_telemetry) _telemetry.overexpansionTriggered = true;
     } else {
       const completionQuality = runQualityCheck(completion.output, input.standardOutput, input.originalUserInput);
       if (completionQuality.pass) {
         output = completion.output;
         quality = completionQuality;
         console.log(`[SYNTHESIS] Completion accepted (${output.trim().length} chars)`);
+        if (_telemetry) _telemetry.completionAccepted = true;
       } else {
         console.log(`[SYNTHESIS] Completion rejected: failed quality check (${completionQuality.failureReasons.join(", ")})`);
       }
@@ -5194,7 +5218,8 @@ async function repairMissingIntentPostSynthesis(
 async function attemptReducedSynthesis(
   input: SynthesisInput,
   systemPrompt: string,
-  useStructuredOutput?: boolean
+  useStructuredOutput?: boolean,
+  _telemetry?: SynthesisTelemetry
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildReducedSynthesisPrompt(input);
   const result = await callSynthesis(prompt, systemPrompt, 3000, 90_000, undefined, useStructuredOutput);
@@ -5214,6 +5239,7 @@ async function attemptReducedSynthesis(
   if (!quality.pass) {
     if (quality.borderlineValidShortOutput) {
       console.log(`[SYNTHESIS] Reduced: borderline short (${output.trim().length} chars), running completion...`);
+      if (_telemetry) _telemetry.completionTriggered = true;
       const originalLength = output.trim().length;
       const completion = await completeToClosure(output, input.originalUserInput);
       totalPrompt += completion.tokens.prompt;
@@ -5223,6 +5249,7 @@ async function attemptReducedSynthesis(
         output = completion.output;
         quality = completionQuality;
         console.log(`[SYNTHESIS] Reduced completion accepted (${output.trim().length} chars)`);
+        if (_telemetry) _telemetry.completionAccepted = true;
       }
     }
     if (!quality.pass) {
@@ -5252,7 +5279,8 @@ async function attemptReducedSynthesis(
 async function attemptFallbackSynthesis(
   input: SynthesisInput,
   systemPrompt: string,
-  useStructuredOutput?: boolean
+  useStructuredOutput?: boolean,
+  _telemetry?: SynthesisTelemetry
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildFallbackPrompt(input);
   const result = await callSynthesis(prompt, systemPrompt, 2500, 60_000, undefined, useStructuredOutput);
@@ -5269,6 +5297,7 @@ async function attemptFallbackSynthesis(
   if (!quality.pass) {
     if (quality.borderlineValidShortOutput) {
       console.log(`[SYNTHESIS] Fallback: borderline short (${output.trim().length} chars), running completion...`);
+      if (_telemetry) _telemetry.completionTriggered = true;
       const originalLength = output.trim().length;
       const completion = await completeToClosure(output, input.originalUserInput);
       totalPrompt += completion.tokens.prompt;
@@ -5278,6 +5307,7 @@ async function attemptFallbackSynthesis(
         output = completion.output;
         quality = completionQuality;
         console.log(`[SYNTHESIS] Fallback completion accepted (${output.trim().length} chars)`);
+        if (_telemetry) _telemetry.completionAccepted = true;
       }
     }
     if (!quality.pass) {
@@ -5308,7 +5338,8 @@ async function attemptFailsafeSynthesis(
   originalUserInput: string,
   standardOutput: string,
   systemPrompt: string,
-  useStructuredOutput?: boolean
+  useStructuredOutput?: boolean,
+  _telemetry?: SynthesisTelemetry
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildFailsafePrompt(originalUserInput, standardOutput);
   const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000, undefined, useStructuredOutput);
@@ -5322,6 +5353,7 @@ async function attemptFailsafeSynthesis(
 
   if (!quality.pass && quality.borderlineValidShortOutput) {
     console.log(`[SYNTHESIS] Failsafe: borderline short (${output.trim().length} chars), running completion...`);
+    if (_telemetry) _telemetry.completionTriggered = true;
     const originalLength = output.trim().length;
     const completion = await completeToClosure(output, originalUserInput);
     totalPrompt += completion.tokens.prompt;
@@ -5332,6 +5364,7 @@ async function attemptFailsafeSynthesis(
         output = completion.output;
         quality = completionQuality;
         console.log(`[SYNTHESIS] Failsafe completion accepted (${output.trim().length} chars)`);
+        if (_telemetry) _telemetry.completionAccepted = true;
       }
     }
   }
@@ -9831,24 +9864,15 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   let lastFailureReason: string | null = null;
   const errors: string[] = [];
   const lengthRecords: AttemptLengthRecord[] = [];
-  let completionTriggered = false;
-  let completionAccepted = false;
-  let overexpansionTriggered = false;
+  // Per-call telemetry object (C-1): threaded to attempt functions instead of
+  // intercepting console.log globally. Each synthesizeFinalAnswer invocation
+  // gets its own instance, so concurrent sessions are fully isolated.
+  const synthTelemetry = createSynthesisTelemetry();
   // Set to true when Step 1 tokens are already counted inside the _tiGatePass
   // block so the fall-through path at lines 9279-9280 does not double-count.
   let _primaryTokensCounted = false;
   const breachCascade: string[] = [];
   let firstCorruptedLayer: string | null = null;
-
-  const origLog = console.log;
-  const synthLogProxy = (...args: any[]) => {
-    const msg = args.map(a => typeof a === "string" ? a : JSON.stringify(a)).join(" ");
-    if (/borderline short|running.*completion/i.test(msg)) completionTriggered = true;
-    if (/completion accepted/i.test(msg)) completionAccepted = true;
-    if (/overexpansion/i.test(msg)) overexpansionTriggered = true;
-    origLog(...args);
-  };
-  console.log = synthLogProxy;
 
   try {
     attemptCount++;
@@ -9862,7 +9886,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, async () => {
       // Task #1967 — temperature=0 locks synthesis to the single most-likely
       // token at each step, making direction consistent across identical runs.
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0);
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0, synthTelemetry);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary synthesis returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary" }));
@@ -9920,7 +9944,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       _completeStep(input.sessionId, "synth_primary");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
-      console.log = origLog;
 
       // ── Task #1967 Convergence Gate ──────────────────────────────────────────
       // After primary synthesis succeeds, check whether the output direction
@@ -9945,7 +9968,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           const _assForCgRun = _resolveAssState(input)!;
           const _expectedDirRun = _getAssExpectedDirection(_assForCgRun)!;
           const _cgPrompt = _buildConvergencePrompt(systemPrompt, _expectedDirRun, _tiGateBody);
-          const _cgRes = await attemptPrimarySynthesis(input, _cgPrompt, true, 0);
+          const _cgRes = await attemptPrimarySynthesis(input, _cgPrompt, true, 0, synthTelemetry);
           if (_cgRes && _cgRes.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
             _tiGateBodyFinal = _cgRes.output.trim();
             totalPrompt += _cgRes.tokens.prompt;
@@ -9974,9 +9997,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         synthesisFailureReason: null,
         usedFailsafe: false,
         failsafeQualityEvaluated: false,
-        completionTriggered,
-        completionAccepted,
-        overexpansionTriggered,
+        completionTriggered: synthTelemetry.completionTriggered,
+        completionAccepted: synthTelemetry.completionAccepted,
+        overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer: null, cascade: [], finalState: "recovered" },
         ...vol,
         ...(primary.intentMeta ? {
@@ -10095,7 +10118,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
             console.warn(`[SYNTHESIS] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
           }
         }
-        console.log = origLog;
         const vol = computeVolatility(lengthRecords);
         return {
           synthesizedOutput: disclaimerOutput,
@@ -10107,15 +10129,14 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           synthesisFailureReason: `Governor budget exhausted — uncertainty fallback used: ${errors.join("; ")}`,
           usedFailsafe: true,
           failsafeQualityEvaluated: false,
-          completionTriggered,
-          completionAccepted,
-          overexpansionTriggered,
+          completionTriggered: synthTelemetry.completionTriggered,
+          completionAccepted: synthTelemetry.completionAccepted,
+          overexpansionTriggered: synthTelemetry.overexpansionTriggered,
           breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
           ...vol,
         };
       }
     }
-    console.log = origLog;
     console.error(`[SYNTHESIS] GOVERNOR BUDGET LIMIT — stopped after ${attemptCount}/${governorMaxAttempts} attempts. Errors: ${errors.join("; ")}`);
     throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
@@ -10125,7 +10146,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
     const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, async () => {
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0);
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0, synthTelemetry);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary retry returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary_retry" }));
@@ -10141,7 +10162,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       _completeStep(input.sessionId, "synth_retry");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
-      console.log = origLog;
       const step2Base = await applyFinalIntentGuard({
         synthesizedOutput: retry1.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -10153,9 +10173,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         synthesisFailureReason: errors.join("; "),
         usedFailsafe: false,
         failsafeQualityEvaluated: false,
-        completionTriggered,
-        completionAccepted,
-        overexpansionTriggered,
+        completionTriggered: synthTelemetry.completionTriggered,
+        completionAccepted: synthTelemetry.completionAccepted,
+        overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
@@ -10206,7 +10226,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
 
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
-    console.log = origLog;
     throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
 
@@ -10215,7 +10234,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     _beginStep(input.sessionId, "synth_reduced", "Trying reduced-context synthesis");
     const reduced = await runLadderRung(input.sessionId, "reduced", RUNG_BUDGETS_MS.reduced, async () => {
-      const res = await attemptReducedSynthesis(input, systemPrompt, true);
+      const res = await attemptReducedSynthesis(input, systemPrompt, true, synthTelemetry);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Reduced synthesis returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "reduced" }));
@@ -10231,7 +10250,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       _completeStep(input.sessionId, "synth_reduced");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
-      console.log = origLog;
       const step3Base = applyFinalIntentGuard({
         synthesizedOutput: reduced.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -10242,9 +10260,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         synthesisFailureReason: errors.join("; "),
         usedFailsafe: false,
         failsafeQualityEvaluated: false,
-        completionTriggered,
-        completionAccepted,
-        overexpansionTriggered,
+        completionTriggered: synthTelemetry.completionTriggered,
+        completionAccepted: synthTelemetry.completionAccepted,
+        overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
@@ -10276,7 +10294,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
 
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
-    console.log = origLog;
     throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
 
@@ -10285,7 +10302,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     _beginStep(input.sessionId, "synth_fallback", "Recovering from intermediate analyses");
     const fallback = await runLadderRung(input.sessionId, "fallback", RUNG_BUDGETS_MS.fallback, async () => {
-      const res = await attemptFallbackSynthesis(input, systemPrompt, true);
+      const res = await attemptFallbackSynthesis(input, systemPrompt, true, synthTelemetry);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Fallback synthesis returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "fallback" }));
@@ -10301,7 +10318,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       _completeStep(input.sessionId, "synth_fallback");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
-      console.log = origLog;
       const step4Base = applyFinalIntentGuard({
         synthesizedOutput: fallback.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -10312,9 +10328,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         synthesisFailureReason: errors.join("; "),
         usedFailsafe: false,
         failsafeQualityEvaluated: false,
-        completionTriggered,
-        completionAccepted,
-        overexpansionTriggered,
+        completionTriggered: synthTelemetry.completionTriggered,
+        completionAccepted: synthTelemetry.completionAccepted,
+        overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
@@ -10346,7 +10362,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
 
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
-    console.log = origLog;
     throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
 
@@ -10354,7 +10369,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
     _beginStep(input.sessionId, "synth_failsafe", "Assembling failsafe answer");
-    const failsafe = await runLadderRung(input.sessionId, "failsafe", RUNG_BUDGETS_MS.failsafe, () => attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt, true));
+    const failsafe = await runLadderRung(input.sessionId, "failsafe", RUNG_BUDGETS_MS.failsafe, () => attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt, true, synthTelemetry));
     if (failsafe) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "failsafe", outputLength: failsafe.output.trim().length });
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
@@ -10378,7 +10393,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           console.warn(`[SYNTHESIS] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
         }
       }
-      console.log = origLog;
       const step5Base = applyFinalIntentGuard({
         synthesizedOutput: failsafe.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -10389,9 +10403,9 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         synthesisFailureReason: errors.join("; "),
         usedFailsafe: true,
         failsafeQualityEvaluated: true,
-        completionTriggered,
-        completionAccepted,
-        overexpansionTriggered,
+        completionTriggered: synthTelemetry.completionTriggered,
+        completionAccepted: synthTelemetry.completionAccepted,
+        overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
@@ -10420,7 +10434,6 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     console.error(`[SYNTHESIS] Step 5/5 FAILED:`, errMsg(err));
   }
 
-  console.log = origLog;
   console.error(`[SYNTHESIS] TOTAL FAILURE — All 5 steps failed. Breach trace: firstCorrupted=${firstCorruptedLayer}, cascadeSteps=${breachCascade.length}, totalTokens={prompt=${totalPrompt}, completion=${totalCompletion}}, inputLen=${input.originalUserInput.length}, phaseCount=${input.phaseOutputs.length}, standardOutputLen=${input.standardOutput.length}`);
   throw new Error(`All 5 synthesis steps failed: ${errors.join("; ")}`);
 }

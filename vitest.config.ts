@@ -15,6 +15,7 @@ export default mergeConfig(
       include: [
         "tests/unit/**/*.test.ts",
         "tests/contracts/**/*.test.ts",
+        "tests/telemetry/**/*.test.ts",
       ],
       exclude: [...SHARED_EXCLUDES],
     },
