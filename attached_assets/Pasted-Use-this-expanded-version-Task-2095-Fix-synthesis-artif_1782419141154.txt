@@ -1,0 +1,339 @@
+Use this expanded version.
+
+Task 2095 — Fix synthesis artifact gate withholds
+
+You are fixing one narrow causal bug chain. Do not broaden scope. Do not redesign synthesis. Do not reclassify phases. Do not change benchmark fixtures. Do not “simplify” finalization.
+
+Problem:
+Benchmark sessions are being incorrectly withheld as knowledge_gap because the synthesis artifact gate treats rejected artifacts as required phase failure even when the same required phase has a later successful semantic rerun artifact. Then, when a real structural gap remains because some required phases fully 429, the withhold_structural path returns early and prevents the existing advisory rescue path from using clean terminal packaging artifacts.
+
+Primary evidence:
+Representative session: 32067, fixture biz-03, T2A.
+
+Observed:
+
+* phase_19 had one rejected 429 artifact and one clean eligible artifact.
+* phase_22 had one rejected 429 artifact and one clean eligible artifact.
+* Current coverage logic still withholds because it counts rejected artifacts, not covered phases.
+* phase_9 and phase_20 had zero eligible artifacts because all attempts hit 429.
+* phase_24 had clean eligible terminal packaging artifacts over 750 chars.
+* Existing rescue path can produce advisory from terminal packaging output, but withhold_structural returns early before finalization.
+
+Desired outcome:
+
+* A required phase with at least one eligible artifact is covered.
+* Rejected artifacts remain logged for audit, but do not block synthesis if the phase has eligible coverage.
+* If some required phases are completely missing due to 429, but terminal packaging output exists, do not hard-withhold early. Create an emergency rescue candidate and allow finalization to promote advisory.
+* If no usable terminal packaging output exists, preserve existing hard-withhold fallback.
+
+Allowed files:
+
+* server/lib/runtime/phase-artifact-validity.ts
+* server/lib/runtime/phase-controller.ts
+* Existing test file for phase-artifact-validity.ts, or create the owned colocated test file if none exists.
+
+Read-only unless absolutely unavoidable:
+
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/phase-classification.ts
+
+Do not modify:
+
+* phase-classification.ts
+* benchmark fixtures
+* benchmark runner
+* OpenAI quota/rate-limit logic
+* provider retry policy
+* unrelated synthesis paths
+* unrelated finalization paths
+* public terminology
+* UI
+* database schema
+
+Non-negotiable constraints:
+
+1. This task is a surgical bug fix.
+2. Do not convert phase_9 or phase_20 to optional.
+3. Do not weaken required phase enforcement globally.
+4. Do not delete rejected artifact audit data.
+5. Do not treat early analysis phases as terminal packaging.
+6. Do not use a broad phase set like TIER_ASSERTING_PHASE_IDS for rescue.
+7. Do not return advisory directly from phase-controller.ts.
+8. Do not bypass finalizeSession.
+9. Do not change benchmark expectations.
+10. Do not declare completion without typecheck and targeted tests.
+
+Implementation part 1 — Fix computeSynthesisCoverage
+
+File:
+server/lib/runtime/phase-artifact-validity.ts
+
+Current bug:
+The function iterates artifact-by-artifact and increments required rejection/missing state for every rejected artifact from a required phase. This is wrong because semantic reruns can produce multiple artifacts for the same phase. A rejected 429 attempt does not mean the phase is uncovered if a later clean eligible artifact exists.
+
+Correct model:
+Coverage must be computed per phase.
+
+Required structure:
+Create phase-level coverage state:
+
+Map<phaseId, { hasEligible: boolean; hasWithholdRejection: boolean }>
+
+Populate it from all evaluated artifacts.
+
+For each evaluated artifact:
+
+* If artifact is synthesis eligible, mark hasEligible = true.
+* If artifact is rejected for a withhold-governing reason, mark hasWithholdRejection = true.
+* Still append rejected artifacts to the existing rejected artifact audit list exactly as before.
+
+Then determine required phase failure:
+
+* A required phase is covered if hasEligible === true.
+* A required phase is structurally missing/rejected only if hasEligible === false.
+* hasWithholdRejection === true only matters for coverage failure if there is no eligible artifact for that phase.
+
+Important:
+A phase with both:
+
+* one rejected 429 artifact, and
+* one clean eligible artifact
+
+must be treated as covered.
+
+A phase with:
+
+* only rejected 429 artifacts
+* no eligible artifacts
+
+must still contribute to withhold_structural.
+
+Do not flatten this into artifact counts. The entire point is phase-level coverage.
+
+Implementation part 2 — Preserve rejected artifact audit logging
+
+Do not remove rejected artifact reporting.
+
+The rejected artifact list should still include:
+
+* rejected 429-exhausted attempts
+* rejected degraded artifacts
+* any existing rejection reasons
+
+This task changes whether rejected artifacts govern coverage. It does not erase forensic visibility.
+
+Completion report must explicitly state that rejected artifacts are still logged.
+
+Implementation part 3 — Wire rescue reachability from withhold_structural
+
+File:
+server/lib/runtime/phase-controller.ts
+
+Current bug:
+When withhold_structural fires, code hard-withholds and returns early before finalizeSession. This prevents the existing finalization rescue path from using clean terminal packaging output.
+
+Required behavior:
+Inside the withhold_structural block, before hard-withholding:
+
+1. Find eligible terminal packaging artifacts.
+
+Define a narrow constant, for example:
+
+TERMINAL_PACKAGING_PHASE_IDS
+
+Minimum required member:
+
+* phase_24
+
+Only add other identifiers if the repository already clearly treats them as final delivery packaging equivalents. Do not guess. If unsure, use only phase_24.
+
+Do not use:
+
+* TIER_ASSERTING_PHASE_IDS
+* all required phases
+* all passed phases
+* all artifacts over 750 chars
+
+2. Candidate eligibility:
+    A rescue candidate must:
+
+* come from a terminal packaging phase ID
+* be synthesis eligible
+* have no blocking call error
+* have stripped body length >= PUBLICATION_COLLAPSE_FLOOR or the existing equivalent threshold, expected 750 chars
+* be real user-facing delivery content, not JSON-only metadata, internal audit text, or stack/error text
+
+3. Selection:
+    If multiple eligible terminal packaging artifacts exist:
+
+* strip internal markers using the same mechanism as the existing last_phase_stripped path around phase-controller.ts lines 4270-4310
+* select the longest stripped candidate
+
+4. Storage:
+    Write the selected stripped body as emergencyOutput using the same storage/update path already used when synthesis execution fails and writes emergency output.
+
+Do not create a parallel incompatible field.
+Do not invent a new storage shape if one already exists.
+
+5. Resolver reason:
+    Stamp a distinctive reason into final public answer resolver reasons, such as:
+
+withhold_structural_terminal_packaging_rescue_candidate
+
+This reason should be additive and diagnostic. It should not break existing finalization logic.
+
+6. Flow control:
+    If a valid rescue candidate exists:
+
+* do not call hard-withhold terminal status here
+* do not return early
+* allow execution to continue to finalizeSession
+* allow the existing finalization-gate withheld→advisory rescue path to decide publication state
+
+If no valid rescue candidate exists:
+
+* preserve existing hard-withhold behavior
+* preserve existing early return
+
+Implementation part 4 — Finalization gate
+
+File:
+server/lib/runtime/finalization-gate.ts
+
+Read this file to confirm the downstream rescue entry condition.
+
+Do not modify unless absolutely required.
+
+Expected existing behavior:
+The finalization rescue path can promote withheld→advisory when:
+
+* v2Pub === "withheld"
+* resolver returned publishable content
+* publication is not collapsed
+* rescue body clears collapse floor
+
+The rescue body source chain includes the emergency/audit-log rescue body populated by phase-controller.ts.
+
+If no code change is required here, leave it untouched and say so in the completion report.
+
+Implementation part 5 — Tests
+
+Add or extend targeted unit tests for computeSynthesisCoverage.
+
+Required cases:
+
+Test A — required phase covered despite earlier rejected artifact:
+
+* Required phase has artifact 1 rejected due to 429/retry exhausted/degraded.
+* Same required phase has artifact 2 eligible/passed/clean output.
+* Assert required phase is covered.
+* Assert synthesis mode is not withhold_structural.
+* Assert rejected artifact still appears in audit/rejected list if that is exposed.
+
+Test B — required phase all rejected:
+
+* Required phase has only rejected artifacts.
+* No eligible artifact.
+* Assert synthesis mode is withhold_structural.
+* Assert phase contributes to governing required missing/rejected list.
+
+Test C — existing passing coverage cases:
+
+* Preserve existing behavior for already-valid coverage.
+* Existing tests must still pass.
+
+Test D — optional if easy:
+
+* Optional/enhancement phase rejected while required phases covered should not cause structural withhold.
+
+Do not write broad integration tests unless a suitable harness already exists. This task requires targeted unit coverage first.
+
+Implementation part 6 — Defensive checks before editing
+
+Before making changes, inspect:
+
+* computeSynthesisCoverage
+* artifact validity/evaluation type definitions
+* existing rejected artifact audit structures
+* required phase classification import/use
+* withhold_structural block
+* existing synthesis failure emergency output write path
+* existing last_phase_stripped marker stripping logic
+* finalization rescue source chain
+
+Search terms:
+
+* computeSynthesisCoverage
+* withhold_structural
+* requiredRejected
+* governingRequiredMissing
+* synthesis_emergency_contract_enforced
+* emergencyOutput
+* last_phase_stripped
+* PUBLICATION_COLLAPSE_FLOOR
+* finalPublicAnswerResolverReasons
+* RESCUE_PATH_PROMOTED
+* phase_24
+
+Implementation part 7 — Pushback / traps to avoid
+
+Do not “fix” this by:
+
+* lowering the publication collapse floor
+* marking degraded 429 artifacts eligible
+* ignoring required phases entirely
+* reclassifying phase_9 or phase_20
+* adding phase_9 or phase_20 to optional enhancements
+* changing benchmark assertions
+* removing hard withhold from cases with no usable terminal packaging content
+* directly publishing advisory inside phase controller
+* creating a new public answer path separate from finalization
+* using the longest artifact from any phase
+* treating internal audit reports as user-facing rescue bodies
+* swallowing all rate limit errors
+* deleting forensic rejection information
+* changing provider retry behavior
+
+Important architectural interpretation:
+This task does not say “429 should be ignored.”
+It says:
+
+* a failed 429 attempt should not invalidate a phase if the same phase has a later successful eligible artifact
+* if true required gaps remain, existing advisory rescue may still use terminal packaging output if it is clean, eligible, and long enough
+
+Verification commands:
+Run:
+
+npx tsc --noEmit
+
+Run the targeted phase-artifact-validity test suite.
+
+Also run any existing test command that directly covers phase-controller rescue behavior if one exists and is reasonably scoped. Do not invent a massive slow benchmark run for this task.
+
+Benchmark rerun is out of scope unless separately requested.
+
+Completion report format:
+
+1. Files changed
+2. Files read but not changed
+3. Summary of coverage fix
+4. Summary of rescue reachability fix
+5. Exact terminal packaging phase IDs used
+6. Confirmation rejected artifacts are still logged
+7. Confirmation hard-withhold fallback remains when no terminal packaging artifact exists
+8. Tests added/updated
+9. Commands run
+10. Typecheck result
+11. Test result
+12. Any unresolved risks or NEEDS CONFIRMATION items
+
+Definition of done:
+
+* computeSynthesisCoverage uses per-phase coverage.
+* A required phase with at least one eligible artifact is covered.
+* Required phases with zero eligible artifacts still cause structural gap.
+* withhold_structural can hand off eligible terminal packaging output to finalization rescue.
+* Existing hard-withhold fallback still works when no terminal packaging rescue candidate exists.
+* No unrelated files changed.
+* npx tsc --noEmit exits 0.
+* Targeted tests pass.

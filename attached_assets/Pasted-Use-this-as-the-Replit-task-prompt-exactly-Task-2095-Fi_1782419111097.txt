@@ -1,0 +1,134 @@
+Use this as the Replit task prompt exactly.
+
+Task 2095 — Fix synthesis artifact gate withholds
+
+You are fixing a narrow runtime bug chain. Do not broaden scope.
+
+Goal:
+Stop benchmark sessions from being incorrectly withheld when required phases have successful semantic rerun artifacts, and allow advisory rescue when some required phases are fully missing due to rate limits but terminal packaging output exists.
+
+Confirmed bugs:
+
+1. computeSynthesisCoverage counts rejected artifacts instead of per-phase coverage.
+2. phase_9 and phase_20 may be fully consumed by OpenAI 429 rate limits.
+3. withhold_structural returns early in phase-controller.ts, making the existing advisory rescue path unreachable.
+
+Allowed files:
+
+* server/lib/runtime/phase-artifact-validity.ts
+* server/lib/runtime/phase-controller.ts
+* Test file for phase-artifact-validity.ts
+
+Read-only unless narrowly unavoidable:
+
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/phase-classification.ts
+
+Do not modify:
+
+* phase-classification.ts
+* benchmark fixtures
+* benchmark runner
+* OpenAI quota/rate-limit logic
+* unrelated synthesis/finalization paths
+
+Required implementation:
+
+1. Fix computeSynthesisCoverage.
+
+Current bug:
+The loop increments requiredRejected for every rejected artifact from a required phase, even if that same phase also has at least one eligible artifact.
+
+Correct behavior:
+Coverage is phase-level, not artifact-level.
+
+Build a map:
+
+Map<phaseId, { hasEligible: boolean; hasWithholdRejection: boolean }>
+
+Across all evaluated artifacts.
+
+A required phase is missing/rejected only if:
+
+hasEligible === false
+
+A required phase with one rejected artifact and one eligible artifact is covered.
+
+Do not remove or alter rejected artifact audit logging. The rejected artifact list must still record all rejected artifacts. Only the coverage gate changes.
+
+2. Fix withhold_structural rescue reachability in phase-controller.ts.
+
+Current bug:
+The withhold_structural block patches withheld state, writes hard withhold terminal status, then returns early before finalizeSession.
+
+Required behavior:
+Before hard-withholding, inspect eligible terminal packaging artifacts.
+
+Define a narrow terminal packaging phase set, scoped only to phases that produce final delivery packaging. Include phase_24. Include existing phase_24-equivalent identifiers only if confirmed in code. Do not use broad tier/asserting phase sets.
+
+If at least one eligible terminal packaging artifact exists with stripped length >= 750 characters:
+
+* Select the longest eligible terminal packaging artifact.
+* Strip internal markers using the same logic/mechanism as the existing last_phase_stripped rescue path around phase-controller.ts lines 4270-4310.
+* Write it as emergencyOutput using the same storage path used by synthesis execution failures.
+* Set hard-withhold behavior off for this path.
+* Add a distinctive resolver reason, for example:
+    withhold_structural_terminal_packaging_rescue_candidate
+* Do not return early.
+* Continue execution into finalizeSession so the existing finalization-gate withheld→advisory rescue path can fire.
+
+If no eligible terminal packaging artifact exists:
+Keep the existing hard-withhold behavior and early return.
+
+3. Preserve finalization-gate behavior.
+
+The intended downstream rescue already exists around finalization-gate.ts:1580-1720.
+
+Do not modify finalization-gate.ts unless the new resolver reason requires a tiny guard. Prefer no changes there.
+
+4. Add targeted tests for computeSynthesisCoverage.
+
+Test cases required:
+
+A. Required phase has:
+
+* one rejected artifact
+* one eligible artifact
+
+Assert:
+
+* synthesis mode is not withhold_structural
+* required phase is treated as covered
+
+B. Required phase has:
+
+* all artifacts rejected
+* no eligible artifact
+
+Assert:
+
+* synthesis mode is withhold_structural
+
+C. Existing passing coverage cases still pass.
+
+5. Verification required:
+
+Run:
+
+npx tsc --noEmit
+
+Run the existing test suite for phase-artifact-validity.ts.
+
+No existing tests may fail.
+
+Completion report must include:
+
+* Exact files changed
+* Explanation of the per-phase coverage fix
+* Explanation of the terminal packaging rescue path
+* Confirmation that hard-withhold fallback still exists when no terminal packaging artifact is available
+* Test commands run
+* Typecheck result
+* Any unresolved risks
+
+This is the focused version. It keeps Replit away from reclassifying phases or rewriting finalization.
