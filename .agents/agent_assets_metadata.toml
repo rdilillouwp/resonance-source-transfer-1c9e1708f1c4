@@ -3924,3 +3924,9 @@ id = "7POyAvui06FH5kjF8akIZ"
 uri = "file://.local/tasks/resonance-task9-rebenchmark.md"
 type = "text"
 title = "Task 9 — Full Rebenchmark (MAIN-AGENT-ONLY)"
+
+[[outputs]]
+id = "xGMRUxD9oDOWv_6-xw7O3"
+uri = "file://.local/downloads/resonance-remediation-program.md"
+type = "text"
+title = "RESONANCE Remediation Program — All Tasks"
