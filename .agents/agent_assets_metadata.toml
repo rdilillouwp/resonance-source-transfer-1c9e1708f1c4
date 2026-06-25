@@ -3960,3 +3960,9 @@ id = "vmJjzyIkW0VP8oXd3mMwk"
 uri = "file://.local/downloads/resonance-waste-audit-final.md"
 type = "text"
 title = "RESONANCE Waste Audit — Final"
+
+[[outputs]]
+id = "L0yHPXb_yB21M-gOJs1Qo"
+uri = "file://.local/downloads/resonance-engineering-os.zip"
+type = "unspecified"
+title = "RESONANCE Engineering OS — 10 docs + 50 skills"
