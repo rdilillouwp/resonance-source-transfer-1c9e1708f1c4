@@ -3954,3 +3954,9 @@ id = "HdiQNcMtKJIWe-5JLXPau"
 uri = "file://.local/downloads/task-10-audit-report.md"
 type = "text"
 title = "Task 10 — Independent Verification Audit Report"
+
+[[outputs]]
+id = "vmJjzyIkW0VP8oXd3mMwk"
+uri = "file://.local/downloads/resonance-waste-audit-final.md"
+type = "text"
+title = "RESONANCE Waste Audit — Final"
