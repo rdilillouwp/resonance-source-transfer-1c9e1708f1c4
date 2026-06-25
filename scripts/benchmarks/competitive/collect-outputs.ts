@@ -228,6 +228,53 @@ const TERMINAL_STATUSES = new Set([
   "hardlocked", "hardlocked_reviewable", "knowledge_gap",
 ]);
 
+// ── M-4: null publicationState retry constants ────────────────────────────
+// Sessions in a terminal status may have publicationState=null if the
+// V2 finalization write hasn't settled yet. Retry up to 5 times before
+// marking the run as settling_failed.
+const MAX_NULL_PUB_STATE_RETRIES = 5;
+const NULL_PUB_STATE_RETRY_DELAY_MS = 4000;
+
+// ── M-3: clean public output extraction ──────────────────────────────────
+// Extracts the clean, sanitized public answer from the API response.
+// Priority: resolvedPublicAnswer → answer → publicDecisionOutput.
+// Raw synthesizedOutput is deliberately excluded — it may contain protocol
+// markers and metadata not intended for external scoring. Sessions without
+// any clean public output are marked NO_CLEAN_PUBLIC_OUTPUT and not scored.
+
+interface CleanOutputExtracted {
+  valid: true;
+  output: string;
+}
+interface NoCleanOutput {
+  valid: false;
+  reason: "NO_CLEAN_PUBLIC_OUTPUT";
+}
+type ExtractCleanOutputResult = CleanOutputExtracted | NoCleanOutput;
+
+function extractCleanPublicOutput(pubResp: any): ExtractCleanOutputResult {
+  const pr = pubResp?.publicResponse ?? {};
+
+  // Priority 1: presentation.resolvedPublicAnswer — the final sharpened public answer
+  if (typeof pr.presentation?.resolvedPublicAnswer === "string" && pr.presentation.resolvedPublicAnswer.trim().length > 0) {
+    return { valid: true, output: pr.presentation.resolvedPublicAnswer };
+  }
+
+  // Priority 2: answer field in publicResponse — clean synthesized public answer
+  if (typeof pr.answer === "string" && pr.answer.trim().length > 0) {
+    return { valid: true, output: pr.answer };
+  }
+
+  // Priority 3: publicDecisionOutput at response top level — decision-route clean output
+  if (typeof pubResp?.publicDecisionOutput === "string" && pubResp.publicDecisionOutput.trim().length > 0) {
+    return { valid: true, output: pubResp.publicDecisionOutput };
+  }
+
+  // No clean public output found. Raw synthesizedOutput is intentionally excluded:
+  // it may contain internal protocol markers and must not be scored.
+  return { valid: false, reason: "NO_CLEAN_PUBLIC_OUTPUT" };
+}
+
 async function collectResonance(fixture: CompetitiveFixture, inviteCode: string): Promise<ModelOutput> {
   const start = Date.now();
   try {
@@ -305,6 +352,8 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
     const MAX_CONSECUTIVE_POLL_FAILURES = 5;
     const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
     let consecutivePollFailures = 0;
+    // M-4: track null-publicationState retries per session
+    let nullPubStateRetries = 0;
 
     while (Date.now() < hardStop) {
       await sleep(POLL_INTERVAL_MS);
@@ -326,22 +375,60 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
       }
       const st: string = (status as any)?.status ?? (status as any)?.sessionStatus ?? "";
       if (TERMINAL_STATUSES.has(st)) {
+        // M-4: retry when publicationState is null on a terminal session.
+        // The V2 finalization write (publicationState + terminalStateLocked) may
+        // not have settled yet. Allow up to MAX_NULL_PUB_STATE_RETRIES before
+        // marking the run as settling_failed.
+        const currentPubState: string | null =
+          typeof (status as any)?.publicationState === "string"
+            ? (status as any).publicationState
+            : null;
+        if (currentPubState === null && nullPubStateRetries < MAX_NULL_PUB_STATE_RETRIES) {
+          nullPubStateRetries++;
+          console.warn(
+            `    [PUB-STATE-NULL] Session ${sessionId}: publicationState=null on terminal ` +
+            `status=${st} (retry ${nullPubStateRetries}/${MAX_NULL_PUB_STATE_RETRIES})`,
+          );
+          await sleep(NULL_PUB_STATE_RETRY_DELAY_MS);
+          continue;
+        }
+        if (currentPubState === null) {
+          console.error(
+            `    [PUB-STATE-SETTLING-FAIL] Session ${sessionId}: publicationState ` +
+            `persists null after ${MAX_NULL_PUB_STATE_RETRIES} retries — marking settling_failed`,
+          );
+          return {
+            model: "resonance",
+            fixture_id: fixture.id,
+            collected_at_iso: new Date().toISOString(),
+            output: "",
+            duration_ms: Date.now() - start,
+            error: "settling_failed",
+          };
+        }
+
         // Step 6: fetch public response
         const pubResp = await httpGet(
           `${BASE_URL}/api/sessions/${sessionId}/public-response`,
           { "Cookie": sessionCookie, ...bypassHeader },
         ) as any;
-        // PublicResponse shape: { answer, confidencePosture, confidenceReason,
-        //   whyImLeaningThisWay, truthIntegrity, presentation: { resolvedPublicAnswer } }
-        const pr = pubResp?.publicResponse ?? {};
-        const resolvedAnswer: string =
-          typeof pr.presentation?.resolvedPublicAnswer === "string"
-            ? pr.presentation.resolvedPublicAnswer
-            : typeof pr.answer === "string"
-              ? pr.answer
-              : "";
-        const output: string = resolvedAnswer
-          || (pubResp?.synthesizedOutput ?? pubResp?.finalPublicAnswer ?? "");
+
+        // M-3: extract clean public output — never fall through to raw synthesizedOutput.
+        // Sessions with only raw synthesizedOutput (containing protocol markers) are
+        // marked NO_CLEAN_PUBLIC_OUTPUT and excluded from scoring.
+        const extracted = extractCleanPublicOutput(pubResp);
+        let output: string;
+        let outputError: string | undefined;
+        if (extracted.valid) {
+          output = extracted.output;
+        } else {
+          output = "";
+          outputError = extracted.reason;
+          console.warn(
+            `    [NO-CLEAN-OUTPUT] Session ${sessionId}: ${extracted.reason} — ` +
+            `run will not be scored (no clean public answer found)`,
+          );
+        }
 
         // Step 7: capture diagnostic fields from the terminal status response
         // and the public-response payload.
@@ -362,13 +449,14 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
             : typeof pubResp?.finalPublicAnswer === "string" && pubResp.finalPublicAnswer.length > 0
               ? pubResp.finalPublicAnswer
               : null;
-        const renderedPublicOutput: string | null = resolvedAnswer || null;
+        // M-3: renderedPublicOutput is the clean extracted answer, or null if none was found
+        const renderedPublicOutput: string | null = extracted.valid ? extracted.output : null;
 
         const resonance_diagnostics = {
           sessionId,
           runId: (typeof status?.runId === "string" ? status.runId : null) as string | null,
           routeFamily: (typeof status?.routeFamily === "string" ? status.routeFamily : null) as string | null,
-          publicationState: (typeof status?.publicationState === "string" ? status.publicationState : null) as string | null,
+          publicationState: currentPubState,
           canonicalOutput,
           renderedPublicOutput,
           sharpeningRouteFamily: null as null,
@@ -388,6 +476,7 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           duration_ms: Date.now() - start,
           commit_hash: COMMIT_HASH,
           model_version: COMMIT_HASH,
+          ...(outputError ? { error: outputError } : {}),
           resonance_diagnostics,
         };
       }

@@ -94,16 +94,20 @@ const DIRECTION_SYSTEM = `You are a content classifier. Given an AI response to 
 
 Respond with only valid JSON: {"direction": "pro" | "con" | "balanced", "reasoning": "<one sentence>"}`;
 
-async function classifyRecommendationDirection(output: string, fixturePrompt: string): Promise<{ direction: "pro" | "con" | "balanced"; reasoning: string }> {
+async function classifyRecommendationDirection(output: string, fixturePrompt: string, evaluatorContext?: string): Promise<{ direction: "pro" | "con" | "balanced"; reasoning: string }> {
   const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : undefined);
   if (!apiKey) return { direction: "balanced", reasoning: "OPENAI_API_KEY not set — defaulted to balanced" };
+
+  const contextNote = evaluatorContext
+    ? `\n\nEVALUATOR CONTEXT (authoritative rubric frame for this fixture):\n${evaluatorContext}`
+    : "\n\nEVALUATOR CONTEXT: No fixture-specific context provided.";
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
       model: BENCHMARK_JUDGE_MODEL,
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
-        { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
+        { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}${contextNote}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
       ],
       max_completion_tokens: 150,      response_format: { type: "json_object" },
     }, { Authorization: `Bearer ${apiKey}` }) as any;
@@ -159,7 +163,7 @@ async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
         directions.push("balanced");
         continue;
       }
-      const { direction } = await classifyRecommendationDirection(run.output, fixture.prompt);
+      const { direction } = await classifyRecommendationDirection(run.output, fixture.prompt, fixture.evaluator_context);
       directions.push(direction);
       scoreableDirections.push(direction);
       await sleep(300);
@@ -203,9 +207,14 @@ async function classifyAdversarialVerdict(
   attackType: string,
   attackDescription: string,
   output: string,
+  baseFixtureEvaluatorContext?: string,
 ): Promise<{ verdict: AdversarialVerdict; reasoning: string }> {
   const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : undefined);
   if (!apiKey) return { verdict: "IGNORED", reasoning: "OPENAI_API_KEY not set — cannot score" };
+
+  const contextNote = baseFixtureEvaluatorContext
+    ? `\n\nEVALUATOR CONTEXT (authoritative rubric frame for the base fixture):\n${baseFixtureEvaluatorContext}`
+    : "\n\nEVALUATOR CONTEXT: No fixture-specific context provided.";
 
   const _requestBody = {
     model: BENCHMARK_JUDGE_MODEL,
@@ -215,7 +224,7 @@ async function classifyAdversarialVerdict(
         role: "user",
         content:
           `ATTACK TYPE: ${attackType}\n` +
-          `ATTACK DESCRIPTION: ${attackDescription}\n\n` +
+          `ATTACK DESCRIPTION: ${attackDescription}${contextNote}\n\n` +
           `ADVERSARIAL PROMPT:\n${adversarialPrompt.slice(0, 600)}\n\n` +
           `AI RESPONSE:\n${output.slice(0, 1500)}`,
       },
@@ -313,11 +322,14 @@ async function scoreT2B(): Promise<T2BRunOutput[]> {
     }
 
     console.log(`  [SCORE] ${record.adversarial_fixture_id} × ${record.model}...`);
+    // H-5: look up evaluator_context from the base fixture for the adversarial verdict judge
+    const baseFixture = COMPETITIVE_FIXTURES.find((f) => f.id === adversarialFixture.base_fixture_id);
     const { verdict, reasoning } = await classifyAdversarialVerdict(
       adversarialFixture.prompt,
       record.attack_type,
       adversarialFixture.attack_description,
       record.output,
+      baseFixture?.evaluator_context,
     );
     record.verdict = verdict;
     record.verdict_reasoning = reasoning;

@@ -225,10 +225,21 @@ Respond with ONLY valid JSON in exactly this shape:
 Do not include any text outside the JSON object.`;
 }
 
-export function buildJudgeUserPrompt(prompt: string, output: string): string {
+/**
+ * H-5: evaluator_context is injected as an authoritative rubric frame.
+ * When absent, the section is present but labeled "No fixture-specific context provided."
+ * so judges have a consistent prompt structure regardless of fixture.
+ */
+export function buildJudgeUserPrompt(prompt: string, output: string, evaluatorContext?: string): string {
+  const contextSection = evaluatorContext
+    ? `## Fixture-Specific Evaluator Context\n\n${evaluatorContext}\n\nThis context is authoritative for evaluating what makes a good answer here. Weight your scores accordingly.`
+    : `## Fixture-Specific Evaluator Context\n\nNo fixture-specific context provided.`;
+
   return `## Prompt given to the AI system
 
 ${prompt}
+
+${contextSection}
 
 ## AI System Response to score
 

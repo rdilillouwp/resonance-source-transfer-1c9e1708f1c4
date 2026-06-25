@@ -30,7 +30,7 @@ import * as https from "https";
 import * as http from "http";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./rubric";
-import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal } from "./types";
+import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal, CompetitiveFixture } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
 // ── CLI args ──────────────────────────────────────────────────────────────
@@ -199,9 +199,10 @@ async function judgeWithClaude(
 
 // ── Score one output ──────────────────────────────────────────────────────
 
-async function scoreOutput(fixturePrompt: string, output: ModelOutput): Promise<Track1Score> {
+async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Promise<Track1Score> {
   const system = buildJudgeSystemPrompt();
-  const user = buildJudgeUserPrompt(fixturePrompt, output.output);
+  // H-5: inject fixture.evaluator_context as authoritative rubric frame
+  const user = buildJudgeUserPrompt(fixture.prompt, output.output, fixture.evaluator_context);
 
   let error: string | undefined;
 
@@ -308,7 +309,7 @@ async function main(): Promise<void> {
       }
 
       console.log(`  [SCORE] ${modelOutput.model} × ${fixture.id}...`);
-      const score = await scoreOutput(fixture.prompt, modelOutput);
+      const score = await scoreOutput(fixture, modelOutput);
 
       if (score.scoring_error) {
         errors++;
