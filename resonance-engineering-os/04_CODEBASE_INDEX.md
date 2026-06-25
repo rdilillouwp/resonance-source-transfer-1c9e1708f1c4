@@ -18,7 +18,7 @@ Verified directory tree with one-line purpose for every top-level directory and 
 | `.local/` | Gitignored local: governance, specs, runbooks, tasks, downloads |
 | `.agents/` | Agent memory and skills |
 | `patent/` | Patent filing materials |
-| `docs/` | NEEDS CODEBASE CONFIRMATION — internal docs |
+| `docs/` | Internal docs, architecture notes, forensics, runbooks, output architecture, runtime reports |
 | `protocol/` | Protocol reference materials |
 | `exports/` | Session export artifacts (gitignored in prod) |
 
@@ -107,7 +107,8 @@ Verified directory tree with one-line purpose for every top-level directory and 
 | `runtime/providers/gemini.ts` | Gemini provider integration |
 | `runtime/providers/param-normalizer.ts` | Universal provider parameter normalization (SSOT) |
 | `runtime/providers/model-defaults.ts` | Authoritative model name constants (SSOT) |
-| `runtime/finalization/` | Finalization gate logic |
+| `runtime/finalization-gate.ts` | Main finalization gate; contains `tryClaimFinalization` (flat file — no finalization/ subdirectory exists) |
+| `runtime/finalization-rescue.ts` | Finalization rescue paths (flat file) |
 | `runtime/terminal-outcome/persist-terminal-outcome.ts` | Immutable publication state persistence |
 | `runtime/terminal-outcome/resolve-terminal-outcome.ts` | Terminal outcome resolution |
 

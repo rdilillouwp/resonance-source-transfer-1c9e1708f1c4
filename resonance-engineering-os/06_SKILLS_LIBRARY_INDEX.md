@@ -1,6 +1,6 @@
 # RESONANCE Skills Library Index
 
-Complete index of all 50 executable skills in `.agents/skills/resonance-NNN-name/SKILL.md`. Each skill is loadable by any AI agent working on RESONANCE.
+Complete index of all 56 executable skills in `.agents/skills/resonance-NNN-name/SKILL.md`. Each skill is loadable by any AI agent working on RESONANCE.
 
 ---
 
@@ -47,11 +47,11 @@ Every skill contains the following sections in this order:
 ## Completion Report Requirements
 ```
 
-All 50 skills were updated to this schema in Engineering OS v2.
+Skills 001–050 were created in Engineering OS v2. Skills 051–056 were added in the June 2026 forensic remediation to cover previously undocumented domains.
 
 ---
 
-## Skill Index — All 50 Skills
+## Skill Index — All 56 Skills
 
 ### Tier 1 — Core Subsystem Skills (001–010)
 *Load these for any task touching the core RESONANCE runtime pipeline.*
@@ -133,6 +133,18 @@ All 50 skills were updated to this schema in Engineering OS v2.
 | 049 | ssot-enforcement | Load when identifying or fixing a SSOT violation — duplicate constants, duplicate type definitions, or multiple authoritative sources for the same value. |
 | 050 | master-orchestrator | Load when beginning any complex multi-subsystem task requiring coordination across multiple skills and subsystems. |
 
+### Tier 6 — Runtime Support Skills (051–056)
+*Load these for behavioral events, BYOK, rate limiting, retrieval, output integrity, and web grounding.*
+
+| ID | Name | Description |
+|----|------|-------------|
+| 051 | behavioral-events | Load when modifying behavioral event emission, session analytics events, snapshot events, or any audit trail of runtime decisions. |
+| 052 | byok | Load when modifying BYOK (Bring Your Own Key) sidecar logic, user-supplied provider key handling, or BYOK-specific session execution paths. |
+| 053 | rate-limiting-retry | Load when modifying retry manager behavior, concurrency throttle, 429 handling, or provider rate-limit recovery. |
+| 054 | retrieval | Load when modifying retrieval, claim verification, evidence grounding, or web search integration in the runtime. |
+| 055 | output-integrity | Load when modifying the output integrity gate, advisory vocabulary enforcement, or any post-synthesis enforcement in server/lib/runtime/output/. |
+| 056 | web-grounding | Load when modifying web grounding logic, the grounded_certified post-finalization promotion, or anything that affects the grounded_certified terminal state. |
+
 ---
 
 ## Quick-Reference: Skill Selection By Task Type
@@ -155,40 +167,44 @@ All 50 skills were updated to this schema in Engineering OS v2.
 | Documentation sync | 036, 025 |
 | Completion report | 048, 026 |
 | Governance OS update | 025, 036, 048 |
+| Behavioral events / analytics | 051 |
+| BYOK session execution | 052, 011 |
+| Rate limiting / retry | 053, 011 |
+| Retrieval / claim verification | 054, 008 |
+| Output integrity / vocabulary | 055, 041 |
+| Web grounding / grounded_certified | 056, 006, 007 |
 
 ---
 
 ## NEEDS CODEBASE CONFIRMATION Audit
 
-The following items in this Engineering OS use `NEEDS CODEBASE CONFIRMATION` markers, indicating references to internal runtime file paths that were not directly verified against a live `ls` call. These should be confirmed and updated when a task is working in the relevant subsystem.
+All markers have been resolved as of the June 2026 forensic remediation. The table below shows each item and its confirmed path.
 
-| Skill / Document | Marker Location | Unconfirmed Reference |
-|------------------|-----------------|----------------------|
-| resonance-003-phase-engine | Core Invariants | ECPE pipeline hook exact file path in `server/lib/runtime/` |
-| resonance-004-decision-engine | Relevant Files | Route classifier module exact path (contains `classifyRouteFamily`) |
-| resonance-004-decision-engine | Relevant Files | `server/lib/runtime/execution-governor.ts` exact path |
-| resonance-010-synthesis-pipeline | Relevant Files | Final answer synthesizer exact path (contains `synthesizeFinalAnswer`) |
-| resonance-010-synthesis-pipeline | Relevant Files | Final language sharpening exact path (contains `resolveRouteFamily`) |
-| resonance-010-synthesis-pipeline | Relevant Files | PAR quality gate exact path |
-| resonance-018-patent-boundaries | Relevant Files | `patent/` directory exact structure |
-| resonance-046-quality-control | Relevant Files | PAR quality gate exact path |
-| resonance-046-quality-control | Relevant Files | Final language sharpening exact path |
-| 02_CANONICAL_SYSTEM_MANIFEST.md | Core Components table | PAR gate files exact path |
-| 04_CODEBASE_INDEX.md | Top-Level Directories | `docs/` directory — not directly listed in survey |
+| Skill / Document | Marker Location | Confirmed Path |
+|------------------|-----------------|----------------|
+| resonance-003-phase-engine | Relevant Files | `server/lib/runtime/ecpe/pipeline-hook.ts` |
+| resonance-004-decision-engine | Relevant Files | `server/lib/runtime/llm-route-classifier.ts` (contains `classifyRouteFamily`) |
+| resonance-004-decision-engine | Relevant Files | `server/lib/runtime/execution-governor.ts` |
+| resonance-008-evidence-engine | Relevant Files | `server/lib/runtime/ecpe/pipeline-hook.ts` |
+| resonance-010-synthesis-pipeline | Relevant Files | `server/lib/runtime/final-answer-synthesizer.ts` |
+| resonance-010-synthesis-pipeline | Relevant Files | `server/lib/runtime/final-language-sharpening.ts` |
+| resonance-010-synthesis-pipeline | Relevant Files | `server/lib/runtime/personal-advisory-quality-gate.ts` |
+| resonance-018-patent-boundaries | Relevant Files | `patent/` — confirmed present with full subdirectory listing in skill |
+| resonance-029-waste-detection | Relevant Files | Generated files (not static) — generation commands added to skill |
+| resonance-046-quality-control | Relevant Files | `server/lib/runtime/personal-advisory-quality-gate.ts` |
+| resonance-046-quality-control | Relevant Files | `server/lib/runtime/final-language-sharpening.ts` |
+| 02_CANONICAL_SYSTEM_MANIFEST.md | Core Components table | `server/lib/runtime/personal-advisory-quality-gate.ts` |
+| 04_CODEBASE_INDEX.md | Top-Level Directories | `docs/` confirmed present |
 
-### Resolution Procedure
+**All previously unconfirmed finalization paths were also corrected:**
+- `server/lib/runtime/finalization/` — **does not exist** as a directory; correct paths are:
+  - `server/lib/runtime/finalization-gate.ts` (flat file)
+  - `server/lib/runtime/finalization-rescue.ts` (flat file)
+  - `server/lib/runtime/terminal-outcome/finalization-watchdog.ts` (in terminal-outcome/ subdir)
 
-When working in a subsystem with a NEEDS CODEBASE CONFIRMATION marker:
-
-1. Run `ls server/lib/runtime/` (or the relevant directory)
-2. Find the file that contains the unconfirmed function/export
-3. Replace the `NEEDS CODEBASE CONFIRMATION` marker with the confirmed path
-4. Update both the skill file and this index entry
-
-**Confirmed paths (from codebase survey at Engineering OS creation time):**
+**Confirmed paths:**
 - `server/lib/runtime/providers/param-normalizer.ts` ✓
 - `server/lib/runtime/providers/model-defaults.ts` ✓
-- `server/lib/runtime/finalization/` ✓ (directory exists)
 - `server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts` ✓
 - `server/lib/schema-health.ts` ✓
 - `shared/terminal-state.ts` ✓

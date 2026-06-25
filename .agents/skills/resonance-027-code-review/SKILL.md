@@ -78,7 +78,7 @@ git diff --name-only main...HEAD
 grep -rn '"gpt-4o"\|"gpt-5"\|"claude-3"\|"gemini-' server/lib/ | grep -v model-defaults | head -10
 
 # Check for fail-open patterns
-grep -rn "catch.*true\|catch.*certified\|catch.*pass" server/lib/runtime/finalization/ | head -10
+grep -rn "catch.*true\|catch.*certified\|catch.*pass" server/lib/runtime/finalization-gate.ts | head -10
 
 # Check for IDOR risks on new endpoints
 grep -rn "req.params.sessionId\|req.params.id" server/routes.ts | grep -v ownership | head -10

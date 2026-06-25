@@ -21,9 +21,10 @@ Governs systematic waste detection: identifying dead code, redundant logic, and 
 - `resonance-engineering-os/01_ENGINEERING_CONSTITUTION.md` — Article II (No Opportunistic Cleanup)
 
 ## Relevant Files To Inspect
-- `all_imports.txt` — all imports map (NEEDS CODEBASE CONFIRMATION for current state)
-- `client_components_files.txt` — component file list (NEEDS CODEBASE CONFIRMATION)
-- `server_lib_files.txt` — server lib file list (NEEDS CODEBASE CONFIRMATION)
+- These are **generated** during the audit — not pre-existing repo files:
+  - `all_imports.txt` — generate with: `grep -rn "^import\|^export.*from" client/ server/ --include="*.ts" --include="*.tsx" > all_imports.txt`
+  - `client_components_files.txt` — generate with: `find client/src/components -name "*.tsx" > client_components_files.txt`
+  - `server_lib_files.txt` — generate with: `find server/lib -name "*.ts" > server_lib_files.txt`
 
 ## File Ownership Classification
 

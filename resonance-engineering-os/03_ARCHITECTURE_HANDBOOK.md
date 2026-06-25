@@ -65,6 +65,53 @@ Full system architecture, layer diagram, data flows, and trust boundaries. Draws
 
 ---
 
+## Runtime Engine File Structure
+
+The runtime engine lives in `server/lib/runtime/`. Most files are flat at that root. The following **subdirectories** exist and must be referenced by their correct paths — no other subdirectory exists inside `server/lib/runtime/` unless it appears in this map.
+
+### `server/lib/runtime/terminal-outcome/` (8 files)
+Owns terminal state persistence and resolution:
+- `persist-terminal-outcome.ts` — writes final publication state and provenance fields
+- `resolve-terminal-outcome.ts` — resolves the terminal outcome from gate outputs
+- `finalization-watchdog.ts` — monitors stuck sessions; does NOT sweep `finalizing` status
+- `publication-tuple-integrity.ts` — validates publication state tuple integrity
+- `index.ts` — module barrel
+- `feature-flag.ts` — terminal-outcome-specific feature flag logic
+- `legacy-fallback.ts` — backward-compatible fallback for pre-migration sessions
+- `view-projector.ts` — projects terminal outcome for API responses
+
+### `server/lib/runtime/ecpe/` (1 file)
+Evidence Credibility Pipeline Engine:
+- `pipeline-hook.ts` — ECPE hook that runs credibility evaluation against phase outputs; exceptions must surface to `adaptiveIntelligence` via `ecpePipelineError` flag
+
+### `server/lib/runtime/output/` (2 files)
+Post-synthesis output enforcement:
+- `output-integrity-gate.ts` — validates output integrity before delivery
+- `advisory-vocabulary.ts` — enforces advisory-state vocabulary constraints
+
+### `server/lib/runtime/providers/` (7 files)
+AI provider abstraction layer:
+- `model-defaults.ts` — **SSOT for all model name strings** (`OPENAI_DEFAULT_MODEL`, `OPENAI_MINI_MODEL`); never use bare string literals
+- `param-normalizer.ts` — single choke-point for per-model parameter adaptation (normalizes `max_tokens` → `max_completion_tokens` for gpt-5-mini, etc.)
+- `openai.ts` — OpenAI provider; includes model adoption waterfall (`OPENAI_MODEL_PRIORITY`, `listOpenAIModels`, `probeOpenAISingleModel`)
+- `anthropic.ts` — Anthropic provider; emergency/BYOK-only failover
+- `gemini.ts` — Gemini provider
+- `index.ts` — provider barrel
+- `keepalive-transport.ts` — HTTP keepalive transport for provider connections
+
+### Flat files at `server/lib/runtime/` root
+The main gate and rescue files are **flat files** (not in subdirectories):
+- `finalization-gate.ts` — main finalization gate; `tryClaimFinalization` lives here
+- `finalization-rescue.ts` — finalization rescue paths
+- `final-answer-synthesizer.ts` — synthesis pipeline entry point; field is `originalUserInput` not `userInput`
+- `final-answer-resolver.ts` — synthesis candidate selector and repair
+- `final-language-sharpening.ts` — `resolveRouteFamily()` lives here; must be updated for every new route family
+- `personal-advisory-quality-gate.ts` — PAR quality gate; listicle detection runs before canonical shell fast-pass
+
+> **There is no `server/lib/runtime/finalization/` subdirectory.** Any skill or document referencing that path is wrong. The correct paths are `finalization-gate.ts` and `finalization-rescue.ts` at the runtime root.
+
+---
+
 ## Data Flow: Session Lifecycle
 
 ```

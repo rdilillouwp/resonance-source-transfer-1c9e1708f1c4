@@ -21,7 +21,8 @@ Documents and governs all runtime invariants that must hold at all times.
 - `resonance-engineering-os/11_RUNTIME_REASONING_PROTOCOL.md` — Step 1: Understand the Invariant
 
 ## Relevant Files To Inspect
-- `server/lib/runtime/finalization/` — finalization gate
+- `server/lib/runtime/finalization-gate.ts` — finalization gate (flat file at runtime root)
+- `server/lib/runtime/finalization-rescue.ts` — finalization rescue paths (flat file at runtime root)
 - `server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts`
 - `shared/coherence-contract.ts` — coherence invariant
 - `shared/governance-contract.ts` — run state consistency
@@ -61,7 +62,7 @@ Documents and governs all runtime invariants that must hold at all times.
 ## Required Search Procedure
 ```bash
 # Confirm publication state immutability
-grep -n "tryClaimFinalization\|finalization_claimed" server/lib/runtime/finalization/ -r | head -10
+grep -n "tryClaimFinalization\|finalization_claimed" server/lib/runtime/finalization-gate.ts | head -10
 
 # Confirm no null terminal sessions (post-deploy check)
 npx tsx scripts/post-deploy-null-terminal-audit.ts

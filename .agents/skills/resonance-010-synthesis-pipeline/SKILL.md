@@ -29,9 +29,9 @@ Governs all changes to the synthesis pipeline: final answer synthesis, PAR quali
 - `resonance-engineering-os/11_RUNTIME_REASONING_PROTOCOL.md`
 
 ## Relevant Files To Inspect
-- Final answer synthesizer (contains `synthesizeFinalAnswer`) — NEEDS CODEBASE CONFIRMATION exact path
-- Final language sharpening (contains `resolveRouteFamily`) — NEEDS CODEBASE CONFIRMATION exact path
-- PAR quality gate — NEEDS CODEBASE CONFIRMATION exact path
+- `server/lib/runtime/final-answer-synthesizer.ts` — final answer synthesizer (contains `synthesizeFinalAnswer`)
+- `server/lib/runtime/final-language-sharpening.ts` — final language sharpening (contains `resolveRouteFamily`)
+- `server/lib/runtime/personal-advisory-quality-gate.ts` — PAR quality gate
 - `shared/refusal-patterns.ts` — `REFUSAL_PATTERNS` array (SSOT)
 
 ## File Ownership Classification

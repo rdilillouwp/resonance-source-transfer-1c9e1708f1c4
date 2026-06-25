@@ -23,7 +23,7 @@ Clarifies what is covered by the RESONANCE patent and what is implementation det
 - `resonance-engineering-os/02_CANONICAL_SYSTEM_MANIFEST.md` — Patented vs. Implementation section
 
 ## Relevant Files To Inspect
-- `patent/` — NEEDS CODEBASE CONFIRMATION exact structure
+- `patent/` — confirmed present; contains: `application_draft/`, `claims/`, `continuation/`, `diagrams/`, `drawings/`, `figures/`, `filing/`, `forms/`, `new_provisional/`, `non_provisional/`, `prior_art/`, `prior_art_notes/`, `prosecution_support/`, `scripts/`, `specification/`, `support_citations/`, `audit_runs/`, `COVER_CHECKLIST.md`, `INTAKE.md`, `README.md`, `SELF_AUDIT.md`
 - `PATENT_FILE_TODAY/` — current patent filing
 - `patent-handoff/` — handoff documents
 

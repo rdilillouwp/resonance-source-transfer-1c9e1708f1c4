@@ -40,10 +40,10 @@ RESONANCE addresses this by imposing:
 | Phase Engine | Dispatches and validates 1–24 analysis phases | `server/routes.ts`, `server/lib/runtime/` |
 | Adaptive Intelligence | Governs route family, budget, and execution profile | `server/lib/runtime/adaptive-intelligence-guards.ts` |
 | Synthesis Engine | Transforms validated phase outputs into public answer candidates | `server/lib/runtime/` synthesis files |
-| Finalization Gate | Computes authoritative publication state | `server/lib/runtime/finalization/` |
+| Finalization Gate | Computes authoritative publication state | `server/lib/runtime/finalization-gate.ts`, `server/lib/runtime/finalization-rescue.ts` |
 | Terminal Outcome Persistence | Persists final publication state immutably | `server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts` |
 | Adversarial Firewall | Detects and blocks prompt injection, false authority, and manipulation | `server/lib/runtime/adversarial-challenge.ts`, `server/lib/runtime/ades-containment.ts` |
-| Personal Advisory Quality Gate | Validates PAR-route output quality | NEEDS CODEBASE CONFIRMATION — PAR gate files |
+| Personal Advisory Quality Gate | Validates PAR-route output quality | `server/lib/runtime/personal-advisory-quality-gate.ts` |
 | Certificate Generator | Produces proof chain and governance certificate | `server/lib/runtime/certificate-generator.ts` |
 | Output Sanitizer | Strips internal protocol markers from public output | `server/lib/output-sanitizer.ts` |
 | Schema Health | Validates DB schema on startup | `server/lib/schema-health.ts` |
@@ -75,7 +75,7 @@ RESONANCE addresses this by imposing:
 
 These invariants must never be violated under any code path:
 
-1. **No certified output when trust extraction fails.** `server/lib/runtime/finalization/` enforces this.
+1. **No certified output when trust extraction fails.** `server/lib/runtime/finalization-gate.ts` enforces this.
 2. **No null publication_state on terminal sessions.** Every session that reaches a terminal status must have a non-null `publication_state`.
 3. **Publication state is set once and immutable.** `tryClaimFinalization` uses an atomic UPDATE to prevent double-finalization.
 4. **Public output must not contain internal protocol markers.** Output sanitizer runs before any public delivery.
@@ -140,7 +140,7 @@ RESONANCE classifies incoming sessions into route families that determine phase 
 | Refusal patterns | `shared/refusal-patterns.ts` |
 | Public sanitization | `shared/sanitize-public-output.ts`, `server/lib/output-sanitizer.ts` |
 | Route classification | Route classifier module (contains `classifyRouteFamily`) |
-| Finalization claim | `server/lib/runtime/finalization/` |
+| Finalization claim | `server/lib/runtime/finalization-gate.ts` (contains `tryClaimFinalization`) |
 | Adversarial detection | `server/lib/runtime/adversarial-challenge.ts`, `server/lib/runtime/ades-containment.ts` |
 | Benchmark collection | `.local/bench-runner.mjs`, `.local/t2a-runner.mjs` |
 | Benchmark scoring | `scripts/benchmarks/competitive/score-track1.ts`, `score-track2.ts` |

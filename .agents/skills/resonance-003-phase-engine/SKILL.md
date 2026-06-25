@@ -28,7 +28,7 @@ Governs all changes to phase dispatch, phase result handling, phase validation, 
 - `server/lib/runtime/feature-flags.ts` — phase-related kill switches
 - `shared/phase-output-schema.ts` — phase output validation schema
 - `shared/terminal-state.ts` — terminal states phases can produce
-- ECPE pipeline hook (NEEDS CODEBASE CONFIRMATION — exact path in `server/lib/runtime/`)
+- `server/lib/runtime/ecpe/pipeline-hook.ts` — ECPE pipeline hook
 
 ## File Ownership Classification
 

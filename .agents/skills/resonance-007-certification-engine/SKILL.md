@@ -27,7 +27,7 @@ Governs all changes to the certification gate, proof chain generation, certifica
 
 ## Relevant Files To Inspect
 - `server/lib/runtime/certificate-generator.ts`
-- `server/lib/runtime/finalization/`
+- `server/lib/runtime/finalization-gate.ts` — certification conditions (flat file at runtime root)
 - `server/lib/certificate-generator.ts`
 - `shared/hardlock-public-contract.ts`
 
@@ -37,7 +37,7 @@ Governs all changes to the certification gate, proof chain generation, certifica
 |----------|-------|
 | OWNED FILES | `server/lib/runtime/certificate-generator.ts`, `server/lib/certificate-generator.ts` |
 | SAFE TO MODIFY | Certificate HTML template, PDF layout, badge colors |
-| READ ONLY | Certification gate conditions in `finalization/` (see resonance-006 for ownership) |
+| READ ONLY | Certification gate conditions in `server/lib/runtime/finalization-gate.ts` (see resonance-006 for ownership) |
 | REQUIRES HUMAN APPROVAL | Any change to the proof chain hash algorithm (breaks backward compatibility of existing certificates); any change to what "certified" means in user-facing copy |
 
 ## Core Invariants
@@ -66,7 +66,7 @@ grep -n "escapeHtml\|validator.*name\|c\.category\|c\.source" server/lib/runtime
 grep -n "phase_[0-9]\|psych_[0-9]" server/lib/runtime/certificate-generator.ts | head -10
 
 # Confirm certification conditions — no LLM gates
-grep -n "sem_val\|ec_rres\|isCertificationForbidden" server/lib/runtime/finalization/ -r | head -10
+grep -n "sem_val\|ec_rres\|isCertificationForbidden" server/lib/runtime/finalization-gate.ts | head -10
 ```
 
 ## Implementation Rules

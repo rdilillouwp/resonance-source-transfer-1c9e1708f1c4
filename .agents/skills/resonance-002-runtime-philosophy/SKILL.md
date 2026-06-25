@@ -25,7 +25,7 @@ Communicates the core philosophical constraints that govern all runtime behavior
 ## Relevant Files To Inspect
 - `server/lib/runtime/feature-flags.ts` — runtime behavior switches
 - `server/lib/runtime/adaptive-intelligence-guards.ts`
-- `server/lib/runtime/finalization/` — publication state computation
+- `server/lib/runtime/finalization-gate.ts` — publication state computation
 
 ## File Ownership Classification
 
@@ -33,7 +33,7 @@ Communicates the core philosophical constraints that govern all runtime behavior
 |----------|-------|
 | OWNED FILES | `server/lib/runtime/feature-flags.ts` (when adding runtime flags) |
 | SAFE TO MODIFY | Feature flags file for adding new flags only |
-| READ ONLY | `server/lib/runtime/adaptive-intelligence-guards.ts`, `server/lib/runtime/finalization/`, provider files |
+| READ ONLY | `server/lib/runtime/adaptive-intelligence-guards.ts`, `server/lib/runtime/finalization-gate.ts`, provider files |
 | REQUIRES HUMAN APPROVAL | Any change to phase budget overrides, Anthropic failover policy, adversarial firewall default behavior |
 
 ## Core Invariants

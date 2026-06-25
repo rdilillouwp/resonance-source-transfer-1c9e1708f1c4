@@ -21,7 +21,8 @@ Governs all quality and safety gates: what they check, how they must fail, and w
 - `resonance-engineering-os/01_ENGINEERING_CONSTITUTION.md` — fail-closed rule
 
 ## Relevant Files To Inspect
-- `server/lib/runtime/finalization/` — finalization gate
+- `server/lib/runtime/finalization-gate.ts` — finalization gate (flat file at runtime root)
+- `server/lib/runtime/finalization-rescue.ts` — finalization rescue paths (flat file at runtime root)
 - `server/lib/runtime/adversarial-challenge.ts` — adversarial gate
 - `server/lib/runtime/ades-containment.ts` — ADES delivery gate
 - `shared/output-contract-gate.ts` — output contract gate
@@ -63,7 +64,7 @@ grep -rn "catch.*gate\|gate.*catch" server/lib/runtime/ | head -20
 grep -rn "validateAndGateOutput\|RESCUE_PATH" server/lib/runtime/ | head -10
 
 # Confirm no LLM gates in certification path
-grep -rn "sem_val\|ec_rres\|isCertificationForbidden" server/lib/runtime/finalization/ | head -10
+grep -rn "sem_val\|ec_rres\|isCertificationForbidden" server/lib/runtime/finalization-gate.ts | head -10
 ```
 
 ## Implementation Rules

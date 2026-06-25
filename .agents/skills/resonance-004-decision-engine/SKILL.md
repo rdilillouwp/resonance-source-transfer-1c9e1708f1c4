@@ -26,9 +26,9 @@ Governs route classification, adaptive intelligence, execution governor, and all
 - `resonance-engineering-os/11_RUNTIME_REASONING_PROTOCOL.md`
 
 ## Relevant Files To Inspect
-- Route classifier module (contains `classifyRouteFamily`) — NEEDS CODEBASE CONFIRMATION exact path
+- `server/lib/runtime/llm-route-classifier.ts` — route classifier (contains `classifyRouteFamily`)
 - `server/lib/runtime/adaptive-intelligence-guards.ts`
-- `server/lib/runtime/execution-governor.ts` — NEEDS CODEBASE CONFIRMATION exact path
+- `server/lib/runtime/execution-governor.ts`
 - `server/lib/runtime/cognitive-router.ts`
 - `shared/route-shell-labels.ts`
 

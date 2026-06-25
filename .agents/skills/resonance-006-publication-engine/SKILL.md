@@ -26,15 +26,16 @@ Governs all changes to the finalization gate, publication state computation, and
 - `resonance-engineering-os/11_RUNTIME_REASONING_PROTOCOL.md`
 
 ## Relevant Files To Inspect
-- `server/lib/runtime/finalization/` — all finalization gate files
-- `server/lib/runtime/terminal-outcome/` — persistence layer
+- `server/lib/runtime/finalization-gate.ts` — main finalization gate logic
+- `server/lib/runtime/finalization-rescue.ts` — finalization rescue paths
+- `server/lib/runtime/terminal-outcome/` — persistence layer (8 files: persist-terminal-outcome.ts, resolve-terminal-outcome.ts, finalization-watchdog.ts, publication-tuple-integrity.ts, index.ts, feature-flag.ts, legacy-fallback.ts, view-projector.ts)
 - `shared/publication-contract.ts` — publication state semantics
 
 ## File Ownership Classification
 
 | Category | Files |
 |----------|-------|
-| OWNED FILES | `server/lib/runtime/finalization/` (all files in this directory) |
+| OWNED FILES | `server/lib/runtime/finalization-gate.ts`, `server/lib/runtime/finalization-rescue.ts` |
 | SAFE TO MODIFY | Trust extraction input helpers |
 | READ ONLY | `shared/publication-contract.ts`, `shared/terminal-state.ts` |
 | REQUIRES HUMAN APPROVAL | Any change to `tryClaimFinalization` atomic mechanism; any change that could produce `certified` when it previously would not; any addition of LLM calls to finalization; any change to `assertCanonicalPublicationStateTuple` |
@@ -61,17 +62,17 @@ Governs all changes to the finalization gate, publication state computation, and
 
 ## Required Search Procedure
 ```bash
-# Confirm finalization gate files
-ls server/lib/runtime/finalization/
+# Confirm finalization gate files exist at their correct flat locations
+ls server/lib/runtime/finalization-gate.ts server/lib/runtime/finalization-rescue.ts
 
 # Confirm tryClaimFinalization is atomic
-grep -rn "tryClaimFinalization\|finalization_claimed" server/lib/runtime/finalization/ | head -10
+grep -rn "tryClaimFinalization\|finalization_claimed" server/lib/runtime/finalization-gate.ts | head -10
 
 # Confirm no LLM gates in forbidden/degraded checks
-grep -rn "sem_val\|ec_rres\|isCertificationForbidden\|shouldForceDegraded" server/lib/runtime/finalization/ | head -10
+grep -rn "sem_val\|ec_rres\|isCertificationForbidden\|shouldForceDegraded" server/lib/runtime/finalization-gate.ts | head -10
 
 # Confirm fail-open patterns are absent
-grep -rn "catch.*true\|catch.*certified\|catch.*pass" server/lib/runtime/finalization/ | head -10
+grep -rn "catch.*true\|catch.*certified\|catch.*pass" server/lib/runtime/finalization-gate.ts | head -10
 ```
 
 ## Implementation Rules

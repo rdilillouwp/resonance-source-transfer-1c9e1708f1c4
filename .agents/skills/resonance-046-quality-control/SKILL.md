@@ -23,8 +23,8 @@ Governs output quality requirements: PAR quality gate, final language sharpening
 - `.agents/memory/par-fallback-route-awareness.md`
 
 ## Relevant Files To Inspect
-- PAR quality gate — NEEDS CODEBASE CONFIRMATION exact path
-- Final language sharpening — NEEDS CODEBASE CONFIRMATION exact path containing `resolveRouteFamily`
+- `server/lib/runtime/personal-advisory-quality-gate.ts` — PAR quality gate
+- `server/lib/runtime/final-language-sharpening.ts` — final language sharpening (contains `resolveRouteFamily`)
 - `shared/refusal-patterns.ts`
 
 ## File Ownership Classification

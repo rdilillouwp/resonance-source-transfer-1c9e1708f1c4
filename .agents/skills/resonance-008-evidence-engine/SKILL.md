@@ -25,7 +25,7 @@ Governs all changes to evidence collection, credibility evaluation, ECPE pipelin
 
 ## Relevant Files To Inspect
 - `server/routers/evidence.ts` — evidence API routes
-- ECPE pipeline hook (NEEDS CODEBASE CONFIRMATION — exact path in `server/lib/runtime/`)
+- `server/lib/runtime/ecpe/pipeline-hook.ts` — ECPE pipeline hook
 - `server/lib/falsifiability/` — falsifiability assessment
 - `shared/coherence-contract.ts` — coherence invariant including evidence checks
 

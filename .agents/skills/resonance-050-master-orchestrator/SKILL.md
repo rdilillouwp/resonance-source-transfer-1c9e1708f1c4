@@ -74,7 +74,7 @@ Orchestrates complex multi-subsystem tasks by identifying which skills to load, 
 |------|--------|
 | `shared/terminal-state.ts` | 005, 019 |
 | `shared/publication-contract.ts` | 006, 007 |
-| `server/lib/runtime/finalization/` | 006, 041 |
+| `server/lib/runtime/finalization-gate.ts`, `server/lib/runtime/finalization-rescue.ts` | 006, 041 |
 | `server/lib/runtime/providers/` | 011 |
 | `server/lib/runtime/feature-flags.ts` | 014 |
 | `server/lib/schema-health.ts` | 042, 013 |
@@ -87,6 +87,12 @@ Orchestrates complex multi-subsystem tasks by identifying which skills to load, 
 | Route classifier | 004 |
 | Benchmarks | 020, 022, 021 |
 | Skill files / governance docs | 025, 036 |
+| `server/lib/runtime/behavioral-event-emitter.ts`, `session-events.ts`, `snapshot-events.ts` | 051 |
+| `server/lib/runtime/byok-sidecar.ts` | 052, 011 |
+| `server/lib/runtime/retry-manager.ts`, `concurrency-throttle.ts` | 053 |
+| `server/lib/runtime/retrieval/` | 054, 008 |
+| `server/lib/runtime/output/output-integrity-gate.ts`, `advisory-vocabulary.ts` | 055, 041 |
+| `server/lib/runtime/web-grounding.ts` | 056, 006 |
 
 ## Execution Sequence for Multi-Subsystem Tasks
 

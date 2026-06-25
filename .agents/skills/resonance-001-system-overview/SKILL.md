@@ -69,7 +69,7 @@ grep -n "certified\|advisory\|withheld" shared/publication-contract.ts | head -3
 grep -n "OPENAI_DEFAULT_MODEL\|OPENAI_MINI_MODEL" server/lib/runtime/providers/model-defaults.ts
 
 # Confirm invariant enforcement
-grep -rn "tryClaimFinalization" server/lib/runtime/finalization/ | head -5
+grep -rn "tryClaimFinalization" server/lib/runtime/finalization-gate.ts | head -5
 ```
 
 ## Implementation Rules

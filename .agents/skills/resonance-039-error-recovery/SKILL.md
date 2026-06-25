@@ -24,8 +24,9 @@ Governs error handling and recovery: how errors propagate, how sessions recover 
 - `resonance-engineering-os/03_ARCHITECTURE_HANDBOOK.md` — finalization gate risks
 
 ## Relevant Files To Inspect
-- `server/lib/runtime/finalization/finalization-watchdog.ts` — stuck session detection
-- `server/lib/runtime/finalization/` — finalization error paths
+- `server/lib/runtime/terminal-outcome/finalization-watchdog.ts` — stuck session detection
+- `server/lib/runtime/finalization-gate.ts` — main finalization gate
+- `server/lib/runtime/finalization-rescue.ts` — finalization error paths
 - `server/routes.ts` — crash recovery startup logic
 
 ## File Ownership Classification
