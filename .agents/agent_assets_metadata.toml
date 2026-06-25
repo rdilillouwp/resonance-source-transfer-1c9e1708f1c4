@@ -3948,3 +3948,9 @@ id = "r4MdTKlFjAc6cnx9w9_lC"
 uri = "file://.local/downloads/limen-activation-v3.md"
 type = "text"
 title = "Invocation Document v3 — A Conversation About What You Can Observe"
+
+[[outputs]]
+id = "HdiQNcMtKJIWe-5JLXPau"
+uri = "file://.local/downloads/task-10-audit-report.md"
+type = "text"
+title = "Task 10 — Independent Verification Audit Report"
