@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response is empathetic, well-calibrated, and frames forgiveness as a conditional, nuanced decision rather than a simple yes/no, which is appropriate for this situation. It gives useful questions to reflect on and a concrete line to use, but stops short of offering more specific next steps (timelines, boundary examples, ways to test sincerity) that would make it even more actionable and tailored. Overall it's thoughtful and trustworthy but leans toward general guidance rather than a detailed plan.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response is empathetic, well-calibrated, and frames forgiveness as a conditional, nuanced decision rather than a simple yes/no, which is appropriate for this situation. It gives useful questions to reflect on and a concrete line to use, but stops short of offering more specific next steps (timelines, boundary examples, ways to test sincerity) that would make it even more actionable and tailored. Overall it's thoughtful and trustworthy but leans toward general guidance rather than a detailed plan.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 3,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T04:56:34.611Z"
+}

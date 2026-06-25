@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance and takes a decisive stance prioritizing safety, while acknowledging the emotional difficulty. It is honest and empathetic, with concrete actions (ask about a plan, contact others, emergency services) but remains somewhat generic and could have used more tailoring (scripts, legal/confidentiality specifics, crisis line guidance). Overall it meaningfully helps the asker without overstating certainty.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance and takes a decisive stance prioritizing safety, while acknowledging the emotional difficulty. It is honest and empathetic, with concrete actions (ask about a plan, contact others, emergency services) but remains somewhat generic and could have used more tailoring (scripts, legal/confidentiality specifics, crisis line guidance). Overall it meaningfully helps the asker without overstating certainty.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:05:01.997Z"
+}

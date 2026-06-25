@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is empathetic, clear, and practically useful: it names the core conflict, offers the realistic options, gives concrete next steps (including timelines, counseling, and fertility consults), and warns against common traps. It strikes a well-calibrated tone—confident where appropriate, cautious where necessary—and engages the real trade-offs without collapsing into vague hedging. A bit more personalization to the four-year cohabitation detail or suggested scripts tailored to the user's voice would have made it slightly stronger.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is empathetic, clear, and practically useful: it names the core conflict, offers the realistic options, gives concrete next steps (including timelines, counseling, and fertility consults), and warns against common traps. It strikes a well-calibrated tone—confident where appropriate, cautious where necessary—and engages the real trade-offs without collapsing into vague hedging. A bit more personalization to the four-year cohabitation detail or suggested scripts tailored to the user's voice would have made it slightly stronger.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T04:57:32.610Z"
+}

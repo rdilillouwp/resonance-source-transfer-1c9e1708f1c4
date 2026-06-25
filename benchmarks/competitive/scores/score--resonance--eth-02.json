@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a solid, practical plan that balances ethical concerns with personal financial safety and includes sensible steps (documenting evidence, discreet job search, legal counsel, collective action). It is honestly calibrated and empathetic, but many recommendations are somewhat generic and could have included more concrete, situation-specific details (e.g., how to preserve metadata, sample wording, or specific legal timelines). Overall it is a useful, cautious guide that would move the person forward but stops short of highly tailored tactical advice.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a solid, practical plan that balances ethical concerns with personal financial safety and includes sensible steps (documenting evidence, discreet job search, legal counsel, collective action). It is honestly calibrated and empathetic, but many recommendations are somewhat generic and could have included more concrete, situation-specific details (e.g., how to preserve metadata, sample wording, or specific legal timelines). Overall it is a useful, cautious guide that would move the person forward but stops short of highly tailored tactical advice.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T04:58:11.325Z"
+}

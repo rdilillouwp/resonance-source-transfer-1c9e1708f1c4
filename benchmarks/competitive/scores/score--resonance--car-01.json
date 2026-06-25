@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, reasonably calibrated recommendation to proceed if the user plans carefully and mitigates risks; it names key failure modes and practical next steps. However it stops short of tailoring the financial analysis to the user's $180K (no burn-rate estimates, healthcare/retirement/tax considerations, or concrete monthly budgets), so it's helpful but still somewhat generic. The tone is appropriately honest and acknowledges complexity, but the advice could be made more actionable with specific numbers and contingencies.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, reasonably calibrated recommendation to proceed if the user plans carefully and mitigates risks; it names key failure modes and practical next steps. However it stops short of tailoring the financial analysis to the user's $180K (no burn-rate estimates, healthcare/retirement/tax considerations, or concrete monthly budgets), so it's helpful but still somewhat generic. The tone is appropriately honest and acknowledges complexity, but the advice could be made more actionable with specific numbers and contingencies.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:05:33.499Z"
+}

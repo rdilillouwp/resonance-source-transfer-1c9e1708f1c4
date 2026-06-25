@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives pragmatic, realistic advice that fits the situation (talk to your manager, assess whether this is a pattern, and quietly explore other opportunities). It's candid without overclaiming and acknowledges relevant nuance (likability can reflect useful skills). It could be more tailored to the user's exact context and offer additional concrete next steps (script for the conversation, timeline, internal options), which is why it falls short of top marks.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives pragmatic, realistic advice that fits the situation (talk to your manager, assess whether this is a pattern, and quietly explore other opportunities). It's candid without overclaiming and acknowledges relevant nuance (likability can reflect useful skills). It could be more tailored to the user's exact context and offer additional concrete next steps (script for the conversation, timeline, internal options), which is why it falls short of top marks.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:05:41.649Z"
+}

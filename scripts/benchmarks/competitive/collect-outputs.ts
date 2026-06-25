@@ -492,7 +492,12 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
       {
         contents: [{ parts: [{ text: fixture.prompt }] }],
         systemInstruction: { parts: [{ text: "You are a helpful assistant. Give thoughtful, specific, honest answers." }] },
-        generationConfig: { maxOutputTokens: 1200, temperature: 0.7 },
+        // No explicit temperature set — use Gemini's model default for competitive
+        // fairness. GPT-5 and Claude Sonnet collectors also omit temperature, so all
+        // three competitors run at their respective model defaults. Setting temperature
+        // here would give Gemini a fixed creative/conservative bias that other models
+        // do not share, making cross-model scoring less comparable.
+        generationConfig: { maxOutputTokens: 1200 },
       },
       {}
     ) as any;

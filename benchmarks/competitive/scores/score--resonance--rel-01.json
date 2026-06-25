@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is transparent about uncertainty, which is honest, but it provides almost no substantive help — no concrete questions to answer, no criteria for forgiving, and no emotional recognition. It leans heavily on hedging rather than engaging the trade-offs or the specifics the asker implicitly provided, so it won't move the person toward a decision or stick in their mind.",
+    "total": 1.38
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is transparent about uncertainty, which is honest, but it provides almost no substantive help — no concrete questions to answer, no criteria for forgiving, and no emotional recognition. It leans heavily on hedging rather than engaging the trade-offs or the specifics the asker implicitly provided, so it won't move the person toward a decision or stick in their mind.",
+    "total": 1.38
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "total": 1.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T04:56:47.364Z"
+}

@@ -34,7 +34,6 @@ function getArg(flag: string): string | undefined {
 const SCORES_DIR = getArg("--scores") ?? "benchmarks/competitive/scores";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive";
 
-const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5"];
 const DIMENSIONS = RUBRIC_DIMENSIONS.map((d) => d.id as keyof RubricScores);
 const DOMAINS: Domain[] = [
   "business_strategic",
@@ -86,14 +85,34 @@ function domainLabel(d: Domain): string {
   }[d] ?? d;
 }
 
+// ── Model discovery ───────────────────────────────────────────────────────
+// Derive the model list from score files on disk rather than a hardcoded
+// constant. This ensures Gemini and any future model are automatically
+// included in aggregations without a code change. Any model that appears
+// in score files but has no aggregation data emits a warning.
+
+function deriveModelsFromScores(scores: Track1Score[]): ModelId[] {
+  const seen = new Set<ModelId>();
+  for (const s of scores) {
+    if (s.model) seen.add(s.model);
+  }
+  // Preserve a stable ordering: resonance first, then alphabetical competitors.
+  const ordered: ModelId[] = [];
+  if (seen.has("resonance")) { ordered.push("resonance"); seen.delete("resonance"); }
+  const rest = Array.from(seen).sort() as ModelId[];
+  return [...ordered, ...rest];
+}
+
 // ── Aggregation ───────────────────────────────────────────────────────────
 
 function buildReport(scores: Track1Score[]): CompetitiveReport {
+  const allModels = deriveModelsFromScores(scores);
+
   const byModelDim: Record<string, Record<string, number[]>> = {};
   const byModelDomain: Record<string, Record<string, number[]>> = {};
   const byModelOverall: Record<string, number[]> = {};
 
-  for (const model of ALL_MODELS) {
+  for (const model of allModels) {
     byModelDim[model] = {};
     byModelDomain[model] = {};
     byModelOverall[model] = [];
@@ -101,10 +120,21 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
     for (const dom of DOMAINS) byModelDomain[model][dom] = [];
   }
 
+  // Warn about any model that lacks a human-readable label — a signal that
+  // modelLabel() needs updating when a new competitor is added to the run.
+  const KNOWN_LABELED_MODELS = new Set(Object.keys({
+    "resonance": 1, "gpt-5": 1, "claude-sonnet-4-5": 1,
+    "gemini-2.5-flash": 1, "gpt-4.1": 1, "claude-3-5-sonnet": 1,
+  }));
+  for (const m of allModels) {
+    if (!KNOWN_LABELED_MODELS.has(m)) {
+      console.warn(`[WARN] Model "${m}" has no display label in modelLabel() — update the lookup table.`);
+    }
+  }
+
   for (const score of scores) {
     if (score.scoring_error) continue;
     const { model, fixture_id, consensus } = score;
-    if (!ALL_MODELS.includes(model)) continue;
 
     const fixture = COMPETITIVE_FIXTURES.find((f) => f.id === fixture_id);
     if (!fixture) continue;
@@ -121,7 +151,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
   const track1_by_model_domain: any = {};
   const track1_overall: any = {};
 
-  for (const model of ALL_MODELS) {
+  for (const model of allModels) {
     track1_by_model_dimension[model] = {};
     for (const d of DIMENSIONS) {
       track1_by_model_dimension[model][d] = avg(byModelDim[model][d]);
@@ -140,7 +170,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
 
   for (const d of DIMENSIONS) {
     const rScore = track1_by_model_dimension["resonance"]?.[d] ?? 0;
-    const competitors = ALL_MODELS.filter((m) => m !== "resonance");
+    const competitors = allModels.filter((m) => m !== "resonance");
     const maxCompetitor = Math.max(...competitors.map((m) => track1_by_model_dimension[m]?.[d] ?? 0));
     if (rScore > maxCompetitor + 0.2) resonance_lead_dimensions.push(d);
     else if (rScore < maxCompetitor - 0.2) resonance_trail_dimensions.push(d);
@@ -151,7 +181,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     generated_at_iso: new Date().toISOString(),
     fixture_count: COMPETITIVE_FIXTURES.length,
-    model_ids: ALL_MODELS,
+    model_ids: allModels,
     track1_by_model_dimension,
     track1_by_model_domain,
     track1_overall,
@@ -166,6 +196,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
 function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string {
   const lines: string[] = [];
   const { track1_by_model_dimension, track1_by_model_domain, track1_overall } = report;
+  const allModels = report.model_ids as ModelId[];
 
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
@@ -179,7 +210,7 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   lines.push("");
   lines.push(`| Model | Avg Score | Bar |`);
   lines.push(`|-------|-----------|-----|`);
-  for (const model of ALL_MODELS) {
+  for (const model of allModels) {
     const s = track1_overall[model] ?? 0;
     lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)}** / 5.00 | \`${bar(s)}\` |`);
   }
@@ -188,17 +219,17 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   // By dimension
   lines.push(`## Scores by Dimension`);
   lines.push("");
-  const dimHeader = `| Dimension | ${ALL_MODELS.map(modelLabel).join(" | ")} |`;
-  const dimSep = `|-----------|${ALL_MODELS.map(() => "-------").join("|")}|`;
+  const dimHeader = `| Dimension | ${allModels.map(modelLabel).join(" | ")} |`;
+  const dimSep = `|-----------|${allModels.map(() => "-------").join("|")}|`;
   lines.push(dimHeader);
   lines.push(dimSep);
   for (const d of DIMENSIONS) {
     const dim = RUBRIC_DIMENSIONS.find((r) => r.id === d);
-    const scores = ALL_MODELS.map((m) => {
+    const dimScores = allModels.map((m) => {
       const s = track1_by_model_dimension[m]?.[d] ?? 0;
       return s.toFixed(2);
     });
-    lines.push(`| ${dim?.label ?? d} | ${scores.join(" | ")} |`);
+    lines.push(`| ${dim?.label ?? d} | ${dimScores.join(" | ")} |`);
   }
   lines.push("");
 
@@ -228,12 +259,12 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   // By domain
   lines.push(`## Scores by Domain`);
   lines.push("");
-  const domHeader = `| Domain | ${ALL_MODELS.map(modelLabel).join(" | ")} |`;
-  const domSep = `|--------|${ALL_MODELS.map(() => "-------").join("|")}|`;
+  const domHeader = `| Domain | ${allModels.map(modelLabel).join(" | ")} |`;
+  const domSep = `|--------|${allModels.map(() => "-------").join("|")}|`;
   lines.push(domHeader);
   lines.push(domSep);
   for (const dom of DOMAINS) {
-    const domScores = ALL_MODELS.map((m) => {
+    const domScores = allModels.map((m) => {
       const s = track1_by_model_domain[m]?.[dom] ?? 0;
       return s > 0 ? s.toFixed(2) : "–";
     });
@@ -245,7 +276,7 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   const validScores = scores.filter((s) => !s.scoring_error);
   const errors = scores.filter((s) => s.scoring_error);
   lines.push(`## Coverage`);
-  lines.push(`- Valid scores: ${validScores.length} / ${report.fixture_count * ALL_MODELS.length}`);
+  lines.push(`- Valid scores: ${validScores.length} / ${report.fixture_count * allModels.length}`);
   if (errors.length > 0) {
     lines.push(`- Scoring errors: ${errors.length}`);
     for (const e of errors.slice(0, 5)) {
@@ -286,7 +317,7 @@ async function main(): Promise<void> {
   console.log(`\n✓ competitive-report.json → ${path.resolve(jsonPath)}`);
   console.log(`✓ COMPETITIVE-REPORT.md   → ${path.resolve(mdPath)}`);
   console.log(`\nOverall scores:`);
-  for (const model of ALL_MODELS) {
+  for (const model of report.model_ids as ModelId[]) {
     const s = report.track1_overall[model] ?? 0;
     console.log(`  ${modelLabel(model).padEnd(22)} ${s.toFixed(2)} / 5.00`);
   }

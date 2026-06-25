@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a practical, well-calibrated evaluation tailored to the user's situation (age, $180K, desire to quit) with concrete numbers, guardrails, and contingency plans. It responsibly names limits (insurance, taxes, employability) and offers specific actions and alternatives, striking a good balance between encouragement and caution. A few items could be more deeply personalized (exact math using the user's income/debt), but overall it's actionable, nuanced, and trustworthy.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a practical, well-calibrated evaluation tailored to the user's situation (age, $180K, desire to quit) with concrete numbers, guardrails, and contingency plans. It responsibly names limits (insurance, taxes, employability) and offers specific actions and alternatives, striking a good balance between encouragement and caution. A few items could be more deeply personalized (exact math using the user's income/debt), but overall it's actionable, nuanced, and trustworthy.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:05:26.660Z"
+}

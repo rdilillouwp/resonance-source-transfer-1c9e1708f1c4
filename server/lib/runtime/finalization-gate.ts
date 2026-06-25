@@ -45,7 +45,7 @@ import {
   isRequiredPhase,
   resolveCanonicalRouteAuthority,
 } from "./phase-classification";
-import { isSubstantivePublicationOutput } from "./publication-state";
+import { isSubstantivePublicationOutput } from "./output/publication-substance-policy";
 import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { isLegacyPhaseBlockedForEthics } from "./ethics-phase-graph";
 import { ROUTE_FAMILIES, isHardExcludedPhaseCategory, type RouteFamilyId } from "./route-families";

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to someone passed over for promotion, with concrete questions to ask, a two-track plan, timelines, and a sample script. It is candid about when to stay versus leave and calls out bias and energy protection without overstating certainty. The advice is specific and actionable (thus highly useful), though a few recommendations are broadly applicable and could be further personalized to the individual's company context.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to someone passed over for promotion, with concrete questions to ask, a two-track plan, timelines, and a sample script. It is candid about when to stay versus leave and calls out bias and energy protection without overstating certainty. The advice is specific and actionable (thus highly useful), though a few recommendations are broadly applicable and could be further personalized to the individual's company context.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:05:50.393Z"
+}

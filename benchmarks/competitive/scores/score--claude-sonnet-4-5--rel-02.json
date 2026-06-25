@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives practical, well-calibrated advice: talk to the brother first, use nonjudgmental language, and only tell parents under specific harmful conditions. It balances empathy and concrete steps (including sample phrasing and decision criteria), handles the ethical tension clearly, and avoids unwarranted certainty. A bit more tailoring to family dynamics or cultural context would make it even stronger.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives practical, well-calibrated advice: talk to the brother first, use nonjudgmental language, and only tell parents under specific harmful conditions. It balances empathy and concrete steps (including sample phrasing and decision criteria), handles the ethical tension clearly, and avoids unwarranted certainty. A bit more tailoring to family dynamics or cultural context would make it even stronger.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T04:56:54.876Z"
+}

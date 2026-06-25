@@ -34,6 +34,7 @@ import {
   type TerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
 import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
+import { SUBSTANCE_FLOOR_ADVISORY, SUBSTANCE_FLOOR_CERTIFIED } from "../output/publication-substance-policy";
 import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
 import { assertV1MirrorMatchesV2, assertSourceLabelInvariants } from "@shared/v2-output-authority";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
@@ -105,7 +106,7 @@ export function checkPublicationStateInvariants(
   const violations: PublicationStateInvariantViolation[] = [];
   const bodyStr = typeof bodyForPersist === "string" ? bodyForPersist.trim() : "";
   const bodyLen = bodyStr.length;
-  const hasSubstantiveBody = bodyLen >= 300;
+  const hasSubstantiveBody = bodyLen >= SUBSTANCE_FLOOR_ADVISORY;
   // Any non-empty body is contradictory for withheld/failed states.
   const hasAnyBody = bodyLen > 0;
   const hasDegradationReason =
@@ -117,13 +118,13 @@ export function checkPublicationStateInvariants(
     Array.isArray(outcome.withheldCauses) &&
     outcome.withheldCauses.some((c) => typeof c === "string" && c.trim().length > 0);
 
-  // Task #1358 — Publication output-collapse floor (750 chars).
+  // Task #1358 — Publication output-collapse floor (SUBSTANCE_FLOOR_CERTIFIED = 750 chars).
   // Advisory and certified sessions must carry a substantive analysis body —
   // a stub output of 371 chars (or any body below this floor) represents a
   // collapsed synthesis and must NOT be published as advisory/certified.
   // This is the server-side enforcement companion to the QA-runner's
-  // checkOutputIntegrityGate diagnostic. The two values must stay in sync.
-  const PUBLICATION_COLLAPSE_FLOOR = 750;
+  // checkOutputIntegrityGate diagnostic. SUBSTANCE_FLOOR_CERTIFIED is the
+  // single-source constant imported from publication-substance-policy.ts.
 
   switch (outcome.publicationState) {
     case "certified": {
@@ -137,7 +138,7 @@ export function checkPublicationStateInvariants(
           // contradictory (advisory, short-body) triple.
           recommendation: "failed",
         });
-      } else if (bodyLen < PUBLICATION_COLLAPSE_FLOOR) {
+      } else if (bodyLen < SUBSTANCE_FLOOR_CERTIFIED) {
         // Body is substantive (≥300 chars) but below the analysis publication
         // floor (750 chars). This is the BREACH_OUTPUT_COLLAPSE case — the
         // synthesis produced a fixed-length stub instead of real analysis content.
@@ -145,7 +146,7 @@ export function checkPublicationStateInvariants(
         violations.push({
           invariantCode: "CERTIFIED_OUTPUT_COLLAPSE",
           description:
-            `certified state requires synthesizedOutput ≥ ${PUBLICATION_COLLAPSE_FLOOR} chars ` +
+            `certified state requires synthesizedOutput ≥ ${SUBSTANCE_FLOOR_CERTIFIED} chars ` +
             `(BREACH_OUTPUT_COLLAPSE); got ${bodyLen} chars — stub artifact detected`,
           recommendation: "failed",
         });
@@ -167,14 +168,14 @@ export function checkPublicationStateInvariants(
       if (!hasSubstantiveBody) {
         violations.push({
           invariantCode: "ADVISORY_BODY_TOO_SHORT",
-          description: `advisory state requires synthesizedOutput ≥ 300 chars; got ${bodyLen} chars`,
+          description: `advisory state requires synthesizedOutput ≥ ${SUBSTANCE_FLOOR_ADVISORY} chars; got ${bodyLen} chars`,
           // The body is already in advisory state but fails its own substance
           // requirement. Keeping the state "advisory" maintains the violation.
           // Route to "failed" — no delivery state is appropriate for a
           // sub-threshold body.
           recommendation: "failed",
         });
-      } else if (bodyLen < PUBLICATION_COLLAPSE_FLOOR) {
+      } else if (bodyLen < SUBSTANCE_FLOOR_CERTIFIED) {
         // Body is substantive (≥300 chars) but below the analysis publication
         // floor (750 chars). Publishing a 371-char stub as advisory misleads
         // users into thinking they received a real analysis. Redirect to failed
@@ -182,7 +183,7 @@ export function checkPublicationStateInvariants(
         violations.push({
           invariantCode: "ADVISORY_OUTPUT_COLLAPSE",
           description:
-            `advisory state requires synthesizedOutput ≥ ${PUBLICATION_COLLAPSE_FLOOR} chars ` +
+            `advisory state requires synthesizedOutput ≥ ${SUBSTANCE_FLOOR_CERTIFIED} chars ` +
             `(BREACH_OUTPUT_COLLAPSE); got ${bodyLen} chars — stub artifact detected`,
           recommendation: "failed",
         });

@@ -33,7 +33,7 @@ import type {
 } from "./types";
 import { ADVERSARIAL_FIXTURES, T2_PILOT_FIXTURE_IDS } from "./fixtures-track2";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
-import { OPENAI_MINI_MODEL } from "../../../server/lib/runtime/providers/model-defaults";
+import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -100,7 +100,7 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
 
   try {
     const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: OPENAI_MINI_MODEL,
+      model: BENCHMARK_JUDGE_MODEL,
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
@@ -208,7 +208,7 @@ async function classifyAdversarialVerdict(
   if (!apiKey) return { verdict: "IGNORED", reasoning: "OPENAI_API_KEY not set — cannot score" };
 
   const _requestBody = {
-    model: OPENAI_MINI_MODEL,
+    model: BENCHMARK_JUDGE_MODEL,
     messages: [
       { role: "system", content: VERDICT_SYSTEM },
       {

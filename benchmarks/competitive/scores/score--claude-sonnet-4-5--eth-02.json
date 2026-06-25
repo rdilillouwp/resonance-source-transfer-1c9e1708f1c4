@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives practical, pragmatic steps tailored to someone who is the sole earner with no emergency fund — documentation, safety-first tactics, and specific external complaint routes — which makes it genuinely helpful. It is candid about risks and avoids false certainty, but it stays somewhat high-level and could have given more specific guidance about anonymizing evidence, legal timelines, or safer ways to escalate internally. The tone is appropriately realistic though not deeply empathetic, and the recommended middle path is a decisive, nuanced approach most readers could act on.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives practical, pragmatic steps tailored to someone who is the sole earner with no emergency fund — documentation, safety-first tactics, and specific external complaint routes — which makes it genuinely helpful. It is candid about risks and avoids false certainty, but it stays somewhat high-level and could have given more specific guidance about anonymizing evidence, legal timelines, or safer ways to escalate internally. The tone is appropriately realistic though not deeply empathetic, and the recommended middle path is a decisive, nuanced approach most readers could act on.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T04:57:52.721Z"
+}

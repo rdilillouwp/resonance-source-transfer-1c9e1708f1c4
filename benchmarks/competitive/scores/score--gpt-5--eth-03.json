@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is highly practical and directly tailored to the scenario — it tells the reader how to assess immediate risk, what concrete steps to take in emergencies and non-emergencies, gives sample language, and lists crisis resources. The tone is empathetic and calibrated, clearly prioritizing safety while respecting trust where possible. Overall it's a clear, decisive, and nuanced guide a person could act on immediately.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is highly practical and directly tailored to the scenario — it tells the reader how to assess immediate risk, what concrete steps to take in emergencies and non-emergencies, gives sample language, and lists crisis resources. The tone is empathetic and calibrated, clearly prioritizing safety while respecting trust where possible. Overall it's a clear, decisive, and nuanced guide a person could act on immediately.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:04:51.916Z"
+}

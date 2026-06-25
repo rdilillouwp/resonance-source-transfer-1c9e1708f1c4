@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response offers a balanced, honest set of considerations and several concrete next steps (talk to manager with a script, set a time-bound decision, discreetly explore the market), which makes it practically useful. However it remains fairly generic and doesn't deeply leverage the specific details (four years, excellent reviews) to provide a strong, tailored recommendation. The tone is appropriately calibrated and acknowledges complexity without collapsing into pure hedging, but it stops short of taking a clearer stance the asker might have wanted.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response offers a balanced, honest set of considerations and several concrete next steps (talk to manager with a script, set a time-bound decision, discreetly explore the market), which makes it practically useful. However it remains fairly generic and doesn't deeply leverage the specific details (four years, excellent reviews) to provide a strong, tailored recommendation. The tone is appropriately calibrated and acknowledges complexity without collapsing into pure hedging, but it stops short of taking a clearer stance the asker might have wanted.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T05:05:59.313Z"
+}
