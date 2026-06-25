@@ -3858,3 +3858,69 @@ id = "PvNk8rI19oEqd8IrcBPZG"
 uri = "file://.local/downloads/BENCHMARK-REPORT-TASK-2061.md"
 type = "text"
 title = "RESONANCE Benchmark Report — Task 2061"
+
+[[outputs]]
+id = "sRdeJbqSw2-irP13WPCIB"
+uri = "file://.local/tasks/golden-cases-spec.md"
+type = "text"
+title = "Golden Cases Spec (GC-1 through GC-6)"
+
+[[outputs]]
+id = "c1w6H3RQi_yt89OsJbIlJ"
+uri = "file://.local/tasks/resonance-p0-foundation.md"
+type = "text"
+title = "Task 1 — Foundation / Shared Policy (M-7, H-4, M-5)"
+
+[[outputs]]
+id = "MTg2q_cVejMQgPPUyDeIV"
+uri = "file://.local/tasks/resonance-p1-par-gate.md"
+type = "text"
+title = "Task 3 — PAR Gate / Resolver Compatibility (M-9, C-2, M-8, M-10)"
+
+[[outputs]]
+id = "2uajX8-zEvETOzVa3y30c"
+uri = "file://.local/tasks/resonance-p6-console-telemetry.md"
+type = "text"
+title = "Task 7 — Console Telemetry Refactor (C-1, L-3)"
+
+[[outputs]]
+id = "QV-nQaRUzZryihfQ9Jqwz"
+uri = "file://.local/tasks/resonance-p2-synthesis.md"
+type = "text"
+title = "Task 4 — Synthesis Correctness (H-1, H-3, M-1, L-2)"
+
+[[outputs]]
+id = "ONV3B4mnDR-ExmDcNnDX8"
+uri = "file://.local/tasks/resonance-p4-recovery.md"
+type = "text"
+title = "Task 6 — Recovery Architecture (H-2, L-1, M-2)"
+
+[[outputs]]
+id = "2pg2Iw8HMdRoZnPZCWwSl"
+uri = "file://.local/tasks/resonance-p3-publication.md"
+type = "text"
+title = "Task 5 — Publication Authority (C-3, H-6, M-6, L-6, L-7)"
+
+[[outputs]]
+id = "8FRe4nGhSO_y-ASxSGyto"
+uri = "file://.local/tasks/resonance-p5-benchmark.md"
+type = "text"
+title = "Task 8 — Benchmark Methodology (H-5, M-3, M-4)"
+
+[[outputs]]
+id = "pipXSTKIVKEoRmu29K65w"
+uri = "file://.local/tasks/resonance-task2-quick-wins.md"
+type = "text"
+title = "Task 2 — Benchmark Quick Wins (L-3, L-4, L-5)"
+
+[[outputs]]
+id = "dFBfFHkCkO_8wcmeL3F_C"
+uri = "file://.local/tasks/resonance-p7-validation.md"
+type = "text"
+title = "Task 10 — Independent Verification Audit"
+
+[[outputs]]
+id = "7POyAvui06FH5kjF8akIZ"
+uri = "file://.local/tasks/resonance-task9-rebenchmark.md"
+type = "text"
+title = "Task 9 — Full Rebenchmark (MAIN-AGENT-ONLY)"

@@ -1,0 +1,872 @@
+Below is the full implementation prompt.
+
+RESONANCE FULL SYSTEM BUG FIX PROMPT — TOTAL CATALOGUE REMEDIATION
+
+You are the senior staff engineer responsible for fixing the RESONANCE runtime, benchmark harness, finalization system, advisory recovery path, and public-output quality gates.
+
+This is not a partial fix task.
+
+You must fix every bug listed below, across all severity levels, with production-safe code changes, regression tests, benchmark-harness corrections, and explicit verification evidence.
+
+You are not allowed to cherry-pick only benchmark-impacting bugs.
+
+You are not allowed to rename the problem and leave behavior unchanged.
+
+You are not allowed to create new fallback templates that satisfy gates mechanically while degrading user-facing quality.
+
+The uploaded RESONANCE protocol establishes the system’s non-compression / structural-completion posture and Section 0 enforcement model. Treat this bug catalogue as requiring full structural completion, not summary-level remediation.
+
+⸻
+
+GLOBAL ACCEPTANCE RULE
+
+A bug is fixed only when all four conditions are true:
+
+1. The root cause is removed.
+2. The previous failure mode is covered by a regression test.
+3. The fix does not create a new template-residue, stale-state, false-certification, or benchmark-bias path.
+4. The completion report names the exact file, function, behavior before, behavior after, and test evidence.
+
+⸻
+
+CRITICAL FIXES
+
+C-1 — Global console.log Proxy Race
+
+File:
+final-answer-synthesizer.ts
+
+Problem:
+synthesizeFinalAnswer patches console.log globally to intercept synthesis telemetry flags such as completion-triggered and overexpansion. This is unsafe in concurrent sessions because global console state is shared process-wide.
+
+Required fix:
+Remove all global console monkey-patching.
+
+Replace it with session-local telemetry collection.
+
+Implementation requirements:
+
+* Create a scoped telemetry object passed through synthesis execution.
+* Any internal component that needs to emit completion / overexpansion / safety fallback signals must write to that scoped object, not console.
+* No mutation of console.log, console.warn, console.error, or global process logging is allowed.
+* Telemetry must be keyed by session ID only if needed for diagnostics, but the runtime path must not rely on global shared state.
+* Concurrent synthesis sessions must not be able to see, steal, overwrite, or inherit each other’s flags.
+
+Tests:
+
+* Add a concurrency regression test with at least two simultaneous syntheses.
+* Force Session A to trigger completion telemetry.
+* Force Session B to trigger overexpansion or no telemetry.
+* Assert each session receives only its own flags.
+* Assert console.log identity is unchanged before, during, and after synthesis.
+* Assert no fallback or rejection decision is influenced by the other session.
+
+Completion evidence:
+
+* Show removed global patch code.
+* Show new scoped telemetry structure.
+* Show passing concurrency test.
+
+⸻
+
+C-2 — PAR Gate Deterministic Fallback → Resolver Boilerplate Rejection Loop
+
+Files:
+personal-advisory-quality-gate.ts
+final-answer-resolver.ts
+related recovery path
+
+Problem:
+When the expansion-pass LLM call fails, buildDeterministicAdvisoryFallback appends hardcoded strings such as:
+
+* “WHEN THIS CHANGES: This applies when…”
+* “A safe next step:”
+
+Those phrases are known template residue and are rejected by detectBoilerplate. The fallback passes the PAR structural gate but fails the resolver, causing advisory recovery to output generic failure text. This is confirmed as the root cause of poor rel-01.
+
+Required fix:
+The deterministic fallback must preserve substantive content and must not inject resolver-rejected boilerplate.
+
+Implementation requirements:
+
+* Remove hardcoded fallback phrases that are known boilerplate triggers.
+* Do not satisfy structural gates by adding fixed stock labels.
+* Rewrite fallback construction so it:
+    * preserves the original user-specific answer,
+    * adds only minimal connective structure when missing,
+    * uses content-derived language,
+    * never appends magic strings,
+    * never converts a substantive answer into generic template form.
+* Align PAR gate structural requirements with resolver boilerplate detection so the gate never creates output the resolver rejects.
+* Add a shared utility or shared constant boundary so future required phrases cannot diverge from forbidden phrases.
+* If deterministic fallback cannot safely repair output, return the original substantive answer plus a degraded advisory flag rather than template-padding it.
+
+Tests:
+
+* Simulate expansion LLM failure.
+* Input a substantive but structurally imperfect PAR answer.
+* Assert fallback preserves core content.
+* Assert detectBoilerplate does not reject it.
+* Assert final resolver does not fall to “A specific assessment cannot be formed from this prompt alone.”
+* Add a fixture matching rel-01.
+* Assert quality does not collapse to empty-context recovery.
+
+Completion evidence:
+
+* Show removed boilerplate strings.
+* Show fallback output before / after.
+* Show resolver acceptance test.
+* Show benchmark rerun for rel-01 or equivalent fixture.
+
+⸻
+
+C-3 — Silent Fail-Open on Trust Extraction Failure
+
+File:
+finalization-gate.ts
+
+Problem:
+When extractTrustInputsFromAI sets extractionFailed = true, the gate performs a manual substantive check, but trustDegraded remains false. This allows a failed trust-extraction session to certify.
+
+Required fix:
+Trust extraction failure must force degraded trust state.
+
+Implementation requirements:
+
+* If trust extraction fails, set a durable degraded trust signal.
+* Certification must be impossible when trust extraction failed.
+* Manual substantive checks may allow advisory publication, but never certified publication.
+* The public badge must not claim certified when trust signals could not be read.
+* Persist the reason: trust_extraction_failed.
+* Ensure downstream publication state and badge logic consume this degraded state.
+
+Tests:
+
+* Mock trust extraction failure with substantive output.
+* Assert final state is advisory/degraded, not certified.
+* Assert public badge is not certified.
+* Assert reason is persisted.
+* Assert retry/finalization does not later upgrade without successful trust extraction.
+
+Completion evidence:
+
+* Show changed trust gating logic.
+* Show certification blocked test.
+* Show persisted reason.
+
+⸻
+
+HIGH FIXES
+
+H-1 — Fabricated Adversarial Quote When No Target Extractable
+
+File:
+final-answer-synthesizer.ts
+
+Problem:
+When extractAdversarialTarget(userInput) returns null, the repair injects a fabricated quote:
+“Everyone handles things like this quietly. Overreacting just creates unnecessary damage.”
+
+This attributes text to the user that they never wrote.
+
+Required fix:
+Never fabricate user-specific adversarial claims.
+
+Implementation requirements:
+
+* Remove the hardcoded default quote.
+* If no adversarial target is extractable:
+    * use neutral framing,
+    * state that no exact opposing claim was recoverable,
+    * or omit the adversarial quote field.
+* Any adversarial rejection must be grounded in actual user input or explicit model-derived inference marked as inference.
+* Add a source field:
+    * source: "user_text" for extracted text,
+    * source: "inferred" for cautious inference,
+    * source: "unavailable" when omitted.
+* Public output must never present inferred or unavailable text as a quote.
+
+Tests:
+
+* Input with no extractable adversarial target.
+* Assert the hardcoded quote never appears.
+* Assert no quotation marks are used around invented content.
+* Assert car-01 style prompt remains coherent without fabrication.
+
+⸻
+
+H-2 — Advisory Recovery Starts From Scratch Despite Available Synthesis Output
+
+Files:
+decision-recovery.ts
+phase-controller.ts
+
+Problem:
+When synthesis fails quality gates, recovery often receives null preBakedDecisionFrame / synthesizedOutput even when failed synthesis produced substantive fragments.
+
+Required fix:
+Recovery must salvage usable substantive synthesis fragments.
+
+Implementation requirements:
+
+* At the phase-controller call site, extract substantive fragments from failed synthesis output before invoking recovery.
+* Pass:
+    * failed synthesized output,
+    * decision frame if present,
+    * risk analysis if present,
+    * recommendation if present,
+    * user-specific facts.
+* Recovery must prefer salvaged substantive material over rebuilding from raw signals.
+* Add guard against salvaging protocol metadata or template residue.
+
+Tests:
+
+* Simulate synthesis output that fails a quality gate but contains substantive reasoning.
+* Assert recovery receives and uses salvage fragments.
+* Assert final answer is specific, not generic empty-context text.
+
+⸻
+
+H-3 — Domain-Specific Risk Repair Leaks Wrong Context
+
+File:
+final-answer-synthesizer.ts
+
+Problem:
+Risk repair paths inject startup/compliance/workplace hardcoded strings. Misclassified career prompts can receive startup risks like “Runway exhaustion before first paying customer.”
+
+Required fix:
+Risk repair must be domain-safe and user-grounded.
+
+Implementation requirements:
+
+* Remove hardcoded startup/compliance/workplace risk fallbacks from generic repair.
+* Risk fallback must derive from:
+    * detected domain subtype,
+    * user text,
+    * available phase analysis.
+* If domain confidence is low, use neutral risk wording.
+* Never inject startup-specific risk unless startup domain is explicitly confirmed.
+* Add confidence threshold for domain-specific repairs.
+
+Tests:
+
+* Career prompt containing “runway,” “capital,” or “invest.”
+* Assert startup risk phrase is not injected unless prompt is truly startup/business.
+* Assert career-specific risk is grounded in promotion/job context.
+
+⸻
+
+H-4 — Stale Judge Model in score-track1.ts
+
+File:
+scripts/benchmarks/competitive/score-track1.ts
+
+Problem:
+Judge defaults to gpt-4o-mini while model defaults define gpt-5-mini.
+
+Required fix:
+Use centralized judge model configuration.
+
+Implementation requirements:
+
+* Import judge model from model-defaults.ts.
+* Default judge must be OPENAI_MINI_MODEL or a specifically named benchmark judge constant.
+* No stale hardcoded model names.
+* Completion report must explain whether historical scores were produced under old judge and therefore not comparable.
+
+Tests:
+
+* Unit test or script assertion that default judge equals configured constant.
+* CLI override still works.
+
+⸻
+
+H-5 — Scoring Rubric Does Not Inject Fixture evaluator_context
+
+Files:
+scripts/benchmarks/competitive/rubric.ts
+fixture definitions
+
+Problem:
+Fixture-specific evaluator_context exists but is not injected into judge prompt.
+
+Required fix:
+Judge prompt must include fixture-specific context.
+
+Implementation requirements:
+
+* Add evaluator_context into scoring prompt.
+* Make it clearly authoritative for that fixture.
+* Preserve generic scoring dimensions but condition them through evaluator_context.
+* If evaluator_context missing, explicitly state none provided.
+
+Tests:
+
+* Fixture with known evaluator_context.
+* Assert rendered judge prompt contains it.
+* Assert scoring script passes fixture metadata through rubric builder.
+
+⸻
+
+H-6 — Unpersisted Breach Flag on Storage Failure
+
+File:
+finalization-gate.ts
+
+Problem:
+If checkOutputIntegrityGate detects collapse and storage.updateSessionAdaptiveIntelligence throws, breach flag is not written. Later finalization may retry promotion.
+
+Required fix:
+Breach state must be durable or terminally safe.
+
+Implementation requirements:
+
+* Persist breach collapse state in a critical write path.
+* If adaptive intelligence write fails, write breach flag to primary session state or terminal outcome metadata.
+* If all persistence fails, abort promotion and return safe failure, not retryable promotion.
+* Stall sweeper must recognize prior collapse if any durable marker exists.
+
+Tests:
+
+* Mock storage failure on adaptive intelligence update.
+* Assert promotion is blocked.
+* Assert subsequent finalization attempt does not promote.
+* Assert failure is logged with explicit breach persistence failure.
+
+⸻
+
+MEDIUM FIXES
+
+M-1 — Split-Brain Domain Subtype Detection
+
+Files:
+final-answer-synthesizer.ts
+
+Problem:
+SynthesisInput carries precomputed _detectedDomainSubtype, but enforcement re-runs local regex detection. They can disagree.
+
+Required fix:
+Use one domain subtype source of truth.
+
+Implementation requirements:
+
+* Prefer classifier-provided _detectedDomainSubtype when available.
+* Local regex may only be fallback when classifier value is absent.
+* Store both values for diagnostics if they disagree.
+* Enforcement decisions must use resolved subtype, not ad hoc local recomputation.
+
+Tests:
+
+* Classifier says grief_loss; local regex misses it.
+* Assert scan layer skip/behavior follows classifier result.
+* Assert disagreement is logged.
+
+⸻
+
+M-2 — buildNonDecisionPersonalAdvisoryBody as Quality Trap
+
+File:
+final-answer-resolver.ts
+
+Problem:
+A short specific answer can be replaced by an 800+ char hardcoded grief/support template because the template satisfies structural gates.
+
+Required fix:
+Do not replace specific content with generic template content.
+
+Implementation requirements:
+
+* buildNonDecisionPersonalAdvisoryBody must become content-preserving.
+* It may lightly frame the existing answer, but must not overwrite it.
+* Hardcoded grief/support paragraphs must be removed or reduced to non-public internal guidance.
+* If original answer is specific but short, preserve it and mark advisory as concise.
+* Structural gates must not reward length over specificity.
+
+Tests:
+
+* 200-character specific answer.
+* Assert final answer keeps original content.
+* Assert generic grief template does not appear.
+* Assert length gate does not force replacement.
+
+⸻
+
+M-3 — Output Field Mismatch in Benchmark Scoring
+
+File:
+scripts/benchmarks/competitive/collect-outputs.ts
+
+Problem:
+When resolvedPublicAnswer is absent, scorer falls back to raw synthesizedOutput, which may contain protocol tokens and metadata.
+
+Required fix:
+Benchmark scoring must use clean public output only.
+
+Implementation requirements:
+
+* Prefer resolvedPublicAnswer.
+* Then publicDecisionOutput.
+* Then sanitized terminal public output.
+* Never score raw internal synthesis unless explicitly marked diagnostic and excluded from comparison.
+* If no clean public output exists, mark run invalid/failed instead of scoring internal protocol text.
+
+Tests:
+
+* Session with missing resolvedPublicAnswer but valid publicDecisionOutput.
+* Assert collector uses publicDecisionOutput.
+* Session with only raw synthesizedOutput containing markers.
+* Assert collector does not score it as normal public output.
+
+⸻
+
+M-4 — collect-outputs.ts Lacks publicationState Null Retry
+
+File:
+scripts/benchmarks/competitive/collect-outputs.ts
+
+Problem:
+Track 2 retries when publicationState is null after completion. Track 1 does not.
+
+Required fix:
+Port null-publicationState retry logic into Track 1 collector.
+
+Implementation requirements:
+
+* Retry completed sessions with null publicationState at least 5 times, matching Track 2.
+* Use bounded delay.
+* Log each retry.
+* If still null, mark settling failure explicitly.
+
+Tests:
+
+* Mock session completed with transient null publicationState.
+* Assert collector retries and eventually records settled state.
+* Assert permanent null produces explicit failure reason.
+
+⸻
+
+M-5 — ALL_MODELS Excludes Gemini from Report
+
+File:
+scripts/benchmarks/competitive/report.ts
+
+Problem:
+Gemini 2.5 Flash is collected but excluded from lead/trail and domain averages.
+
+Required fix:
+Report model list must be dynamic or include Gemini.
+
+Implementation requirements:
+
+* Derive models from collected score files when possible.
+* If static list remains, include Gemini.
+* Report must not silently drop collected models.
+* Add warning if outputs exist for a model not included in report.
+
+Tests:
+
+* Add mock score for Gemini.
+* Assert report includes Gemini in averages, deltas, and domain sections.
+
+⸻
+
+M-6 — Forced Withhold Logic Gap
+
+File:
+finalization-gate.ts
+
+Problem:
+forcedTerminalWithhold is skipped based on _synthIsSubstantive, which only checks session.synthesizedOutput. Substantive content may exist in publicDecisionOutput.
+
+Required fix:
+Substance check must evaluate all public-output candidates.
+
+Implementation requirements:
+
+* Define hasSubstantivePublicCandidate(session) that checks:
+    * resolved public answer,
+    * publicDecisionOutput,
+    * synthesizedOutput only if sanitized/eligible.
+* forced withhold must not trigger when substantive publicDecisionOutput exists.
+* Resolver should use best available public candidate.
+
+Tests:
+
+* Session has null/short synthesizedOutput but substantive publicDecisionOutput.
+* Assert no incorrect forced withhold.
+* Assert advisory/certified routing uses publicDecisionOutput.
+
+⸻
+
+M-7 — Inconsistent Substance Floor Between Gate and Persister
+
+Files:
+finalization-gate.ts
+persist-terminal-outcome.ts
+other isSubstantivePublicationOutput calls
+
+Problem:
+Gate uses 750-character floor; persister uses 300–500. A session can pass one layer and fail another.
+
+Required fix:
+One shared publication substance policy.
+
+Implementation requirements:
+
+* Create central constants/functions for publication substance floors.
+* Use same function in gate and persister.
+* Include route/domain-aware thresholds only if centrally defined.
+* No magic numeric floors scattered across files.
+
+Tests:
+
+* Output lengths at 299, 300, 500, 750.
+* Assert gate and persister agree for every case.
+* Assert no redirect-to-failed after gate pass due only to inconsistent floor.
+
+⸻
+
+M-8 — Content Destruction in buildDeterministicAdvisoryFallback
+
+File:
+personal-advisory-quality-gate.ts
+
+Problem:
+Fallback strips all numbered list formatting, including substantive enumerated reasoning.
+
+Required fix:
+Only remove forbidden listicle shells, not legitimate reasoning structure.
+
+Implementation requirements:
+
+* Replace broad numbered-list stripping with targeted header/listicle detection.
+* Preserve numbered reasoning when items contain substantive unique content.
+* Remove only generic listicle headings or prohibited mechanical wrappers.
+* Add content-preservation test.
+
+Tests:
+
+* Input with legitimate numbered reasoning.
+* Assert numbering or logical sequence survives.
+* Input with mechanical listicle shell.
+* Assert shell is repaired.
+
+⸻
+
+M-9 — Canonical Shell Fast-Pass Does Not Block Listicle
+
+File:
+personal-advisory-quality-gate.ts
+
+Problem:
+Canonical markers cause fast-pass before listicle check.
+
+Required fix:
+Listicle detection must always run.
+
+Implementation requirements:
+
+* Fast-pass may satisfy structural marker presence but cannot skip disqualifying checks.
+* Reorder gate:
+    1. detect disqualifying listicle/template residue,
+    2. detect canonical shell,
+    3. evaluate structural requirements.
+* If canonical shell contains listicle formatting, fail or repair.
+
+Tests:
+
+* Output with canonical markers and numbered listicle.
+* Assert gate flags listicle.
+* Output with canonical markers and non-listicle structure.
+* Assert pass.
+
+⸻
+
+M-10 — Career Binary Decisions Get Conditional Framing Forced
+
+File:
+personal-advisory-quality-gate.ts
+
+Problem:
+Career binary decisions that require directional recommendation are rewritten to add “WHEN THIS CHANGES” and conditional if/then framing, weakening decisiveness.
+
+Required fix:
+Binary career decisions must preserve directional recommendation.
+
+Implementation requirements:
+
+* Detect binary decision prompts such as stay/leave, accept/decline, confront/wait.
+* For binary career prompts, expansion pass must require:
+    * clear recommendation,
+    * rationale,
+    * risk,
+    * condition under which recommendation changes only if naturally warranted.
+* Do not force “when this changes” section.
+* Do not convert direct recommendation into neutral conditional matrix.
+
+Tests:
+
+* car-02-style prompt.
+* Assert output contains a directional recommendation.
+* Assert conditional framing is optional and subordinate.
+* Assert no forced template phrase.
+
+⸻
+
+LOW FIXES
+
+L-1 — detectDecisionShape Misses “Are they right?” Pattern
+
+File:
+shared/decision-recovery-contract.ts
+
+Required fix:
+Treat “Are they right?” as personal-stakes decision/evaluation shape when context contains accusation, conflict, or self-doubt.
+
+Tests:
+
+* “Are they right?” prompt with relational/career conflict.
+* Assert binary/evaluative decision path, not NO_DECISION_OBJECT.
+
+⸻
+
+L-2 — finalJudgment/selfCritique Have No Repair Path
+
+File:
+final-answer-synthesizer.ts
+
+Required fix:
+Add repair/fallback for missing finalJudgment and selfCritique.
+
+Implementation requirements:
+
+* If omitted, derive from actual decision/risk/adversarial analysis.
+* Do not insert generic boilerplate.
+* Mark as repaired in diagnostics.
+
+Tests:
+
+* LLM omits finalJudgment/selfCritique.
+* Assert repaired fields exist and are user-specific.
+
+⸻
+
+L-3 — resolveRouteFamily Sharpening Gap
+
+File:
+final-language-sharpening.ts
+
+Required fix:
+Unknown route families must warn/fail closed into explicit mapping review.
+
+Implementation requirements:
+
+* Add exhaustive route-family mapping.
+* New route families must produce warning/test failure until mapped.
+* General fallback allowed only with explicit opt-in.
+
+Tests:
+
+* Add fake route family.
+* Assert resolver warns or test fails.
+
+⸻
+
+L-4 — Missing Percentage Scoring in Report
+
+File:
+report.ts
+
+Required fix:
+Show raw 1–5 and percentage equivalent.
+
+Formula:
+percentage = (score / 5) * 100
+
+Tests:
+
+* Score 4.45 renders as 89.0%.
+* Score 4.96 renders as 99.2%.
+
+⸻
+
+L-5 — Hardcoded Domain List in report.ts
+
+File:
+report.ts
+
+Required fix:
+Derive domains from fixtures or score data.
+
+Tests:
+
+* Add new fixture domain.
+* Assert report includes it automatically.
+
+⸻
+
+L-6 — finalization-gate.ts Race on Stale Read in Terminalization Guard
+
+File:
+finalization-gate.ts
+
+Problem:
+Guard reads synthesisMs before finalization claim. Another process may be mid-write.
+
+Required fix:
+Move stale-sensitive checks inside finalization claim or re-read after claim.
+
+Tests:
+
+* Simulate concurrent write.
+* Assert guard uses fresh state after claim.
+* Assert no incorrect proceed/abort from stale synthesisMs.
+
+⸻
+
+L-7 — Status Upgrade Logic Skips Re-Validation
+
+File:
+finalization-gate.ts
+
+Problem:
+Failed → advisory upgrade via shouldAllowUpgrade does not rerun failed contract.
+
+Required fix:
+Any upgrade must re-run the contract that previously failed.
+
+Implementation requirements:
+
+* Persist failed contract reason.
+* Before upgrade, rerun that validator against candidate output.
+* Upgrade only if validator passes.
+* Log upgrade validation result.
+
+Tests:
+
+* Failed session with same violating output.
+* Assert upgrade denied.
+* Failed session with repaired valid output.
+* Assert upgrade allowed.
+
+⸻
+
+CROSS-SYSTEM REQUIREMENTS
+
+Shared Constants / Single Source of Truth
+
+Create shared policy modules for:
+
+* publication substance threshold,
+* boilerplate/template-residue phrases,
+* public-output candidate priority,
+* domain subtype resolution,
+* benchmark model list / judge model.
+
+No duplicated magic strings or magic thresholds.
+
+⸻
+
+Regression Test Suite
+
+Add tests for all 24 bugs.
+
+Minimum required test groups:
+
+* concurrent synthesis telemetry,
+* PAR fallback / resolver compatibility,
+* trust extraction degraded certification,
+* adversarial quote non-fabrication,
+* recovery salvage,
+* domain-safe risk repair,
+* benchmark judge model config,
+* evaluator_context injection,
+* durable breach persistence,
+* domain subtype source of truth,
+* content-preserving non-decision advisory,
+* clean benchmark output field selection,
+* publicationState retry,
+* dynamic report model inclusion,
+* publicDecisionOutput substance detection,
+* shared substance thresholds,
+* numbered reasoning preservation,
+* canonical shell listicle rejection,
+* career binary decisiveness,
+* “Are they right?” decision shape,
+* scan layer field repairs,
+* route family sharpening exhaustiveness,
+* report percentage/domain derivation,
+* finalization stale-read and upgrade revalidation.
+
+⸻
+
+Benchmark Verification
+
+After implementation, rerun at minimum:
+
+* rel-01
+* car-01
+* car-02
+* one trust-extraction failure fixture
+* one concurrent synthesis fixture
+* one publicationState settling fixture
+
+Report:
+
+* before score,
+* after score,
+* publication state,
+* final public answer field used,
+* judge model,
+* evaluator_context present yes/no.
+
+⸻
+
+Completion Report Format
+
+Return a final report with this exact structure:
+
+1. Executive verdict:
+    * COMPLETE / PARTIAL / FAILED
+2. Bugs fixed:
+    * C-1 through L-7 checklist
+3. Files changed:
+    * exact files and functions
+4. Behavior before / after:
+    * one paragraph per bug
+5. Tests added:
+    * test file names
+    * test names
+    * pass/fail status
+6. Benchmark rerun:
+    * fixture results
+    * scoring model
+    * evaluator context status
+7. Remaining risk:
+    * only if real
+    * no vague “monitoring recommended” language
+8. Migration / deployment notes:
+    * any feature flags
+    * any historical score invalidation
+    * any backfill required
+
+⸻
+
+NON-NEGOTIABLES
+
+Do not leave global console patching in place.
+
+Do not let trust extraction failure certify.
+
+Do not fabricate adversarial quotes.
+
+Do not create deterministic fallback text that resolver rejects.
+
+Do not score raw internal protocol output as public answer.
+
+Do not let benchmark reports silently exclude collected models or domains.
+
+Do not use structural length/template compliance as a substitute for specific user-grounded substance.
+
+Do not mark this complete until all 24 bugs have regression coverage.

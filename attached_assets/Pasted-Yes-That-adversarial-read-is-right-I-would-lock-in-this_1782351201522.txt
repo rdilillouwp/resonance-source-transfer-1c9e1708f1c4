@@ -1,0 +1,519 @@
+Yes. That adversarial read is right. I would lock in this corrected dependency graph, not the prior one.
+
+RESONANCE REMEDIATION PROGRAM — CORRECTED DEPENDENCY GRAPH
+
+Core Correction
+
+This program is dependency-based, not severity-based.
+
+Soft dependencies are not allowed.
+
+Every dependency below is either:
+
+* HARD DEPENDENCY
+* INDEPENDENT
+* MAIN-AGENT ONLY
+
+No “preferred” or “strongly recommended” language should be used in task prompts.
+
+⸻
+
+TASK 0 — Universal Engineering Directive
+
+Type:
+Foundational instruction
+
+Depends on:
+None
+
+Applies to:
+Every task agent
+
+Purpose:
+Every task starts with the same engineering contract:
+
+* read full task before coding
+* dependency analysis before edits
+* call graph analysis
+* root cause analysis
+* regression tests
+* no benchmark gaming
+* no hidden workarounds
+* completion audit
+
+⸻
+
+TASK 1 — Foundation / Shared Policy
+
+Type:
+Implementation task
+
+Depends on:
+Task 0
+
+Fixes:
+
+* M-7 — shared substance floors
+* H-4 — centralized judge model
+* M-5 — dynamic model inclusion / Gemini inclusion
+* Gemini parameter fairness issue
+
+Important implementation detail:
+Do not import benchmark config from server aliases if scripts run under raw npx tsx.
+
+The benchmark scorer must use a config path that works at runtime.
+
+Acceptable strategies:
+
+1. Create scripts/benchmarks/competitive/benchmark-config.ts
+2. Or create a shared config file reachable by relative import from both runtime and scripts
+3. Or use a relative import and verify it works under npx tsx
+
+Completion must include:
+
+* proof the scorer runs under the same command used in benchmarks
+* no unresolved alias dependency
+
+⸻
+
+TASK 2 — Benchmark Quick Wins
+
+Type:
+Implementation task
+
+Depends on:
+Task 1
+
+Fixes:
+
+* L-3 — route family sharpening exhaustiveness
+* L-4 — percentage scoring
+* L-5 — dynamic domain list
+
+Scope:
+Only small report / script / mapping fixes.
+
+Do not modify runtime synthesis logic.
+
+Do not modify finalization logic.
+
+Can run in parallel with:
+
+* Task 3
+* Task 5
+* Task 7
+* Task 8
+
+⸻
+
+TASK 3 — PAR Gate / Resolver Compatibility
+
+Type:
+Implementation task
+
+Depends on:
+Task 1
+
+Fixes:
+
+* M-9 — listicle check always runs
+* C-2 — PAR fallback boilerplate loop
+* M-8 — preserve numbered reasoning
+* M-10 — career binary decisiveness
+
+Owns:
+
+* personal-advisory-quality-gate.ts
+* final-answer-resolver.ts
+* advisory vocabulary / boilerplate shared constants
+* detectBoilerplate audit
+
+Does NOT own:
+
+* broad changes inside final-answer-synthesizer.ts
+
+If a change in final-answer-synthesizer.ts appears necessary, stop and document it for Task 4.
+
+Completion must include:
+
+* detectBoilerplate audit
+* shared vocabulary boundary
+* PAR logging path
+* regression tests for rel-01 and car-02-style behavior
+
+Can run in parallel with:
+
+* Task 2
+* Task 5
+* Task 7
+* Task 8
+
+Task 4 and Task 6 must wait for Task 3.
+
+⸻
+
+TASK 4 — Synthesis Correctness
+
+Type:
+Implementation task
+
+HARD DEPENDENCY:
+Task 3
+
+Fixes:
+
+* H-1 — no fabricated adversarial quote
+* H-3 — domain-safe risk repair
+* M-1 — single domain subtype source of truth
+* L-2 — finalJudgment / selfCritique repair
+
+Owns:
+
+* final-answer-synthesizer.ts
+* synthesis repair logic
+* domain repair logic
+* scan-layer field repairs
+
+Reason for dependency:
+Task 3 and Task 4 both touch synthesis-adjacent behavior. Task 4 must run after Task 3 to avoid merge conflict and contradictory fallback assumptions.
+
+Can run in parallel with:
+
+* Task 6 after Task 3, if file ownership does not overlap
+
+⸻
+
+TASK 5 — Publication Authority / Finalization
+
+Type:
+Implementation task
+
+HARD DEPENDENCY:
+Task 1
+
+Fixes:
+
+* C-3 — trust extraction fail-open
+* H-6 — durable breach flag
+* M-6 — substance across all public candidates
+* L-6 — stale read in terminalization guard
+* L-7 — upgrade revalidation
+
+Owns:
+
+* finalization-gate.ts
+* publication-state authority
+* trust degradation
+* breach persistence
+* upgrade validation
+* DB backfill script creation
+
+Important L-7 rule:
+Upgrade revalidation must be rule-based only.
+
+Do not invoke an LLM from stall sweeper upgrade validation.
+
+If the original failed validator was LLM-based:
+
+* deny upgrade,
+* log reason,
+* do not call the LLM.
+
+Legacy session guard:
+If failedContractReason is missing on old sessions:
+
+* do not throw,
+* use explicit legacy path,
+* log that revalidation was skipped due to missing historical reason.
+
+C-3 DB backfill execution model:
+Task agent writes and tests the backfill script against dev/local data only.
+
+Main agent/operator executes production backfill after merge.
+
+Task agent completion must include:
+
+* script path
+* dry-run behavior
+* local/dev validation
+* expected production execution command
+* exact fields mutated
+* audit log behavior
+
+Task agent must not claim production backfill was executed unless it actually has production access and evidence.
+
+Can run in parallel with:
+
+* Task 2
+* Task 3
+* Task 7
+* Task 8
+
+⸻
+
+TASK 6 — Recovery Architecture
+
+Type:
+Implementation task
+
+HARD DEPENDENCY:
+Task 3
+
+Fixes:
+
+* H-2 — advisory recovery salvage thresholds
+* L-1 — “Are they right?” decision shape
+* M-2 — content-preserving non-decision advisory body
+
+Reason for hard dependency:
+Task 3 changes PAR fallback output shape. Recovery salvage logic must be written against the new preserved/degraded fallback behavior, not the old boilerplate fallback.
+
+Required salvage threshold:
+Only salvage failed synthesis fragments if all are true:
+
+* minimum substantive length met
+* no protocol metadata markers
+* no template residue
+* source passed at least one prior phase that produced phase-passed output
+* same adversarial/prompt-injection scan passes
+* fragment maps to a known section such as recommendation, rationale, risk, or decision frame
+
+If thresholds fail:
+
+* use clean raw signals,
+* do not inject failed synthesis content.
+
+Can run in parallel with:
+
+* Task 4 only if file ownership is distinct
+
+⸻
+
+TASK 7 — Console Telemetry Refactor
+
+Type:
+Separate implementation task
+
+Depends on:
+Task 0 only
+
+Fixes:
+
+* C-1 — global console.log proxy race
+
+Owns:
+
+* synthesis telemetry plumbing
+* console proxy removal
+
+Does not depend on:
+
+* benchmark methodology
+* publication logic
+* PAR gate fixes
+* finalization fixes
+
+Acceptance:
+
+* no console monkey-patching remains
+* console.log identity unchanged before/during/after synthesis
+* scoped synthesis telemetry introduced
+* telemetry cannot cross sessions
+* no benchmark-score claims attached to this task
+
+Can run in parallel with:
+
+* Task 1
+* Task 2
+* Task 3
+* Task 5
+* Task 8
+
+But if Task 4 is already modifying final-answer-synthesizer.ts, coordinate merge order manually.
+
+⸻
+
+TASK 8 — Benchmark Methodology
+
+Type:
+Implementation task
+
+HARD DEPENDENCY:
+Task 1
+
+Fixes:
+
+* H-5 — evaluator_context injection
+* M-3 — clean public output selection
+* M-4 — publicationState null retry
+
+Important M-3 definition:
+“Sanitized terminal public output” must be explicitly defined before coding.
+
+Allowed public output priority:
+
+1. resolvedPublicAnswer
+2. publicDecisionOutput
+3. terminal outcome public output field if and only if it is already the same sanitized field used for user-facing publication
+
+Not allowed:
+
+* raw synthesizedOutput
+* protocol/debug output
+* internal metadata
+* any field containing structural markers unless passed through the same public-output sanitizer used by production publication
+
+If the exact sanitized terminal field cannot be identified:
+
+* do not invent one,
+* fail collection for that session with explicit reason:
+    NO_CLEAN_PUBLIC_OUTPUT
+
+H-5 rule:
+Historical scores before centralized judge model and evaluator_context injection are invalidated.
+
+Do not report before/after deltas as same-instrument comparisons.
+
+Can run in parallel with:
+
+* Task 2
+* Task 3
+* Task 5
+* Task 7
+
+⸻
+
+TASK 10 — Independent Verification Audit
+
+Type:
+Audit task
+
+HARD DEPENDENCY:
+Tasks 1–8 complete or explicitly marked out of scope
+
+Runs before:
+Task 9
+
+Purpose:
+Verify implementation before benchmark.
+
+Checks:
+
+* every fixed bug has regression coverage
+* no duplicate constants
+* no hidden fixture special-casing
+* no raw synthesizedOutput scored
+* no certified trust-extraction failures
+* no deterministic advisory boilerplate
+* no fabricated adversarial quotes
+* no stale publication-state handling
+* no report omissions
+* no legacy-session crashes
+* C-1 status resolved or explicitly open
+* no unresolved merge conflicts across synthesizer/resolver/gate files
+
+Output:
+
+* PASS / FAIL / PARTIAL
+* blocking defects
+* required fixes before benchmark
+* benchmark readiness verdict
+
+⸻
+
+TASK 9 — Full Rebenchmark
+
+Type:
+MAIN-AGENT ONLY
+
+HARD DEPENDENCY:
+Task 10 PASS
+
+This is not a task-agent implementation task.
+
+Reason:
+Task agents may not have:
+
+* running server
+* live database
+* API credentials
+* benchmark environment
+* production-like session lifecycle
+
+Execution owner:
+main agent / operator with benchmark environment access
+
+Runs after:
+
+* Task 1
+* Task 3
+* Task 4
+* Task 5
+* Task 6
+* Task 8
+* Task 10 PASS
+
+Task 2 should be complete before final report quality.
+
+Task 7 is not required for benchmark unless it changed synthesis behavior.
+
+Report:
+
+* judge model
+* evaluator_context status
+* public output field used
+* publication state
+* raw score
+* percentage score
+* model/domain inclusion check
+* historical-score invalidation statement
+
+⸻
+
+FINAL PARALLELIZATION MAP
+
+Start:
+
+Task 0
+
+Then:
+
+Task 1 and Task 7 can begin.
+
+After Task 1:
+
+Task 2, Task 3, Task 5, Task 8 can run in parallel.
+
+After Task 3:
+
+Task 4 and Task 6 can run.
+
+After Tasks 1–8:
+
+Task 10 audit runs.
+
+After Task 10 PASS:
+
+Task 9 benchmark runs by main agent/operator only.
+
+⸻
+
+DO NOT VIOLATE
+
+Do not run Task 6 before Task 3.
+
+Do not run Task 4 before Task 3.
+
+Do not let Task 3 and Task 4 concurrently modify final-answer-synthesizer.ts.
+
+Do not make Task 9 a task-agent task.
+
+Do not run benchmark before audit.
+
+Do not call LLMs from stall sweeper upgrade revalidation.
+
+Do not import benchmark config through aliases that fail under npx tsx.
+
+Do not claim production DB backfill from a task agent.
+
+Do not leave “sanitized terminal public output” undefined.

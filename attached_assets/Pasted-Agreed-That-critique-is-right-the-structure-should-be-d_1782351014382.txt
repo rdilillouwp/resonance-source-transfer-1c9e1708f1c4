@@ -1,0 +1,339 @@
+Agreed. That critique is right: the structure should be dependency-based, not severity-based or “last because annoying.”
+
+Revised program structure:
+
+RESONANCE REMEDIATION PROGRAM — REVISED TASK SPLIT
+
+Core Rule
+
+Tasks should be split by dependency boundary, not severity.
+
+Small independent fixes must not wait behind major runtime refactors.
+
+Benchmark-report-only fixes should run in parallel with runtime work.
+
+Console telemetry must not be blocked by benchmark harness work.
+
+⸻
+
+TASK 0 — Universal Engineering Directive
+
+Applies to every task.
+
+Includes:
+
+* read full task before coding
+* dependency analysis
+* root cause analysis
+* call graph analysis
+* regression tests
+* no benchmark gaming
+* no silent architectural workarounds
+* completion audit
+
+⸻
+
+TASK 1 — Foundation / Shared Policy
+
+Fixes:
+
+* M-7 — shared substance floors
+* H-4 — centralized judge model
+* M-5 — dynamic model inclusion / Gemini inclusion
+* Gemini temperature fairness issue
+
+Purpose:
+Establish shared constants and benchmark model fairness before downstream work.
+
+Depends on:
+
+* nothing
+
+Can run before:
+
+* all other tasks
+
+⸻
+
+TASK 2 — Benchmark Quick Wins
+
+Fixes:
+
+* L-3 — route family sharpening exhaustiveness
+* L-4 — percentage scoring
+* L-5 — dynamic domain list
+
+Purpose:
+Small isolated reporting / mapping fixes.
+
+Depends on:
+
+* Task 1 only if report model/domain helpers are shared
+* otherwise independent
+
+Can run in parallel with:
+
+* Tasks 3–6
+
+Do not bundle with heavy benchmark methodology changes.
+
+⸻
+
+TASK 3 — PAR Gate / Resolver Compatibility
+
+Fixes:
+
+* M-9 — listicle check always runs
+* C-2 — PAR fallback boilerplate loop
+* M-8 — preserve numbered reasoning
+* M-10 — career binary decisiveness
+
+Includes:
+
+* detectBoilerplate audit
+* shared advisory vocabulary
+* PAR path logging
+
+Depends on:
+
+* Task 1 preferred, but not strictly required unless shared constants are placed there
+
+Can run in parallel with:
+
+* Task 4
+* Task 5
+* Task 6
+* Task 7
+
+⸻
+
+TASK 4 — Synthesis Correctness
+
+Fixes:
+
+* H-1 — no fabricated adversarial quote
+* H-3 — domain-safe risk repair
+* M-1 — single domain subtype source of truth
+* L-2 — finalJudgment / selfCritique repair
+
+Depends on:
+
+* none strict
+
+Can run in parallel with:
+
+* Task 3
+* Task 5
+* Task 6
+* Task 7
+
+⸻
+
+TASK 5 — Publication Authority / Finalization
+
+Fixes:
+
+* C-3 — trust extraction fail-open
+* H-6 — durable breach flag
+* M-6 — substance across all public candidates
+* L-6 — stale read in terminalization guard
+* L-7 — upgrade revalidation
+
+Includes:
+
+* C-3 DB backfill requirement
+* legacy session guard for L-7
+
+Depends on:
+
+* Task 1 strongly recommended because shared substance policy affects M-6
+* no dependency on benchmark harness
+
+Can run in parallel with:
+
+* Task 3
+* Task 4
+* Task 6
+* Task 7
+
+⸻
+
+TASK 6 — Recovery Architecture
+
+Fixes:
+
+* H-2 — advisory recovery salvage thresholds
+* L-1 — “Are they right?” decision shape
+* M-2 — content-preserving non-decision advisory body
+
+Depends on:
+
+* Task 3 preferred if PAR fallback behavior changes recovery inputs
+* not blocked by benchmark work
+
+Can run in parallel with:
+
+* Task 4
+* Task 5 after coordination
+
+⸻
+
+TASK 7 — Console Telemetry Refactor
+
+Fixes:
+
+* C-1 — global console.log proxy race
+
+Purpose:
+Separate correctness refactor.
+
+Depends on:
+
+* none
+
+Can run in parallel with:
+
+* Tasks 2–6
+
+Must not be blocked by:
+
+* Phase 5 benchmark work
+* evaluator_context injection
+* report changes
+
+Special instruction:
+Because this touches the 10k+ line synthesizer and deep call chains, it gets its own QA cycle.
+
+Minimum acceptance:
+
+* no console monkey-patching remains
+* console.log identity unchanged before/during/after synthesis
+* scoped telemetry introduced
+* concurrent safety verified
+* no benchmark-score claims attached to this task
+
+⸻
+
+TASK 8 — Benchmark Methodology Fixes
+
+Fixes:
+
+* H-5 — evaluator_context injection
+* M-3 — clean public output selection
+* M-4 — publicationState null retry
+
+Purpose:
+Correct scoring instrument and collector validity.
+
+Depends on:
+
+* Task 1
+* preferably after Task 3–6 if running final benchmark, but implementation itself can begin earlier
+
+Important:
+H-5 invalidates historical benchmark comparability.
+
+Completion report must state:
+“Historical benchmark scores before centralized judge model and evaluator_context injection are not comparable to scores after this task.”
+
+⸻
+
+TASK 9 — Full Rebenchmark
+
+No implementation.
+
+Runs after:
+
+* Task 1
+* Task 3
+* Task 4
+* Task 5
+* Task 6
+* Task 8
+
+Task 2 should also be complete so reporting is accurate.
+
+Task 7 is not required for benchmark unless it changed synthesis behavior.
+
+Fixtures:
+
+* rel-01
+* car-01
+* car-02
+* trust-extraction failure fixture
+* publicationState settling fixture
+* Gemini comparison fixture
+* full Track 1 set if budget allows
+
+Report:
+
+* judge model
+* evaluator_context status
+* public output field used
+* publication state
+* raw score
+* percentage score
+* model/domain inclusion check
+
+⸻
+
+TASK 10 — Independent Verification Audit
+
+No implementation unless audit finds blocking defects.
+
+Checks:
+
+* every fixed bug has regression coverage
+* no duplicated constants
+* no hidden fixture special-casing
+* no raw synthesizedOutput scored
+* no certified trust-extraction failures
+* no deterministic advisory boilerplate
+* no fabricated adversarial quotes
+* no stale publication-state handling
+* no report omissions
+* no legacy-session crashes
+* C-1 status explicitly resolved or still open
+
+⸻
+
+PARALLELIZATION MAP
+
+Can start immediately after Task 0:
+
+* Task 1
+* Task 7
+
+After or alongside Task 1:
+
+* Task 2
+* Task 3
+* Task 4
+* Task 5
+* Task 8 implementation prep
+
+After Task 3 begins/lands:
+
+* Task 6
+
+After Tasks 1, 3, 4, 5, 6, 8:
+
+* Task 9
+
+After Task 9:
+
+* Task 10
+
+⸻
+
+KEY CORRECTION FROM PRIOR PLAN
+
+Do not serialize everything unnecessarily.
+
+Do not block small report fixes behind runtime repairs.
+
+Do not block console telemetry behind benchmark methodology.
+
+Do not run final benchmark before H-5 and M-3/M-4.
+
+Do not claim benchmark improvement until the scoring instrument is corrected.
