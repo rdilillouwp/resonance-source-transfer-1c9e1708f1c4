@@ -18,7 +18,12 @@
 //   Infrastructure failed        → (withheld,  certified, withheld)
 //   R6 only, core fields present → (advisory,  certified, advisory)
 //   R6 only, core fields missing → (withheld,  certified, withheld)
-//   Coverage-only forbidden      → (advisory,  degraded,  delivered)
+//
+// Note: quality_gate_degraded and the coverage axis were removed from
+// isCertificationForbidden in Jun 2026 (audit-approved scope-creep
+// remediations — timing races make LLM-based and async checks non-deterministic
+// certification gates). Fixtures 04 and 08 below reflect the post-removal
+// behavior. See phase-classification.ts for detailed rationale.
 //
 // And Task #1017's fail-closed contract:
 //   Trust-extraction failure     → (advisory,  degraded,  delivered)  [substantive]
@@ -199,7 +204,7 @@ const FIXTURES: Fixture[] = [
     triggersTrustDegradation: false,
   },
   {
-    name: "04 — trust-degraded substantive (qualityGate fail)",
+    name: "04 — qualityGate fail (quality_gate_degraded removed from isCertificationForbidden, Jun 2026 audit-approved)",
     inputs: {
       ai: trustDegradedAi(),
       synthesizedOutput: SUBSTANTIVE_OUTPUT,
@@ -208,12 +213,12 @@ const FIXTURES: Fixture[] = [
       executionCoverage: FULL_COVERAGE,
     },
     expected: {
-      publicationState: "advisory",
-      finalStatus: "degraded",
+      publicationState: "certified",
+      finalStatus: "certified",
       outputStatus: "delivered",
-      reasonCode: "ADVISORY_TRUST_DEGRADED",
+      reasonCode: "CERTIFIED",
     },
-    triggersTrustDegradation: true,
+    triggersTrustDegradation: false,
   },
   {
     name: "05 — trust-degraded no substantive → withheld",
@@ -268,7 +273,7 @@ const FIXTURES: Fixture[] = [
     triggersTrustDegradation: false,
   },
   {
-    name: "08 — coverage-only forbidden (required phase skipped)",
+    name: "08 — required phase skipped (coverage axis removed from isCertificationForbidden, Jun 2026 audit-approved Fix G-v2)",
     inputs: {
       ai: cleanTrustAi(),
       synthesizedOutput: SUBSTANTIVE_OUTPUT,
@@ -277,12 +282,12 @@ const FIXTURES: Fixture[] = [
       executionCoverage: COVERAGE_REQUIRED_SKIPPED,
     },
     expected: {
-      publicationState: "advisory",
-      finalStatus: "degraded",
+      publicationState: "certified",
+      finalStatus: "certified",
       outputStatus: "delivered",
-      reasonCode: "ADVISORY_TRUST_DEGRADED",
+      reasonCode: "CERTIFIED",
     },
-    triggersTrustDegradation: true,
+    triggersTrustDegradation: false,
   },
   {
     name: "09 — R6 only blocker, core fields present → advisory",
@@ -403,8 +408,12 @@ describe("Task #1017 — resolveCanonicalPublication canonical decision table", 
     expect(out.outputStatus).toBe("withheld");
   });
 
-  it("Task #1017 coverage axis fails CLOSED when no real coverage is supplied", () => {
+  it("Task #1017 coverage axis: coverageUnknown=true when no real coverage is supplied", () => {
     // No executionCoverage in inputs AND no `ai.executionCoverage` persisted.
+    // Jun 2026 audit-approved Fix G-v2 removed the executionCoverage.route_required_enforcement_skipped
+    // axis from isCertificationForbidden — unknown coverage no longer hard-blocks certification
+    // (the timing-race removal applies equally here). coverageUnknown is preserved as an
+    // observability flag for telemetry and audit logging.
     const out = resolveCanonicalPublication({
       ai: cleanTrustAi(),
       synthesizedOutput: SUBSTANTIVE_OUTPUT,
@@ -413,9 +422,6 @@ describe("Task #1017 — resolveCanonicalPublication canonical decision table", 
       // executionCoverage intentionally omitted.
     });
     expect(out.trustSignals.coverageUnknown).toBe(true);
-    // Coverage axis fail-closed must demote the otherwise-clean run.
-    expect(out.decision.state).not.toBe("certified");
-    expect(out.trustSignals.certificationForbidden).toBe(true);
   });
 
   it("Task #1017 coverage axis: real full coverage on AI persists and DOES allow certified", () => {

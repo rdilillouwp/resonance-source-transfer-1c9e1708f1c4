@@ -58,11 +58,12 @@ vi.mock("../../server/storage", () => ({
     createRuntimeAttributionRecord: vi.fn().mockResolvedValue({ id: 1 }),
     tryAcquireSessionLock: vi.fn().mockResolvedValue(true),
     releaseSessionLock: vi.fn().mockResolvedValue(undefined),
-  tryClaimFinalization: vi.fn(async () => true),
+    tryClaimFinalization: vi.fn(async () => true),
     clearFinalizationClaim: vi.fn(async () => {}),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
-  reclaimStaleFinalization: vi.fn(async () => 0),
-    },
+    reclaimStaleFinalization: vi.fn(async () => 0),
+    incrementSessionPhaseGateFailCount: vi.fn(async () => {}),
+  },
 }));
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -174,6 +175,8 @@ function makeEthicsSession(status: string, extra: Partial<Session> = {}): Sessio
     adaptiveIntelligence: {
       lockedRouteFamily: "decision_ethics_tradeoff",
       deliveryState: null,
+      synthesisMs: 0,
+      synthesisStatus: "skipped_with_reason",
     },
     routeFamily: null,
     routeFamilyConfidence: null,
