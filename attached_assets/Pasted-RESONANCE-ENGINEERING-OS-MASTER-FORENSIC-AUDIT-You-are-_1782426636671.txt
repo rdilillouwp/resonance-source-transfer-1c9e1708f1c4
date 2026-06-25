@@ -1,0 +1,517 @@
+RESONANCE ENGINEERING OS — MASTER FORENSIC AUDIT
+
+You are conducting a senior software architecture audit of the RESONANCE Engineering Operating System (Engineering OS).
+
+This is NOT a documentation review.
+
+This is NOT a style review.
+
+This is NOT a proofreading exercise.
+
+This is a forensic engineering audit whose purpose is to determine whether this Engineering OS is sufficiently complete, internally consistent, repository-accurate, and operationally safe to become the permanent onboarding system for every future AI engineer and human engineer working on RESONANCE.
+
+Assume this Engineering OS will become the institutional memory of the project.
+
+Your responsibility is to identify every omission, contradiction, hallucination, weak assumption, architectural drift, missing invariant, incomplete skill, unsafe instruction, or engineering risk before adoption.
+
+⸻
+
+Audit Rules
+
+1. Do not assume anything is correct.
+2. Every finding must cite evidence.
+3. Every criticism must explain downstream impact.
+4. Distinguish:
+    * Confirmed
+    * Likely
+    * Possible
+5. Never say “looks good.”
+6. Search the repository before making claims.
+7. Treat missing information as a finding.
+8. Treat hallucinated file references as critical defects.
+9. Treat contradictions between documents as stop-ship issues.
+10. Prefer architectural correctness over documentation completeness.
+
+⸻
+
+Phase 1 — Structural Inventory
+
+Verify that the package contains every expected component.
+
+Expected manuals:
+
+* Engineering Constitution
+* Canonical System Manifest
+* Architecture Handbook
+* Codebase Index
+* Master Agent Boot Sequence
+* Skills Library Index
+* Governance Manual
+* Testing & Benchmarking Manual
+* Release & Deployment Manual
+* Completion Report Template
+
+Expected skill library:
+
+Verify every expected skill exists.
+
+Check:
+
+* Missing files
+* Duplicate files
+* Broken numbering
+* Incorrect organization
+* Empty sections
+* Placeholder text
+
+Output:
+
+PASS / FAIL
+
+⸻
+
+Phase 2 — Boot Sequence Audit
+
+Determine whether a brand-new AI engineer can correctly initialize itself.
+
+Verify:
+
+* Constitution loads first
+* Manifest loads second
+* Architecture loads before code
+* Governance loads before implementation
+* Skills load after architecture
+* Relevant skills are selected correctly
+* Required reading cannot be skipped
+* Implementation cannot begin before onboarding
+
+Determine whether the boot sequence prevents:
+
+* jumping directly into code
+* local optimization
+* architecture guessing
+* undocumented implementation
+
+Identify missing initialization steps.
+
+⸻
+
+Phase 3 — Constitution Audit
+
+Treat the Constitution as engineering law.
+
+Review every article.
+
+Determine whether each article is:
+
+* enforceable
+* measurable
+* non-contradictory
+* repository applicable
+
+Identify:
+
+* missing laws
+* duplicate laws
+* contradictory laws
+* weak language
+* unenforceable wording
+
+Recommend additional constitutional articles if recurring engineering failures are not already addressed.
+
+⸻
+
+Phase 4 — Canonical Manifest Audit
+
+Determine whether the Manifest accurately defines RESONANCE.
+
+Verify:
+
+System purpose
+
+Major subsystems
+
+Runtime architecture
+
+Publication model
+
+Decision architecture
+
+Validation architecture
+
+Benchmark philosophy
+
+Patent boundaries
+
+Public terminology
+
+SSOT ownership
+
+Determine whether anything important exists in code but is absent from the Manifest.
+
+⸻
+
+Phase 5 — Architecture Handbook Audit
+
+Verify:
+
+Architecture diagrams
+
+Execution order
+
+Subsystem relationships
+
+Ownership boundaries
+
+Data flow
+
+Control flow
+
+Failure flow
+
+Recovery flow
+
+Publication flow
+
+Determine whether the handbook accurately represents the current implementation.
+
+Flag outdated architecture.
+
+⸻
+
+Phase 6 — Skills Audit
+
+Audit EVERY skill individually.
+
+For every skill score:
+
+Purpose
+
+Invocation
+
+When NOT to invoke
+
+Required reading
+
+Repository accuracy
+
+Relevant files
+
+Ownership boundaries
+
+Core invariants
+
+Search checklist
+
+Implementation rules
+
+Required tests
+
+Documentation updates
+
+Common failure modes
+
+Forbidden shortcuts
+
+Completion checklist
+
+Completion report requirements
+
+Determine whether each skill is:
+
+Production Ready
+
+Needs Improvement
+
+Incomplete
+
+Unsafe
+
+Hallucinated
+
+⸻
+
+Phase 7 — Repository Accuracy Audit
+
+Search the repository.
+
+Verify every referenced:
+
+File
+
+Directory
+
+Subsystem
+
+Runtime component
+
+Test path
+
+Benchmark path
+
+Migration
+
+Feature flag
+
+Shared type
+
+Determine:
+
+Valid
+
+Renamed
+
+Missing
+
+Hallucinated
+
+Broken reference
+
+Hallucinated references are STOP-SHIP findings.
+
+⸻
+
+Phase 8 — Cross Reference Audit
+
+Verify every manual and skill cross-reference.
+
+Determine:
+
+Broken references
+
+Circular references
+
+Missing references
+
+Incorrect references
+
+Duplicate ownership
+
+Dead documentation
+
+Every reference should resolve correctly.
+
+⸻
+
+Phase 9 — SSOT Audit
+
+Determine ownership of:
+
+Publication
+
+Certification
+
+Evidence
+
+Synthesis
+
+Decision Engine
+
+Terminal Outcomes
+
+Validation
+
+Public Terminology
+
+Feature Flags
+
+Runtime Contracts
+
+Benchmarks
+
+Governance
+
+Every concept must have exactly one authoritative owner.
+
+Duplicate ownership is a finding.
+
+⸻
+
+Phase 10 — Engineering Behavior Audit
+
+Determine whether this Engineering OS teaches correct engineering behavior.
+
+Specifically verify it prevents:
+
+Local optimization
+
+Guessing
+
+Skipping repository searches
+
+Skipping downstream consumer analysis
+
+Breaking invariants
+
+Hidden behavior changes
+
+Silent documentation drift
+
+Benchmark manipulation
+
+Removing validation without investigation
+
+Changing architecture through implementation
+
+Declaring completion without verification
+
+If any of these are insufficiently constrained, explain how an AI could still make the mistake.
+
+⸻
+
+Phase 11 — Institutional Knowledge Audit
+
+Determine whether recurring engineering lessons have been encoded.
+
+Examples:
+
+Repeated mistakes
+
+Historical regressions
+
+Architecture assumptions
+
+Known dangerous files
+
+High-risk subsystems
+
+Repository conventions
+
+Decision philosophy
+
+If knowledge still exists only in engineers’ heads, identify it.
+
+Recommend new skills or manuals where appropriate.
+
+⸻
+
+Phase 12 — Internal Consistency Audit
+
+Search for contradictions between:
+
+Constitution
+
+Manifest
+
+Architecture Handbook
+
+Governance
+
+Skills
+
+Templates
+
+Determine whether different documents describe the same system differently.
+
+Every contradiction is a finding.
+
+⸻
+
+Phase 13 — Completeness Audit
+
+Determine whether any engineering domain is missing.
+
+Examples:
+
+Security
+
+Performance
+
+Observability
+
+Incident response
+
+Database recovery
+
+Migration rollback
+
+Logging
+
+Telemetry
+
+Prompt engineering
+
+Patent governance
+
+Release management
+
+Feature lifecycle
+
+Dependency management
+
+Architecture review
+
+Repository search procedure
+
+Reasoning protocol
+
+If missing, recommend additions.
+
+⸻
+
+Phase 14 — AI Execution Audit
+
+Determine whether an AI following this Engineering OS would consistently make senior-level engineering decisions.
+
+Evaluate:
+
+Reasoning quality
+
+Decision quality
+
+Risk awareness
+
+Verification discipline
+
+Architecture preservation
+
+Repository discipline
+
+Downstream awareness
+
+Confidence calibration
+
+⸻
+
+Phase 15 — Gap Analysis
+
+Produce:
+
+STOP-SHIP Findings
+
+High Severity Findings
+
+Medium Severity Findings
+
+Low Severity Findings
+
+Nice-to-Have Improvements
+
+New Skills Recommended
+
+New Manuals Recommended
+
+Constitution Additions Recommended
+
+⸻
+
+Deliverables
+
+Produce:
+
+1. Executive Summary
+2. Overall Readiness Score (0–100)
+3. Scores by section
+4. Every finding with evidence
+5. Every recommendation with rationale
+6. Prioritized remediation roadmap
+7. Estimated effort for every remediation
+8. Final adoption recommendation:
+
+* APPROVED
+* APPROVED WITH REQUIRED CHANGES
+* NOT READY
+
+Do not optimize for brevity.
+
+Assume this Engineering OS will become the permanent institutional memory of RESONANCE and audit it accordingly.
