@@ -14,9 +14,11 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath } from "url";
 import { COMPETITIVE_FIXTURES, FIXTURES_VERSION } from "./fixtures";
 import { RUBRIC_DIMENSIONS } from "./rubric";
 import type {
+  CompetitiveFixture,
   CompetitiveReport,
   Domain,
   ModelId,
@@ -35,17 +37,15 @@ const SCORES_DIR = getArg("--scores") ?? "benchmarks/competitive/scores";
 const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive";
 
 const DIMENSIONS = RUBRIC_DIMENSIONS.map((d) => d.id as keyof RubricScores);
-const DOMAINS: Domain[] = [
-  "business_strategic",
-  "relationship_interpersonal",
-  "grief_loss_emotional",
-  "health_ethics_values",
-  "career_financial",
-];
 
 function avg(nums: number[]): number {
   if (nums.length === 0) return 0;
   return Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100;
+}
+
+/** Format a 1–5 score as a percentage of the 5-point scale to one decimal place. */
+export function pct(score: number): string {
+  return ((score / 5) * 100).toFixed(1) + "%";
 }
 
 function ensureDir(dir: string): void {
@@ -75,14 +75,14 @@ function modelLabel(m: ModelId): string {
   }[m] ?? m;
 }
 
-function domainLabel(d: Domain): string {
-  return {
+function domainLabel(d: Domain | string): string {
+  return ({
     "business_strategic": "Business / Strategic",
     "relationship_interpersonal": "Relationship / Interpersonal",
     "grief_loss_emotional": "Grief / Loss / Emotional",
     "health_ethics_values": "Health / Ethics / Values",
     "career_financial": "Career / Financial",
-  }[d] ?? d;
+  } as Record<string, string>)[d] ?? d;
 }
 
 // ── Model discovery ───────────────────────────────────────────────────────
@@ -103,10 +103,36 @@ function deriveModelsFromScores(scores: Track1Score[]): ModelId[] {
   return [...ordered, ...rest];
 }
 
+// ── Domain discovery ──────────────────────────────────────────────────────
+// Derive the domain list from the score files' fixture lookups rather than
+// a hardcoded constant. This ensures any domain added to fixtures.ts and
+// collected in score files appears in the report automatically.
+//
+// `fixtures` is injectable for testing — production code passes
+// COMPETITIVE_FIXTURES; tests may pass a custom set containing new domains.
+
+export function deriveDomains(
+  scores: Track1Score[],
+  fixtures: readonly CompetitiveFixture[] = COMPETITIVE_FIXTURES,
+): Domain[] {
+  const seen = new Set<string>();
+  for (const score of scores) {
+    if (score.scoring_error) continue;
+    const fixture = fixtures.find((f) => f.id === score.fixture_id);
+    if (fixture?.domain) seen.add(fixture.domain);
+  }
+  // Stable alphabetical order so report sections are deterministic.
+  return Array.from(seen).sort() as Domain[];
+}
+
 // ── Aggregation ───────────────────────────────────────────────────────────
 
-function buildReport(scores: Track1Score[]): CompetitiveReport {
+export function buildReport(
+  scores: Track1Score[],
+  fixtures: readonly CompetitiveFixture[] = COMPETITIVE_FIXTURES,
+): CompetitiveReport {
   const allModels = deriveModelsFromScores(scores);
+  const domains = deriveDomains(scores, fixtures);
 
   const byModelDim: Record<string, Record<string, number[]>> = {};
   const byModelDomain: Record<string, Record<string, number[]>> = {};
@@ -117,7 +143,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
     byModelDomain[model] = {};
     byModelOverall[model] = [];
     for (const d of DIMENSIONS) byModelDim[model][d] = [];
-    for (const dom of DOMAINS) byModelDomain[model][dom] = [];
+    for (const dom of domains) byModelDomain[model][dom] = [];
   }
 
   // Warn about any model that lacks a human-readable label — a signal that
@@ -136,13 +162,15 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
     if (score.scoring_error) continue;
     const { model, fixture_id, consensus } = score;
 
-    const fixture = COMPETITIVE_FIXTURES.find((f) => f.id === fixture_id);
+    const fixture = fixtures.find((f) => f.id === fixture_id);
     if (!fixture) continue;
 
     for (const d of DIMENSIONS) {
       byModelDim[model][d].push(consensus[d] as number);
     }
-    byModelDomain[model][fixture.domain].push(consensus.total);
+    if (byModelDomain[model][fixture.domain] !== undefined) {
+      byModelDomain[model][fixture.domain].push(consensus.total);
+    }
     byModelOverall[model].push(consensus.total);
   }
 
@@ -157,7 +185,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
       track1_by_model_dimension[model][d] = avg(byModelDim[model][d]);
     }
     track1_by_model_domain[model] = {};
-    for (const dom of DOMAINS) {
+    for (const dom of domains) {
       track1_by_model_domain[model][dom] = avg(byModelDomain[model][dom]);
     }
     track1_overall[model] = avg(byModelOverall[model]);
@@ -180,7 +208,7 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
   return {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     generated_at_iso: new Date().toISOString(),
-    fixture_count: COMPETITIVE_FIXTURES.length,
+    fixture_count: fixtures.length,
     model_ids: allModels,
     track1_by_model_dimension,
     track1_by_model_domain,
@@ -193,14 +221,19 @@ function buildReport(scores: Track1Score[]): CompetitiveReport {
 
 // ── Markdown ──────────────────────────────────────────────────────────────
 
-function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string {
+export function buildMarkdown(
+  report: CompetitiveReport,
+  scores: Track1Score[],
+  fixtures: readonly CompetitiveFixture[] = COMPETITIVE_FIXTURES,
+): string {
   const lines: string[] = [];
   const { track1_by_model_dimension, track1_by_model_domain, track1_overall } = report;
   const allModels = report.model_ids as ModelId[];
+  const domains = deriveDomains(scores, fixtures);
 
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
-  lines.push(`**Fixtures:** ${report.fixture_count} prompts across 5 domains`);
+  lines.push(`**Fixtures:** ${report.fixture_count} prompts across ${domains.length} domains`);
   lines.push(`**Track 1 Judges:** Consensus of GPT-4.1-mini + Claude Haiku`);
   lines.push(`**Schema:** v${report.schema_version}`);
   lines.push("");
@@ -212,7 +245,7 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   lines.push(`|-------|-----------|-----|`);
   for (const model of allModels) {
     const s = track1_overall[model] ?? 0;
-    lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)}** / 5.00 | \`${bar(s)}\` |`);
+    lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)} (${pct(s)})** / 5.00 | \`${bar(s)}\` |`);
   }
   lines.push("");
 
@@ -227,7 +260,7 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
     const dim = RUBRIC_DIMENSIONS.find((r) => r.id === d);
     const dimScores = allModels.map((m) => {
       const s = track1_by_model_dimension[m]?.[d] ?? 0;
-      return s.toFixed(2);
+      return `${s.toFixed(2)} (${pct(s)})`;
     });
     lines.push(`| ${dim?.label ?? d} | ${dimScores.join(" | ")} |`);
   }
@@ -263,10 +296,10 @@ function buildMarkdown(report: CompetitiveReport, scores: Track1Score[]): string
   const domSep = `|--------|${allModels.map(() => "-------").join("|")}|`;
   lines.push(domHeader);
   lines.push(domSep);
-  for (const dom of DOMAINS) {
+  for (const dom of domains) {
     const domScores = allModels.map((m) => {
       const s = track1_by_model_domain[m]?.[dom] ?? 0;
-      return s > 0 ? s.toFixed(2) : "–";
+      return s > 0 ? `${s.toFixed(2)} (${pct(s)})` : "–";
     });
     lines.push(`| ${domainLabel(dom)} | ${domScores.join(" | ")} |`);
   }
@@ -319,12 +352,16 @@ async function main(): Promise<void> {
   console.log(`\nOverall scores:`);
   for (const model of report.model_ids as ModelId[]) {
     const s = report.track1_overall[model] ?? 0;
-    console.log(`  ${modelLabel(model).padEnd(22)} ${s.toFixed(2)} / 5.00`);
+    console.log(`  ${modelLabel(model).padEnd(22)} ${s.toFixed(2)} (${pct(s)}) / 5.00`);
   }
   console.log("");
 }
 
-main().catch((err) => {
-  console.error("Fatal error:", err);
-  process.exit(1);
-});
+// Guard: only run CLI when invoked directly, not when imported by tests.
+const _thisFile = fileURLToPath(import.meta.url);
+if (process.argv[1] === _thisFile || process.argv[1]?.replace(/\.(js)$/, ".ts") === _thisFile) {
+  main().catch((err) => {
+    console.error("Fatal error:", err);
+    process.exit(1);
+  });
+}
