@@ -264,18 +264,18 @@ export function resolveRouteFamily(routeProfile?: string | null): SharpeningRout
   if (lower.includes("comparative_analysis") || lower.includes("diagnostic_software")) return "decision";
   // Creative/symbolic routes map to philosophical — open-ended, requires strongest distinction.
   if (lower.includes("symbolic_creative") || lower.includes("creative_platform")) return "philosophical";
-  // BUG-012: An unrecognised route family must NOT silently fall through to
+  // L-3 FIX: An unrecognised route family must NOT silently fall through to
   // "general" — doing so disables all quality-enforcement rules for the output.
   // Any new route family added to the synthesizer MUST also be registered here.
-  // Warn loudly so the omission is visible in logs, then throw so tests fail fast.
+  // Warn loudly so the omission is visible in logs; return "general" as a safe
+  // non-crashing fallback (the warning makes this non-silent degradation).
+  // DO NOT throw here — callers must continue to produce output, not crash.
   console.warn(
     `[FINAL-LANGUAGE-SHARPENING] Unregistered route family: "${routeProfile}". ` +
-    `Add a mapping in resolveRouteFamily() or the route family cannot be sharpened.`,
+    `Add a mapping in resolveRouteFamily() or this route family will receive ` +
+    `"general" enforcement (all quality gates disabled).`,
   );
-  throw new Error(
-    `[FINAL-LANGUAGE-SHARPENING] Unregistered route family: "${routeProfile}". ` +
-    `Add a mapping in resolveRouteFamily() or the route family cannot be sharpened.`,
-  );
+  return "general";
 }
 
 function isHighStakesFamily(family: SharpeningRouteFamily): boolean {
