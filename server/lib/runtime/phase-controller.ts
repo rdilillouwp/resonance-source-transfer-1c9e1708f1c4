@@ -2403,24 +2403,92 @@ Return ONLY the question text, nothing else.`,
         // Task #1282 conditional advisory template is NOT baseline or recovery
         // text — it is a deterministic fresh template — so Protection 1 does
         // not block it.
-        const _hasEligiblePackagingArtifact = _synthEligible.some(e => PACKAGING_PHASE_IDS.includes(e.phaseId));
-        if (_hasEligiblePackagingArtifact) {
+        // TERMINAL_PACKAGING_RESCUE_PHASE_IDS: narrow set of phases confirmed as
+        // final user-facing delivery assemblers. Only phase_24 is confirmed in the
+        // current phase registry. Do not broaden without explicit code evidence of
+        // equivalent terminal delivery semantics.
+        const _TERMINAL_RESCUE_PHASE_IDS = new Set<string>(["phase_24"]);
+
+        // Strip internal markers using the same regex as the emergency contract
+        // enforcer (lines ~4248-4252). Keeps stripping logic in one place.
+        const _stripForRescue = (raw: string): string =>
+          raw
+            .replace(/^[-*]\s*(Evaluated conclusion|Assembled final package|Below is the assembled)[^\n]*/gim, "")
+            .replace(/^[-*]\s*(Block \d+|Section \d+|Phase [IVXLCDM]+)[^\n]*/gim, "")
+            .replace(/^(#{1,4}\s*)?(Analytical [Jj]ourney|Thread [Cc]losure|Scope [Vv]erification|Steps? [Cc]overage)[^\n]*/gim, "")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+
+        // Candidate eligibility: terminal phase, eligible artifact, stripped body
+        // >= 750 chars (PUBLICATION_COLLAPSE_FLOOR), not JSON-only metadata, not
+        // error/internal-marker text that would produce a misleading rescue body.
+        const _terminalRescueCandidates = _synthEligible
+          .filter(e => _TERMINAL_RESCUE_PHASE_IDS.has(e.phaseId))
+          .map(e => ({ phaseId: e.phaseId, stripped: _stripForRescue(e.output) }))
+          .filter(c =>
+            c.stripped.length >= 750 &&
+            !c.stripped.startsWith("{") &&
+            !c.stripped.startsWith("[{") &&
+            !c.stripped.includes("[MODEL ERROR]") &&
+            !c.stripped.includes("synthesisFailureClass:") &&
+            !c.stripped.includes("BLOCK_EXECUTIVE_BRIEF"),
+          )
+          .sort((a, b) => b.stripped.length - a.stripped.length);
+
+        const _bestTerminalRescue = _terminalRescueCandidates[0] ?? null;
+
+        if (_bestTerminalRescue !== null) {
+          // A vetted terminal packaging artifact exists. Write it as the emergency
+          // output body NOW — before synthesis — so the finalization rescue path has
+          // a deterministic known-good body available if synthesis fails again. If
+          // synthesis succeeds, it overwrites this with higher-quality integrated
+          // output. Either way the session is not hard-withheld here: finalization
+          // decides the final publication state.
+          await storage.updateSessionSynthesizedOutput(sessionId, _bestTerminalRescue.stripped);
+          invalidatePhaseSnapshot(sessionId);
+
           storage.createAuditLog({
             sessionId,
             action: "synthesis_artifact_gate_degraded",
             details: {
-              reason: "terminal_packaging_artifact_eligible_despite_structural_gap",
+              reason: "withhold_structural_terminal_packaging_rescue_candidate",
               governingRequiredMissing: _synthCoverage.governingRequiredMissing,
               eligibleCount: _synthEligible.length,
-              eligiblePackagingPhases: _synthEligible
-                .filter(e => PACKAGING_PHASE_IDS.includes(e.phaseId))
-                .map(e => e.phaseId),
-              synthesisMode: "degraded_continue",
+              rescuePhaseId: _bestTerminalRescue.phaseId,
+              rescueBodyLength: _bestTerminalRescue.stripped.length,
             },
           }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
-          // Fall through to synthesis with the eligible artifact set.
-          // The finalization gate will evaluate output quality and determine
-          // the final publication state (advisory or better).
+
+          const _v2OwnsRescueAI = legacyTerminalWriteShouldBypass();
+          await patchAdaptiveIntelligence(sessionId, {
+            outputStatus: "rescue_candidate",
+            terminalClass: "SYNTHESIS_ARTIFACT_GATE_RESCUE",
+            withholdReasonCode: "WITHHELD_REQUIRED_PHASE_ARTIFACT_INVALID",
+            withholdReasonDetail:
+              `Required phases missing: [${_synthCoverage.governingRequiredMissing.join(", ")}] ` +
+              `— terminal packaging rescue candidate written from ${_bestTerminalRescue.phaseId}`,
+            isHardWithheld: false,
+            artifactGateTimeoutCausedWithhold: false,
+            passedPhaseCount: finalizePassedPhaseCount,
+            totalRoutePhases: finalizeTotalRoutePhases,
+            synthesisMs: 0,
+            synthesisStatus: "skipped_with_reason",
+            synthesisSkippedReason:
+              `synthesis_artifact_gate_rescue: withhold_structural_terminal_packaging_rescue_candidate ` +
+              `via ${_bestTerminalRescue.phaseId}`,
+            ...(_v2OwnsRescueAI ? {} : {
+              finalPublicAnswerResolverReasons: [
+                "withhold_structural_terminal_packaging_rescue_candidate",
+                `rescue_source:${_bestTerminalRescue.phaseId}`,
+                `rescue_body_length:${_bestTerminalRescue.stripped.length}`,
+              ],
+            }),
+          });
+          // Do NOT call writeCanonicalTerminalStatus(hard_withhold).
+          // Do NOT return early. Synthesis continues at line ~2498 with _synthEligible.
+          // If synthesis succeeds → overwrites emergency body with integrated output.
+          // If synthesis fails → emergency contract enforcer at ~4229 sees pre-written
+          // body and finalization-gate rescue promotes to advisory.
         } else {
         const _artifactGateWithholdCode = "WITHHELD_REQUIRED_PHASE_ARTIFACT_INVALID";
         const _artifactGateWithholdDetail =

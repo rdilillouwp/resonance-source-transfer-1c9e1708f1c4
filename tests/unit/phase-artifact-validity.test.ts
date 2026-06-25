@@ -563,6 +563,118 @@ describe("computeSynthesisCoverage", () => {
     expect(rec.auditLogId).toBe(42);
     expect(rec.outputLength).toBeGreaterThan(0);
   });
+
+  // ── Per-phase coverage (Task #2095) ────────────────────────────────────
+  // These tests verify that coverage is computed at the phase level, not the
+  // artifact level. A required phase with one rejected attempt and one later
+  // successful eligible artifact must be treated as covered.
+
+  it("Test A — required phase with one rejected + one eligible artifact is covered (not withhold_structural)", () => {
+    // Models the real-world scenario: a 429-failed first attempt followed by a
+    // successful semantic rerun for the same required phase.
+    const phaseId = "phase_2";
+    const evaluated = [
+      // Rejected artifact (retry exhausted / 429) from the required phase
+      evaluatePhaseArtifact(makeCandidate({
+        phaseId,
+        retryExhausted: true,
+        output: SUBSTANTIVE_OUTPUT, // retryExhausted=true is metadata-primary; output text doesn't matter
+      })),
+      // Clean eligible artifact from the SAME required phase (semantic rerun)
+      evaluatePhaseArtifact(makeCandidate({
+        phaseId,
+        output: SUBSTANTIVE_OUTPUT,
+      })),
+      // A second required phase — clean
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_3", output: SUBSTANTIVE_OUTPUT })),
+    ];
+    const coverage = computeSynthesisCoverage(evaluated);
+    expect(coverage.synthesisMode).not.toBe("withhold_structural");
+    expect(coverage.canSynthesize).toBe(true);
+    expect(coverage.governingRequiredMissing).not.toContain(phaseId);
+    expect(coverage.requiredRejected).toBe(0);
+    // Rejected artifact must still appear in the audit list — forensic data is preserved
+    expect(coverage.rejectedArtifacts.some(r => r.phaseId === phaseId)).toBe(true);
+  });
+
+  it("Test B — required phase with ALL artifacts rejected → withhold_structural", () => {
+    const phaseId = "phase_2";
+    const evaluated = [
+      evaluatePhaseArtifact(makeCandidate({
+        phaseId,
+        output: "PHASE STATUS: BLOCKED\nThis phase was blocked due to upstream failure.",
+      })),
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_3", output: SUBSTANTIVE_OUTPUT })),
+    ];
+    const coverage = computeSynthesisCoverage(evaluated);
+    expect(coverage.synthesisMode).toBe("withhold_structural");
+    expect(coverage.canSynthesize).toBe(false);
+    expect(coverage.governingRequiredMissing).toContain(phaseId);
+    expect(coverage.requiredRejected).toBeGreaterThan(0);
+    // Rejected artifacts still in audit list
+    expect(coverage.rejectedArtifacts.some(r => r.phaseId === phaseId)).toBe(true);
+  });
+
+  it("Mixed regression — covered phases not reported missing; only fully-absent required phase triggers withhold", () => {
+    // phase_2: one rejected (retry-exhausted) + one eligible → covered
+    // phase_3: one rejected (retry-exhausted) + one eligible → covered
+    // phase_1: only rejected (retry-exhausted), no eligible → genuinely missing
+    const evaluated = [
+      // phase_2: rejected then eligible
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_2", retryExhausted: true, output: SUBSTANTIVE_OUTPUT })),
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_2", output: SUBSTANTIVE_OUTPUT })),
+      // phase_3: rejected then eligible
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_3", retryExhausted: true, output: SUBSTANTIVE_OUTPUT })),
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_3", output: SUBSTANTIVE_OUTPUT })),
+      // phase_1: all rejected, no eligible
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_1", retryExhausted: true, output: SUBSTANTIVE_OUTPUT })),
+    ];
+    const coverage = computeSynthesisCoverage(evaluated);
+    // Only phase_1 is a structural gap
+    expect(coverage.synthesisMode).toBe("withhold_structural");
+    expect(coverage.governingRequiredMissing).toContain("phase_1");
+    // phase_2 and phase_3 are covered — must NOT appear in the missing list
+    expect(coverage.governingRequiredMissing).not.toContain("phase_2");
+    expect(coverage.governingRequiredMissing).not.toContain("phase_3");
+    // Rejected artifacts for covered phases are still in the audit list
+    expect(coverage.rejectedArtifacts.filter(r => r.phaseId === "phase_2")).toHaveLength(1);
+    expect(coverage.rejectedArtifacts.filter(r => r.phaseId === "phase_3")).toHaveLength(1);
+  });
+
+  it("Ordering invariant — coverage is OR of all artifacts, not last-artifact-wins", () => {
+    // Eligible artifact appears BEFORE the rejected artifact for the same phase.
+    // Coverage must still be true — ordering must not matter.
+    const phaseId = "phase_2";
+    const earlier = new Date("2024-01-01T00:00:00Z");
+    const later = new Date("2024-01-01T01:00:00Z");
+    const evaluated = [
+      // Eligible artifact (older)
+      evaluatePhaseArtifact(makeCandidate({ phaseId, output: SUBSTANTIVE_OUTPUT, createdAt: earlier })),
+      // Rejected artifact (newer) — must not override the earlier eligible artifact
+      evaluatePhaseArtifact(makeCandidate({ phaseId, retryExhausted: true, output: SUBSTANTIVE_OUTPUT, createdAt: later })),
+    ];
+    const coverage = computeSynthesisCoverage(evaluated);
+    expect(coverage.synthesisMode).not.toBe("withhold_structural");
+    expect(coverage.canSynthesize).toBe(true);
+    expect(coverage.governingRequiredMissing).not.toContain(phaseId);
+    expect(coverage.requiredRejected).toBe(0);
+  });
+
+  it("Optional phase rejected while all required phases covered → advisory_partial, not withhold_structural", () => {
+    // phase_2 = required, clean; phase_7 = optional, rejected canned envelope
+    const evaluated = [
+      evaluatePhaseArtifact(makeCandidate({ phaseId: "phase_2", output: SUBSTANTIVE_OUTPUT })),
+      evaluatePhaseArtifact(makeCandidate({
+        phaseId: "phase_7",
+        output: "I can't release a reliable answer for this query at this time.",
+      })),
+    ];
+    const coverage = computeSynthesisCoverage(evaluated);
+    // phase_7 rejection must not trigger withhold_structural regardless of how
+    // the coverage classification resolves (advisory_partial or full).
+    expect(coverage.synthesisMode).not.toBe("withhold_structural");
+    expect(coverage.canSynthesize).toBe(true);
+  });
 });
 
 // ─── Regression fixtures ─────────────────────────────────────────────────

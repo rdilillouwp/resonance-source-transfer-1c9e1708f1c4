@@ -1,0 +1,167 @@
+I wouldn’t call this complete yet. I agree with most of Replit’s self-review, but I’d push back on one important point.
+
+What I agree with
+
+1. The missing tests are not optional.
+This is the highest-priority gap.
+
+Your task explicitly required:
+
+* Test A
+* Test B
+* Test C
+* (Optional D if easy in my prompt, required in your original)
+
+Those tests aren’t just “nice to have.” They prove the regression you just fixed won’t come back.
+
+⸻
+
+2. The phase scope should be tightened.
+I agree.
+
+If the design intent was:
+
+only terminal packaging phases
+
+then using 17–24 is broader than the evidence supports.
+
+Unless the codebase already defines those phases as equivalent final delivery phases, I’d narrow it.
+
+That reduces accidental future behavior changes.
+
+⸻
+
+3. The content-quality guards are worth adding.
+Agreed.
+
+Those checks weren’t arbitrary.
+
+They protect against accidentally rescuing:
+
+* audit dumps
+* JSON
+* stack traces
+* malformed output
+* internal metadata
+
+That’s a real defensive improvement.
+
+⸻
+
+Where I disagree with Replit
+
+This is the important one.
+
+Replit says:
+
+“My approach is probably better because synthesis integrates all phases.”
+
+I don’t think that’s the right comparison.
+
+The purpose of the rescue path isn’t to produce the best answer.
+
+It’s to produce the most reliable answer when synthesis has already failed.
+
+Those are different design goals.
+
+The architecture you described intentionally separates:
+
+* Primary path → synthesis succeeds.
+* Emergency path → deterministic fallback using known-good terminal packaging output.
+
+If you let the emergency path depend on synthesis succeeding again, you’ve partially defeated the point of having an emergency path.
+
+So I think the original design is stronger architecturally:
+
+* If synthesis succeeds, great.
+* If synthesis fails again, you already have a vetted emergency body waiting.
+* Finalization promotes it.
+* No second dependency on synthesis quality.
+
+That’s a cleaner failure model.
+
+⸻
+
+One thing Replit didn’t mention
+
+There’s another thing I’d verify.
+
+Your coverage fix changes the semantics from:
+
+artifact-level rejection
+
+to
+
+phase-level coverage
+
+I’d want one additional regression test:
+
+Mixed required phases
+
+Example:
+
+* Phase 19:
+    * rejected
+    * eligible
+* Phase 22:
+    * rejected
+    * eligible
+* Phase 20:
+    * rejected only
+
+Expected:
+
+* 19 = covered
+* 22 = covered
+* 20 = missing
+
+Overall:
+
+* structural gap remains because only phase 20 is actually uncovered.
+
+That verifies the new algorithm correctly aggregates across multiple required phases instead of accidentally short-circuiting.
+
+⸻
+
+Another subtle regression test
+
+I’d also add this:
+
+Suppose a required phase has:
+
+Artifact A
+eligible
+older
+Artifact B
+rejected
+newer
+
+Coverage should still be covered.
+
+You don’t want ordering to matter.
+
+The implementation should compute:
+
+phase.hasEligible = OR(all eligible artifacts)
+
+not “last artifact wins.”
+
+I’ve seen bugs like that creep in when people refactor loops.
+
+⸻
+
+My order of operations
+
+1. Write the missing unit tests. (Required before calling the task complete.)
+2. Tighten the rescue phase scope to only confirmed terminal packaging phases.
+3. Implement the explicit emergencyOutput + resolver reason as originally designed. I think this restores the intended deterministic fallback and makes the rescue path more robust under repeated synthesis failures.
+4. Add the content-quality guards (length, stripped content, non-JSON, non-error text).
+5. Leave the retry/backoff change alone only if it was explicitly split into a separate task. If Task 2095’s scope is being enforced strictly, that change belongs in its own commit or task to keep responsibilities clean.
+
+So my assessment is:
+
+* Coverage fix: Correct direction.
+* Tests: Missing and should be added.
+* Rescue path: Functionally improved, but it diverges from the intended architecture. I’d align it back to the original design for determinism.
+* Phase scope: Too broad; narrow it.
+* Quality guards: Worth implementing before you consider this truly complete.
