@@ -3966,3 +3966,9 @@ id = "L0yHPXb_yB21M-gOJs1Qo"
 uri = "file://.local/downloads/resonance-engineering-os.zip"
 type = "unspecified"
 title = "RESONANCE Engineering OS — 10 docs + 50 skills"
+
+[[outputs]]
+id = "ByzuZLZUwki7XzpfQZr_W"
+uri = "file://.local/downloads/resonance-engineering-os-forensic-audit.md"
+type = "text"
+title = "RESONANCE Engineering OS — Master Forensic Audit"
