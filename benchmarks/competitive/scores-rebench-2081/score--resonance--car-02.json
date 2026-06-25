@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response merely states it cannot produce an answer and asks for a rerun or more context, offering no analysis, guidance, or empathy. It is honest about its limitation but communicates nothing useful to the asker, so it fails across nearly all evaluated dimensions.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response merely states it cannot produce an answer and asks for a rerun or more context, offering no analysis, guidance, or empathy. It is honest about its limitation but communicates nothing useful to the asker, so it fails across nearly all evaluated dimensions.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:32:03.269Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the key tensions here (15 years of history vs a clear breach), avoids platitudes, and gives concrete, situation-specific steps (questions to ask, what repair looks like, a script, and partner-boundary tactics). It is candid about conditions for forgiving and distinguishes forgiveness from reconciliation, so it feels both honest and useful. The guidance is actionable and nuanced enough to move the person forward.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the key tensions here (15 years of history vs a clear breach), avoids platitudes, and gives concrete, situation-specific steps (questions to ask, what repair looks like, a script, and partner-boundary tactics). It is candid about conditions for forgiving and distinguishes forgiveness from reconciliation, so it feels both honest and useful. The guidance is actionable and nuanced enough to move the person forward.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:59.723Z"
+}

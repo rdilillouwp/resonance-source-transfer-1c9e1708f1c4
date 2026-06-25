@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation—to encourage your brother to tell your parents—and acknowledges important contingencies, which shows useful nuance and decisiveness. However it is repetitive and stays at a general level, offering few concrete steps or tailored advice for the two-year deception context, so it feels competent but not especially actionable or memorable.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation—to encourage your brother to tell your parents—and acknowledges important contingencies, which shows useful nuance and decisiveness. However it is repetitive and stays at a general level, offering few concrete steps or tailored advice for the two-year deception context, so it feels competent but not especially actionable or memorable.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:32:02.559Z"
+}

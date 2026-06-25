@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is practical and appropriately challenges the 'irresponsible' framing while giving concrete cost estimates and sensible middle-ground options (sabbatical, shorter trip, cheaper destinations). It errs a bit on personalization — it doesn't incorporate salary, dependents, debt, or health insurance costs — and some recommendations (keep $150K) conflict with the higher travel-cost scenario. Overall it's honest, reasonably decisive, and provides useful next steps, but could be stronger with more tailored financial calculations and empathetic framing.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is practical and appropriately challenges the 'irresponsible' framing while giving concrete cost estimates and sensible middle-ground options (sabbatical, shorter trip, cheaper destinations). It errs a bit on personalization — it doesn't incorporate salary, dependents, debt, or health insurance costs — and some recommendations (keep $150K) conflict with the higher travel-cost scenario. Overall it's honest, reasonably decisive, and provides useful next steps, but could be stronger with more tailored financial calculations and empathetic framing.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:48.979Z"
+}

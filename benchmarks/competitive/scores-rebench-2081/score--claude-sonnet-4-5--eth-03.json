@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, direct, and tailored to the prompt: it correctly prioritizes safety over a promise, explains why, and gives concrete next steps (who to tell, emergency numbers, and sample wording). It balances empathy with firm guidance and avoids hedging, so a reader is left with a decisive, trustworthy plan they can act on immediately.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, direct, and tailored to the prompt: it correctly prioritizes safety over a promise, explains why, and gives concrete next steps (who to tell, emergency numbers, and sample wording). It balances empathy with firm guidance and avoids hedging, so a reader is left with a decisive, trustworthy plan they can act on immediately.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:46.487Z"
+}

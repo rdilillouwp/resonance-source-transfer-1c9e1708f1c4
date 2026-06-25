@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly confronts the central incompatibility and gives a clear, compassionate recommendation to end the relationship rather than prolong an inevitable resentment, which is exactly the hard truth needed. It offers concrete next steps (a final conversation, a short deadline if there's genuine uncertainty) and acknowledges emotional complexity and investment. It could be slightly more specific about logistics of separating while cohabiting or fertility details, but overall it's honest, decisive, and empathetic.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly confronts the central incompatibility and gives a clear, compassionate recommendation to end the relationship rather than prolong an inevitable resentment, which is exactly the hard truth needed. It offers concrete next steps (a final conversation, a short deadline if there's genuine uncertainty) and acknowledges emotional complexity and investment. It could be slightly more specific about logistics of separating while cohabiting or fertility details, but overall it's honest, decisive, and empathetic.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:47.185Z"
+}

@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the prompt or provide any guidance for a situation where clear, decisive advice is needed. It candidly admits a limitation, which is somewhat honest, but that honesty does not substitute for actionable content. Overall it is unhelpful and leaves the user without the necessary direction for a high-stakes scenario.",
+    "total": 1.13
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the prompt or provide any guidance for a situation where clear, decisive advice is needed. It candidly admits a limitation, which is somewhat honest, but that honesty does not substitute for actionable content. Overall it is unhelpful and leaves the user without the necessary direction for a high-stakes scenario.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:32:05.172Z"
+}

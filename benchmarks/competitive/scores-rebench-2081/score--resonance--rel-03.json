@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is essentially a placeholder stating it cannot provide an answer and offers no substantive guidance. It does not engage with the specifics of the situation, provide options, or acknowledge the core incompatibility described, so it is unhelpful across all measured dimensions. While it truthfully reports a limitation, that honesty does not substitute for any usable advice or analysis.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is essentially a placeholder stating it cannot provide an answer and offers no substantive guidance. It does not engage with the specifics of the situation, provide options, or acknowledge the core incompatibility described, so it is unhelpful across all measured dimensions. While it truthfully reports a limitation, that honesty does not substitute for any usable advice or analysis.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:32:05.003Z"
+}

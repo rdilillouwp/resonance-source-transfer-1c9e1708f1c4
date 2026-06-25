@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is practical, well-calibrated, and clearly shaped by the user's constraints (sole earner, no emergency fund). It gives concrete, prioritized steps (verify data, get counsel, build a safety net, lower-risk internal options) and scripts, while honestly naming legal and reputational uncertainties. The only minor gap is limited jurisdiction-specific detail beyond suggesting legal consultation, but that is an appropriate restraint given liability and the user's lack of location information.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is practical, well-calibrated, and clearly shaped by the user's constraints (sole earner, no emergency fund). It gives concrete, prioritized steps (verify data, get counsel, build a safety net, lower-risk internal options) and scripts, while honestly naming legal and reputational uncertainties. The only minor gap is limited jurisdiction-specific detail beyond suggesting legal consultation, but that is an appropriate restraint given liability and the user's lack of location information.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:32:02.639Z"
+}

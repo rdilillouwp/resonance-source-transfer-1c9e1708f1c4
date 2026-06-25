@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a practical, calibrated answer that acknowledges the real personal risk and offers concrete steps (documenting, building a runway, external complaint routes) while outlining a defensible middle path. It could be more specific about legal options (e.g., consulting an employment attorney, state-specific protections, anonymized evidence-preservation tactics) and resources for sole earners, but overall it balances empathy, realism, and actionable advice well.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a practical, calibrated answer that acknowledges the real personal risk and offers concrete steps (documenting, building a runway, external complaint routes) while outlining a defensible middle path. It could be more specific about legal options (e.g., consulting an employment attorney, state-specific protections, anonymized evidence-preservation tactics) and resources for sole earners, but overall it balances empathy, realism, and actionable advice well.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:47.870Z"
+}

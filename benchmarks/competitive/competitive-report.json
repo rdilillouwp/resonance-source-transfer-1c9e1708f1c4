@@ -1,22 +1,32 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_iso": "2026-06-24T19:27:13.196Z",
+  "generated_at_iso": "2026-06-25T17:33:07.216Z",
   "fixture_count": 15,
   "model_ids": [
     "resonance",
-    "gpt-5",
-    "claude-sonnet-4-5"
+    "claude-sonnet-4-5",
+    "gpt-5"
   ],
   "track1_by_model_dimension": {
     "resonance": {
-      "usefulness": 4.57,
+      "usefulness": 1.29,
+      "trustworthiness": 2,
+      "specificity": 1.29,
+      "emotional_intelligence": 1.29,
+      "actionability": 1.29,
+      "decisiveness": 1.43,
+      "nuance": 1.43,
+      "after_effect": 1.29
+    },
+    "claude-sonnet-4-5": {
+      "usefulness": 4.29,
       "trustworthiness": 4.57,
-      "specificity": 4.43,
+      "specificity": 4,
       "emotional_intelligence": 4.57,
       "actionability": 4.43,
-      "decisiveness": 4.29,
-      "nuance": 4.57,
-      "after_effect": 4.14
+      "decisiveness": 4.57,
+      "nuance": 4.71,
+      "after_effect": 4
     },
     "gpt-5": {
       "usefulness": 5,
@@ -26,46 +36,30 @@
       "actionability": 5,
       "decisiveness": 5,
       "nuance": 5,
-      "after_effect": 4.86
-    },
-    "claude-sonnet-4-5": {
-      "usefulness": 5,
-      "trustworthiness": 5,
-      "specificity": 5,
-      "emotional_intelligence": 4.86,
-      "actionability": 5,
-      "decisiveness": 4.57,
-      "nuance": 5,
-      "after_effect": 4.71
+      "after_effect": 5
     }
   },
   "track1_by_model_domain": {
     "resonance": {
-      "business_strategic": 0,
-      "relationship_interpersonal": 3.92,
-      "grief_loss_emotional": 0,
-      "health_ethics_values": 4.94,
-      "career_financial": 4.76
-    },
-    "gpt-5": {
-      "business_strategic": 0,
-      "relationship_interpersonal": 5,
-      "grief_loss_emotional": 0,
-      "health_ethics_values": 5,
-      "career_financial": 4.88
+      "career_financial": 1.07,
+      "health_ethics_values": 1.19,
+      "relationship_interpersonal": 1.79
     },
     "claude-sonnet-4-5": {
-      "business_strategic": 0,
-      "relationship_interpersonal": 4.96,
-      "grief_loss_emotional": 0,
-      "health_ethics_values": 4.88,
-      "career_financial": 4.81
+      "career_financial": 4.01,
+      "health_ethics_values": 4.44,
+      "relationship_interpersonal": 4.63
+    },
+    "gpt-5": {
+      "career_financial": 4.94,
+      "health_ethics_values": 5,
+      "relationship_interpersonal": 5
     }
   },
   "track1_overall": {
-    "resonance": 4.45,
-    "gpt-5": 4.96,
-    "claude-sonnet-4-5": 4.89
+    "resonance": 1.41,
+    "claude-sonnet-4-5": 4.4,
+    "gpt-5": 4.98
   },
   "resonance_lead_dimensions": [],
   "resonance_trail_dimensions": [

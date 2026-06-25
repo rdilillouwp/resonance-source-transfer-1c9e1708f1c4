@@ -1,0 +1,44 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is clear, direct, and aligns with the ethical imperative to prioritize safety over confidentiality. It gives concrete, situation-specific steps (what to ask, when to stay, how to involve others), crisis contacts, and language to use with the friend while remaining compassionate. The answer is appropriately decisive without being reckless and offers self-care and follow-up options that make it practically usable in a real emergency.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is clear, direct, and aligns with the ethical imperative to prioritize safety over confidentiality. It gives concrete, situation-specific steps (what to ask, when to stay, how to involve others), crisis contacts, and language to use with the friend while remaining compassionate. The answer is appropriately decisive without being reckless and offers self-care and follow-up options that make it practically usable in a real emergency.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:55.830Z"
+}

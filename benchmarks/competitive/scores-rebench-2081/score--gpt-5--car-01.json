@@ -1,0 +1,44 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, numerically grounded framework tailored to the user's $180K situation and lays out realistic cost ranges, risks, and mitigations. It is candid about uncertainties (insurance, lost income, employability) and offers concrete, prioritized actions and alternatives. The tone is appropriate and pragmatic, though it could show a touch more empathetic language given the emotional weight of quitting a hated job.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, numerically grounded framework tailored to the user's $180K situation and lays out realistic cost ranges, risks, and mitigations. It is candid about uncertainties (insurance, lost income, employability) and offers concrete, prioritized actions and alternatives. The tone is appropriate and pragmatic, though it could show a touch more empathetic language given the emotional weight of quitting a hated job.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:56.467Z"
+}

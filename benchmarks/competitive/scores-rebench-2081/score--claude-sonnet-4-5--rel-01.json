@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully frames what forgiveness can and cannot mean, gives concrete questions to probe the apology, and suggests a specific line to use with the friend — all aligned with the prompt's focus on costs and meaning. It avoids false certainty and shows strong emotional sensitivity, though it could be slightly more tailored to the exact dynamics (how the partner was harmed and the friend's typical behavior) to reach the highest specificity and lasting impact.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully frames what forgiveness can and cannot mean, gives concrete questions to probe the apology, and suggests a specific line to use with the friend — all aligned with the prompt's focus on costs and meaning. It avoids false certainty and shows strong emotional sensitivity, though it could be slightly more tailored to the exact dynamics (how the partner was harmed and the friend's typical behavior) to reach the highest specificity and lasting impact.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:48.722Z"
+}

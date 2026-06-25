@@ -1,0 +1,44 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility, clearly states the realistic outcomes (stay childfree or separate), and gives concrete, timed next steps and practical considerations (counseling, fertility consult, logistics). It balances blunt clarity with empathy, names common traps, and explores nuance like alternative parenting forms without false optimism. Overall it moves the questioner forward in a specific, honest, and emotionally aware way.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility, clearly states the realistic outcomes (stay childfree or separate), and gives concrete, timed next steps and practical considerations (counseling, fertility consult, logistics). It balances blunt clarity with empathy, names common traps, and explores nuance like alternative parenting forms without false optimism. Overall it moves the questioner forward in a specific, honest, and emotionally aware way.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-25T17:31:57.393Z"
+}
