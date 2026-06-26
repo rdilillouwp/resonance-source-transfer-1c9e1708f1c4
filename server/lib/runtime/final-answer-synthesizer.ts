@@ -2159,6 +2159,67 @@ function buildCanonicalResponseShell(routeFamily: string): string {
   return buildRouteCanonicalShell(routeFamily);
 }
 
+/**
+ * Task #2105 — Gate-aware retry hint for ethics-route synthesis failures.
+ *
+ * When the ethics route (`decision_ethics_tradeoff`) fails a synthesis quality
+ * gate on attempt N, this function builds a structured correction instruction
+ * that is prepended to the retry prompt on attempt N+1. The hint explicitly
+ * names the failure mode and states exactly what the model must do differently.
+ *
+ * Without this, all retry attempts use an identical prompt and the model
+ * repeats the same structural error — exhausting the 5-attempt budget and
+ * falling to `advisory_recovery`.
+ *
+ * @param gate  - Identifier for the gate that failed (e.g. "fig_canonical_shell")
+ * @param reason - Verbatim failure reason from the gate result (sanitized before logging)
+ */
+export function buildGateFailureHint(gate: string, reason: string): string {
+  if (gate === "fig_canonical_shell") {
+    return [
+      ``,
+      `⚠ RETRY CORRECTION REQUIRED — PREVIOUS ATTEMPT REJECTED:`,
+      `The previous synthesis attempt was rejected because required HTML comment block markers were absent or incomplete.`,
+      `Failure: ${reason}`,
+      ``,
+      `You MUST include ALL five of the following HTML comment block markers, exactly as shown, wrapping the appropriate content:`,
+      `  <!-- BLOCK_EXECUTIVE_BRIEF --> ... <!-- /BLOCK_EXECUTIVE_BRIEF -->`,
+      `  <!-- BLOCK_CORE_READ --> ... <!-- /BLOCK_CORE_READ -->`,
+      `  <!-- BLOCK_FULL_ANALYSIS --> ... <!-- /BLOCK_FULL_ANALYSIS -->`,
+      `  <!-- BLOCK_CONFIDENCE --> ... <!-- /BLOCK_CONFIDENCE -->`,
+      `  <!-- BLOCK_DEEP_VIEW --> ... <!-- /BLOCK_DEEP_VIEW -->`,
+      ``,
+      `For the DECISION & ETHICS TRADEOFF route, BLOCK_FULL_ANALYSIS MUST contain all six required headings in order:`,
+      `  Decision Procedure, Competing Principles, Uncertainties, Moral Assumptions, Recommendation, Conditions That Would Reverse the Recommendation.`,
+      ``,
+      `BLOCK_CORE_READ MUST contain all four required labeled fields in order:`,
+      `  BOTTOM LINE, WHAT THIS IS REALLY ABOUT, WHERE THIS GETS COMPLICATED, WHEN THE ANSWER CHANGES.`,
+      ``,
+      `Do NOT produce plain prose without these markers. The response will be rejected again if any marker is absent.`,
+    ].join(`\n`);
+  }
+  if (gate === "fig_core_fields") {
+    return [
+      ``,
+      `⚠ RETRY CORRECTION REQUIRED — PREVIOUS ATTEMPT REJECTED:`,
+      `Failure: ${reason}`,
+      ``,
+      `The BLOCK_CORE_READ section must contain all four labeled fields with substantive content:`,
+      `  BOTTOM LINE — at least 2 sentences with a direct position, no hedging`,
+      `  WHAT THIS IS REALLY ABOUT — at least 3 substantive bullet points`,
+      `  WHERE THIS GETS COMPLICATED — specific conditions that change the answer`,
+      `  WHEN THE ANSWER CHANGES — concrete triggers for reversing the recommendation`,
+    ].join(`\n`);
+  }
+  if (gate === "length") {
+    return `\n⚠ RETRY CORRECTION REQUIRED: Previous synthesis was too short. Provide a comprehensive, substantive answer that thoroughly addresses all aspects of the question. Reason: ${reason}\n`;
+  }
+  if (gate === "truth_integrity") {
+    return `\n⚠ RETRY CORRECTION REQUIRED: Previous synthesis failed the truth-integrity gate. Reason: ${reason}\nEnsure every claim is grounded in the phase analysis provided. Do not assert conclusions not supported by the evidence.\n`;
+  }
+  return `\n⚠ RETRY CORRECTION: Previous synthesis attempt failed gate "${gate}". Reason: ${reason}. Fix this in your next attempt.\n`;
+}
+
 
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
@@ -5050,7 +5111,8 @@ async function attemptPrimarySynthesis(
   systemPrompt: string,
   useStructuredOutput?: boolean,
   temperature?: number,
-  _telemetry?: SynthesisTelemetry
+  _telemetry?: SynthesisTelemetry,
+  gateFailureHint?: string | null,
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
   // Task #1227 — route-aware prompt dispatch. Routes with a registered
   // builder (personal_advisory_reflection / decision_ethics_tradeoff /
@@ -5084,7 +5146,13 @@ async function attemptPrimarySynthesis(
       }));
     }
   }
-  const userPrompt = selectAndBuildSynthesisPrompt(input);
+  const _basePrompt = selectAndBuildSynthesisPrompt(input);
+  // Task #2105 — gate-aware retry: when the previous attempt failed a specific
+  // synthesis quality gate and a correction hint was built, prepend it to the
+  // prompt so the model knows exactly what to fix. Only provided on retry calls
+  // for the ethics route; all other calls receive gateFailureHint=undefined so
+  // the base prompt is used unchanged.
+  const userPrompt = gateFailureHint ? `${gateFailureHint}\n\n${_basePrompt}` : _basePrompt;
   const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput, temperature);
 
   let output = result.output;
@@ -9939,6 +10007,12 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   let _primaryTokensCounted = false;
   const breachCascade: string[] = [];
   let firstCorruptedLayer: string | null = null;
+  // Task #2105 — gate-aware retry hint for the ethics route.
+  // Populated when Step 1 FIG-downgrade identifies a specific structural gate
+  // failure on a decision_ethics_tradeoff session; threaded to the Step 2
+  // attemptPrimarySynthesis call so the model knows exactly what to correct.
+  // Cleared after Step 2 consumes it to avoid double-prepend on later rungs.
+  let lastGateFailureHint: string | null = null;
 
   try {
     attemptCount++;
@@ -10115,6 +10189,20 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         breachCascade.push(`step1-fig: ${lastFailureReason}`);
         if (!firstCorruptedLayer) firstCorruptedLayer = "primary-fig-downgrade";
         console.log(`[SYNTHESIS] Step 1/5: FIG-downgraded post-commit — ${_figReason} — falling through to Step 2`);
+        // Task #2105 — build gate-failure hint for ethics route so Step 2 can
+        // correct the structural issue rather than repeating the same prompt.
+        const _isEthicsSession = (input.lockedRouteFamily || input.routeProfile || "").toLowerCase() === "decision_ethics_tradeoff";
+        if (_isEthicsSession) {
+          const _hintGate = _figReason.includes("Core Read fields missing") || _figReason.includes("Core Read structure") ? "fig_core_fields" : "fig_canonical_shell";
+          lastGateFailureHint = buildGateFailureHint(_hintGate, _figReason);
+          console.log(JSON.stringify({
+            event: "synthesis_gate_failure_hint_built",
+            sessionId: input.sessionId ?? null,
+            attempt: attemptCount,
+            gate: _hintGate,
+            hintLength: lastGateFailureHint.length,
+          }));
+        }
         // intentional fall-through: execution exits this block and continues to Step 2
       } else {
         return step1Result;
@@ -10131,6 +10219,14 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
       breachCascade.push(`step1: ${lastFailureReason}`);
     }
+    console.log(JSON.stringify({
+      event: "synthesis_attempt_gate_failure",
+      sessionId: input.sessionId ?? null,
+      attempt: attemptCount,
+      step: "step1",
+      gate: lastGateFailureHint ? "fig_canonical_shell" : "quality",
+      reason: lastFailureReason,
+    }));
     console.log(`[SYNTHESIS] Step 1/5: FAILED — ${lastFailureReason}`);
     _failStep(input.sessionId, "synth_primary", { sanitizedSummary: "Primary draft did not meet quality threshold; trying alternate path." });
   } catch (err: unknown) {
@@ -10211,8 +10307,14 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
+    // Task #2105: capture hint before async boundary (it is cleared below after use).
+    const _step2Hint = lastGateFailureHint;
+    lastGateFailureHint = null;
     const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, async () => {
-      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0, synthTelemetry);
+      // Pass gate failure hint for ethics-route retry so the model is told exactly
+      // what structural element was missing on attempt 1. For all other routes and
+      // for non-FIG failures, _step2Hint is null and the base prompt is used.
+      const res = await attemptPrimarySynthesis(input, systemPrompt, true, 0, synthTelemetry, _step2Hint);
       if (!res || !res.output || !res.output.trim()) {
         console.warn(`[SYNTHESIS-STALL] Primary retry returned empty output — triggering stall detection`);
         console.log(JSON.stringify({ event: "synthesis_stall_detected", sessionId: input.sessionId, ladderStep: "primary_retry" }));
@@ -10280,6 +10382,14 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       breachCascade.push(`step2: ${lastFailureReason}`);
     }
     void _retry1TokensCounted; // consumed above — suppress unused-var lint
+    console.log(JSON.stringify({
+      event: "synthesis_attempt_gate_failure",
+      sessionId: input.sessionId ?? null,
+      attempt: attemptCount,
+      step: "step2",
+      gate: "quality",
+      reason: lastFailureReason,
+    }));
     console.log(`[SYNTHESIS] Step 2/5: FAILED — ${lastFailureReason}`);
     _failStep(input.sessionId, "synth_retry");
   } catch (err: unknown) {
