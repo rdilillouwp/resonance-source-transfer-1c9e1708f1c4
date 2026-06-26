@@ -54,6 +54,7 @@ After edits:
 6. Run branch contamination check: `git diff --name-only main...HEAD`.
 7. Confirm every modified file is in the task ownership table.
 8. Produce completion report using `.local/tasks/task-completion-report-template.md`.
+9. Run post-completion QA (resonance-057) and confirm APPROVED or CONDITIONAL verdict before requesting merge.
 
 ---
 
