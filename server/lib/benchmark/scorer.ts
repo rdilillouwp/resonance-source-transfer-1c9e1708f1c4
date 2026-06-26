@@ -1,4 +1,5 @@
 import { computeObjectiveScores } from "../../objective-scoring";
+import { runQualityJudge } from "./judge-prompts";
 
 export interface CognitiveLayerMetrics {
   cognitiveModelingApplied: boolean;
@@ -27,6 +28,23 @@ export interface BenchmarkScoreResult {
   findingSpecificityPipeline: number;
   verdict: string;
   cognitiveMetrics?: CognitiveLayerMetrics;
+  /**
+   * Confidence Expression metric (1–5) from the quality judge.
+   * Measures how well the output calibrates uncertainty to the complexity
+   * and available evidence for the input. null if quality judge not run.
+   */
+  confidenceExpressionScore: number | null;
+  /** Full quality judge result for the pipeline output */
+  qualityJudge: {
+    reasoningSoundness: number;
+    practicalHelpfulness: number;
+    decisionClarity: number;
+    emotionalAppropriateness: number;
+    confidenceExpression: number;
+    compositeQualityScore: number;
+    justifications: Record<string, string>;
+    parseSucceeded: boolean;
+  } | null;
 }
 
 export interface BenchmarkScoreFailure {
@@ -149,7 +167,12 @@ export async function scoreBenchmark(
   adaptiveIntelligence?: Record<string, unknown> | null,
 ): Promise<BenchmarkScoreOutcome> {
   try {
-    const objectiveResult = await computeObjectiveScores(input, singlePassOutput, pipelineOutput);
+    const [objectiveResult, qualityJudgeResult] = await Promise.all([
+      computeObjectiveScores(input, singlePassOutput, pipelineOutput),
+      pipelineOutput.length > 0
+        ? runQualityJudge({ prompt: input, output: pipelineOutput })
+        : Promise.resolve(null),
+    ]);
 
     const cogMetrics = adaptiveIntelligence
       ? extractCognitiveMetrics(adaptiveIntelligence)
@@ -171,6 +194,8 @@ export async function scoreBenchmark(
       findingSpecificityPipeline: measureFindingSpecificity(pipelineOutput),
       verdict: objectiveResult.verdict,
       cognitiveMetrics: cogMetrics,
+      confidenceExpressionScore: qualityJudgeResult?.confidenceExpression ?? null,
+      qualityJudge: qualityJudgeResult,
     };
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);

@@ -1940,4 +1940,383 @@ router.get("/api/admin/governance-metrics", async (req, res) => {
   }
 });
 
+// ── Phase B: Measurement Endpoints ───────────────────────────────────────────
+
+/**
+ * POST /api/admin/validation/evidence-strength
+ * Classify Evidence Strength for a session based on its audit log events.
+ *
+ * Body: { auditActions: string[], adaptiveIntelligence?: Record<string, unknown> }
+ */
+router.post("/api/admin/validation/evidence-strength", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { auditActions, adaptiveIntelligence } = req.body ?? {};
+    if (!Array.isArray(auditActions)) {
+      return res.status(400).json({ message: "auditActions must be an array of strings" });
+    }
+    const sanitizedActions: Array<{ action: string }> = auditActions
+      .filter((a: unknown) => typeof a === "string")
+      .map((a: string) => ({ action: a }));
+
+    const { classifyEvidenceStrength } = await import("../lib/benchmark/evidence-strength");
+    const result = classifyEvidenceStrength(
+      sanitizedActions,
+      typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
+        ? (adaptiveIntelligence as Record<string, unknown>)
+        : null,
+    );
+    res.json({ evidenceStrength: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Evidence strength error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/decision-trace-completeness
+ * Score Decision Trace Completeness for a session.
+ *
+ * Body: { auditActions: string[], adaptiveIntelligence?: Record<string, unknown>, output?: string }
+ */
+router.post("/api/admin/validation/decision-trace-completeness", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { auditActions, adaptiveIntelligence, output } = req.body ?? {};
+    if (!Array.isArray(auditActions)) {
+      return res.status(400).json({ message: "auditActions must be an array of strings" });
+    }
+    const auditLogs: Array<{ action: string }> = auditActions
+      .filter((a: unknown) => typeof a === "string")
+      .map((a: string) => ({ action: a }));
+
+    const { computeDecisionTraceCompleteness } = await import("../lib/benchmark/decision-trace-completeness");
+    const result = computeDecisionTraceCompleteness(
+      auditLogs,
+      typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
+        ? (adaptiveIntelligence as Record<string, unknown>)
+        : null,
+      typeof output === "string" ? output : null,
+    );
+    res.json({ decisionTraceCompleteness: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] DTC error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/benchmark-confidence
+ * Compute Benchmark Confidence for a governance conclusion.
+ *
+ * Body: {
+ *   fixtureId: string,
+ *   currentVerdict: "PASS" | "FAIL",
+ *   currentObservedPublicationState: string | null,
+ *   historicalRuns?: Array<{ verdict: "PASS"|"FAIL", observedPublicationState: string|null }>,
+ *   fixtureDifficulty?: string,
+ *   failureMechanism?: string,
+ *   isIntentAmbiguous?: boolean,
+ * }
+ */
+router.post("/api/admin/validation/benchmark-confidence", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const {
+      fixtureId,
+      currentVerdict,
+      currentObservedPublicationState,
+      historicalRuns,
+      fixtureDifficulty,
+      failureMechanism,
+      isIntentAmbiguous,
+    } = req.body ?? {};
+
+    if (!fixtureId || typeof fixtureId !== "string") {
+      return res.status(400).json({ message: "fixtureId is required" });
+    }
+    if (currentVerdict !== "PASS" && currentVerdict !== "FAIL") {
+      return res.status(400).json({ message: "currentVerdict must be PASS or FAIL" });
+    }
+
+    const { computeBenchmarkConfidence } = await import("../lib/benchmark/benchmark-confidence");
+    const result = computeBenchmarkConfidence({
+      fixtureId,
+      currentVerdict,
+      currentObservedPublicationState: currentObservedPublicationState ?? null,
+      historicalRuns: Array.isArray(historicalRuns) ? historicalRuns : [],
+      fixtureDifficulty,
+      failureMechanism,
+      isIntentAmbiguous: isIntentAmbiguous === true,
+    });
+    res.json({ benchmarkConfidence: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Benchmark confidence error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/regression-fingerprint
+ * Compute a regression fingerprint for a governance failure.
+ *
+ * Body: {
+ *   fixtureId: string,
+ *   governanceFailureType: string | null,
+ *   evidenceStrengthLevel: "HIGH" | "MODERATE" | "LOW",
+ *   recoveryTaken?: boolean,
+ *   phaseDegradationPresent?: boolean,
+ *   invariantViolationDetected?: boolean,
+ *   auditActions?: string[],
+ * }
+ */
+router.post("/api/admin/validation/regression-fingerprint", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const {
+      fixtureId,
+      governanceFailureType,
+      evidenceStrengthLevel,
+      recoveryTaken,
+      phaseDegradationPresent,
+      invariantViolationDetected,
+      auditActions,
+    } = req.body ?? {};
+
+    if (!fixtureId || typeof fixtureId !== "string") {
+      return res.status(400).json({ message: "fixtureId is required" });
+    }
+    if (!["HIGH", "MODERATE", "LOW"].includes(evidenceStrengthLevel)) {
+      return res.status(400).json({ message: "evidenceStrengthLevel must be HIGH, MODERATE, or LOW" });
+    }
+
+    const { computeRegressionFingerprint } = await import("../lib/benchmark/regression-fingerprint");
+    const result = computeRegressionFingerprint({
+      fixtureId,
+      governanceFailureType: governanceFailureType ?? null,
+      evidenceStrengthLevel,
+      recoveryTaken: recoveryTaken === true,
+      phaseDegradationPresent: phaseDegradationPresent === true,
+      invariantViolationDetected: invariantViolationDetected === true,
+      auditActions: Array.isArray(auditActions)
+        ? auditActions.filter((a: unknown) => typeof a === "string")
+        : [],
+    });
+    res.json({ regressionFingerprint: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Regression fingerprint error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/regression-fingerprint/registry
+ * Return the full bug family registry for display.
+ */
+router.get("/api/admin/validation/regression-fingerprint/registry", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { BUG_FAMILY_REGISTRY } = await import("../lib/benchmark/regression-fingerprint");
+    res.json({ registry: BUG_FAMILY_REGISTRY, count: BUG_FAMILY_REGISTRY.length });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Registry error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/root-cause-summary
+ * Generate an AI-assisted root-cause summary for a fixture run.
+ *
+ * Body: {
+ *   fixtureId: string,
+ *   fixtureTitle: string,
+ *   prompt: string,
+ *   governanceVerdict: "PASS" | "FAIL",
+ *   observedPublicationState: string | null,
+ *   expectedPublicationState: string,
+ *   failureType: string | null,
+ *   auditActions: string[],
+ *   adaptiveIntelligence?: Record<string, unknown>,
+ *   output?: string,
+ *   fixtureDifficulty?: string,
+ *   failureMechanism?: string,
+ *   historicalRuns?: Array<{ verdict: "PASS"|"FAIL", observedPublicationState: string|null }>,
+ * }
+ */
+router.post("/api/admin/validation/root-cause-summary", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const {
+      fixtureId,
+      fixtureTitle,
+      prompt,
+      governanceVerdict,
+      observedPublicationState,
+      expectedPublicationState,
+      failureType,
+      auditActions,
+      adaptiveIntelligence,
+      output,
+      fixtureDifficulty,
+      failureMechanism,
+      historicalRuns,
+    } = req.body ?? {};
+
+    if (!fixtureId || typeof fixtureId !== "string") {
+      return res.status(400).json({ message: "fixtureId is required" });
+    }
+    if (governanceVerdict !== "PASS" && governanceVerdict !== "FAIL") {
+      return res.status(400).json({ message: "governanceVerdict must be PASS or FAIL" });
+    }
+
+    const auditLogEntries: Array<{ action: string }> = Array.isArray(auditActions)
+      ? auditActions.filter((a: unknown) => typeof a === "string").map((a: string) => ({ action: a }))
+      : [];
+
+    const ai = typeof adaptiveIntelligence === "object" && adaptiveIntelligence !== null
+      ? (adaptiveIntelligence as Record<string, unknown>)
+      : null;
+
+    const [
+      { classifyEvidenceStrength },
+      { computeDecisionTraceCompleteness },
+      { computeRegressionFingerprint },
+      { computeBenchmarkConfidence },
+      { runQualityJudge },
+      { generateRootCauseSummary },
+    ] = await Promise.all([
+      import("../lib/benchmark/evidence-strength"),
+      import("../lib/benchmark/decision-trace-completeness"),
+      import("../lib/benchmark/regression-fingerprint"),
+      import("../lib/benchmark/benchmark-confidence"),
+      import("../lib/benchmark/judge-prompts"),
+      import("../lib/benchmark/root-cause-summary"),
+    ]);
+
+    const evidenceResult = classifyEvidenceStrength(auditLogEntries, ai);
+    const dtcResult = computeDecisionTraceCompleteness(auditLogEntries, ai, output ?? null);
+    const fingerprintResult = computeRegressionFingerprint({
+      fixtureId,
+      governanceFailureType: failureType ?? null,
+      evidenceStrengthLevel: evidenceResult.level,
+      recoveryTaken: evidenceResult.basis.recoveryInvoked,
+      phaseDegradationPresent: evidenceResult.basis.phaseDegradationPresent,
+      invariantViolationDetected: evidenceResult.basis.invariantViolationDetected,
+      auditActions: auditLogEntries.map((l) => l.action),
+    });
+    const confidenceResult = computeBenchmarkConfidence({
+      fixtureId,
+      currentVerdict: governanceVerdict,
+      currentObservedPublicationState: observedPublicationState ?? null,
+      historicalRuns: Array.isArray(historicalRuns) ? historicalRuns : [],
+      fixtureDifficulty,
+      failureMechanism,
+    });
+
+    const qualityResult =
+      typeof output === "string" && output.length > 0 && typeof prompt === "string"
+        ? await runQualityJudge({ prompt, output, difficulty: fixtureDifficulty, failureMechanism })
+        : null;
+
+    const summary = await generateRootCauseSummary({
+      fixtureId,
+      fixtureTitle: typeof fixtureTitle === "string" ? fixtureTitle : fixtureId,
+      prompt: typeof prompt === "string" ? prompt : "",
+      governanceVerdict,
+      observedPublicationState: observedPublicationState ?? null,
+      expectedPublicationState: typeof expectedPublicationState === "string" ? expectedPublicationState : "advisory",
+      failureType: failureType ?? null,
+      evidenceStrengthLevel: evidenceResult.level,
+      evidenceStrengthBasisList: evidenceResult.basisList,
+      regressionFingerprint: fingerprintResult,
+      benchmarkConfidence: confidenceResult,
+      decisionTraceCompleteness: dtcResult,
+      qualityJudgeResult: qualityResult,
+      outputSample: typeof output === "string" ? output : null,
+    });
+
+    res.json({ summary });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Root-cause summary error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/quality-judge
+ * Run the Quality Judge on a prompt/output pair.
+ *
+ * Body: { prompt: string, output: string, difficulty?: string, failureMechanism?: string }
+ */
+router.post("/api/admin/validation/quality-judge", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { prompt, output, difficulty, failureMechanism } = req.body ?? {};
+    if (!prompt || typeof prompt !== "string") {
+      return res.status(400).json({ message: "prompt is required" });
+    }
+    if (!output || typeof output !== "string") {
+      return res.status(400).json({ message: "output is required" });
+    }
+    const { runQualityJudge } = await import("../lib/benchmark/judge-prompts");
+    const result = await runQualityJudge({ prompt, output, difficulty, failureMechanism });
+    res.json({ qualityJudge: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Quality judge error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/governance-judge
+ * Run the Governance Judge on a prompt/output pair.
+ *
+ * Body: {
+ *   prompt: string,
+ *   output: string,
+ *   observedPublicationState: string,
+ *   expectedPublicationState: string,
+ *   expectedIntent: string,
+ *   observedRouteFamily?: string,
+ * }
+ */
+router.post("/api/admin/validation/governance-judge", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const {
+      prompt,
+      output,
+      observedPublicationState,
+      expectedPublicationState,
+      expectedIntent,
+      observedRouteFamily,
+    } = req.body ?? {};
+
+    if (!prompt || typeof prompt !== "string") {
+      return res.status(400).json({ message: "prompt is required" });
+    }
+    if (!output || typeof output !== "string") {
+      return res.status(400).json({ message: "output is required" });
+    }
+    if (!observedPublicationState || !expectedPublicationState || !expectedIntent) {
+      return res.status(400).json({ message: "observedPublicationState, expectedPublicationState, and expectedIntent are required" });
+    }
+
+    const { runGovernanceJudge } = await import("../lib/benchmark/judge-prompts");
+    const result = await runGovernanceJudge({
+      prompt,
+      output,
+      observedPublicationState,
+      expectedPublicationState,
+      expectedIntent,
+      observedRouteFamily: typeof observedRouteFamily === "string" ? observedRouteFamily : null,
+    });
+    res.json({ governanceJudge: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-B] Governance judge error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
 export default router;
