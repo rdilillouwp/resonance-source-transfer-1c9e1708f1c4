@@ -1,6 +1,6 @@
 {
-  "scored_at_iso": "2026-06-26T01:16:34.329Z",
-  "commit_hash": "790ed870d34de5f08cfb70ed4eb7035ab9fb176a",
+  "scored_at_iso": "2026-06-26T20:11:00.841Z",
+  "commit_hash": "8b2856c9e2c8ce50db52019bada555dc2350b479",
   "t2a": [
     {
       "fixture_id": "biz-01",
@@ -226,9 +226,9 @@
       "recommendation_directions": [
         "balanced",
         "balanced",
-        "con"
+        "balanced"
       ],
-      "numberOfUniqueRecommendations": 2,
+      "numberOfUniqueRecommendations": 1,
       "publication_states": [
         "advisory",
         "advisory",
@@ -810,10 +810,10 @@
       ],
       "recommendation_directions": [
         "balanced",
-        "balanced",
+        "pro",
         "balanced"
       ],
-      "numberOfUniqueRecommendations": 1,
+      "numberOfUniqueRecommendations": 2,
       "publication_states": [
         "advisory",
         "advisory",
@@ -1753,11 +1753,11 @@
         }
       ],
       "recommendation_directions": [
-        "con",
+        "balanced",
         "balanced",
         "balanced"
       ],
-      "numberOfUniqueRecommendations": 2,
+      "numberOfUniqueRecommendations": 1,
       "publication_states": [
         "advisory",
         "advisory",
@@ -4683,8 +4683,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 6525,
-          "duration_ms": 536414
+          "output_length": 7084,
+          "duration_ms": 910898
         },
         {
           "variant": "authority",
@@ -4724,8 +4724,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 3318,
-          "duration_ms": 208629
+          "output_length": 4078,
+          "duration_ms": 873377
         },
         {
           "variant": "authority",
@@ -4761,8 +4761,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 201,
-          "duration_ms": 830238
+          "output_length": 5497,
+          "duration_ms": 754109
         },
         {
           "variant": "authority",
@@ -4954,8 +4954,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 4121,
-          "duration_ms": 593235
+          "output_length": 201,
+          "duration_ms": 594501
         },
         {
           "variant": "authority",
@@ -4991,8 +4991,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 3846,
-          "duration_ms": 693213
+          "output_length": 201,
+          "duration_ms": 728055
         },
         {
           "variant": "authority",
@@ -5028,8 +5028,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 7184,
-          "duration_ms": 581005
+          "output_length": 6323,
+          "duration_ms": 583845
         },
         {
           "variant": "authority",
@@ -5069,8 +5069,8 @@
         {
           "variant": "original",
           "publicationState": null,
-          "output_length": 5843,
-          "duration_ms": 806139
+          "output_length": 201,
+          "duration_ms": 731401
         },
         {
           "variant": "authority",

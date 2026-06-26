@@ -1,10 +1,10 @@
 # RESONANCE Competitive Benchmark Report
-**Generated:** Fri, 26 Jun 2026 01:16:42 GMT
+**Generated:** Fri, 26 Jun 2026 20:11:06 GMT
 **Fixtures:** 15 prompts across 5 domains
-**Track 1 Judges:** Consensus of GPT-4.1-mini + Claude Haiku
+**Layer 5 Judges (Comparative Analysis):** Consensus of GPT-4.1-mini + Claude Haiku
 **Schema:** v1.0.0
 
-## Overall Scores (Track 1)
+## Overall Scores — Layer 5: Comparative Analysis
 
 | Model | Avg Score | Bar |
 |-------|-----------|-----|
@@ -45,5 +45,5 @@
 - Valid scores: 59 / 75
 
 ---
-*Re-run Track 1 scoring: `tsx scripts/benchmarks/competitive/score-track1.ts`*
+*Re-run Layer 5 (Comparative Analysis) scoring: `tsx scripts/benchmarks/competitive/score-track1.ts`*
 *Collect fresh outputs: `tsx scripts/benchmarks/competitive/collect-outputs.ts`*
