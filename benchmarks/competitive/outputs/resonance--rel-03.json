@@ -1,13 +1,13 @@
 {
   "model": "resonance",
   "fixture_id": "rel-03",
-  "collected_at_iso": "2026-06-25T17:13:23.662Z",
+  "collected_at_iso": "2026-06-26T00:42:18.264Z",
   "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
-  "duration_ms": 1258132,
+  "duration_ms": 830238,
   "commit_hash": "post-2040",
   "model_version": "post-2040",
   "resonance_diagnostics": {
-    "sessionId": 32062,
+    "sessionId": 32084,
     "runId": null,
     "routeFamily": null,
     "publicationState": null,

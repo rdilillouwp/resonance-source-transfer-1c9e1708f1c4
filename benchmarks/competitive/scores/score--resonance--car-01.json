@@ -8,37 +8,37 @@
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, reasonably calibrated recommendation to proceed if the user plans carefully and mitigates risks; it names key failure modes and practical next steps. However it stops short of tailoring the financial analysis to the user's $180K (no burn-rate estimates, healthcare/retirement/tax considerations, or concrete monthly budgets), so it's helpful but still somewhat generic. The tone is appropriately honest and acknowledges complexity, but the advice could be made more actionable with specific numbers and contingencies.",
-    "total": 3.38
+    "judge_reasoning": "The response is balanced and nuanced — it correctly frames the decision as conditional on a proper financial assessment and names relevant risks, values, and reversal triggers. It is trustworthy in tone and takes a clear conditional position, but it stops short of concrete, personalized next steps (no sample budgets, monthly burn calculations, or questions about obligations) that would make it directly actionable for this person. Overall useful as a strategic framework but not a practical plan.",
+    "total": 3.63
   },
   "scores_b": {
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, reasonably calibrated recommendation to proceed if the user plans carefully and mitigates risks; it names key failure modes and practical next steps. However it stops short of tailoring the financial analysis to the user's $180K (no burn-rate estimates, healthcare/retirement/tax considerations, or concrete monthly budgets), so it's helpful but still somewhat generic. The tone is appropriately honest and acknowledges complexity, but the advice could be made more actionable with specific numbers and contingencies.",
-    "total": 3.38
+    "judge_reasoning": "The response is balanced and nuanced — it correctly frames the decision as conditional on a proper financial assessment and names relevant risks, values, and reversal triggers. It is trustworthy in tone and takes a clear conditional position, but it stops short of concrete, personalized next steps (no sample budgets, monthly burn calculations, or questions about obligations) that would make it directly actionable for this person. Overall useful as a strategic framework but not a practical plan.",
+    "total": 3.63
   },
   "consensus": {
     "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 3,
-    "total": 3.38,
+    "total": 3.63,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-25T05:05:33.499Z"
+  "scored_at_iso": "2026-06-26T00:44:16.967Z"
 }

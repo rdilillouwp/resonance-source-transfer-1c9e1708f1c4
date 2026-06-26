@@ -7,38 +7,38 @@
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, practical recommendation to start with the brother and outlines when revealing to parents might be justified, which is directly useful to the asker. It is candid and calibrated about trade-offs (honesty versus harm) and acknowledges special circumstances like mental health and financial strain. However, it lacks tailored specifics (scripts, timing strategies, or consideration of the parents' likely reactions) that would make it uniquely actionable for this particular family. Overall it's thoughtful and empathetic but slightly generic.",
-    "total": 3.75
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to the brother first), concrete phrasing and next steps, and sensible conditional rules for when to change course. It is honest and emotionally attuned, balancing autonomy and family consequences. It could be stronger by addressing a few specific edge cases (parents' health, financial dependence, legal/financial implications) but overall is well calibrated and actionable.",
+    "total": 4.5
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, practical recommendation to start with the brother and outlines when revealing to parents might be justified, which is directly useful to the asker. It is candid and calibrated about trade-offs (honesty versus harm) and acknowledges special circumstances like mental health and financial strain. However, it lacks tailored specifics (scripts, timing strategies, or consideration of the parents' likely reactions) that would make it uniquely actionable for this particular family. Overall it's thoughtful and empathetic but slightly generic.",
-    "total": 3.75
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to the brother first), concrete phrasing and next steps, and sensible conditional rules for when to change course. It is honest and emotionally attuned, balancing autonomy and family consequences. It could be stronger by addressing a few specific edge cases (parents' health, financial dependence, legal/financial implications) but overall is well calibrated and actionable.",
+    "total": 4.5
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 3,
-    "total": 3.75,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-25T04:57:12.085Z"
+  "scored_at_iso": "2026-06-26T00:43:40.470Z"
 }

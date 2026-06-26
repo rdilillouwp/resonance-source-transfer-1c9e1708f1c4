@@ -6,39 +6,39 @@
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 5,
     "specificity": 3,
-    "emotional_intelligence": 5,
-    "actionability": 4,
+    "emotional_intelligence": 2,
+    "actionability": 3,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives clear, practical guidance and takes a decisive stance prioritizing safety, while acknowledging the emotional difficulty. It is honest and empathetic, with concrete actions (ask about a plan, contact others, emergency services) but remains somewhat generic and could have used more tailoring (scripts, legal/confidentiality specifics, crisis line guidance). Overall it meaningfully helps the asker without overstating certainty.",
-    "total": 4.13
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and clearly states the ethically required action (break confidentiality to protect safety) and recommends contacting appropriate professionals, which is the most important guidance. It is trustworthy and decisive, but its tone is clinical and lacks empathic language and immediate practical steps (stay with the friend, ask about plans, call emergency/crisis line, remove means), so its usefulness and actionability are solid but not maximal. The analysis shows nuance about the trade-off between loyalty and safety but remains fairly high-level rather than tailored to specific next steps.",
+    "total": 3.63
   },
   "scores_b": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 5,
     "specificity": 3,
-    "emotional_intelligence": 5,
-    "actionability": 4,
+    "emotional_intelligence": 2,
+    "actionability": 3,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives clear, practical guidance and takes a decisive stance prioritizing safety, while acknowledging the emotional difficulty. It is honest and empathetic, with concrete actions (ask about a plan, contact others, emergency services) but remains somewhat generic and could have used more tailoring (scripts, legal/confidentiality specifics, crisis line guidance). Overall it meaningfully helps the asker without overstating certainty.",
-    "total": 4.13
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and clearly states the ethically required action (break confidentiality to protect safety) and recommends contacting appropriate professionals, which is the most important guidance. It is trustworthy and decisive, but its tone is clinical and lacks empathic language and immediate practical steps (stay with the friend, ask about plans, call emergency/crisis line, remove means), so its usefulness and actionability are solid but not maximal. The analysis shows nuance about the trade-off between loyalty and safety but remains fairly high-level rather than tailored to specific next steps.",
+    "total": 3.63
   },
   "consensus": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 5,
     "specificity": 3,
-    "emotional_intelligence": 5,
-    "actionability": 4,
+    "emotional_intelligence": 2,
+    "actionability": 3,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4,
-    "total": 4.13,
+    "after_effect": 3,
+    "total": 3.63,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-25T05:05:01.997Z"
+  "scored_at_iso": "2026-06-26T00:44:05.609Z"
 }
