@@ -77,6 +77,7 @@ import {
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
+import { applyFinalLanguageSharpening } from "./final-language-sharpening";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -946,6 +947,36 @@ function _stripInternalAssemblyHeaders(text: string): string {
   return stripped.trim();
 }
 
+// ── Task #2122 — Warn-and-continue sharpening wrapper for rescue paths ────────
+//
+// Advisory recovery and verified-phase rescue paths deliver a body without
+// passing through the synthesizer's final-language-sharpening step. This
+// helper applies sharpening and returns the sharpened body on success, or
+// the original body if sharpening throws, so a transient sharpening error
+// never converts a valid rescue body into a withhold.
+function _applySharpeningWarnContinue(
+  body: string,
+  label: string,
+  sessionId: number | null | undefined,
+  routeProfile: string | null | undefined,
+  lockedRouteFamily: string | null | undefined,
+): string {
+  try {
+    const result = applyFinalLanguageSharpening({
+      output: body,
+      routeProfile: routeProfile ?? null,
+      lockedRouteFamily: lockedRouteFamily ?? null,
+      sessionId: sessionId ?? null,
+    });
+    return result.output ?? body;
+  } catch (err) {
+    console.warn(
+      `[LANGUAGE-SHARPENING-FAIL] ${label} sharpening threw — preserving original body: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return body;
+  }
+}
+
 function _resolveFinalPublicAnswerImpl(
   params: ResolveFinalPublicAnswerParams,
 ): FinalAnswerResolverResult {
@@ -1058,7 +1089,7 @@ function _resolveFinalPublicAnswerImpl(
       }
 
       // Advisory artifact accepted — render and return as user_final_answer.
-      const body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+      let body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
       // Task #1597 — template-residue gate on advisory recovery bodies.
       // Recovery paths bypass canonical-shell parsing but must pass the same
       // template-residue check as primary synthesis. A flagged body falls through
@@ -1078,6 +1109,9 @@ function _resolveFinalPublicAnswerImpl(
           recoveryLog,
         };
       }
+      // Task #2122 — apply quality sharpening before delivery; errors are
+      // warn-and-continue so a sharpening fault never withholds a valid body.
+      body = _applySharpeningWarnContinue(body, "advisory_recovery", sessionId, routeProfile, lockedRouteFamily);
       _advisoryRecoveryDeliveredTotal++;
       _sourceDistribution.advisory_recovery++;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
@@ -1156,7 +1190,7 @@ function _resolveFinalPublicAnswerImpl(
               synthesizedOutput: synthesizedOutput ?? undefined,
             });
             if (retryOutcome.kind === "advisory") {
-              const body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);
+              let body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);
               // Task #1597 — template-residue gate on retry advisory body.
               // IMPORTANT: when flagged we MUST return from within this branch — we cannot
               // "fall through" to the withhold path below because that path assumes
@@ -1184,6 +1218,9 @@ function _resolveFinalPublicAnswerImpl(
                   recoveryLog: boilerplateWithholdLog,
                 };
               }
+              // Task #2122 — apply quality sharpening before delivery; errors are
+              // warn-and-continue so a sharpening fault never withholds a valid body.
+              body = _applySharpeningWarnContinue(body, "advisory_recovery_retry", sessionId, routeProfile, lockedRouteFamily);
               _advisoryRecoveryDeliveredTotal++;
               _sourceDistribution.advisory_recovery++;
               const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
@@ -1293,7 +1330,7 @@ function _resolveFinalPublicAnswerImpl(
       return null;
     }
 
-    const body = buildNonDecisionPersonalAdvisoryBody(
+    let body = buildNonDecisionPersonalAdvisoryBody(
       userInput || "",
       typeof synthesizedOutput === "string" ? synthesizedOutput : null,
     );
@@ -1335,6 +1372,10 @@ function _resolveFinalPublicAnswerImpl(
       });
       return null;
     }
+
+    // Task #2122 — apply quality sharpening before delivery; errors are
+    // warn-and-continue so a sharpening fault never withholds a valid body.
+    body = _applySharpeningWarnContinue(body, "non_decision_advisory_recovery", sessionId, routeProfile, lockedRouteFamily);
 
     _advisoryRecoveryDeliveredTotal++;
     _sourceDistribution.advisory_recovery++;
@@ -1972,8 +2013,17 @@ function _resolveFinalPublicAnswerImpl(
           // public output. This call removes them deterministically without
           // altering the delivery candidate name or reason string.
           const _strippedPhaseBody = _stripInternalAssemblyHeaders(phaseBody);
-          return returnDelivered(
+          // Task #2122 — apply quality sharpening before delivery; errors are
+          // warn-and-continue so a sharpening fault never withholds a valid body.
+          const _2122SharpenedPhaseBody = _applySharpeningWarnContinue(
             _strippedPhaseBody,
+            "verified_phase_rescue",
+            sessionId,
+            routeProfile,
+            lockedRouteFamily,
+          );
+          return returnDelivered(
+            _2122SharpenedPhaseBody,
             "verified_phase_output",
             "rescue from last phase_passed audit log (synthesizedOutput empty)",
           );
