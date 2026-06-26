@@ -223,6 +223,175 @@ export function computeConfidenceCalibration(
   };
 }
 
+// ── Phase E: Brier Score ──────────────────────────────────────────────────────
+
+/**
+ * Brier score equivalent for confidence calibration.
+ *
+ * Measures the mean squared error between the normalized confidence score
+ * (mapped from the 1–5 quality judge scale to 0–1) and the binary governance
+ * outcome (PASS=1, FAIL=0). Lower is better.
+ *
+ * A perfectly calibrated system (predicted probability exactly matches
+ * outcome frequency) achieves a Brier score of 0. A system that always
+ * predicts 0.5 achieves a Brier score of 0.25.
+ *
+ * Normalization: score_normalized = (score − 1) / 4
+ *   Score 1 → 0.0, Score 5 → 1.0
+ */
+export function computeBrierScore(
+  observations: ConfidenceCalibrationObservation[],
+): number | null {
+  if (observations.length === 0) return null;
+  let sumSquaredError = 0;
+  for (const obs of observations) {
+    const normalized = (obs.confidenceExpressionScore - 1) / 4;
+    const outcome = obs.governanceVerdict === "PASS" ? 1 : 0;
+    const diff = normalized - outcome;
+    sumSquaredError += diff * diff;
+  }
+  return Math.round((sumSquaredError / observations.length) * 10000) / 10000;
+}
+
+/**
+ * Classify the Brier score quality.
+ * Reference points:
+ *   0.00 = perfect calibration (impossible in practice)
+ *   0.10 = well-calibrated
+ *   0.20 = moderate (similar to always predicting 0.5 on a balanced corpus)
+ *   0.25 = uninformative baseline (always predicts 0.5)
+ *   0.33+ = worse than baseline
+ */
+export function classifyBrierScore(
+  brierScore: number | null,
+): "EXCELLENT" | "GOOD" | "MODERATE" | "POOR" | "INSUFFICIENT_DATA" {
+  if (brierScore === null) return "INSUFFICIENT_DATA";
+  if (brierScore < 0.10) return "EXCELLENT";
+  if (brierScore < 0.17) return "GOOD";
+  if (brierScore < 0.23) return "MODERATE";
+  return "POOR";
+}
+
+// ── Phase E: Calibration history guard ────────────────────────────────────────
+
+/**
+ * Minimum data window (in days) required before corpus-level calibration
+ * analysis is meaningful. Per task-2134.md Step 2.
+ */
+export const CALIBRATION_MINIMUM_HISTORY_DAYS = 90; // 3 months
+
+export interface ConfidenceCalibrationHistoryInput {
+  /**
+   * Observations drawn from the accumulated benchmark run history.
+   * Each observation must include the scored_at timestamp.
+   */
+  observations: Array<ConfidenceCalibrationObservation & { scoredAt: string }>;
+  /**
+   * The current date (ISO string). Used to compute window age.
+   * Defaults to now if not provided.
+   */
+  asOfDate?: string;
+  /**
+   * Override the minimum required history window (days).
+   * Defaults to CALIBRATION_MINIMUM_HISTORY_DAYS (90).
+   * Set lower for preliminary analysis with shorter observation windows.
+   */
+  minimumHistoryDays?: number;
+}
+
+export interface ConfidenceCalibrationWithHistoryResult {
+  /** Full calibration report (including Brier score) */
+  calibrationReport: ConfidenceCalibrationReport & {
+    brierScore: number | null;
+    brierScoreRating: ReturnType<typeof classifyBrierScore>;
+    /** Over/under-confidence pattern detection */
+    systematicBias: "OVERCONFIDENT" | "UNDERCONFIDENT" | "NONE" | "INSUFFICIENT_DATA";
+  };
+  /**
+   * Whether the minimum data window is satisfied.
+   * If false, results should be treated as preliminary.
+   */
+  minimumHistoryMet: boolean;
+  /** Age of the oldest observation in the corpus (days) */
+  dataWindowAgeDays: number | null;
+  /** Total observations available */
+  totalObservationsAvailable: number;
+  /** Observations used (after date filtering, if any) */
+  observationsUsed: number;
+}
+
+/**
+ * Compute confidence calibration with history validation.
+ *
+ * Checks that the observation history spans at least CALIBRATION_MINIMUM_HISTORY_DAYS
+ * before returning a report. Also computes the Brier score equivalent and
+ * systematic over/under-confidence bias detection.
+ *
+ * - Overconfident: system consistently expresses high confidence on FAIL cases
+ *   (passMeanMinusFailMean < -0.3 or meanScoreOnFail > 3.5)
+ * - Underconfident: system consistently suppresses confidence even on PASS cases
+ *   (meanScoreOnPass < 2.5)
+ */
+export function computeConfidenceCalibrationWithHistory(
+  input: ConfidenceCalibrationHistoryInput,
+): ConfidenceCalibrationWithHistoryResult {
+  const asOf = input.asOfDate ? new Date(input.asOfDate) : new Date();
+  const minimumHistoryDays = typeof input.minimumHistoryDays === "number" && input.minimumHistoryDays > 0
+    ? input.minimumHistoryDays
+    : CALIBRATION_MINIMUM_HISTORY_DAYS;
+
+  // Filter out observations that fall outside the requested history window
+  const cutoffMs = asOf.getTime() - minimumHistoryDays * 24 * 60 * 60 * 1000 * 4;
+  // Use all observations — cutoff only affects minimumHistoryMet evaluation, not inclusion.
+  // Observations older than minimumHistoryDays*4 would indicate a data problem, not a filter.
+  const observations = input.observations;
+
+  let dataWindowAgeDays: number | null = null;
+  let minimumHistoryMet = false;
+  void cutoffMs; // retained for documentation; not used as exclusion filter by design
+
+  if (observations.length > 0) {
+    const sortedByDate = [...observations].sort((a, b) =>
+      a.scoredAt.localeCompare(b.scoredAt),
+    );
+    const oldestDate = new Date(sortedByDate[0]!.scoredAt);
+    const ageMs = asOf.getTime() - oldestDate.getTime();
+    dataWindowAgeDays = Math.round(ageMs / (1000 * 60 * 60 * 24));
+    minimumHistoryMet = dataWindowAgeDays >= minimumHistoryDays;
+  }
+
+  const baseReport = computeConfidenceCalibration(observations);
+  const brierScore = computeBrierScore(observations);
+  const brierScoreRating = classifyBrierScore(brierScore);
+
+  let systematicBias: "OVERCONFIDENT" | "UNDERCONFIDENT" | "NONE" | "INSUFFICIENT_DATA" =
+    "INSUFFICIENT_DATA";
+
+  if (observations.length >= 5) {
+    const { meanScoreOnPass, meanScoreOnFail, passMeanMinusFailMean } = baseReport;
+    if (passMeanMinusFailMean < -0.30 || meanScoreOnFail > 3.50) {
+      systematicBias = "OVERCONFIDENT";
+    } else if (meanScoreOnPass < 2.50) {
+      systematicBias = "UNDERCONFIDENT";
+    } else {
+      systematicBias = "NONE";
+    }
+  }
+
+  return {
+    calibrationReport: {
+      ...baseReport,
+      brierScore,
+      brierScoreRating,
+      systematicBias,
+    },
+    minimumHistoryMet,
+    dataWindowAgeDays,
+    totalObservationsAvailable: observations.length,
+    observationsUsed: observations.length,
+  };
+}
+
 // ── Batch helper: extract observations from scored fixture runs ────────────────
 
 export interface ScoredFixtureRun {

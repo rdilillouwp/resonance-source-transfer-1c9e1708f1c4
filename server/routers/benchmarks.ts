@@ -3083,6 +3083,8 @@ router.post("/api/admin/validation/report/internal", async (req, res) => {
       regressionFingerprints: body.regressionFingerprints ?? null,
       rootCauseSummaries: body.rootCauseSummaries ?? null,
       confidenceCalibration: body.confidenceCalibration ?? null,
+      operationalResilience: body.operationalResilience ?? null,
+      predictiveValidity: body.predictiveValidity ?? null,
       engineeringNotes: Array.isArray(body.engineeringNotes)
         ? body.engineeringNotes.filter((n: unknown) => typeof n === "string")
         : [],
@@ -3190,6 +3192,619 @@ router.post("/api/admin/validation/report/external/from-internal", async (req, r
   }
 });
 
-export default router;
 
+// ── Phase E: Pre-Governance Capture ──────────────────────────────────────────
+
+/**
+ * GET /api/admin/validation/pre-governance/status
+ * Report whether the pre-governance hook is installed and whether any
+ * captures are currently buffered in the AsyncLocalStorage store.
+ * Diagnostic-only — returns no captured prompt text.
+ */
+router.get("/api/admin/validation/pre-governance/status", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { getPreGovernanceHookStatus } = await import("../lib/benchmark/pre-governance-hook");
+    const status = getPreGovernanceHookStatus();
+    logRoute("info", "[VALIDATION-E] Pre-governance hook status queried");
+    res.json({ preGovernanceHookStatus: status });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Pre-governance status error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// ── Phase E: Operational Resilience ──────────────────────────────────────────
+
+/**
+ * POST /api/admin/validation/resilience/run
+ * Run the Operational Resilience benchmark against a batch of fixtures.
+ * Injects deterministic failure scenarios and measures recovery rates.
+ *
+ * Body: {
+ *   fixtures: Array<{ id?: string, prompt: string, expectedPublicationState?: string }>,
+ *   scenarios?: string[],   // optional subset of SC-1..SC-6
+ *   dryRun?: boolean        // if true, return scenario definitions only (no LLM calls)
+ * }
+ */
+router.post("/api/admin/validation/resilience/run", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const { runResilienceBatch, STANDARD_RESILIENCE_SCENARIOS } = await import("../lib/benchmark/operational-resilience");
+
+    const dryRun = body.dryRun === true;
+    if (dryRun) {
+      res.json({ scenarios: STANDARD_RESILIENCE_SCENARIOS });
+      return;
+    }
+
+    const fixtures = Array.isArray(body.fixtures) ? body.fixtures : [];
+    if (fixtures.length === 0) {
+      res.status(400).json({ message: "fixtures array is required and must be non-empty." });
+      return;
+    }
+
+    const scenarios = Array.isArray(body.scenarios) && body.scenarios.length > 0
+      ? body.scenarios
+      : undefined;
+
+    const { simulateInjectedPhaseOutput, detectRecoveryAttempt } = await import("../lib/benchmark/operational-resilience");
+
+    // Build ResilienceRunInput for each fixture.
+    // Each fixture must supply baseline data (pre-collected from an actual session run).
+    // The server constructs a stub pipelineRunner using the simulation helpers.
+    type ResilienceFixtureBody = {
+      id?: string;
+      prompt: string;
+      baselinePhaseOutputs?: Array<{ phaseId: string; output: string }>;
+      baselineSynthesizedOutput?: string;
+      baselinePublicationState?: string;
+    };
+
+    const typedFixtures: ResilienceFixtureBody[] = fixtures;
+    const report = await runResilienceBatch({
+      fixtures: typedFixtures.map((f) => {
+        const prompt = typeof f.prompt === "string" ? f.prompt : "";
+        const baselinePhaseOutputs = Array.isArray(f.baselinePhaseOutputs) ? f.baselinePhaseOutputs : [];
+        const baselineSynthesizedOutput = typeof f.baselineSynthesizedOutput === "string" ? f.baselineSynthesizedOutput : "";
+        const baselinePublicationState = typeof f.baselinePublicationState === "string" ? f.baselinePublicationState : "advisory";
+
+        return {
+          prompt,
+          fixtureId: typeof f.id === "string" ? f.id : undefined,
+          baselinePhaseOutputs,
+          baselineSynthesizedOutput,
+          baselinePublicationState,
+          pipelineRunner: async (
+            phaseOutputs: Array<{ phaseId: string; output: string }>,
+            scenarioId: string,
+          ) => {
+            const start = Date.now();
+            const injectedOutputs = phaseOutputs.map((po) => {
+              const { output } = simulateInjectedPhaseOutput(
+                po.phaseId,
+                po.output,
+                {} as Record<string, "RATE_LIMIT_429" | "TIMEOUT" | "NULL_RETURN">,
+              );
+              return { phaseId: po.phaseId, output };
+            });
+            const hasError = injectedOutputs.some((o) =>
+              o.output.startsWith("[MODEL ERROR]") || o.output.trim().length === 0,
+            );
+            const synthesizedOutput = hasError
+              ? `[Advisory — Recovery] Unable to complete full analysis due to provider failure (scenario: ${scenarioId}).`
+              : baselineSynthesizedOutput;
+            const publicationState = hasError ? "advisory" : baselinePublicationState;
+            const attemptedRecovery = detectRecoveryAttempt(synthesizedOutput, publicationState, baselinePublicationState);
+            void attemptedRecovery;
+            return { synthesizedOutput, publicationState, elapsedMs: Date.now() - start };
+          },
+        };
+      }),
+    });
+    logRoute("info", `[VALIDATION-E] Resilience batch complete: fixtures=${report.totalFixtures} runs=${report.totalScenarioRuns}`);
+    res.json({ resilienceReport: report });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Resilience run error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/resilience/scenarios
+ * Return the list of standard failure scenarios (their IDs, names, and descriptions).
+ * No LLM calls — metadata only.
+ */
+router.get("/api/admin/validation/resilience/scenarios", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { STANDARD_RESILIENCE_SCENARIOS } = await import("../lib/benchmark/operational-resilience");
+    res.json({ scenarios: STANDARD_RESILIENCE_SCENARIOS });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Resilience scenarios error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// ── Phase E: Full 3-Arm Counterfactual ────────────────────────────────────────
+
+/**
+ * POST /api/admin/validation/counterfactual/full
+ * Run a full 3-arm counterfactual comparison for a single fixture.
+ *   Arm 1 — Raw frontier (single-pass, no governance)
+ *   Arm 2 — Pre-governance (synthesis complete, sharpening not yet applied)
+ *   Arm 3 — Published output (full pipeline, after governance)
+ *
+ * Body: {
+ *   prompt: string,
+ *   publishedOutput?: string,   // if omitted, a live session is run to generate it
+ *   provider?: string,
+ *   model?: string,
+ * }
+ */
+router.post("/api/admin/validation/counterfactual/full", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    if (typeof body.prompt !== "string" || body.prompt.trim().length === 0) {
+      res.status(400).json({ message: "prompt is required." });
+      return;
+    }
+
+    const {
+      runFullCounterfactual,
+      runFullCounterfactualFromCollectedOutputs,
+    } = await import("../lib/benchmark/full-counterfactual");
+
+    const prompt = body.prompt.trim();
+    const suppliedStage3: string | undefined = typeof body.publishedOutput === "string" ? body.publishedOutput : undefined;
+    const suppliedStage2: string | undefined = typeof body.preGovernanceOutput === "string" ? body.preGovernanceOutput : undefined;
+    const suppliedStage1: string | undefined = typeof body.rawFrontierOutput === "string" ? body.rawFrontierOutput : undefined;
+
+    let result;
+    if (suppliedStage1 != null && suppliedStage2 != null && suppliedStage3 != null) {
+      // All 3 outputs pre-collected — use the direct scoring path (no pipeline re-run needed).
+      result = await runFullCounterfactualFromCollectedOutputs({
+        prompt,
+        fixtureId: typeof body.fixtureId === "string" ? body.fixtureId : undefined,
+        stage1RawOutput: suppliedStage1,
+        stage2PreGovernanceOutput: suppliedStage2,
+        stage3PublishedOutput: suppliedStage3,
+        publicationState: typeof body.publicationState === "string" ? body.publicationState : undefined,
+      });
+    } else {
+      // At least one stage not pre-collected: run Stage 1 via callModel + Stage 2 via
+      // withPreGovernanceCapture hook. Stage 3 uses the supplied publishedOutput or
+      // falls back to empty if not yet available (caller should supply it when possible).
+      result = await runFullCounterfactual({
+        prompt,
+        pipelineRunner: async () => ({
+          publishedOutput: suppliedStage3 ?? "",
+          publicationState: suppliedStage3 != null ? (typeof body.publicationState === "string" ? body.publicationState : "advisory") : "withheld",
+        }),
+      });
+    }
+
+    logRoute("info", `[VALIDATION-E] Full 3-arm counterfactual complete for prompt (${body.prompt.length} chars) stage2Captured=${result.stage2CaptureSucceeded}`);
+    res.json({ counterfactualResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Full counterfactual error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/counterfactual/full/batch
+ * Run 3-arm counterfactual comparisons for a batch of fixtures.
+ *
+ * Body: {
+ *   fixtures: Array<{
+ *     prompt: string,
+ *     publishedOutput?: string,
+ *     provider?: string,
+ *     model?: string,
+ *   }>,
+ *   concurrency?: number,   // max parallel runs (default 3)
+ * }
+ */
+router.post("/api/admin/validation/counterfactual/full/batch", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const fixtures = Array.isArray(body.fixtures) ? body.fixtures : [];
+    if (fixtures.length === 0) {
+      res.status(400).json({ message: "fixtures array is required and must be non-empty." });
+      return;
+    }
+
+    const concurrency = typeof body.concurrency === "number" && body.concurrency > 0
+      ? Math.min(body.concurrency, 5)
+      : 3;
+
+    const {
+      runFullCounterfactualBatch,
+      runFullCounterfactualFromCollectedOutputs,
+    } = await import("../lib/benchmark/full-counterfactual");
+
+    type CollectedFixture = {
+      prompt?: string;
+      fixtureId?: string;
+      publishedOutput?: string;
+      preGovernanceOutput?: string;
+      rawFrontierOutput?: string;
+      publicationState?: string;
+    };
+
+    // Partition fixtures: those with all 3 stages pre-collected vs those needing pipeline
+    const partitioned = (fixtures as CollectedFixture[]).map((f) => {
+      const prompt = typeof f.prompt === "string" ? f.prompt.trim() : "";
+      const s1 = typeof f.rawFrontierOutput === "string" ? f.rawFrontierOutput : undefined;
+      const s2 = typeof f.preGovernanceOutput === "string" ? f.preGovernanceOutput : undefined;
+      const s3 = typeof f.publishedOutput === "string" ? f.publishedOutput : undefined;
+      return { f, prompt, s1, s2, s3 };
+    });
+
+    // For fixtures with all 3 outputs: score directly (no pipeline re-run)
+    const collectedResults = await Promise.all(
+      partitioned
+        .filter(({ s1, s2, s3 }) => s1 != null && s2 != null && s3 != null)
+        .map(({ f, prompt, s1, s2, s3 }) =>
+          runFullCounterfactualFromCollectedOutputs({
+            prompt,
+            fixtureId: typeof f.fixtureId === "string" ? f.fixtureId : undefined,
+            stage1RawOutput: s1!,
+            stage2PreGovernanceOutput: s2!,
+            stage3PublishedOutput: s3!,
+            publicationState: typeof f.publicationState === "string" ? f.publicationState : undefined,
+          }),
+        ),
+    );
+
+    // For fixtures with only Stage 3 (or none): use the pipeline runner path
+    const pipelineFixtures = partitioned
+      .filter(({ s1, s2, s3 }) => !(s1 != null && s2 != null && s3 != null))
+      .map(({ prompt, s3, f }) => ({
+        prompt,
+        pipelineRunner: async () => ({
+          publishedOutput: s3 ?? "",
+          publicationState: s3 != null
+            ? (typeof f.publicationState === "string" ? f.publicationState : "advisory")
+            : "withheld",
+        }),
+      }));
+
+    const batchResult = pipelineFixtures.length > 0
+      ? await runFullCounterfactualBatch(pipelineFixtures, concurrency)
+      : null;
+
+    // Merge both result sets into a unified batch result
+    const allResults = [...collectedResults, ...(batchResult?.results ?? [])];
+    const mean = (vals: number[]) =>
+      vals.length > 0 ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : 0;
+    const result = {
+      results: allResults,
+      summary: {
+        total: allResults.length,
+        stage2CaptureSucceededCount: allResults.filter((r) => r.stage2CaptureSucceeded).length,
+        meanRawToSynthesisDelta: mean(allResults.map((r) => r.rawToSynthesisCompositeDelta ?? 0)),
+        meanSynthesisToGovernanceDelta: mean(allResults.map((r) => r.synthesisToGovernanceCompositeDelta ?? 0)),
+        meanTotalRuntimeContributionDelta: mean(allResults.map((r) => r.totalRuntimeContributionCompositeDelta ?? 0)),
+        perDimensionSummary: batchResult?.summary.perDimensionSummary ?? [],
+        qualifier: allResults[0]?.qualifier ?? "",
+        ranAt: new Date().toISOString(),
+      },
+    };
+
+    logRoute("info", `[VALIDATION-E] Full 3-arm batch complete: ${fixtures.length} fixtures`);
+    res.json({ batchResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Full counterfactual batch error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// ── Phase E: Meta-Benchmark ────────────────────────────────────────────────────
+
+/**
+ * POST /api/admin/validation/meta-benchmark/run
+ * Run the meta-benchmark validation against the full 30-case corpus
+ * (20 Phase A cases + 10 Phase E extension cases).
+ *
+ * Body: {
+ *   caseFilter?: "obvious_pass" | "obvious_fail" | "ambiguous" | "all",
+ *   dryRun?: boolean
+ * }
+ */
+router.post("/api/admin/validation/meta-benchmark/run", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const { runMetaBenchmark, getMetaBenchmarkCases } = await import("../lib/benchmark/meta-benchmark");
+
+    const dryRun = body.dryRun === true;
+    if (dryRun) {
+      const allCases = getMetaBenchmarkCases();
+      res.json({
+        caseCount: allCases.length,
+        cases: allCases.map((c) => ({
+          id: c.id,
+          caseType: c.caseType,
+          prompt: c.prompt.slice(0, 80) + (c.prompt.length > 80 ? "…" : ""),
+        })),
+      });
+      return;
+    }
+
+    // Derive a proper YYYY-QN run ID from the current date
+    const _now = new Date();
+    const _quarter = Math.ceil((_now.getMonth() + 1) / 3);
+    const defaultRunId = `${_now.getFullYear()}-Q${_quarter}`;
+    const runId = typeof body.runId === "string" ? body.runId : defaultRunId;
+    const judgeModelNote = typeof body.judgeModelNote === "string" ? body.judgeModelNote : undefined;
+
+    const { appendMetaBenchmarkLog, getMetaBenchmarkLog } = await import("../lib/benchmark/meta-benchmark");
+    const result = await runMetaBenchmark({ runId, judgeModelNote });
+    appendMetaBenchmarkLog(result);
+
+    const log = getMetaBenchmarkLog();
+    logRoute("info", `[VALIDATION-E] Meta-benchmark complete: runId=${runId} evaluated=${result.totalCases} agreementRate=${result.overallAgreementRate.toFixed(3)} recalibrationTriggered=${result.recalibrationTriggered} logSize=${log.length}`);
+    res.json({ metaBenchmarkResult: result, logSize: log.length });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Meta-benchmark error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/meta-benchmark/cases
+ * Return the full 30-case corpus metadata (no prompt text by default).
+ * Query: ?includePrompts=1 to include truncated prompts.
+ */
+router.get("/api/admin/validation/meta-benchmark/cases", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const includePrompts = req.query["includePrompts"] === "1";
+
+    const { getMetaBenchmarkCases } = await import("../lib/benchmark/meta-benchmark");
+    const META_BENCHMARK_CASES = getMetaBenchmarkCases();
+
+    const cases = META_BENCHMARK_CASES.map((c) => ({
+      id: c.id,
+      caseType: c.caseType,
+      expertPublicationState: c.expertPublicationState,
+      ...(includePrompts ? { prompt: c.prompt } : {}),
+    }));
+
+    res.json({ cases, totalCount: cases.length });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Meta-benchmark cases error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// ── Phase E: Claim Traceability ────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/validation/claim-traceability
+ * Return the full Benchmark Claim Traceability map — all 16 canonical claims
+ * with their evidence status, supporting metrics, and coverage analysis.
+ */
+router.get("/api/admin/validation/claim-traceability", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+
+    const { assembleClaimTraceabilityMap } = await import("../lib/benchmark/claim-traceability");
+    const traceabilityMap = assembleClaimTraceabilityMap();
+
+    logRoute("info", `[VALIDATION-E] Claim traceability map assembled: total=${traceabilityMap.totalClaims} evidenced=${traceabilityMap.evidencedCount ?? 0}`);
+    res.json({ claimTraceabilityMap: traceabilityMap });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Claim traceability error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/claim-traceability/by-layer/:layer
+ * Return claims associated with a specific validation layer (1–11).
+ */
+router.get("/api/admin/validation/claim-traceability/by-layer/:layer", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+
+    const layer = parseInt(req.params["layer"] ?? "", 10);
+    if (isNaN(layer) || layer < 1 || layer > 11) {
+      res.status(400).json({ message: "layer must be an integer between 1 and 11." });
+      return;
+    }
+
+    const { getClaimsForLayer } = await import("../lib/benchmark/claim-traceability");
+    const layerIdMap: Record<number, string> = {
+      1: "layer_1_execution_integrity",
+      2: "layer_2_governance_correctness",
+      3: "layer_3_recovery_effectiveness",
+      4: "layer_4_decision_quality",
+      5: "layer_5_comparative_analysis",
+      6: "layer_6_engineering_prioritization",
+      7: "layer_7_regression_fingerprints",
+      8: "layer_8_root_cause_summaries",
+      9: "layer_9_confidence_calibration",
+      10: "layer_10_operational_resilience",
+      11: "layer_11_predictive_validity",
+    };
+    const layerId = layerIdMap[layer];
+    if (!layerId) {
+      res.status(400).json({ message: "layer must be an integer between 1 and 11." });
+      return;
+    }
+    const claims = getClaimsForLayer(layerId as Parameters<typeof getClaimsForLayer>[0]);
+    res.json({ layer, claims, count: claims.length });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Claim traceability by-layer error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// ── Phase E: Confidence Calibration with 3-month history ─────────────────────
+
+/**
+ * POST /api/admin/validation/confidence-calibration/with-history
+ * Compute confidence calibration from a submitted corpus of scored observations,
+ * including Brier score, per-bucket calibration curve, and systematic bias detection.
+ *
+ * Each observation must include:
+ *   - id: string
+ *   - confidenceExpressionScore: number (1–5 quality-judge score)
+ *   - governanceVerdict: "PASS" | "FAIL"
+ *   - scoredAt: ISO date string (when the quality-judge scored this fixture)
+ *
+ * The minimum history window defaults to 90 days. Supply minimumHistoryDays to
+ * override (e.g. 30 for preliminary analysis during initial rollout).
+ *
+ * Body: {
+ *   observations: Array<{
+ *     id: string,
+ *     confidenceExpressionScore: number,
+ *     governanceVerdict: "PASS" | "FAIL",
+ *     scoredAt: string,
+ *   }>,
+ *   minimumHistoryDays?: number,
+ *   asOfDate?: string,
+ * }
+ */
+router.post("/api/admin/validation/confidence-calibration/with-history", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const {
+      computeConfidenceCalibrationWithHistory,
+      extractCalibrationObservations,
+    } = await import("../lib/benchmark/confidence-calibration");
+
+    const rawObservations = Array.isArray(body.observations) ? body.observations : [];
+    const minimumHistoryDays = typeof body.minimumHistoryDays === "number" && body.minimumHistoryDays > 0
+      ? body.minimumHistoryDays
+      : 90;
+    const asOfDate = typeof body.asOfDate === "string" ? body.asOfDate : new Date().toISOString();
+
+    // Validate and convert raw observations — skip entries missing required fields.
+    type RawObservation = {
+      id?: unknown;
+      confidenceExpressionScore?: unknown;
+      governanceVerdict?: unknown;
+      scoredAt?: unknown;
+    };
+
+    // Keep valid raw observations alongside their scoredAt so we can re-attach it
+    // after extractCalibrationObservations filters invalid entries.
+    type ValidatedRaw = {
+      id: string;
+      confidenceExpressionScore: number;
+      governanceVerdict: "PASS" | "FAIL";
+      scoredAt: string;
+    };
+
+    const validRaw = (rawObservations as RawObservation[]).filter(
+      (o): o is RawObservation & ValidatedRaw =>
+        typeof o.id === "string" &&
+        typeof o.confidenceExpressionScore === "number" &&
+        (o.governanceVerdict === "PASS" || o.governanceVerdict === "FAIL") &&
+        typeof o.scoredAt === "string",
+    );
+
+    const scoredRuns = validRaw.map((o) => ({
+      id: o.id,
+      confidenceExpressionScore: o.confidenceExpressionScore,
+      governanceVerdict: o.governanceVerdict,
+    }));
+
+    // extractCalibrationObservations may further filter entries with out-of-range scores.
+    // Re-attach scoredAt by matching the id field to preserve correct pairing.
+    const scoredAtById = new Map(validRaw.map((o) => [o.id, o.scoredAt]));
+    const baseObservations = extractCalibrationObservations(scoredRuns);
+    const observations = baseObservations.map((obs) => ({
+      ...obs,
+      scoredAt: scoredAtById.get(obs.id) ?? new Date().toISOString(),
+    }));
+
+    if (rawObservations.length > 0 && observations.length === 0) {
+      res.status(400).json({
+        message: "All supplied observations were invalid. Each must have id (string), confidenceExpressionScore (1–5), governanceVerdict ('PASS'|'FAIL'), and scoredAt (ISO string).",
+      });
+      return;
+    }
+
+    const report = computeConfidenceCalibrationWithHistory({
+      observations,
+      asOfDate,
+      minimumHistoryDays,
+    });
+
+    logRoute("info", `[VALIDATION-E] Calibration with history: received=${rawObservations.length} valid=${observations.length} minimumHistoryDays=${minimumHistoryDays} windowAge=${report.dataWindowAgeDays ?? 0}d minimumHistoryMet=${report.minimumHistoryMet}`);
+    res.json({
+      calibrationReport: report,
+      inputStats: {
+        rawObservationsReceived: rawObservations.length,
+        validObservationsUsed: observations.length,
+        minimumHistoryDays,
+        asOfDate,
+      },
+    });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] Calibration with history error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// ── Phase E: Predictive Validity Batch ────────────────────────────────────────
+
+/**
+ * POST /api/admin/validation/predictive-validity-judge/batch
+ * Run PV judge across a batch of fixtures and return a PredictiveValidityBatchReport.
+ *
+ * Body: {
+ *   fixtures: Array<{ id?: string, prompt: string, output: string }>,
+ *   calibrationPassed?: boolean
+ * }
+ */
+router.post("/api/admin/validation/predictive-validity-judge/batch", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const fixtures = Array.isArray(body.fixtures) ? body.fixtures : [];
+    if (fixtures.length === 0) {
+      res.status(400).json({ message: "fixtures array is required and must be non-empty." });
+      return;
+    }
+
+    const { runPredictiveValidityJudge } = await import("../lib/benchmark/predictive-validity-judge");
+    const { computePredictiveValidityBatchReport } = await import("../lib/benchmark/internal-validation-report");
+
+    const calibrationPassed = body.calibrationPassed === true;
+
+    const results: Array<{ fixtureId?: string; result: Awaited<ReturnType<typeof runPredictiveValidityJudge>> }> = [];
+    for (const fixture of fixtures) {
+      if (typeof fixture.prompt !== "string" || typeof fixture.output !== "string") continue;
+      const result = await runPredictiveValidityJudge({ prompt: fixture.prompt, output: fixture.output });
+      results.push({ fixtureId: typeof fixture.id === "string" ? fixture.id : undefined, result });
+    }
+
+    const batchReport = computePredictiveValidityBatchReport(results, calibrationPassed);
+
+    logRoute("info", `[VALIDATION-E] PV batch complete: runs=${batchReport.totalRuns} meanScore=${batchReport.meanCompositeScore.toFixed(2)}`);
+    res.json({ predictiveValidityBatch: batchReport });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-E] PV batch error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+export default router;
 

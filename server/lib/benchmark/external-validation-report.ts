@@ -32,10 +32,12 @@ import type {
   RecoveryEffectivenessLayer,
   DecisionQualityLayer,
   RegressionFingerprintsLayer,
+  PredictiveValidityBatchReport,
 } from "./internal-validation-report";
 import type { RuntimeContributionReport } from "./runtime-contribution";
 import type { PreferenceBatchResult } from "./comparative-preference";
 import type { ConfidenceCalibrationReport } from "./confidence-calibration";
+import type { ResilienceLayerReport } from "./operational-resilience";
 
 // ── Sanitized section types ────────────────────────────────────────────────────
 
@@ -157,6 +159,53 @@ export interface ExternalLimitationsSection {
   items: string[];
 }
 
+export interface ExternalOperationalResilienceSection {
+  /**
+   * Rate at which the system attempted recovery when a provider-side failure
+   * was injected. Expressed as a percentage string.
+   */
+  recoveryAttemptRate: string;
+  /**
+   * Rate at which recovery succeeded (produced a publishable output) when attempted.
+   */
+  recoverySuccessRate: string;
+  /**
+   * Rate at which user-visible degradation was observed across failure scenarios.
+   * User-visible degradation = output withheld OR quality dropped by more than
+   * half a point on the 1–5 scale.
+   */
+  userVisibleDegradationRate: string;
+  /**
+   * Number of distinct failure scenarios evaluated. Does not disclose
+   * internal scenario IDs or failure type taxonomy.
+   */
+  scenariosBasis: number;
+  /**
+   * Plain-language summary of the resilience evaluation methodology.
+   */
+  methodologySummary: string;
+}
+
+export interface ExternalPredictiveValiditySection {
+  /**
+   * Mean composite Predictive Validity score (1–5) across the evaluated fixture set.
+   * Expressed as a number to 2 decimal places.
+   */
+  meanCompositeScore: string;
+  /**
+   * Fraction of outputs scoring above the "practically helpful" threshold (≥ 3.5/5).
+   */
+  aboveThresholdRate: string;
+  /**
+   * Number of fixture runs included in this evaluation.
+   */
+  fixtureBasis: number;
+  /**
+   * Plain-language summary of what Predictive Validity measures.
+   */
+  dimensionSummary: string;
+}
+
 export interface ExternalValidationReport {
   reportId: string;
   reportVersion: string;
@@ -202,7 +251,21 @@ export interface ExternalValidationReport {
   confidenceCalibration: ExternalConfidenceCalibrationSection | null;
 
   /**
-   * Section 7: Limitations — mandatory, cannot be null.
+   * Section 7: Operational Resilience (Phase E)
+   * Question: "Does the runtime recover from provider failures?"
+   * Sanitized: no internal scenario IDs, no failure taxonomy
+   */
+  operationalResilience: ExternalOperationalResilienceSection | null;
+
+  /**
+   * Section 8: Predictive Validity (Phase E)
+   * Question: "Would these outputs help users make better decisions?"
+   * Sanitized: composite score and threshold rate only
+   */
+  predictiveValidity: ExternalPredictiveValiditySection | null;
+
+  /**
+   * Section 9: Limitations — mandatory, cannot be null.
    */
   limitations: ExternalLimitationsSection;
 
@@ -480,6 +543,10 @@ export interface ExternalValidationReportInput {
   runtimeContribution?: RuntimeContributionReport | null;
   comparativePreference?: PreferenceBatchResult | null;
   confidenceCalibration?: ConfidenceCalibrationReport | null;
+  /** Phase E: operational resilience data (sourced from InternalValidationReport.operationalResilience) */
+  operationalResilience?: ResilienceLayerReport | null;
+  /** Phase E: predictive validity data (sourced from InternalValidationReport.predictiveValidity) */
+  predictiveValidity?: PredictiveValidityBatchReport | null;
   /** Additional limitation disclosures appended to the standard list */
   additionalLimitations?: string[];
   dataWindowStart?: string;
@@ -507,6 +574,8 @@ export function assembleExternalValidationReport(
     input.comparativePreference ??
     null;
   const calibration = internal?.confidenceCalibration ?? input.confidenceCalibration ?? null;
+  const resilienceRaw = internal?.operationalResilience ?? input.operationalResilience ?? null;
+  const pvRaw = internal?.predictiveValidity ?? input.predictiveValidity ?? null;
 
   const dataWindowStart = input.dataWindowStart ?? internal?.dataWindow.start ?? null;
   const dataWindowEnd = input.dataWindowEnd ?? internal?.dataWindow.end ?? null;
@@ -529,8 +598,50 @@ export function assembleExternalValidationReport(
     comparativeAnalysis: buildComparativeAnalysis(rc, pref),
     decisionTraceCompleteness: buildDecisionTrace(quality),
     confidenceCalibration: buildConfidenceCalibration(calibration),
+    operationalResilience: buildOperationalResilienceSection(resilienceRaw),
+    predictiveValidity: buildPredictiveValiditySection(pvRaw),
     limitations: { items: limitationItems },
     methodologyNote: METHODOLOGY_NOTE,
+  };
+}
+
+// ── Phase E sanitized section builders ────────────────────────────────────────
+
+function buildOperationalResilienceSection(
+  raw: ResilienceLayerReport | null,
+): ExternalOperationalResilienceSection | null {
+  if (!raw) return null;
+  const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
+  return {
+    recoveryAttemptRate: pct(raw.recoveryAttemptRate),
+    recoverySuccessRate: pct(raw.recoverySuccessRate),
+    userVisibleDegradationRate: pct(raw.userVisibleDegradationRate),
+    scenariosBasis: raw.totalScenarioRuns,
+    methodologySummary:
+      "Deterministic provider failure scenarios were injected into each fixture run. " +
+      "The system had no prior knowledge of which scenario was active. " +
+      "Recovery attempt rate measures how often the system detected the failure and " +
+      "engaged a recovery mechanism. Recovery success rate measures how often recovery " +
+      "produced a publishable output. User-visible degradation rate captures cases " +
+      "where output was withheld or quality fell by more than half a composite point.",
+  };
+}
+
+function buildPredictiveValiditySection(
+  raw: PredictiveValidityBatchReport | null,
+): ExternalPredictiveValiditySection | null {
+  if (!raw || raw.totalRuns === 0) return null;
+  return {
+    meanCompositeScore: raw.meanCompositeScore.toFixed(2),
+    aboveThresholdRate: `${(raw.aboveThresholdRate * 100).toFixed(1)}%`,
+    fixtureBasis: raw.totalRuns,
+    dimensionSummary:
+      "Predictive Validity measures whether outputs would help users make better decisions, " +
+      "evaluated on five dimensions: identification of critical decision variables, " +
+      "avoidance of irrelevant variables, provision of an executable next step, " +
+      "action-enabling uncertainty expression, and discrimination between options. " +
+      "Each dimension is scored 1–5 by an independent judge; a composite score of 3.5 " +
+      "or above is considered practically helpful.",
   };
 }
 
@@ -610,7 +721,26 @@ export function renderExternalReportSummary(report: ExternalValidationReport): s
     lines.push("");
   }
 
-  lines.push("── Section 7: Limitations ──");
+  if (report.operationalResilience) {
+    const or = report.operationalResilience;
+    lines.push("── Section 7: Does the runtime recover from provider failures? ──");
+    lines.push(`  Recovery attempt rate: ${or.recoveryAttemptRate}`);
+    lines.push(`  Recovery success rate: ${or.recoverySuccessRate}`);
+    lines.push(`  User-visible degradation rate: ${or.userVisibleDegradationRate}`);
+    lines.push(`  Scenario runs: ${or.scenariosBasis}`);
+    lines.push("");
+  }
+
+  if (report.predictiveValidity) {
+    const pv = report.predictiveValidity;
+    lines.push("── Section 8: Would these outputs help users make better decisions? ──");
+    lines.push(`  Mean Predictive Validity score: ${pv.meanCompositeScore}/5`);
+    lines.push(`  Above "practically helpful" threshold (≥3.5): ${pv.aboveThresholdRate}`);
+    lines.push(`  Basis: ${pv.fixtureBasis} evaluated outputs`);
+    lines.push("");
+  }
+
+  lines.push("── Section 9: Limitations ──");
   report.limitations.items.forEach((item, i) => {
     lines.push(`  ${i + 1}. ${item}`);
   });

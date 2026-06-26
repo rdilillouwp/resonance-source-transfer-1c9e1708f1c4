@@ -1,30 +1,34 @@
 /**
- * Validation Platform — Phase D: Internal Validation Report
+ * Validation Platform — Phase D / E: Internal Validation Report
  *
- * Assembles all Phase A / B / C / D validation layers into a single
+ * Assembles all Phase A / B / C / D / E validation layers into a single
  * structured engineering-facing report. Intended audience: engineering team,
  * internal auditors, patent reviewers with full access.
  *
  * CONTENT LAYERS
- *   Layer 1 — Execution Integrity         (evidence strength, audit trail)
- *   Layer 2 — Governance Correctness      (verdict rates, failure taxonomy)
- *   Layer 3 — Recovery Effectiveness      (recovery invocation vs outcome)
- *   Layer 4 — Decision Quality            (quality judge + DTC + benchmark confidence)
- *   Layer 5 — Comparative Analysis        (Runtime Contribution, comparative preference)
- *   Layer 6 — Engineering Prioritization  (failure group backlog — first-class)
- *   Layer 7 — Regression Fingerprints     (bug family recurrence — first-class)
- *   Layer 8 — Root-Cause Summaries        (per-fixture root cause — first-class)
- *   Layer 9 — Confidence Calibration      (corpus-level calibration)
+ *   Layer 1  — Execution Integrity         (evidence strength, audit trail)
+ *   Layer 2  — Governance Correctness      (verdict rates, failure taxonomy)
+ *   Layer 3  — Recovery Effectiveness      (recovery invocation vs outcome)
+ *   Layer 4  — Decision Quality            (quality judge + DTC + benchmark confidence)
+ *   Layer 5  — Comparative Analysis        (Runtime Contribution, comparative preference)
+ *   Layer 6  — Engineering Prioritization  (failure group backlog — first-class)
+ *   Layer 7  — Regression Fingerprints     (bug family recurrence — first-class)
+ *   Layer 8  — Root-Cause Summaries        (per-fixture root cause — first-class)
+ *   Layer 9  — Confidence Calibration      (corpus-level calibration)
+ *   Layer 10 — Operational Resilience      (deterministic failure injection — Phase E)
+ *   Layer 11 — Predictive Validity         (PV judge batch against fixture suite — Phase E)
  *
  * The mandatory qualifier is attached to every Layer 5 section.
  *
- * Attribution: see task-2133.md (Step 5).
+ * Attribution: task-2133.md (Step 5), task-2134.md (Steps 1, 3).
  */
 
 import { MANDATORY_QUALIFIER } from "./counterfactual-runner";
 import type { RuntimeContributionReport } from "./runtime-contribution";
 import type { PreferenceBatchResult } from "./comparative-preference";
 import type { ConfidenceCalibrationReport } from "./confidence-calibration";
+import type { ResilienceLayerReport } from "./operational-resilience";
+import type { PredictiveValidityResult } from "./predictive-validity-judge";
 
 // ── Layer 1: Execution Integrity ──────────────────────────────────────────────
 
@@ -162,6 +166,99 @@ export interface RootCauseSummariesLayer {
   summaries: RootCauseSummaryEntry[];
 }
 
+// ── Phase E: Predictive Validity batch report type ────────────────────────────
+
+/**
+ * Batch report of Predictive Validity judge runs against a fixture set.
+ * Aggregates PV scores across multiple fixture runs for the IVR Layer 11.
+ */
+export interface PredictiveValidityBatchReport {
+  /** Total fixture runs included */
+  totalRuns: number;
+  /** Mean composite PV score (1–5) across all runs */
+  meanCompositeScore: number;
+  /** Per-dimension mean scores */
+  dimensionMeans: {
+    pv1_criticalVariables: number;
+    pv2_irrelevantVariables: number;
+    pv3_executableNextStep: number;
+    pv4_uncertaintyActionEnabling: number;
+    pv5_optionDiscrimination: number;
+  };
+  /** Fraction of runs scoring ≥ 3.5 composite (above "helpful" threshold) */
+  aboveThresholdRate: number;
+  /** Whether calibration passed before this batch run */
+  calibrationPassed: boolean;
+  /** Per-fixture results (subset of individual PredictiveValidityResult objects) */
+  fixtureResults: Array<{
+    fixtureId?: string;
+    compositeScore: number;
+    parseSucceeded: boolean;
+  }>;
+  /** Always attached */
+  qualifier: string;
+  generatedAt: string;
+}
+
+/**
+ * Compute a PredictiveValidityBatchReport from an array of individual results.
+ */
+export function computePredictiveValidityBatchReport(
+  results: Array<{ fixtureId?: string; result: PredictiveValidityResult }>,
+  calibrationPassed: boolean,
+): PredictiveValidityBatchReport {
+  const total = results.length;
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+
+  if (total === 0) {
+    return {
+      totalRuns: 0,
+      meanCompositeScore: 0,
+      dimensionMeans: {
+        pv1_criticalVariables: 0,
+        pv2_irrelevantVariables: 0,
+        pv3_executableNextStep: 0,
+        pv4_uncertaintyActionEnabling: 0,
+        pv5_optionDiscrimination: 0,
+      },
+      aboveThresholdRate: 0,
+      calibrationPassed,
+      fixtureResults: [],
+      qualifier: MANDATORY_QUALIFIER,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  const mn = (vals: number[]) =>
+    vals.length > 0 ? r2(vals.reduce((s, v) => s + v, 0) / vals.length) : 0;
+
+  const mean = (accessor: (r: PredictiveValidityResult) => number) =>
+    mn(results.map((item) => accessor(item.result)));
+
+  const aboveThresholdCount = results.filter((item) => item.result.compositePvScore >= 3.5).length;
+
+  return {
+    totalRuns: total,
+    meanCompositeScore: mean((r) => r.compositePvScore),
+    dimensionMeans: {
+      pv1_criticalVariables: mean((r) => r.pv1CriticalVariables),
+      pv2_irrelevantVariables: mean((r) => r.pv2IrrelevantVariableAvoidance),
+      pv3_executableNextStep: mean((r) => r.pv3ExecutableNextStep),
+      pv4_uncertaintyActionEnabling: mean((r) => r.pv4UncertaintyActionEnabling),
+      pv5_optionDiscrimination: mean((r) => r.pv5OptionDiscrimination),
+    },
+    aboveThresholdRate: r2(aboveThresholdCount / total),
+    calibrationPassed,
+    fixtureResults: results.map((item) => ({
+      fixtureId: item.fixtureId,
+      compositeScore: item.result.compositePvScore,
+      parseSucceeded: item.result.parseSucceeded,
+    })),
+    qualifier: MANDATORY_QUALIFIER,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
 // ── Assembled report ──────────────────────────────────────────────────────────
 
 export interface InternalValidationReportInput {
@@ -187,6 +284,10 @@ export interface InternalValidationReportInput {
   rootCauseSummaries?: RootCauseSummariesLayer | null;
   /** Layer 9: Confidence Calibration */
   confidenceCalibration?: ConfidenceCalibrationReport | null;
+  /** Layer 10: Operational Resilience — Phase E */
+  operationalResilience?: ResilienceLayerReport | null;
+  /** Layer 11: Predictive Validity batch — Phase E */
+  predictiveValidity?: PredictiveValidityBatchReport | null;
   /** Free-form supplementary notes (not a substitute for the first-class sections above) */
   engineeringNotes?: string[];
   /** ISO timestamp of the underlying data collection window start */
@@ -225,6 +326,10 @@ export interface InternalValidationReport {
   rootCauseSummaries: RootCauseSummariesLayer | null;
   /** Layer 9: Confidence Calibration */
   confidenceCalibration: ConfidenceCalibrationReport | null;
+  /** Layer 10: Operational Resilience — Phase E */
+  operationalResilience: ResilienceLayerReport | null;
+  /** Layer 11: Predictive Validity batch — Phase E */
+  predictiveValidity: PredictiveValidityBatchReport | null;
 
   /** Supplementary notes */
   engineeringNotes: string[];
@@ -304,6 +409,8 @@ export function assembleInternalValidationReport(
     regressionFingerprints: input.regressionFingerprints ?? null,
     rootCauseSummaries: input.rootCauseSummaries ?? null,
     confidenceCalibration: input.confidenceCalibration ?? null,
+    operationalResilience: input.operationalResilience ?? null,
+    predictiveValidity: input.predictiveValidity ?? null,
     engineeringNotes: input.engineeringNotes ?? [],
     systemHealthSignal,
   };
@@ -426,6 +533,31 @@ export function renderInternalReportSummary(report: InternalValidationReport): s
     lines.push(`  Pearson r: ${cc.pearsonR.toFixed(3)}`);
     lines.push(`  Mean CE on PASS: ${cc.meanScoreOnPass.toFixed(2)}, on FAIL: ${cc.meanScoreOnFail.toFixed(2)}`);
     lines.push(`  Calibration rating: ${cc.calibrationRating}`);
+    lines.push("");
+  }
+
+  if (report.operationalResilience) {
+    const or = report.operationalResilience;
+    lines.push("── Layer 10: Operational Resilience ──");
+    lines.push(`  Fixtures: ${or.totalFixtures} | Scenario runs: ${or.totalScenarioRuns}`);
+    lines.push(`  Recovery attempt rate: ${(or.recoveryAttemptRate * 100).toFixed(1)}%`);
+    lines.push(`  Recovery success rate: ${(or.recoverySuccessRate * 100).toFixed(1)}%`);
+    lines.push(`  User-visible degradation rate: ${(or.userVisibleDegradationRate * 100).toFixed(1)}%`);
+    if (or.meanQualityRetentionDelta !== null) {
+      lines.push(`  Mean quality retention delta: ${or.meanQualityRetentionDelta >= 0 ? "+" : ""}${or.meanQualityRetentionDelta.toFixed(2)}`);
+    }
+    lines.push(`  Mean time penalty: ${or.meanTimePenaltyMs.toFixed(0)}ms`);
+    lines.push("");
+  }
+
+  if (report.predictiveValidity) {
+    const pv = report.predictiveValidity;
+    lines.push("── Layer 11: Predictive Validity ──");
+    lines.push(`  Runs: ${pv.totalRuns} | Mean composite: ${pv.meanCompositeScore.toFixed(2)}/5`);
+    lines.push(`  Above threshold (≥3.5): ${(pv.aboveThresholdRate * 100).toFixed(1)}%`);
+    lines.push(`  PV1 (critical vars): ${pv.dimensionMeans.pv1_criticalVariables.toFixed(2)} | PV2 (irrelevant avoidance): ${pv.dimensionMeans.pv2_irrelevantVariables.toFixed(2)}`);
+    lines.push(`  PV3 (executable step): ${pv.dimensionMeans.pv3_executableNextStep.toFixed(2)} | PV4 (uncertainty): ${pv.dimensionMeans.pv4_uncertaintyActionEnabling.toFixed(2)} | PV5 (discrimination): ${pv.dimensionMeans.pv5_optionDiscrimination.toFixed(2)}`);
+    lines.push(`  Calibration passed: ${pv.calibrationPassed}`);
     lines.push("");
   }
 

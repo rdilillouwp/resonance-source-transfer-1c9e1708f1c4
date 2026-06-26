@@ -88,6 +88,7 @@ import { detectPersonalStakes } from "./route-families";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
 import { type CognitiveMode, getCognitiveModeDeliveryProfile } from "./cognitive-mode";
+import { _emitPreGovernanceCapture } from "../benchmark/pre-governance-hook";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -8857,6 +8858,19 @@ async function applyFinalIntentGuard(
     if (bannedPhraseFound) {
       console.log(`[CANONICAL-SHELL] Banned phrases detected and stripped from synthesized output`);
       currentResult = { ...currentResult, synthesizedOutput: sanitized };
+    }
+  }
+
+  // Phase E: Pre-governance observation hook.
+  // Captures raw synthesis output at the precise point BEFORE language sharpening,
+  // finalization gate, and ECPE run. No-op in production — the AsyncLocalStorage
+  // store is only populated during benchmark capture runs via withPreGovernanceCapture().
+  // Errors are swallowed to ensure this never interrupts the production path.
+  if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.length > 0) {
+    try {
+      _emitPreGovernanceCapture(currentResult.synthesizedOutput, sessionId != null ? String(sessionId) : null);
+    } catch {
+      // Hook errors must never affect the production path.
     }
   }
 
