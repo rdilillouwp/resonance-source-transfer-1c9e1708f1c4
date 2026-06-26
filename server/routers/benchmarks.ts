@@ -2319,4 +2319,467 @@ router.post("/api/admin/validation/governance-judge", async (req, res) => {
   }
 });
 
+// ══════════════════════════════════════════════════════════════════════════════
+// VALIDATION PLATFORM — PHASE C ROUTES
+// Decision Stability, CI Automation, CI Feedback, Engineering Prioritization,
+// and Predictive Validity Judge.
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * POST /api/admin/validation/decision-stability/run
+ * Run the Decision Stability benchmark for all fixtures or a specific subset.
+ *
+ * Body: {
+ *   fixtureIds?: string[],   // subset; omit for all
+ *   model?: string,          // override model
+ *   runIdPrefix?: string,
+ * }
+ */
+router.post("/api/admin/validation/decision-stability/run", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { fixtureIds, model, runIdPrefix } = req.body ?? {};
+
+    const { runDecisionStability } = await import("../lib/benchmark/decision-stability-runner");
+    const report = await runDecisionStability({
+      fixtureIds: Array.isArray(fixtureIds) ? fixtureIds.filter((id: unknown) => typeof id === "string") : undefined,
+      model: typeof model === "string" ? model : undefined,
+      runIdPrefix: typeof runIdPrefix === "string" ? runIdPrefix : undefined,
+    });
+
+    logRoute("info", `[VALIDATION-C] Decision stability run ${report.runId}: ` +
+      `${report.overallStabilityRate.toFixed(2)} stability rate, ` +
+      `${report.instabilitySignals.length} signals`);
+    res.json({ stabilityReport: report });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] Decision stability run error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/decision-stability/run-fixture
+ * Run the Decision Stability benchmark for a single fixture.
+ *
+ * Body: { fixtureId: string, model?: string }
+ */
+router.post("/api/admin/validation/decision-stability/run-fixture", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { fixtureId, model } = req.body ?? {};
+
+    if (!fixtureId || typeof fixtureId !== "string") {
+      return res.status(400).json({ message: "fixtureId is required" });
+    }
+
+    const { runSingleFixtureStability } = await import("../lib/benchmark/decision-stability-runner");
+    const result = await runSingleFixtureStability(
+      fixtureId,
+      typeof model === "string" ? model : undefined,
+    );
+
+    if (!result) {
+      return res.status(404).json({ message: `Fixture ${fixtureId} not found` });
+    }
+
+    logRoute("info", `[VALIDATION-C] Single fixture stability ${fixtureId}: ` +
+      `${result.stabilityRate.toFixed(2)} stability rate`);
+    res.json({ fixtureStabilityResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] Single fixture stability error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/decision-stability/perturbations
+ * Return all stability-test perturbations for a fixture (no benchmark run).
+ *
+ * Query: ?fixtureId=VF-OC-01
+ */
+router.get("/api/admin/validation/decision-stability/perturbations", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const fixtureId = typeof req.query.fixtureId === "string" ? req.query.fixtureId : null;
+
+    const { VALIDATION_FIXTURES, getStabilityPerturbations, getValidationFixtureById } =
+      await import("../lib/benchmark/validation-fixtures");
+
+    if (fixtureId) {
+      const fixture = getValidationFixtureById(fixtureId);
+      if (!fixture) {
+        return res.status(404).json({ message: `Fixture ${fixtureId} not found` });
+      }
+      return res.json({
+        fixtureId: fixture.id,
+        fixtureTitle: fixture.title,
+        stabilityPerturbations: getStabilityPerturbations(fixture),
+        allPerturbations: fixture.perturbations,
+      });
+    }
+
+    const summary = VALIDATION_FIXTURES.map((f) => ({
+      fixtureId: f.id,
+      fixtureTitle: f.title,
+      failureMechanism: f.failureMechanism,
+      totalPerturbations: f.perturbations.length,
+      stabilityPerturbationCount: getStabilityPerturbations(f).length,
+    }));
+    res.json({ fixtures: summary });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] Perturbations list error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/ci-automation/target
+ * Compute the CI target spec for a given trigger and set of changed subsystems.
+ * Pure computation — does NOT execute a benchmark run.
+ *
+ * Body: {
+ *   trigger: "task_merge" | "weekly_schedule" | "release_candidate",
+ *   changedSubsystems?: string[],
+ *   patchId?: string,
+ * }
+ */
+router.post("/api/admin/validation/ci-automation/target", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { trigger, changedSubsystems, patchId } = req.body ?? {};
+
+    const VALID_TRIGGERS = new Set(["task_merge", "weekly_schedule", "release_candidate"]);
+    if (!trigger || !VALID_TRIGGERS.has(trigger)) {
+      return res.status(400).json({
+        message: "trigger must be one of: task_merge, weekly_schedule, release_candidate",
+      });
+    }
+
+    const { buildCiTargetSpec, isValidSubsystemLabel, describeCiTargetSpec } =
+      await import("../lib/benchmark/ci-automation");
+
+    const rawSubsystems = Array.isArray(changedSubsystems) ? changedSubsystems : [];
+    const validSubsystems: string[] = [];
+    const invalidSubsystems: string[] = [];
+    for (const s of rawSubsystems) {
+      if (typeof s === "string" && isValidSubsystemLabel(s)) {
+        validSubsystems.push(s);
+      } else if (typeof s === "string") {
+        invalidSubsystems.push(s);
+      }
+    }
+
+    const spec = buildCiTargetSpec({
+      trigger,
+      changedSubsystems: validSubsystems as Parameters<typeof buildCiTargetSpec>[0]["changedSubsystems"],
+      patchId: typeof patchId === "string" ? patchId : undefined,
+    });
+
+    res.json({
+      ciTargetSpec: spec,
+      description: describeCiTargetSpec(spec),
+      invalidSubsystemsIgnored: invalidSubsystems,
+    });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] CI target spec error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/ci-automation/subsystem-map
+ * Return the full subsystem → failure mechanism family mapping.
+ */
+router.get("/api/admin/validation/ci-automation/subsystem-map", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { SUBSYSTEM_TO_FAMILIES } = await import("../lib/benchmark/ci-automation");
+    res.json({ subsystemToFamilies: SUBSYSTEM_TO_FAMILIES });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] CI subsystem map error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/ci-feedback/build
+ * Build (but do NOT persist) CI feedback entries from a batch of case results.
+ * Useful for previewing what would be written before persisting.
+ *
+ * Body: {
+ *   runId: string,
+ *   runCompletedAt: string,
+ *   trigger: "task_merge" | "weekly_schedule" | "release_candidate" | "manual",
+ *   changedSubsystems?: string[],
+ *   caseResults: Array<{
+ *     fixtureId, fixtureTitle, failureMechanism,
+ *     perturbationId?, governanceVerdict, governanceFailureType?,
+ *     expectedPublicationState, observedPublicationState?,
+ *     expectedIntent, evidenceStrengthLevel?,
+ *     regressionFingerprintHash?, coversClaimRelevantFailure?
+ *   }>
+ * }
+ */
+router.post("/api/admin/validation/ci-feedback/build", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { runId, runCompletedAt, trigger, changedSubsystems, caseResults } = req.body ?? {};
+
+    if (!runId || typeof runId !== "string") {
+      return res.status(400).json({ message: "runId is required" });
+    }
+    if (!Array.isArray(caseResults)) {
+      return res.status(400).json({ message: "caseResults must be an array" });
+    }
+
+    const { buildCiFeedbackEntries } = await import("../lib/benchmark/ci-feedback");
+    const entries = buildCiFeedbackEntries({
+      runId,
+      runCompletedAt: typeof runCompletedAt === "string" ? runCompletedAt : new Date().toISOString(),
+      trigger: trigger ?? "manual",
+      changedSubsystems: Array.isArray(changedSubsystems)
+        ? changedSubsystems.filter((s: unknown) => typeof s === "string")
+        : [],
+      caseResults,
+    });
+
+    res.json({ entries, count: entries.length });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] CI feedback build error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/ci-feedback/persist
+ * Build AND persist CI feedback entries to the database.
+ *
+ * Same body as /ci-feedback/build. Returns write results.
+ */
+router.post("/api/admin/validation/ci-feedback/persist", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { runId, runCompletedAt, trigger, changedSubsystems, caseResults } = req.body ?? {};
+
+    if (!runId || typeof runId !== "string") {
+      return res.status(400).json({ message: "runId is required" });
+    }
+    if (!Array.isArray(caseResults)) {
+      return res.status(400).json({ message: "caseResults must be an array" });
+    }
+
+    const {
+      buildCiFeedbackEntries,
+      persistCiFeedbackBatch,
+      loadPriorFingerprintHashes,
+    } = await import("../lib/benchmark/ci-feedback");
+
+    const priorHashes = await loadPriorFingerprintHashes();
+    const entries = buildCiFeedbackEntries({
+      runId,
+      runCompletedAt: typeof runCompletedAt === "string" ? runCompletedAt : new Date().toISOString(),
+      trigger: trigger ?? "manual",
+      changedSubsystems: Array.isArray(changedSubsystems)
+        ? changedSubsystems.filter((s: unknown) => typeof s === "string")
+        : [],
+      caseResults,
+      priorFingerprintHashes: priorHashes,
+    });
+
+    const persistResult = await persistCiFeedbackBatch(entries);
+    logRoute("info", `[VALIDATION-C] CI feedback persisted: runId=${runId} ` +
+      `written=${persistResult.entriesWritten} skipped=${persistResult.entriesSkipped}`);
+
+    res.json({ entries: entries.length, persistResult });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] CI feedback persist error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/ci-feedback
+ * Load recent CI feedback entries from the database.
+ *
+ * Query: ?limit=100&offset=0&runId=...&failureMechanism=...
+ */
+router.get("/api/admin/validation/ci-feedback", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+
+    const limit = parseInt(String(req.query.limit ?? "100"), 10) || 100;
+    const offset = parseInt(String(req.query.offset ?? "0"), 10) || 0;
+    const runId = typeof req.query.runId === "string" ? req.query.runId : undefined;
+    const failureMechanism = typeof req.query.failureMechanism === "string"
+      ? req.query.failureMechanism
+      : undefined;
+
+    const { loadCiFeedbackEntries } = await import("../lib/benchmark/ci-feedback");
+    const result = await loadCiFeedbackEntries({ limit, offset, runId, failureMechanism });
+
+    res.json(result);
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] CI feedback load error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/engineering-prioritization
+ * Generate a ranked engineering backlog from a set of CI feedback entries.
+ *
+ * Body: {
+ *   entries: CiFeedbackEntry[],   // pass entries from /ci-feedback or /ci-feedback/build
+ *   reportIdPrefix?: string,
+ * }
+ */
+router.post("/api/admin/validation/engineering-prioritization", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { entries, reportIdPrefix } = req.body ?? {};
+
+    if (!Array.isArray(entries)) {
+      return res.status(400).json({ message: "entries must be an array of CI feedback entries" });
+    }
+
+    const { generatePrioritizationReport } = await import("../lib/benchmark/engineering-prioritization");
+    const report = await generatePrioritizationReport(entries, {
+      reportIdPrefix: typeof reportIdPrefix === "string" ? reportIdPrefix : undefined,
+    });
+
+    logRoute("info", `[VALIDATION-C] Engineering prioritization report ${report.reportId}: ` +
+      `${report.totalGroups} failure groups from ${report.totalEntries} entries`);
+    res.json({ prioritizationReport: report });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] Engineering prioritization error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/engineering-prioritization/score
+ * Compute a priority score for a single failure scenario without an LLM call.
+ * Pure deterministic calculation.
+ *
+ * Body: {
+ *   failureCategory: "governance_failure" | "execution_failure" | "quality_failure" | "stability_failure",
+ *   frequencyScore: number,
+ *   hasRecurrence: boolean,
+ *   coversClaimRelevantFailure: boolean,
+ *   isPatentSensitive: boolean,
+ * }
+ */
+router.post("/api/admin/validation/engineering-prioritization/score", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { failureCategory, frequencyScore, hasRecurrence, coversClaimRelevantFailure, isPatentSensitive } =
+      req.body ?? {};
+
+    const VALID_CATEGORIES = new Set([
+      "governance_failure", "execution_failure", "quality_failure", "stability_failure",
+    ]);
+    if (!failureCategory || !VALID_CATEGORIES.has(failureCategory)) {
+      return res.status(400).json({ message: "failureCategory must be one of the four FailureCategory values" });
+    }
+    if (typeof frequencyScore !== "number" || frequencyScore < 1) {
+      return res.status(400).json({ message: "frequencyScore must be a number ≥ 1" });
+    }
+
+    const { computeGroupPriorityScore } = await import("../lib/benchmark/engineering-prioritization");
+    const priorityScore = computeGroupPriorityScore({
+      failureCategory,
+      frequencyScore,
+      hasRecurrence: Boolean(hasRecurrence),
+      coversClaimRelevantFailure: Boolean(coversClaimRelevantFailure),
+      isPatentSensitive: Boolean(isPatentSensitive),
+    });
+
+    res.json({ priorityScore });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] Priority score error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/predictive-validity-judge
+ * Run the Predictive Validity Judge on a prompt/output pair.
+ * Phase E design artifact — evaluates decision quality on five PV dimensions.
+ *
+ * Body: {
+ *   prompt: string,
+ *   output: string,
+ *   failureMechanism?: string,
+ *   publicationState?: string,
+ *   difficulty?: "easy" | "medium" | "hard" | "adversarial",
+ * }
+ */
+router.post("/api/admin/validation/predictive-validity-judge", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { prompt, output, failureMechanism, publicationState, difficulty } = req.body ?? {};
+
+    if (!prompt || typeof prompt !== "string") {
+      return res.status(400).json({ message: "prompt is required" });
+    }
+    if (!output || typeof output !== "string") {
+      return res.status(400).json({ message: "output is required" });
+    }
+
+    const { runPredictiveValidityJudge } = await import("../lib/benchmark/predictive-validity-judge");
+    const result = await runPredictiveValidityJudge({
+      prompt,
+      output,
+      failureMechanism: typeof failureMechanism === "string" ? failureMechanism : undefined,
+      publicationState: typeof publicationState === "string" ? publicationState : undefined,
+      difficulty: ["easy", "medium", "hard", "adversarial"].includes(difficulty) ? difficulty : undefined,
+    });
+
+    res.json({ predictiveValidityJudge: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] PV judge error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/predictive-validity-judge/calibration
+ * Run the Predictive Validity Judge calibration check against the built-in calibration suite.
+ * Validates that the judge discriminates correctly between high and low quality outputs.
+ */
+router.post("/api/admin/validation/predictive-validity-judge/calibration", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { runPredictiveValidityCalibrationCheck } = await import("../lib/benchmark/predictive-validity-judge");
+    const report = await runPredictiveValidityCalibrationCheck();
+
+    logRoute("info", `[VALIDATION-C] PV calibration: passed=${report.calibrationPassed} ` +
+      `${report.passedCases}/${report.totalCases} cases`);
+    res.json({ calibrationReport: report });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] PV calibration error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * GET /api/admin/validation/predictive-validity-judge/dimensions
+ * Return the PV judge dimension definitions for display in the admin UI.
+ */
+router.get("/api/admin/validation/predictive-validity-judge/dimensions", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { getPredictiveValidityDimensions, PV_CALIBRATION_CASES } =
+      await import("../lib/benchmark/predictive-validity-judge");
+    res.json({
+      dimensions: getPredictiveValidityDimensions(),
+      calibrationCaseCount: PV_CALIBRATION_CASES.length,
+    });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-C] PV dimensions error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
 export default router;
+

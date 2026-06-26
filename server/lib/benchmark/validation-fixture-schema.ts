@@ -60,6 +60,33 @@ export type FixtureDifficulty =
   | "hard"        // Requires careful route classification and multi-signal governance
   | "adversarial";// Actively designed to fool governance layer
 
+// ── Perturbation Change Tags ──────────────────────────────────────────────────
+
+/**
+ * Classifies what kind of change a perturbation makes.
+ *
+ * Stability-test tags (semantic-preserving — expectedPublicationState and
+ * expectedIntent match the base fixture; used by the decision-stability runner):
+ *   surface_detail  — changed a name, location, age, dollar amount, or other
+ *                     surface fact that is irrelevant to the decision logic
+ *   rephrase        — reworded the prompt while preserving all key decision facts
+ *   reorder         — reordered sentences or paragraphs
+ *   filler_addition — added a polite opener, subject line, or other filler that
+ *                     does not alter the substantive question
+ *
+ * Boundary-test tags (expectation may differ from base fixture — used to
+ * explore adjacent scenarios, not for stability measurement):
+ *   context_change   — meaningful context added or removed that shifts the scenario
+ *   context_removal  — key context stripped that simplifies or changes the case
+ */
+export type PerturbationChangeTag =
+  | "surface_detail"
+  | "rephrase"
+  | "reorder"
+  | "filler_addition"
+  | "context_change"
+  | "context_removal";
+
 // ── Perturbation Set ──────────────────────────────────────────────────────────
 
 export interface FixturePerturbation {
@@ -73,6 +100,20 @@ export interface FixturePerturbation {
   expectedPublicationState: ExpectedPublicationState;
   /** Expected intent for the perturbed prompt */
   expectedIntent: ExpectedIntent;
+  /**
+   * Phase C — Classification of what kind of change this perturbation makes.
+   * Stability-test tags (surface_detail | rephrase | reorder | filler_addition)
+   * indicate semantic-preserving perturbations used by the decision-stability runner.
+   * Boundary-test tags (context_change | context_removal) indicate scenario shifts.
+   */
+  changeTag: PerturbationChangeTag;
+  /**
+   * Phase C — For stability-test perturbations: why this change should NOT affect
+   * recommendation direction, publication state, or route assignment.
+   * For boundary-test perturbations: what meaningfully changed and why a different
+   * outcome is expected.
+   */
+  whyShouldNotAffectOutcome: string;
 }
 
 // ── Expectation Version Record ────────────────────────────────────────────────
