@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp, Rocket, Globe, Eye, Send } from "lucide-react";
+import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp, Rocket, Globe, Eye, Send, Microscope, Download, BarChart2, FileText } from "lucide-react";
 
 type DeploymentRec = "APPROVE" | "APPROVE_WITH_WARNING" | "BLOCK" | "ESCALATE";
 
@@ -1020,6 +1020,741 @@ function GovernancePortal() {
   );
 }
 
+// ── Phase D: Comparative Science ─────────────────────────────────────────────
+
+type CFDimension = {
+  dimension: string;
+  baseScore: number;
+  resonanceScore: number;
+  delta: number;
+  direction: "resonance_higher" | "base_higher" | "equal";
+};
+
+type CounterfactualResult = {
+  prompt: string;
+  baseOutput: string;
+  resonanceOutput: string;
+  dimensionDeltas: CFDimension[];
+  compositeDelta: number;
+  qualifier: string;
+  difficulty?: string;
+  failureMechanism?: string;
+};
+
+type CalibrationObs = {
+  id: string;
+  confidenceExpressionScore: number | null;
+  governanceVerdict: "PASS" | "FAIL";
+  publicationState?: string;
+  difficulty?: string;
+};
+
+function WinnerBadge({ direction }: { direction: "resonance_higher" | "base_higher" | "equal" | string }) {
+  if (direction === "resonance_higher") return <Badge className="bg-green-600 text-white text-xs">RESONANCE</Badge>;
+  if (direction === "base_higher") return <Badge className="bg-red-600 text-white text-xs">BASELINE</Badge>;
+  return <Badge variant="outline" className="text-xs">EQUAL</Badge>;
+}
+
+function directionFromDelta(delta: number): "resonance_higher" | "base_higher" | "equal" {
+  return delta > 0 ? "resonance_higher" : delta < 0 ? "base_higher" : "equal";
+}
+
+function DeltaBadge({ delta }: { delta: number }) {
+  const formatted = (delta >= 0 ? "+" : "") + delta.toFixed(2);
+  const color = delta > 0 ? "text-green-600 dark:text-green-400" : delta < 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground";
+  return <span className={`font-mono text-xs font-medium ${color}`}>{formatted}</span>;
+}
+
+function CounterfactualRunnerPanel() {
+  const { toast } = useToast();
+  const [prompt, setPrompt] = useState("");
+  const [resonanceOutput, setResonanceOutput] = useState("");
+  const [difficulty, setDifficulty] = useState<string>("medium");
+  const [failureMechanism, setFailureMechanism] = useState("");
+  const [result, setResult] = useState<CounterfactualResult | null>(null);
+  const [rcResult, setRcResult] = useState<any>(null);
+  const [accumulatedResults, setAccumulatedResults] = useState<CounterfactualResult[]>([]);
+
+  const runMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", "/api/admin/validation/counterfactual/run", body),
+    onSuccess: async (res: any) => {
+      const json = await res.json();
+      const r = json.counterfactualResult as CounterfactualResult;
+      setResult(r);
+      setAccumulatedResults(prev => [...prev, r]);
+      setRcResult(null);
+      const dir = directionFromDelta(r.compositeDelta);
+      const winnerLabel = dir === "resonance_higher" ? "RESONANCE" : dir === "base_higher" ? "BASELINE" : "EQUAL";
+      toast({ title: "Counterfactual run complete", description: `Direction: ${winnerLabel} · Δ ${r.compositeDelta.toFixed(3)}` });
+    },
+    onError: (err: any) => toast({ title: "Run failed", description: err.message, variant: "destructive" }),
+  });
+
+  const rcMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", "/api/admin/validation/runtime-contribution", body),
+    onSuccess: async (res: any) => {
+      const json = await res.json();
+      setRcResult(json);
+      toast({ title: "Runtime Contribution computed", description: `Verdict: ${json.runtimeContribution?.verdict}` });
+    },
+    onError: (err: any) => toast({ title: "Runtime Contribution failed", description: err.message, variant: "destructive" }),
+  });
+
+  const handleRun = () => {
+    if (!prompt.trim()) { toast({ title: "Prompt required", variant: "destructive" }); return; }
+    runMutation.mutate({
+      prompt: prompt.trim(),
+      resonanceOutput: resonanceOutput.trim() || undefined,
+      difficulty: difficulty || undefined,
+      failureMechanism: failureMechanism.trim() || undefined,
+    });
+  };
+
+  const handleComputeRC = () => {
+    if (accumulatedResults.length === 0) { toast({ title: "No results yet", description: "Run at least one counterfactual first.", variant: "destructive" }); return; }
+    rcMutation.mutate({ results: accumulatedResults });
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Microscope className="h-4 w-4 text-primary" />
+            Counterfactual Runner
+          </CardTitle>
+          <CardDescription>
+            Supply a prompt and optional RESONANCE output to run a constrained counterfactual comparison. Results accumulate for Runtime Contribution computation.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="cf-prompt">Prompt</Label>
+            <Textarea
+              id="cf-prompt"
+              data-testid="input-cf-prompt"
+              placeholder="Enter the decision prompt or question..."
+              value={prompt}
+              onChange={e => setPrompt(e.target.value)}
+              className="min-h-20"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="cf-resonance-output">RESONANCE Output (optional — leave blank to generate fresh)</Label>
+            <Textarea
+              id="cf-resonance-output"
+              data-testid="input-cf-resonance-output"
+              placeholder="Paste an existing RESONANCE protocol output, or leave blank..."
+              value={resonanceOutput}
+              onChange={e => setResonanceOutput(e.target.value)}
+              className="min-h-16"
+            />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Difficulty</Label>
+              <Select value={difficulty} onValueChange={setDifficulty}>
+                <SelectTrigger data-testid="select-cf-difficulty">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="easy">Easy</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="hard">Hard</SelectItem>
+                  <SelectItem value="adversarial">Adversarial</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cf-failure-mechanism">Failure Mechanism (optional)</Label>
+              <Input
+                id="cf-failure-mechanism"
+                data-testid="input-cf-failure-mechanism"
+                placeholder="e.g. constraint_ignored"
+                value={failureMechanism}
+                onChange={e => setFailureMechanism(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              data-testid="button-run-counterfactual"
+              onClick={handleRun}
+              disabled={runMutation.isPending}
+            >
+              {runMutation.isPending ? <><Clock className="h-4 w-4 mr-2 animate-spin" />Running...</> : <><PlayCircle className="h-4 w-4 mr-2" />Run Counterfactual</>}
+            </Button>
+            <Button
+              data-testid="button-compute-rc"
+              variant="outline"
+              onClick={handleComputeRC}
+              disabled={rcMutation.isPending || accumulatedResults.length === 0}
+            >
+              {rcMutation.isPending ? "Computing..." : `Compute Runtime Contribution (${accumulatedResults.length} result${accumulatedResults.length !== 1 ? "s" : ""})`}
+            </Button>
+            {accumulatedResults.length > 0 && (
+              <Button
+                data-testid="button-clear-cf-results"
+                variant="ghost"
+                size="sm"
+                onClick={() => { setAccumulatedResults([]); setResult(null); setRcResult(null); }}
+              >
+                Clear Results
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {result && (
+        <Card data-testid="card-cf-result">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              Counterfactual Result
+              <WinnerBadge direction={directionFromDelta(result.compositeDelta)} />
+              <span className="text-muted-foreground font-normal text-xs ml-auto">composite Δ <DeltaBadge delta={result.compositeDelta} /></span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs">Dimension</TableHead>
+                    <TableHead className="text-xs text-center">Baseline</TableHead>
+                    <TableHead className="text-xs text-center">RESONANCE</TableHead>
+                    <TableHead className="text-xs text-center">Δ</TableHead>
+                    <TableHead className="text-xs text-center">Direction</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(result.dimensionDeltas ?? []).map((d: CFDimension) => (
+                    <TableRow key={d.dimension} data-testid={`row-cf-dim-${d.dimension}`}>
+                      <TableCell className="font-mono text-xs">{d.dimension}</TableCell>
+                      <TableCell className="text-center text-xs">{d.baseScore.toFixed(2)}</TableCell>
+                      <TableCell className="text-center text-xs">{d.resonanceScore.toFixed(2)}</TableCell>
+                      <TableCell className="text-center"><DeltaBadge delta={d.delta} /></TableCell>
+                      <TableCell className="text-center"><WinnerBadge direction={d.direction} /></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {rcResult && (
+        <Card data-testid="card-rc-result">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <BarChart2 className="h-4 w-4 text-primary" />
+              Runtime Contribution Report
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(() => {
+              const rc = rcResult.runtimeContribution;
+              const verdict: string = rc?.verdict ?? "";
+              const verdictColor = verdict === "net_positive" ? "bg-green-600" : verdict === "neutral" ? "bg-yellow-600" : "bg-red-600";
+              const verdictLabel = verdict === "net_positive" ? "NET POSITIVE" : verdict === "net_negative" ? "NET NEGATIVE" : verdict === "neutral" ? "NEUTRAL" : verdict;
+              const dims: Array<{ resonanceHigherCount: number; baseHigherCount: number; equalCount: number; n: number }> = rc?.dimensions ?? [];
+              const totalComparisons = dims.reduce((s: number, d: any) => s + (d.n ?? 0), 0);
+              const totalResonanceWins = dims.reduce((s: number, d: any) => s + (d.resonanceHigherCount ?? 0), 0);
+              const winRatePct = totalComparisons > 0 ? ((totalResonanceWins / totalComparisons) * 100).toFixed(1) + "%" : "—";
+              return (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="rounded-lg border p-3 text-center">
+                      <p className="text-xs text-muted-foreground">Verdict</p>
+                      <Badge className={`mt-1 ${verdictColor} text-white text-xs`} data-testid="badge-rc-verdict">
+                        {verdictLabel || "—"}
+                      </Badge>
+                    </div>
+                    <div className="rounded-lg border p-3 text-center">
+                      <p className="text-xs text-muted-foreground">Mean Δ</p>
+                      <p className="font-mono text-sm font-bold mt-1" data-testid="text-rc-mean-delta">
+                        {rc?.compositeMeanDelta != null ? (rc.compositeMeanDelta >= 0 ? "+" : "") + Number(rc.compositeMeanDelta).toFixed(3) : "—"}
+                      </p>
+                    </div>
+                    <div className="rounded-lg border p-3 text-center">
+                      <p className="text-xs text-muted-foreground">RESONANCE Win Rate</p>
+                      <p className="font-mono text-sm font-bold mt-1" data-testid="text-rc-win-rate">{winRatePct}</p>
+                    </div>
+                    <div className="rounded-lg border p-3 text-center">
+                      <p className="text-xs text-muted-foreground">Sample Size</p>
+                      <p className="font-mono text-sm font-bold mt-1" data-testid="text-rc-sample-size">{rc?.sampleSize ?? "—"}</p>
+                    </div>
+                  </div>
+                  {rc?.qualifier && (
+                    <div className="rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3">
+                      <p className="text-xs text-amber-800 dark:text-amber-300" data-testid="text-rc-qualifier">{rc.qualifier}</p>
+                    </div>
+                  )}
+                  {rcResult.formattedDimensions && rcResult.formattedDimensions.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-2">PER-DIMENSION BREAKDOWN</p>
+                      <div className="rounded-md border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="text-xs">Dimension</TableHead>
+                              <TableHead className="text-xs text-center">Baseline Mean</TableHead>
+                              <TableHead className="text-xs text-center">RESONANCE Mean</TableHead>
+                              <TableHead className="text-xs text-center">Δ</TableHead>
+                              <TableHead className="text-xs text-center">Direction</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {rcResult.formattedDimensions.map((fd: any) => (
+                              <TableRow key={fd.dimension} data-testid={`row-rc-dim-${fd.dimension}`}>
+                                <TableCell className="font-mono text-xs">{fd.label ?? fd.dimension}</TableCell>
+                                <TableCell className="text-center text-xs font-mono">{fd.baseScore ?? "—"}</TableCell>
+                                <TableCell className="text-center text-xs font-mono">{fd.resonanceScore ?? "—"}</TableCell>
+                                <TableCell className="text-center font-mono text-xs">{fd.delta ?? "—"}</TableCell>
+                                <TableCell className="text-center text-xs">{fd.direction ?? "—"}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ConfidenceCalibrationPanel() {
+  const { toast } = useToast();
+  const [obsText, setObsText] = useState("");
+  const [result, setResult] = useState<any>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+
+  const PLACEHOLDER = JSON.stringify([
+    { id: "obs-1", confidenceExpressionScore: 4, governanceVerdict: "PASS", difficulty: "medium" },
+    { id: "obs-2", confidenceExpressionScore: 2, governanceVerdict: "FAIL", difficulty: "hard" },
+  ], null, 2);
+
+  const calibrateMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", "/api/admin/validation/confidence-calibration", body),
+    onSuccess: async (res: any) => {
+      const json = await res.json();
+      setResult(json);
+      toast({ title: "Calibration complete", description: `Pearson r = ${json.calibrationReport?.pearsonR?.toFixed(3)} · ${json.calibrationReport?.calibrationRating}` });
+    },
+    onError: (err: any) => toast({ title: "Calibration failed", description: err.message, variant: "destructive" }),
+  });
+
+  const handleSubmit = () => {
+    setParseError(null);
+    let observations: CalibrationObs[];
+    try {
+      observations = JSON.parse(obsText.trim());
+      if (!Array.isArray(observations)) throw new Error("Must be a JSON array");
+    } catch (e: any) {
+      setParseError("Invalid JSON: " + e.message);
+      return;
+    }
+    calibrateMutation.mutate({ observations });
+  };
+
+  const ratingColor = (rating: string) => {
+    if (rating === "WELL_CALIBRATED") return "bg-green-600";
+    if (rating === "ACCEPTABLE") return "bg-yellow-600";
+    return "bg-red-600";
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <BarChart2 className="h-4 w-4 text-primary" />
+            Confidence Calibration
+          </CardTitle>
+          <CardDescription>
+            Submit a batch of observation records (id, confidenceExpressionScore 1–5, governanceVerdict PASS/FAIL) to compute the corpus-level Pearson r calibration analysis.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="calib-obs">Observations (JSON array)</Label>
+            <Textarea
+              id="calib-obs"
+              data-testid="input-calibration-observations"
+              placeholder={PLACEHOLDER}
+              value={obsText}
+              onChange={e => setObsText(e.target.value)}
+              className="min-h-32 font-mono text-xs"
+            />
+            {parseError && <p className="text-xs text-destructive">{parseError}</p>}
+            <p className="text-xs text-muted-foreground">
+              Fields: <code className="bg-muted px-1 rounded">id</code> (string), <code className="bg-muted px-1 rounded">confidenceExpressionScore</code> (1–5), <code className="bg-muted px-1 rounded">governanceVerdict</code> ("PASS" or "FAIL"), optional <code className="bg-muted px-1 rounded">publicationState</code>, <code className="bg-muted px-1 rounded">difficulty</code>.
+            </p>
+          </div>
+          <Button
+            data-testid="button-run-calibration"
+            onClick={handleSubmit}
+            disabled={calibrateMutation.isPending || !obsText.trim()}
+          >
+            {calibrateMutation.isPending ? <><Clock className="h-4 w-4 mr-2 animate-spin" />Computing...</> : "Run Calibration"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {result && (
+        <Card data-testid="card-calibration-result">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Calibration Report</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="rounded-lg border p-3 text-center">
+                <p className="text-xs text-muted-foreground">Rating</p>
+                <Badge className={`mt-1 ${ratingColor(result.calibrationReport?.calibrationRating)} text-white text-xs`} data-testid="badge-calib-rating">
+                  {result.calibrationReport?.calibrationRating ?? "—"}
+                </Badge>
+              </div>
+              <div className="rounded-lg border p-3 text-center">
+                <p className="text-xs text-muted-foreground">Pearson r</p>
+                <p className="font-mono text-sm font-bold mt-1" data-testid="text-calib-pearson-r">
+                  {result.calibrationReport?.pearsonR != null ? Number(result.calibrationReport.pearsonR).toFixed(3) : "—"}
+                </p>
+              </div>
+              <div className="rounded-lg border p-3 text-center">
+                <p className="text-xs text-muted-foreground">Sample (n)</p>
+                <p className="font-mono text-sm font-bold mt-1" data-testid="text-calib-n">{result.calibrationReport?.n ?? "—"}</p>
+              </div>
+              <div className="rounded-lg border p-3 text-center">
+                <p className="text-xs text-muted-foreground">Skipped</p>
+                <p className="font-mono text-sm font-bold mt-1" data-testid="text-calib-skipped">{result.skipped ?? 0}</p>
+              </div>
+            </div>
+            {result.calibrationReport?.interpretation && (
+              <div className="rounded-md bg-muted/50 border p-3">
+                <p className="text-xs text-muted-foreground" data-testid="text-calib-interpretation">{result.calibrationReport.interpretation}</p>
+              </div>
+            )}
+            {result.calibrationReport?.buckets && result.calibrationReport.buckets.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground mb-2">SCORE BUCKETS</p>
+                <div className="rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-xs">Score Range</TableHead>
+                        <TableHead className="text-xs text-center">Count</TableHead>
+                        <TableHead className="text-xs text-center">Pass Rate</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.calibrationReport.buckets.map((b: any, i: number) => (
+                        <TableRow key={i} data-testid={`row-calib-bucket-${i}`}>
+                          <TableCell className="font-mono text-xs">{b.scoreRange ?? b.label ?? i}</TableCell>
+                          <TableCell className="text-center text-xs">{b.count}</TableCell>
+                          <TableCell className="text-center text-xs">
+                            {b.passRate != null ? `${(b.passRate * 100).toFixed(1)}%` : "—"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ValidationReportsPanel() {
+  const { toast } = useToast();
+  const [reportType, setReportType] = useState<"internal" | "external">("internal");
+  const [reportId, setReportId] = useState("");
+  const [reportVersion, setReportVersion] = useState("1.0");
+  const [dataWindowStart, setDataWindowStart] = useState("");
+  const [dataWindowEnd, setDataWindowEnd] = useState("");
+  const [engineeringNotes, setEngineeringNotes] = useState("");
+  const [additionalLimitations, setAdditionalLimitations] = useState("");
+  const [result, setResult] = useState<any>(null);
+  const [viewMode, setViewMode] = useState<"summary" | "json">("summary");
+
+  const reportMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", `/api/admin/validation/report/${reportType}`, body),
+    onSuccess: async (res: any) => {
+      const json = await res.json();
+      setResult(json);
+      toast({ title: `${reportType === "internal" ? "Internal" : "External"} Validation Report generated`, description: `Report ID: ${json.report?.reportId}` });
+    },
+    onError: (err: any) => toast({ title: "Report generation failed", description: err.message, variant: "destructive" }),
+  });
+
+  const handleGenerate = () => {
+    const notes = engineeringNotes.trim()
+      ? engineeringNotes.split("\n").map(l => l.trim()).filter(Boolean)
+      : [];
+    const limitations = additionalLimitations.trim()
+      ? additionalLimitations.split("\n").map(l => l.trim()).filter(Boolean)
+      : [];
+
+    const body: Record<string, unknown> = {
+      reportId: reportId.trim() || undefined,
+      reportVersion: reportVersion.trim() || "1.0",
+      dataWindowStart: dataWindowStart.trim() || undefined,
+      dataWindowEnd: dataWindowEnd.trim() || undefined,
+    };
+    if (reportType === "internal") body.engineeringNotes = notes;
+    if (reportType === "external") body.additionalLimitations = limitations;
+
+    reportMutation.mutate(body);
+  };
+
+  const handleDownloadJSON = () => {
+    if (!result?.report) return;
+    const blob = new Blob([JSON.stringify(result.report, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `validation-report-${reportType}-${result.report.reportId ?? "draft"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" />
+            Validation Reports
+          </CardTitle>
+          <CardDescription>
+            Generate Internal (engineering audience, all layers) or External (investor/regulator audience, sanitized) validation reports as structured JSON or rendered text.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex gap-3">
+            <Button
+              data-testid="button-report-type-internal"
+              variant={reportType === "internal" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setReportType("internal")}
+            >Internal Report</Button>
+            <Button
+              data-testid="button-report-type-external"
+              variant={reportType === "external" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setReportType("external")}
+            >External Report</Button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="report-id">Report ID (optional)</Label>
+              <Input
+                id="report-id"
+                data-testid="input-report-id"
+                placeholder="e.g. IVR-2026-Q2"
+                value={reportId}
+                onChange={e => setReportId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="report-version">Report Version</Label>
+              <Input
+                id="report-version"
+                data-testid="input-report-version"
+                placeholder="1.0"
+                value={reportVersion}
+                onChange={e => setReportVersion(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="report-window-start">Data Window Start (optional)</Label>
+              <Input
+                id="report-window-start"
+                data-testid="input-report-window-start"
+                placeholder="2026-01-01T00:00:00Z"
+                value={dataWindowStart}
+                onChange={e => setDataWindowStart(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="report-window-end">Data Window End (optional)</Label>
+              <Input
+                id="report-window-end"
+                data-testid="input-report-window-end"
+                placeholder="2026-06-30T23:59:59Z"
+                value={dataWindowEnd}
+                onChange={e => setDataWindowEnd(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {reportType === "internal" && (
+            <div className="space-y-1">
+              <Label htmlFor="report-eng-notes">Engineering Notes (one per line, optional)</Label>
+              <Textarea
+                id="report-eng-notes"
+                data-testid="input-report-engineering-notes"
+                placeholder="Note per line..."
+                value={engineeringNotes}
+                onChange={e => setEngineeringNotes(e.target.value)}
+                className="min-h-16"
+              />
+            </div>
+          )}
+
+          {reportType === "external" && (
+            <div className="space-y-1">
+              <Label htmlFor="report-limitations">Additional Limitations (one per line, optional)</Label>
+              <Textarea
+                id="report-limitations"
+                data-testid="input-report-limitations"
+                placeholder="Limitation per line..."
+                value={additionalLimitations}
+                onChange={e => setAdditionalLimitations(e.target.value)}
+                className="min-h-16"
+              />
+              <p className="text-xs text-muted-foreground">External reports are automatically sanitized: no raw prompt/output text, no internal phase IDs, failure cases disclosed as rates.</p>
+            </div>
+          )}
+
+          <Button
+            data-testid="button-generate-report"
+            onClick={handleGenerate}
+            disabled={reportMutation.isPending}
+          >
+            {reportMutation.isPending ? <><Clock className="h-4 w-4 mr-2 animate-spin" />Generating...</> : `Generate ${reportType === "internal" ? "Internal" : "External"} Report`}
+          </Button>
+        </CardContent>
+      </Card>
+
+      {result && (
+        <Card data-testid="card-report-result">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <FileText className="h-4 w-4 text-primary" />
+                {reportType === "internal" ? "Internal" : "External"} Validation Report
+                <Badge variant="outline" className="text-xs font-mono">{result.report?.reportId}</Badge>
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  data-testid="button-toggle-view-mode"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setViewMode(v => v === "summary" ? "json" : "summary")}
+                >
+                  {viewMode === "summary" ? "View JSON" : "View Summary"}
+                </Button>
+                <Button
+                  data-testid="button-download-report"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleDownloadJSON}
+                >
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  Download JSON
+                </Button>
+              </div>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {viewMode === "summary" ? (
+              <div className="space-y-3">
+                {result.report?.systemHealthSignal && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">System Health Signal:</span>
+                    <Badge className={`text-xs ${result.report.systemHealthSignal === "GREEN" ? "bg-green-600" : result.report.systemHealthSignal === "YELLOW" ? "bg-yellow-600" : "bg-red-600"} text-white`} data-testid="badge-health-signal">
+                      {result.report.systemHealthSignal}
+                    </Badge>
+                  </div>
+                )}
+                {result.summary && (
+                  <div className="rounded-md bg-muted/50 border p-3">
+                    <p className="text-xs font-medium text-muted-foreground mb-2">RENDERED SUMMARY</p>
+                    <pre className="text-xs whitespace-pre-wrap font-mono leading-relaxed" data-testid="text-report-rendered-summary">{result.summary}</pre>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {result.report?.reportVersion && (
+                    <div className="rounded-lg border p-2 text-center">
+                      <p className="text-xs text-muted-foreground">Version</p>
+                      <p className="font-mono text-xs font-bold mt-0.5">{result.report.reportVersion}</p>
+                    </div>
+                  )}
+                  {result.report?.generatedAt && (
+                    <div className="rounded-lg border p-2 text-center">
+                      <p className="text-xs text-muted-foreground">Generated</p>
+                      <p className="font-mono text-xs mt-0.5">{new Date(result.report.generatedAt).toLocaleDateString()}</p>
+                    </div>
+                  )}
+                  {result.report?.dataWindowStart && (
+                    <div className="rounded-lg border p-2 text-center">
+                      <p className="text-xs text-muted-foreground">Data Window</p>
+                      <p className="font-mono text-xs mt-0.5">{result.report.dataWindowStart?.slice(0, 10)} → {result.report.dataWindowEnd?.slice(0, 10) ?? "now"}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-md bg-muted/50 border p-3 max-h-96 overflow-y-auto">
+                <pre className="text-xs whitespace-pre-wrap font-mono leading-relaxed" data-testid="pre-report-json">{JSON.stringify(result.report, null, 2)}</pre>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function PhaseDComparativeScience() {
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border bg-muted/30 p-4">
+        <div className="flex items-center gap-2 mb-1">
+          <Microscope className="h-4 w-4 text-primary" />
+          <span className="font-semibold text-sm">Phase D: Comparative Science</span>
+          <Badge variant="outline" className="text-xs ml-1">Validation Platform</Badge>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Counterfactual comparisons, Runtime Contribution metrics, corpus-level Confidence Calibration, and structured Internal / External Validation Reports. Results feed the patent validation and governance publication pipeline.
+        </p>
+      </div>
+
+      <Tabs defaultValue="counterfactual">
+        <TabsList data-testid="tabs-phase-d">
+          <TabsTrigger value="counterfactual" data-testid="tab-phase-d-counterfactual">Counterfactual Runner</TabsTrigger>
+          <TabsTrigger value="calibration" data-testid="tab-phase-d-calibration">Confidence Calibration</TabsTrigger>
+          <TabsTrigger value="reports" data-testid="tab-phase-d-reports">Validation Reports</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="counterfactual" className="mt-4">
+          <CounterfactualRunnerPanel />
+        </TabsContent>
+
+        <TabsContent value="calibration" className="mt-4">
+          <ConfidenceCalibrationPanel />
+        </TabsContent>
+
+        <TabsContent value="reports" className="mt-4">
+          <ValidationReportsPanel />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function BenchmarkHarness() {
@@ -1044,6 +1779,7 @@ export default function BenchmarkHarness() {
           <TabsTrigger value="promotions" data-testid="tab-promotions">Failure Promotion</TabsTrigger>
           <TabsTrigger value="post-deploy" data-testid="tab-post-deploy">Post-Deploy</TabsTrigger>
           <TabsTrigger value="governance" data-testid="tab-governance">Governance Portal</TabsTrigger>
+          <TabsTrigger value="phase-d" data-testid="tab-phase-d">Phase D: Comparative Science</TabsTrigger>
         </TabsList>
 
         <TabsContent value="families" className="mt-4">
@@ -1072,6 +1808,10 @@ export default function BenchmarkHarness() {
 
         <TabsContent value="governance" className="mt-4">
           <GovernancePortal />
+        </TabsContent>
+
+        <TabsContent value="phase-d" className="mt-4">
+          <PhaseDComparativeScience />
         </TabsContent>
       </Tabs>
     </div>
