@@ -1399,7 +1399,9 @@ function _resolveFinalPublicAnswerImpl(
     const verdict = validateSynthesisCandidate({
       candidate: trimmed,
       originalUserInput: userInput || "",
-      routeFamily: coerceRouteFamilyForValidator(routeProfile),
+      // BUG-S4: lockedRouteFamily is the governor's authoritative value;
+      // routeProfile may carry a stale pre-governor classification.
+      routeFamily: coerceRouteFamilyForValidator(lockedRouteFamily ?? routeProfile),
     });
     if (verdict.pass) return null;
     return verdict;
@@ -1574,14 +1576,26 @@ function _resolveFinalPublicAnswerImpl(
       if (recovery.delivered) {
         return recovery.delivered;
       }
-      // Task #1929 — Non-decision personal advisory recovery rung at hard-gate
-      // path. Fires when tryAdvisoryRecovery returned NO_DECISION_OBJECT (no
-      // decision shape detected) AND the route is personal_advisory_reflection.
-      if (recovery.establishedStrictCode === "NO_DECISION_OBJECT") {
-        const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
-          `hard_gate:${hardGateState.terminalClass}:non_decision_fallback`,
-        );
-        if (ndRecovery) return ndRecovery;
+      // Task #1929 / BUG-S3 — Non-decision PAR recovery rung at hard-gate path.
+      // Expanded from NO_DECISION_OBJECT-only to negative-exclusion guard
+      // (mirrors the fix applied to the end-of-resolver site in Task #2119):
+      // also fires when the route is personal_advisory_reflection and advisory
+      // recovery failed with any non-null strict code, covering decision-adjacent
+      // PAR prompts where detectDecisionShape finds a shape but synthesis has
+      // no usable candidate. Safety/subject blocks remain excluded.
+      {
+        const _isParRouteForNdRecovery =
+          routeProfile === "personal_advisory_reflection" ||
+          lockedRouteFamily === "personal_advisory_reflection";
+        if (
+          recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
+          (_isParRouteForNdRecovery && recovery.establishedStrictCode !== null)
+        ) {
+          const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
+            `hard_gate:${hardGateState.terminalClass}:non_decision_fallback`,
+          );
+          if (ndRecovery) return ndRecovery;
+        }
       }
       _withheldTotal++;
       _sourceDistribution.withhold_message++;
@@ -2131,6 +2145,33 @@ function _resolveFinalPublicAnswerImpl(
           `task_1256: substantive_synth_contract_failure(${verdict.failureClass}) → advisory_recovery delivered`,
         ];
         return recovery.delivered;
+      }
+      // BUG-S3 — Non-decision PAR recovery at substantive synth contract
+      // failure. When advisory recovery could not deliver and the route is
+      // personal_advisory_reflection, attempt the non-decision builder before
+      // the canned contract-failure withhold. Safety/subject blocks are still
+      // excluded by the tryNonDecisionPersonalAdvisoryRecovery internal guards.
+      {
+        const _isParRouteForNdRecovery =
+          routeProfile === "personal_advisory_reflection" ||
+          lockedRouteFamily === "personal_advisory_reflection";
+        if (
+          recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
+          (_isParRouteForNdRecovery && recovery.establishedStrictCode !== null)
+        ) {
+          const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
+            `substantive_synth_contract_failure:nd_par_fallback:${verdict.failureClass}`,
+          );
+          if (ndRecovery) {
+            ndRecovery.synthesisFailureClass = verdict.failureClass;
+            ndRecovery.synthesisFailureDetail = verdict.failureDetail;
+            ndRecovery.resolverReasons = [
+              ...ndRecovery.resolverReasons,
+              `bug_s3: substantive_synth_contract_failure(${verdict.failureClass}) → nd_par_recovery delivered`,
+            ];
+            return ndRecovery;
+          }
+        }
       }
       return buildSubstantiveSynthContractFailureWithhold(verdict);
     }
