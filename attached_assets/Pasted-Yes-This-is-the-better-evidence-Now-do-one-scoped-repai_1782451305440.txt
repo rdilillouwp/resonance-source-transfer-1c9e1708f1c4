@@ -1,0 +1,95 @@
+Yes. This is the better evidence. Now do one scoped repair task, not the three loose snippets.
+
+Task — Repair Public-Answer Delivery Pipeline: PAR Sharpening, Knowledge-Gap Over-Withhold, and Scaffold Leakage
+
+Use the completed execution map as governing evidence.
+
+Do not broaden scope. Do not redesign finalization. Do not change benchmark fixtures.
+
+Confirmed bugs to fix:
+
+1. final-language-sharpening.ts ignores lockedRouteFamily and resolves from stale routeProfile.
+2. final-answer-resolver.ts verified-phase rescue delivers raw phase output without sharpening.
+3. Non-decision PAR recovery only fires for NO_DECISION_OBJECT, missing STRUCTURAL_INCOHERENCE and the substantive synth contract failure path.
+4. substantiveSynthCandidateContractVerdict() validates against stale routeProfile instead of lockedRouteFamily ?? routeProfile.
+5. Advisory and non-decision PAR recovery bodies bypass sharpening.
+
+Required fixes:
+
+1. In final-language-sharpening.ts, resolve family using:
+    resolveRouteFamily(lockedRouteFamily ?? routeProfile)
+2. In final-answer-resolver.ts, add a local helper/wrapper so every public delivery body from rescue/recovery paths is passed through final language sharpening when route context exists.
+
+Apply sharpening to:
+
+* verified_phase_output
+* advisory recovery body
+* non-decision PAR recovery body
+* any fallback body built from phase artifacts
+
+3. Add scaffold stripping as a defensive public-output guard for known internal assembly headers:
+
+* Final Delivery Assembly
+* Overview of Analytical Journey
+* Subject Matter Breakdown
+* Organized Categories of Analysis
+* Analytical Conclusions
+* Unresolved Items
+* Confirmed Completeness and Session Closure
+
+Do not rely only on string stripping as the main fix. The primary invariant is: public rescue/recovery bodies must pass through the same sharpening/output-cleanup contract as canonical synthesized bodies.
+
+4. Expand non-decision PAR recovery eligibility.
+    For PAR route:
+
+* routeProfile === "personal_advisory_reflection" OR
+* lockedRouteFamily === "personal_advisory_reflection"
+
+Allow tryNonDecisionPersonalAdvisoryRecovery() after advisory recovery fails for content/schema reasons, including:
+
+* NO_DECISION_OBJECT
+* STRUCTURAL_INCOHERENCE
+* non-null strict recovery failure codes where safety and subject guards do not block
+
+Do not bypass:
+
+* safetyBlocked
+* structurallyIncoherent
+* subjectMissingBeyondRecovery
+* hard safety withhold
+* true unanswerable prompts
+
+5. Patch the substantive synth contract failure path.
+    If contract failure occurs on PAR route and advisory recovery does not deliver, attempt non-decision PAR recovery before building the canned substantive synth contract failure withhold.
+6. Patch substantiveSynthCandidateContractVerdict() to validate using authoritative route:
+    lockedRouteFamily ?? routeProfile
+
+Required tests:
+
+* RT-1: lockedRouteFamily PAR + stale routeProfile ethics resolves sharpening as PAR.
+* RT-2: verified_phase_output rescue is sharpened before delivery.
+* RT-3: verified_phase_output strips internal assembly headers.
+* RT-4: end-of-resolver PAR with STRUCTURAL_INCOHERENCE attempts non-decision PAR recovery instead of canned knowledge_gap.
+* RT-5: substantive synth contract failure on PAR attempts non-decision PAR recovery before withhold.
+* RT-6: substantive synth validator uses lockedRouteFamily ?? routeProfile.
+* RT-7: advisory recovery body is sharpened.
+* RT-8: non-decision PAR recovery body is sharpened.
+* RT-9: normal user-facing headings are not stripped unless they match known internal scaffold headers.
+* RT-10: hard safety blocks still withhold and are not bypassed by expanded PAR recovery.
+
+Verification:
+Run:
+npx tsc --noEmit
+
+Run resolver/sharpening/output integrity tests.
+
+Completion report must include:
+
+* exact files changed
+* exact tests added
+* proof no hard safety block was bypassed
+* proof all public rescue/recovery branches now pass sharpening or documented equivalent cleanup
+* proof internal scaffolding cannot publish through verified-phase rescue
+* proof lockedRouteFamily is authoritative over stale routeProfile
+
+This is the actual repair shape. The snippets are part of it, but the invariant is bigger: no public delivery branch gets to bypass route-correct sharpening and scaffold cleanup.
