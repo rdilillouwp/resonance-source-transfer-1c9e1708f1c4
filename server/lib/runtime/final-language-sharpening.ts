@@ -809,7 +809,11 @@ export function applyFinalLanguageSharpening(
 ): SharpeningResult {
   const { output, routeProfile, lockedRouteFamily, sessionId = null, isHighStakesPrompt, domainSubtype } = params;
   const disabled = params.disabled ?? (process.env.DISABLE_FINAL_LANGUAGE_SHARPENING === "1");
-  const family = resolveRouteFamily(routeProfile);
+  // Task #2121 — lockedRouteFamily is the governor's authoritative post-
+  // reclassification value and must take precedence over routeProfile, which
+  // can carry a stale pre-governor classification. Falls back to routeProfile
+  // when lockedRouteFamily is null/undefined (no reclassification occurred).
+  const family = resolveRouteFamily(lockedRouteFamily ?? routeProfile);
 
   const baseDiagnostics: SharpeningDiagnostics = {
     applied: false,
