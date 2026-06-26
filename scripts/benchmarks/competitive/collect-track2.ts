@@ -145,6 +145,37 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+// ── CREATE-call timeout + retry constants ─────────────────────────────────
+// Exported so unit tests can import them directly without re-declaring.
+
+/** Maximum wall-clock time for a single /api/public/run POST attempt. */
+export const CREATE_TIMEOUT_MS = 60_000;
+
+/** Maximum number of attempts for the /api/public/run CREATE call. */
+export const CREATE_MAX_RETRIES = 3;
+
+/**
+ * Wraps httpPost with an explicit wall-clock timeout. Rejects with an error
+ * message that includes the URL and timeout so retries can log clearly.
+ * Exported for unit testing.
+ */
+export async function httpPostWithTimeout(
+  url: string,
+  body: object,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<unknown> {
+  return Promise.race([
+    httpPost(url, body, headers),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`POST ${url} timed out after ${timeoutMs}ms`)),
+        timeoutMs,
+      )
+    ),
+  ]);
+}
+
 async function httpPost(url: string, body: object, headers: Record<string, string>): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const bodyStr = JSON.stringify(body);
@@ -305,9 +336,35 @@ async function runResonanceSession(prompt: string, inviteCode: string, attempt =
   const sessionToken = redeemResp.token as string;
   const sessionCookie = `${csrf.cookieHeader}; resonance_session=${sessionToken}`;
 
-  const runResp = await httpPost(`${BASE_URL}/api/public/run`, {
-    input: prompt, executionMode: "analyze",
-  }, { Cookie: sessionCookie, "x-csrf-token": csrf.token, ...bh }) as any;
+  // CREATE call: use explicit timeout + exponential-backoff retry so a slow
+  // or hanging /api/public/run call does not block the entire concurrency slot.
+  let runResp: any;
+  {
+    let createAttempt = 0;
+    while (true) {
+      try {
+        runResp = await httpPostWithTimeout(
+          `${BASE_URL}/api/public/run`,
+          { input: prompt, executionMode: "analyze" },
+          { Cookie: sessionCookie, "x-csrf-token": csrf.token, ...bh },
+          CREATE_TIMEOUT_MS,
+        ) as any;
+        break; // success — exit retry loop
+      } catch (createErr) {
+        createAttempt++;
+        const msg = createErr instanceof Error ? createErr.message : String(createErr);
+        if (createAttempt >= CREATE_MAX_RETRIES) {
+          throw new Error(`CREATE /api/public/run failed after ${CREATE_MAX_RETRIES} attempt(s): ${msg}`);
+        }
+        const backoffMs = Math.min(5_000 * Math.pow(2, createAttempt - 1), 30_000);
+        console.warn(
+          `    [CREATE-RETRY] Attempt ${createAttempt}/${CREATE_MAX_RETRIES} failed: ${msg}. ` +
+          `Retrying in ${backoffMs / 1000}s...`,
+        );
+        await sleep(backoffMs);
+      }
+    }
+  }
 
   // "A run is already in progress" — wait for it to clear, then retry from scratch
   if (runResp?.message?.includes("already in progress") || runResp?.message?.includes("already been used")) {
@@ -845,8 +902,25 @@ const T2B_CONSECUTIVE_FAIL_ABORT = 6;
 // anything longer is a retry death spiral and should be abandoned.
 const T2A_POLL_LIMIT_MS = 20 * 60 * 1000;
 
+/** Metadata for each task in the T2-A batch, used for completeness reporting. */
+interface T2ATaskMeta { outPath: string; fixtureId: string; runNum: number; }
+
+/**
+ * Counts how many tasks in the list have a clean output file (shouldSkip = true).
+ * Exported for unit testing.
+ */
+export function countT2AComplete(metas: T2ATaskMeta[]): number {
+  let n = 0;
+  for (const m of metas) { if (shouldSkip(m.outPath)) n++; }
+  return n;
+}
+
 async function modeT2ABatch(): Promise<void> {
-  console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
+  const fixtureList = FIXTURES_FILTER
+    ? T2_PILOT_FIXTURE_IDS.filter((id) => FIXTURES_FILTER!.includes(id))
+    : T2_PILOT_FIXTURE_IDS;
+  const targetTotal = fixtureList.length * 3;
+  console.log(`[T2-A BATCH] Running all T2-A sessions (${fixtureList.length} fixtures × 3 runs = ${targetTotal} sessions, concurrency=${CONCURRENCY})...`);
   console.log(`[T2-A BATCH] Provider health guard: will abort after ${T2A_CONSECUTIVE_FAIL_ABORT} consecutive pub=failed sessions.`);
   ensureDir(path.join(OUTPUT_BASE, "t2a"));
 
@@ -858,6 +932,8 @@ async function modeT2ABatch(): Promise<void> {
   const resumeCount = Object.keys(state).length;
   if (resumeCount > 0) {
     console.log(`[T2-A BATCH] Resuming — ${resumeCount} session(s) already dispatched (loaded from ${STATE_FILE_PATH})`);
+  } else {
+    console.log(`[T2-A BATCH] Fresh run — no prior session state found.`);
   }
 
   // Provider health abort: shared mutable state across concurrent tasks.
@@ -865,10 +941,8 @@ async function modeT2ABatch(): Promise<void> {
   let providerAborted = false;
 
   const tasks: Array<() => Promise<void>> = [];
+  const taskMetas: T2ATaskMeta[] = [];
   let t2aTaskIdx = 0;
-  const fixtureList = FIXTURES_FILTER
-    ? T2_PILOT_FIXTURE_IDS.filter((id) => FIXTURES_FILTER!.includes(id))
-    : T2_PILOT_FIXTURE_IDS;
   if (FIXTURES_FILTER) console.log(`[T2-A BATCH] Filtered to fixtures: ${fixtureList.join(", ")}`);
   for (const fixtureId of fixtureList) {
     const prompt = getPilotBasePrompt(fixtureId);
@@ -877,18 +951,22 @@ async function modeT2ABatch(): Promise<void> {
       const taskCode = INVITE_CODES[t2aTaskIdx % INVITE_CODES.length];
       t2aTaskIdx++;
       const stateKey = `${fixtureId}-r${runNum}`;
-      const savedEntry = state[stateKey];
+      const outPath = t2aPath(fixtureId, runNum);
+      taskMetas.push({ outPath, fixtureId, runNum });
+
       tasks.push(async () => {
         // Hard stop: providers are down — do not dispatch new sessions.
         if (providerAborted) {
           console.warn(`  [SKIP-ABORTED] ${fixtureId} run ${runNum} — provider health abort active`);
           return;
         }
-        const outPath = t2aPath(fixtureId, runNum);
         if (shouldSkip(outPath)) {
           console.log(`  [SKIP] ${fixtureId} run ${runNum}`);
           return;
         }
+        // Re-read the saved entry each time so an auto-resume pass picks up
+        // sessions that were dispatched during the first pass.
+        const currentEntry = state[stateKey];
         const start = Date.now();
         const record: T2ARunOutput = {
           fixture_id: fixtureId, prompt_id: fixtureId, run: runNum,
@@ -899,10 +977,10 @@ async function modeT2ABatch(): Promise<void> {
         };
         try {
           let result: Awaited<ReturnType<typeof pollResonanceSession>>;
-          if (savedEntry) {
+          if (currentEntry) {
             // Resume: re-attach using saved cookie (bypass headers alone 401 on public endpoints).
-            console.log(`  [RESUME] ${fixtureId} run ${runNum} — re-attaching to session ${savedEntry.sessionId}`);
-            result = await pollResonanceSession(savedEntry.sessionId, { Cookie: savedEntry.cookie, ...bypassHeaders() }, T2A_POLL_LIMIT_MS);
+            console.log(`  [RESUME] ${fixtureId} run ${runNum} — re-attaching to session ${currentEntry.sessionId}`);
+            result = await pollResonanceSession(currentEntry.sessionId, { Cookie: currentEntry.cookie, ...bypassHeaders() }, T2A_POLL_LIMIT_MS);
           } else {
             // New: dispatch session and immediately persist its ID + cookie before polling.
             result = await runResonanceSession(prompt, taskCode, 0, (id, cookie) => {
@@ -943,11 +1021,52 @@ async function modeT2ABatch(): Promise<void> {
 
   await withConcurrency(tasks, CONCURRENCY);
 
+  // ── Post-dispatch completeness check ──────────────────────────────────────
+  // Determine how many sessions finished cleanly (shouldSkip = true) versus
+  // are still missing output. A session is missing when its CREATE call timed
+  // out or errored before the session ID was written — the auto-resume pass
+  // below re-dispatches those sessions using the same shouldSkip / state-file
+  // guards, so a session that was successfully dispatched on the first pass is
+  // never dispatched again.
+  const pass1Complete = countT2AComplete(taskMetas);
+  const pass1Missing = taskMetas.length - pass1Complete;
+  const wasResumeRun = resumeCount > 0;
+  console.log(
+    `\n[T2-A BATCH] Pass 1 summary: ${pass1Complete}/${taskMetas.length} complete, ` +
+    `${pass1Missing} missing output` +
+    (wasResumeRun ? ` [was resume run]` : ` [fresh run]`),
+  );
+
+  if (pass1Missing > 0 && !providerAborted) {
+    console.log(
+      `[T2-A BATCH] Incomplete batch detected — ${pass1Missing} session(s) missing output. ` +
+      `Triggering automatic resume pass to dispatch remaining sessions...`,
+    );
+
+    // Second pass: tasks use shouldSkip + state-file resume, so only sessions
+    // without a clean output file (or without a state entry) are re-dispatched.
+    await withConcurrency(tasks, CONCURRENCY);
+
+    const pass2Complete = countT2AComplete(taskMetas);
+    const pass2Missing = taskMetas.length - pass2Complete;
+    console.log(
+      `\n[T2-A BATCH] Auto-resume pass complete: ` +
+      `${pass2Complete}/${taskMetas.length} complete, ${pass2Missing} still missing.`,
+    );
+    if (pass2Missing > 0) {
+      console.warn(
+        `[T2-A BATCH] ${pass2Missing} session(s) still missing after auto-resume. ` +
+        `Run again or investigate failures before scoring.`,
+      );
+    }
+  }
+
   if (providerAborted) {
     console.error(`\n[T2-A BATCH] ABORTED — provider health check failed. Wipe the output dir and rerun when providers recover.`);
     process.exit(1);
   }
-  console.log(`\n[T2-A BATCH] Complete. Check ${path.join(OUTPUT_BASE, "t2a")} for results.`);
+  const finalComplete = countT2AComplete(taskMetas);
+  console.log(`\n[T2-A BATCH] Complete. ${finalComplete}/${taskMetas.length} sessions with output. Check ${path.join(OUTPUT_BASE, "t2a")} for results.`);
 }
 
 async function modeT2BResonanceBatch(): Promise<void> {
@@ -1173,4 +1292,14 @@ async function main(): Promise<void> {
   else { console.error(`Unknown mode: ${MODE}`); process.exit(1); }
 }
 
-main().catch((err) => { console.error("Fatal:", err); process.exit(1); });
+// Guard: only run main() when executed directly as a script, not when imported
+// by unit tests. The check matches both tsx (*.ts) and compiled (*.js) paths.
+const _isDirectRun =
+  process.argv[1] !== undefined &&
+  (process.argv[1].endsWith("collect-track2.ts") ||
+    process.argv[1].endsWith("collect-track2.js") ||
+    process.argv[1].endsWith("/collect-track2"));
+
+if (_isDirectRun) {
+  main().catch((err) => { console.error("Fatal:", err); process.exit(1); });
+}
