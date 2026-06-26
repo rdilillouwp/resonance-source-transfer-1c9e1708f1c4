@@ -18,6 +18,7 @@
  *     [--model resonance,gpt-5]
  *     [--judge-a gpt-5-mini]                   # override judge A model
  *     [--judge-b claude-haiku-4-5]                # override judge B model
+ *     [--since 2026-06-25T00:00:00Z]           # treat score files older than this as stale
  *
  * Required env vars:
  *   OPENAI_API_KEY      — for judge A (GPT-4.1-mini)
@@ -49,6 +50,17 @@ const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelI
 const JUDGE_A_MODEL = getArg("--judge-a") ?? BENCHMARK_JUDGE_MODEL;
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
+
+const SINCE_RAW = getArg("--since");
+const SINCE_TS: number | null = (() => {
+  if (!SINCE_RAW) return null;
+  const ts = new Date(SINCE_RAW).getTime();
+  if (isNaN(ts)) {
+    console.error(`[ERROR] --since value "${SINCE_RAW}" is not a valid ISO timestamp. Aborting.`);
+    process.exit(1);
+  }
+  return ts;
+})();
 
 // ── HTTP helper ───────────────────────────────────────────────────────────
 
@@ -84,6 +96,56 @@ async function httpPost(url: string, body: object, headers: Record<string, strin
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+// ── Stale-check logic ─────────────────────────────────────────────────────
+
+export type StaleReason = "session_mismatch" | "too_old" | null;
+
+/**
+ * Checks whether an existing score file should be treated as stale.
+ *
+ * Returns:
+ *   "session_mismatch" — the file's recorded sessionId differs from the
+ *                        current session being scored (file is from a prior
+ *                        collection run).
+ *   "too_old"         — the file's scored_at_iso predates the --since
+ *                        threshold supplied by the operator.
+ *   null              — the file is valid; skip scoring.
+ *
+ * Either currentSessionId or sinceTs (or both) must be provided for any
+ * stale detection to occur. If neither is provided the function always
+ * returns null (preserving the legacy skip-all behaviour).
+ */
+export function checkExistingScoreFile(
+  scoreFilePath: string,
+  currentSessionId: number | null,
+  sinceTs: number | null,
+): StaleReason {
+  let existing: Record<string, unknown>;
+  try {
+    existing = JSON.parse(fs.readFileSync(scoreFilePath, "utf8")) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+
+  if (
+    currentSessionId !== null &&
+    "sessionId" in existing &&
+    existing.sessionId !== null &&
+    existing.sessionId !== currentSessionId
+  ) {
+    return "session_mismatch";
+  }
+
+  if (sinceTs !== null && typeof existing.scored_at_iso === "string") {
+    const fileTs = new Date(existing.scored_at_iso).getTime();
+    if (!isNaN(fileTs) && fileTs < sinceTs) {
+      return "too_old";
+    }
+  }
+
+  return null;
 }
 
 // ── Scoring helpers ───────────────────────────────────────────────────────
@@ -278,10 +340,16 @@ async function main(): Promise<void> {
   console.log(`Judge A: ${JUDGE_A_MODEL}`);
   console.log(`Judge B: ${JUDGE_B_MODEL}`);
   console.log(`Inputs: ${INPUTS_DIR}`);
-  console.log(`Output: ${OUTPUT_DIR}\n`);
+  console.log(`Output: ${OUTPUT_DIR}`);
+  if (SINCE_TS !== null) {
+    console.log(`Since:  ${SINCE_RAW} (score files older than this will be re-scored)`);
+  }
+  console.log();
 
   let scored = 0;
   let skipped = 0;
+  let restaleSessionMismatch = 0;
+  let restaledTooOld = 0;
   let errors = 0;
 
   for (const fixture of fixtures) {
@@ -301,11 +369,25 @@ async function main(): Promise<void> {
         continue;
       }
 
+      const currentSessionId: number | null =
+        modelOutput.resonance_diagnostics?.sessionId ?? null;
+
       const sp = scorePath(modelOutput.model, fixture.id);
+
       if (!OVERWRITE && fs.existsSync(sp)) {
-        console.log(`  [SKIP] ${modelOutput.model} × ${fixture.id} — already scored`);
-        skipped++;
-        continue;
+        const staleReason = checkExistingScoreFile(sp, currentSessionId, SINCE_TS);
+
+        if (staleReason === null) {
+          console.log(`  [SKIP] ${modelOutput.model} × ${fixture.id} — already scored (valid)`);
+          skipped++;
+          continue;
+        } else if (staleReason === "session_mismatch") {
+          console.log(`  [RESTALE] ${modelOutput.model} × ${fixture.id} — session mismatch — rescoring`);
+          restaleSessionMismatch++;
+        } else {
+          console.log(`  [RESTALE] ${modelOutput.model} × ${fixture.id} — scored before --since threshold — rescoring`);
+          restaledTooOld++;
+        }
       }
 
       console.log(`  [SCORE] ${modelOutput.model} × ${fixture.id}...`);
@@ -320,7 +402,8 @@ async function main(): Promise<void> {
         scored++;
       }
 
-      fs.writeFileSync(sp, JSON.stringify(score, null, 2));
+      const scoreWithMeta = { ...score, sessionId: currentSessionId };
+      fs.writeFileSync(sp, JSON.stringify(scoreWithMeta, null, 2));
 
       // Rate limit between judge calls
       await sleep(500);
@@ -328,9 +411,11 @@ async function main(): Promise<void> {
   }
 
   console.log(`\n═══ Scoring complete ═══`);
-  console.log(`  Scored:  ${scored}`);
-  console.log(`  Skipped: ${skipped}`);
-  console.log(`  Errors:  ${errors}`);
+  console.log(`  Scored:                     ${scored}`);
+  console.log(`  Skipped (valid):            ${skipped}`);
+  console.log(`  Restaled (session mismatch): ${restaleSessionMismatch}`);
+  console.log(`  Restaled (too old):          ${restaledTooOld}`);
+  console.log(`  Errors:                     ${errors}`);
 
   if (errors > 0) process.exit(1);
 }
