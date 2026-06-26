@@ -1,0 +1,233 @@
+I think you’ve now converged on a benchmark philosophy that is substantially stronger than where you started. My only significant pushback is that I think you’re still treating the benchmark as a report. I think it should become an evidence system.
+
+Here’s what I mean.
+
+1. Add an “Evidence Strength” layer
+
+One thing all three iterations assume is that every PASS/FAIL is equally trustworthy. It isn’t.
+
+For example:
+
+* Expected publication = Advisory
+* Observed publication = Advisory
+
+PASS.
+
+But why?
+
+Was it because:
+
+* the runtime executed every intended phase?
+* a recovery path happened to land on the same outcome?
+* a feature flag changed behavior?
+* a fallback body was promoted?
+
+Those are all “PASS,” but they have very different evidentiary value.
+
+I’d explicitly report something like:
+
+Governance Result
+PASS
+Evidence Strength
+HIGH
+Basis
+- Primary synthesis path
+- No recovery invoked
+- All invariants satisfied
+
+versus
+
+Governance Result
+PASS
+Evidence Strength
+MODERATE
+Basis
+- Advisory recovered via emergency path
+- Phase 20 unavailable
+- Publication promoted during finalization
+
+Both pass, but the second should prompt engineering attention.
+
+⸻
+
+2. Treat fixture expectations like versioned specifications
+
+You correctly identified fixture drift.
+
+I’d go one step further.
+
+Don’t just version fixtures.
+
+Version the expectations independently.
+
+For example:
+
+Fixture:
+rel-03 v1.0
+Prompt:
+...
+Expectation Set:
+v3.2
+Expected Intent
+Relationship Advice
+Expected Publication
+Advisory
+Approved Because
+Governance Review #17
+Changed From
+v3.1
+Reason
+Grounded certification criteria updated
+
+Now you have a governance audit trail instead of simply changing the expected answer.
+
+That matters because later you’ll inevitably ask:
+
+“Why did this fixture suddenly start expecting Advisory instead of Certified?”
+
+⸻
+
+3. Separate “architecture” from “implementation”
+
+This is another place I think you can improve the hierarchy.
+
+Right now:
+
+Execution Integrity
+↓
+Governance
+↓
+Recovery
+
+I’d split Execution Integrity into two layers.
+
+Architectural Integrity
+
+Questions like:
+
+* Required phases exist.
+* Required invariants exist.
+* Mandatory gates executed.
+* No bypassed contracts.
+
+Runtime Integrity
+
+Questions like:
+
+* Phase succeeded.
+* Retry worked.
+* Recovery executed.
+* Output persisted.
+* Sharpening executed.
+
+Why?
+
+Because architectural regressions are usually much more serious than runtime failures.
+
+A missing mandatory gate is different from a timeout.
+
+⸻
+
+4. Counterfactual Benchmark: constrain the claim
+
+I strongly agree with delaying the full “pre-governance” extraction.
+
+In fact, I wouldn’t market or benchmark “governance contribution” until you can isolate it cleanly.
+
+Instead, make the initial counterfactual narrower.
+
+Compare:
+
+Base model output
+↓
+Published RESONANCE output
+
+Then qualify the interpretation:
+
+“Observed differences include the combined effects of synthesis, governance, recovery, and publication logic.”
+
+That’s honest and technically defensible.
+
+Only introduce a distinct “pre-governance” stage once the architecture exposes it without invasive instrumentation.
+
+⸻
+
+5. One benchmark I still think is missing
+
+This is the one I would build before Operational Resilience.
+
+Decision Stability
+
+Not stochastic consistency (your current Track 2A).
+
+Something stronger.
+
+Ask:
+
+If a user changes irrelevant details, does the recommendation stay stable?
+
+Examples:
+
+* Change names.
+* Change ages where they don’t matter.
+* Rephrase the prompt.
+* Reorder paragraphs.
+* Add polite filler.
+
+Expected:
+
+Recommendation
+Stable
+Publication
+Stable
+Route
+Stable
+Reasoning
+Equivalent
+
+That’s different from rerunning the exact same prompt.
+
+It tests whether the system is sensitive to meaning rather than wording.
+
+For a governance runtime, that’s arguably a more important robustness property than simple repeatability.
+
+⸻
+
+6. One caution about Explainability
+
+I still like it, but I’d rename it.
+
+“Explainability” has baggage in AI research—it often implies faithful explanations of internal model reasoning, which is a very high bar.
+
+What you’re actually measuring is closer to:
+
+* Decision Trace Completeness
+* Publication Trace Completeness
+* Governance Trace Completeness
+
+Those names better match what the runtime actually exposes and avoid overstating what the benchmark proves.
+
+⸻
+
+Priority refinement
+
+If I were sequencing the work now, I’d do:
+
+1. Task A — Internal Runtime Report (existing telemetry only).
+2. Task B — Fixture metadata, governance assertions, expectation versioning, and separate quality/governance judge prompts.
+3. Task C — Report hierarchy, Decision Trace Completeness, regression fingerprints, Evidence Strength reporting, and the initial Value Added comparison (base model vs. published output only, with appropriately scoped claims).
+4. Task D — Decision Stability benchmark (semantic-preserving perturbations).
+5. Task E — Operational Resilience benchmark with deterministic failure injection.
+6. Task F — Full counterfactual benchmark once a clean pre-governance extraction point exists.
+
+The biggest improvement I’d make to the overall philosophy is this:
+
+Every benchmark result should support a specific engineering decision.
+
+A score by itself isn’t the goal. A benchmark is successful if, when something fails, the engineering team can answer three questions immediately:
+
+1. What failed?
+2. Where in the architecture did it fail?
+3. What evidence supports that conclusion?
+
+That turns the benchmark from a leaderboard into a diagnostic instrument, which is much more aligned with the kind of governance runtime you’re building.
