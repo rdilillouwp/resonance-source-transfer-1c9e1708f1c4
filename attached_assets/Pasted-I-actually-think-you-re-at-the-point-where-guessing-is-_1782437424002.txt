@@ -1,0 +1,187 @@
+I actually think you’re at the point where guessing is the wrong move.
+
+The pattern you’ve described is strong enough that I would stop writing incremental fix tasks and do a forensic code dump of the entire end-to-end delivery pipeline.
+
+Here’s why.
+
+You don’t have one symptom—you have three distinct failure modes:
+
+1. knowledge_gap when the prompt is clearly answerable (rel-03).
+2. Raw synthesis scaffolding leaking (### Final Delivery Assembly...) because sharpening didn’t run (rel-01).
+3. Clinical/procedural tone even when the reasoning is good (eth-02, eth-03, rel-01).
+
+Those don’t necessarily originate in the same file. They span at least:
+
+* Route selection
+* Synthesis
+* Sharpening
+* Publication gating
+* Rescue path
+* Final answer resolver
+
+If you keep fixing one bug at a time, you’re likely to spend another month chasing emergent behavior.
+
+What I would ask Replit for instead
+
+I’d request a single forensic code dump of the entire answer-delivery pipeline.
+
+Specifically, I would want:
+
+1. Entry into synthesis
+
+Everything that determines:
+
+* whether synthesis runs
+* what artifacts it receives
+* route family
+* synthesis mode
+* knowledge_gap eligibility
+
+2. Final Answer Synthesizer
+
+The complete file.
+
+No excerpts.
+
+Including:
+
+* prompt construction
+* artifact selection
+* fallback logic
+* emergency contract
+* error handling
+* retries
+
+3. Final Language Sharpening
+
+Complete file.
+
+Need to understand:
+
+* invocation conditions
+* skip conditions
+* route mapping
+* style transformations
+* scaffold stripping
+* output validation
+
+4. Final Answer Resolver
+
+Everything between synthesis and publication.
+
+Need:
+
+* candidate selection
+* canned envelope handling
+* resolver priorities
+* publication body selection
+* emergency body selection
+
+5. Publication Gate
+
+Entire publication pipeline.
+
+Especially:
+
+* knowledge_gap decision
+* withheld decision
+* advisory decision
+* certification decision
+
+6. Rescue paths
+
+Every rescue.
+
+Especially:
+
+* synthesis emergency contract
+* last_phase_stripped
+* emergencyOutput
+* audit rescue body
+* finalization rescue
+* publication rescue
+
+7. Route family resolution
+
+Need every place that determines:
+
+* relationship
+* ethics
+* grief
+* advisory
+* educational
+* business
+
+because grief succeeding while relationship fails is a huge clue.
+
+8. All canned responses
+
+Every place that can emit:
+
+* knowledge_gap
+* no usable answer
+* insufficient basis
+* withheld
+* emergency response
+
+I want to know every possible path that bypasses synthesis.
+
+9. Output validation
+
+Everything after sharpening.
+
+Need:
+
+* scaffold stripping
+* forbidden headers
+* markdown cleanup
+* output integrity
+* publication integrity
+
+10. Tests
+
+Every test covering:
+
+* synthesis
+* sharpening
+* publication
+* resolver
+* knowledge_gap
+* relationship fixtures
+
+⸻
+
+The question I want answered
+
+Not:
+
+“Why did rel-03 fail?”
+
+Instead:
+
+“Draw the complete execution graph from final phase artifacts to public answer. Enumerate every branch that can produce:
+
+* a synthesized answer
+* an advisory answer
+* a rescue answer
+* a knowledge_gap
+* a withheld
+* a canned response
+
+For each branch identify:
+
+* entry conditions
+* exit conditions
+* upstream dependencies
+* downstream consumers
+* feature flags
+* retry behavior
+* emergency behavior
+* publication state
+* known memory files
+* existing tests
+* historical bugs
+
+Then identify every place where an answerable prompt can incorrectly terminate as knowledge_gap or where internal synthesis artifacts can escape into the public response.”
+
+That changes the exercise from “fixing symptoms” to understanding the entire delivery architecture. Given how many synthesis-related regressions you’ve seen over the past few months, I think that’s the level of visibility you need before making another round of changes.
