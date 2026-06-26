@@ -2214,13 +2214,26 @@ function _resolveFinalPublicAnswerImpl(
       ];
       return recovery.delivered;
     }
-    // Task #1929 — Non-decision personal advisory recovery rung.
-    // When tryAdvisoryRecovery returned NO_DECISION_OBJECT (prompt not
-    // decision-shaped) and the route is personal_advisory_reflection, fire the
-    // non-decision recovery rung before falling through to the canned withhold.
-    // This closes the dead zone for grief/support/reflective prompts that are
-    // answerable but non-decision-shaped.
-    if (recovery.establishedStrictCode === "NO_DECISION_OBJECT") {
+    // Task #1929 / Task #2119 — Non-decision personal advisory recovery rung.
+    // Fires before the canned withhold when synthesis failed on a
+    // personal_advisory_reflection route. Originally fired only on
+    // NO_DECISION_OBJECT (prompt not decision-shaped at all). Extended in
+    // Task #2119 to also cover decision-adjacent prompts (e.g. relationship /
+    // cycle prompts) where detectDecisionShape finds a decision shape but
+    // tryAdvisoryRecovery fails with a non-null strict code because there is
+    // no usable synthesis candidate. Without this extension those prompts fall
+    // through to the canned withhold even though buildNonDecisionPersonalAdvisoryBody
+    // can produce a valid response. The rung's own internal eligibility guards
+    // (safetyBlocked, structurallyIncoherent, subjectMissingBeyondRecovery,
+    // strictWithholdReasonCode) still gate the actual delivery — this change
+    // only widens the entry condition, not the approval condition.
+    const _isParRouteForNdRecovery =
+      routeProfile === "personal_advisory_reflection" ||
+      lockedRouteFamily === "personal_advisory_reflection";
+    if (
+      recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
+      (_isParRouteForNdRecovery && recovery.establishedStrictCode !== null)
+    ) {
       const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
         "end_of_resolver:non_decision_personal_advisory_fallback",
       );
