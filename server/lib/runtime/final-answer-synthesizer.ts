@@ -198,6 +198,15 @@ export interface SynthesisInput {
    * Null when no active hypotheses exist or ffPsychContext is OFF.
    */
   psychHypothesisContext?: string | null;
+  /**
+   * Task #2108 — Gate-failure hint for ethics-route retries.
+   * Set by synthesizeFinalAnswer after attempt N fails a quality gate on the
+   * decision_ethics_tradeoff route, and consumed by
+   * buildDecisionEthicsTradeoffPrompt on attempt N+1 to tell the LLM exactly
+   * what it did wrong and what it must do differently. Cleared (set to null)
+   * once a synthesis attempt succeeds. Never used on non-ethics routes.
+   */
+  gateFailureHint?: string | null;
 }
 
 /**
@@ -3669,6 +3678,12 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
+  // Task #2108 — gate-aware retry: inject the failure hint from a prior attempt so the
+  // LLM knows what went wrong and can correct it. Only present on retry attempts.
+  const gateHintBlock = input.gateFailureHint
+    ? `\n\u26A0 CORRECTION FROM PREVIOUS ATTEMPT (READ BEFORE RESPONDING):\n${input.gateFailureHint}\n`
+    : "";
+
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
 ${sharedBullets}
@@ -3696,7 +3711,7 @@ ${sharedBullets}
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
 ${buildCanonicalResponseShell("decision_ethics_tradeoff")}
-
+${gateHintBlock}
 YOUR TASK:
 Write the substantive ethical / decision response. Use the canonical five-block structure above. Be explicit about the values in tension and the recommended framing.
 
@@ -9629,6 +9644,74 @@ function _sanitizeForSynthesisPrompt(text: string): string {
     .trim();
 }
 
+/**
+ * Task #2108 — Build a corrective hint for the next ethics-route synthesis attempt
+ * based on what gate the previous attempt failed. The hint is injected into
+ * buildDecisionEthicsTradeoffPrompt so the LLM knows exactly what it did wrong.
+ *
+ * Returns null when the failure reason does not map to a known ethics-specific failure
+ * class (e.g. a raw provider exception), in which case no hint block is injected.
+ */
+function _buildEthicsGateFailureHint(failureReason: string): string | null {
+  if (!failureReason) return null;
+  const lower = failureReason.toLowerCase();
+
+  if (
+    lower.includes("canonical shell") ||
+    lower.includes("fig-downgraded") ||
+    lower.includes("canonicalshellvalid")
+  ) {
+    return (
+      "Your previous response was missing required structural blocks. You MUST produce " +
+      "all five canonical blocks in order: BLOCK_CORE_READ (with a committed BOTTOM LINE " +
+      "verdict), BLOCK_FULL_ANALYSIS (with all six required headings), " +
+      "BLOCK_KEY_CONSIDERATIONS, BLOCK_INTEGRITY_CHECK, and BLOCK_CLOSING. " +
+      "Do not omit, rename, reorder, or merge any block."
+    );
+  }
+  if (lower.includes("directness_fail")) {
+    return (
+      "Your previous response committed position abdication — the BOTTOM LINE hedged " +
+      "instead of committing to a clear ethical stance. You MUST state a specific verdict " +
+      "(e.g. 'X is morally wrong because...', 'X is ethically permissible given...'). " +
+      "The Recommendation section must also name the dominant ethical principle and " +
+      "explain why the competing principles yield to it. Phrases like 'it depends on " +
+      "your values' or 'both sides have merit' are not acceptable as conclusions."
+    );
+  }
+  if (lower.includes("generic_fail")) {
+    return (
+      "Your previous response was too generic — it could apply to any ethics question " +
+      "rather than this specific situation. Every section must reference the concrete " +
+      "actors, stakes, and conditions described in this prompt. Name specific ethical " +
+      "traditions by their proper name (utilitarian, Kantian, deontological, " +
+      "contractualist, virtue ethics, etc.). Name specific conditions that would reverse " +
+      "the recommendation."
+    );
+  }
+  if (
+    lower.includes("below_min_length") ||
+    lower.includes("ethics_too_short") ||
+    lower.includes("relative_length_fail") ||
+    (lower.includes("outputlen=") && /outputlen=\d{1,2}[,\s]/.test(lower))
+  ) {
+    return (
+      "Your previous response was too short. This ethics analysis requires at minimum " +
+      "750 characters of substantive content. Each section of BLOCK_FULL_ANALYSIS must " +
+      "contain at least 3 full sentences of genuine ethical reasoning. Do not truncate " +
+      "any section."
+    );
+  }
+  // Generic fallback for unmapped failures on the ethics route
+  return (
+    "Your previous response failed quality validation. Ensure: (1) BOTTOM LINE in " +
+    "BLOCK_CORE_READ commits to a specific ethical verdict rather than hedging; " +
+    "(2) BLOCK_FULL_ANALYSIS contains all six required headings with substantive content; " +
+    "(3) the Recommendation names the dominant ethical principle; " +
+    "(4) the full response is at least 750 characters of genuine ethical analysis."
+  );
+}
+
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
   // BUG-15: Sanitize user-supplied text before it enters any LLM prompt builder.
   input = { ...input, originalUserInput: _sanitizeForSynthesisPrompt(input.originalUserInput) };
@@ -10238,6 +10321,27 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     _failStep(input.sessionId, "synth_primary", { sanitizedSummary: "Primary draft errored; trying alternate path." });
   }
 
+  // Task #2108 — Gate-aware retry instrumentation + hint injection for ethics route.
+  // Emit a structured event so failures are traceable in log aggregation, then compute
+  // the corrective hint for attempt 2 so buildDecisionEthicsTradeoffPrompt can inject it.
+  {
+    const _effectiveRoute = (input.lockedRouteFamily ?? input.routeProfile ?? "").toLowerCase();
+    const _isEthicsStep1 = _effectiveRoute === "decision_ethics_tradeoff" && !!lastFailureReason;
+    if (_isEthicsStep1) {
+      console.log(JSON.stringify({
+        event: "synthesis_attempt_failed",
+        sessionId: input.sessionId ?? null,
+        attemptNumber: 1,
+        route: "decision_ethics_tradeoff",
+        failureReason: lastFailureReason.slice(0, 300),
+      }));
+      const _hint1 = _buildEthicsGateFailureHint(lastFailureReason);
+      if (_hint1) {
+        input = { ...input, gateFailureHint: _hint1 };
+      }
+    }
+  }
+
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier}, policy=${synthBudget.policy})`);
     if (synthBudget.uncertaintyFallback) {
@@ -10398,6 +10502,26 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     breachCascade.push(`step2: ${lastFailureReason}`);
     _failStep(input.sessionId, "synth_retry");
     console.error(`[SYNTHESIS] Step 2/5 FAILED:`, errMsg(err));
+  }
+
+  // Task #2108 — Gate-aware retry: update the hint for attempt 3 (Step 3) when
+  // Step 2 also fails on the ethics route, so the corrective guidance stays current.
+  {
+    const _effectiveRoute2 = (input.lockedRouteFamily ?? input.routeProfile ?? "").toLowerCase();
+    const _isEthicsStep2 = _effectiveRoute2 === "decision_ethics_tradeoff" && !!lastFailureReason;
+    if (_isEthicsStep2) {
+      console.log(JSON.stringify({
+        event: "synthesis_attempt_failed",
+        sessionId: input.sessionId ?? null,
+        attemptNumber: 2,
+        route: "decision_ethics_tradeoff",
+        failureReason: lastFailureReason.slice(0, 300),
+      }));
+      const _hint2 = _buildEthicsGateFailureHint(lastFailureReason);
+      if (_hint2) {
+        input = { ...input, gateFailureHint: _hint2 };
+      }
+    }
   }
 
   if (attemptCount >= governorMaxAttempts) {

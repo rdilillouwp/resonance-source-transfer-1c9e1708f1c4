@@ -1060,7 +1060,6 @@ async function modeT2ABatch(): Promise<void> {
       );
     }
   }
-
   if (providerAborted) {
     console.error(`\n[T2-A BATCH] ABORTED — provider health check failed. Wipe the output dir and rerun when providers recover.`);
     process.exit(1);

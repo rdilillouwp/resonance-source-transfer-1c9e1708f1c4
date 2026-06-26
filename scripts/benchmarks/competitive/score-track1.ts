@@ -50,6 +50,11 @@ const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelI
 const JUDGE_A_MODEL = getArg("--judge-a") ?? BENCHMARK_JUDGE_MODEL;
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
+// Task #2108 — --since <ISO>: re-score any file whose scored_at_iso is older than
+// the given timestamp, even if it already exists. This lets the operator invalidate
+// scores produced from a previous (stale) collection run without deleting score files.
+const SINCE_ISO = getArg("--since");
+const sinceMs: number | null = SINCE_ISO ? new Date(SINCE_ISO).getTime() : null;
 
 const SINCE_RAW = getArg("--since");
 const SINCE_TS: number | null = (() => {
