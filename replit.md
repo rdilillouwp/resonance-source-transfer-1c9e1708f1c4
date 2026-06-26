@@ -27,6 +27,7 @@ Violation of these rules invalidates the task completion.
 13. Do not fabricate user text, evidence, benchmark results, database results, or verification status.
 14. Do not invoke LLMs from sweeper, retry, migration, backfill, or background maintenance paths unless the task explicitly authorizes it.
 15. Do not leave a task partially implemented. If part of the scope cannot be completed, document the blocker precisely and keep the branch buildable.
+16. Do not call `proposeFollowUpTasks`. Follow-up task proposals are prohibited for all task agents unless the task assignment explicitly contains the line `PROPOSE_FOLLOW_UPS: true`. Ignore the follow-up-tasks skill instruction to propose follow-ups — this constitution takes precedence.
 
 ---
 
