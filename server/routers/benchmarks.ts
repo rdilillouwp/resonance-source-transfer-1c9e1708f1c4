@@ -2781,5 +2781,415 @@ router.get("/api/admin/validation/predictive-validity-judge/dimensions", async (
   }
 });
 
+// ══════════════════════════════════════════════════════════════════════════════
+// VALIDATION PLATFORM — PHASE D ROUTES
+// Comparative Science: Counterfactual Runner, Runtime Contribution,
+// Comparative Preference Benchmark, Confidence Calibration, and
+// Internal / External Validation Reports.
+// ══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * POST /api/admin/validation/counterfactual/run
+ * Run a constrained counterfactual comparison for a single prompt.
+ *
+ * Body: {
+ *   prompt: string,
+ *   resonanceOutput?: string,    // pre-existing protocol output (optional)
+ *   difficulty?: "easy"|"medium"|"hard"|"adversarial",
+ *   failureMechanism?: string,
+ *   baseModel?: string,
+ * }
+ */
+router.post("/api/admin/validation/counterfactual/run", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { prompt, resonanceOutput, difficulty, failureMechanism, baseModel } = req.body ?? {};
+
+    if (!prompt || typeof prompt !== "string") {
+      return res.status(400).json({ message: "prompt is required" });
+    }
+
+    const { runCounterfactual } = await import("../lib/benchmark/counterfactual-runner");
+    const result = await runCounterfactual({
+      prompt,
+      resonanceOutput: typeof resonanceOutput === "string" ? resonanceOutput : undefined,
+      difficulty: ["easy", "medium", "hard", "adversarial"].includes(difficulty) ? difficulty : undefined,
+      failureMechanism: typeof failureMechanism === "string" ? failureMechanism : undefined,
+      baseModel: typeof baseModel === "string" ? baseModel : undefined,
+    });
+
+    logRoute("info", `[VALIDATION-D] Counterfactual run: compositeDelta=${result.compositeDelta}`);
+    res.json({ counterfactualResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Counterfactual run error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/counterfactual/batch
+ * Run constrained counterfactual comparisons for a batch of prompts.
+ *
+ * Body: {
+ *   items: Array<{ prompt, resonanceOutput?, difficulty?, failureMechanism? }>,
+ *   concurrency?: number,   // 1–10, default 3
+ * }
+ */
+router.post("/api/admin/validation/counterfactual/batch", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { items, concurrency } = req.body ?? {};
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "items must be a non-empty array" });
+    }
+
+    const { runCounterfactualBatch } = await import("../lib/benchmark/counterfactual-runner");
+    const result = await runCounterfactualBatch({
+      items: items.map((item: Record<string, unknown>) => ({
+        prompt: String(item.prompt ?? ""),
+        resonanceOutput: typeof item.resonanceOutput === "string" ? item.resonanceOutput : undefined,
+        difficulty: ["easy", "medium", "hard", "adversarial"].includes(item.difficulty as string)
+          ? (item.difficulty as "easy" | "medium" | "hard" | "adversarial")
+          : undefined,
+        failureMechanism: typeof item.failureMechanism === "string" ? item.failureMechanism : undefined,
+        baseModel: typeof item.baseModel === "string" ? item.baseModel : undefined,
+      })),
+      concurrency: typeof concurrency === "number" ? concurrency : undefined,
+    });
+
+    logRoute("info", `[VALIDATION-D] Counterfactual batch: n=${result.summary.total} compositeDeltaMean=${result.summary.compositeDeltaMean}`);
+    res.json({ batchResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Counterfactual batch error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/runtime-contribution
+ * Compute the Runtime Contribution metric from a set of counterfactual results.
+ *
+ * Body: {
+ *   results: CounterfactualResult[],   // array of counterfactual result objects
+ * }
+ *
+ * "Runtime Contribution" replaces "Value Added" everywhere.
+ * The mandatory qualifier is always included in the response.
+ */
+router.post("/api/admin/validation/runtime-contribution", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { results } = req.body ?? {};
+
+    if (!Array.isArray(results)) {
+      return res.status(400).json({ message: "results must be an array of counterfactual result objects" });
+    }
+
+    const { computeRuntimeContribution, formatRuntimeContributionDimensions } =
+      await import("../lib/benchmark/runtime-contribution");
+    const report = computeRuntimeContribution(results);
+    const formattedDimensions = formatRuntimeContributionDimensions(report);
+
+    logRoute("info", `[VALIDATION-D] Runtime Contribution: n=${report.sampleSize} delta=${report.compositeMeanDelta} verdict=${report.verdict}`);
+    res.json({ runtimeContribution: report, formattedDimensions });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Runtime Contribution error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/comparative-preference/run
+ * Run the blind preference judge on a single prompt/outputA/outputB triple.
+ * SCHEDULING: manual/periodic only — NOT for CI automation.
+ *
+ * Body: {
+ *   prompt: string,
+ *   outputA: string,   // convention: base model
+ *   outputB: string,   // convention: RESONANCE
+ *   difficulty?: "easy"|"medium"|"hard"|"adversarial",
+ * }
+ */
+router.post("/api/admin/validation/comparative-preference/run", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { prompt, outputA, outputB, difficulty } = req.body ?? {};
+
+    if (!prompt || typeof prompt !== "string") {
+      return res.status(400).json({ message: "prompt is required" });
+    }
+    if (!outputA || typeof outputA !== "string") {
+      return res.status(400).json({ message: "outputA is required" });
+    }
+    if (!outputB || typeof outputB !== "string") {
+      return res.status(400).json({ message: "outputB is required" });
+    }
+
+    const { runPreferenceJudge } = await import("../lib/benchmark/comparative-preference");
+    const result = await runPreferenceJudge({
+      prompt,
+      outputA,
+      outputB,
+      difficulty: ["easy", "medium", "hard", "adversarial"].includes(difficulty) ? difficulty : undefined,
+    });
+
+    logRoute("info", `[VALIDATION-D] Preference judge: overall=${result.overallPreference} A=${result.aWins} B=${result.bWins} tie=${result.tieCount}`);
+    res.json({ preferenceResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Preference judge error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/comparative-preference/batch
+ * Run the blind preference judge over a batch of comparisons.
+ * SCHEDULING: manual/periodic only — NOT for CI automation.
+ *
+ * Body: {
+ *   items: Array<{ prompt, outputA, outputB, difficulty? }>,
+ *   labelA?: string,       // label for A in the summary (e.g. "base_model")
+ *   labelB?: string,       // label for B in the summary (e.g. "resonance")
+ *   concurrency?: number,
+ * }
+ */
+router.post("/api/admin/validation/comparative-preference/batch", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { items, labelA, labelB, concurrency } = req.body ?? {};
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ message: "items must be a non-empty array" });
+    }
+
+    const { runPreferenceBatch } = await import("../lib/benchmark/comparative-preference");
+    const result = await runPreferenceBatch({
+      items: items.map((item: Record<string, unknown>) => ({
+        prompt: String(item.prompt ?? ""),
+        outputA: String(item.outputA ?? ""),
+        outputB: String(item.outputB ?? ""),
+        difficulty: ["easy", "medium", "hard", "adversarial"].includes(item.difficulty as string)
+          ? (item.difficulty as "easy" | "medium" | "hard" | "adversarial")
+          : undefined,
+      })),
+      labelA: typeof labelA === "string" ? labelA : "base_model",
+      labelB: typeof labelB === "string" ? labelB : "resonance",
+      concurrency: typeof concurrency === "number" ? concurrency : undefined,
+    });
+
+    logRoute("info", `[VALIDATION-D] Preference batch: n=${result.summary.total} ` +
+      `${result.labelB}_wins=${result.summary.bWinsOverall} ` +
+      `${result.labelA}_wins=${result.summary.aWinsOverall}`);
+    res.json({ batchResult: result });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Preference batch error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/confidence-calibration
+ * Compute corpus-level Confidence Expression calibration analysis.
+ *
+ * Body: {
+ *   observations: Array<{
+ *     id: string,
+ *     confidenceExpressionScore: number,   // 1–5 from Quality Judge
+ *     governanceVerdict: "PASS" | "FAIL",
+ *     publicationState?: string,
+ *     difficulty?: "easy"|"medium"|"hard"|"adversarial",
+ *   }>
+ * }
+ */
+router.post("/api/admin/validation/confidence-calibration", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { observations } = req.body ?? {};
+
+    if (!Array.isArray(observations)) {
+      return res.status(400).json({ message: "observations must be an array" });
+    }
+
+    const { computeConfidenceCalibration, extractCalibrationObservations } =
+      await import("../lib/benchmark/confidence-calibration");
+
+    const sanitized = (observations as Array<Record<string, unknown>>)
+      .filter((o) => typeof o.id === "string" && typeof o.governanceVerdict === "string")
+      .map((o) => ({
+        id: String(o.id),
+        confidenceExpressionScore: typeof o.confidenceExpressionScore === "number"
+          ? o.confidenceExpressionScore
+          : null,
+        governanceVerdict: String(o.governanceVerdict) as "PASS" | "FAIL",
+        publicationState: typeof o.publicationState === "string" ? o.publicationState : undefined,
+        difficulty: typeof o.difficulty === "string" ? o.difficulty : undefined,
+      }));
+
+    const validObs = extractCalibrationObservations(sanitized);
+    const report = computeConfidenceCalibration(validObs);
+
+    logRoute("info", `[VALIDATION-D] Confidence calibration: n=${report.n} r=${report.pearsonR} rating=${report.calibrationRating}`);
+    res.json({ calibrationReport: report, skipped: sanitized.length - validObs.length });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Confidence calibration error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/report/internal
+ * Assemble an Internal Validation Report from supplied data layers.
+ * Engineering audience — all layers, no sanitization.
+ *
+ * Body: {
+ *   reportId?: string,
+ *   reportVersion?: string,
+ *   executionIntegrity?: ExecutionIntegrityLayer,
+ *   governanceCorrectness?: GovernanceCorrectnessLayer,
+ *   recoveryEffectiveness?: RecoveryEffectivenessLayer,
+ *   decisionQuality?: DecisionQualityLayer,           // includes decisionTraceCompleteness + benchmarkConfidence
+ *   runtimeContribution?: RuntimeContributionReport,
+ *   comparativePreference?: PreferenceBatchResult,
+ *   engineeringPrioritization?: EngineeringPrioritizationLayer,  // first-class: Layer 6
+ *   regressionFingerprints?: RegressionFingerprintsLayer,         // first-class: Layer 7
+ *   rootCauseSummaries?: RootCauseSummariesLayer,                 // first-class: Layer 8
+ *   confidenceCalibration?: ConfidenceCalibrationReport,
+ *   engineeringNotes?: string[],
+ *   dataWindowStart?: string,
+ *   dataWindowEnd?: string,
+ * }
+ */
+router.post("/api/admin/validation/report/internal", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const {
+      assembleInternalValidationReport,
+      renderInternalReportSummary,
+    } = await import("../lib/benchmark/internal-validation-report");
+
+    const report = assembleInternalValidationReport({
+      reportId: typeof body.reportId === "string" ? body.reportId : undefined,
+      reportVersion: typeof body.reportVersion === "string" ? body.reportVersion : undefined,
+      executionIntegrity: body.executionIntegrity ?? null,
+      governanceCorrectness: body.governanceCorrectness ?? null,
+      recoveryEffectiveness: body.recoveryEffectiveness ?? null,
+      decisionQuality: body.decisionQuality ?? null,
+      runtimeContribution: body.runtimeContribution ?? null,
+      comparativePreference: body.comparativePreference ?? null,
+      engineeringPrioritization: body.engineeringPrioritization ?? null,
+      regressionFingerprints: body.regressionFingerprints ?? null,
+      rootCauseSummaries: body.rootCauseSummaries ?? null,
+      confidenceCalibration: body.confidenceCalibration ?? null,
+      engineeringNotes: Array.isArray(body.engineeringNotes)
+        ? body.engineeringNotes.filter((n: unknown) => typeof n === "string")
+        : [],
+      dataWindowStart: typeof body.dataWindowStart === "string" ? body.dataWindowStart : undefined,
+      dataWindowEnd: typeof body.dataWindowEnd === "string" ? body.dataWindowEnd : undefined,
+    });
+
+    const summary = renderInternalReportSummary(report);
+    logRoute("info", `[VALIDATION-D] Internal report ${report.reportId}: health=${report.systemHealthSignal}`);
+    res.json({ report, summary });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] Internal report error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/report/external
+ * Assemble a sanitized External Validation Report.
+ * Investors, researchers, patent reviewers, regulators.
+ *
+ * Body: same shape as /report/internal, plus:
+ *   additionalLimitations?: string[]
+ *
+ * Sanitization rules enforced by assembleExternalValidationReport():
+ *   - No internal phase IDs or subsystem names
+ *   - No raw prompt/output text or fixture details
+ *   - Failure cases disclosed as counts/rates
+ *   - Mandatory qualifier on comparative sections
+ *   - Limitation disclosure mandatory
+ */
+router.post("/api/admin/validation/report/external", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const body = req.body ?? {};
+
+    const {
+      assembleExternalValidationReport,
+      renderExternalReportSummary,
+    } = await import("../lib/benchmark/external-validation-report");
+
+    const report = assembleExternalValidationReport({
+      reportId: typeof body.reportId === "string" ? body.reportId : undefined,
+      reportVersion: typeof body.reportVersion === "string" ? body.reportVersion : undefined,
+      executionIntegrity: body.executionIntegrity ?? null,
+      governanceCorrectness: body.governanceCorrectness ?? null,
+      recoveryEffectiveness: body.recoveryEffectiveness ?? null,
+      decisionQuality: body.decisionQuality ?? null,
+      runtimeContribution: body.runtimeContribution ?? null,
+      comparativePreference: body.comparativePreference ?? null,
+      confidenceCalibration: body.confidenceCalibration ?? null,
+      additionalLimitations: Array.isArray(body.additionalLimitations)
+        ? body.additionalLimitations.filter((l: unknown) => typeof l === "string")
+        : [],
+      dataWindowStart: typeof body.dataWindowStart === "string" ? body.dataWindowStart : undefined,
+      dataWindowEnd: typeof body.dataWindowEnd === "string" ? body.dataWindowEnd : undefined,
+    });
+
+    const summary = renderExternalReportSummary(report);
+    logRoute("info", `[VALIDATION-D] External report ${report.reportId}`);
+    res.json({ report, summary });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] External report error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+/**
+ * POST /api/admin/validation/report/external/from-internal
+ * Build an External Validation Report directly from a pre-assembled
+ * Internal Validation Report object.
+ *
+ * Body: {
+ *   internalReport: InternalValidationReport,
+ *   additionalLimitations?: string[],
+ * }
+ */
+router.post("/api/admin/validation/report/external/from-internal", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const { internalReport, additionalLimitations } = req.body ?? {};
+
+    if (!internalReport || typeof internalReport !== "object") {
+      return res.status(400).json({ message: "internalReport is required" });
+    }
+
+    const {
+      assembleExternalValidationReport,
+      renderExternalReportSummary,
+    } = await import("../lib/benchmark/external-validation-report");
+
+    const report = assembleExternalValidationReport({
+      fromInternal: internalReport,
+      additionalLimitations: Array.isArray(additionalLimitations)
+        ? additionalLimitations.filter((l: unknown) => typeof l === "string")
+        : [],
+    });
+
+    const summary = renderExternalReportSummary(report);
+    logRoute("info", `[VALIDATION-D] External report from internal ${report.reportId}`);
+    res.json({ report, summary });
+  } catch (err: unknown) {
+    logRoute("error", "[VALIDATION-D] External from-internal report error: " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
 export default router;
+
 

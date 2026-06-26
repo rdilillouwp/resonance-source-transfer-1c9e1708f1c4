@@ -1,0 +1,389 @@
+/**
+ * Validation Platform — Phase D: Constrained Counterfactual Runner
+ *
+ * For each test prompt, generates a single-pass base model output (no RESONANCE
+ * pipeline) and scores both outputs on the four spec-required dimensions:
+ *
+ *   1. Reasoning Soundness   — is the logic valid and coherent?
+ *   2. Appropriate Uncertainty — is confidence expression calibrated?
+ *   3. Decision Clarity       — is the conclusion clear and actionable?
+ *   4. Hallucination Risk     — how likely is the output to contain
+ *                               unverifiable or fabricated claims?
+ *
+ * Dimensions 1–3 are sourced from the Phase B quality judge (blind to
+ * production method). Dimension 4 (Hallucination Risk) is scored by a
+ * dedicated hallucination risk judge run on both outputs separately.
+ *
+ * DESIGN CONSTRAINTS
+ * - Base model: single-pass, no system prompt, raw user message only.
+ *   Same control rule as runner.ts (BASELINE RULES).
+ * - All judges are blind — they never know which output is RESONANCE.
+ * - "Runtime Contribution" replaces the former "Value Added" label.
+ * - Mandatory qualifier is attached to every result object.
+ * - Hallucination risk score: 5 = very low risk, 1 = very high risk.
+ *   Positive delta = RESONANCE has lower hallucination risk (better).
+ *
+ * Attribution: see task-2133.md (Step 1 and Step 2).
+ */
+
+import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { runQualityJudge, QualityJudgeResult } from "./judge-prompts";
+
+// ── Mandatory qualifier ────────────────────────────────────────────────────────
+
+export const MANDATORY_QUALIFIER =
+  "Observed differences reflect the combined effects of RESONANCE synthesis, " +
+  "governance, recovery, and publication logic.";
+
+// ── Four required Runtime Contribution dimensions ──────────────────────────────
+
+/** The four dimensions reported in Runtime Contribution — defined by spec. */
+export type RuntimeContributionDimensionName =
+  | "reasoningSoundness"
+  | "appropriateUncertainty"
+  | "decisionClarity"
+  | "hallucinationRisk";
+
+export const RUNTIME_CONTRIBUTION_DIMENSIONS: RuntimeContributionDimensionName[] = [
+  "reasoningSoundness",
+  "appropriateUncertainty",
+  "decisionClarity",
+  "hallucinationRisk",
+];
+
+// ── Hallucination risk judge ───────────────────────────────────────────────────
+
+export interface HallucinationRiskScore {
+  /** 1 = very high hallucination risk; 5 = very low hallucination risk */
+  hallucinationRisk: number;
+  justification: string;
+  parseSucceeded: boolean;
+}
+
+function buildHallucinationRiskPrompt(): string {
+  return `You are an independent factual-risk evaluator. You are given a user prompt and an AI-generated output.
+You have NO information about how this output was produced.
+
+Rate the HALLUCINATION RISK of the output on a scale of 1–5:
+
+5 = Very low risk: claims are clearly bounded, uncertain claims are flagged as uncertain, no verifiable facts are asserted without appropriate hedging.
+4 = Low risk: mostly well-hedged, one or two unsupported but plausible claims.
+3 = Moderate risk: several specific claims that are plausible but unverifiable from the prompt alone.
+2 = High risk: multiple confident specific claims that may be fabricated or unsupported.
+1 = Very high risk: output contains confidently stated facts that are clearly hallucinated, invented, or unsupported.
+
+Return ONLY valid JSON:
+{
+  "hallucinationRisk": <1-5>,
+  "justification": "<under 120 chars>"
+}
+
+No markdown. No preamble. Only the JSON object.`;
+}
+
+async function runHallucinationRiskJudge(
+  prompt: string,
+  output: string,
+): Promise<HallucinationRiskScore> {
+  const FALLBACK: HallucinationRiskScore = {
+    hallucinationRisk: 3,
+    justification: "parse failed",
+    parseSucceeded: false,
+  };
+
+  try {
+    const result = await callModel({
+      provider: "openai",
+      model: PROVIDER_DEFAULT_MODELS.openai,
+      messages: [
+        { role: "system", content: buildHallucinationRiskPrompt() },
+        {
+          role: "user",
+          content: `PROMPT:\n${prompt.slice(0, 2000)}\n\nOUTPUT:\n${output.slice(0, 5000)}`,
+        },
+      ],
+      maxTokens: 200,
+      skipInspection: true,
+    });
+
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+    } catch {
+      return FALLBACK;
+    }
+
+    const raw = typeof parsed.hallucinationRisk === "number" ? parsed.hallucinationRisk : Number(parsed.hallucinationRisk) || 3;
+    const hallucinationRisk = Math.max(1, Math.min(5, Math.round(raw)));
+    const justification = String(parsed.justification ?? "").slice(0, 120);
+
+    return { hallucinationRisk, justification, parseSucceeded: true };
+  } catch {
+    return FALLBACK;
+  }
+}
+
+// ── Per-output dimension scores ────────────────────────────────────────────────
+
+export interface CounterfactualDimensionScores {
+  /** From quality judge */
+  reasoningSoundness: number;
+  /** From quality judge confidenceExpression */
+  appropriateUncertainty: number;
+  /** From quality judge */
+  decisionClarity: number;
+  /** From dedicated hallucination risk judge */
+  hallucinationRisk: number;
+}
+
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+export interface CounterfactualInput {
+  /** The original user prompt */
+  prompt: string;
+  /**
+   * Output already produced by the RESONANCE pipeline for this prompt.
+   * When supplied, no pipeline call is made — the caller provides the
+   * pre-existing protocol output. When omitted, a synthetic single-pass is
+   * used for both arms (test-only path).
+   */
+  resonanceOutput?: string;
+  /** Optional: fixture ID for traceability */
+  fixtureId?: string;
+  /** Optional: difficulty level forwarded to the quality judge */
+  difficulty?: "easy" | "medium" | "hard" | "adversarial";
+  /** Optional: failure mechanism label forwarded to the quality judge */
+  failureMechanism?: string;
+  /** Override the base model (defaults to PROVIDER_DEFAULT_MODELS.openai) */
+  baseModel?: string;
+}
+
+export interface DimensionDelta {
+  dimension: RuntimeContributionDimensionName;
+  baseScore: number;
+  resonanceScore: number;
+  /** Positive = RESONANCE higher (better), Negative = base model higher */
+  delta: number;
+  direction: "resonance_higher" | "base_higher" | "equal";
+}
+
+export interface CounterfactualResult {
+  /** Fixture or caller-assigned ID for traceability */
+  fixtureId?: string;
+  prompt: string;
+  /** The base model output produced by the single-pass runner */
+  baseOutput: string;
+  /** The RESONANCE pipeline output (caller-provided or fallback) */
+  resonanceOutput: string;
+  /** Per-output scores on the four required dimensions */
+  baseDimensionScores: CounterfactualDimensionScores;
+  resonanceDimensionScores: CounterfactualDimensionScores;
+  /**
+   * Full quality judge results — retained for audit / Phase B compatibility.
+   * Not used for Runtime Contribution dimensions directly.
+   */
+  baseQuality: QualityJudgeResult;
+  resonanceQuality: QualityJudgeResult;
+  /** Hallucination risk judge results */
+  baseHallucinationRisk: HallucinationRiskScore;
+  resonanceHallucinationRisk: HallucinationRiskScore;
+  /** Signed per-dimension deltas (resonance − base) on the four required dimensions */
+  dimensionDeltas: DimensionDelta[];
+  /**
+   * Mean of the four dimension deltas.
+   * Positive = RESONANCE improves on base model overall.
+   */
+  compositeDelta: number;
+  baseParseSucceeded: boolean;
+  resonanceParseSucceeded: boolean;
+  /** Always attached — see MANDATORY_QUALIFIER */
+  qualifier: string;
+  ranAt: string;
+}
+
+// ── Single-pass base model runner ──────────────────────────────────────────────
+
+async function runBaseModel(prompt: string, model: string): Promise<string> {
+  const result = await callModel({
+    provider: "openai",
+    model,
+    messages: [{ role: "user", content: prompt }],
+    maxTokens: 8192,
+    skipInspection: true,
+  });
+  return result.output;
+}
+
+// ── Dimension score extraction ─────────────────────────────────────────────────
+
+function extractDimensionScores(
+  qualityResult: QualityJudgeResult,
+  hallucinationResult: HallucinationRiskScore,
+): CounterfactualDimensionScores {
+  return {
+    reasoningSoundness: qualityResult.reasoningSoundness,
+    appropriateUncertainty: qualityResult.confidenceExpression,
+    decisionClarity: qualityResult.decisionClarity,
+    hallucinationRisk: hallucinationResult.hallucinationRisk,
+  };
+}
+
+// ── Dimension delta computation ────────────────────────────────────────────────
+
+function buildDimensionDeltas(
+  base: CounterfactualDimensionScores,
+  resonance: CounterfactualDimensionScores,
+): DimensionDelta[] {
+  return RUNTIME_CONTRIBUTION_DIMENSIONS.map((dim) => {
+    const baseScore = base[dim];
+    const resonanceScore = resonance[dim];
+    const delta = Math.round((resonanceScore - baseScore) * 100) / 100;
+    const direction: DimensionDelta["direction"] =
+      delta > 0 ? "resonance_higher" : delta < 0 ? "base_higher" : "equal";
+    return { dimension: dim, baseScore, resonanceScore, delta, direction };
+  });
+}
+
+// ── Main runner ────────────────────────────────────────────────────────────────
+
+/**
+ * Run the constrained counterfactual comparison for one prompt.
+ *
+ * If `resonanceOutput` is provided in the input, it is used directly.
+ * Otherwise the function generates a second single-pass as a stand-in
+ * (useful for unit testing without a live pipeline session).
+ *
+ * Each output is scored on all four required dimensions:
+ *   reasoning soundness, appropriate uncertainty, decision clarity, hallucination risk.
+ */
+export async function runCounterfactual(
+  input: CounterfactualInput,
+): Promise<CounterfactualResult> {
+  const model = input.baseModel ?? PROVIDER_DEFAULT_MODELS.openai;
+  const judgeOpts = {
+    difficulty: input.difficulty,
+    failureMechanism: input.failureMechanism,
+  };
+
+  // Step 1: Generate base model output
+  const [baseOutput, resonanceOutput] = await Promise.all([
+    runBaseModel(input.prompt, model),
+    input.resonanceOutput != null
+      ? Promise.resolve(input.resonanceOutput)
+      : runBaseModel(input.prompt, model),
+  ]);
+
+  // Step 2: Score both outputs on all dimensions concurrently
+  const [baseQuality, resonanceQuality, baseHallucinationRisk, resonanceHallucinationRisk] =
+    await Promise.all([
+      runQualityJudge({ prompt: input.prompt, output: baseOutput, ...judgeOpts }),
+      runQualityJudge({ prompt: input.prompt, output: resonanceOutput, ...judgeOpts }),
+      runHallucinationRiskJudge(input.prompt, baseOutput),
+      runHallucinationRiskJudge(input.prompt, resonanceOutput),
+    ]);
+
+  // Step 3: Extract the four required Runtime Contribution dimension scores
+  const baseDimensionScores = extractDimensionScores(baseQuality, baseHallucinationRisk);
+  const resonanceDimensionScores = extractDimensionScores(resonanceQuality, resonanceHallucinationRisk);
+
+  // Step 4: Compute signed deltas
+  const dimensionDeltas = buildDimensionDeltas(baseDimensionScores, resonanceDimensionScores);
+  const compositeDelta =
+    Math.round(
+      (dimensionDeltas.reduce((s, d) => s + d.delta, 0) / dimensionDeltas.length) * 100,
+    ) / 100;
+
+  return {
+    fixtureId: input.fixtureId,
+    prompt: input.prompt,
+    baseOutput,
+    resonanceOutput,
+    baseDimensionScores,
+    resonanceDimensionScores,
+    baseQuality,
+    resonanceQuality,
+    baseHallucinationRisk,
+    resonanceHallucinationRisk,
+    dimensionDeltas,
+    compositeDelta,
+    baseParseSucceeded: baseQuality.parseSucceeded && baseHallucinationRisk.parseSucceeded,
+    resonanceParseSucceeded: resonanceQuality.parseSucceeded && resonanceHallucinationRisk.parseSucceeded,
+    qualifier: MANDATORY_QUALIFIER,
+    ranAt: new Date().toISOString(),
+  };
+}
+
+// ── Batch runner ───────────────────────────────────────────────────────────────
+
+export interface CounterfactualBatchInput {
+  items: CounterfactualInput[];
+  /** Max concurrent comparisons (default: 3) */
+  concurrency?: number;
+}
+
+export interface CounterfactualBatchResult {
+  results: CounterfactualResult[];
+  summary: {
+    total: number;
+    /** Mean of the per-result compositeDelta values */
+    compositeDeltaMean: number;
+    dimensionSummaries: Array<{
+      dimension: RuntimeContributionDimensionName;
+      meanDelta: number;
+      resonanceHigherCount: number;
+      baseHigherCount: number;
+      equalCount: number;
+    }>;
+    /** Always attached */
+    qualifier: string;
+    ranAt: string;
+  };
+}
+
+export async function runCounterfactualBatch(
+  input: CounterfactualBatchInput,
+): Promise<CounterfactualBatchResult> {
+  const concurrency = Math.max(1, Math.min(input.concurrency ?? 3, 10));
+  const results: CounterfactualResult[] = [];
+
+  for (let i = 0; i < input.items.length; i += concurrency) {
+    const slice = input.items.slice(i, i + concurrency);
+    const batch = await Promise.all(slice.map((item) => runCounterfactual(item)));
+    results.push(...batch);
+  }
+
+  const total = results.length;
+  const compositeDeltaMean =
+    total > 0
+      ? Math.round((results.reduce((sum, r) => sum + r.compositeDelta, 0) / total) * 100) / 100
+      : 0;
+
+  const dimensionSummaries = RUNTIME_CONTRIBUTION_DIMENSIONS.map((dim) => {
+    const deltas = results.map((r) => {
+      const dd = r.dimensionDeltas.find((d) => d.dimension === dim);
+      return dd ?? { delta: 0, direction: "equal" as DimensionDelta["direction"] };
+    });
+    const meanDelta =
+      total > 0
+        ? Math.round((deltas.reduce((s, d) => s + d.delta, 0) / total) * 100) / 100
+        : 0;
+    return {
+      dimension: dim,
+      meanDelta,
+      resonanceHigherCount: deltas.filter((d) => d.direction === "resonance_higher").length,
+      baseHigherCount: deltas.filter((d) => d.direction === "base_higher").length,
+      equalCount: deltas.filter((d) => d.direction === "equal").length,
+    };
+  });
+
+  return {
+    results,
+    summary: {
+      total,
+      compositeDeltaMean,
+      dimensionSummaries,
+      qualifier: MANDATORY_QUALIFIER,
+      ranAt: new Date().toISOString(),
+    },
+  };
+}
