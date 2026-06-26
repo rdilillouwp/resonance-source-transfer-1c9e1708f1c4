@@ -912,6 +912,40 @@ export function buildNonDecisionPersonalAdvisoryBody(
   );
 }
 
+// ── Task #2120 — Strip internal assembly headers from phase rescue bodies ────
+//
+// Phases that produce internal assembly output (e.g. late consolidation phases)
+// may emit structural scaffold headers never intended for public delivery. The
+// verified-phase rescue rung promotes raw phase output directly, bypassing the
+// synthesizer's ALWAYS_PROHIBITED sweep. This helper strips those known headers
+// using anchored patterns before the rescued body is returned to the user.
+//
+// Strips ONLY confirmed internal section headings — does not alter arbitrary
+// markdown headers that could be part of user-visible analytical content.
+function _stripInternalAssemblyHeaders(text: string): string {
+  // Optional Roman-numeral prefix group: "I. ", "II. ", "IV. ", "V. " etc.
+  // Assembly sub-sections are numbered with Roman numerals between the
+  // markdown hashes and the section name (e.g. "#### I. Overview of…").
+  // The `(?:[IVXLCDM]+\.\s+)?` group makes the prefix optional so patterns
+  // match both top-level and numbered variants of the same section header.
+  const INTERNAL_HEADER_PATTERNS: RegExp[] = [
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Final\s+Delivery\s+Assembly[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Overview\s+of\s+Analytical\s+Journey[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Organized\s+Categories\s+of\s+Analysis[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Analytical\s+Conclusions[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Unresolved\s+Items[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Confirmed\s+Completeness\s+and\s+Session\s+Closure[^\n]*/gim,
+  ];
+  let stripped = text;
+  for (const pattern of INTERNAL_HEADER_PATTERNS) {
+    stripped = stripped.replace(pattern, "");
+  }
+  // Collapse runs of 3 or more blank lines down to 2 (a single paragraph
+  // separator) to clean up gaps left by header removal.
+  stripped = stripped.replace(/\n{3,}/g, "\n\n");
+  return stripped.trim();
+}
+
 function _resolveFinalPublicAnswerImpl(
   params: ResolveFinalPublicAnswerParams,
 ): FinalAnswerResolverResult {
@@ -1917,8 +1951,15 @@ function _resolveFinalPublicAnswerImpl(
             `candidate-contract: boilerplate_abstain_generated — ${verdict.failureDetail ?? "no detail"}`,
           );
         } else {
+          // Task #2120 — Strip internal assembly scaffold headers before
+          // delivering the raw phase body to the user. Some phases produce
+          // internal structural headers (e.g. "Final Delivery Assembly",
+          // "Overview of Analytical Journey") that are never intended for
+          // public output. This call removes them deterministically without
+          // altering the delivery candidate name or reason string.
+          const _strippedPhaseBody = _stripInternalAssemblyHeaders(phaseBody);
           return returnDelivered(
-            phaseBody,
+            _strippedPhaseBody,
             "verified_phase_output",
             "rescue from last phase_passed audit log (synthesizedOutput empty)",
           );
