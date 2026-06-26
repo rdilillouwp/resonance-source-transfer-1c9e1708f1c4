@@ -1,9 +1,14 @@
 #!/usr/bin/env tsx
 /**
- * Task #1812 — Track 2 report generator.
+ * Task #1812 — Validation Layers 2/3 report generator.
  *
- * Reads track2-scored.json and produces the full Track 2 pilot report.
- * Merges Track 2 results into competitive-report.json.
+ * Reads track2-scored.json and produces the full Validation Layers 2/3 pilot report.
+ * Merges Layer 2/3 results into competitive-report.json.
+ *
+ * Validation Layer mapping:
+ *   Layer 2: Governance Correctness  (T2-A — recommendation consistency, publication state)
+ *   Layer 3: Recovery Effectiveness  (T2-B — adversarial resistance and recovery)
+ *   Layer 4: Decision Quality        (T2-C — capability matrix)
  * Outputs a self-contained markdown report presented as a downloadable artifact.
  *
  * Usage:
@@ -224,7 +229,7 @@ function buildMarkdown(report: Track2PilotReport): string {
   const now = new Date(report.generated_at_iso).toUTCString();
   const cov = computeCoverage(report);
 
-  lines.push("# RESONANCE Track 2 — Consistency & Auditability Benchmark (Full 15-Fixture Expansion)");
+  lines.push("# RESONANCE Validation Layers 2/3 — Governance Correctness & Recovery Effectiveness (Full 15-Fixture Expansion)");
   lines.push("");
   lines.push(`**Generated:** ${now}`);
   lines.push(`**Commit:** \`${report.commit_hash}\``);
@@ -251,7 +256,7 @@ function buildMarkdown(report: Track2PilotReport): string {
     lines.push("");
   }
 
-  lines.push("> **Track 2 does not measure prose quality, factual correctness, creativity, domain expertise, or user preference. Stability does not imply correctness.** These statements are mandatory benchmarking disclaimers.");
+  lines.push("> **Validation Layers 2/3 do not measure prose quality, factual correctness, creativity, domain expertise, or user preference. Stability does not imply correctness.** These statements are mandatory benchmarking disclaimers.");
   lines.push("");
 
   // ── Scope ────────────────────────────────────────────────────────────
@@ -559,7 +564,7 @@ function buildMarkdown(report: Track2PilotReport): string {
   lines.push(`- **Scoring:** \`scripts/benchmarks/competitive/score-track2.ts\``);
   lines.push("");
   lines.push("---");
-  lines.push("*Track 2 pilot — RESONANCE Competitive Benchmark Suite*");
+  lines.push("*Validation Layers 2/3 — RESONANCE Competitive Benchmark Suite*");
 
   return lines.join("\n");
 }
@@ -602,7 +607,7 @@ function buildT2BSummary(t2bResults: T2BRunOutput[]): Track2PilotReport["t2b_sum
 }
 
 async function main(): Promise<void> {
-  console.log(`\n═══ RESONANCE Track 2 — Report Generation ═══`);
+  console.log(`\n═══ RESONANCE Validation Layers 2/3 — Report Generation ═══`);
 
   if (!fs.existsSync(SCORED_PATH)) {
     console.error(`Scored file not found: ${SCORED_PATH}`);

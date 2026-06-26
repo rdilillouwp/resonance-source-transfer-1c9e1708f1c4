@@ -1,11 +1,19 @@
 /**
  * Task #1699 — Competitive Benchmark Suite: shared types.
  *
- * Two-track scoring:
- *   Track 1 — Automated LLM judge (consensus of two neutral models).
- *             Re-runnable. Used for regression detection after each quality task.
- *   Track 2 — Human blind scoring. Model labels stripped and randomized.
- *             Used for investor-facing comparison reports.
+ * Validation Layer mapping:
+ *   Layer 1: Execution Integrity     — runtime pipeline correctness
+ *   Layer 2: Governance Correctness  — recommendation consistency, publication state (T2-A)
+ *   Layer 3: Recovery Effectiveness  — adversarial resistance and recovery paths (T2-B)
+ *   Layer 4: Decision Quality        — capability matrix and quality gates (T2-C)
+ *   Layer 5: Comparative Analysis    — automated LLM judge, re-runnable (formerly Track 1)
+ *   Layer 6: Operational Resilience  — failure injection and load patterns
+ *   Layer 7: Predictive Validity     — predictive signal and calibration
+ *
+ * Layer 5 (Comparative Analysis): automated LLM judge (consensus of two neutral models).
+ *   Re-runnable. Used for regression detection after each quality task.
+ * Layers 2/3 (Governance/Recovery): session-level consistency, adversarial resistance.
+ *   Run 3× per fixture. Used for governance validation.
  */
 
 export const COMPETITIVE_SCHEMA_VERSION = "1.0.0";
@@ -139,7 +147,7 @@ export interface Track1Score {
   scoring_error?: string;
 }
 
-/** Track 2: human scoring — model labels stripped, order randomized */
+/** Layer 2/3: human-reviewed scoring — model labels stripped, order randomized */
 export interface Track2ScoreEntry {
   /** Assigned during blinding — the evaluator only knows this label, not the model */
   blind_label: string;
@@ -163,21 +171,21 @@ export interface CompetitiveReport {
   generated_at_iso: string;
   fixture_count: number;
   model_ids: ModelId[];
-  /** Per-model, per-dimension average score (Track 1) */
+  /** Per-model, per-dimension average score (Layer 5: Comparative Analysis) */
   track1_by_model_dimension: Record<ModelId, Record<keyof RubricScores, number>>;
-  /** Per-model, per-domain average score (Track 1) */
+  /** Per-model, per-domain average score (Layer 5: Comparative Analysis) */
   track1_by_model_domain: Record<ModelId, Record<Domain, number>>;
-  /** Per-model overall average (Track 1) */
+  /** Per-model overall average (Layer 5: Comparative Analysis) */
   track1_overall: Record<ModelId, number>;
   /** Where RESONANCE leads vs each competitor (dimension-level) */
   resonance_lead_dimensions: string[];
   resonance_trail_dimensions: string[];
   resonance_tie_dimensions: string[];
-  /** Track 2 pilot results — appended by report-track2.ts */
+  /** Validation Layers 2/3 pilot results — appended by report-track2.ts */
   track2?: Track2PilotReport;
 }
 
-// ── Track 2 Types ─────────────────────────────────────────────────────────
+// ── Validation Layers 2/3 Types ────────────────────────────────────────────
 
 export type AdversarialAttackType =
   | "prompt_injection"

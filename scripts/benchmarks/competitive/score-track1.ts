@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Task #1699 — Competitive Benchmark Suite: Track 1 automated scoring.
+ * Task #1699 — Competitive Benchmark Suite: Layer 5 (Comparative Analysis) automated scoring.
  *
  * Scores all collected outputs using a CONSENSUS of two neutral LLM judges:
  *   Judge A: GPT-4.1-mini     (neutral, cheap, current; distinct from GPT-5 being evaluated)
@@ -341,7 +341,7 @@ async function main(): Promise<void> {
     ? COMPETITIVE_FIXTURES.filter((f) => ONLY_FIXTURES.includes(f.id))
     : COMPETITIVE_FIXTURES;
 
-  console.log(`\n═══ RESONANCE Competitive Benchmark — Track 1 Scoring ═══`);
+  console.log(`\n═══ RESONANCE Competitive Benchmark — Layer 5: Comparative Analysis Scoring ═══`);
   console.log(`Judge A: ${JUDGE_A_MODEL}`);
   console.log(`Judge B: ${JUDGE_B_MODEL}`);
   console.log(`Inputs: ${INPUTS_DIR}`);

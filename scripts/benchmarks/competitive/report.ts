@@ -2,9 +2,18 @@
 /**
  * Task #1699 — Competitive Benchmark Suite: report aggregation.
  *
- * Reads all Track 1 score files and produces:
+ * Reads all Layer 5 (Comparative Analysis) score files and produces:
  *   1. A structured JSON summary (competitive-report.json)
  *   2. A human-readable markdown report (COMPETITIVE-REPORT.md)
+ *
+ * Validation Layer mapping:
+ *   Layer 1: Execution Integrity
+ *   Layer 2: Governance Correctness  (formerly Track 2A)
+ *   Layer 3: Recovery Effectiveness  (formerly Track 2B)
+ *   Layer 4: Decision Quality
+ *   Layer 5: Comparative Analysis    (formerly Track 1)
+ *   Layer 6: Operational Resilience
+ *   Layer 7: Predictive Validity
  *
  * Usage:
  *   tsx scripts/benchmarks/competitive/report.ts \
@@ -234,12 +243,12 @@ export function buildMarkdown(
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
   lines.push(`**Fixtures:** ${report.fixture_count} prompts across ${domains.length} domains`);
-  lines.push(`**Track 1 Judges:** Consensus of GPT-4.1-mini + Claude Haiku`);
+  lines.push(`**Layer 5 Judges (Comparative Analysis):** Consensus of GPT-4.1-mini + Claude Haiku`);
   lines.push(`**Schema:** v${report.schema_version}`);
   lines.push("");
 
   // Overall scores
-  lines.push(`## Overall Scores (Track 1)`);
+  lines.push(`## Overall Scores — Layer 5: Comparative Analysis`);
   lines.push("");
   lines.push(`| Model | Avg Score | Bar |`);
   lines.push(`|-------|-----------|-----|`);
@@ -318,7 +327,7 @@ export function buildMarkdown(
   }
   lines.push("");
   lines.push(`---`);
-  lines.push(`*Re-run Track 1 scoring: \`tsx scripts/benchmarks/competitive/score-track1.ts\`*`);
+  lines.push(`*Re-run Layer 5 (Comparative Analysis) scoring: \`tsx scripts/benchmarks/competitive/score-track1.ts\`*`);
   lines.push(`*Collect fresh outputs: \`tsx scripts/benchmarks/competitive/collect-outputs.ts\`*`);
 
   return lines.join("\n");
@@ -334,7 +343,7 @@ async function main(): Promise<void> {
   console.log(`Loaded ${scores.length} score records from ${SCORES_DIR}`);
 
   if (scores.length === 0) {
-    console.warn("No scores found. Run score-track1.ts first.");
+    console.warn("No scores found. Run score-track1.ts first (Layer 5: Comparative Analysis).");
     process.exit(1);
   }
 
