@@ -3984,3 +3984,9 @@ id = "isEKsRpIaSj3WtJGotEso"
 uri = "file://.local/downloads/MULTI_DOMAIN_FORENSIC_REPORT.md"
 type = "text"
 title = "Multi-Domain Pipeline Forensic Report"
+
+[[outputs]]
+id = "TRH2fTKGloqvF3Z_y8i7g"
+uri = "file://.local/downloads/MULTI_DOMAIN_FORENSIC_REPORT_V2.md"
+type = "text"
+title = "Execution Attribution Report V2 (all 5 additions)"

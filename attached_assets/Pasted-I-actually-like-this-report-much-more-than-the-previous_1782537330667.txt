@@ -1,0 +1,276 @@
+I actually like this report much more than the previous Deep Research output. It is much closer to what I think you need.
+
+But I also think there are a few places where it still isn’t telling the whole story.
+
+What it does well
+
+This report stopped thinking in terms of “relationship bugs” and started thinking in terms of pipeline defects.
+
+For example, it identifies things like:
+
+* BUG-01 — lockedRouteFamily propagation
+* BUG-02 — raw phase content entering synthesis
+* BUG-03 — incomplete ALWAYS_PROHIBITED
+* BUG-04 — sharpening bypass
+* BUG-05 — PAR quality gate skipped
+* BUG-07 — canned knowledge_gap
+* BUG-08 — DET template leakage
+
+Those are architectural bugs.
+
+That is exactly the level you should be operating at.
+
+⸻
+
+It also found something I think is important
+
+Notice something…
+
+Almost every bug says
+
+Systemic = YES
+
+Not relationship.
+
+Not grief.
+
+Not business.
+
+Systemic.
+
+That’s actually a huge conclusion.
+
+It means your benchmark isn’t exposing five independent products.
+
+It’s exposing one delivery pipeline that manifests differently depending on the domain.
+
+That’s a much cleaner mental model.
+
+⸻
+
+Where I think it is still weak
+
+This is the part I’d push back on.
+
+1. It still assumes benchmark failures equal pipeline failures.
+
+Those are different things.
+
+For every fixture there are actually four possibilities.
+
+Pipeline bug
+Model limitation
+Prompt limitation
+Benchmark/judge limitation
+
+The report spends almost all of its time in the first bucket.
+
+I don’t think that’s enough.
+
+For every fixture I would want something like
+
+Failure Attribution
+Pipeline:
+0-100%
+Prompt:
+0-100%
+Underlying LLM:
+0-100%
+Judge:
+0-100%
+
+Sometimes GPT itself simply produces a weaker answer.
+
+Sometimes your prompt is weak.
+
+Sometimes your runtime broke.
+
+Those shouldn’t all be mixed together.
+
+⸻
+
+2. There isn’t enough causal tracing.
+
+I don’t just want
+
+BUG-08
+
+I want
+
+Fixture
+↓
+Phase Controller
+↓
+Synthesizer
+↓
+Sharpening
+↓
+Resolver
+↓
+Finalization
+↓
+Publication
+↓
+Judge
+↓
+Observed score
+
+Literally a causal chain.
+
+Then you can point at the first divergence.
+
+That’s enormously valuable.
+
+⸻
+
+3. Patch impact should be quantitative.
+
+Right now it says
+
+P2 affects Grief
+Business
+Career
+Relationship
+
+I’d rather see
+
+Patch	Estimated Fixture Improvement
+P1	+0.3
+P2	+0.8
+P3	+0.2
+P4	+1.5
+etc	
+
+Then estimate
+
+Current
+↓
+Patch Set A
+↓
+Patch Set B
+↓
+Expected benchmark
+
+That becomes an engineering roadmap instead of a bug list.
+
+⸻
+
+4. Missing dependency graph.
+
+Some fixes depend on others.
+
+For example (based on everything you’ve shared over the last month):
+
+lockedRouteFamily
+↓
+Sharpening
+↓
+PAR quality gate
+↓
+Resolver
+↓
+Final answer
+↓
+Benchmark
+
+If you fix the bottom first you waste time.
+
+I’d want an explicit dependency graph.
+
+⸻
+
+5. Missing confidence.
+
+Every bug should say
+
+Evidence
+Observed
+Confirmed in code
+Reproduced
+Confidence
+
+For example
+
+BUG-04
+Evidence:
+Benchmark
++
+Code
++
+Execution logs
+Confidence:
+99%
+
+versus
+
+BUG-11
+Evidence:
+Benchmark only
+Confidence:
+62%
+
+Those are completely different classes of findings.
+
+⸻
+
+The biggest thing I still think is missing
+
+After reading all of this…
+
+I think you’re one step away from something much more powerful.
+
+Don’t think of this as
+
+“benchmark report”
+
+Think of it as
+
+Execution Attribution Report
+
+Every fixture should answer:
+
+Question
+↓
+Expected intent
+↓
+Expected publication
+↓
+Observed publication
+↓
+Pipeline path
+↓
+Execution deviations
+↓
+Bug fingerprints
+↓
+Responsible subsystem
+↓
+Recommended owner
+↓
+Patch
+↓
+Regression test
+↓
+Expected benchmark delta
+
+Now you have something that doesn’t just say
+
+“Relationships scored 2.67.”
+
+It says
+
+“Relationships scored 2.67 because execution diverged at the resolver due to BUG-07, which propagated into finalization, producing a knowledge_gap publication instead of advisory. Fixing P4 and P6 is expected to recover approximately 1.3 benchmark points.”
+
+That’s an engineering instrument.
+
+⸻
+
+One caution
+
+One thing I’d be careful about is treating every benchmark weakness as a runtime bug.
+
+For example, the report attributes the grief domain’s remaining weaknesses (headers, bullet style, warmth) to pipeline issues. Some of those may genuinely be prompting or base-model behavior, not defects in your runtime. If you classify everything as a pipeline bug, you’ll spend engineering effort trying to solve problems that belong in prompt design or model selection.
+
+⸻
+
+Overall, I’d call this report substantially stronger than the earlier domain-focused analysis. It has shifted from “fix relationship” to “understand the delivery architecture.” With the additions above—especially failure attribution, causal execution traces, patch impact estimates, dependency mapping, and confidence levels—it would become a comprehensive forensic engineering document rather than just a benchmark analysis.
