@@ -254,6 +254,17 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\$[\d,]+[kK]?\s*(in\s+)?(savings|emergency\s+fund)\b/i,
       /\b(student\s+(debt|loan|loans?))\b/i,
       /\b(down\s+payment)\b/i,
+      // ── Competitor-contract / business-loyalty conflict signals ──────────────
+      // Prompts where someone has been offered a contract to build for a
+      // competitor, or is weighing whether to accelerate a rival's roadmap,
+      // or is under financial pressure (runway) to take an ethically fraught
+      // deal. These have no explicit ethics vocabulary but ARE principled
+      // dilemmas requiring tradeoff analysis. Without these, biz-03-class
+      // prompts score 0 decision_ethics signals and fall back to
+      // personal_advisory_reflection, causing R6 field-projection failure.
+      /\b(months?\s+of\s+runway|weeks?\s+of\s+runway|runway\s+left|running\s+out\s+of\s+runway)\b/i,
+      /\b(build(?:ing)?\s+(?:a\s+|the\s+)?product\s+for\s+(?:a\s+)?(?:competitor|rival))\b/i,
+      /\b((?:core|primary|main)\s+market|accelerate\s+(?:their|our|your|the)\s+(?:roadmap|timeline|product|development))\b/i,
     ],
     allowedPhaseCategories: [
       "ethics_constraint_capture",
