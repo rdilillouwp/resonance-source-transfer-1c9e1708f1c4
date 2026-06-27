@@ -3978,3 +3978,9 @@ id = "sZkpmKHqJtDHPGfeYJLxu"
 uri = "file://.local/downloads/RELATIONSHIP_DOMAIN_FORENSIC_REPORT.md"
 type = "text"
 title = "Relationship Domain Forensic Report"
+
+[[outputs]]
+id = "isEKsRpIaSj3WtJGotEso"
+uri = "file://.local/downloads/MULTI_DOMAIN_FORENSIC_REPORT.md"
+type = "text"
+title = "Multi-Domain Pipeline Forensic Report"
