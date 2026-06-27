@@ -3972,3 +3972,9 @@ id = "ByzuZLZUwki7XzpfQZr_W"
 uri = "file://.local/downloads/resonance-engineering-os-forensic-audit.md"
 type = "text"
 title = "RESONANCE Engineering OS — Master Forensic Audit"
+
+[[outputs]]
+id = "sZkpmKHqJtDHPGfeYJLxu"
+uri = "file://.local/downloads/RELATIONSHIP_DOMAIN_FORENSIC_REPORT.md"
+type = "text"
+title = "Relationship Domain Forensic Report"
