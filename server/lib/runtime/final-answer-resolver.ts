@@ -936,6 +936,19 @@ function _stripInternalAssemblyHeaders(text: string): string {
     /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Analytical\s+Conclusions[^\n]*/gim,
     /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Unresolved\s+Items[^\n]*/gim,
     /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Confirmed\s+Completeness\s+and\s+Session\s+Closure[^\n]*/gim,
+    // Task #2157 (P2 / BUG-07) — Additional DET assembly-wrapper headers that
+    // slip through the synthesizer prohibition check and appear in rescue delivery
+    // bodies. Rescue bodies legitimately contain scaffold field labels (PRIMARY RISK:
+    // etc.) so we strip assembly HEADERS only here, not field labels.
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Structured\s+Analysis\s+Package[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Subject\s+Matter\s+Breakdown[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Signal\s+Decomposition[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Framework\s+Assessment[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Verification\s+and\s+Closure\s+Checklist[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Sentiment\s+Vector\s+Mapping[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Priority\s+Hierarchy\s+Construction[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Constraint\s+Boundary\s+Layer[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Final\s+Delivery:\s*Structured\s+Analysis\s+Package[^\n]*/gim,
   ];
   let stripped = text;
   for (const pattern of INTERNAL_HEADER_PATTERNS) {
@@ -1628,9 +1641,12 @@ function _resolveFinalPublicAnswerImpl(
         const _isParRouteForNdRecovery =
           routeProfile === "personal_advisory_reflection" ||
           lockedRouteFamily === "personal_advisory_reflection";
+        // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
+        // delivers nothing at all (strict code is null), PAR sessions must still attempt
+        // the non-decision builder. The null check blocked that path entirely.
         if (
           recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
-          (_isParRouteForNdRecovery && recovery.establishedStrictCode !== null)
+          _isParRouteForNdRecovery
         ) {
           const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
             `hard_gate:${hardGateState.terminalClass}:non_decision_fallback`,
@@ -2205,9 +2221,12 @@ function _resolveFinalPublicAnswerImpl(
         const _isParRouteForNdRecovery =
           routeProfile === "personal_advisory_reflection" ||
           lockedRouteFamily === "personal_advisory_reflection";
+        // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
+        // delivers nothing at all (strict code is null), PAR sessions must still attempt
+        // the non-decision builder. The null check blocked that path entirely.
         if (
           recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
-          (_isParRouteForNdRecovery && recovery.establishedStrictCode !== null)
+          _isParRouteForNdRecovery
         ) {
           const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
             `substantive_synth_contract_failure:nd_par_fallback:${verdict.failureClass}`,
@@ -2362,9 +2381,12 @@ function _resolveFinalPublicAnswerImpl(
     const _isParRouteForNdRecovery =
       routeProfile === "personal_advisory_reflection" ||
       lockedRouteFamily === "personal_advisory_reflection";
+    // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
+    // delivers nothing at all (strict code is null), PAR sessions must still attempt
+    // the non-decision builder. The null check blocked that path entirely.
     if (
       recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
-      (_isParRouteForNdRecovery && recovery.establishedStrictCode !== null)
+      _isParRouteForNdRecovery
     ) {
       const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
         "end_of_resolver:non_decision_personal_advisory_fallback",

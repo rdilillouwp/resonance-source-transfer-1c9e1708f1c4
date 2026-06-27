@@ -978,6 +978,27 @@ const ALWAYS_PROHIBITED = [
   /Spine\s+Integrity\s+Enforcement/gi,
   /Deterministic\s+Cognition\s+Enforcement/gi,
   /\bINTERNAL\s+SCAN\s+LAYER\b/gi,
+  // Task #2157 (P1 / BUG-02/03/08/10) — DET assembly-wrapper headers that must
+  // never appear in public synthesis output. These are delivery scaffold headings,
+  // not scaffold field labels — field labels are stripped at the phase-content
+  // join sites (see _stripPhaseContentForSynthesis below).
+  /^#{1,4}\s*Final\s+Delivery\s+Assembly\b[^\n]*/gim,
+  /^#{1,4}\s*Structured\s+Analysis\s+Package\b[^\n]*/gim,
+  /^#{1,4}\s*Subject\s+Matter\s+Breakdown\b[^\n]*/gim,
+  /^#{1,4}\s*Signal\s+Decomposition\b[^\n]*/gim,
+  /^#{1,4}\s*Framework\s+Assessment\b[^\n]*/gim,
+  /^#{1,4}\s*Verification\s+and\s+Closure\s+Checklist\b[^\n]*/gim,
+  /^#{1,4}\s*Sentiment\s+Vector\s+Mapping\b[^\n]*/gim,
+  /^#{1,4}\s*Priority\s+Hierarchy\s+Construction\b[^\n]*/gim,
+  /^#{1,4}\s*Constraint\s+Boundary\s+Layer\b[^\n]*/gim,
+  /^#{1,4}\s*Final\s+Delivery:\s*Structured\s+Analysis\s+Package\b[^\n]*/gim,
+  // Task #2157 (P2 / BUG-06) — Inferred-estimate hedge: signals the model is
+  // guessing beyond its knowledge. Must never appear in public output.
+  /\binferred\s+estimate:/gi,
+  // Task #2157 (P2 / BUG-07) — Canned "no usable answer" withhold text that
+  // can leak through the resolver into public output.
+  /I\s+can['']t\s+release\s+a\s+reliable\s+answer[^.]*\./gi,
+  /the\s+run\s+did\s+not\s+produce\s+a\s+usable\s+answer\s+body[^.]*\./gi,
 ];
 
 const CONTEXT_SENSITIVE_PATTERNS = [
@@ -1051,6 +1072,38 @@ function stripProtocolLanguage(text: string, userInput: string = ""): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return cleaned;
+}
+
+// ── Task #2157 (P1 / BUG-02/03/08/10) — Phase-content scaffold field stripping ──
+//
+// DET scaffold field labels (PRIMARY RISK:, DO NOT:, RATIONALE (CONDENSED CORE):,
+// etc.) are protocol-internal planning annotations that appear in raw phase outputs.
+// They must NOT be added to ALWAYS_PROHIBITED — that constant drives the
+// containsProhibitedContent gate which triggers resynthesis-retry on violation,
+// which would corrupt decision-route outputs that legitimately contain these fields.
+// Instead they are stripped HERE at both phase-content join sites, before the content
+// is handed to the LLM synthesizer. This is input sanitation only and does not affect
+// the prohibition / retry gate downstream.
+const _PHASE_CONTENT_SCAFFOLD_PATTERNS: RegExp[] = [
+  /^PRIMARY\s+RISK\s*:[^\n]*/gim,
+  /^DO\s+NOT\s*:[^\n]*/gim,
+  /^RATIONALE\s*\(CONDENSED\s+CORE\)\s*:[^\n]*/gim,
+  /^PRIMARY\s+FAILURE\s+CONDITION\s*:[^\n]*/gim,
+  /^WHY\s+THIS\s+MATTERS\s*:[^\n]*/gim,
+  /^STRONGEST\s+COUNTERARGUMENT\s*:[^\n]*/gim,
+  /^WHERE\s+MY\s+REASONING\s+BREAKS\s*:[^\n]*/gim,
+  /^WHAT\s+THIS\s+SYSTEM\s+DID\s+DIFFERENTLY\s*:[^\n]*/gim,
+  /^NEXT\s+3\s+ACTIONS\s*:[^\n]*/gim,
+  /^WHEN\s+THIS\s+CHANGES\s*:[^\n]*/gim,
+];
+
+function _stripPhaseContentForSynthesis(output: string): string {
+  let cleaned = output;
+  for (const pattern of _PHASE_CONTENT_SCAFFOLD_PATTERNS) {
+    cleaned = cleaned.replace(new RegExp(pattern.source, pattern.flags), "");
+  }
+  // Collapse triple-blank-line gaps left by removed annotation lines.
+  return cleaned.replace(/\n{3,}/g, "\n\n");
 }
 
 const FIDELITY_CORE = `You are a high-fidelity synthesis engine. Your sole job is to faithfully translate upstream reasoning into a final answer.
@@ -2958,7 +3011,9 @@ function _checkOutputSpecificity(output: string, userInput: string): boolean {
 
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
-    .map(p => p.output)
+    // Task #2157 (P1 / BUG-02/03/08/10) — strip scaffold field labels before
+    // handing phase content to the LLM. See _stripPhaseContentForSynthesis.
+    .map(p => _stripPhaseContentForSynthesis(p.output))
     .filter(o => o && o.length > 20)
     .join("\n\n---\n\n");
 
@@ -3816,7 +3871,9 @@ function collectPhaseContentForRoutePrompt(input: SynthesisInput): { phaseConten
     return true;
   });
   const phaseContent = cleanOutputs
-    .map(p => p.output)
+    // Task #2157 (P1 / BUG-02/03/08/10) — strip scaffold field labels before
+    // handing phase content to the LLM. See _stripPhaseContentForSynthesis.
+    .map(p => _stripPhaseContentForSynthesis(p.output))
     .join("\n\n---\n\n");
 
   const verifiedWarm = (input.warmStartArtifacts ?? []).filter(a => {

@@ -222,7 +222,10 @@ function buildCertifiedTemplate(
   const reversal = strField(fields, "reversal_condition");
   const nextAction = strField(fields, "next_action");
 
-  const lines: string[] = ["## Final answer", "", canonical.trim(), ""];
+  // Task #2157 (P3 / BUG-12) — "## Final answer" leaked the internal frame label
+  // into certified public output. Certified and advisory outputs must use the same
+  // public-facing header: "## Best supported answer".
+  const lines: string[] = ["## Best supported answer", "", canonical.trim(), ""];
   if (why) {
     lines.push("### Supported by", why, "");
   }

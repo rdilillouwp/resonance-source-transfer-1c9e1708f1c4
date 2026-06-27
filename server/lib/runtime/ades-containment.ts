@@ -295,6 +295,19 @@ export function scanDecisionSpaceContradictions(decisionSpace: {
   const hasBlockingContradiction = contradictions.some(c => c.severity === "blocking");
   const hasRepairableContradiction = contradictions.some(c => c.severity === "repairable");
 
+  // Task #2157 (P8 / Step 8) — Permanent structured telemetry for blocking contradictions.
+  // Converted from diagnostic-first to a permanent structured audit event so that
+  // production logs can confirm whether closed_choice_all_prohibited fires on PAR sessions
+  // before a behavioral severity-downgrade patch is applied. The behavioral patch is
+  // explicitly deferred pending production observation (see completion report).
+  if (hasBlockingContradiction) {
+    console.warn(JSON.stringify({
+      event: "ades_blocking_contradiction_fired",
+      decisionScopeType: decisionSpace.decisionScopeType,
+      contradictionTypes: contradictions.map(c => c.type),
+    }));
+  }
+
   let containmentState: AdesContainmentState;
   if (!contradictions.length) {
     containmentState = "ades_ok";

@@ -3527,11 +3527,24 @@ Return ONLY the question text, nothing else.`,
         // (stochastic refusal on career/financial advisory prompts). When detected, retry synthesis
         // once so the session can produce a real output rather than falling through to knowledge_gap.
         // Keep — correct, uses existing isCannedNoUsableAnswerEnvelope pattern.
-        if (synthLockedRouteFamily === "decision_ethics_tradeoff" && synthResult) {
+        // Task #2157 (P5 / BUG-04) — Extend canned-envelope retry to personal_advisory_reflection.
+        // PAR sessions see the same stochastic synthesis refusal pattern as DET. Both routes
+        // produce structured outputs that warrant a retry rather than immediate fallthrough.
+        if (
+          (synthLockedRouteFamily === "decision_ethics_tradeoff" ||
+            synthLockedRouteFamily === "personal_advisory_reflection") &&
+          synthResult
+        ) {
           try {
             const { isCannedNoUsableAnswerEnvelope: _isCanned1968 } = await import("@shared/source-precedence");
             if (_isCanned1968(synthResult.synthesizedOutput)) {
-              console.warn(`[SYNTHESIS] Session ${sessionId}: canned envelope detected for decision_ethics_tradeoff — retrying (Task #1968)`);
+              console.warn(JSON.stringify({
+                event: "canned_envelope_retry",
+                sessionId,
+                synthLockedRouteFamily,
+                reason: "canned_envelope_detected",
+                totalRetries: 1,
+              }));
               const _retryCollected1968 = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
                 originalUserInput: _1701SynthInput,
                 phaseOutputs: synthPhaseOutputsWithDiscard,
@@ -3558,7 +3571,7 @@ Return ONLY the question text, nothing else.`,
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 synthResult = _retryCollected1968.result;
                 synthProviderReceipts = _retryCollected1968.providerReceipts;
-                console.log(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry succeeded (Task #1968)`);
+                console.log(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry succeeded for ${synthLockedRouteFamily} (Task #1968/#2157)`);
               }
             }
           } catch (_cannedRetryErr1968: unknown) {
