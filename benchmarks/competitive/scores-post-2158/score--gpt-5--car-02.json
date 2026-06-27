@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a highly practical, calibrated framework that directly maps to the user's situation (asked questions, timelines, concrete steps, and a sample script). It balances empathy with clear next moves and a decisive stance (stay only with concrete commitments; otherwise pivot), and it thoughtfully handles politics and bias. I docked one point on specificity because much of the core advice is broadly applicable to similar promotion setbacks rather than uniquely tied to every detail of this user's four-year history.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a highly practical, calibrated framework that directly maps to the user's situation (asked questions, timelines, concrete steps, and a sample script). It balances empathy with clear next moves and a decisive stance (stay only with concrete commitments; otherwise pivot), and it thoughtfully handles politics and bias. I docked one point on specificity because much of the core advice is broadly applicable to similar promotion setbacks rather than uniquely tied to every detail of this user's four-year history.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:19.380Z",
+  "sessionId": null
+}

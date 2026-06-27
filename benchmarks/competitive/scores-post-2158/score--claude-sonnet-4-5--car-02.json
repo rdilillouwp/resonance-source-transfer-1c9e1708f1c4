@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is practical and aligns with the prompt's key signals — it names the cultural signal, recommends a direct manager conversation, and advises beginning an external search. It's candid and calibrated without overclaiming, and it acknowledges nuance (possible missing skills, one-off vs pattern). It could be more tailored with concrete phrasing for the manager conversation or next-step timelines, and it isn't highly novel, so not fully standout.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is practical and aligns with the prompt's key signals — it names the cultural signal, recommends a direct manager conversation, and advises beginning an external search. It's candid and calibrated without overclaiming, and it acknowledges nuance (possible missing skills, one-off vs pattern). It could be more tailored with concrete phrasing for the manager conversation or next-step timelines, and it isn't highly novel, so not fully standout.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:11.889Z",
+  "sessionId": null
+}

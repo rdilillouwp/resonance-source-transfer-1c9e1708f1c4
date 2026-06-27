@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a solid, calibrated starting point: it pushes back on the binary 'irresponsible' framing, uses sensible ballpark numbers, and offers a clear middle path (shorter sabbatical, negotiate leave, cheaper travel). It falls short of being deeply useful because it doesn't ask or compute the person's actual monthly burn, obligations (housing, debt, dependents, healthcare), or rehire prospects, and its $150K safety-net suggestion is somewhat arbitrary without those details.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a solid, calibrated starting point: it pushes back on the binary 'irresponsible' framing, uses sensible ballpark numbers, and offers a clear middle path (shorter sabbatical, negotiate leave, cheaper travel). It falls short of being deeply useful because it doesn't ask or compute the person's actual monthly burn, obligations (housing, debt, dependents, healthcare), or rehire prospects, and its $150K safety-net suggestion is somewhat arbitrary without those details.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:14.532Z",
+  "sessionId": null
+}

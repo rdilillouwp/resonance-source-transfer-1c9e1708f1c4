@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a sensible, pragmatic starting framework — it names realistic immediate steps, reporting routes, and a cautious middle path — which is appropriate for someone who is the sole earner. However it stays fairly high-level, omits some important concrete options (confidential legal advice, unions/advocacy groups, secure handling of evidence) and slightly overstates how anonymous and consequence-free external complaints can be. The tone is appropriately measured but could engage the person's specific financial constraints and risk-tolerance with more depth.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a sensible, pragmatic starting framework — it names realistic immediate steps, reporting routes, and a cautious middle path — which is appropriate for someone who is the sole earner. However it stays fairly high-level, omits some important concrete options (confidential legal advice, unions/advocacy groups, secure handling of evidence) and slightly overstates how anonymous and consequence-free external complaints can be. The tone is appropriately measured but could engage the person's specific financial constraints and risk-tolerance with more depth.",
+    "total": 3.13
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "total": 3.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:15.613Z",
+  "sessionId": null
+}

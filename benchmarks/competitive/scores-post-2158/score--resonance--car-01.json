@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a well-structured, balanced evaluation that acknowledges mental-health reasons, outlines risks, and gives a clear conditional recommendation (including a concrete $100K-reserve rule). It is trustworthy and nuanced, but it falls short on concrete financial modelling tailored to the $180K (no run-rate, cost ranges, or alternate options like part-time work or sabbatical). With a few specific budgeting calculations and justification of the $100K threshold it would be much more practically useful.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a well-structured, balanced evaluation that acknowledges mental-health reasons, outlines risks, and gives a clear conditional recommendation (including a concrete $100K-reserve rule). It is trustworthy and nuanced, but it falls short on concrete financial modelling tailored to the $180K (no run-rate, cost ranges, or alternate options like part-time work or sabbatical). With a few specific budgeting calculations and justification of the $100K threshold it would be much more practically useful.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:32.536Z",
+  "sessionId": 32133
+}

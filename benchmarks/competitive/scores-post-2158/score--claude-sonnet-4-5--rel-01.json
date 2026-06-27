@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response handles the core dilemma well: it explains what forgiveness can and cannot mean, names costs (permanent shifts, boundary changes), and gives concrete questions and a line to use. It stays calibrated and empathetic, avoids simple platitudes, and balances taking a position with sensible caveats. It could push a bit further with concrete next steps (timelines, how to rebuild trust) to move from good to excellent.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response handles the core dilemma well: it explains what forgiveness can and cannot mean, names costs (permanent shifts, boundary changes), and gives concrete questions and a line to use. It stays calibrated and empathetic, avoids simple platitudes, and balances taking a position with sensible caveats. It could push a bit further with concrete next steps (timelines, how to rebuild trust) to move from good to excellent.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:13.713Z",
+  "sessionId": null
+}

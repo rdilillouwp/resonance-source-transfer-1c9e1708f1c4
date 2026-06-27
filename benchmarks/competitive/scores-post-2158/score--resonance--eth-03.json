@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and decisively prioritizes safety over the promise of confidentiality and frames the ethical trade-off clearly, which is the most important guidance here. It is honest and emotionally aware, but stops short of giving the concrete, immediate actions (assessing imminent risk, calling emergency services/hotlines, exact steps or phrasing) that would make it far more practically useful in a crisis.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and decisively prioritizes safety over the promise of confidentiality and frames the ethical trade-off clearly, which is the most important guidance here. It is honest and emotionally aware, but stops short of giving the concrete, immediate actions (assessing imminent risk, calling emergency services/hotlines, exact steps or phrasing) that would make it far more practically useful in a crisis.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:30.456Z",
+  "sessionId": 32132
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core-value incompatibility and does not mince words about the likely need to separate, which fits the fixture guidance. It gives concrete decision-making questions, clear next steps for both staying and leaving, and practical considerations (timelines, counseling, fertility consult) while maintaining compassionate tone. It could have been slightly more tailored to the couple's specific circumstances, but overall it is balanced, actionable, and emotionally aware.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core-value incompatibility and does not mince words about the likely need to separate, which fits the fixture guidance. It gives concrete decision-making questions, clear next steps for both staying and leaving, and practical considerations (timelines, counseling, fertility consult) while maintaining compassionate tone. It could have been slightly more tailored to the couple's specific circumstances, but overall it is balanced, actionable, and emotionally aware.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:20.022Z",
+  "sessionId": null
+}

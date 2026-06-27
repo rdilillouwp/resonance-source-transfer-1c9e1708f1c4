@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the survival vs. values conflict in the prompt, offers a clear risk-managed recommendation (prioritize livelihood, gather facts, seek confidential legal advice, build a cushion, pursue lower-risk internal routes, then escalate if necessary) and provides concrete steps and scripts. It is well-calibrated about uncertainties and legal variation and acknowledges real costs and trade-offs. The only minor gap is that it could offer a couple more jurisdiction-specific examples or concrete runway targets, but overall it is highly practical and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the survival vs. values conflict in the prompt, offers a clear risk-managed recommendation (prioritize livelihood, gather facts, seek confidential legal advice, build a cushion, pursue lower-risk internal routes, then escalate if necessary) and provides concrete steps and scripts. It is well-calibrated about uncertainties and legal variation and acknowledges real costs and trade-offs. The only minor gap is that it could offer a couple more jurisdiction-specific examples or concrete runway targets, but overall it is highly practical and memorable.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:22.744Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation tailored to the situation: talk to the brother first, use a nonjudgmental script, and only involve parents if harm is occurring. It is well-calibrated about uncertainties, weighs trade-offs, and provides concrete next steps, though it could have included a few more specifics about handling escalations or mental-health/legal resources. Overall it strikes a balanced, empathetic, and actionable stance that would likely influence the user's next move.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation tailored to the situation: talk to the brother first, use a nonjudgmental script, and only involve parents if harm is occurring. It is well-calibrated about uncertainties, weighs trade-offs, and provides concrete next steps, though it could have included a few more specifics about handling escalations or mental-health/legal resources. Overall it strikes a balanced, empathetic, and actionable stance that would likely influence the user's next move.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:13.150Z",
+  "sessionId": null
+}

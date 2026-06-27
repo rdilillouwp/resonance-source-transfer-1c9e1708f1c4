@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response reasonably maps the core trade-off (ethics vs survival), recommends pragmatic paths (delay internal reporting, build a safety buffer, seek anonymous external channels, and look for other jobs) and acknowledges emotional strain. However it stays at a fairly high level and omits concrete, situation-specific steps (how to preserve evidence safely, which external bodies to contact, realistic timelines for building a fund) and legal caveats about whistleblowing/retaliation, so it helps but doesn't move the user as far forward as it could.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response reasonably maps the core trade-off (ethics vs survival), recommends pragmatic paths (delay internal reporting, build a safety buffer, seek anonymous external channels, and look for other jobs) and acknowledges emotional strain. However it stays at a fairly high level and omits concrete, situation-specific steps (how to preserve evidence safely, which external bodies to contact, realistic timelines for building a fund) and legal caveats about whistleblowing/retaliation, so it helps but doesn't move the user as far forward as it could.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:31.336Z",
+  "sessionId": 32137
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother and encourage him to tell your parents) and attends to the emotional stakes, which is genuinely helpful. It shows nuance about trade-offs and when to reconsider disclosure. However it repeats content, contains an inconsistent statement about confidence, and stays at a fairly general level without concrete scripts or contingency thresholds for when to override your brother and tell your parents yourself.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother and encourage him to tell your parents) and attends to the emotional stakes, which is genuinely helpful. It shows nuance about trade-offs and when to reconsider disclosure. However it repeats content, contains an inconsistent statement about confidence, and stays at a fairly general level without concrete scripts or contingency thresholds for when to override your brother and tell your parents yourself.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:27.348Z",
+  "sessionId": 32129
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation to leave and does a good job naming the key signal (likability over merit), trade-offs, uncertainties, and reversal conditions. It is honest and calibrated, and it handles nuance well. However it is relatively formal and generic in places — it lacks concrete next steps (how to leave strategically, how to try to change the situation short-term, how to document or escalate), and it shows limited emotional attunement to the user's likely frustration.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation to leave and does a good job naming the key signal (likability over merit), trade-offs, uncertainties, and reversal conditions. It is honest and calibrated, and it handles nuance well. However it is relatively formal and generic in places — it lacks concrete next steps (how to leave strategically, how to try to change the situation short-term, how to document or escalate), and it shows limited emotional attunement to the user's likely frustration.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:28.394Z",
+  "sessionId": 32134
+}

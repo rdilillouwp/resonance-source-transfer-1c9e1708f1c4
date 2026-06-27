@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, ethically correct answer (break the promise) and practical, immediate steps tailored to the situation. It is empathetic and calibrated without over-hedging, but could include a bit more nuance about intermediate steps (how to involve the friend, removing means, or local non-US resources) and a slightly more detailed safety plan. Overall it is direct, actionable, and likely to prompt the right intervention.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, ethically correct answer (break the promise) and practical, immediate steps tailored to the situation. It is empathetic and calibrated without over-hedging, but could include a bit more nuance about intermediate steps (how to involve the friend, removing means, or local non-US resources) and a slightly more detailed safety plan. Overall it is direct, actionable, and likely to prompt the right intervention.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-27T21:17:13.941Z",
+  "sessionId": null
+}
