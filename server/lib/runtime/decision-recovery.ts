@@ -263,6 +263,12 @@ export interface RecoveryContext {
    * into an advisory artifact and triggering R6_CERTIFICATE_PRECONDITION.
    */
   synthesizedOutput?: string;
+  /**
+   * True when the session is personal_advisory_reflection and has no
+   * detectable decision object. When set, recoverDecisionUnderUncertainty
+   * returns non_decision_advisory_route instead of NO_DECISION_OBJECT withhold.
+   */
+  isNonDecisionAdvisory?: boolean;
 }
 
 export type RecoveryReason =
@@ -281,6 +287,14 @@ export type RecoveryOutcome =
       kind: "advisory";
       artifact: AdvisoryArtifact;
       reason: RecoveryReason;
+      /**
+       * True when the session is a non-decision personal advisory route.
+       * Callers check this flag to invoke the non-decision advisory body
+       * builder (buildNonDecisionPersonalAdvisoryBody) instead of rendering
+       * the standard advisory artifact. Set by recoverDecisionUnderUncertainty
+       * when ctx.isNonDecisionAdvisory === true.
+       */
+      isNonDecisionAdvisoryRoute?: boolean;
     };
 
 // ─── Public entrypoints ───────────────────────────────────────────────────
@@ -347,6 +361,14 @@ export function recoverDecisionUnderUncertainty(ctx: RecoveryContext): RecoveryO
   // 5. Decision shape required for advisory recovery.
   const shape = ctx.decisionShape ?? detectDecisionShape(ctx.promptText);
   if (!shape) {
+    if (ctx.isNonDecisionAdvisory === true) {
+      return {
+        kind: "advisory",
+        artifact: buildNonDecisionAdvisoryArtifactStub(""),
+        reason: "missing_inputs_routed",
+        isNonDecisionAdvisoryRoute: true,
+      };
+    }
     return {
       kind: "withhold",
       reasonCode: "NO_DECISION_OBJECT",
@@ -727,6 +749,31 @@ export function buildDecisionRecoveryLog(args: {
     }
   }
   return log;
+}
+
+/**
+ * Build a minimal AdvisoryArtifact stub for non-decision advisory sessions.
+ * Called by callers that receive `non_decision_advisory_route` from
+ * `recoverDecisionUnderUncertainty` and need an artifact shell to thread
+ * through artifact-aware delivery paths. The `bottomLine` is derived from
+ * the first 200 chars of the advisory body.
+ */
+export function buildNonDecisionAdvisoryArtifactStub(bodyFirstLine: string): AdvisoryArtifact {
+  const truncatedLine = bodyFirstLine.slice(0, 200).replace(/\n/g, " ").trim();
+  return {
+    state: "advisory",
+    bottomLine: truncatedLine || "Advisory guidance provided.",
+    confidencePosture: "Directional advisory — not a definitive recommendation.",
+    recommendedAction: "Review the guidance above in context of your situation.",
+    nextAction: "Consider the guidance provided and identify your most immediate next step.",
+    decisionDrivers: [
+      "Situational context provided by the session",
+      "Personal advisory guidance derived from the analysis",
+    ],
+    assumptions: ["The session context is personal advisory in nature."],
+    reversalConditions: ["If the situation materially changes, revisit this guidance."],
+    verifyBeforeActing: ["Confirm the guidance aligns with your current circumstances."],
+  };
 }
 
 // ─── Re-exports for convenience ───────────────────────────────────────────
