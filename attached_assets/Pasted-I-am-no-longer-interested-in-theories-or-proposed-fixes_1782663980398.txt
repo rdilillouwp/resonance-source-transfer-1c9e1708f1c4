@@ -1,0 +1,293 @@
+I am no longer interested in theories or proposed fixes.
+
+I want a forensic investigation of the complete answer lifecycle using the actual codebase.
+
+Your objective is to determine exactly where valid answers are being lost.
+
+Do NOT speculate.
+
+Do NOT infer.
+
+Do NOT tell me what “might” be happening.
+
+Every conclusion must be backed by actual code references and runtime evidence.
+
+Investigation Objective
+
+For every benchmark failure (especially PAR grief, relationship, validation, and ethics fixtures), determine whether the failure occurred because:
+
+1. Knowledge was never acquired.
+2. Evidence was acquired but rejected.
+3. Synthesis was never produced.
+4. Synthesis was produced but blocked.
+5. Synthesis was published then rewritten.
+6. Delivery replaced a valid answer with a canned rejection.
+7. Another root cause entirely.
+
+I want proof, not opinions.
+
+⸻
+
+Trace the entire runtime
+
+For a failing benchmark session, trace the answer through every stage.
+
+For each stage report:
+
+* Function name
+* File
+* Line numbers
+* Input
+* Output
+* Decision made
+* Why the decision was made
+* Whether a valid synthesized answer existed at that point
+
+Example:
+
+Stage 1
+User input
+
+↓
+
+Stage 2
+Routing
+
+↓
+
+Stage 3
+Evidence retrieval
+
+↓
+
+Stage 4
+Evidence grounding
+
+↓
+
+Stage 5
+Analysis phases
+
+↓
+
+Stage 6
+Synthesis generation
+
+↓
+
+Stage 7
+Quality gate
+
+↓
+
+Stage 8
+Repair
+
+↓
+
+Stage 9
+Invariant enforcement
+
+↓
+
+Stage 10
+Candidate selection
+
+↓
+
+Stage 11
+Publication decision
+
+↓
+
+Stage 12
+Public response
+
+⸻
+
+I want these questions answered with evidence
+
+Question 1
+
+Did the system successfully retrieve relevant knowledge?
+
+Show:
+
+* search results
+* evidence objects
+* citations
+* grounding state
+
+If not:
+
+Explain exactly why.
+
+⸻
+
+Question 2
+
+Did a synthesized answer exist?
+
+Do not tell me whether it was eventually delivered.
+
+Tell me whether an actual synthesized answer was produced internally.
+
+Show:
+
+* answer length
+* answer source
+* candidate type
+* advisory/certified source
+* resolver inputs
+
+⸻
+
+Question 3
+
+If a synthesized answer existed…
+
+Why wasn’t it published?
+
+Identify the exact function that discarded it.
+
+Show:
+
+* code path
+* conditional
+* runtime values
+* reason
+
+⸻
+
+Question 4
+
+How many times can a valid answer be discarded?
+
+List every location capable of replacing or suppressing an answer.
+
+For each one:
+
+* file
+* function
+* condition
+* replacement behavior
+
+I want a complete suppression map.
+
+⸻
+
+Question 5
+
+For every suppression point classify it as:
+
+A. Correct safety behavior
+
+B. Correct quality behavior
+
+C. Defensive but too aggressive
+
+D. Miscalibrated
+
+E. Bug
+
+Justify each classification with code.
+
+⸻
+
+Question 6
+
+For PAR routes specifically:
+
+List every place where the pipeline expects:
+
+* decision boundaries
+* conditional reasoning
+* binary branching
+* certification requirements
+* integrity thresholds
+
+For each expectation explain:
+
+* why it exists
+* whether it logically applies to grief, validation, and relationship reflection prompts
+
+Do not assume.
+
+Prove it from the implementation.
+
+⸻
+
+Question 7
+
+Produce a calibration audit.
+
+For every threshold in the delivery pipeline report:
+
+* threshold name
+* current value
+* where computed
+* where consumed
+* what happens above threshold
+* what happens below threshold
+* whether it is route-aware
+* whether it was designed for PAR
+
+Examples include:
+
+* integrity score
+* confidence
+* grounding
+* publication gates
+* invariant checks
+* structural checks
+* repair requirements
+
+⸻
+
+Question 8
+
+Determine whether the dominant failure mode is:
+
+A. Knowledge acquisition
+
+B. Evidence grounding
+
+C. Synthesis generation
+
+D. Confidence calibration
+
+E. Publication calibration
+
+F. Delivery pipeline
+
+G. Multiple interacting failures
+
+Support your conclusion with actual counts from benchmark sessions—not opinions.
+
+⸻
+
+Required Deliverables
+
+1. Complete answer lifecycle diagram.
+2. Complete suppression map.
+3. Complete calibration map.
+4. List of every function capable of discarding a synthesized answer.
+5. List of every threshold affecting publication.
+6. Evidence showing exactly where benchmark answers disappear.
+7. A ranked list of root causes by observed impact.
+
+If you conclude that the dominant problem is calibration, prove it with runtime evidence.
+
+If you conclude that the dominant problem is knowledge acquisition, prove it with runtime evidence.
+
+Do not recommend fixes until the forensic investigation is complete.
+
+I want diagnosis first.
+
+No compression.
+
+No assumptions.
+
+No architectural speculation.
+
+Only conclusions supported by code and execution evidence.

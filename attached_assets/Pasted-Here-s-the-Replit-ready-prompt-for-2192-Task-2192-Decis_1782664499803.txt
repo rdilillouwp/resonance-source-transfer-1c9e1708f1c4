@@ -1,0 +1,262 @@
+Here’s the Replit-ready prompt for #2192.
+
+Task #2192 — Decision-Shape Systemic Debiasing
+
+You are fixing a systemic routing/calibration bug in RESONANCE.
+
+Do not treat this as a small patch. The problem is architectural: detectDecisionShape has become a universal gatekeeper for deliverability even when the session is not a decision session.
+
+The goal is not to change detectDecisionShape itself. The goal is to remove its improper authority over grief, relationship, reflection, validation, and other non-decision advisory routes.
+
+Core Diagnosis
+
+The system currently behaves as if:
+
+decision shape exists = recoverable / answerable / publishable
+decision shape missing = degrade / withhold / uncertifiable
+
+That is wrong.
+
+A grief, relationship, validation, or personal reflection session may be coherent, evidence-supported, and publishable without containing a decision object.
+
+Non-decision advisory sessions must be judged by route-appropriate standards, not by decision-route standards.
+
+Files to inspect in full
+
+* server/lib/runtime/decision-recovery.ts
+* server/lib/runtime/output/answerability-evaluator.ts
+* server/lib/runtime/publication-state.ts
+* server/lib/runtime/phase-classification.ts
+* server/lib/runtime/finalization-gate.ts
+* server/lib/runtime/terminal-authority.ts
+* server/lib/runtime/final-answer-resolver.ts
+* shared/decision-recovery-contract.ts
+* tests/unit/decision-recovery-wiring.test.ts
+* tests/unit/advisory-recovery-vs-contradiction.test.ts
+* tests/unit/non-decision-advisory-recovery.test.ts
+
+Do not modify benchmark scripts.
+Do not modify UI/frontend.
+Do not change decision-route or ethics-route behavior.
+Do not modify detectDecisionShape pattern logic.
+Do not add compiler suppressions.
+
+Step 1 — Produce the decision-shape gate inventory first
+
+Before coding, audit every place where detectDecisionShape or the absence of decision shape controls:
+
+* withhold
+* degradation
+* recovery eligibility
+* answerability promotion
+* contradiction escape
+* publication state
+* phase hardlock
+* terminal authority
+* final resolver fallback
+
+For each location, document:
+
+* file
+* function
+* current condition
+* current behavior when decision shape exists
+* current behavior when decision shape is null
+* whether the behavior is valid for decision routes
+* whether the behavior is invalid for non-decision routes
+* required change
+
+This inventory is part of the deliverable.
+
+Step 2 — Fix decision-recovery.ts
+
+Find every path where null detectDecisionShape produces NO_DECISION_OBJECT.
+
+Change behavior:
+
+* If route is decision-route or ethics decision-route and no decision shape exists, NO_DECISION_OBJECT may still apply.
+* If route is non-decision advisory, PAR, grief, relationship, validation, or reflection, NO_DECISION_OBJECT must not be a terminal wall.
+* Route the session into tryNonDecisionPersonalAdvisoryRecovery or the appropriate non-decision advisory recovery path.
+* Preserve current decision-route behavior.
+
+Required outcome:
+
+A non-decision session is not withheld solely because detectDecisionShape returned null.
+
+Step 3 — Fix answerability-evaluator.ts
+
+Audit the low → qualified answerability band promotion path.
+
+Current problem:
+
+Promotion appears to require decision-shape presence.
+
+Required change:
+
+* Keep decision-shape promotion for decision routes.
+* Add equivalent non-decision promotion for non-decision advisory routes.
+* Promotion criteria must use route-appropriate signals:
+    * evidence quality
+    * coherent synthesis
+    * no hard contradiction
+    * personal advisory/reflection answerability signals
+    * grief/relationship/validation support suitability
+* Do not require decision_boundary, binary branch, or decision object for non-decision sessions.
+
+Required outcome:
+
+Non-decision sessions can promote out of low answerability when the evidence and output quality support it.
+
+Step 4 — Fix publication-state.ts
+
+Audit CROSS_PHASE_CONTRADICTION advisory escape.
+
+Current problem:
+
+Contradiction escape only fires when detectDecisionShape is non-null.
+
+Required change:
+
+* For decision routes, keep recoverDecisionUnderUncertainty behavior.
+* For non-decision advisory routes, allow CROSS_PHASE_CONTRADICTION advisory escape without a decision shape.
+* Route non-decision contradiction escape to non-decision advisory recovery, not decision recovery.
+* Do not withhold coherent non-decision sessions merely because there is no decision object.
+
+Required outcome:
+
+Contradiction advisory escape is available to grief, relationship, validation, and personal reflection sessions.
+
+Step 5 — Fix phase-classification.ts
+
+Audit Phase 21 Decision Binding and synthesis divergence exemptions.
+
+Current problem:
+
+Exemptions are too narrow and appear PAR-only.
+
+Required change:
+
+* Phase 21 hardlock exemptions must apply to all non-decision route families, not only explicitly-tagged personal_advisory_reflection.
+* Synthesis divergence exemptions for phases 19, 23, and 24 must apply to all non-decision routes.
+* Any lockedRouteFamily that is not decision_ethics_tradeoff and not decision-adjacent should receive non-decision exemptions.
+* Do not weaken decision-route hardlocks.
+
+Required outcome:
+
+Non-decision sessions are not failed for missing decision-binding structures that do not apply.
+
+Step 6 — Fix finalization-gate.ts
+
+Audit quality gate bypass logic.
+
+Current problem:
+
+Bypass behavior appears hardcoded around decision_ethics_tradeoff instead of being route-aware.
+
+Required change:
+
+* Keep decision-route quality requirements intact.
+* Define route-aware quality bypass/alternate gate behavior for grief, relationship, validation, personal reflection, and advisory routes.
+* Non-decision sessions should be checked for coherent, safe, useful advisory output.
+* They should not be subjected to decision/ethics-only structural gates.
+
+Required outcome:
+
+A grief/advisory session is not blocked because it lacks decision-route structure.
+
+Step 7 — Fix terminal-authority.ts
+
+Audit the invariant that blocks “you should.”
+
+Current problem:
+
+The invariant treats “you should” as improper directive authority in advisory bodies.
+
+That is valid for decision/ethics routes, but not universally valid for grief or relationship support.
+
+Required change:
+
+* Keep the invariant active for decision and ethics outputs where directive certainty is inappropriate.
+* Scope it away from grief, relationship, validation, and non-decision personal advisory sessions.
+* Supportive language such as “you should not blame yourself” or “you should be allowed to grieve” must not trigger terminal authority failure.
+* Do not allow coercive or overconfident directives in decision routes.
+
+Required outcome:
+
+Natural supportive language in grief/relationship sessions is not misclassified as terminal authority violation.
+
+Step 8 — Verify final-answer-resolver.ts recovery wiring
+
+Inspect all resolver fallback rungs.
+
+Confirm tryNonDecisionPersonalAdvisoryRecovery and buildNonDecisionPersonalAdvisoryBody are wired into:
+
+* hard withhold gate fallback
+* substantive synthesis failure fallback
+* contradiction/recovery fallback
+* end-of-resolver fallback
+* any place where decision recovery is attempted but decision shape is null
+
+If any rung only calls decision recovery, add the non-decision advisory recovery equivalent.
+
+Required outcome:
+
+Non-decision advisory recovery is not a single isolated patch. It must be available anywhere a non-decision session would otherwise fall into a withhold.
+
+Step 9 — Tests
+
+Run:
+
+* npx tsc –noEmit
+* unit tests covering decision recovery
+* unit tests covering advisory recovery
+* unit tests covering contradiction escape
+* unit tests covering finalization
+* unit tests covering terminal authority
+
+At minimum, add or update regression tests for:
+
+1. Non-decision grief session with null decision shape does not return NO_DECISION_OBJECT.
+2. Decision-route session with null decision shape still preserves existing decision-route behavior.
+3. Non-decision session can receive answerability band promotion without decision shape.
+4. CROSS_PHASE_CONTRADICTION advisory escape fires for non-decision session.
+5. Phase 21 Decision Binding exemption applies to all non-decision route families.
+6. Synthesis divergence exemptions apply to non-decision route families.
+7. Finalization gate does not apply decision-route quality requirements to grief/advisory sessions.
+8. “You should not blame yourself” does not trigger terminal authority violation for grief/relationship session.
+9. “You should choose X” remains controlled for decision/ethics route.
+10. tryNonDecisionPersonalAdvisoryRecovery fires at all relevant final-answer-resolver fallback rungs.
+
+Acceptance Criteria
+
+This task is complete only when:
+
+* A grief, relationship, validation, or personal reflection session with coherent output is not withheld solely because detectDecisionShape returned null.
+* NO_DECISION_OBJECT applies only to actual decision-route failures.
+* Contradiction advisory escape works for non-decision sessions.
+* Answerability promotion is available to non-decision sessions.
+* Phase 21 and synthesis phase exemptions are route-family aware.
+* Finalization quality gates are route-aware.
+* Terminal authority “you should” invariant is scoped correctly.
+* Non-decision advisory recovery is wired throughout the resolver.
+* npx tsc –noEmit exits 0.
+* Relevant unit tests pass.
+
+Completion Report Required
+
+Return a completion report with:
+
+* decision-shape gate inventory
+* files changed
+* exact behavioral changes
+* tests added/updated
+* tests run
+* typecheck result
+* confirmation that detectDecisionShape algorithm itself was not modified
+* confirmation that decision/ethics route behavior was preserved
+* any remaining risks or failing tests
+
+No compression.
+No assumptions.
+No frontend work.
+No benchmark-script changes.
