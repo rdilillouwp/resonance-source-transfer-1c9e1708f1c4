@@ -2029,20 +2029,46 @@ function _resolveFinalPublicAnswerImpl(
           // public output. This call removes them deterministically without
           // altering the delivery candidate name or reason string.
           const _strippedPhaseBody = _stripInternalAssemblyHeaders(phaseBody);
-          // Task #2122 — apply quality sharpening before delivery; errors are
-          // warn-and-continue so a sharpening fault never withholds a valid body.
-          const _2122SharpenedPhaseBody = _applySharpeningWarnContinue(
-            _strippedPhaseBody,
-            "verified_phase_rescue",
-            sessionId,
-            routeProfile,
-            lockedRouteFamily,
-          );
-          return returnDelivered(
-            _2122SharpenedPhaseBody,
-            "verified_phase_output",
-            "rescue from last phase_passed audit log (synthesizedOutput empty)",
-          );
+          // Task #2195 — Length guard: phase bodies > 15,000 chars are internal
+          // analysis documents, not user-deliverable answers. Reject and fall
+          // through to advisory recovery instead of publishing the raw dump.
+          const _PHASE_RESCUE_MAX_LEN = 15_000;
+          // Task #2195 — Header guard: reject phase bodies that still open with
+          // internal-document headers after stripping — these are never deliverable.
+          const _INTERNAL_PHASE_HEADERS = [
+            "### Subject Matter:",
+            "### Phase Analysis:",
+            "### Cross-Phase Synthesis:",
+            "### Analytical Journey:",
+            "### Overview",
+          ];
+          const _strippedTrimmed = _strippedPhaseBody.trimStart();
+          if (_strippedPhaseBody.length > _PHASE_RESCUE_MAX_LEN) {
+            rejectCandidate(
+              "verifiedPhaseOutput",
+              `rescue rung: phase body too long — ${_strippedPhaseBody.length} chars exceeds ${_PHASE_RESCUE_MAX_LEN} ceiling`,
+            );
+          } else if (_INTERNAL_PHASE_HEADERS.some((h) => _strippedTrimmed.startsWith(h))) {
+            rejectCandidate(
+              "verifiedPhaseOutput",
+              `rescue rung: internal phase-document header detected after strip — "${_strippedTrimmed.slice(0, 40)}"`,
+            );
+          } else {
+            // Task #2122 — apply quality sharpening before delivery; errors are
+            // warn-and-continue so a sharpening fault never withholds a valid body.
+            const _2122SharpenedPhaseBody = _applySharpeningWarnContinue(
+              _strippedPhaseBody,
+              "verified_phase_rescue",
+              sessionId,
+              routeProfile,
+              lockedRouteFamily,
+            );
+            return returnDelivered(
+              _2122SharpenedPhaseBody,
+              "verified_phase_output",
+              "rescue from last phase_passed audit log (synthesizedOutput empty)",
+            );
+          }
         }
       }
     }
