@@ -136,6 +136,60 @@ export function isBinaryCareerPrompt(userInput: string): boolean {
   return BINARY_CAREER_PROMPT_PATTERNS.some(p => p.test(userInput));
 }
 
+// ─── Grief/validation detection ───────────────────────────────────────────────
+//
+// Grief, loss, and personal-validation prompts do not contain a decision to
+// bound, a branch to write, or a "concrete action today". The LLM correctly
+// produces acknowledgment-focused output for these prompts. Forcing
+// conditional_reasoning, decision_boundary, and concrete_action onto that output
+// produces false structural failures that trigger the FOQG withhold kill chain.
+
+const GRIEF_VALIDATION_SIGNALS: RegExp[] = [
+  /griev/i,
+  /mourn/i,
+  /\bloss\b/i,
+  /am\s+I\s+allowed/i,
+  /is\s+it\s+okay/i,
+  /is\s+it\s+normal/i,
+  /\bvalidate\b/i,
+  /just\s+need\s+someone/i,
+  /permission\s+to/i,
+  /feel\s+this\s+way/i,
+  /is\s+it\s+wrong\s+to\s+feel/i,
+  /am\s+I\s+crazy/i,
+  /am\s+I\s+bad\s+for/i,
+];
+
+const GRIEF_DECISION_AXIS_SIGNALS: RegExp[] = [
+  /\bshould\s+I\b/i,
+  /\bshall\s+I\b/i,
+  /\bought\s+I\b/i,
+  /\bis\s+it\s+better\s+to\b/i,
+  /\bwhich\s+should\b/i,
+  /\bdo\s+I\b/i,
+  /\bwould\s+it\s+be\s+better\b/i,
+  /\bis\s+it\s+worth\b/i,
+];
+
+/**
+ * Returns true when the user's prompt is a grief, loss, or personal-validation
+ * request that contains no decision-axis signal. For these prompts the LLM
+ * correctly omits conditional_reasoning, decision_boundary, and concrete_action
+ * — all of which are only appropriate for decision-shaped prompts. The fast-pass
+ * bypasses all three structural requirements.
+ * Exported for unit testing.
+ */
+export function isGriefValidationPrompt(
+  routeFamily: string | null | undefined,
+  promptText: string,
+): boolean {
+  if (routeFamily !== "personal_advisory_reflection") return false;
+  if (!promptText) return false;
+  const hasDecisionSignal = GRIEF_DECISION_AXIS_SIGNALS.some(p => p.test(promptText));
+  if (hasDecisionSignal) return false;
+  return GRIEF_VALIDATION_SIGNALS.some(p => p.test(promptText));
+}
+
 export interface PersonalAdvisoryStructureResult {
   hasConditionalReasoning: boolean;
   hasDecisionBoundary: boolean;
@@ -146,6 +200,8 @@ export interface PersonalAdvisoryStructureResult {
   canonicalFastPass?: boolean;
   /** True when the binary career fast-pass was applied (M-10). */
   binaryCareerFastPass?: boolean;
+  /** True when the grief/validation fast-pass was applied. */
+  griefValidationFastPass?: boolean;
 }
 
 export function checkPersonalAdvisoryStructure(
@@ -736,7 +792,7 @@ export interface PersonalAdvisoryGateResult {
 export interface PersonalAdvisoryGateLog {
   sessionId: number | null | undefined;
   routeFamily: string | null | undefined;
-  path: "skipped" | "natural_pass" | "canonical_pass" | "binary_fast_pass" | "expansion_used" | "fallback_degraded";
+  path: "skipped" | "natural_pass" | "canonical_pass" | "binary_fast_pass" | "grief_fast_pass" | "expansion_used" | "fallback_degraded";
   listicleDetected: boolean;
   canonicalFastPass: boolean;
   binaryCareerFastPass: boolean;
@@ -858,6 +914,46 @@ export async function runPersonalAdvisoryQualityGate(
         gateLog: binaryGateLog,
       };
     }
+  }
+
+  // Grief/validation fast-pass — for grief, loss, or personal-validation prompts
+  // containing no decision-axis signal. The LLM correctly omits conditional_reasoning,
+  // decision_boundary, and concrete_action for acknowledgment-focused output;
+  // forcing those requirements triggers false structural failures and the FOQG
+  // withhold kill chain.
+  const isGriefValidation = isGriefValidationPrompt(routeFamily, userInput);
+  if (isGriefValidation && !listicleResult.isListicle) {
+    const griefGateLog: PersonalAdvisoryGateLog = {
+      sessionId,
+      routeFamily,
+      path: "grief_fast_pass",
+      listicleDetected: false,
+      canonicalFastPass: structureResult.canonicalFastPass ?? false,
+      binaryCareerFastPass: false,
+      expansionFired: false,
+      usedFallback: false,
+      degraded: false,
+      missingElements: structureResult.missingElements,
+    };
+    console.log(`[ADVISORY-GATE] ${JSON.stringify(griefGateLog)}`);
+    return {
+      output,
+      gateRan: true,
+      expansionAttempted: false,
+      expansionFired: false,
+      usedFallback: false,
+      degraded: false,
+      structureResult: {
+        ...structureResult,
+        passesStructureCheck: true,
+        missingElements: [],
+        griefValidationFastPass: true,
+      },
+      listicleResult,
+      expansionReason: null,
+      binaryCareerFastPass: false,
+      gateLog: griefGateLog,
+    };
   }
 
   // Canonical fast-pass (only reaches here when NOT a listicle — M-9 ordering)
