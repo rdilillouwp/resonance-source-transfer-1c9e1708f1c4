@@ -2,7 +2,7 @@ import { db, retryQuery } from "./db";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts, sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
-import { isRuntimeAttributionEnabled as __isAttribOn } from "./lib/runtime/feature-flags";
+import { featureFlags as __ff } from "./lib/runtime/feature-flags";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
@@ -970,6 +970,14 @@ export interface IStorage {
    */
   mergeRoutingDecisionTrace(sessionId: number, fields: Record<string, unknown>): Promise<void>;
   /**
+   * Task #2171 — Atomic nested JSONB merge for sub-objects inside `adaptive_intelligence`.
+   * Sets `adaptive_intelligence[subsystem][key] = value` without any application-level
+   * read-modify-write cycle — pure SQL, safe under concurrent writes from different
+   * execution paths (phase executor, quality gate, synthesis IIFE).
+   * Both `subsystem` and `key` must be internal constants, never user input.
+   */
+  mergeAdaptiveSubsystemEntry(sessionId: number, subsystem: string, key: string, value: unknown): Promise<void>;
+  /**
    * Task #1376 Fix-C — TASK521 transactional withhold writer.
    *
    * Atomically writes `withheldContent` to `synthesized_output` AND merges
@@ -1358,6 +1366,11 @@ export class DatabaseStorage implements IStorage {
       protocolVersion: session.protocolVersion || "1.1",
       verificationId,
     }).returning();
+    db.insert(auditLogs).values({
+      sessionId: created.id,
+      action: "session_created",
+      details: { sessionId: created.id, timestamp: new Date().toISOString() },
+    }).catch(err => console.error(`[audit] Failed to write session_created for session ${created.id}:`, err));
     db.insert(auditLogs).values({
       sessionId: created.id,
       action: "session_shielded_mode",
@@ -2454,12 +2467,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(phaseExecutions.createdAt));
   }
 
-  async getAuditLogs(sessionId?: number, _limit?: number): Promise<AuditLog[]> {
+  async getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]> {
+    const cap = Math.min(limit ?? 1000, 5000);
     return retryQuery(async () => {
       let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).$dynamic();
       if (sessionId) {
         query = query.where(eq(auditLogs.sessionId, sessionId));
       }
+      query = query.limit(cap);
       const rows = await query as AuditLog[];
       return rows;
     }, 3, `getAuditLogs(${sessionId ?? "all"})`);
@@ -2939,7 +2954,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getLogSessions(): Promise<LogSession[]> {
-    return await db.select().from(logSessions).orderBy(asc(logSessions.startDate));
+    return await db.select().from(logSessions).orderBy(asc(logSessions.startDate)).limit(1000);
   }
 
   async createLogSession(data: InsertLogSession): Promise<LogSession> {
@@ -7004,6 +7019,26 @@ export class DatabaseStorage implements IStorage {
     `);
   }
 
+  async mergeAdaptiveSubsystemEntry(sessionId: number, subsystem: string, key: string, value: unknown): Promise<void> {
+    const jsonValue = JSON.stringify(value);
+    await db.execute(sql`
+      UPDATE sessions
+      SET adaptive_intelligence = (
+            COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb)
+            || jsonb_build_object(
+                 ${subsystem},
+                 COALESCE(
+                   (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb))->${subsystem},
+                   '{}'::jsonb
+                 )
+                 || jsonb_build_object(${key}, ${jsonValue}::jsonb)
+               )
+          )::json,
+          updated_at = NOW()
+      WHERE id = ${sessionId}
+    `);
+  }
+
   // Task #961: persist the typed ArtifactDocument and its discrete
   // falsifiability fields atomically. Idempotent: callers may invoke this
   // repeatedly with identical content; the row simply re-writes.
@@ -8611,10 +8646,9 @@ function __wrapSessionWriter<
     // Cheap gate FIRST. When the flag is OFF the wrapper is a single
     // boolean check + tail-call to the original — no Date.now(), no
     // try/finally bookkeeping, zero allocations beyond what the
-    // original method already does. Routed through the shared parser
-    // (`isRuntimeAttributionEnabled`) so `1`/`true`/`on`/`yes` all
-    // enable identically across every instrumentation site.
-    if (!__isAttribOn()) {
+    // original method already does. Uses the canonical featureFlags
+    // accessor so `1`/`true`/`on`/`yes` all enable identically.
+    if (!__ff.runtimeAttributionEnabled) {
       return orig(sessionId, ...rest);
     }
     const t0 = Date.now();

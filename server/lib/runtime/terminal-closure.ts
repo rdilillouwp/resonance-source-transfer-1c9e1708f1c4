@@ -65,6 +65,13 @@ export interface EnsureCanonicalTerminalClosureResult {
   persisted: boolean;
   attempted: boolean;
   publicationState?: string;
+  /**
+   * True when `skipped: true` is caused by an infrastructure failure (storage
+   * unavailable, DB read error) rather than an expected idempotency skip
+   * (session already closed, non-intervening status). Callers that suppress
+   * expected skips must still alert on infrastructure failures.
+   */
+  infrastructureFailure?: boolean;
 }
 
 const TERMINAL_STATUSES_WITH_EXPECTED_PUBLICATION = new Set([
@@ -131,7 +138,7 @@ export async function ensureCanonicalTerminalClosure(
       `[TERMINAL-CLOSURE] session=${sessionId}: failed to resolve storage singleton:`,
       importErr instanceof Error ? importErr.message : String(importErr),
     );
-    return { skipped: true, skipReason: "storage_unavailable", persisted: false, attempted: false };
+    return { skipped: true, skipReason: "storage_unavailable", persisted: false, attempted: false, infrastructureFailure: true };
   }
 
   const auditLog = async (action: string, details: Record<string, unknown>): Promise<void> => {
@@ -157,7 +164,7 @@ export async function ensureCanonicalTerminalClosure(
       skipReason: "session_read_error",
       errorMessage: readErr instanceof Error ? readErr.message : String(readErr),
     });
-    return { skipped: true, skipReason: "session_read_error", persisted: false, attempted: false };
+    return { skipped: true, skipReason: "session_read_error", persisted: false, attempted: false, infrastructureFailure: true };
   }
 
   if (!sess) {

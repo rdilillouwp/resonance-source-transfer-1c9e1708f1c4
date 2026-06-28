@@ -43,16 +43,33 @@ const PHASE_CALL_TIMEOUT_MS = 180_000;
 
 // Task #1491 — exponential back-off constants for transient-error retries.
 const RETRY_BACKOFF_BASE_MS = 1_000;
-const RETRY_BACKOFF_MAX_MS = 8_000;
+// Non-429 transient errors (5xx, network timeout): 30s ceiling gives providers
+// adequate recovery time and spaces retries across multiple rate-limit windows.
+const TRANSIENT_BACKOFF_MAX_MS = 30_000;
 // Rate limit (429) windows reset on 60s boundaries. The standard transient
-// backoff ceiling of 8s is far too short — all retries fire inside the same
-// window and also 429. Use a 60s floor and honour the provider's Retry-After
-// header when present.
+// backoff ceiling is far too short — all retries fire inside the same window
+// and also 429. Use a 60s floor and honour the provider's Retry-After header.
 const RATE_LIMIT_BACKOFF_FLOOR_MS = 60_000;
 const RATE_LIMIT_BACKOFF_MAX_MS = 90_000;
 
-function retryBackoffDelayMs(attempt: number): number {
-  return Math.min(RETRY_BACKOFF_BASE_MS * Math.pow(2, attempt), RETRY_BACKOFF_MAX_MS);
+// Task #2172 — In-process circuit breaker for (provider, model) pairs.
+// After CIRCUIT_FAIL_THRESHOLD consecutive non-rate-limit/non-credit errors
+// the circuit opens. All calls fail fast for CIRCUIT_RECOVERY_MS, then one
+// probe is allowed through (half-open). On success the circuit closes and
+// the failure counter resets.
+const CIRCUIT_FAIL_THRESHOLD = 5;
+const CIRCUIT_RECOVERY_MS = 60_000;
+interface _CircuitState { consecutiveFails: number; openedAt: number; isOpen: boolean; }
+const _circuitBreaker = new Map<string, _CircuitState>();
+
+/**
+ * Full-jitter exponential backoff for transient (non-429) provider errors.
+ * Returns a value in [0, min(cap, base * 2^attempt)]. The uniform random
+ * spread ensures concurrent sessions do not synchronize retries into a
+ * thundering herd against an already-stressed provider.
+ */
+function retryBackoffDelayMs(attempt: number, cap = TRANSIENT_BACKOFF_MAX_MS): number {
+  return Math.floor(Math.random() * Math.min(cap, RETRY_BACKOFF_BASE_MS * Math.pow(2, attempt)));
 }
 
 function isRateLimitError(error: unknown): boolean {
@@ -83,6 +100,39 @@ function rateLimitBackoffMs(error: unknown): number {
 
 function sleepMs(ms: number): Promise<void> {
   return new Promise<void>(resolve => setTimeout(resolve, ms));
+}
+
+function _circuitKey(provider: string, model: string): string {
+  return `${provider}:${model}`;
+}
+function _isCircuitOpen(key: string): boolean {
+  const s = _circuitBreaker.get(key);
+  if (!s?.isOpen) return false;
+  if (Date.now() - s.openedAt >= CIRCUIT_RECOVERY_MS) {
+    // Half-open: allow one probe through and reset counters.
+    s.isOpen = false;
+    s.consecutiveFails = 0;
+    return false;
+  }
+  return true;
+}
+function _recordCircuitSuccess(key: string): void {
+  const s = _circuitBreaker.get(key);
+  if (s) { s.consecutiveFails = 0; s.isOpen = false; }
+}
+function _recordCircuitFailure(key: string, sessionId: number, phaseId: string): void {
+  const s = _circuitBreaker.get(key) ?? { consecutiveFails: 0, openedAt: 0, isOpen: false };
+  s.consecutiveFails += 1;
+  if (!s.isOpen && s.consecutiveFails >= CIRCUIT_FAIL_THRESHOLD) {
+    s.isOpen = true;
+    s.openedAt = Date.now();
+    console.error(
+      `[circuit-breaker] Circuit opened for ${key}: ${s.consecutiveFails} consecutive` +
+      ` non-transient failures. Fast-failing for ${CIRCUIT_RECOVERY_MS / 1000}s.` +
+      ` session=${sessionId} phase=${phaseId}`,
+    );
+  }
+  _circuitBreaker.set(key, s);
 }
 
 function redactId(id: string | number): string {
@@ -862,6 +912,14 @@ export async function executeWithRetry(
       // re-confirm acceptance and the next iteration of the retry loop
       // exits via the `validation.passed` branch.
     } else try {
+      // Task #2172 — Circuit breaker: fail fast when this (provider, model) pair
+      // has accumulated consecutive non-transient failures.
+      if (_isCircuitOpen(_circuitKey(activeProvider, ctx.model ?? ""))) {
+        throw new Error(
+          `[circuit-breaker] Provider circuit open for ${activeProvider}/${ctx.model ?? "unknown"}: ` +
+          `failing fast after ${CIRCUIT_FAIL_THRESHOLD}+ consecutive errors`,
+        );
+      }
       // Task #902 — dynamic, per-phase max-token budget. Falls back to the
       // legacy flat 25 000 reservation when BENCH_DISABLE_DYNAMIC_TOKENS=1.
       // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
@@ -892,6 +950,7 @@ export async function executeWithRetry(
       completionTokens += callResult.completionTokens;
       model = callResult.model;
       pushReceipt(callResult.providerRequestId, callResult.providerResponseBody);
+      _recordCircuitSuccess(_circuitKey(activeProvider, ctx.model ?? ""));
 
       if (ctx.signal?.aborted) {
         throw new Error(`Phase ${phase.id} aborted by signal after model call`);
@@ -988,6 +1047,12 @@ export async function executeWithRetry(
       finishReasonForValidation = lastFinishReason;
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
+      // Task #2172 — Record circuit failure for persistent non-transient provider errors.
+      // Rate-limit errors and credit exhaustion are handled by their own backoff/failover
+      // mechanisms and must NOT count toward the circuit-breaker threshold.
+      if (!isRateLimitError(error) && !isCreditsExhaustedError(error)) {
+        _recordCircuitFailure(_circuitKey(activeProvider, ctx.model ?? ""), ctx.sessionId, phase.id);
+      }
       if (error instanceof ProtocolLeakageError) {
         const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
         const reason = `PROTOCOL_ISOLATION_BREACH: ${error.violation} (matched in ${error.messageRole} message)`;

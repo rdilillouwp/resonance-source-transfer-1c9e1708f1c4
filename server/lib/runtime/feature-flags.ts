@@ -331,14 +331,16 @@ export const featureFlags = {
    * if R6 now passes. Prevents ~55 sessions per audit window from being
    * incorrectly held as advisory due to stale pre-repair field projections.
    *
-   * Default OFF. Enable with `R6_TIMING_FIX_ENABLED=1`.
+   * Default ON as of audit fix. Set `R6_TIMING_FIX_ENABLED=0` to disable.
+   * Corrects advisory hold bug where ~55 sessions per audit window were
+   * incorrectly held as advisory due to stale pre-repair field projections.
    *
    * Non-cached: re-read on every access (live kill switch) so operators can
    * flip the switch at runtime without a process restart — mirroring the
    * synthesisNormalizationV1 / deliveryTiersV1 pattern.
    */
   get r6TimingFixEnabled(): boolean {
-    return readBoolEnv("R6_TIMING_FIX_ENABLED", false);
+    return readBoolEnv("R6_TIMING_FIX_ENABLED", true);
   },
   /**
    * REASONING_ESCALATION_ENABLED — gates optional o3 escalation for the
@@ -502,6 +504,27 @@ export const benchKillSwitches = {
  */
 export function isWebGroundingEnabled(): boolean {
   return flag("WEB_GROUNDING_ENABLED", false);
+}
+
+/**
+ * Task #2165 — Synthesis recovery as default synthesis layer.
+ *
+ * Named export avoids TypeScript inference edge-cases with getter
+ * properties on a large object literal.
+ *
+ * When ON, the synthesis recovery ladder is triggered proactively —
+ * not only on BREACH_OUTPUT_COLLAPSE — for sessions whose output length
+ * falls below twice the absolute minimum threshold. This makes the recovery
+ * path the DEFAULT quality layer for near-breach outputs rather than a
+ * last-resort fallback. Cost impact: sessions in the 750–1500 char output
+ * range will pay a second synthesis attempt; sessions above 1500 chars
+ * are unaffected.
+ *
+ * Kill switch: SYNTHESIS_RECOVERY_PROACTIVE=0 (or unset) keeps existing
+ * breach-only behavior. Enable with SYNTHESIS_RECOVERY_PROACTIVE=1.
+ */
+export function isSynthesisRecoveryProactive(): boolean {
+  return flag("SYNTHESIS_RECOVERY_PROACTIVE", false);
 }
 
 /** Test-only: reset cached flag values so env changes are re-read. */

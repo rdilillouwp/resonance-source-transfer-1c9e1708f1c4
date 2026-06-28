@@ -78,7 +78,8 @@ export interface PreservedTuple {
     | "publication_state_withheld"
     | "publication_state_certified"
     | "preserved_existing_tuple"
-    | "default_certified_delivered";
+    | "default_certified_delivered"
+    | "invariant_breach_no_state";
 }
 
 /**
@@ -159,5 +160,17 @@ export function derivePreservedCanonicalTuple(
     return wrap(source.finalStatus, source.outputStatus, "preserved_existing_tuple");
   }
 
-  return wrap("certified", "delivered", "default_certified_delivered");
+  // ─── Finalization invariant: no fallback may manufacture terminal state (#2169) ─
+  // If we reach this point, the session has neither a canonical publication_state
+  // nor a prior (finalStatus, outputStatus) tuple. Defaulting to (certified, delivered)
+  // would silently badge any indeterminate session as the highest trust level — a
+  // data-integrity violation. Emit a structured error and return the safe failing tuple.
+  console.error("[canonical-tuple] INVARIANT BREACH: no publication_state and no prior tuple", {
+    event: "canonical_tuple_invariant_breach",
+    finalStatus: source.finalStatus,
+    outputStatus: source.outputStatus,
+    publicationState: source.publicationState,
+    publicationReasonCode: source.publicationReasonCode,
+  });
+  return wrap("failed", "withheld", "invariant_breach_no_state");
 }

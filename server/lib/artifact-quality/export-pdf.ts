@@ -20,10 +20,32 @@ export async function renderArtifactAsPdf(input: ArtifactDocument): Promise<Buff
   return new Promise((resolve, reject) => {
     try {
       const pdf = new PDFDocument({ size: "LETTER", margin: 54 });
+      const MAX_PDF_BYTES = 50 * 1024 * 1024; // 50 MB ceiling — prevents heap exhaustion on large sessions
       const chunks: Buffer[] = [];
-      pdf.on("data", (c: Buffer) => chunks.push(c));
-      pdf.on("end", () => resolve(Buffer.concat(chunks)));
-      pdf.on("error", reject);
+      let totalBytes = 0;
+      let settled = false;
+      const safeReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        pdf.removeAllListeners("data");
+        pdf.removeAllListeners("end");
+        pdf.removeAllListeners("error");
+        reject(err);
+      };
+      pdf.on("data", (c: Buffer) => {
+        totalBytes += c.length;
+        if (totalBytes > MAX_PDF_BYTES) {
+          safeReject(new Error(`[export-pdf] PDF size exceeded ${MAX_PDF_BYTES} byte limit`));
+          return;
+        }
+        chunks.push(c);
+      });
+      pdf.on("end", () => {
+        if (settled) return;
+        settled = true;
+        resolve(Buffer.concat(chunks));
+      });
+      pdf.on("error", (err: Error) => safeReject(err));
 
       const ev = doc.executiveVerdict;
       const ct = doc.confidenceAndTrust;

@@ -1,6 +1,6 @@
 import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
-import { isWebGroundingEnabled, featureFlags } from "./feature-flags";
+import { isWebGroundingEnabled, isSynthesisRecoveryProactive, featureFlags } from "./feature-flags";
 import { fetchWebEvidence } from "./web-grounding";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
 type _V2Env = { finalAnswer?: string | null; sourceAnswerType?: string | null; publicationState?: string | null } | null | undefined;
@@ -86,7 +86,7 @@ import {
   emitInvariantViolationCaught,
 } from "./publication-lifecycle-audit";
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
-import { checkOutputIntegrityGate } from "./output/output-integrity-gate";
+import { checkOutputIntegrityGate, ABSOLUTE_MIN_CHARS } from "./output/output-integrity-gate";
 import { hasAllRequiredSections } from "./synthesis-quality-utils";
 // synthesis-recovery-ladder and final-answer-synthesizer are intentionally NOT
 // imported here at module level. They pull in large AI SDK modules (OpenAI,
@@ -1169,8 +1169,26 @@ export async function persistCanonicalTerminalState(
           publicationState: v2Pub,
           synthesisStatus: _synthStatusForGate,
         });
-        if (_integrityResult.breach) {
-          console.error(
+        // Task #2165 — Synthesis recovery as default synthesis layer.
+        // When SYNTHESIS_RECOVERY_PROACTIVE=1 and the output passes the integrity gate
+        // but is shorter than 2× the absolute minimum (near-breach zone), log the
+        // proactive recovery eligibility so operators can monitor near-breach sessions.
+        // The recovery ladder is re-invoked for near-breach outputs via the branch below.
+        const _isProactiveRecovery = !_integrityResult.breach
+          && isSynthesisRecoveryProactive()
+          && typeof _integrityResult.outputLen === "number"
+          && _integrityResult.outputLen > 0
+          && _integrityResult.outputLen < 2 * ABSOLUTE_MIN_CHARS;
+        if (_isProactiveRecovery) {
+          console.info(
+            `[SYNTHESIS-RECOVERY][PROACTIVE] session=${sessionId} ` +
+            `near-breach output (len=${_integrityResult.outputLen}, threshold=${2 * ABSOLUTE_MIN_CHARS}): ` +
+            `SYNTHESIS_RECOVERY_PROACTIVE enabled — triggering recovery ladder proactively. pub=${v2Pub}`,
+          );
+        }
+
+        if (_integrityResult.breach || _isProactiveRecovery) {
+          if (_integrityResult.breach) console.error(
             `[OUTPUT-INTEGRITY][RUNTIME][BREACH] session=${sessionId} ` +
             `BREACH_OUTPUT_COLLAPSE detected — invoking synthesis recovery ladder before downgrade. ` +
             `pub=${v2Pub} outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
@@ -3781,6 +3799,44 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   }
 
   const result = await computeFinalizationGate(sessionId);
+
+  // Task #2162 — Contested tradeoff detection.
+  // A "contested tradeoff" session is one where the analysis produced a
+  // deliverable output (advisory publication) but certification was blocked
+  // by one or more quality signals — meaning different quality gates disagreed
+  // on the output's trustworthiness. Contrast with a clean "advisory" session
+  // (no cert-forbidden reasons; simply not enough signal to certify) and a
+  // "withheld" session (output not deliverable at all).
+  //
+  // Detecting this condition enables operators to monitor sessions where the
+  // analysis is useful but internally contested, and to surface them for
+  // manual review or stricter quality thresholds.
+  //
+  // Implementation: fire-and-forget to adaptiveIntelligence. Non-fatal.
+  const _isContestedTradeoff =
+    result.finalStatus !== "failed" &&
+    result.outputStatus !== "withheld" &&
+    result.outputStatus !== "hardlocked" &&
+    (result.details.certificationForbiddenReasons?.length ?? 0) > 0 &&
+    (result.details.forcedDegradedReasons?.length ?? 0) > 0;
+  if (_isContestedTradeoff) {
+    console.info(
+      `[FINALIZATION-GATE][CONTESTED-TRADEOFF] session=${sessionId} ` +
+      `publication=${result.finalStatus} output=${result.outputStatus}: ` +
+      `certForbidden=[${result.details.certificationForbiddenReasons?.join("; ")}] ` +
+      `forcedDegraded=[${result.details.forcedDegradedReasons?.join("; ")}]`,
+    );
+    storage.updateSessionAdaptiveIntelligence(sessionId, {
+      contestedTradeoffDetected: true,
+      contestedTradeoffReasons: [
+        ...(result.details.certificationForbiddenReasons ?? []),
+        ...(result.details.forcedDegradedReasons ?? []),
+      ],
+    }).catch((e: unknown) => console.warn(
+      `[FINALIZATION-GATE] session=${sessionId}: contested-tradeoff AI stamp failed (non-fatal):`,
+      e instanceof Error ? e.message : String(e),
+    ));
+  }
 
   // Task #1376 Fix-C (sub-fix 2): Distinguish safety-critical post-delivery wipes from
   // the TASK521-frozen path. Both return outputStatus="withheld" from computeFinalizationGate,

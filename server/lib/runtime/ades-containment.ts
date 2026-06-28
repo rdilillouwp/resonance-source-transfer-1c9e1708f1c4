@@ -1,6 +1,21 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // ADES CONTAINMENT — Task #607
 //
+// Task #2163 — Architectural split note (implementation deferred):
+//   This module currently mixes two distinct responsibilities:
+//   (A) ADES EXECUTION — state-machine transitions, contradiction scan,
+//       decision-space repair, artifact-class gating, and withhold-path
+//       enforcement. These run during active synthesis and must complete
+//       before publication decisions are made.
+//   (B) ADES WIPE — post-publication ADES state cleanup, resetting
+//       per-session containment state after the output has been committed.
+//       Currently coupled into the same module and triggered at finalization.
+//   When the split is implemented, responsibility (A) moves to ades-execution.ts
+//   and responsibility (B) moves to ades-wipe.ts. The ADES_VERSION constants
+//   and shared types remain in ades-constants.ts. Dependency direction:
+//   ades-execution.ts → ades-constants.ts; ades-wipe.ts → ades-constants.ts.
+//   Neither execution nor wipe may import from the other.
+//
 // Defines explicit ADES internal containment states, contradiction scan,
 // decision-space repair, artifact-class gating, withhold path, and output
 // overwrite guard.

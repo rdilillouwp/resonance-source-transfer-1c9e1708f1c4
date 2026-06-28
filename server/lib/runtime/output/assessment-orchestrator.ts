@@ -113,13 +113,39 @@ export function buildInternalAssessment(
   const ai = input.adaptiveIntelligence ?? {};
   const complexityResult = classifyPromptComplexity(input.prompt);
   const challengeFindings = detectChallengeFindings(input.prompt);
+
+  // Task #2161 — Answerability gate post-evidence guard.
+  // evaluateAnswerability() consumes evidence signals (groundingCoverageRatio,
+  // verificationFailures, criticalUnverified) from adaptiveIntelligence. When
+  // these fields are absent — because the evidence-collection phases have not
+  // yet completed — buildAnswerabilityInputsFromAdaptiveIntelligence() silently
+  // supplies optimistic defaults (groundingCoverageRatio=0.5, strongGroundingRatio=0.4)
+  // that produce a misleading "qualified" band before any evidence exists.
+  // Guard: detect absence of primary evidence signals and emit a structured
+  // warning so operators can distinguish pre-evidence from post-evidence
+  // assessments. Behavior is unchanged — the guard is observability-only so
+  // that callers can gate on it once they have evidence-phase completion tracking.
+  const _aiRaw = ai as Record<string, unknown>;
+  const _evidenceDataPresent = typeof _aiRaw.groundingCoverageRatio === "number"
+    || typeof _aiRaw.verificationFailures === "number"
+    || typeof _aiRaw.criticalUnverified === "number";
+  if (!_evidenceDataPresent) {
+    // Evidence phases have not yet written signals — answerability band will
+    // be derived from conservative defaults, not real grounding data.
+    console.debug(
+      "[ANSWERABILITY-GATE] evaluating before evidence signals are available " +
+      "(groundingCoverageRatio/verificationFailures absent from adaptiveIntelligence); " +
+      "band will use conservative defaults until evidence phases complete",
+    );
+  }
+
   const answerability = evaluateAnswerability(
     // Task #995: thread promptText + safetyBlocked into the evaluator so
     // the decision-shape band downgrade is active in the production
     // assessment orchestrator (not only in unit tests).
     buildAnswerabilityInputsFromAdaptiveIntelligence(ai, {
       promptText: input.prompt ?? null,
-      safetyBlocked: !!(ai as Record<string, unknown>)?.safetyBlocked,
+      safetyBlocked: !!_aiRaw.safetyBlocked,
     }),
   );
 

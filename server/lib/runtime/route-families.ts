@@ -540,6 +540,36 @@ const SIGNAL_WEIGHT: Record<RouteFamilyId, number> = {
   personal_advisory_reflection: 0.8,
 };
 
+// ── Task #2166: Semantic intent classifier ───────────────────────────────
+// Returns additive score boosts keyed by RouteFamilyId based on the grammatical
+// and rhetorical INTENT of the input, independent of domain vocabulary.
+// Boosts are small (≤0.15) so they only tip borderline keyword-score races —
+// they cannot override a decisive keyword winner.
+function _detectSemanticIntent(input: string): Partial<Record<RouteFamilyId, number>> {
+  const boosts: Partial<Record<RouteFamilyId, number>> = {};
+  const first300 = input.slice(0, 300);
+
+  // "Should I / Should we / Is it ethical / Is it moral / Is it right" opener
+  // → signals a normative decision question, boosting ethics/tradeoff family.
+  if (/^\s*(should\s+(?:i|we|one)\b|is\s+it\s+(?:ethical|moral|right|wrong|okay|acceptable|fair|just)\b)/i.test(first300)) {
+    boosts.decision_ethics_tradeoff = 0.12;
+  }
+
+  // "How do I cope / What should I do about my / How can I deal with my"
+  // → signals a first-person personal-coping question, boosting PAR family.
+  if (/^\s*(?:how\s+(?:do|should|can)\s+i\s+(?:cope|deal|handle|manage|process|get\s+through|move\s+(?:forward|on))|what\s+should\s+i\s+do\s+(?:about|with|when\s+i))/i.test(first300)) {
+    boosts.personal_advisory_reflection = 0.12;
+  }
+
+  // "How do I fix / debug / implement / build / deploy / configure / integrate"
+  // → signals a technical how-to question, boosting software/diagnostic family.
+  if (/^\s*how\s+(?:do\s+i|to)\s+(?:fix|debug|implement|build|create|configure|deploy|integrate|connect|set\s+up|install|migrate|refactor|test|run)\b/i.test(first300)) {
+    boosts.diagnostic_software_architecture = 0.10;
+  }
+
+  return boosts;
+}
+
 function scoreFamily(input: string, family: RouteFamilyDefinition): { score: number; matchedSignals: string[] } {
   const matchedSignals: string[] = [];
   const patterns = family.signalPatterns;
@@ -652,6 +682,25 @@ export function classifyRouteFamily(
     ) {
       scores.diagnostic_software_architecture.score = Math.max(scores.diagnostic_software_architecture.score, 0.8);
       scores.diagnostic_software_architecture.matchedSignals.push("analysis_type_technical_signal");
+    }
+  }
+
+  // ── Task #2166: Semantic intent classifier ───────────────────────────────
+  // Detects question INTENT from grammatical / rhetorical structure, independent
+  // of domain-specific vocabulary. Keyword scoring (scoreFamily above) captures
+  // DOMAIN; this layer captures INTENT. Boosts are additive on top of keyword
+  // scores and are intentionally small (≤0.15) to avoid overriding clear
+  // keyword wins — they only shift the outcome when keyword scores are close.
+  //
+  // Intent → family mappings:
+  //   "Should I / Is it ethical / Is it moral" opener  → decision_ethics_tradeoff
+  //   "How do I cope / What should I do about my..."   → personal_advisory_reflection
+  //   "How do I fix / debug / implement / deploy..."   → diagnostic_software_architecture
+  const _semanticBoost = _detectSemanticIntent(input);
+  for (const [fid, boost] of Object.entries(_semanticBoost) as [RouteFamilyId, number][]) {
+    if (scores[fid]) {
+      scores[fid].score = Math.min(1.0, scores[fid].score + boost);
+      scores[fid].matchedSignals.push(`semantic_intent_boost(+${boost.toFixed(2)})`);
     }
   }
 

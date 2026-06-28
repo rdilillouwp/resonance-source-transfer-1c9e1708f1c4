@@ -366,6 +366,14 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
   app.post("/api/auth/register", async (req: Request, res: Response) => {
     try {
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      const ipRateCheck = await checkLoginRateLimit(`register:${ip}`);
+      if (!ipRateCheck.allowed) {
+        return res.status(429).json({
+          message: "Too many registration attempts. Please try again later.",
+          retryAfterMs: ipRateCheck.retryAfterMs,
+        });
+      }
       const parsed = registerSchema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ message: "Invalid input.", errors: parsed.error.flatten().fieldErrors });
@@ -450,11 +458,13 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
       const account = await storage.getAccountByEmail(normalizedEmail);
       if (!account || !account.passwordHash) {
+        storage.createAuditLog({ sessionId: null, action: "auth_fail", details: { reason: "invalid_credentials", ip } }).catch(() => {});
         return res.status(401).json({ message: "Invalid email or password." });
       }
 
       const valid = await bcrypt.compare(password, account.passwordHash);
       if (!valid) {
+        storage.createAuditLog({ sessionId: null, action: "auth_fail", details: { reason: "invalid_credentials", ip } }).catch(() => {});
         return res.status(401).json({ message: "Invalid email or password." });
       }
 
@@ -484,6 +494,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
           }
 
           if (codeIndex === -1) {
+            storage.createAuditLog({ sessionId: null, action: "auth_fail", details: { reason: "invalid_2fa", ip, accountId: account.id } }).catch(() => {});
             return res.status(401).json({ message: "Invalid 2FA code." });
           }
           const updatedCodes = [...recoveryCodes];

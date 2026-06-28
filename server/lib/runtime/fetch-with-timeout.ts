@@ -20,6 +20,32 @@
 // constants in the consumers (`paypal-service.ts`, `anthropic.ts`,
 // `gemini.ts`, `auth-routes.ts`).
 
+/**
+ * SSRF denylist: returns true if the hostname maps to an RFC 1918 private
+ * address, loopback, or link-local range. This is a hostname-level check;
+ * it does NOT perform post-DNS-resolution IP validation (which would require
+ * a custom DNS resolver). It covers the common SSRF vectors for
+ * user-supplied endpoints (e.g. BYOK provider URLs, webhook targets).
+ */
+function _isBlockedHostname(url: string): boolean {
+  try {
+    const { hostname } = new URL(url);
+    if (hostname === "localhost") return true;
+    if (hostname === "::1") return true;
+    if (/^127\./.test(hostname)) return true;          // 127.0.0.0/8
+    if (/^10\./.test(hostname)) return true;           // 10.0.0.0/8
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(hostname)) return true; // 172.16.0.0/12
+    if (/^192\.168\./.test(hostname)) return true;     // 192.168.0.0/16
+    if (/^169\.254\./.test(hostname)) return true;     // 169.254.0.0/16 (AWS/GCP metadata)
+    if (/^0\./.test(hostname)) return true;            // 0.0.0.0/8
+    if (/^[fF][cCdD]/.test(hostname)) return true;    // IPv6 ULA fc00::/7
+    if (/^[fF][eE][89aAbB]/.test(hostname)) return true; // IPv6 link-local fe80::/10
+    return false;
+  } catch {
+    return true; // unparseable URL → deny by default
+  }
+}
+
 export class FetchTimeoutError extends Error {
   constructor(public readonly label: string, public readonly timeoutMs: number) {
     super(`[${label}] fetch timed out after ${timeoutMs}ms`);
@@ -59,6 +85,12 @@ export async function fetchWithTimeout(
       externalSignal.addEventListener("abort", onAbort, { once: true });
       detachExternal = () => externalSignal.removeEventListener("abort", onAbort);
     }
+  }
+
+  if (_isBlockedHostname(url)) {
+    clearTimeout(timer);
+    if (detachExternal) detachExternal();
+    throw new Error(`[${label}] SSRF denylist: request to private/loopback address blocked (${new URL(url).hostname})`);
   }
 
   try {

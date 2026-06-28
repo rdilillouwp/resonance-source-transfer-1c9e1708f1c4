@@ -296,6 +296,29 @@ function containsEthicsRefusal(output: string): string | null {
   return matched;
 }
 
+/**
+ * Task #2168 — Gate responsibility audit: delivery gate is the FIRST structural
+ * gate in the publication pipeline. Its sole responsibility is to determine
+ * whether a synthesized output payload is structurally deliverable — i.e.,
+ * whether the system may present any output to the requester at all.
+ *
+ * Gate authority and ordering:
+ *   1. runDeliveryGate (THIS GATE) — structural deliverability: non-null output,
+ *      hardlock state, cross-phase referee holds, decision-route output existence.
+ *   2. checkOutputIntegrityGate (finalization-gate.ts) — content quality: char floor,
+ *      relative ratio, placeholder stubs, refusal phrases, boilerplate openers.
+ *   3. computeFinalizationGate (finalization-gate.ts) — certification authority:
+ *      trust score, grounding ratio, contradiction severity, safety block, synthesis
+ *      completion timestamp.
+ *   4. assertCanonicalPublicationStateTuple (canonical-publication-decision.ts) —
+ *      invariant enforcer: final (publicationState, deliveryState) consistency check.
+ *
+ * This gate does NOT: evaluate output quality, assess answerability, check evidence
+ * grounding, compute publication tier, or apply certification logic. Those
+ * responsibilities belong exclusively to gates 2–4 above.
+ *
+ * Pure function — no DB, no I/O, no async operations. Safe to call from any context.
+ */
 export function runDeliveryGate(params: {
   isHardlocked: boolean;
   synthesizedOutput: string | null;
@@ -309,6 +332,14 @@ export function runDeliveryGate(params: {
   lockedRouteFamily?: string | null;
   sessionFailed: boolean;
   routeProfile?: string | null;
+  /**
+   * Task #2164 — Thread original user input through the delivery gate so
+   * downstream logging and diagnostic tooling can correlate structural delivery
+   * decisions with the originating question. This field is observability-only
+   * at the gate level — the gate does NOT use it to alter pass/fail decisions.
+   * Future: may be used for topic-coherence spot-checks in a separate quality pass.
+   */
+  originalUserInput?: string | null;
   // Task #835: structured cross-phase referee hold input. When present and
   // the action is withhold/escalate, the gate produces a structural failure
   // tagged with the canonical CROSS_PHASE_CONTRADICTION_WITHHOLD skip code.

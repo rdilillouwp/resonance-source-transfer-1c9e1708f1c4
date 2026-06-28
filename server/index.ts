@@ -181,7 +181,9 @@ app.use((_req, res, next) => {
     "default-src 'self'",
     isDev
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-      : "script-src 'self' 'unsafe-eval'",
+      : "script-src 'self'",
+    // unsafe-inline required for Google Fonts inline style injection;
+    // nonce-based alternative tracked as future work
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     isDev
@@ -193,6 +195,9 @@ app.use((_req, res, next) => {
     "form-action 'self'",
   ];
   res.setHeader("Content-Security-Policy", directives.join("; "));
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   next();
 });
 
@@ -1419,8 +1424,16 @@ app.use((req, res, next) => {
 })();
 
 process.on("unhandledRejection", (reason, promise) => {
-  console.error("[FATAL] Unhandled promise rejection at:", promise, "reason:", reason);
-  // Do not re-throw — unhandled rejections are logged but do not crash the server.
+  const err = reason instanceof Error ? reason : new Error(String(reason));
+  console.error("[FATAL] Unhandled promise rejection", {
+    event: "unhandled_rejection",
+    message: err.message,
+    stack: err.stack,
+    promise: String(promise),
+  });
+  // Do not crash the server on unhandled rejections — log for investigation.
+  // Critical infrastructure failures (DB pool, retry manager) should surface
+  // here and be visible in structured logs before operator intervention.
 });
 
 process.on("uncaughtException", (err) => {

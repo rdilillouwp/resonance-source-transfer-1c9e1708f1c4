@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isRuntimeAttributionEnabled } from "./feature-flags";
+import { featureFlags } from "./feature-flags";
 import type { AttributionFrame } from "./attribution-context";
 
 // Tracks variable names for which a below-floor clamp warning has already
@@ -493,7 +493,7 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
   // accounting, breaks timing-sensitive tests, and inflates apparent slot
   // occupancy. We resolve modules here, before the slot is taken, so the
   // slot is held only for the duration of fn() itself.
-  const __attribOn = isRuntimeAttributionEnabled();
+  const __attribOn = featureFlags.runtimeAttributionEnabled;
   const __attribStart = __attribOn ? Date.now() : 0;
   let __getAttributionFrame: (() => AttributionFrame | undefined) | null = null;
   let __recordLockWait: ((sid: number, pid: string, ms: number) => void) | null = null;

@@ -135,6 +135,19 @@ function isReasoningUnsupportedError(error: unknown, model: string): boolean {
   return /^(o[1-9]|gpt-5)/i.test(model);
 }
 
+/**
+ * Returns true for OpenAI models that do not accept a `temperature` parameter.
+ * Reasoning-family models (o1, o3, o4-*) and gpt-5-mini reject the field with
+ * a 400. gpt-4o and gpt-5 accept it.
+ */
+function _modelRejectsTemperature(model: string): boolean {
+  const lower = model.toLowerCase();
+  if (lower.includes("gpt-5-mini")) return true;
+  // o1, o1-mini, o3, o3-mini, o4-mini, o4 (reasoning models)
+  if (/^o[1-9](-|$)/.test(lower)) return true;
+  return false;
+}
+
 async function doCall(
   client: OpenAI,
   messages: ModelMessage[],
@@ -158,7 +171,9 @@ async function doCall(
           max_completion_tokens: normalizedParams.maxTokens,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           ...(withFormat && normalizedParams.responseFormat ? { response_format: normalizedParams.responseFormat as any } : {}),
-          ...(temperature !== undefined ? { temperature } : {}),
+          // Models in the o1/o3/o4 reasoning family and gpt-5-mini reject the
+          // temperature parameter and return a 400 if it is present.
+          ...((temperature !== undefined && !_modelRejectsTemperature(model)) ? { temperature } : {}),
         },
         { signal }
       )

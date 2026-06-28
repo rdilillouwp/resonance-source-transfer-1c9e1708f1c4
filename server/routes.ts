@@ -5621,7 +5621,6 @@ export async function registerRoutes(
   app.get("/api/admin/feature-flags", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const { featureFlags: ff } = await import("./lib/runtime/feature-flags");
-    const { isRuntimeAttributionEnabled } = await import("./lib/runtime/feature-flags");
     res.json({
       flags: {
         SYNTHESIS_NORMALIZATION_V1: {
@@ -5638,14 +5637,14 @@ export async function registerRoutes(
         },
         RUNTIME_ATTRIBUTION_ENABLED: {
           envValue: process.env.RUNTIME_ATTRIBUTION_ENABLED ?? null,
-          active: isRuntimeAttributionEnabled(),
+          active: ff.runtimeAttributionEnabled,
         },
       },
       allActive:
         ff.synthesisNormalizationV1 &&
         ff.deliveryTiersV1 &&
         ff.masterCoherenceV1 &&
-        isRuntimeAttributionEnabled(),
+        ff.runtimeAttributionEnabled,
     });
   });
 
@@ -13250,6 +13249,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   });
 
   // --- DOCUMENT UPLOAD (server-side PDF/text extraction, Task #1311) ---
+  /**
+   * Task #2182 — Strip prompt-injection markers embedded in uploaded documents
+   * before the extracted text is stored or consumed by the LLM pipeline.
+   * Targets the most common injection vectors: XML-style role tags, chat-turn
+   * separators, and instruction-block markers used by Llama/Mistral templates.
+   * Sanitization is applied AFTER extraction so the source MIME and structural
+   * parse are unaffected; the provenanceHash is over the sanitized text.
+   */
+  function sanitizeDocumentText(text: string): string {
+    return text
+      .replace(/<\/?system\b[^>]*>/gi, "")
+      .replace(/<\/?user\b[^>]*>/gi, "")
+      .replace(/<\/?assistant\b[^>]*>/gi, "")
+      .replace(/\[INST\]/gi, "")
+      .replace(/\[\/INST\]/gi, "")
+      .replace(/<<SYS>>/gi, "")
+      .replace(/<<\/SYS>>/gi, "")
+      .replace(/\n{1,3}(Human|Assistant)\s*:\s*/g, "\n")
+      .replace(/#{1,6}\s*SYSTEM\s+PROMPT\b/gi, "")
+      .trim();
+  }
+
   const uploadMemory = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 50 * 1024 * 1024 },
@@ -13326,6 +13347,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           return res.status(422).json({ error: "This Word document contains no extractable text. Please paste the text manually." });
         }
       }
+
+      // Task #2182 — Strip prompt-injection markers before provenance capture and storage.
+      extractedText = sanitizeDocumentText(extractedText);
 
       // Task #1325C: capture provenance data from original extracted text BEFORE truncation
       const originalCharCount = extractedText.length;

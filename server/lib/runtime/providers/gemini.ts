@@ -74,7 +74,11 @@ export async function callGemini(
   // here. Pass real computed params; always use the returned (normalized) value.
   const { maxOutputTokens } = normalizeGeminiParams(model, { maxOutputTokens: 8192 });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${userApiKey}`;
+  // Task #2175 — BYOK hardening: move the API key from the URL query parameter
+  // (where it leaks into server access logs, CDN logs, and referer headers) to
+  // the x-goog-api-key request header, which is stripped by TLS termination and
+  // never appears in standard HTTP access logs.
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const requestBody = JSON.stringify({
     ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
     contents,
@@ -125,7 +129,10 @@ export async function callGemini(
         // Task #1104 — composes default 60s ceiling with optional caller signal.
         response = await fetch(url, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": userApiKey,
+          },
           body: requestBody,
           ...sharedFetchInit(),
           signal: localController.signal,

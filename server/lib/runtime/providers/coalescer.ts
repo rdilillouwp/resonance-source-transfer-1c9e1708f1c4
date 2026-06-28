@@ -21,11 +21,21 @@ import { benchKillSwitches } from "../feature-flags";
 import type { ModelCallResult } from "./openai";
 import type { ProviderRequestFingerprint } from "./request-fingerprint";
 
+/**
+ * Zombie watchdog timeout. If an originator promise never settles (hung
+ * provider call that bypasses the phase-level timeout), this forces eviction
+ * of the in-flight entry so subsequent callers are not stuck waiting forever.
+ * Set 20 s above PHASE_CALL_TIMEOUT_MS (180 s) so legitimate slow calls can
+ * always complete before the watchdog fires.
+ */
+const COALESCER_ZOMBIE_TIMEOUT_MS = 200_000;
+
 interface InFlightEntry {
   promise: Promise<ModelCallResult>;
   waiters: number;
   fingerprint: ProviderRequestFingerprint;
   startedAt: number;
+  watchdog: ReturnType<typeof setTimeout>;
 }
 
 const inFlight = new Map<string, InFlightEntry>();
@@ -226,15 +236,27 @@ export async function coalesceInFlight(
 
   metrics.originatorCalls++;
   const promise = executor();
+  // Watchdog: force-evict the entry if the executor never settles. Resolves
+  // before the entry is fully constructed; safe because it only fires if the
+  // `promise.finally` below never runs (i.e. the promise is permanently hung).
+  const watchdog = setTimeout(() => {
+    if (inFlight.get(key) === entry) {
+      inFlight.delete(key);
+      console.warn(`[COALESCER] Zombie eviction: in-flight key …${key.slice(-8)} hung for ${COALESCER_ZOMBIE_TIMEOUT_MS}ms and was force-evicted`);
+    }
+  }, COALESCER_ZOMBIE_TIMEOUT_MS);
   const entry: InFlightEntry = {
     promise,
     waiters: 0,
     fingerprint,
     startedAt: Date.now(),
+    watchdog,
   };
   inFlight.set(key, entry);
   // Always evict on settle so future calls do not join a stale execution.
+  // Cancel the watchdog first — normal settlement needs no force-eviction.
   promise.finally(() => {
+    clearTimeout(entry.watchdog);
     if (inFlight.get(key) === entry) inFlight.delete(key);
   }).catch((err: unknown) => console.warn('[COALESCER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
 

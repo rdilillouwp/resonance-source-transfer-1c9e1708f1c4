@@ -50,6 +50,10 @@ export interface PhaseCacheKey {
   /** Temperature override encoded in the key — different temperatures produce
    *  different outputs and must not share a cache entry. "default" when unset. */
   temperature_key: string;
+  /** Governor complexity tier (LOW/MEDIUM/HIGH). Different tiers apply
+   *  different token budgets and prompt constraints — a cached entry from
+   *  a LOW-tier run must not be reused when the session is upgraded to HIGH. */
+  governor_tier: string;
 }
 
 export interface PhaseCacheEntry {
@@ -81,6 +85,16 @@ export interface PhaseCacheEntry {
 const MAX_ENTRIES_PER_SESSION = 50;
 
 /**
+ * Maximum number of session caches retained in the process-level store.
+ * Each session cache holds up to MAX_ENTRIES_PER_SESSION entries. Without
+ * an upper bound the sessionCaches Map grows linearly with throughput —
+ * sessions that crash before clearSessionCache() is called accumulate
+ * indefinitely. When at capacity, the oldest session entry (by Map insertion
+ * order) is evicted before a new one is created.
+ */
+const MAX_SESSIONS = 500;
+
+/**
  * Maximum age (ms) of a phase cache entry. Entries older than this are
  * treated as stale and evicted on the next access, regardless of whether
  * the formal key components still match. A 4-hour TTL covers the expected
@@ -102,6 +116,11 @@ const sessionCaches = new Map<number, SessionCache>();
 function ensureSession(sessionId: number): SessionCache {
   let s = sessionCaches.get(sessionId);
   if (!s) {
+    if (sessionCaches.size >= MAX_SESSIONS) {
+      // Evict the oldest session (Map insertion-order: first entry is oldest).
+      const oldestKey = sessionCaches.keys().next().value;
+      if (oldestKey !== undefined) sessionCaches.delete(oldestKey);
+    }
     s = { entries: new Map(), invalidations: new Map(), reuseSavedMs: 0, totalHits: 0, totalMisses: 0 };
     sessionCaches.set(sessionId, s);
   }
@@ -174,6 +193,10 @@ export interface ComputeKeyParams {
   temperature?: number;
   routeProfile?: string;
   attachedContent?: string;
+  /** Governor complexity tier for this session. Different tiers use different
+   *  token budgets and prompt constraints — a cached result from a LOW tier
+   *  must not be reused when the session is later classified as HIGH. */
+  governorTier?: string;
 }
 
 export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
@@ -189,6 +212,7 @@ export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
     provider_key: `${p.provider}/${p.model ?? "default"}`,
     route_type: p.routeProfile || "standard",
     temperature_key: p.temperature !== undefined ? String(p.temperature) : "default",
+    governor_tier: p.governorTier ?? "MEDIUM",
   };
 }
 
@@ -227,7 +251,7 @@ export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseC
   const fields: (keyof PhaseCacheKey)[] = [
     "input_hash", "dependency_hash", "prompt_version",
     "validator_version", "phase_logic_version", "handoff_version",
-    "provider_key", "route_type", "temperature_key",
+    "provider_key", "route_type", "temperature_key", "governor_tier",
   ];
   for (const f of fields) {
     if (existing.key[f] !== key[f]) {

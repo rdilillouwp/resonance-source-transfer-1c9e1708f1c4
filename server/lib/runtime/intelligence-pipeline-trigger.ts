@@ -9,6 +9,18 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Count of behavioral event emission failures since process start.
+ * Exposed via /api/runtime-stats so silent losses become detectable.
+ * Fire-and-forget losses that are logged to audit_logs are NOT counted here;
+ * only hard failures that could not be logged at all increment this counter.
+ */
+let behavioralEventDropCount = 0;
+
+export function getBehavioralEventDropCount(): number {
+  return behavioralEventDropCount;
+}
+
 export async function runPostSessionIntelligencePipelines(sessionId: number): Promise<void> {
   try {
     await assembleOutputBundle(sessionId);
@@ -21,7 +33,10 @@ export async function runPostSessionIntelligencePipelines(sessionId: number): Pr
   emitBehavioralEventsForSession(sessionId).catch(async (err: unknown) => {
     try {
       await storage.createAuditLog({ sessionId, action: "behavioral_event_emission_failed", details: { error: errMsg(err) } });
-    } catch (innerErr) { console.error(`[intelligence-pipeline] Failed to log behavioral event emission failure for session ${sessionId}:`, innerErr); }
+    } catch (innerErr) {
+      behavioralEventDropCount++;
+      console.error(`[intelligence-pipeline] Failed to log behavioral event emission failure for session ${sessionId}:`, innerErr);
+    }
   });
 
   runEmergenceDetection(sessionId).catch(async (err: unknown) => {

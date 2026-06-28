@@ -42,7 +42,12 @@ import {
   detectRefusalPhrase,
 } from "./output-quality-patterns";
 
-export const ABSOLUTE_MIN_CHARS = 750;
+// Task #2167 — Make the absolute character floor configurable via environment
+// variable so operators can tune it for non-standard deployment profiles
+// (e.g. short-form advisory use cases). Falls back to 750 (the validated
+// production floor) when the variable is absent or non-numeric.
+const _envFloor = parseInt(process.env.OUTPUT_ABSOLUTE_MIN_CHARS ?? "", 10);
+export const ABSOLUTE_MIN_CHARS: number = Number.isFinite(_envFloor) && _envFloor > 0 ? _envFloor : 750;
 export const BASELINE_SUBSTANTIVE_THRESHOLD = 3_000;
 export const RELATIVE_MIN_RATIO = 0.4;
 

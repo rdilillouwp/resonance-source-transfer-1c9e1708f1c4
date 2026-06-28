@@ -75,7 +75,7 @@ async function __runPhaseWithAttribution<T>(
   // immediately with no Date.now() / no AsyncLocalStorage frame. If either
   // is on, we capture wall-time once and dispatch to the recorders that
   // are actually enabled (each helper short-circuits on its own flag).
-  const attribOn = isRuntimeAttributionEnabled();
+  const attribOn = featureFlags.runtimeAttributionEnabled;
   const perfOn = isPerfInstrumentation1267Enabled();
   if (!attribOn && !perfOn) return fn();
   if (attribOn) __attribRecordPhaseStart(sessionId, phaseId);
@@ -119,7 +119,7 @@ import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
-import { featureFlags, isRuntimeAttributionEnabled } from "./feature-flags";
+import { featureFlags } from "./feature-flags";
 import { detectAdversarialContent, isPromptInjectionInput, checkHasFalseAuthority } from "./final-answer-synthesizer";
 import { isPerfInstrumentation1267Enabled, recordPhase } from "./perf-instrumentation-1267";
 import {
@@ -1838,32 +1838,24 @@ Return ONLY the question text, nothing else.`,
         // NOT overwrite it. Quality gate results are stored in adaptiveIntelligence only.
         console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement recorded (baseline preserved)`);
 
-        const qgAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
         await patchAdaptiveIntelligence(sessionId, {
           qualityGate: { passed: false, issues: preGateResult.issues, outputModified: true },
-          degradedSubsystems: {
-            ...(qgAI.degradedSubsystems as Record<string, unknown> || {}),
-            qualityGate: {
-              degraded: true,
-              severity: "functional",
-              reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
-              timestamp: Date.now(),
-            },
-          },
+        });
+        await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "qualityGate", {
+          degraded: true,
+          severity: "functional",
+          reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+          timestamp: Date.now(),
         });
       } else if (!preGateResult.passed) {
-        const qgAI2 = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
         await patchAdaptiveIntelligence(sessionId, {
           qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
-          degradedSubsystems: {
-            ...(qgAI2.degradedSubsystems as Record<string, unknown> || {}),
-            qualityGate: {
-              degraded: true,
-              severity: "functional",
-              reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
-              timestamp: Date.now(),
-            },
-          },
+        });
+        await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "qualityGate", {
+          degraded: true,
+          severity: "functional",
+          reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+          timestamp: Date.now(),
         });
       }
 
@@ -3074,17 +3066,11 @@ Return ONLY the question text, nothing else.`,
               if (preSynthGlobalCount >= 2) {
                 console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Global recompute cap (2) already reached — proceeding with degraded constraints`);
                 await logSessionEvent(sessionId, "pre_synthesis_global_recompute_exhausted", { globalRecomputeCount: preSynthGlobalCount, action: "proceeding_degraded" });
-                const currentAIForCap = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-                await patchAdaptiveIntelligence(sessionId, {
-                  degradedSubsystems: {
-                    ...(currentAIForCap.degradedSubsystems as Record<string, unknown> || {}),
-                    preSynthesisEnforcement: {
-                      degraded: true,
-                      severity: "functional",
-                      reason: `Global recompute cap reached (${preSynthGlobalCount}/2) — proceeding with degraded constraints`,
-                      timestamp: Date.now(),
-                    },
-                  },
+                await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "preSynthesisEnforcement", {
+                  degraded: true,
+                  severity: "functional",
+                  reason: `Global recompute cap reached (${preSynthGlobalCount}/2) — proceeding with degraded constraints`,
+                  timestamp: Date.now(),
                 });
               } else {
                 const newGlobalCount = preSynthGlobalCount + 1;
@@ -3122,17 +3108,11 @@ Return ONLY the question text, nothing else.`,
                     errors: preSynthResult.errors,
                     action: "proceeding_degraded",
                   });
-                  const currentAIForEarlyExit = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-                  await patchAdaptiveIntelligence(sessionId, {
-                    degradedSubsystems: {
-                      ...(currentAIForEarlyExit.degradedSubsystems as Record<string, unknown> || {}),
-                      preSynthesisEnforcement: {
-                        degraded: true,
-                        severity: "functional",
-                        reason: `Sole-candidate grounding failure — same constraint on retry, early exit: ${preSynthResult.errors.join("; ")}`,
-                        timestamp: Date.now(),
-                      },
-                    },
+                  await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "preSynthesisEnforcement", {
+                    degraded: true,
+                    severity: "functional",
+                    reason: `Sole-candidate grounding failure — same constraint on retry, early exit: ${preSynthResult.errors.join("; ")}`,
+                    timestamp: Date.now(),
                   });
                 } else {
                 synthProgressiveState = {
@@ -3145,17 +3125,11 @@ Return ONLY the question text, nothing else.`,
                 if (!recheck.passed) {
                   console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement still failing after recomputation — proceeding with degraded constraints: ${recheck.errors.join("; ")}`);
                   await logSessionEvent(sessionId, "pre_synthesis_enforcement_degraded", { errors: recheck.errors, action: "proceeding_degraded" });
-                  const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-                  await patchAdaptiveIntelligence(sessionId, {
-                    degradedSubsystems: {
-                      ...(currentAIForDegraded.degradedSubsystems as Record<string, unknown> || {}),
-                      preSynthesisEnforcement: {
-                        degraded: true,
-                        severity: "functional",
-                        reason: `Pre-synthesis enforcement failed after recomputation: ${recheck.errors.join("; ")}`,
-                        timestamp: Date.now(),
-                      },
-                    },
+                  await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "preSynthesisEnforcement", {
+                    degraded: true,
+                    severity: "functional",
+                    reason: `Pre-synthesis enforcement failed after recomputation: ${recheck.errors.join("; ")}`,
+                    timestamp: Date.now(),
                   });
                 } else if (recheck.discardContext) {
                   synthPhaseOutputsWithDiscard = [
@@ -11022,6 +10996,9 @@ async function advanceSessionInner(
     // "no reuse if the user changed what they asked" auditable from the
     // key alone, independent of the processing pipeline.
     attachedContent: userInput,
+    // Governor tier determines token budgets and prompt constraints — a
+    // LOW-tier cached result must never be served to a HIGH-tier call.
+    governorTier,
   });
   const reuseKeyHash = hashCacheKey(reuseKey);
   const reuseLoad = reuseEnabled
@@ -11173,6 +11150,18 @@ async function advanceSessionInner(
       integrity.corruptionDetected = true;
       integrity.corruptedPhases.push(currentPhase.id);
       integrity.corruptionReasons.push(...corruptionCheck.reasons);
+
+      // Task #2174 — Propagate corruption metadata to adaptiveIntelligence so
+      // downstream gates (delivery gate, publication decision, finalization gate)
+      // can inspect which phases were corrupted without re-querying phase results.
+      // Fire-and-forget to avoid blocking the recovery path.
+      void patchAdaptiveIntelligence(sessionId, {
+        corruptionDetected: true,
+        corruptedPhases: integrity.corruptedPhases.slice(),
+      }).catch((err: unknown) => console.warn(
+        `[CORRUPTION] session ${sessionId}: failed to persist corruption metadata (non-fatal):`,
+        err instanceof Error ? err.message : String(err),
+      ));
 
       await logSessionEvent(sessionId, "phase_corruption_detected", {
         phaseId: currentPhase.id,
