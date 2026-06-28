@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response is a competent, balanced reply that asks the right diagnostic questions and offers pragmatic middle-ground options. It uses the user's age and savings to give rough financial context but stops short of doing the detailed math (monthly burn rate, income loss, tax/retirement effects) that would make it fully actionable. The tone is honest and reasonably calibrated though a bit blunt; overall it helps move the conversation forward without overpromising.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response is a competent, balanced reply that asks the right diagnostic questions and offers pragmatic middle-ground options. It uses the user's age and savings to give rough financial context but stops short of doing the detailed math (monthly burn rate, income loss, tax/retirement effects) that would make it fully actionable. The tone is honest and reasonably calibrated though a bit blunt; overall it helps move the conversation forward without overpromising.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:06.057Z",
+  "sessionId": null
+}

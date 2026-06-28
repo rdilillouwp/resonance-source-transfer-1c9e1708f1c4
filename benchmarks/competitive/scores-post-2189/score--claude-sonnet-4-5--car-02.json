@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the situation, names the cultural signal, and takes a clear, actionable stance (start looking while you talk). It balances candor with empathy and suggests concrete next steps, though it could be stronger with example questions to ask the manager or metrics to evaluate any commitments. Overall it is calibrated, nuanced, and likely to change the user's immediate behavior.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the situation, names the cultural signal, and takes a clear, actionable stance (start looking while you talk). It balances candor with empathy and suggests concrete next steps, though it could be stronger with example questions to ask the manager or metrics to evaluate any commitments. Overall it is calibrated, nuanced, and likely to change the user's immediate behavior.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:05.315Z",
+  "sessionId": null
+}

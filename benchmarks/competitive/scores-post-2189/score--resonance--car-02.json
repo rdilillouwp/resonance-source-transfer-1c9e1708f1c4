@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response provided no substantive advice — it was effectively an error notice saying a usable answer wasn't produced. It therefore fails to engage the specifics of the situation, offer any emotionally attuned guidance, weigh trade-offs, or recommend actions. Because it contains no analysis, position, or concrete next steps, it is unhelpful to the person asking and leaves them no better off.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response provided no substantive advice — it was effectively an error notice saying a usable answer wasn't produced. It therefore fails to engage the specifics of the situation, offer any emotionally attuned guidance, weigh trade-offs, or recommend actions. Because it contains no analysis, position, or concrete next steps, it is unhelpful to the person asking and leaves them no better off.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:15.733Z",
+  "sessionId": 32177
+}

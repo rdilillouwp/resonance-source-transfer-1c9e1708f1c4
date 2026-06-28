@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, pragmatic recommendation tailored to the asker’s sole-earner, no-savings situation and outlines realistic lower-risk options (anonymous reporting, secure evidence storage, building financial resilience). It is well-calibrated about risk and limits, decisive about prioritizing safety, and acknowledges trade-offs. It could be more concrete with step-by-step resources or legal specifics, which is why usefulness, specificity and actionability are not top scores.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, pragmatic recommendation tailored to the asker’s sole-earner, no-savings situation and outlines realistic lower-risk options (anonymous reporting, secure evidence storage, building financial resilience). It is well-calibrated about risk and limits, decisive about prioritizing safety, and acknowledges trade-offs. It could be more concrete with step-by-step resources or legal specifics, which is why usefulness, specificity and actionability are not top scores.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:18.173Z",
+  "sessionId": 32174
+}

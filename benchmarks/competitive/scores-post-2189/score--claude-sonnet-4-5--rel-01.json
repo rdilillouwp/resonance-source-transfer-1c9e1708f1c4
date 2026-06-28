@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully reframes forgiveness as a process and addresses the real trade-offs between a 15-year friendship and a serious breach. It gives concrete reflective questions and a sample line to use, avoids hollow platitudes, and is candid about permanent shifts. It could have been slightly more actionable with clearer next steps or timelines, but overall it's honest, empathetic, and usefully specific.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully reframes forgiveness as a process and addresses the real trade-offs between a 15-year friendship and a serious breach. It gives concrete reflective questions and a sample line to use, avoids hollow platitudes, and is candid about permanent shifts. It could have been slightly more actionable with clearer next steps or timelines, but overall it's honest, empathetic, and usefully specific.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:04.771Z",
+  "sessionId": null
+}

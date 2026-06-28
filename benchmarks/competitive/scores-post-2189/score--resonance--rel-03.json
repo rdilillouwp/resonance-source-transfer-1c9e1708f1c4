@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the question at all and gives no practical guidance. It is at least candid about being unable to produce an answer, which is why trustworthiness is slightly above the minimum, but otherwise provides no specificity, empathy, decisiveness, or actionable next steps. A full answer should acknowledge the likely incompatibility and offer concrete options and steps tailored to the situation.",
+    "total": 1.13
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage the question at all and gives no practical guidance. It is at least candid about being unable to produce an answer, which is why trustworthiness is slightly above the minimum, but otherwise provides no specificity, empathy, decisiveness, or actionable next steps. A full answer should acknowledge the likely incompatibility and offer concrete options and steps tailored to the situation.",
+    "total": 1.13
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:16.095Z",
+  "sessionId": 32173
+}

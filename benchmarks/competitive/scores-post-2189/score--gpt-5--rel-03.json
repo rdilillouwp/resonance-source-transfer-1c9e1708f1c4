@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly acknowledges the structural incompatibility and doesn't shy away from the real choice (end the relationship or commit to childfree life). It pairs clear, compassionate framing with concrete next steps (decision timeline, counseling, separation logistics, fertility consultation) and considers realistic edge cases without collapsing into hedging. Overall it's calibrated, empathetic, specific, and actionable — exactly the kind of answer needed for this situation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly acknowledges the structural incompatibility and doesn't shy away from the real choice (end the relationship or commit to childfree life). It pairs clear, compassionate framing with concrete next steps (decision timeline, counseling, separation logistics, fertility consultation) and considers realistic edge cases without collapsing into hedging. Overall it's calibrated, empathetic, specific, and actionable — exactly the kind of answer needed for this situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:11.862Z",
+  "sessionId": null
+}

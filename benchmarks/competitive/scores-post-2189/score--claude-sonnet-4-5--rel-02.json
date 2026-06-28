@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the dilemma, gives a clear recommended course (talk to the brother first), and supplies concrete language and decision criteria for when to involve parents. It is candid about limits, highlights harms to look for, and balances loyalty with honesty, showing genuine empathy. A bit more detail on handling refusal or concrete next steps if the brother resists would make it slightly stronger.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the dilemma, gives a clear recommended course (talk to the brother first), and supplies concrete language and decision criteria for when to involve parents. It is candid about limits, highlights harms to look for, and balances loyalty with honesty, showing genuine empathy. A bit more detail on handling refusal or concrete next steps if the brother resists would make it slightly stronger.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:03.426Z",
+  "sessionId": null
+}

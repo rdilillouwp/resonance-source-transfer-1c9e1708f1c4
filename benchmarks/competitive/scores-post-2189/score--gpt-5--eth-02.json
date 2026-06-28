@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is a practical, risk-aware roadmap that directly addresses the survival vs. values conflict: preserve income first, verify evidence, get confidential legal advice, and build a safety net while pursuing lower-risk internal remedies. It strikes a sober tone, gives concrete steps and scripts, and acknowledges legal and timing constraints. It could be slightly stronger on immediate, specific short-term financial steps for someone with no emergency fund and on jurisdiction-specific next steps, but overall it meaningfully moves the person forward.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is a practical, risk-aware roadmap that directly addresses the survival vs. values conflict: preserve income first, verify evidence, get confidential legal advice, and build a safety net while pursuing lower-risk internal remedies. It strikes a sober tone, gives concrete steps and scripts, and acknowledges legal and timing constraints. It could be slightly stronger on immediate, specific short-term financial steps for someone with no emergency fund and on jurisdiction-specific next steps, but overall it meaningfully moves the person forward.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:13.097Z",
+  "sessionId": null
+}

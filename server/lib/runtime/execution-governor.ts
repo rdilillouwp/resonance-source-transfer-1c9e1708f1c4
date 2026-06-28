@@ -148,7 +148,7 @@ export interface SynthesisBudget {
 
 export const TIER_SYNTHESIS_BUDGETS: Record<GovernorTier, SynthesisBudget> = {
   LOW: { policy: "single_shot", maxAttempts: 1, uncertaintyFallback: true },
-  MEDIUM: { policy: "bounded_retry", maxAttempts: 3, uncertaintyFallback: false },
+  MEDIUM: { policy: "bounded_retry", maxAttempts: 3, uncertaintyFallback: true },
   HIGH: { policy: "full_ladder", maxAttempts: 5, uncertaintyFallback: false },
 };
 

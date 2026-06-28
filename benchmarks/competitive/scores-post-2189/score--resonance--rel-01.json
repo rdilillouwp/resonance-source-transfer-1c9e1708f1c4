@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response accurately maps the situation, acknowledges the intent-versus-impact tension, and offers reasonable frameworks (boundaries, trust recalibration) that could guide next steps. However it stays fairly clinical and high-level, missing concrete examples of costs, tests of sincerity, or specific language/actions to use when renegotiating trust. It is honest and nuanced about limits, but emotionally detached and not especially memorable or decisive.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response accurately maps the situation, acknowledges the intent-versus-impact tension, and offers reasonable frameworks (boundaries, trust recalibration) that could guide next steps. However it stays fairly clinical and high-level, missing concrete examples of costs, tests of sincerity, or specific language/actions to use when renegotiating trust. It is honest and nuanced about limits, but emotionally detached and not especially memorable or decisive.",
+    "total": 3.13
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:17.533Z",
+  "sessionId": 32171
+}

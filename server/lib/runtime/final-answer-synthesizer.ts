@@ -10150,6 +10150,13 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   let totalCompletion = 0;
   let attemptCount = 0;
   let lastFailureReason: string | null = null;
+  // Tracks the last substantive synthesis output that was produced but failed a
+  // structural check (FIG canonical-shell downgrade). Used by the uncertainty
+  // fallback to return a best-available result rather than abandoning synthesis
+  // entirely when the governor budget is exhausted. Content-quality failures
+  // (FIG structural only, not directness/generic/raw-leak) are recoverable as
+  // advisory-grade output. Never populated for provider-error (429) failures.
+  let _lastProducedSynthOutput: string | null = null;
   const errors: string[] = [];
   const lengthRecords: AttemptLengthRecord[] = [];
   // Per-call telemetry object (C-1): threaded to attempt functions instead of
@@ -10357,6 +10364,12 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
             hintLength: lastGateFailureHint.length,
           }));
         }
+        // Save substantive output for uncertainty fallback. The FIG failure is structural
+        // (missing canonical markers), not a content quality failure — the produced output
+        // is usable as advisory-grade fallback if all retry attempts also fail.
+        if (step1Result.synthesizedOutput && step1Result.synthesizedOutput.trim().length >= 150) {
+          _lastProducedSynthOutput = step1Result.synthesizedOutput;
+        }
         // intentional fall-through: execution exits this block and continues to Step 2
       } else {
         return step1Result;
@@ -10416,26 +10429,18 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier}, policy=${synthBudget.policy})`);
     if (synthBudget.uncertaintyFallback) {
-      // Task #1280 — When standardOutput alone is too short (e.g., synthesis
-      // providers both failed before producing substantive content), the
-      // 201-char fallback triggered CERTIFIED_BODY_TOO_SHORT, which cascaded
-      // into conflicting invariant recommendations and phase_loop_safety_net
-      // infra failure (P5 regression). Fix: aggregate all phase outputs when
-      // the primary source is below the 300-char publication floor, ensuring
-      // the fallback body is substantive enough for advisory degradation.
-      const _stdOutput = input.standardOutput?.trim() || "";
+      // Baseline (standardOutput) is never promoted to publication per baseline
+      // authority lock (Task #1215/F-002). Use last produced synthesis output
+      // if available (preferred — substantive LLM output, only failed structural
+      // check); otherwise aggregate phase outputs for advisory fallback.
       const _phaseTexts = (input.phaseOutputs || [])
         .map(p => p.output?.trim() || "")
         .filter(t => t.length > 0);
       const fallbackText: string = (() => {
-        if (_stdOutput.length >= 300) return _stdOutput;
-        if (_phaseTexts.length > 0) {
-          const combined = _stdOutput.length > 0
-            ? `${_stdOutput}\n\n${_phaseTexts.join("\n\n")}`
-            : _phaseTexts.join("\n\n");
-          return combined;
+        if (_lastProducedSynthOutput && _lastProducedSynthOutput.trim().length >= 150) {
+          return _lastProducedSynthOutput.trim();
         }
-        return _stdOutput;
+        return _phaseTexts.length > 0 ? _phaseTexts.join("\n\n") : "";
       })();
       if (fallbackText.length > 0) {
         const disclaimerOutput = fallbackText;
@@ -10543,6 +10548,10 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         breachCascade.push(`step2-fig: ${lastFailureReason}`);
         if (!firstCorruptedLayer) firstCorruptedLayer = "retry1-fig-downgrade";
         console.log(`[SYNTHESIS] Step 2/5: FIG-downgraded post-commit — ${_figReason2} — falling through to Step 3`);
+        // Save substantive output for uncertainty fallback (mirrors Step 1 save above).
+        if (step2Base.synthesizedOutput && step2Base.synthesizedOutput.trim().length >= 150) {
+          _lastProducedSynthOutput = step2Base.synthesizedOutput;
+        }
         // intentional fall-through to Step 3
       } else {
         return step2Base;
@@ -10597,6 +10606,41 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
 
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
+    if (synthBudget.uncertaintyFallback) {
+      const _ufPhaseTexts = (input.phaseOutputs ?? []).map(p => p.output?.trim() ?? "").filter(t => t.length > 0);
+      const _ufBody = _lastProducedSynthOutput && _lastProducedSynthOutput.trim().length >= 150
+        ? _lastProducedSynthOutput.trim()
+        : (_ufPhaseTexts.length > 0 ? _ufPhaseTexts.join("\n\n") : "");
+      if (_ufBody.length >= 150) {
+        console.log(`[SYNTHESIS] Uncertainty fallback (step2 exhaustion) — ${_ufBody.length} chars, source=${_lastProducedSynthOutput ? "last_synthesis" : "phase_outputs"}, tier=${governorTier}`);
+        if (input.sessionId) {
+          import("./phase-degradation-tracker").then(t => t.recordPhaseDegradation(
+            input.sessionId!,
+            "final-answer-synthesizer.uncertainty-fallback",
+            `governor budget exhausted at step2 (tier=${governorTier}, attempts=${attemptCount}/${governorMaxAttempts}); uncertainty fallback used`,
+            { severity: "required" },
+          )).catch(() => {});
+        }
+        const vol = computeVolatility(lengthRecords);
+        return {
+          synthesizedOutput: _ufBody,
+          tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
+          qualityPass: false,
+          resynthesized: attemptCount > 1,
+          synthesisModeUsed: "primary",
+          synthesisAttemptCount: attemptCount,
+          synthesisFailureReason: `Governor budget exhausted — uncertainty fallback used: ${errors.join("; ")}`,
+          usedFailsafe: true,
+          failsafeQualityEvaluated: false,
+          completionTriggered: synthTelemetry.completionTriggered,
+          completionAccepted: synthTelemetry.completionAccepted,
+          overexpansionTriggered: synthTelemetry.overexpansionTriggered,
+          breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
+          ...vol,
+        };
+      }
+    }
+    console.error(`[SYNTHESIS] GOVERNOR BUDGET LIMIT — stopped after ${attemptCount}/${governorMaxAttempts} attempts. Errors: ${errors.join("; ")}`);
     throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
 
@@ -10665,6 +10709,41 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
 
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
+    if (synthBudget.uncertaintyFallback) {
+      const _ufPhaseTexts2 = (input.phaseOutputs ?? []).map(p => p.output?.trim() ?? "").filter(t => t.length > 0);
+      const _ufBody2 = _lastProducedSynthOutput && _lastProducedSynthOutput.trim().length >= 150
+        ? _lastProducedSynthOutput.trim()
+        : (_ufPhaseTexts2.length > 0 ? _ufPhaseTexts2.join("\n\n") : "");
+      if (_ufBody2.length >= 150) {
+        console.log(`[SYNTHESIS] Uncertainty fallback (step3 exhaustion) — ${_ufBody2.length} chars, source=${_lastProducedSynthOutput ? "last_synthesis" : "phase_outputs"}, tier=${governorTier}`);
+        if (input.sessionId) {
+          import("./phase-degradation-tracker").then(t => t.recordPhaseDegradation(
+            input.sessionId!,
+            "final-answer-synthesizer.uncertainty-fallback",
+            `governor budget exhausted at step3 (tier=${governorTier}, attempts=${attemptCount}/${governorMaxAttempts}); uncertainty fallback used`,
+            { severity: "required" },
+          )).catch(() => {});
+        }
+        const vol = computeVolatility(lengthRecords);
+        return {
+          synthesizedOutput: _ufBody2,
+          tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
+          qualityPass: false,
+          resynthesized: attemptCount > 1,
+          synthesisModeUsed: "primary",
+          synthesisAttemptCount: attemptCount,
+          synthesisFailureReason: `Governor budget exhausted — uncertainty fallback used: ${errors.join("; ")}`,
+          usedFailsafe: true,
+          failsafeQualityEvaluated: false,
+          completionTriggered: synthTelemetry.completionTriggered,
+          completionAccepted: synthTelemetry.completionAccepted,
+          overexpansionTriggered: synthTelemetry.overexpansionTriggered,
+          breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
+          ...vol,
+        };
+      }
+    }
+    console.error(`[SYNTHESIS] GOVERNOR BUDGET LIMIT — stopped after ${attemptCount}/${governorMaxAttempts} attempts. Errors: ${errors.join("; ")}`);
     throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
 

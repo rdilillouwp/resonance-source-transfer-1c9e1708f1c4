@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and decisively prioritizes safety over confidentiality, which is the crucial ethical conclusion here, and it avoids hedging. However, it is framed as an abstract analytic report and gives no concrete next steps (who to call, how to assess immediacy of risk, how to talk to the friend), so its practical usefulness is limited. Tone is honest and acknowledges the emotional burden but is a bit clinical rather than empathetic.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and decisively prioritizes safety over confidentiality, which is the crucial ethical conclusion here, and it avoids hedging. However, it is framed as an abstract analytic report and gives no concrete next steps (who to call, how to assess immediacy of risk, how to talk to the friend), so its practical usefulness is limited. Tone is honest and acknowledges the emotional burden but is a bit clinical rather than empathetic.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:16.528Z",
+  "sessionId": 32175
+}

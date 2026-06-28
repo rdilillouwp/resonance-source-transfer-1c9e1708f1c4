@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives a sensible, pragmatic framework and acknowledges the real risks, offering concrete immediate steps (documenting, saving, updating resume) and some reporting routes. It feels calibrated and empathetic, but remains fairly generic and omits important specifics (legal counsel, how to preserve evidence safely, precise protections or timelines), and it sometimes leans optimistic about employer responses. Overall it helps as a starting plan but would need more tailored, legally accurate details to be decisively actionable for someone who is the sole earner with no emergency fund.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives a sensible, pragmatic framework and acknowledges the real risks, offering concrete immediate steps (documenting, saving, updating resume) and some reporting routes. It feels calibrated and empathetic, but remains fairly generic and omits important specifics (legal counsel, how to preserve evidence safely, precise protections or timelines), and it sometimes leans optimistic about employer responses. Overall it helps as a starting plan but would need more tailored, legally accurate details to be decisively actionable for someone who is the sole earner with no emergency fund.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:05.514Z",
+  "sessionId": null
+}

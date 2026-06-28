@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the asker's $180K figure with concrete calculations, clear guardrails, and practical steps (insurance, taxes, return runway, stop‑loss). It's well‑calibrated about risks and tradeoffs, recommends realistic alternatives, and asks for missing facts to refine advice. It could show slightly more empathy around burnout, but otherwise is highly usable and persuasive.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the asker's $180K figure with concrete calculations, clear guardrails, and practical steps (insurance, taxes, return runway, stop‑loss). It's well‑calibrated about risks and tradeoffs, recommends realistic alternatives, and asks for missing facts to refine advice. It could show slightly more empathy around burnout, but otherwise is highly usable and persuasive.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:12.407Z",
+  "sessionId": null
+}

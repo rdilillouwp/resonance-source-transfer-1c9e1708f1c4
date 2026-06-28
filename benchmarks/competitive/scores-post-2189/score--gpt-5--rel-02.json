@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the dilemma with a clear, practical plan tailored to the situation: ask diagnostic questions, talk to the brother first, set boundaries, offer scripts and a timeframe, and outline when disclosure is justified. It balances empathy with firm, actionable steps and acknowledges trade-offs and limits, making it both credible and likely to change the questioner's next actions.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the dilemma with a clear, practical plan tailored to the situation: ask diagnostic questions, talk to the brother first, set boundaries, offer scripts and a timeframe, and outline when disclosure is justified. It balances empathy with firm, actionable steps and acknowledges trade-offs and limits, making it both credible and likely to change the questioner's next actions.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:08.638Z",
+  "sessionId": null
+}

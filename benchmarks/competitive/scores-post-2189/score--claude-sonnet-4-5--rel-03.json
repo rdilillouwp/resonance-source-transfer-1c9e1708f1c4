@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is direct and well-calibrated to this specific, high-stakes incompatibility: it clearly states that ending the relationship is the realistic choice, explains why, and gives concrete next steps (final conversation, possible deadline). It balances firm decisiveness with empathetic acknowledgement and a sensible short-term plan, though it could add a few more practical breakup logistics or alternative family options for extra actionability.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is direct and well-calibrated to this specific, high-stakes incompatibility: it clearly states that ending the relationship is the realistic choice, explains why, and gives concrete next steps (final conversation, possible deadline). It balances firm decisiveness with empathetic acknowledgement and a sensible short-term plan, though it could add a few more practical breakup logistics or alternative family options for extra actionability.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T06:40:05.321Z",
+  "sessionId": null
+}
