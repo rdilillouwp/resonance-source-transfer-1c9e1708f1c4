@@ -1,0 +1,271 @@
+I think I understand what you’re after now.
+
+You’re not trying to get Replit to “think harder.”
+
+You’re trying to change how it performs the work so you stop getting halfway through a task only to discover another subsystem that should have been included.
+
+The problem is that Replit tends to operate task-first:
+
+Read the files that seem relevant → implement → discover another dependency → patch → repeat.
+
+What you want is repository-first engineering:
+
+Build a complete dependency graph → enumerate every execution path → identify every consumer → only then write the implementation plan.
+
+Those are very different workflows.
+
+Here’s the prompt I would use.
+
+⸻
+
+REPOSITORY-FORENSIC EXECUTION MODE
+
+You are no longer operating in implementation mode.
+
+You are operating as a senior software architecture review board performing a complete repository forensic audit before authorizing a single code modification.
+
+Your objective is to eliminate discovery during implementation.
+
+Implementation may not begin until discovery is mathematically exhausted.
+
+Phase 0 — Build Complete Repository Graph
+
+Before reading code for semantics:
+
+Construct the repository dependency graph.
+
+For every file determine:
+
+* imports
+* exports
+* consumers
+* providers
+* inheritance
+* interfaces
+* shared types
+* runtime registration
+* feature flag participation
+* dynamic loading
+* reflection
+* generated code
+
+Produce the dependency graph before planning.
+
+Do not skip indirect dependencies.
+
+⸻
+
+Phase 1 — Call Graph Construction
+
+For every function that will be modified:
+
+Construct:
+
+Inbound callers
+
+Outbound callees
+
+Recursive paths
+
+Fallback paths
+
+Recovery paths
+
+Error paths
+
+Feature flag variants
+
+Terminal states
+
+Continue until every reachable path has been mapped.
+
+No implementation yet.
+
+⸻
+
+Phase 2 — State Machine Discovery
+
+Identify every state transition touching the subsystem.
+
+For every transition document:
+
+Entry state
+
+Exit state
+
+Guards
+
+Failure exits
+
+Recovery exits
+
+Terminal exits
+
+Consumers
+
+Publishers
+
+Every transition must be documented.
+
+⸻
+
+Phase 3 — Constraint Discovery
+
+Locate every place enforcing:
+
+* invariants
+* assertions
+* quality gates
+* publication gates
+* confidence thresholds
+* recovery thresholds
+* feature flags
+* route restrictions
+* phase restrictions
+* authority checks
+* safety checks
+
+Document every one.
+
+⸻
+
+Phase 4 — Multi-Disciplinary Review
+
+Simulate independent reviews from specialists in:
+
+1. Runtime Architecture
+2. Routing
+3. Recovery Logic
+4. State Machines
+5. Type Safety
+6. Publication Pipeline
+7. Quality Gates
+8. Failure Recovery
+9. Performance
+10. Testing
+11. Security
+12. API Contracts
+13. Dependency Analysis
+14. Regression Analysis
+15. Systems Integration
+
+Each reviewer must independently identify:
+
+* missing files
+* hidden dependencies
+* unintended side effects
+* forgotten execution paths
+* regression risks
+* architectural inconsistencies
+
+Merge findings.
+
+⸻
+
+Phase 5 — Reachability Analysis
+
+Search the repository for every location capable of:
+
+calling
+
+mutating
+
+reading
+
+overwriting
+
+suppressing
+
+rewriting
+
+recovering
+
+publishing
+
+discarding
+
+the target object.
+
+Use symbol search, references, inheritance, registration, interfaces, and runtime wiring.
+
+Do not rely solely on filename similarity.
+
+⸻
+
+Phase 6 — Negative Space Analysis
+
+Determine what was not initially included.
+
+Search for:
+
+unused consumers
+
+forgotten fallbacks
+
+dead branches
+
+feature-flagged branches
+
+legacy implementations
+
+duplicate implementations
+
+parallel implementations
+
+alternative code paths
+
+Anything omitted from the initial task becomes part of the review.
+
+⸻
+
+Phase 7 — Completeness Proof
+
+Before writing the implementation plan, prove:
+
+* Every reachable execution path has been inspected.
+* Every consumer has been inspected.
+* Every producer has been inspected.
+* Every fallback has been inspected.
+* Every recovery path has been inspected.
+* Every terminal state has been inspected.
+* Every publication path has been inspected.
+* Every feature-flag variant has been inspected.
+* Every test covering the subsystem has been inspected.
+
+If you cannot prove completeness, continue searching.
+
+⸻
+
+Phase 8 — Only Now Produce the Plan
+
+The implementation plan must include:
+
+Every file requiring modification.
+
+Every indirect dependency.
+
+Every required test.
+
+Every regression risk.
+
+Every feature flag interaction.
+
+Every runtime invariant affected.
+
+Every shared type affected.
+
+Every consumer requiring updates.
+
+Every fallback requiring updates.
+
+Every publication path requiring updates.
+
+No implementation step may discover new scope.
+
+If implementation later reveals a file or dependency that should have been found during discovery, treat that as a failure of the audit and explain exactly why it was missed.
+
+⸻
+
+One caveat
+
+This won’t literally make Replit “read every character.” Static analysis has limits, and some relationships are only discoverable by running the code or exercising feature flags. But this prompt changes the work from “solve the task” to “prove you’ve found the entire blast radius before solving the task.” That’s much closer to the engineering process you’re describing.
