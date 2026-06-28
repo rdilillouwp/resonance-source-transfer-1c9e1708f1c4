@@ -1,0 +1,580 @@
+**File: 00_Executive_Summary.md**
+
+# Executive Summary
+
+This specification addresses two interrelated system issues identified in the RESONANCE answer-delivery pipeline: **Task #2191 – Delivery Pipeline Fixes** and **Task #2192 – Decision-Shape Systemic Debiasing**. In summary:
+
+- **Task #2191** aims to stop valid answers from being erroneously suppressed.  Five distinct bugs in the final delivery pipeline are causing correct outputs to be blocked or replaced with rejection messages. These include overly strict structural gates (especially for grief/relationship/advisory prompts), a faulty repair-failure handler, an overly aggressive invariant guard, an inappropriately high integrity threshold for advisory recovery in PAR routes, and a last-resort fallback that can leak raw protocol dumps. Each issue is identified and fixed with precise rule changes.
+
+- **Task #2192** targets systemic bias in gating logic that wrongly ties *all* deliverability to the presence of a decision structure. Many non-decision sessions (grief counseling, relationship advice, validation, personal reflection, etc.) should be allowed to succeed without a “decision object.” We remove or relax decision-shape checks in every gate where they do not apply and introduce route-aware conditions instead. This means non-decision sessions can benefit from quality-band promotion, contradiction-recovery paths, phase exemptions, and finalization bypasses just like decision sessions do, but under criteria suited to their nature.
+
+Together, these fixes ensure that **well-grounded and coherent advisory answers are delivered to users**, that the adjudication pipeline’s thresholds are properly calibrated per route, and that no raw system output ever reaches the user. The final deliverable is a comprehensive, developer-ready package: an exact “patch-and-test” specification including detailed definitions, code change rules (with TypeScript snippets), new/updated unit tests, state-machine diagrams (Mermaid), and a build-and-test script. The specification follows an accept–reject checklist matching the original “Done/Acceptance” criteria for both tasks, leaving no implementation detail to interpretation.  
+
+By executing the steps defined herein, the development team will correct the delivery pipeline’s misrouting and gating logic, sharply reduce unwarranted withholds (especially on relationship and personal queries), and fully meet the stated acceptance criteria: real answers delivered on grief/relationship/personal-ethics queries, with repair-failures preserving original output, advisory recovery firing correctly, and no raw-phase text leaking out. 
+
+---
+
+**File: 01_Formal_Definitions.md**
+
+# Formal Definitions
+
+This section provides precise definitions of key concepts, terms, and route families used in the specification. These definitions establish a common vocabulary and clarify conditions in the subsequent rules.
+
+- **Route Family**: A category of user prompt that follows a specific flow and expects a certain style of answer.
+  - *Decision Route*: A route family whose solution requires identifying a decision object or recommendation. Examples (non-exhaustive) include `decision_ethics_tradeoff`, `binary_career_decision`, or any route where the user is asking "Should I do X or Y?".
+  - *Non-Decision Route (Advisory/Reflection/Support)*: A route family focused on counseling, explanation, validation, or reflection. These do **not** have a concrete decision as output. Examples include `personal_advisory_reflection`, `grief_support`, `relationship_advice`, `personal_validation`, etc.
+  - *LockedRouteFamily*: The current route family of a session, often determined at routing. We use `lockedRouteFamily` in code references.
+  - *Decision-Adjacent Route*: A hybrid route that is not strictly a decision outcome but has decision-like aspects (none are explicitly used here; all relevant fixes treat them according to whether they expect a decision object).
+
+- **Decision Shape**: The presence of a decision object (usually with explicit branches or options) as detected in the user prompt. In code, this is typically determined by `detectDecisionShape(prompt)`. If a decision object is detected, `decisionShape != null`. If no decision object is applicable, `decisionShape == null`.
+  - *Decision Boundary*: The explicit “if-then-else” structure that delineates conditions and outcomes in a decision scenario.
+  - *Conditional Reasoning Section*: A section (often starting with "WHEN THIS CHANGES" or similar) describing how advice varies under different conditions.
+
+- **Grief/Validation Fast-Pass**: A condition that allows certain personal/emotional prompts (grief, loss, self-validation, etc.) to bypass decision-oriented structural requirements. These are identified by internal prompt tags or classification (e.g., `QG_GRIEF_STAGE_ENUM`, `QG_RELATIONSHIP_DEFERRED`, `personal_validation` flags). In practice, a session is *Grief/Validation* if it is a personal/advisory route *and* no decision axis is present.
+
+- **Answerability Band**: The quality level of an analysis at a gating stage (e.g., *Low*, *Qualified*, *High*). A session can be promoted if evidence is strong. Currently, decision-shaped sessions can promote from *Low* to *Qualified* if a decision shape is found; we extend this to non-decision sessions under appropriate conditions.
+
+- **Contradiction Escape**: A fallback for when cross-phase logical contradictions are detected during analysis. In decision routes, this triggers `recoverDecisionUnderUncertainty`. In non-decision routes, we will instead trigger *advisory recovery* (`tryNonDecisionPersonalAdvisoryRecovery`).
+
+- **Quality Gate**: The final structural and content check before publishing. The *Finalization Gate* currently enforces different standards for decision vs. advisory routes; we make this explicitly route-aware.
+
+- **Terminal Authority Invariant**: A guard that forbids certain directive language (e.g., statements starting with "you should") in the final answer body for decision/ethics routes. This is because decision advice should avoid undue authority. For supportive personal queries, such language is allowed and helpful.
+
+- **Integrity Score**: A numeric measure of how well the phases of analysis align (coherence of evidence, lack of contradictions, etc.). In **hard-withhold-utils.ts**, advisory recovery is attempted if `integrityScore >= 50` (unspecified default). For Personal Advisory Reflection (PAR) routes, some phases score differently; we will adjust how this threshold is applied.
+
+- **Withhold Reasons**: Enums describing why a session is withheld or downgraded. Key ones include:
+  - `NO_DECISION_OBJECT`: Triggered when a required decision structure is absent.
+  - `STRUCTURAL_INCOHERENCE`: Triggered when label/content mismatch is detected.
+  - `CROSS_PHASE_CONTRADICTION`: Triggered when contradictions exist across analysis phases.
+  - `INTEGRITY_SCORE_TOO_LOW`: Advisory recovery not attempted because score < threshold.
+  - `REPAIR_ERROR_*`: Indicates a repair phase failure (e.g., rate-limit 429).
+  - Others as per `withhold-utils.ts` (e.g., `TOO_LONG`, `PROTOCOL_LEAK`).
+  
+- **Candidate**: A piece of text (answer) under consideration for publication. It has a source tag (`CERTIFIED`, `ADVISORY_RECOVERY`, etc.) and metadata (`wasRepaired`, `withholdReason`, etc.).
+
+- **Advisory Recovery**: The path where, upon failure of the normal route, the system attempts to create a direct advisory answer (often through `tryNonDecisionPersonalAdvisoryRecovery` and building with `buildNonDecisionPersonalAdvisoryBody`) instead of withholding. Triggered for both decision and non-decision routes under specified conditions.
+
+---
+
+**File: 02_Gate_Inventory.md**
+
+# Decision-Shape Gate Inventory
+
+This table catalogs every place in the codebase where `detectDecisionShape()` or related decision-shape logic affects control flow. It shows how each gate currently behaves and what change is needed. 
+
+| File | Function / Location | Current Condition | Behavior (Existing) | Applies to (Route Families) | Route-Aware Issue | Required Change |
+|------|---------------------|-------------------|---------------------|---------------------------|-------------------|-----------------|
+| `decision-recovery.ts` | `decide()` or entry logic | `if (decisionShape == null)` | Returns **withhold NO_DECISION_OBJECT** for **all** routes | *All routes* (implicitly) | Blocks non-decision routes entirely | Apply **only if** route is a true Decision route. For non-decision families, skip NO_DECISION_OBJECT and proceed to non-decision recovery. |
+| `answerability-evaluator.ts` | Band promotion rule | `if (oldBand==LOW && decisionShape exists)` | Promotes to *Qualified* only if decisionShape!=null | *Decision routes only* (implicitly) | Non-decision sessions stay in Low band unnecessarily | Allow promotion for non-decision routes when evidenceQuality is high (instead of requiring decisionShape). |
+| `publication-state.ts` | `determinePublicationState()` | `if (CROSS_PHASE_CONTRADICTION && decisionShape exists)` | Calls `recoverDecisionUnderUncertainty()` (decision recovery) | Only triggers if decisionShape!=null | Non-decision contradiction is not handled | Extend: if CROSS_PHASE_CONTRADICTION and no decisionShape (non-decision route), call non-decision advisory recovery instead. |
+| `phase-classification.ts` | Phase 21 (Decision Binding) | `if (lack decision-boundary conditions)` | Hardlock (withhold) for missing decision stuff | Currently only applies when lockedRouteFamily *is* personal_advisory_reflection (?) | Possibly only PAR was exempt; other non-decision routes fail phase 21 | Grant decision-binding exemption to *all* non-decision routes (if lockedRouteFamily ≠ decision_ethics_tradeoff). |
+| `phase-classification.ts` | Phase 19, 23, 24 (Synthesis) | Checks for structure divergence or missing blocks | Exempts only explicit PAR routes | Only explicit `personal_advisory_reflection` | Other non-decision routes lacking decision structure fail to compile | Apply synthesis-phase structural exemptions to *all* non-decision routes. |
+| `finalization-gate.ts` | Final certification bypass | `if (route is decision_ethics_tradeoff)` | Bypasses some strict checks only for decision_ethics routes | Only `decision_ethics_tradeoff` | Other non-decision routes not given bypass | Introduce analogous bypass logic for advisory/reflection routes (based on route family). |
+| `terminal-authority.ts` | `assertNoTerminalAuthority()` | Checks for "you should" language | Throws only when `lockedRouteFamily` is decision/ethics route (implicitly) | All routes (implicitly), but logic should scope | Currently too broad: will trigger on any "you should" even in advisory body | Disable this invariant for grief/relationship/personal-validation routes. (Restrict it to decision/ethics families.) |
+| `final-answer-resolver.ts` | Recovery fallbacks | In multiple rungs, calls decision or advisory recovery based on decisionShape | Only decision recovery used if decisionShape exists; tries fallbacks in order | Some rungs call only decision recovery | Non-decision fallback routes missing | Ensure `tryNonDecisionPersonalAdvisoryRecovery` is called wherever decision recovery is attempted and decisionShape==null. (Add missing calls.) |
+
+**Notes:**  
+- *Decision routes* include any route whose success criteria include a decision object. *Non-decision routes* include personal advisory, grief, relationship, and validation routes.
+- Where we say "route-aware issue", it means the gate incorrectly treats all routes as decision routes.
+
+---
+
+**File: 03_Suppression_Map.md**
+
+# Delivery Suppression Map
+
+This table lists every code location where a candidate answer is withheld, replaced, or otherwise suppressed after being generated, along with the condition causing suppression. These correspond to the five bugs in Task #2191 and related logic.
+
+| Suppression Point | File | Function / Location | Condition | Effect | Category (per Task #2191) |
+|-------------------|------|---------------------|-----------|--------|---------------------------|
+| Personal-Advisory Quality Gate | `personal-advisory-quality-gate.ts` | Checks for `conditional_reasoning` and `decision_boundary` sections | If prompt has no decisionAxis but these sections missing | **Withhold** answer (false negative for grief/validation) | 1. PAR structural requirement bug |
+| Repair Error Handling | `final-output-quality-gate.ts` | Catch block for repair | Any repair failure (e.g. rate-limit 429) | **Withhold** answer (loses original output) | 2. Repair fallback bug |
+| Invariant Guard | `final-answer-resolver.ts` | `attachTerminalAssessment()` or similar | Mismatch between output label and content (e.g. advisory answer lacking official header) | **Withhold** with STRUCTURAL_INCOHERENCE (overly broad) | 3. Invariant guard bug |
+| Advisory Recovery Integrity Check | `hard-withhold-utils.ts` / `final-answer-resolver.ts` | `integrityScore < threshold` check in `tryAdvisoryRecovery` | PAR sessions missing non-applicable phases score zero, so `integrityScore < 50` | **Withhold** (never reaches advisory recovery) | 4. Advisory recovery threshold bug |
+| Final Fallback Leak | `final-answer-resolver.ts` | Deep fallback candidate selection | No candidate found above, final fallback returns raw large phase dump | **Publish** raw internal protocol text (>100K chars) | 5. Raw dump leak bug |
+
+**Details and Proposed Fix Strategy:**
+
+1. **PAR Structural Requirements Bug:**  For grief/validation prompts, we will add a fast-pass so the gate no longer withholds them for missing decision-section content. (See *Code Changes*.)
+
+2. **Repair Fallback Bug:**  Instead of treating a repair error as fatal, we will inspect the pre-repair candidate; if it is a non-empty coherent answer, we will publish that instead of withholding. (See *Code Changes*.)
+
+3. **Invariant Guard Bug:**  The invariant that rewrites mismatched answers into `STRUCTURAL_INCOHERENCE` withholds must be restricted. We will allow advisory bodies and advisory recovery outputs that lack explicit shell markers to pass. Only genuine mislabeling errors remain as FAIL.
+
+4. **Advisory Recovery Threshold Bug:**  We will adjust the integrity scoring to be route-aware, so that PAR (and other non-decision) sessions are not penalized for non-existent phases. If necessary, lower the threshold or normalize by the number of applicable phases.
+
+5. **Raw Dump Leak Bug:**  We will add a cap (15,000 chars) and a format check to the fallback candidate. If the final fallback content exceeds the cap or clearly contains internal headers (e.g., lines starting "### Phase"), it will be discarded in favor of advisory recovery or withholding.
+
+---
+
+**File: 04_Calibration_Map.md**
+
+# Calibration Thresholds and Constraints
+
+This table summarizes key numeric thresholds or constraints used in gating logic, their purpose, and any required adjustments. Undefined values are marked as **unspecified** and a conservative default is suggested.
+
+| Parameter / Threshold        | Current Value         | Location (approx.)                    | Effect                                     | Route-Aware Adjustment                       | Notes / Action   |
+|------------------------------|-----------------------|---------------------------------------|--------------------------------------------|---------------------------------------------|------------------|
+| `integrityScore` threshold   | >= 50                 | `hard-withhold-utils.ts`, `tryAdvisoryRecovery` | If < threshold, skip recovery (`INTEGRITY_SCORE_TOO_LOW`) | For non-decision routes, recalc excluding inapplicable phases or lower threshold (e.g. to 30) | **Action:** Normalize or lower; ensure tryAdvisoryRecovery always attempted for non-decision. |
+| `answerLength` maximum       | *unspecified*         | (not originally enforced)             | (none)                                     | Add max 15,000 chars.                       | **Action:** Set max length = 15000. |
+| `fallbackFormat` rules       | *unspecified*         | (not originally enforced)             | (none)                                     | Disallow outputs starting with internal headers (e.g. "### Phase"). | **Action:** Add regex check, else route to withhold/advisory. |
+| `answerability` promotion    | decisionShape != null | `answerability-evaluator.ts`          | Only decision-shaped sessions can move from Low to Qualified | For non-decision, allow based on evidence quality (no numerical value; logic-based) | **Action:** Use boolean criteria of evidence strength. |
+| `bandUpgradeCriteria`        | (implicit)           | `answerability-evaluator.ts`          | (decision-shape OR certain ranks)          | For non-decision, define criteria: e.g. if all phases rank ≥ some level. | **Action:** Define and implement. |
+| Any direct rate-limit code    | 429 error handling   | `final-output-quality-gate.ts` repair catch | Triggers `withholdReason = "repair_error:429"` & exit | Instead of exit, check original output validity and return it | **Action:** Implement fallback branch. |
+
+**Note:** All thresholds related to structural requirements (decision branches, conditional reasoning) have no numeric values but will be conditionally bypassed on non-decision routes. The integrityScore threshold is the only explicit numeric criterion; we flag it for adjustment. No other numeric or fixed limits were identified aside from the new proposed ones above.
+
+---
+
+**File: 05_Test_Matrix.md**
+
+# Test Matrix and Unit Test Requirements
+
+To ensure all changes work as intended, we will update and add unit tests. Below is a test matrix outlining scenarios, expected outcomes, and corresponding test identifiers (names). Developers should implement the tests in the codebase’s appropriate test suite (`tests/unit/`). 
+
+| Test ID / Name                        | Scenario Description                                                           | Input Conditions                                            | Expected Outcome                                                 | Notes                    |
+|---------------------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------|-------------------------------------------------------------------|--------------------------|
+| **FastPass_NoDecision_Grief**         | Non-decision grief prompt lacking decision content                             | lockedRouteFamily = `grief` (or personal_reflection), no decision shape, no conditional sections | Answer is **not withheld**; flows through normally (or to advisory recov) | Verifies decision requirement is bypassed. |
+| **FastPass_DecisionReq_Career**       | Decision-shaped prompt requiring boundary (no fast-pass)                      | lockedRouteFamily = `binary_career_decision`, decisionShape=null | **Withhold** with NO_DECISION_OBJECT or continue to normal withhold | Ensures decision routes still enforce. |
+| **Repair429_PreservesOriginal**       | Repair call returns 429 during final-output-quality-gate                       | workingOutput = valid answer, repair throws 429             | Returns original output (`withholdReason=null`, `wasRepaired=false`) | No default rejection.  |
+| **RepairOtherError_Withhold**         | Repair call throws other errors (if any)                                       | workingOutput = valid answer, repair throws non-429         | Same as 429 case: publish original output                        | Unified handling.      |
+| **Invariant_AllowAdvisoryBody**       | Advisory recovery output without decision header (shell)                      | finalAnswer body text looks like advisory content, source=`ADVISORY_RECOVERY` | **No withhold**; accepted with source retained, no rewrite to STRUCTURAL_INCOHERENCE | Invariant check should skip these cases. |
+| **Invariant_LabelMismatch**           | Output says “Answer:” but source=WITHHOLD or vice versa                        | finalAnswer says `SOLID UNDERSTANDING: ...`, but status=DELIVERED | **Withhold** with `STRUCTURAL_INCOHERENCE` (still triggered)      | Only true mismatches stay blocked. |
+| **IntegrityThreshold_PAR_Low**        | PAR prompt where some phases didn’t run (score lower than 50)                 | lockedRouteFamily = `personal_advisory_reflection`, evidence present, integrityScore <50 | Advisory recovery should **fire** (not skip)                     | after changes, tryAdvisoryRecovery runs. |
+| **IntegrityThreshold_Other**          | Non-PAR route (e.g., ethics decision) with integrityScore <50                 | lockedRouteFamily = `decision_ethics_tradeoff`              | Behavior **unchanged** (withhold if <50)                         | Only adjust PAR/non-decision. |
+| **FallbackLength_TooLong**            | Final resolver fallback content > 100K (mocked)                                | All candidates filtered out; only huge protocol dump remains | Should **not** publish dump; route to advisory recovery or withhold | Validate max length logic. |
+| **FallbackFormat_InternalHeader**     | Final candidate starts with "### Phase Analysis:" or similar internal header    | Eg. fallback candidate begins with "### Subject Matter"    | Same as above: block it, try advisory recov or withhold          | Checks format guard.  |
+| **Contradiction_Escape_NonDecision**  | Cross-phase contradiction in a grief/advisory route                            | Contradiction flagged, decisionShape=null, route=non-decision | Invokes `tryNonDecisionPersonalAdvisoryRecovery` (not decision recovery) | Ensures escape logic is route-aware. |
+| **BandPromotion_NonDecision**         | Strong evidence for non-decision session, low initial band                    | lockedRouteFamily = `relationship_advice`, oldBand=LOW, evidence quality high | Promotes band to QUALIFIED (didn’t require a decision shape)    | Confirms band upgrade logic. |
+| **BandPromotion_Decision**            | Same test but with decision-shaped session                                      | decisionShape != null, oldBand=LOW, evidence high           | Promotes band to QUALIFIED (existing behavior)                   | Baseline check. |
+| **TerminalAuthority_AllowsSupport**   | Advisory language "You should allow yourself to..." in grief session           | lockedRouteFamily = `grief_support`, body contains "You should ..." | **Pass** (no withhold)                                            | No trigger for supportive "you should". |
+| **TerminalAuthority_RejectsDirect**   | Directive "You should do X." in decision route                                  | lockedRouteFamily = `decision_ethics_tradeoff`, body starts "You should..." | **Withhold** or fix (per existing rules)                          | Ensures invariant still fires for decision. |
+| **Recovery_Wiring_AllRungs**         | Non-decision session failing in resolver final fallback                        | E.g. contradiction or final withhold reached, decisionShape=null | `tryNonDecisionPersonalAdvisoryRecovery` is invoked and produces answer | Catch-all for wiring. |
+
+For each test, existing unit tests should be updated or new ones added under the `tests/unit/` directory. Tests should instantiate the relevant service classes with controlled inputs to verify these outcomes. The expected answer should include whether it was delivered, withheld, or rerouted to advisory recovery, and check `withholdReason` and `wasRepaired` flags where relevant.
+
+---
+
+**File: 06_Implementation_Plan.md**
+
+# Implementation Plan (File-by-File Changes)
+
+Below we detail the required code changes for each affected source file. Each section contains the exact condition logic to implement (as pseudocode or TypeScript). Developers should apply these as patches. Pre- and post-conditions are explicitly stated. 
+
+## `server/lib/runtime/personal-advisory-quality-gate.ts`
+
+**Location:** Quality gate for personal advisory routes (lines ~180–181, 396–402 as per Task #2191 notes).
+
+**Change:** Introduce a **grief/validation fast-pass**.  
+- **Condition to identify:**  
+  ```
+  isNonDecisionRoute = (lockedRouteFamily is in personal_advisory_reflection, grief_support, relationship_advice, personal_validation, etc.)
+  hasNoDecisionAxis = (detectDecisionShape(prompt) == null)
+  isGriefOrValidation = isNonDecisionRoute && (promptTag == "grief" or "validation") 
+  ```
+- **Before:** Code requires `conditional_reasoning` and `decision_boundary` for all PAR answers.
+- **After:** *If* `isGriefOrValidation` (i.e. a personal/support route with no decision axis), **skip** checks for `conditional_reasoning` and `decision_boundary`. Do *not* bypass other quality checks. Non-decision sessions with no decision object should not fail this gate.  
+- **Pseudocode:**  
+  ```ts
+  if (isNonDecisionRoute && detectDecisionShape(prompt) == null) {
+      // skip requiring "WHEN THIS CHANGES:" and "IF X -> Y"
+      skipRequireConditionalReasoning();
+      skipRequireDecisionBoundary();
+  }
+  // (existing logic for decision-shaped prompts remains unchanged)
+  ```
+- **Tests:** Ensure non-decision routes do not trigger `withholdReason = MISSING_DECISION_OBJECT`. (See *FastPass_NoDecision_Grief* above.)
+
+## `server/lib/runtime/final-output-quality-gate.ts`
+
+**Location:** Repair logic (around lines 908–913 as per Task #2191).
+
+**Change:** *Repair Failure Fallback*  
+- **Current:** In the `catch` for repair, code unconditionally sets `withholdReason` to something like `"repair_error:<info>"` and returns, discarding the original `workingOutput`.  
+- **After:** In the `catch` block:
+  - Check if `workingOutput` (the original answer pre-repair) is non-empty, not a refusal, not a template rejection, and has no illegal markup (existing *non-structural* checks).  
+    ```ts
+    if (workingOutput != null && workingOutput.trim() != "" && noProtocolLeak(workingOutput) && workingOutput.isNotCannedRefusal()) {
+        // Deliver the original answer
+        return { answer: workingOutput, wasRepaired: false, withholdReason: null };
+    }
+    ```
+  - Only if the original output fails these checks (empty or invalid) do we proceed with the existing withhold.  
+- **Example Patch:**  
+  ```diff
+  try {
+    // attempt repair...
+  } catch (e) {
+    if (e.isRateLimit() || e.isOther()) {
+      if (workingOutput is validAnswer) {
+-       withholdReason = "repair_error:" + e.code;
+-       return; // original code: abort
++       // [NEW] Return original answer instead of withholding
++       answerCandidate = { 
++         text: workingOutput, 
++         wasRepaired: false, 
++         withholdReason: null 
++       };
++       return answerCandidate;
+      }
+      // else (if original was invalid) fall through to withhold
+    }
+  }
+  ```
+- **Tests:** *Repair429_PreservesOriginal*, *RepairOtherError_Withhold*.
+
+## `server/lib/runtime/final-answer-resolver.ts` (Invariant Guard)
+
+**Location:** The invariant guard that checks consistency between declared answer type and content (in function `attachTerminalAssessment` around structural label checks).
+
+**Change:** *Narrow the Invariant Guard*  
+- **Current:** Likely something like:
+  ```ts
+  if ((status == DELIVERED && source == WITHHOLD) || (status == DELIVERED && contentMismatch)) {
+      // failclosed: override to STRUCTURAL_INCOHERENCE
+  }
+  ```
+  or applying to advisory sources too.
+- **After:** 
+  - Only apply the strict guard when there's a **definitive mismatch**. For example:
+    - If `source == WITHHOLD_MESSAGE` but status is `DELIVERED`, definitely a bug.
+    - If `source == DELIVERED` but status is WITHHOLD, definitely a bug.
+    - *Allow* advisory content without a formal "shell" if `source == ADVISORY_RECOVERY`. 
+  - Specifically:
+    ```ts
+    if (source == WITHHOLD_MESSAGE && finalStatus == DELIVERED) {
+        // contradictory: we meant to withhold but are delivering
+        throw new HardFailure("STRUCTURAL_INCOHERENCE");
+    }
+    if (source == DELIVERED && finalStatus == WITHHELD) {
+        // contradictory: we think we have an answer but withheld
+        throw new HardFailure("STRUCTURAL_INCOHERENCE");
+    }
+    // else if source is ADVISORY_RECOVERY or body lacks 'ExpectedShell', do NOT treat as error.
+    ```
+- **Example Patch:**  
+  ```diff
+  function attachTerminalAssessment(result) {
+-   if (result.withholdReason != null && result.delivered) {
+-     // If we have a withhold_reason but delivering, or vice versa
+-     return forceWithhold("STRUCTURAL_INCOHERENCE");
++   // Only override if a true label/status contradiction occurs:
++   if ((result.withholdReason != null && result.delivered) ||
++       (result.withholdReason == null && result.delivered == false)) {
++     // Inconsistency between intent and deliver status
++     return forceWithhold("STRUCTURAL_INCOHERENCE");
+   }
+   // [NEW] Allow advisory-body outputs:
+   // If source was ADVISORY_RECOVERY or NON-DECISION and there's no formal shell, it's okay.
+   return result; // no change
+  }
+  ```
+- **Tests:** *Invariant_AllowAdvisoryBody*, *Invariant_LabelMismatch*.
+
+## `server/lib/runtime/hard-withhold-utils.ts`
+
+**Location:** Integrity score logic around `tryAdvisoryRecovery()` (used in final-answer-resolver).
+
+**Change:** *Integrity Threshold Normalization*  
+- **Issue:** Non-decision/PAR routes lack certain phases, so their `integrityScore` is unfairly low.  
+- **After:** Make `integrityScore` route-aware. Two approaches:
+  1. **Normalize Score:** Compute score only on applicable phases. (If e.g. decision-binding phase didn’t apply, don’t count it at all.)  
+  2. **Lower Threshold:** Accept a lower threshold for these routes (suggested default **30** while decision routes remain at 50).
+- **Implementation Sketch:**  
+  ```ts
+  if (route is NonDecision) {
+    adjustedIntegrity = computeIntegrityExcludingDecisionPhases(phases);
+  } else {
+    adjustedIntegrity = computeIntegrityAll(phases);
+  }
+  if (adjustedIntegrity < (route is NonDecision ? 30 : 50)) {
+    return WITHHOLD_INTEGRITY_LOW;
+  }
+  // else allow advisory recovery
+  ```
+- **Action:** For brevity, we suggest **Option 2**: Lower the threshold to 30 for non-decision routes. (This is conservative – still requires moderate coherence, but allows more advisory recovery attempts.) Document threshold of 30 as *proposed default*. 
+- **Tests:** *IntegrityThreshold_PAR_Low*, *IntegrityThreshold_Other*.
+
+## `server/lib/runtime/final-answer-resolver.ts` (Final Fallback)
+
+**Location:** The deepest fallback when no candidate is selected.
+
+**Change:** *Fallback Length and Format Guard*  
+- **After:** Before returning a final fallback candidate, apply:
+  - **Length cap:** If candidate text length > 15,000 chars, treat it as invalid.
+  - **Format check:** If candidate text starts with patterns like `"###"` or looks like an internal phase report, treat as invalid.
+  - **If invalid:** Instead of returning it, call `tryNonDecisionPersonalAdvisoryRecovery()` (with `withholdReason = PROTO_OR_TOO_LONG`). If that also fails, then withhold.  
+- **Patch Sketch:**  
+  ```ts
+  if (finalCandidate) {
+    let text = finalCandidate.text;
+    if (text.length > 15000 || /^###/.test(text)) {
+      // Too long or looks like protocol
+      // Attempt advisory recovery instead
+      return tryNonDecisionPersonalAdvisoryRecovery(session);
+    }
+    return finalCandidate;
+  }
+  ```
+- **Tests:** *FallbackLength_TooLong*, *FallbackFormat_InternalHeader*.
+
+## `server/lib/runtime/decision-recovery.ts`
+
+**Change:** *Scope NO_DECISION_OBJECT to Decision Routes*  
+- In the code paths where `NO_DECISION_OBJECT` is returned if `decisionShape == null`, wrap that branch:
+  ```ts
+  if (decisionShape == null && isDecisionRoute(lockedRouteFamily)) {
+      throw new WithholdException("NO_DECISION_OBJECT");
+  }
+  // If non-decision route, do not withhold here; continue to attempt advisory recovery.
+  ```
+- Define `isDecisionRoute(family)` as `false` for all families not explicitly decision/ethics (use known enum or list).
+- **Tests:** *FastPass_NoDecision_Grief*, *FastPass_DecisionReq_Career* (to ensure decision routes still withhold).
+
+## `server/lib/runtime/answerability-evaluator.ts`
+
+**Change:** *Band Promotion for Non-Decision Routes*  
+- Locate the rule that upgrades Low->Qualified when a decision shape exists. Replace or augment with:
+  ```ts
+  if (oldBand == Answerability.Low) {
+    if (decisionShape != null) {
+      newBand = Answerability.Qualified;
+    } else if (isNonDecisionRoute(lockedRouteFamily) && evidenceQualityHigh) {
+      // New: allow promotion
+      newBand = Answerability.Qualified;
+    }
+  }
+  ```
+- Define `evidenceQualityHigh` as: e.g., *all* analysis phases have a non-failed grade or meet certain thresholds (exact logic unspecified; recommend "all critical phases rank ≥ Medium"). 
+- **Tests:** *BandPromotion_NonDecision*, *BandPromotion_Decision*.
+
+## `server/lib/runtime/publication-state.ts`
+
+**Change:** *Contradiction Escape for Non-Decision*  
+- Modify cross-phase contradiction handling:
+  ```ts
+  if (publicationState == CROSS_PHASE_CONTRADICTION) {
+      if (decisionShape != null) {
+          return recoverDecisionUnderUncertainty();
+      } else {
+          return tryNonDecisionPersonalAdvisoryRecovery();
+      }
+  }
+  ```
+- **Tests:** *Contradiction_Escape_NonDecision*.
+
+## `server/lib/runtime/phase-classification.ts`
+
+**Change:** *Exemptions for Phases 21, 19, 23, 24*  
+- Phase 21 (Decision Binding): 
+  ```ts
+  if (phaseNumber == 21) {
+    if (isDecisionRoute(lockedRouteFamily)) {
+      // existing checks
+    } else {
+      // bypass for all non-decision routes
+      continue; // skip hardlock
+    }
+  }
+  ```
+- Synthesis-related phases (19, 23, 24): Similarly:
+  ```ts
+  if ([19, 23, 24].includes(currentPhase)) {
+    if (!isDecisionRoute(lockedRouteFamily)) {
+      continue; // skip divergence checks for non-decision
+    }
+    // else normal check for decision routes
+  }
+  ```
+- **Tests:** Use general cases where phase classification should not fail on non-decision routes due to missing decision sections.
+
+## `server/lib/runtime/finalization-gate.ts`
+
+**Change:** *Route-aware Quality Gate Bypass*  
+- Identify the logic that currently bypasses certain checks only for `decision_ethics_tradeoff`. Introduce analogous conditions:
+  - Example: if `(lockedRouteFamily == "decision_ethics_tradeoff" || isNonDecisionRoute(lockedRouteFamily))` for bypassing inappropriate checks.
+  - Specifically, ensure that:
+    - Grief/relationship routes skip the “you must have a decision branch” check.
+    - Probably skip the Phase 21 requirement here as well.
+- **Implementation:** E.g.
+  ```ts
+  if (isDecisionRoute(lockedRouteFamily)) {
+    // existing decision-route checks
+  } else {
+    // if non-decision, apply advisory-route checks (likely lighter)
+  }
+  ```
+- **Tests:** Covered by other tests (FastPass covers some).
+
+## `server/lib/runtime/terminal-authority.ts`
+
+**Change:** *Scope "You Should" Invariant*  
+- Only apply the “no terminal authority” rule if `lockedRouteFamily` is a decision or ethics route.
+  ```ts
+  if (isDecisionRoute(lockedRouteFamily) && textMatchesYouShould(body)) {
+      throw new WithholdException("INAPPROPRIATE_DIRECTIVE");
+  }
+  // else allow it
+  ```
+- For non-decision (grief, personal advice), do nothing.  
+- **Tests:** *TerminalAuthority_AllowsSupport*, *TerminalAuthority_RejectsDirect*.
+
+## `server/lib/runtime/final-answer-resolver.ts` (Fallback Wiring)
+
+**Change:** *Ensure All Rungs Trigger Non-Decision Recovery*  
+- Review every place where a hard withhold or final fallback is triggered:
+  - If code says `return tryDecisionRecovery()`, insert an `else if (!isDecisionRoute)` to call `tryNonDecisionPersonalAdvisoryRecovery()`.  
+  - At end-of-resolver, ensure if `decisionShape==null` it tries `tryNonDecisionPersonalAdvisoryRecovery()` instead of just withholding.  
+- Essentially, wherever decision recovery is the next step, mirror it for non-decision cases.
+- **Tests:** *Recovery_Wiring_AllRungs*.
+
+---
+
+**File: 07_Implementation_Checklist.md**
+
+# Implementation Checklist
+
+Follow these steps to apply the changes. Each item corresponds to modifying the source code or adding tests. After implementing, update the completion report.
+
+1. **Personal Advisory Quality Gate** (`personal-advisory-quality-gate.ts`):
+   - [ ] Add condition `isNonDecisionRoute = (lockedRouteFamily ∉ decisionFamilies)`.
+   - [ ] If `isNonDecisionRoute && decisionShape == null`, skip requiring decision-boundary/conditional section.
+   - [ ] Ensure tests for grief/validation bypass.
+
+2. **Final Output Quality Gate** (`final-output-quality-gate.ts`):
+   - [ ] In the repair error catch, implement original-answer fallback:
+     - If `workingOutput` is a valid answer, return it with `wasRepaired:false, withholdReason:null`.
+     - Otherwise, proceed to original withhold logic.
+   - [ ] Add unit tests for repair-429 and other error scenarios.
+
+3. **Final Answer Resolver – Invariant Guard** (`final-answer-resolver.ts`):
+   - [ ] Refine `attachTerminalAssessment` (or similar):
+     - Only fail when a definite inconsistency exists (withhold vs delivered mismatch).
+     - Allow advisory content without forcing a `STRUCTURAL_INCOHERENCE`.
+   - [ ] Add tests for advisory recovery content passing and label mismatches failing.
+
+4. **Advisory Recovery Integrity** (`hard-withhold-utils.ts`):
+   - [ ] Adjust integrity score calculation or threshold:
+     - Option A: Compute weighted score excluding non-applicable phases.
+     - Option B: Lower threshold for non-decision routes (e.g. 30).
+   - [ ] Ensure `tryAdvisoryRecovery` is always reachable for non-decision sessions.
+   - [ ] Add tests for PAR integrity cases.
+
+5. **Final Fallback Guard** (`final-answer-resolver.ts`):
+   - [ ] Before returning final candidate:
+     - If `length > 15000` or `text.startsWith("###")`, do not return it.
+     - Instead, call non-decision advisory recovery.
+   - [ ] Add tests verifying over-length and internal-header cases get handled.
+
+6. **Decision Recovery Routing** (`decision-recovery.ts`):
+   - [ ] Wrap `if (decisionShape==null)` to check route:
+     - Only `throw NO_DECISION_OBJECT` if `isDecisionRoute(lockedRouteFamily)`.
+     - Otherwise, continue to advisory recovery.
+   - [ ] Add tests for non-decision prompts bypassing this withhold.
+
+7. **Answerability Evaluator** (`answerability-evaluator.ts`):
+   - [ ] Modify promotion logic:
+     - If `isNonDecisionRoute` and evidenceQuality criteria met (all phases non-low), allow band upgrade.
+   - [ ] Write tests for both decision and non-decision band promotions.
+
+8. **Publication State (Contradiction)** (`publication-state.ts`):
+   - [ ] Change `CROSS_PHASE_CONTRADICTION` case:
+     - If no decisionShape (non-decision route), call `tryNonDecisionPersonalAdvisoryRecovery()`.
+   - [ ] Test non-decision contradiction escape.
+
+9. **Phase Classification** (`phase-classification.ts`):
+   - [ ] Exempt non-decision routes from Phase 21 checks:
+     - If `!isDecisionRoute`, skip phase 21 hardlock.
+   - [ ] Exempt phases 19, 23, 24 from divergence checks for non-decision routes.
+   - [ ] Add tests confirming these phases do not fail for non-decision.
+
+10. **Finalization Gate** (`finalization-gate.ts`):
+    - [ ] Make the bypass logic route-aware:
+      - If `isNonDecisionRoute`, use alternate criteria (basically skip decision-only checks).
+    - [ ] Include tests for bypass functionality.
+
+11. **Terminal Authority** (`terminal-authority.ts`):
+    - [ ] Change `assertNoTerminalAuthority` to skip for non-decision:
+      - Only throw if `isDecisionRoute` and text contains disallowed phrases.
+    - [ ] Test directiveness in both route types.
+
+12. **Final-Answer-Resolver (Recovery Rungs)** (`final-answer-resolver.ts`):
+    - [ ] Verify all paths (hard withhold, final else) call `tryNonDecisionPersonalAdvisoryRecovery()` when appropriate.
+    - [ ] Write a catch-all test to ensure a final advisory recovery attempt.
+
+13. **Tests Addition**:
+    - [ ] Add or update unit tests as listed in **Test Matrix**.
+    - [ ] Ensure coverage for all new logic branches.
+
+14. **Build and Run**:
+    - [ ] Run `npx tsc --noEmit` to confirm no type errors.
+    - [ ] Run specific test suites or files relevant to changed logic.
+
+---
+
+**File: 08_Completion_Report_Template.md**
+
+# Completion Report
+
+Upon completion of all tasks, the final deliverable will include:
+
+- **Files Changed**: List of all files modified. For each file, list the functions/lines changed with brief description of change.
+- **Logic Added/Modified**: A concise summary of new conditional logic introduced (e.g., “Added condition `isNonDecisionRoute` to skip decision-boundary check in PersonalAdvisoryQualityGate”).
+- **New Tests Added**: Names of new unit tests, along with the test case they cover.
+- **Updated Tests**: Any existing tests modified to accommodate logic changes.
+- **Test Results**: Output or summary from running `npx tsc --noEmit` and unit tests (should all pass).
+- **Acceptance Criteria Verification**: A checklist confirming each original acceptance criterion from Tasks #2191 and #2192 is met. Include:
+  - *For Task #2191*: withhold rate drop, grie/friend queries answered, repair fallback fixed, no raw dumps.
+  - *For Task #2192*: decision-shape gating removed, contradictions and promotions work, finalization gate adjusted, terminal authority scoped.
+- **Risks or Unresolved Issues**: Note any assumptions (e.g., threshold “30” default), edge cases not covered, or areas needing future attention.
+- **Checklist Conclusion**: “All changes completed and verified according to specification.”
+
+This report template should be filled by the developer implementing the changes.
+
+---
+
+**File: run_tests.sh**
+
+```bash
+#!/bin/bash
+# Run TypeScript typecheck and targeted unit tests.
+
+echo "Running TypeScript typecheck..."
+npx tsc --noEmit
+if [ $? -ne 0 ]; then
+  echo "TypeScript compilation errors found."
+  exit 1
+fi
+
+echo "Running selected unit tests..."
+# Adjust pattern to run only relevant tests (if possible).
+npx jest --runTestsByPath "tests/unit/answerability-evaluator.test.ts" \
+                 "tests/unit/decision-recovery-wiring.test.ts" \
+                 "tests/unit/advisory-recovery-vs-contradiction.test.ts" \
+                 "tests/unit/non-decision-advisory-recovery.test.ts" \
+                 || exit 1
+
+echo "All checks passed."
+```
+
+**Explanation:** This script enforces type correctness and runs unit tests specifically related to the affected modules. Modify the test paths as needed to match the codebase’s structure.
+
+---
+
+**Acceptance Criteria Checklist**
+
+- [ ] **Delivery Pipeline:** Real answers are delivered for grief, relationship, and personal-ethics prompts (no canned rejection).
+- [ ] **Withhold Rate:** Benchmark withhold rate for PAR-like sessions drops to <20%.
+- [ ] **Repair Fallback:** On repair 429/timeouts, original answer is delivered (no new withhold).
+- [ ] **Advisory Recovery:** Advisory recovery is attempted for non-decision sessions and contradiction cases.
+- [ ] **No Raw Dumps:** No session returns a raw 100K+ char protocol dump.
+- [ ] **Decision-Shape Debiasing:** Non-decision sessions do not get withheld solely for missing decision structure.
+- [ ] **Contradiction Escape:** Cross-phase contradictions in non-decision routes trigger advisory recovery.
+- [ ] **Band Promotion:** Non-decision sessions can upgrade out of low band given strong evidence.
+- [ ] **Phase Exemptions:** Phase 21, 19, 23, 24 exemptions apply to all non-decision route families.
+- [ ] **Quality Gate Bypass:** Finalization gates correctly bypass decision-only checks for non-decision routes.
+- [ ] **Terminal Authority:** “You should” is allowed in grief/relationship sessions; still blocked in decision sessions.
+- [ ] **Typecheck:** `npx tsc --noEmit` exits 0.
+- [ ] **Tests:** All new and existing unit tests pass as expected.
+
+Meeting these criteria completes the tasks as specified.
