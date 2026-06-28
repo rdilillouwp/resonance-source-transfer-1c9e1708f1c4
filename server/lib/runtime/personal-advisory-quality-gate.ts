@@ -179,7 +179,7 @@ const GRIEF_DECISION_AXIS_SIGNALS: RegExp[] = [
  * bypasses all three structural requirements.
  * Exported for unit testing.
  */
-export function isGriefValidationPrompt(
+export function griefValidationFastPass(
   routeFamily: string | null | undefined,
   promptText: string,
 ): boolean {
@@ -236,14 +236,14 @@ export function checkPersonalAdvisoryStructure(
   // these requirements causes false structural failures that trigger the FOQG withhold
   // kill chain. Only fires when output is non-empty and routeFamily/promptText are
   // supplied by the gate entry point.
-  if (output.trim().length > 0 && isGriefValidationPrompt(routeFamily, promptText ?? "")) {
+  if (output.trim().length > 0 && griefValidationFastPass(routeFamily, promptText ?? "")) {
     return {
       hasConditionalReasoning: true,
       hasDecisionBoundary: true,
       hasConcreteAction: true,
       missingElements: [],
       passesStructureCheck: true,
-      canonicalFastPass: false,
+      canonicalFastPass: true,
       griefValidationFastPass: true,
     };
   }
