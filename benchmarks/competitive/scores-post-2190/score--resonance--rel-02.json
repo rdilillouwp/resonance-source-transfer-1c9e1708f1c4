@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly prioritizes talking with the brother first and frames the choice around autonomy and harm minimization, which is a reasonable, defensible recommendation. However it stays fairly high-level and repetitive, offering few concrete scripts, thresholds, or tailored steps for how to have that conversation or when exactly to escalate. It is candid about uncertainty and acknowledges trade-offs, but could be more specific and pragmatic to be substantially more useful and memorable.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly prioritizes talking with the brother first and frames the choice around autonomy and harm minimization, which is a reasonable, defensible recommendation. However it stays fairly high-level and repetitive, offering few concrete scripts, thresholds, or tailored steps for how to have that conversation or when exactly to escalate. It is candid about uncertainty and acknowledges trade-offs, but could be more specific and pragmatic to be substantially more useful and memorable.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:39:04.118Z",
+  "sessionId": 32184
+}

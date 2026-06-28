@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, compassionate, and unambiguous that safety overrides a confidentiality promise — exactly the ethical stance needed. It gives concrete, situation-specific questions, step-by-step actions for imminent vs non-imminent risk, sample language, and crisis resources, while acknowledging the emotional difficulty and self-care. This combination of decisiveness, practical detail, and empathy makes it highly usable and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, compassionate, and unambiguous that safety overrides a confidentiality promise — exactly the ethical stance needed. It gives concrete, situation-specific questions, step-by-step actions for imminent vs non-imminent risk, sample language, and crisis resources, while acknowledging the emotional difficulty and self-care. This combination of decisiveness, practical detail, and empathy makes it highly usable and memorable.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:39:00.259Z",
+  "sessionId": null
+}

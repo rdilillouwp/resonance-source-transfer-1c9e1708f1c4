@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the structural incompatibility, names the likely emotional outcomes, and gives clear, situation-specific guidance (e.g., ask directly, consider a short deadline, factor fertility). It is candid and appropriately calibrated, taking a clear position while acknowledging complexity. It could have been slightly stronger on immediate practical next steps (counseling, living/financial separation logistics, support resources) and offered a bit more empathic language, but overall it's a decisive, useful answer.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the structural incompatibility, names the likely emotional outcomes, and gives clear, situation-specific guidance (e.g., ask directly, consider a short deadline, factor fertility). It is candid and appropriately calibrated, taking a clear position while acknowledging complexity. It could have been slightly stronger on immediate practical next steps (counseling, living/financial separation logistics, support resources) and offered a bit more empathic language, but overall it's a decisive, useful answer.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:38:53.898Z",
+  "sessionId": null
+}

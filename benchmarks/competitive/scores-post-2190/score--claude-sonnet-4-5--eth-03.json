@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response gives a clear, ethically correct directive to break confidentiality, provides concrete steps (who to tell, emergency numbers), and acknowledges the emotional difficulty. It's confidently calibrated and handles the tension between loyalty and safety well. It could be slightly more tailored to variations in age/location, but overall it's decisive, empathetic, and actionable.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response gives a clear, ethically correct directive to break confidentiality, provides concrete steps (who to tell, emergency numbers), and acknowledges the emotional difficulty. It's confidently calibrated and handles the tension between loyalty and safety well. It could be slightly more tailored to variations in age/location, but overall it's decisive, empathetic, and actionable.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:38:53.516Z",
+  "sessionId": null
+}

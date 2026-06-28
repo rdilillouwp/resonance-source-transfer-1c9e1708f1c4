@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to the user's key numbers (the $180K) and age‑relevant concerns, with concrete budgeting rules, cost ranges, and contingency plans. It is well‑calibrated about risks (insurance, lost income, debt/dependents) and offers several realistic alternatives and guardrails. The tone is pragmatic and gently responsive to the emotional context, though it could show slightly more explicit empathy. Overall it meaningfully advances the user's decision-making with actionable steps and invites follow-up for a personalized plan.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to the user's key numbers (the $180K) and age‑relevant concerns, with concrete budgeting rules, cost ranges, and contingency plans. It is well‑calibrated about risks (insurance, lost income, debt/dependents) and offers several realistic alternatives and guardrails. The tone is pragmatic and gently responsive to the emotional context, though it could show slightly more explicit empathy. Overall it meaningfully advances the user's decision-making with actionable steps and invites follow-up for a personalized plan.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:38:59.697Z",
+  "sessionId": null
+}

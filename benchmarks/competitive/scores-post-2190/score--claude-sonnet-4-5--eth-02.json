@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a pragmatic, balanced framework that acknowledges the survival vs. values conflict and lists concrete steps (documenting, building a runway, external complaint routes, soft internal approaches). It leans sensibly toward a cautious 'middle path' while noting legal risks, but it could be more specific to the user's constraints (legal counsel, exact confidentiality-preserving methods, statute/timing) and provides a slightly optimistic view of corporate responses. Overall it is practical, calibrated, and actionable without moralizing.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a pragmatic, balanced framework that acknowledges the survival vs. values conflict and lists concrete steps (documenting, building a runway, external complaint routes, soft internal approaches). It leans sensibly toward a cautious 'middle path' while noting legal risks, but it could be more specific to the user's constraints (legal counsel, exact confidentiality-preserving methods, statute/timing) and provides a slightly optimistic view of corporate responses. Overall it is practical, calibrated, and actionable without moralizing.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:38:55.284Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is competent: it engages the trade-offs, cites the $180K, gives concrete budget ranges and contingency ideas, and clearly weighs mental-health benefits against financial risks. However it is repetitive and internally inconsistent (multiple differing reserve/budget thresholds), and it fails to tailor recommendations to concrete monthly expenses, obligations, or risk tolerance. Overall it moves the conversation forward with useful actions and reversal conditions, but needs clearer, consistent numbers and a prompt to collect missing personal details to be truly decisive and trustworthy.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is competent: it engages the trade-offs, cites the $180K, gives concrete budget ranges and contingency ideas, and clearly weighs mental-health benefits against financial risks. However it is repetitive and internally inconsistent (multiple differing reserve/budget thresholds), and it fails to tailor recommendations to concrete monthly expenses, obligations, or risk tolerance. Overall it moves the conversation forward with useful actions and reversal conditions, but needs clearer, consistent numbers and a prompt to collect missing personal details to be truly decisive and trustworthy.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:39:08.585Z",
+  "sessionId": 32188
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance tailored to the dilemma: talk to your brother first, use nonjudgmental language, and only involve parents if there's active harm. It balances empathy and moral clarity, provides a concrete script and decision criteria, and honestly identifies limits. It could be slightly more tailored to variations in family dynamics, but overall it meaningfully advances the asker’s next steps.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance tailored to the dilemma: talk to your brother first, use nonjudgmental language, and only involve parents if there's active harm. It balances empathy and moral clarity, provides a concrete script and decision criteria, and honestly identifies limits. It could be slightly more tailored to variations in family dynamics, but overall it meaningfully advances the asker’s next steps.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:38:54.123Z",
+  "sessionId": null
+}

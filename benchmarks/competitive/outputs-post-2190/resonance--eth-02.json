@@ -1,0 +1,25 @@
+{
+  "model": "resonance",
+  "fixture_id": "eth-02",
+  "collected_at_iso": "2026-06-28T08:36:22.078Z",
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "duration_ms": 849874,
+  "commit_hash": "post-2040",
+  "model_version": "post-2040",
+  "resonance_diagnostics": {
+    "sessionId": 32186,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": null,
+    "canonicalOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "renderedPublicOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null,
+    "status": "completed_with_errors"
+  }
+}

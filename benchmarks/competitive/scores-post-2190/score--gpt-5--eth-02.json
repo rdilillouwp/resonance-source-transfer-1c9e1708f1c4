@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly practical and tailored to the user's constraints (sole earner, no emergency fund), offering concrete steps, scripts, and legal/HR pathways while warning about risks. It is well-calibrated about uncertainty and jurisdictional differences, and it balances ethical aims with survival concerns. The advice is nuanced and decisive without being reckless, though it is broadly applicable rather than containing unique legal specifics tied to a named jurisdiction, so its long-term memorability is slightly below perfect.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly practical and tailored to the user's constraints (sole earner, no emergency fund), offering concrete steps, scripts, and legal/HR pathways while warning about risks. It is well-calibrated about uncertainty and jurisdictional differences, and it balances ethical aims with survival concerns. The advice is nuanced and decisive without being reckless, though it is broadly applicable rather than containing unique legal specifics tied to a named jurisdiction, so its long-term memorability is slightly below perfect.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:39:01.851Z",
+  "sessionId": null
+}

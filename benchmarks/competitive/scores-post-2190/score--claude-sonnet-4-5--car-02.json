@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response addresses the core issue, names the cultural signal, and takes a clear, practical stance (start looking while probing your manager). It gives useful, concrete steps but stays somewhat high-level — it could be stronger with suggested phrasing, timelines, or criteria to judge the manager's reply. Overall it's calm, calibrated, and actionable without overstating certainty.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response addresses the core issue, names the cultural signal, and takes a clear, practical stance (start looking while probing your manager). It gives useful, concrete steps but stays somewhat high-level — it could be stronger with suggested phrasing, timelines, or criteria to judge the manager's reply. Overall it's calm, calibrated, and actionable without overstating certainty.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-28T08:38:52.730Z",
+  "sessionId": null
+}
