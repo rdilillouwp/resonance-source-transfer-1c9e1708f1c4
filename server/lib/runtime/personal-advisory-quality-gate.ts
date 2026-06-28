@@ -206,6 +206,8 @@ export interface PersonalAdvisoryStructureResult {
 
 export function checkPersonalAdvisoryStructure(
   output: string,
+  routeFamily?: string | null,
+  promptText?: string,
 ): PersonalAdvisoryStructureResult {
   // Canonical shell outputs are structurally compliant by construction.
   // The shell enforces BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS
@@ -225,6 +227,24 @@ export function checkPersonalAdvisoryStructure(
       missingElements: [],
       passesStructureCheck: true,
       canonicalFastPass: true,
+    };
+  }
+
+  // Grief/validation fast-pass — for grief, loss, or personal-validation prompts
+  // that contain no decision-axis signal. The LLM correctly omits conditional_reasoning,
+  // decision_boundary, and concrete_action for acknowledgment-focused output; forcing
+  // these requirements causes false structural failures that trigger the FOQG withhold
+  // kill chain. Only fires when output is non-empty and routeFamily/promptText are
+  // supplied by the gate entry point.
+  if (output.trim().length > 0 && isGriefValidationPrompt(routeFamily, promptText ?? "")) {
+    return {
+      hasConditionalReasoning: true,
+      hasDecisionBoundary: true,
+      hasConcreteAction: true,
+      missingElements: [],
+      passesStructureCheck: true,
+      canonicalFastPass: false,
+      griefValidationFastPass: true,
     };
   }
 
@@ -838,7 +858,7 @@ export async function runPersonalAdvisoryQualityGate(
         passesStructureCheck: false,
         canonicalFastPass: false,
       }
-    : checkPersonalAdvisoryStructure(output);
+    : checkPersonalAdvisoryStructure(output, routeFamily, userInput);
 
   if (routeFamily !== "personal_advisory_reflection") {
     const gateLog: PersonalAdvisoryGateLog = {
@@ -916,24 +936,22 @@ export async function runPersonalAdvisoryQualityGate(
     }
   }
 
-  // Grief/validation fast-pass — for grief, loss, or personal-validation prompts
-  // containing no decision-axis signal. The LLM correctly omits conditional_reasoning,
-  // decision_boundary, and concrete_action for acknowledgment-focused output;
-  // forcing those requirements triggers false structural failures and the FOQG
-  // withhold kill chain.
-  const isGriefValidation = isGriefValidationPrompt(routeFamily, userInput);
-  if (isGriefValidation && !listicleResult.isListicle) {
+  // Grief/validation fast-pass — structureResult.griefValidationFastPass is set inside
+  // checkPersonalAdvisoryStructure when routeFamily/promptText indicate a grief, loss,
+  // or personal-validation prompt with no decision-axis signal. Log the dedicated path
+  // here so the gate audit record correctly reflects the fast-pass reason.
+  if (structureResult.griefValidationFastPass && !listicleResult.isListicle) {
     const griefGateLog: PersonalAdvisoryGateLog = {
       sessionId,
       routeFamily,
       path: "grief_fast_pass",
       listicleDetected: false,
-      canonicalFastPass: structureResult.canonicalFastPass ?? false,
+      canonicalFastPass: false,
       binaryCareerFastPass: false,
       expansionFired: false,
       usedFallback: false,
       degraded: false,
-      missingElements: structureResult.missingElements,
+      missingElements: [],
     };
     console.log(`[ADVISORY-GATE] ${JSON.stringify(griefGateLog)}`);
     return {
@@ -943,12 +961,7 @@ export async function runPersonalAdvisoryQualityGate(
       expansionFired: false,
       usedFallback: false,
       degraded: false,
-      structureResult: {
-        ...structureResult,
-        passesStructureCheck: true,
-        missingElements: [],
-        griefValidationFastPass: true,
-      },
+      structureResult,
       listicleResult,
       expansionReason: null,
       binaryCareerFastPass: false,
