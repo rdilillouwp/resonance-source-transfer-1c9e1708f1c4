@@ -516,7 +516,7 @@ async function gateOneOutput(
     (typeof routeFamily === "string" && routeFamily.includes("personal_advisory"));
 
   if (isPersonalAdvisory) {
-    const structureResult = checkPersonalAdvisoryStructure(workingOutput);
+    const structureResult = checkPersonalAdvisoryStructure(workingOutput, routeFamily);
     const listicleResult = detectPersonalAdvisoryListicle(workingOutput, userInput);
     if (!structureResult.passesStructureCheck || listicleResult.isListicle) {
       const detail = `missing=[${structureResult.missingElements.join(",")}] listicle=${listicleResult.isListicle}`;
@@ -910,6 +910,17 @@ async function gateOneOutput(
   } catch (repairErr) {
     const reason = `repair_error:${(repairErr as Error).message.slice(0, 60)}`;
     console.error(`${tag}: WITHHOLD — LLM repair threw/timed out: ${reason}`);
+    const _repairFallbackTrimmed = workingOutput.trim();
+    const _repairFallbackDeliverable =
+      _repairFallbackTrimmed.length > 0 &&
+      !_repairFallbackTrimmed.includes("<!--") &&
+      !_repairFallbackTrimmed.includes("-->") &&
+      !_repairFallbackTrimmed.includes("BLOCK_") &&
+      detectRefusal(_repairFallbackTrimmed) === null;
+    if (_repairFallbackDeliverable) {
+      console.warn("[FOQG] repair_error_fallback_to_original", { sessionId: tag });
+      return { output: workingOutput, wasRepaired: false, failedChecks, withholdReason: null };
+    }
     return { output: workingOutput, wasRepaired, failedChecks, withholdReason: reason };
   }
 
@@ -977,7 +988,7 @@ async function gateOneOutput(
 
   // Re-check advisory structure if applicable
   if (isPersonalAdvisory) {
-    const postStructure = checkPersonalAdvisoryStructure(repairedOutput);
+    const postStructure = checkPersonalAdvisoryStructure(repairedOutput, routeFamily);
     const postListicle = detectPersonalAdvisoryListicle(repairedOutput, userInput);
     // Task #1967: Only withhold when ≥2 structural elements are missing OR the output
     // is a listicle. If only decision_boundary is missing but conditional_reasoning
