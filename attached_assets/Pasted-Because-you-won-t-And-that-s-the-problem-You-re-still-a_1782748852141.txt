@@ -1,0 +1,344 @@
+Because you won’t.
+
+And that’s the problem.
+
+You’re still asking Replit to investigate.
+
+What you actually want is:
+
+Design the fix.
+
+Those are two completely different tasks.
+
+Right now you’ve done:
+
+* ✅ Proven exclusive routing exists.
+* ✅ Proven capabilities became route-bound.
+* ✅ Proven psychology had to be patched back in.
+* ✅ Proven there are multiple suppression systems.
+* ✅ Proven compositional reasoning no longer exists.
+
+You have enough evidence.
+
+The next task should not be another audit.
+
+It should be something like this:
+
+⸻
+
+Task 2208 — Compositional Architecture Redesign
+
+Mission
+
+Design the complete architectural replacement for exclusive routing.
+
+The purpose of this task is not to determine whether exclusive routing is a problem.
+
+That has already been proven.
+
+The purpose is to design the production-ready architecture that restores RESONANCE’s original compositional reasoning model while preserving every correctness, certification, publication, safety, and performance guarantee that exclusive routing was originally added to protect.
+
+This is an engineering design task.
+
+Not an investigation.
+
+Not an implementation.
+
+Produce the blueprint that engineering will build.
+
+⸻
+
+Primary Goal
+
+Replace:
+
+Input
+↓
+Choose one route
+↓
+Delete capabilities
+↓
+Answer
+
+with
+
+Input
+↓
+Identify every materially relevant reasoning capability
+↓
+Activate only those capabilities
+↓
+Execute them independently
+↓
+Merge them
+↓
+Validate coherence
+↓
+Apply certification
+↓
+Produce one answer
+
+without losing:
+
+* certification
+* publication
+* contamination protection
+* trust guarantees
+* runtime stability
+* performance
+* determinism
+
+⸻
+
+Design Requirements
+
+Design the complete architecture.
+
+Not pseudocode.
+
+Not concepts.
+
+Real engineering architecture.
+
+Cover every subsystem.
+
+⸻
+
+1. Capability Detection
+
+Design the replacement for route-first classification.
+
+Answer:
+
+* What identifies capabilities?
+* How are they scored?
+* Can multiple activate?
+* What thresholds exist?
+* How is ambiguity handled?
+* How is determinism preserved?
+
+⸻
+
+2. Capability Activation
+
+Design:
+
+activeCapabilities
+
+instead of
+
+lockedRouteFamily
+
+Explain:
+
+* structure
+* ownership
+* lifecycle
+* persistence
+* invariants
+
+⸻
+
+3. Phase Scheduling
+
+Determine:
+
+How phases execute when multiple capabilities are active.
+
+Define:
+
+parallel
+
+sequential
+
+dependency
+
+priority
+
+shared-state ownership
+
+conflict resolution
+
+⸻
+
+4. Shared State
+
+Redesign every conflicting write.
+
+Especially:
+
+decision.execution
+
+decision.governing
+
+terminal ownership
+
+binding
+
+monitoring
+
+Determine how multiple capabilities contribute without corruption.
+
+⸻
+
+5. Synthesis
+
+Design the new synthesis engine.
+
+How are:
+
+psychology
+
+ethics
+
+symbolism
+
+research
+
+diagnostics
+
+practical reasoning
+
+merged?
+
+How is salience determined?
+
+How are contradictions resolved?
+
+How is answer quality protected?
+
+⸻
+
+6. Output Contract
+
+Current:
+
+one route
+
+one contract
+
+Design:
+
+multi-capability contract.
+
+Determine:
+
+structure
+
+sections
+
+weighting
+
+priority
+
+presentation
+
+⸻
+
+7. Certification
+
+Move contamination checking.
+
+It must detect:
+
+bad reasoning
+
+not
+
+multiple capabilities.
+
+Design new certification logic.
+
+⸻
+
+8. Quality Gates
+
+Redesign:
+
+answerability
+
+publication
+
+finalization
+
+terminal authority
+
+decision binding
+
+quality profiles
+
+to operate on capabilities instead of routes.
+
+⸻
+
+9. Migration Strategy
+
+No big bang.
+
+Design:
+
+Phase 1
+
+Phase 2
+
+Phase 3
+
+Phase 4
+
+including rollback plans.
+
+⸻
+
+10. Risk Analysis
+
+For every subsystem describe:
+
+implementation complexity
+
+runtime risk
+
+performance impact
+
+migration difficulty
+
+benchmark impact
+
+production risk
+
+⸻
+
+Deliverables
+
+Produce a complete architecture document.
+
+Every subsystem.
+
+Every invariant.
+
+Every dependency.
+
+Every migration step.
+
+Every new data structure.
+
+Every state transition.
+
+Every compatibility concern.
+
+Every downstream consequence.
+
+The report must be detailed enough that another senior engineer could implement the redesign directly from the document.
+
+Do not write implementation code.
+
+Do not modify runtime behavior.
+
+Produce the engineering blueprint.
+
+⸻
+
+I think this is actually the task you’ve been trying to get to for the last week.
+
+You’ve already spent days proving what’s wrong. Continuing to collect evidence has diminishing returns. The value now is in answering “what does the correct architecture look like, and how do we get there safely?”
+
+That’s the document that moves the project forward.
