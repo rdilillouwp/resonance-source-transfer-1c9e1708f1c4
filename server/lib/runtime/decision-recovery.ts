@@ -287,14 +287,10 @@ export type RecoveryOutcome =
       kind: "advisory";
       artifact: AdvisoryArtifact;
       reason: RecoveryReason;
-      /**
-       * True when the session is a non-decision personal advisory route.
-       * Callers check this flag to invoke the non-decision advisory body
-       * builder (buildNonDecisionPersonalAdvisoryBody) instead of rendering
-       * the standard advisory artifact. Set by recoverDecisionUnderUncertainty
-       * when ctx.isNonDecisionAdvisory === true.
-       */
-      isNonDecisionAdvisoryRoute?: boolean;
+    }
+  | {
+      /** Session is personal_advisory_reflection with no detectable decision object. */
+      kind: "non_decision_advisory_route";
     };
 
 // ─── Public entrypoints ───────────────────────────────────────────────────
@@ -362,12 +358,7 @@ export function recoverDecisionUnderUncertainty(ctx: RecoveryContext): RecoveryO
   const shape = ctx.decisionShape ?? detectDecisionShape(ctx.promptText);
   if (!shape) {
     if (ctx.isNonDecisionAdvisory === true) {
-      return {
-        kind: "advisory",
-        artifact: buildNonDecisionAdvisoryArtifactStub(""),
-        reason: "missing_inputs_routed",
-        isNonDecisionAdvisoryRoute: true,
-      };
+      return { kind: "non_decision_advisory_route" };
     }
     return {
       kind: "withhold",
@@ -744,6 +735,10 @@ export function buildDecisionRecoveryLog(args: {
     if (args.outcome.kind === "withhold") {
       log.recovery_result = "withheld";
       log.withhold_reason_code = args.outcome.reasonCode;
+    } else if (args.outcome.kind === "non_decision_advisory_route") {
+      // Recovery was attempted; no advisory artifact was produced. The caller
+      // will invoke the non-decision advisory body path (see Wave 4 wiring).
+      // Leave recovery_result null — neither "advisory" nor "withheld".
     } else {
       log.recovery_result = "advisory";
     }

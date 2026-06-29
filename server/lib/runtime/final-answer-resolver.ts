@@ -1101,6 +1101,18 @@ function _resolveFinalPublicAnswerImpl(
         };
       }
 
+      // Wave 1D: non_decision_advisory_route bypasses this advisory render path.
+      // Phase-controller (Wave 2) and resolver wiring (Wave 4) handle the actual body.
+      // Guard here is required for TypeScript narrowing — not reachable until Wave 4.
+      if (outcome.kind === "non_decision_advisory_route") {
+        return {
+          delivered: null,
+          establishedStrictCode: null,
+          establishedDetail: null,
+          recoveryLog,
+        };
+      }
+
       // Advisory artifact accepted — render and return as user_final_answer.
       let body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
       // Task #1597 — template-residue gate on advisory recovery bodies.
@@ -1277,6 +1289,17 @@ function _resolveFinalPublicAnswerImpl(
               confidenceBand: confidenceBand ?? "LOW",
               assumptionsCount: 0,
             });
+            // Wave 1D: non_decision_advisory_route is not a withhold — fall through
+            // gracefully. Wave 4 wiring handles the actual non-decision advisory path.
+            // Guard required for TypeScript narrowing; not reachable until Wave 4.
+            if (retryOutcome.kind === "non_decision_advisory_route") {
+              return {
+                delivered: null,
+                establishedStrictCode: null,
+                establishedDetail: null,
+                recoveryLog: retryWithholdLog,
+              };
+            }
             return {
               delivered: null,
               establishedStrictCode: retryOutcome.reasonCode,
