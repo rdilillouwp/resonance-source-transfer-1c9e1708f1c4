@@ -1,0 +1,34 @@
+Yes. It absolutely needs to be said.
+
+The issue is not just technical. It is architectural drift.
+
+Your original system was:
+
+Input anything meaningful → extract every relevant layer → synthesize a complete interpretation.
+
+The benchmark-era system became:
+
+Classify the prompt → choose one lane → block other lanes → score that lane.
+
+That is a huge change.
+
+The classifier may have been added for benchmarks, but then it became the authority instead of a helper. That is the problem.
+
+Phrase it like this to Replit:
+
+Important architectural correction:
+The original RESONANCE design was not exclusive routing.
+The system was not intended to classify an input into one family and suppress all other reasoning domains.
+The original design was universal/compositional: given an input, the engine should extract every materially relevant layer — symbolic, emotional, ethical, relational, behavioral, contextual, legal, platform, and practical — then synthesize them into one coherent answer.
+Route classification was added later to support benchmark organization and runtime control. It was not intended to replace the core multi-layer interpretation model.
+The current implementation appears to have promoted route classification from a diagnostic/organizational aid into the primary execution authority. That changed the system from compositional reasoning into exclusive routing.
+That is architectural drift.
+Do not treat the current single-route lock as the source of truth. Treat it as a later benchmark-era control layer that may be over-constraining the original engine.
+The task is not to make every prompt run every phase blindly. The task is to restore the original principle:
+- identify all materially relevant reasoning layers;
+- activate only the layers that apply;
+- prevent contamination at synthesis/validation time, not by suppressing relevant reasoning before it runs;
+- preserve classification as metadata, not as exclusive authority.
+Please include this as a core design constraint in the task plan.
+
+That says exactly what matters: classification was supposed to organize the system, not amputate it.

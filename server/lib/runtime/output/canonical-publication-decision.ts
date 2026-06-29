@@ -372,6 +372,12 @@ export function resolveCanonicalPublication(
     advisoryRecoveryDelivered,
     verifiedPhaseRescueDelivered,
     lockedRouteFamily: (inputs.ai?.lockedRouteFamily as string | null) ?? null,
+    // Task #2203: explicit boolean for PAR sessions. Checks both the authoritative
+    // lockedRouteFamily (post-governor) and the routeFamily fallback (routeProfile)
+    // so call sites that supply either signal get the bypass.
+    isNonDecisionAdvisory:
+      (inputs.ai?.lockedRouteFamily as string | null) === "personal_advisory_reflection" ||
+      inputs.routeFamily === "personal_advisory_reflection",
   });
 
   const tuple = tupleFromDecision(decision);

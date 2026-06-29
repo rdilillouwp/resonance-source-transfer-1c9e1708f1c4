@@ -93,6 +93,14 @@ export interface PublicationDecisionInput {
    * ...input spreads with zero changes to coherence-resolver.ts.
    */
   lockedRouteFamily?: string | null;
+  /**
+   * Task #2203 — explicit boolean flag for personal_advisory_reflection sessions.
+   * When true, bypasses the decision-shape requirement in Gate 1 (contradiction
+   * escape) and the hasCoreDecisionFields check in Gate 2 (R6 singleton block).
+   * Complementary to lockedRouteFamily: callers that pass this boolean directly
+   * get the same bypasses without needing to propagate lockedRouteFamily.
+   */
+  isNonDecisionAdvisory?: boolean;
 }
 
 export interface PublicationDecision {
@@ -155,7 +163,8 @@ export function decidePublicationState(
   input: PublicationDecisionInput,
 ): PublicationDecision {
   const isNonDecisionAdvisory =
-    input.lockedRouteFamily === "personal_advisory_reflection";
+    input.lockedRouteFamily === "personal_advisory_reflection" ||
+    input.isNonDecisionAdvisory === true;
 
   // Task #1016: advisory-recovery (Task #995) is preserved as the canonical
   // low-confidence channel. When the resolver chose `advisory_recovery`, the
@@ -261,7 +270,7 @@ export function decidePublicationState(
       input.safetyBlocked !== true &&
       typeof input.promptText === "string" &&
       input.promptText.trim().length > 0 &&
-      (_isDecisionShaped || _isNonDecisionAdvisory);
+      (_isDecisionShaped || _isNonDecisionAdvisory || input.isNonDecisionAdvisory === true);
 
     if (eligibleForAdvisoryEscape) {
       const rationale = _isDecisionShaped
