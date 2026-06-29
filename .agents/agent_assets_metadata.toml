@@ -3990,3 +3990,15 @@ id = "TRH2fTKGloqvF3Z_y8i7g"
 uri = "file://.local/downloads/MULTI_DOMAIN_FORENSIC_REPORT_V2.md"
 type = "text"
 title = "Execution Attribution Report V2 (all 5 additions)"
+
+[[outputs]]
+id = "uc19dNnK1wYzOXCU8aQn0"
+uri = "file://.local/reports/compositional-routing-spike.md"
+type = "text"
+title = "Compositional Routing Architecture Spike — Findings Report (Task #2205)"
+
+[[outputs]]
+id = "0RYt189I802qMJqkNP36j"
+uri = "file://.local/reports/2207-capability-deletion-matrix.md"
+type = "text"
+title = "Task #2207 — Capability Deletion Matrix Audit"
