@@ -83,6 +83,11 @@ export function buildAnswerabilityInputsFromAdaptiveIntelligence(
   opts: { promptText?: string | null; safetyBlocked?: boolean; routeFamily?: string | null } = {},
 ): AnswerabilityInputs {
   const a = ai ?? {};
+  // Task #2202: resolve the effective route family once so the routeFamily
+  // signal and the personal_advisory_reflection promotion flag below stay in
+  // lockstep (single source — no drift between the two fields).
+  const _resolvedRouteFamily: string | null =
+    opts.routeFamily ?? (a.lockedRouteFamily as string | null) ?? (a.routeFamily as string | null) ?? null;
   return {
     groundingCoverageRatio: num(a.groundingCoverageRatio, 0.5),
     strongGroundingRatio: num(a.strongGroundingRatio, 0.4),
@@ -102,7 +107,11 @@ export function buildAnswerabilityInputsFromAdaptiveIntelligence(
     safetyBlocked: !!opts.safetyBlocked,
     // Task #2192: forward routeFamily so non-decision advisory sessions get
     // the band promotion (low → qualified) via the non-decision advisory path.
-    routeFamily: opts.routeFamily ?? (a.lockedRouteFamily as string | null) ?? (a.routeFamily as string | null) ?? null,
+    routeFamily: _resolvedRouteFamily,
+    // Task #2202: personal_advisory_reflection sessions (grief / relationship /
+    // validation) have no detectable decision shape; flag them so the evaluator
+    // promotes the band low → qualified without requiring a decision shape.
+    isNonDecisionAdvisory: _resolvedRouteFamily === "personal_advisory_reflection",
   };
 }
 
