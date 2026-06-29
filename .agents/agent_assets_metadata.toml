@@ -4008,3 +4008,15 @@ id = "FmgdQftQYu45EcMQqYpXQ"
 uri = "file://.local/reports/task-2206-completion-report.md"
 type = "text"
 title = "Task #2206 Completion Report"
+
+[[outputs]]
+id = "8U9q7a2sMWclwh1bOJwZw"
+uri = "file://.local/reports/task-2208-completion-report.md"
+type = "text"
+title = "Task #2208 — Shadow Validation Completion Report"
+
+[[outputs]]
+id = "djfaNyu7PspK0hIhaQ8Ha"
+uri = "file://.local/reports/shadow-validation-retrospective-vs-live.md"
+type = "text"
+title = "Shadow Validation: Retrospective vs Live (WAIT report)"
