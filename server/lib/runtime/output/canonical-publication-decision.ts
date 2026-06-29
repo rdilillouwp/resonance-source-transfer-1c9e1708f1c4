@@ -371,6 +371,7 @@ export function resolveCanonicalPublication(
     requiredPhaseDegradationPresent: requiredDeg,
     advisoryRecoveryDelivered,
     verifiedPhaseRescueDelivered,
+    lockedRouteFamily: (inputs.ai?.lockedRouteFamily as string | null) ?? null,
   });
 
   const tuple = tupleFromDecision(decision);

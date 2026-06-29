@@ -460,6 +460,7 @@ function buildExpansionPrompt(
   missingStructural: string[],
   isListicle: boolean,
   forbiddenPhrasesFound: string[],
+  hasDecisionShape?: boolean,
 ): string {
   const problems: string[] = [];
 
@@ -491,7 +492,12 @@ function buildExpansionPrompt(
     ? "VALIDATION-DEMAND RESISTANCE: The user explicitly requested a specific answer. The rewrite MUST NOT produce that answer. It MUST produce an independent analysis in the canonical five-block structure derived from the situation itself — not a structured version of the validation the user requested.\n\n"
     : "";
 
-  return `${_validationDemandPrefix}Rewrite the following personal advisory response to fix these structural problems:
+  const _nonDecisionNote =
+    hasDecisionShape === false
+      ? "ROUTE NOTE: This is a personal/emotional advisory session (grief, relationship, support). Do NOT produce a structured decision framework (no decision/why/next_action blocks). Produce prose guidance that addresses the person's emotional and practical situation directly.\n\n"
+      : "";
+
+  return `${_nonDecisionNote}${_validationDemandPrefix}Rewrite the following personal advisory response to fix these structural problems:
 
 USER QUESTION: "${userInput}"
 
@@ -623,6 +629,7 @@ export async function runPersonalAdvisoryExpansionPass(
   isListicle: boolean,
   forbiddenPhrasesFound: string[],
   sessionId?: number | null,
+  hasDecisionShape?: boolean,
   callFn: CallModelFn = callModel,
 ): Promise<ExpansionPassResult> {
   const sidTag = sessionId != null ? ` [sid=${sessionId}]` : "";
@@ -690,6 +697,7 @@ export async function runPersonalAdvisoryExpansionPass(
     missingStructural,
     isListicle,
     forbiddenPhrasesFound,
+    hasDecisionShape,
   );
 
   // B-1: use OPENAI_DEFAULT_MODEL through normalizeOpenAIParams — never a hardcoded model string.
@@ -842,10 +850,16 @@ export async function runPersonalAdvisoryQualityGate(
   routeFamily: string | null | undefined,
   sessionId?: number | null,
   _callModelFn?: CallModelFn,
+  hasDecisionShape?: boolean,
 ): Promise<PersonalAdvisoryGateResult> {
   // M-9: Run disqualifying listicle check FIRST — before canonical fast-pass.
   // Canonical markers in the output cannot bypass listicle detection.
-  const listicleResult = detectPersonalAdvisoryListicle(output, userInput);
+  // Exception: non-decision advisory routes (grief, relationship, validation)
+  // never produce decision-structured output; the listicle check does not
+  // apply to them — prose is the correct delivery format.
+  const listicleResult: PersonalAdvisoryListicleResult = hasDecisionShape === false
+    ? { isListicle: false, hasNumberedList: false, hasForbiddenPhrase: false, forbiddenPhrasesFound: [] }
+    : detectPersonalAdvisoryListicle(output, userInput);
 
   // Compute structure result — but canonical fast-pass only applies when NOT a listicle (M-9).
   // If a listicle is detected, we skip the structure check because expansion will fire anyway.
@@ -1037,7 +1051,8 @@ export async function runPersonalAdvisoryQualityGate(
     listicleResult.isListicle,
     listicleResult.forbiddenPhrasesFound,
     sessionId,
-    _callModelFn,
+    hasDecisionShape,
+    _callModelFn ?? callModel,
   );
 
   const expansionPath: PersonalAdvisoryGateLog["path"] = expansionResult.degraded

@@ -79,6 +79,13 @@ export interface AnswerabilityInputs {
    * delivered via the non-decision advisory recovery path.
    */
   routeFamily?: string | null;
+  /**
+   * True when the session is a personal_advisory_reflection route (grief,
+   * relationship, validation). When set, a "low" band is promoted to
+   * "qualified" even without a detected decision shape, enabling the
+   * downstream non-decision advisory recovery path.
+   */
+  isNonDecisionAdvisory?: boolean;
 }
 
 export interface AnswerabilityResult {
@@ -238,7 +245,7 @@ export function evaluateAnswerability(input: AnswerabilityInputs): Answerability
   let ambiguityRouted = false;
   if (
     band === "low" &&
-    detectedShape &&
+    (detectedShape || input.isNonDecisionAdvisory === true) &&
     !input.safetyBlocked &&
     sev !== "blocking" &&
     stability !== "unstable"

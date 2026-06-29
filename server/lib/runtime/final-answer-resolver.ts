@@ -1115,14 +1115,15 @@ function _resolveFinalPublicAnswerImpl(
         };
       }
 
-      // Wave 1D: non_decision_advisory_route bypasses this advisory render path.
-      // Phase-controller (Wave 2) and resolver wiring (Wave 4) handle the actual body.
-      // Guard here is required for TypeScript narrowing — not reachable until Wave 4.
+      // Non-decision advisory route: upstream caller has already handled this
+      // via tryNonDecisionPersonalAdvisoryRecovery; if it reaches here it means
+      // the non-decision body builder failed its 300-char guard, so fall through
+      // to the normal withhold path.
       if (outcome.kind === "non_decision_advisory_route") {
         return {
           delivered: null,
           establishedStrictCode: null,
-          establishedDetail: null,
+          establishedDetail: "non_decision_advisory_route returned by recovery helper — handled upstream",
           recoveryLog,
         };
       }
@@ -1295,7 +1296,8 @@ function _resolveFinalPublicAnswerImpl(
                 recoveryLog: retryRecoveryLog,
               };
             }
-            // Retry produced a strict-code withhold — surface it (with log).
+            // Retry produced a strict-code withhold (or non_decision_advisory_route
+            // which should not reach here) — surface it (with log).
             const retryWithholdLog = buildDecisionRecoveryLog({
               shape: detectedShape ?? null,
               recoveryAttempted: true,
@@ -1316,8 +1318,8 @@ function _resolveFinalPublicAnswerImpl(
             }
             return {
               delivered: null,
-              establishedStrictCode: retryOutcome.reasonCode,
-              establishedDetail: retryOutcome.reasonDetail,
+              establishedStrictCode: retryOutcome.kind === "withhold" ? retryOutcome.reasonCode : null,
+              establishedDetail: retryOutcome.kind === "withhold" ? retryOutcome.reasonDetail : "retry yielded non_decision_advisory_route unexpectedly",
               recoveryLog: retryWithholdLog,
             };
           } catch (retryErr) {

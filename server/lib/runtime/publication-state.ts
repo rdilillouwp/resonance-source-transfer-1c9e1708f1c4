@@ -80,6 +80,19 @@ export interface PublicationDecisionInput {
    *  the rescue path. F-002 baseline lock preserved: never derived from
    *  `standardOutput`. */
   verifiedPhaseRescueDelivered?: boolean;
+  /**
+   * The session's locked route family (authoritative, post-governor). When
+   * set to "personal_advisory_reflection", bypasses the hasCoreDecisionFields
+   * check inside the R6 gate and the detectDecisionShape check inside the
+   * contradiction escape — non-decision advisory routes never have decision/
+   * why/next_action certificate fields and never have a detectable decision
+   * object by construction.
+   *
+   * Using the raw field (rather than a derived isNonDecisionAdvisory boolean)
+   * ensures it propagates automatically through CoherenceResolverInput's
+   * ...input spreads with zero changes to coherence-resolver.ts.
+   */
+  lockedRouteFamily?: string | null;
 }
 
 export interface PublicationDecision {
@@ -141,6 +154,9 @@ function listMissingFields(
 export function decidePublicationState(
   input: PublicationDecisionInput,
 ): PublicationDecision {
+  const isNonDecisionAdvisory =
+    input.lockedRouteFamily === "personal_advisory_reflection";
+
   // Task #1016: advisory-recovery (Task #995) is preserved as the canonical
   // low-confidence channel. When the resolver chose `advisory_recovery`, the
   // state is `advisory` regardless of trust signals or referee blockers — the
@@ -278,6 +294,21 @@ export function decidePublicationState(
   }
 
   if (blocking.length === 1 && blocking[0] === R6_RULE_ID) {
+    // Non-decision advisory routes (personal_advisory_reflection) never have
+    // decision/why/next_action certificate fields; hasCoreDecisionFields always
+    // returns false for them. Bypass directly to the ADVISORY_R6_FIELD_PROJECTION_GAP
+    // return — the same destination reached when hasCoreDecisionFields passes.
+    if (isNonDecisionAdvisory) {
+      return {
+        state: "advisory",
+        reasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+        advisoryEligible: true,
+        synthValidationState: "field_projection_gap",
+        missingCertificateFields: listMissingFields(input.certificateFields),
+        rationale:
+          "Non-decision advisory route: certificate field gap is expected; releasing as advisory.",
+      };
+    }
     if (!hasCoreDecisionFields(input.certificateFields)) {
       return {
         state: "withheld",

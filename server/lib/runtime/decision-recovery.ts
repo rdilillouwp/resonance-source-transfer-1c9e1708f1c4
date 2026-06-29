@@ -272,9 +272,11 @@ export interface RecoveryContext {
    */
   synthesizedOutput?: string;
   /**
-   * True when the session is personal_advisory_reflection and has no
-   * detectable decision object. When set, recoverDecisionUnderUncertainty
-   * returns non_decision_advisory_route instead of NO_DECISION_OBJECT withhold.
+   * True when the session is a non-decision advisory route
+   * (personal_advisory_reflection). When set and no decision shape is detected,
+   * step 5 returns { kind: "non_decision_advisory_route" } instead of the
+   * NO_DECISION_OBJECT withhold, signalling callers to route to
+   * buildNonDecisionPersonalAdvisoryBody.
    */
   isNonDecisionAdvisory?: boolean;
 }
@@ -296,10 +298,7 @@ export type RecoveryOutcome =
       artifact: AdvisoryArtifact;
       reason: RecoveryReason;
     }
-  | {
-      /** Session is personal_advisory_reflection with no detectable decision object. */
-      kind: "non_decision_advisory_route";
-    };
+  | { kind: "non_decision_advisory_route" };
 
 // ─── Public entrypoints ───────────────────────────────────────────────────
 
@@ -759,27 +758,43 @@ export function buildDecisionRecoveryLog(args: {
 }
 
 /**
- * Build a minimal AdvisoryArtifact stub for non-decision advisory sessions.
- * Called by callers that receive `non_decision_advisory_route` from
- * `recoverDecisionUnderUncertainty` and need an artifact shell to thread
- * through artifact-aware delivery paths. The `bottomLine` is derived from
- * the first 200 chars of the advisory body.
+ * Builds a minimal AdvisoryArtifact that passes validateAdvisoryArtifact for
+ * non-decision PAR/grief sessions recovered at the phase gate. The stub is
+ * stored as the artifact record; the actual user-facing body is delivered via
+ * synthesizedOutput, not these fields.
+ *
+ * All array fields meet their minimum cardinality requirements:
+ *   decisionDrivers ≥ 2, assumptions ≥ 1, reversalConditions ≥ 1,
+ *   verifyBeforeActing ≥ 1.
  */
-export function buildNonDecisionAdvisoryArtifactStub(bodyFirstLine: string): AdvisoryArtifact {
-  const truncatedLine = bodyFirstLine.slice(0, 200).replace(/\n/g, " ").trim();
+export function buildNonDecisionAdvisoryArtifactStub(
+  firstBodyLine: string,
+): AdvisoryArtifact {
+  const summary =
+    firstBodyLine.slice(0, 200).replace(/\n/g, " ").trim() ||
+    "Advisory guidance provided.";
   return {
     state: "advisory",
-    bottomLine: truncatedLine || "Advisory guidance provided.",
-    confidencePosture: "Directional advisory — not a definitive recommendation.",
-    recommendedAction: "Review the guidance above in context of your situation.",
-    nextAction: "Consider the guidance provided and identify your most immediate next step.",
+    bottomLine: summary,
     decisionDrivers: [
-      "Situational context provided by the session",
-      "Personal advisory guidance derived from the analysis",
+      "Personal circumstances and values unique to this situation.",
+      "The emotional and practical context described in the prompt.",
     ],
-    assumptions: ["The session context is personal advisory in nature."],
-    reversalConditions: ["If the situation materially changes, revisit this guidance."],
-    verifyBeforeActing: ["Confirm the guidance aligns with your current circumstances."],
+    assumptions: [
+      "The situation described reflects the user's current context.",
+    ],
+    reversalConditions: [
+      "Circumstances change significantly, warranting a different kind of support.",
+    ],
+    nextAction:
+      "Review the guidance above and identify one concrete step that resonates.",
+    confidencePosture:
+      "Directional advisory — not a definitive recommendation.",
+    recommendedAction:
+      "Engage with the guidance above in the context of your specific situation.",
+    verifyBeforeActing: [
+      "Consider whether this guidance applies to your specific circumstances.",
+    ],
   };
 }
 

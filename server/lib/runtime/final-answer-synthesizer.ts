@@ -84,6 +84,7 @@ import {
   updateSynthesisStepProgress as _updateStep,
 } from "./synthesis-progress";
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
+import { detectDecisionShape as _detectDecisionShapeForAdvisoryGate } from "../../../shared/decision-recovery-contract";
 import { detectPersonalStakes } from "./route-families";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
@@ -9850,6 +9851,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           input.originalUserInput,
           "personal_advisory_reflection",
           input.sessionId,
+          undefined,
+          !!_detectDecisionShapeForAdvisoryGate(input.originalUserInput || ""),
         );
         if (gateOutcome.expansionAttempted) {
           // Always use the gate's output when expansion was attempted.
@@ -9898,6 +9901,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
                 _dispatchInput.originalUserInput,
                 "personal_advisory_reflection",
                 _dispatchInput.sessionId,
+                undefined,
+                !!_detectDecisionShapeForAdvisoryGate(_dispatchInput.originalUserInput || ""),
               );
               _retryUsedFallback = retryGateOutcome.usedFallback; // B-3
               _retryExpansionAttempted = retryGateOutcome.expansionAttempted; // B-3

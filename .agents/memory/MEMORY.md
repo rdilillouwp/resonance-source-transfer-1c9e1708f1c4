@@ -1,3 +1,4 @@
+- [PAR/non-decision advisory pipeline fix](par-pipeline-fix.md) — phase-gate guard changed to `if (shape || _isParRouteForPhaseGate)`; coerceToStrictWithholdCode, publication gates 1+2, listicle bypass, and qualityGateDegraded all need PAR exclusions
 - [computeSynthesisCoverage per-phase semantics](synthesis-coverage-per-phase.md) — coverage is per-phase not per-artifact; PACKAGING_PHASE_IDS from ./types is string[], use .includes() not .has()
 - [Rate-limit (429) backoff floor — 60s minimum](rate-limit-backoff-floor.md) — 8s ceiling causes all retries to fire inside the same window; use isRateLimitError + rateLimitBackoffMs at both backoff call sites
 - [PAR synthesis pipeline deepdive — canonical shell and quality gap](par-synthesis-pipeline-deepdive.md) — LLM ignores canonical HTML markers at position 8 in prompt; eth-03 health_ethics_safety domain added; relationship contract requires conversation script

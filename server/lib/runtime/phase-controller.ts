@@ -1123,8 +1123,8 @@ export async function finalizeSession(
                 : subjectMissingAtGate
                   ? "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
                   : null,
-            isNonDecisionAdvisory: _isParRouteForPhaseGate && !shape,
             synthesizedOutput: preFinalizeSession?.synthesizedOutput ?? undefined,
+            isNonDecisionAdvisory: _isParRouteForPhaseGate && !shape,
             ...(_phaseGateSalvage ?? {}),
           });
           // Task #995 — phase-gate path now persists the same shared
@@ -1143,23 +1143,30 @@ export async function finalizeSession(
           if (outcome.kind === "advisory") {
             advisoryArtifactRecovered = outcome.artifact;
             advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
-            advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape?.kind ?? "phase_gate"})`;
+            advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape?.kind ?? "non_decision"})`;
 
             // BUG A Fix: Increment advisory recovery counter atomically.
             await patchAdaptiveIntelligence(sessionId, {
               phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1
             });
-          } else if (outcome.kind === "non_decision_advisory_route") {
-            // Wave 2: PAR sessions with no detectable decision shape are routed
-            // through buildNonDecisionPersonalAdvisoryBody to produce a
-            // grief/relationship/reflection-aware advisory body.
-            const _ndaBody = buildNonDecisionPersonalAdvisoryBody(
+          } else if (
+            _isParRouteForPhaseGate &&
+            (outcome.kind === "non_decision_advisory_route" ||
+              (outcome.kind === "withhold" &&
+                outcome.reasonCode === "NO_DECISION_OBJECT"))
+          ) {
+            // Non-decision PAR/grief session: the deterministic body builder
+            // produces the advisory response. buildNonDecisionPersonalAdvisoryBody
+            // always produces ≥800 chars; the 300-char guard is defence-in-depth.
+            const _ndBody = buildNonDecisionPersonalAdvisoryBody(
               userInput || "",
               preFinalizeSession?.synthesizedOutput ?? null,
             );
-            if (_ndaBody.length >= 300) {
-              advisoryRendered = _ndaBody;
-              advisoryArtifactRecovered = buildNonDecisionAdvisoryArtifactStub(_ndaBody.slice(0, 200));
+            if (_ndBody.trim().length >= 300) {
+              advisoryRendered = _ndBody;
+              advisoryArtifactRecovered = buildNonDecisionAdvisoryArtifactStub(
+                _ndBody.split("\n").find((l) => l.trim().length > 20) ?? _ndBody,
+              );
               advisoryRecoveryReason = "non_decision_advisory_recovery_phase_gate";
               await patchAdaptiveIntelligence(sessionId, {
                 phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1,
@@ -1491,13 +1498,16 @@ export async function finalizeSession(
             finalizePassedPhaseCount > 0,
             _capExhSalvageFns,
           );
+          const _isParRouteForCapExh =
+            ((_finalizeAdaptive.lockedRouteFamily as string | null) ?? null) === "personal_advisory_reflection" ||
+            finalizeRouteProfile === "personal_advisory_reflection";
           const capExhOutcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             ...(capExhShape ? { decisionShape: capExhShape } : {}),
             confidenceBand: "LOW",
             missingInputs: [],
-            isNonDecisionAdvisory: _isParRouteForPhaseGate && !capExhShape,
             synthesizedOutput: capSynthRaw || undefined,
+            isNonDecisionAdvisory: _isParRouteForCapExh && !capExhShape,
             ...(_capExhSalvage ?? {}),
           });
           capExhaustedRecoveryLog = buildDecisionRecoveryLog({
@@ -1513,17 +1523,22 @@ export async function finalizeSession(
             capExhaustedRecoveryArtifact = capExhOutcome.artifact;
             capExhaustedRecoveryRendered = renderAdvisoryArtifactAsUserAnswer(capExhOutcome.artifact);
             capExhaustedRecoveryReason = "advisory_recovery_phase_gate_cap_exhausted";
-          } else if (capExhOutcome.kind === "non_decision_advisory_route") {
-            // Wave 2: PAR sessions also get non-decision advisory body on
-            // cap-exhaustion — mirrors the primary gate path above.
-            const _ndaCapBody = buildNonDecisionPersonalAdvisoryBody(
+          } else if (
+            _isParRouteForCapExh &&
+            (capExhOutcome.kind === "non_decision_advisory_route" ||
+              (capExhOutcome.kind === "withhold" &&
+                capExhOutcome.reasonCode === "NO_DECISION_OBJECT"))
+          ) {
+            const _ndCapBody = buildNonDecisionPersonalAdvisoryBody(
               userInput || "",
               capSynthRaw || null,
             );
-            if (_ndaCapBody.length >= 300) {
-              capExhaustedRecoveryArtifact = buildNonDecisionAdvisoryArtifactStub(_ndaCapBody.slice(0, 200));
-              capExhaustedRecoveryRendered = _ndaCapBody;
-              capExhaustedRecoveryReason = "non_decision_advisory_recovery_phase_gate_cap_exhausted";
+            if (_ndCapBody.trim().length >= 300) {
+              capExhaustedRecoveryRendered = _ndCapBody;
+              capExhaustedRecoveryArtifact = buildNonDecisionAdvisoryArtifactStub(
+                _ndCapBody.split("\n").find((l) => l.trim().length > 20) ?? _ndCapBody,
+              );
+              capExhaustedRecoveryReason = "non_decision_advisory_recovery_cap_exhausted";
             }
           }
         } catch (capExhRecoveryErr) {
@@ -5608,6 +5623,9 @@ Return ONLY the question text, nothing else.`,
         // Task #1244 — when the rescue prediction says the resolver WILL
         // deliver via the verified_phase_output rung, release as advisory.
         verifiedPhaseRescueDelivered: gateFailRescueLookup.willFire,
+        lockedRouteFamily: typeof deliveryAI.lockedRouteFamily === "string"
+          ? (deliveryAI.lockedRouteFamily as string)
+          : null,
       });
       console.log(`[TASK854] Session ${sessionId}: publication-decision computed — state=${publicationDecision.state}, reason=${publicationDecision.reasonCode}, adesBlocked=${adesBlockedNow}, infra=${isInfraFailure}, structuralBeyondR6=${structuralFailureBeyondR6}`);
     } catch (decideErr) {
