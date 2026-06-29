@@ -4909,6 +4909,10 @@ Return ONLY the question text, nothing else.`,
     sessionId,
   }).isDecisionRoute;
   let deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
+  // Wave 3A: set to true in the FOQG withhold handler so the isFoqgHardlockedWithContent
+  // flag (computed after the try block's adesBlockedNow/synthEmpty checks) can suppress
+  // STRUCTURAL_INCOHERENCE at both structurallyIncoherent computation sites below.
+  let _foqgWithheldThisRun = false;
 
   // Mark validating_for_delivery before running the gate
   await patchAdaptiveIntelligence(sessionId, {
@@ -5394,6 +5398,7 @@ Return ONLY the question text, nothing else.`,
           `checksRun=[${finalGateResult.checksRun.join(",")}]`,
       );
       deliveryIsHardlocked = true;
+      _foqgWithheldThisRun = true;
     } else {
       console.log(
         `[FINAL-OUTPUT-QUALITY-GATE] Session ${sessionId}: pass — ` +
@@ -5467,6 +5472,11 @@ Return ONLY the question text, nothing else.`,
     // that is a MISSING_OUTPUT failure, not structural content incoherence, and must
     // not suppress advisory recovery.
     let isMissingOutputOnPersonalAdvisory = false;
+    // Wave 3A: true when FOQG withheld (not a prior hardlock) with non-empty
+    // synthesis on a PAR session. Declared outside try so it is readable at
+    // both structurallyIncoherent computation sites — the predictVerifiedPhaseRescue
+    // call inside the try AND the resolveFinalPublicAnswer call outside it.
+    let isFoqgHardlockedWithContent = false;
     try {
       const { decidePublicationState } = await import("./publication-state");
       const adesBlockedNow = !!(adesResult && (!adesResult.passed || adesResult.hardFailCap));
@@ -5511,6 +5521,16 @@ Return ONLY the question text, nothing else.`,
         _gateFailSynthWasEmpty
         && _gateFailLockedFamily === "personal_advisory_reflection"
         && !adesBlockedNow;
+      // Wave 3A: FOQG withheld a PAR session that had real synthesis output.
+      // FOQG blocks for structural missing-fields (decision_boundary etc.) —
+      // NOT semantic incoherence. Advisory recovery must still be attempted.
+      // Assignment (not declaration) — let hoisted before try so the resolver
+      // call outside the try can also read the computed value.
+      isFoqgHardlockedWithContent =
+        _foqgWithheldThisRun
+        && !adesBlockedNow
+        && !_gateFailSynthWasEmpty
+        && _gateFailLockedFamily === "personal_advisory_reflection";
 
       // Task #1244 — verified-phase rescue prediction. Run the SAME gate
       // checks the resolver's rescue rung will run, so when the prediction
@@ -5546,7 +5566,8 @@ Return ONLY the question text, nothing else.`,
         safetyBlocked: adesBlockedNow,
         structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
           && !isInfraFailure
-          && !isMissingOutputOnPersonalAdvisory,
+          && !isMissingOutputOnPersonalAdvisory
+          && !isFoqgHardlockedWithContent,
         infrastructureFailed: isInfraFailure,
         strictWithholdReasonCode: gateFailStrictWithholdCode,
       });
@@ -5809,7 +5830,8 @@ Return ONLY the question text, nothing else.`,
           safetyBlocked: false,
           structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
             && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason)
-            && !isMissingOutputOnPersonalAdvisory,
+            && !isMissingOutputOnPersonalAdvisory
+            && !isFoqgHardlockedWithContent,
           strictWithholdReasonCode: null,
           missingInputs: [],
           supportSignals: [],
