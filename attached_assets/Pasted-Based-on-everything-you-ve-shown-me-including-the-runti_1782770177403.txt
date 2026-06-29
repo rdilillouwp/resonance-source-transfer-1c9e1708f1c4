@@ -1,0 +1,80 @@
+Based on everything you’ve shown me—including the runtime architecture and the direction you’ve been moving—I would answer those three questions like this:
+
+1. Cross-capability tension → Certify + disclose
+
+Do not withhold simply because multiple capabilities disagree.
+
+Disagreement between ethics, practical reasoning, symbolic interpretation, or psychology is often exactly what a high-quality analysis should surface. The merge layer’s job is to preserve that tension; the synthesis layer’s job is to explain it.
+
+Certification should only fail if:
+
+* the reasoning is internally inconsistent in a way that cannot be reconciled,
+* evidence is fabricated or unsupported,
+* required verification fails,
+* or the governing anchors cannot produce a coherent conclusion.
+
+Otherwise:
+
+* Certify
+* Explicitly disclose the tension
+* Explain how the governing decision was reached
+
+Treating every cross-capability disagreement as contamination would recreate the same architectural problem under a different name.
+
+⸻
+
+2. Cost posture → Max 3 (raise to MED)
+
+I would not choose 2.
+
+The entire purpose of this redesign is to recover reasoning that is currently being discarded. Artificially constraining it back down to two active capabilities risks recreating the bottleneck.
+
+I also would not choose 5.
+
+Running five capability lanes routinely becomes expensive, increases latency, and makes merge complexity much harder.
+
+Three is the best balance:
+
+* primary capability
+* secondary capability
+* tertiary capability
+
+Beyond that, additional capabilities should only activate if they materially change the governing decision, not simply because they matched.
+
+⸻
+
+3. BYOK → Cap at 2 + disclose
+
+Don’t disable it.
+
+Don’t leave it unlimited.
+
+Cap it.
+
+If the user explicitly supplies outside knowledge or external documents, allow at most two additional external knowledge sources into the merge, and disclose that they influenced the merged capability document.
+
+That keeps provenance clean and the audit trail understandable.
+
+⸻
+
+One thing I would tell Replit that isn’t in those questions
+
+I’d add this as a design rule because I think it’s become the most important architectural principle you’ve uncovered:
+
+Capabilities are producers.
+
+Merge is the authority on structural truth.
+
+Synthesis is the authority on communication.
+
+Those responsibilities must never be mixed.
+
+That separation is what prevents you from drifting back into the same problem a year from now.
+
+So my choices are:
+
+* Certification: Certify + disclose tensions.
+* Governor: Maximum 3 active capabilities.
+* BYOK: Cap at 2 external sources with explicit disclosure.
+
+Those choices preserve the architecture you’re trying to build without reintroducing the exclusive-routing behavior under a different mechanism.
