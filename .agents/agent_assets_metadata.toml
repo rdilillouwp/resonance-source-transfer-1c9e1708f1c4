@@ -4020,3 +4020,15 @@ id = "djfaNyu7PspK0hIhaQ8Ha"
 uri = "file://.local/reports/shadow-validation-retrospective-vs-live.md"
 type = "text"
 title = "Shadow Validation: Retrospective vs Live (WAIT report)"
+
+[[outputs]]
+id = "q2JGXIDaFwJ9rtQM1ZHAP"
+uri = "file://.local/downloads/resonance-runtime-dump.tar.gz"
+type = "unspecified"
+title = "RESONANCE Runtime Code Dump (12 parts + manifest, 102 files, 82,865 lines)"
+
+[[outputs]]
+id = "r7FM6c_mSvo4NliRZxbzp"
+uri = "file://.local/downloads/resonance-runtime-dump/00-index.md"
+type = "text"
+title = "00-index.md — manifest (subsystem table, line counts, part map)"
