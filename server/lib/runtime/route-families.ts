@@ -29,6 +29,12 @@
 // symbolic_creative_platform.
 // ═══════════════════════════════════════════════════════════════════════════
 
+// Type-only import (erased at compile time — no runtime import cycle) so the
+// active-capability helper below can express the PhaseFamily reasoning layers
+// each route capability brings. The PhaseFamily taxonomy is owned by
+// decision-route-authority.ts.
+import type { PhaseFamily } from "./decision-route-authority";
+
 export type RouteFamilyId =
   | "symbolic_creative_platform"
   | "decision_ethics_tradeoff"
@@ -949,6 +955,131 @@ export function classifyRouteFamily(
     hintApplied,
     hasPersonalStakes: _hasPersonalStakes2048,
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ACTIVE CAPABILITY SET — Task #2210 (Slice 1)
+//
+// Pure, side-effect-free helper that computes which reasoning CAPABILITIES are
+// materially relevant to an input, beyond the single locked route family.
+//
+// This is the foundation for additive capability composition. Every CONSUMER of
+// this helper is gated behind `featureFlags.additiveCapabilityCompositionV1`;
+// the helper itself has no consumers in Slice 1 and changes no behavior. It
+// only reads the same deterministic per-family scores classifyRouteFamily
+// already computes, so its output is fully deterministic and reproducible.
+//
+// Selection rule: a non-primary family is an ACTIVE capability iff its
+// keyword/intent score independently clears ROUTE_FAMILY_CONFIDENCE_THRESHOLD —
+// i.e. it would have been a legitimate route winner on its own. This reuses the
+// existing trusted confidence bar so a "capability" is never noise.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Maps each route-family capability to the PhaseFamily reasoning layers it
+ * brings. INVARIANT: `decision_ethics_tradeoff` maps to exactly
+ * ALLOWED_FAMILIES_FOR_DECISION ({decision, packaging}) so a session with a
+ * single decision capability reproduces the current decision-route allowed set
+ * byte-for-byte. Locked by active-capability-set.test.ts.
+ */
+export const CAPABILITY_PHASE_FAMILIES: Record<RouteFamilyId, readonly PhaseFamily[]> = {
+  decision_ethics_tradeoff: ["decision", "packaging"],
+  research_analysis_evidence: ["decision", "literal_observation"],
+  diagnostic_software_architecture: ["decision", "content_object"],
+  symbolic_creative_platform: ["symbolic_interpretation", "media_analysis", "literal_observation"],
+  personal_advisory_reflection: ["psychological", "decision"],
+};
+
+/** Deterministic ordering for activated capabilities (audit + composition order). */
+export const CANONICAL_CAPABILITY_ORDER: readonly RouteFamilyId[] = [
+  "decision_ethics_tradeoff",
+  "research_analysis_evidence",
+  "diagnostic_software_architecture",
+  "symbolic_creative_platform",
+  "personal_advisory_reflection",
+];
+
+/** Deterministic ordering for composed phase-family sections. */
+export const CANONICAL_PHASE_FAMILY_ORDER: readonly PhaseFamily[] = [
+  "decision",
+  "literal_observation",
+  "media_analysis",
+  "symbolic_interpretation",
+  "content_object",
+  "packaging",
+  "psychological",
+];
+
+/** Threshold a non-primary family must clear to count as a materially-relevant capability. */
+export const CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD = ROUTE_FAMILY_CONFIDENCE_THRESHOLD;
+
+export interface ActiveCapability {
+  routeFamily: RouteFamilyId;
+  /** Primary uses classification.confidenceScore (post-hint); secondaries use the raw keyword/intent score. */
+  score: number;
+  isPrimary: boolean;
+  matchedSignals: string[];
+}
+
+export interface ActiveCapabilitySet {
+  primary: RouteFamilyId;
+  /** Canonical-sorted; always includes the primary. */
+  capabilities: ActiveCapability[];
+  activeRouteFamilies: RouteFamilyId[];
+  /** Canonical-sorted union of the active capabilities' PhaseFamily layers. */
+  activePhaseFamilies: PhaseFamily[];
+  /** True when more than one capability is active (composition is meaningful). */
+  isComposite: boolean;
+  rationale: string;
+}
+
+/**
+ * Compute the set of materially-relevant capabilities for an input. Pure and
+ * deterministic. Pass `primaryClassification` to reuse an already-computed
+ * classification (avoids re-running classifyRouteFamily); otherwise it is
+ * computed here. NOTE: this helper has NO consumers until later Task #2210
+ * slices wire it in behind the composition flag — calling it changes nothing.
+ */
+export function computeActiveCapabilitySet(
+  input: string,
+  analysisType?: { categoryId?: string; typeId?: string } | null,
+  primaryClassification?: RouteFamilyClassification | null,
+): ActiveCapabilitySet {
+  const classification = primaryClassification ?? classifyRouteFamily(input, analysisType);
+  const primary = classification.routeFamily;
+  const scores = computeRouteFamilyScores(input, analysisType);
+
+  const activeIds = new Set<RouteFamilyId>([primary]);
+  for (const fid of Object.keys(scores) as RouteFamilyId[]) {
+    if (fid === primary) continue;
+    if (scores[fid].score >= CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD) {
+      activeIds.add(fid);
+    }
+  }
+
+  const capabilities: ActiveCapability[] = CANONICAL_CAPABILITY_ORDER.filter((fid) =>
+    activeIds.has(fid),
+  ).map((fid) => ({
+    routeFamily: fid,
+    score: fid === primary ? classification.confidenceScore : scores[fid].score,
+    isPrimary: fid === primary,
+    matchedSignals: scores[fid].matchedSignals,
+  }));
+
+  const activeRouteFamilies = capabilities.map((c) => c.routeFamily);
+
+  const phaseFamilySet = new Set<PhaseFamily>();
+  for (const fid of activeRouteFamilies) {
+    for (const pf of CAPABILITY_PHASE_FAMILIES[fid]) phaseFamilySet.add(pf);
+  }
+  const activePhaseFamilies = CANONICAL_PHASE_FAMILY_ORDER.filter((pf) => phaseFamilySet.has(pf));
+
+  const isComposite = activeRouteFamilies.length > 1;
+  const rationale = isComposite
+    ? `composite capabilities [${activeRouteFamilies.join(", ")}] (primary=${primary}); phase families [${activePhaseFamilies.join(", ")}]`
+    : `single capability ${primary}; phase families [${activePhaseFamilies.join(", ")}]`;
+
+  return { primary, capabilities, activeRouteFamilies, activePhaseFamilies, isComposite, rationale };
 }
 
 export function isHardExcludedPhaseCategory(

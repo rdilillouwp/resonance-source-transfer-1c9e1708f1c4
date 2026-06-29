@@ -436,6 +436,30 @@ export const featureFlags = {
   get symbolicQualityGate(): boolean {
     return true;
   },
+  /**
+   * ADDITIVE_CAPABILITY_COMPOSITION_V1 — Task #2210 master kill switch.
+   *
+   * Gates additive capability composition. When ON, materially-relevant
+   * reasoning capabilities beyond the single locked route family are allowed to
+   * run, their coherent co-presence is no longer treated as cross-phase
+   * contamination, and they are composed into one synthesized answer. When OFF
+   * (default), single-lane exclusive routing is preserved byte-for-byte — every
+   * gated call site begins `if (!featureFlags.additiveCapabilityCompositionV1)
+   * return <existing behaviour>`.
+   *
+   * Default OFF. One-line rollback: leave the env var unset (or set
+   * `ADDITIVE_CAPABILITY_COMPOSITION_V1=0`) and restart is NOT required (see
+   * below). Removal condition: delete this flag and its `if (!flag)` guards once
+   * composition has been validated on real traffic and the exclusive-routing
+   * path is confirmed no longer needed.
+   *
+   * Non-cached: re-read on every access so operators can flip the switch at
+   * runtime without a process restart, mirroring the synthesisNormalizationV1
+   * pattern.
+   */
+  get additiveCapabilityCompositionV1(): boolean {
+    return readBoolEnv("ADDITIVE_CAPABILITY_COMPOSITION_V1", false);
+  },
 };
 
 /**

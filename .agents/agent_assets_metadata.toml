@@ -4032,3 +4032,15 @@ id = "r7FM6c_mSvo4NliRZxbzp"
 uri = "file://.local/downloads/resonance-runtime-dump/00-index.md"
 type = "text"
 title = "00-index.md — manifest (subsystem table, line counts, part map)"
+
+[[outputs]]
+id = "JU_xiXDc5SSb-Eum8sq6o"
+uri = "file://.local/downloads/task-2210-completion-report.md"
+type = "text"
+title = "Task 2210 — Completion Report"
+
+[[outputs]]
+id = "jzIe_pGkTkt1XwKQlDWA2"
+uri = "file://.local/downloads/qa-report-task-2210.md"
+type = "text"
+title = "Task 2210 — QA Report"
