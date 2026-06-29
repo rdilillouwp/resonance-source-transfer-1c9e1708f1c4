@@ -1,0 +1,141 @@
+# RESONANCE Task Completion Report
+
+## Verdict
+
+COMPLETE
+
+## Task
+
+Task number: 2206
+Branch: (platform-managed)
+Commit(s): (platform-managed)
+
+## Summary
+
+Added READ-ONLY shadow-mode instrumentation that measures how much reasoning
+the live EXCLUSIVE route-family routing silently suppresses. Per session, in a
+fire-and-forget side-effect-free pass, it computes the materially-relevant
+secondary/tertiary route families (reusing the SAME per-family scores the live
+classifier produces), maps their extra phase categories to concrete phase IDs,
+estimates the added phase/call cost (bounded by TIER_BUDGETS), computes a
+coverage delta, and emits ONE structured audit event (`routing_shadow_suppression`).
+Live routing is unchanged. An OPTIONAL LLM objective-extraction pass is gated
+behind a default-OFF feature flag and is NEVER attempted on no-LLM paths.
+
+## Root Causes Fixed
+
+N/A — this is an instrumentation/observability task, not a bug fix.
+
+Behavior added:
+- New observability: which suppressed families would activate, their phase IDs,
+  estimated added cost, and coverage delta, recorded once per session.
+- Invariant preserved: the live routing decision is computed and locked BEFORE
+  the shadow runs; the shadow reads that decision and never feeds back into it.
+
+## Files Changed
+
+- `server/lib/runtime/route-families.ts` — extracted `computeRouteFamilyScores`
+  (behavior-identical) out of `classifyRouteFamily`; the classifier now calls it.
+  Exposes per-family scores as SSOT for the shadow. No routing behavior change.
+- `server/lib/runtime/feature-flags.ts` — added two non-cached named-export flag
+  getters: `isRoutingShadowEnabled()` (default ON, `ROUTING_SHADOW_ENABLED`) and
+  `isRoutingShadowLlmExtractionEnabled()` (default OFF,
+  `ROUTING_SHADOW_LLM_EXTRACTION_ENABLED`).
+- `server/lib/runtime/routing-shadow.ts` — NEW. `computeRoutingShadow` (pure) +
+  `runRoutingShadowAndLog` (orchestrator: deterministic compute, optional
+  LLM pass, single structured audit emit; never throws). Builds an authoritative
+  category→phase-ID reverse index from PHASE_FAMILY_REGISTRY + ETHICS_PHASES
+  (no fabricated phase IDs).
+- `server/routes.ts` — wired fire-and-forget `runRoutingShadowAndLog(...)` into
+  the session-creation handler immediately after the route family is locked,
+  with `llmAllowed: true` (interactive user path).
+
+No task ownership table was present in `.local/tasks/task-2206.md`; all modified
+files are squarely inside the routing/runtime subsystem the task targets.
+
+## Interface Contract Review
+
+- Exported function behavior change? `classifyRouteFamily` is unchanged in
+  behavior — its scoring logic was moved verbatim into `computeRouteFamilyScores`
+  and is now invoked from there. Verified by reading the moved block.
+- Return value change? No.
+- Error path change? No (shadow swallows all its own errors; never propagates).
+- Logging behavior change? Yes — adds ONE new structured audit event
+  `routing_shadow_suppression` per session (only when `ROUTING_SHADOW_ENABLED`).
+  Payload contains derived signals, family ids, phase categories/ids, cost
+  estimates, coverage ratios, and regex-pattern-name matched signals only.
+  No raw prompt text, no full model output, no PII, no secrets.
+- Persistence behavior change? Only the new audit_logs row above.
+- Public JSON change? No public API/response shape changed.
+- Benchmark output format change? No.
+- Timing/retry/concurrency change? No (fire-and-forget; optional LLM call is
+  default-OFF and only on LLM-permitted paths).
+
+## Tests Run
+
+- `npx tsc --noEmit` — exit 0 (clean).
+- App boot via "Start application" workflow — RUNNING; schema-health passed;
+  migrations OK.
+- Functional sanity (ad-hoc tsx, removed after): single-domain ethics input →
+  no suppression (correct); multi-domain input (software + ethics + personal) →
+  winner `diagnostic_software_architecture` (0.66), suppressed
+  `decision_ethics_tradeoff` (rank 2, 10 ethics phase IDs) and
+  `personal_advisory_reflection` (rank 3, psychological → 10 IDs), 20 estimated
+  added calls bounded under HIGH tier cap 36, coverage delta 0.6667. Correct.
+
+## Golden Cases Status
+
+- Not applicable — no public-output behavior changed. Live synthesis/routing
+  output is byte-identical (shadow is read-only and post-lock).
+
+## Branch Contamination Check
+
+Modified files outside ownership table:
+- None (no ownership table; all changes within routing/runtime subsystem).
+
+## Assumptions Made
+
+- Tier for the shadow is derived via `governorClassifyInput(input).tier`, the
+  same canonical fallback the session handler uses elsewhere (the in-scope
+  `govResult` is block-scoped and not available at the wiring point).
+- "Materially relevant" secondary/tertiary = non-winner families whose score
+  clears the existing `ROUTE_FAMILY_CONFIDENCE_THRESHOLD` (0.25). Reuses the
+  same threshold the live classifier uses, so no new policy is introduced.
+- "Extra layers" = a suppressed family's allowedPhaseCategories MINUS the
+  winner's allowedPhaseCategories; categories the winner hard-excludes are
+  additionally flagged.
+
+## Future Task Discoveries
+
+- None.
+
+## Deferred Items
+
+- None. The optional LLM objective-extraction pass is implemented but ships
+  default-OFF by design (per task: behind a feature flag, never on no-LLM paths).
+
+## Rollback Command
+
+Code rollback: revert the commit containing these four files. Setting
+`ROUTING_SHADOW_ENABLED=0` disables the instrumentation at runtime without a
+code change.
+
+Data rollback: none required — only additive audit_logs rows are written.
+
+## Benchmark Comparability Impact
+
+- No benchmark comparability impact. Live routing and public output are
+  unchanged; the shadow is read-only.
+
+## Final Verification Statement
+
+I verified:
+- task scope completed (compute shadow, map phase IDs, estimate cost, coverage
+  delta, single structured event, optional flagged LLM pass, live routing
+  unchanged);
+- no LLM on no-LLM paths (hard-gated by `llmAllowed` + default-OFF flag);
+- structured logging only, no raw prompt/model output/PII/secrets;
+- no unowned files modified, no opportunistic cleanup;
+- no suppressions added;
+- `npx tsc --noEmit` exits 0 and the app boots cleanly;
+- completion report is accurate.
