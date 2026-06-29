@@ -387,7 +387,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning", "decision_boundary"], true, ["1. Clarify Your Why"],
-      null, mock,
+      null, undefined, mock,
     );
     expect(result.expanded).toBe(true);
     expect(result.usedFallback).toBe(false);
@@ -403,7 +403,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning", "decision_boundary"], true, [],
-      null, mock,
+      null, undefined, mock,
     );
     // Fail-closed: must NOT return the original listicle
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
@@ -421,7 +421,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning"], false, [],
-      null, mock,
+      null, undefined, mock,
     );
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
     expect(result.usedFallback).toBe(true);
@@ -437,7 +437,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning"], false, [],
-      null, mock,
+      null, undefined, mock,
     );
     expect(result.output).not.toBe(P14_LISTICLE_BODY);
     expect(result.usedFallback).toBe(true);
@@ -452,7 +452,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       parenListicle, P14_PROMPT,
       ["conditional_reasoning", "decision_boundary"], true, [],
-      null, mock,
+      null, undefined, mock,
     );
     expect(result.usedFallback).toBe(true);
     expect(result.degraded).toBe(true);
@@ -469,7 +469,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning", "decision_boundary"], true, [],
-      null, mock,
+      null, undefined, mock,
     );
     expect(result.usedFallback).toBe(true);
     // Verify returned flags match what actual validators return on the fallback output
@@ -484,7 +484,7 @@ describe("runPersonalAdvisoryExpansionPass", () => {
     const result = await runPersonalAdvisoryExpansionPass(
       P14_LISTICLE_BODY, P14_PROMPT,
       ["conditional_reasoning", "decision_boundary"], true, [],
-      null, mock,
+      null, undefined, mock,
     );
     // Format: "listicle+missing:conditional_reasoning,decision_boundary"
     expect(result.expansionReason).toContain("listicle");
