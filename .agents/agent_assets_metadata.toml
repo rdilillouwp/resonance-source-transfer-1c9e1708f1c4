@@ -4002,3 +4002,9 @@ id = "0RYt189I802qMJqkNP36j"
 uri = "file://.local/reports/2207-capability-deletion-matrix.md"
 type = "text"
 title = "Task #2207 — Capability Deletion Matrix Audit"
+
+[[outputs]]
+id = "FmgdQftQYu45EcMQqYpXQ"
+uri = "file://.local/reports/task-2206-completion-report.md"
+type = "text"
+title = "Task #2206 Completion Report"

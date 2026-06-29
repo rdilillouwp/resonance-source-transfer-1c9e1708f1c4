@@ -14617,6 +14617,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         console.error(`[ROUTE-AUDIT] Failed to initialize route audit session for ${session.id}:`, err);
       }
 
+      // Task #2206: READ-ONLY routing-shadow instrumentation. Fire-and-forget —
+      // measures how much reasoning exclusive routing suppressed for this
+      // session and emits ONE structured audit event. NEVER changes the live
+      // routing decision (it runs after the route family is locked above).
+      // This is an interactive user path, so LLMs are permitted; the optional
+      // LLM objective-extraction pass remains gated behind its default-OFF flag.
+      (async () => {
+        try {
+          const { runRoutingShadowAndLog } = await import("./lib/runtime/routing-shadow");
+          await runRoutingShadowAndLog({
+            sessionId: session.id,
+            input,
+            analysisType: analysisType ? { categoryId: analysisType.categoryId, typeId: analysisType.typeId } : null,
+            winnerFamily: _lockedRouteFamilySealed as import("./lib/runtime/route-families").RouteFamilyId,
+            tier: governorClassifyInput(input).tier,
+            llmAllowed: true,
+          });
+        } catch (err) {
+          console.warn(`[ROUTING-SHADOW] non-fatal: failed to run shadow for session ${session.id}:`, err instanceof Error ? err.message : String(err));
+        }
+      })();
+
       // Task #601: Emit route_contamination_preflight audit event when Stage-1 preflight blocked phases.
       // These are phases that would have been tier-activated but were suppressed due to non-symbolic domain.
       const preflightBlockLines = routeRationale.filter(r => r.includes("CONTAMINATION_PREFLIGHT_BLOCKED") || r.includes("[CONTAMINATION] Stage-1 preflight blocked"));

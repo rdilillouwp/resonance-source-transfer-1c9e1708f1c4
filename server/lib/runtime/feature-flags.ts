@@ -41,6 +41,39 @@ export function isRuntimeAttributionEnabled(): boolean {
   return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
 }
 
+/**
+ * Task #2206 — ROUTING_SHADOW_ENABLED.
+ *
+ * Master switch for the READ-ONLY routing-shadow instrumentation. When ON,
+ * each session creation computes (in parallel and side-effect-free) which
+ * secondary/tertiary route families exclusive routing suppressed, and emits a
+ * single structured audit event. It NEVER changes the live routing decision.
+ *
+ * **Default ON** — this task's deliverable is evidence collection on real
+ * traffic. The deterministic shadow is cheap (it reuses already-computed
+ * per-family scores) and emits one extra structured audit row per session.
+ * Set `ROUTING_SHADOW_ENABLED=0` to disable entirely.
+ *
+ * Non-cached so operators can flip it without a restart.
+ */
+export function isRoutingShadowEnabled(): boolean {
+  return readBoolEnv("ROUTING_SHADOW_ENABLED", true);
+}
+
+/**
+ * Task #2206 — ROUTING_SHADOW_LLM_EXTRACTION_ENABLED.
+ *
+ * Gates the OPTIONAL LLM objective-extraction pass inside the routing shadow.
+ * **Default OFF.** Even when ON, the LLM pass is only ever attempted on
+ * LLM-permitted paths (the caller passes `llmAllowed`); it is hard-blocked on
+ * no-LLM paths (sweepers, retries, migrations, backfills) per the constitution.
+ *
+ * Non-cached so operators can flip it without a restart.
+ */
+export function isRoutingShadowLlmExtractionEnabled(): boolean {
+  return readBoolEnv("ROUTING_SHADOW_LLM_EXTRACTION_ENABLED", false);
+}
+
 const cache = new Map<string, boolean>();
 
 function flag(name: string, defaultValue = false): boolean {

@@ -646,10 +646,21 @@ export function detectPersonalStakes(input: string): boolean {
   return _PERSONAL_STAKES_RX.test(input);
 }
 
-export function classifyRouteFamily(
+/**
+ * Task #2206 — Per-family score builder, extracted verbatim from
+ * classifyRouteFamily so the same deterministic scores can be reused by the
+ * read-only routing-shadow instrumentation WITHOUT re-deriving them (SSOT).
+ *
+ * Behaviour is identical to the inlined logic that previously lived at the top
+ * of classifyRouteFamily: keyword scoring (scoreFamily) + analysisType boost +
+ * semantic-intent boost. It does NOT apply winner-selection or any of the
+ * precedence-hint overrides — those remain in classifyRouteFamily and are the
+ * authoritative routing decision. This helper is pure and side-effect free.
+ */
+export function computeRouteFamilyScores(
   input: string,
   analysisType?: { categoryId?: string; typeId?: string } | null,
-): RouteFamilyClassification {
+): Record<RouteFamilyId, { score: number; matchedSignals: string[] }> {
   const scores: Record<RouteFamilyId, { score: number; matchedSignals: string[] }> = {} as Record<RouteFamilyId, { score: number; matchedSignals: string[] }>;
 
   for (const familyId of Object.keys(ROUTE_FAMILIES) as RouteFamilyId[]) {
@@ -703,6 +714,15 @@ export function classifyRouteFamily(
       scores[fid].matchedSignals.push(`semantic_intent_boost(+${boost.toFixed(2)})`);
     }
   }
+
+  return scores;
+}
+
+export function classifyRouteFamily(
+  input: string,
+  analysisType?: { categoryId?: string; typeId?: string } | null,
+): RouteFamilyClassification {
+  const scores = computeRouteFamilyScores(input, analysisType);
 
   let bestFamily: RouteFamilyId = SAFE_FALLBACK_ROUTE;
   let bestScore = 0;
