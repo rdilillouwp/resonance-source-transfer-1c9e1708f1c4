@@ -18,13 +18,13 @@ import {
 } from "./execution-context";
 import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
-import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact } from "./final-answer-resolver";
+import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact, buildNonDecisionPersonalAdvisoryBody } from "./final-answer-resolver";
 // Task #1244 — phase-controller predicts the resolver's verified-phase
 // rescue rung BEFORE calling `decidePublicationState`, so the publication
 // state matches what the resolver actually delivers. The validator is
 // pure; importing it does not pull in any server-only deps.
 import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
-import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis } from "./decision-recovery";
+import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
 import { executePhase } from "./executors/phase-executor";
@@ -1079,9 +1079,15 @@ export async function finalizeSession(
       let advisoryArtifactRecovered: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
       let phaseGateRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
       let advisoryRecoveryReason: string | null = null;
+      // Wave 2: PAR sessions (personal_advisory_reflection) with no detectable
+      // decision shape must still enter the advisory-recovery block. This flag
+      // is declared outside the try block so it is also visible to the
+      // cap-exhaustion path below.
+      const _isParRouteForPhaseGate = (_finalizeAdaptive.lockedRouteFamily as string | null) === "personal_advisory_reflection"
+        || finalizeRouteProfile === "personal_advisory_reflection";
       try {
         const shape = detectDecisionShape(userInput || "");
-        if (shape) {
+        if (shape || _isParRouteForPhaseGate) {
           // Plumb every strict-bypass signal so safety / structural failures
           // cannot be silently advisory-routed at the phase gate. The
           // phase-gate fires before ADES, so we treat the gate's own signal
@@ -1117,6 +1123,7 @@ export async function finalizeSession(
                 : subjectMissingAtGate
                   ? "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
                   : null,
+            isNonDecisionAdvisory: _isParRouteForPhaseGate && !shape,
             synthesizedOutput: preFinalizeSession?.synthesizedOutput ?? undefined,
             ...(_phaseGateSalvage ?? {}),
           });
@@ -1136,12 +1143,28 @@ export async function finalizeSession(
           if (outcome.kind === "advisory") {
             advisoryArtifactRecovered = outcome.artifact;
             advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
-            advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape.kind})`;
+            advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape?.kind ?? "phase_gate"})`;
 
             // BUG A Fix: Increment advisory recovery counter atomically.
             await patchAdaptiveIntelligence(sessionId, {
               phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1
             });
+          } else if (outcome.kind === "non_decision_advisory_route") {
+            // Wave 2: PAR sessions with no detectable decision shape are routed
+            // through buildNonDecisionPersonalAdvisoryBody to produce a
+            // grief/relationship/reflection-aware advisory body.
+            const _ndaBody = buildNonDecisionPersonalAdvisoryBody(
+              userInput || "",
+              preFinalizeSession?.synthesizedOutput ?? null,
+            );
+            if (_ndaBody.length >= 300) {
+              advisoryRendered = _ndaBody;
+              advisoryArtifactRecovered = buildNonDecisionAdvisoryArtifactStub(_ndaBody.slice(0, 200));
+              advisoryRecoveryReason = "non_decision_advisory_recovery_phase_gate";
+              await patchAdaptiveIntelligence(sessionId, {
+                phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1,
+              });
+            }
           }
         }
       } catch (recoveryErr) {
@@ -1473,6 +1496,7 @@ export async function finalizeSession(
             ...(capExhShape ? { decisionShape: capExhShape } : {}),
             confidenceBand: "LOW",
             missingInputs: [],
+            isNonDecisionAdvisory: _isParRouteForPhaseGate && !capExhShape,
             synthesizedOutput: capSynthRaw || undefined,
             ...(_capExhSalvage ?? {}),
           });
@@ -1489,6 +1513,18 @@ export async function finalizeSession(
             capExhaustedRecoveryArtifact = capExhOutcome.artifact;
             capExhaustedRecoveryRendered = renderAdvisoryArtifactAsUserAnswer(capExhOutcome.artifact);
             capExhaustedRecoveryReason = "advisory_recovery_phase_gate_cap_exhausted";
+          } else if (capExhOutcome.kind === "non_decision_advisory_route") {
+            // Wave 2: PAR sessions also get non-decision advisory body on
+            // cap-exhaustion — mirrors the primary gate path above.
+            const _ndaCapBody = buildNonDecisionPersonalAdvisoryBody(
+              userInput || "",
+              capSynthRaw || null,
+            );
+            if (_ndaCapBody.length >= 300) {
+              capExhaustedRecoveryArtifact = buildNonDecisionAdvisoryArtifactStub(_ndaCapBody.slice(0, 200));
+              capExhaustedRecoveryRendered = _ndaCapBody;
+              capExhaustedRecoveryReason = "non_decision_advisory_recovery_phase_gate_cap_exhausted";
+            }
           }
         } catch (capExhRecoveryErr) {
           console.warn(`[PHASE-GATE] Session ${sessionId}: cap-exhausted recoverDecisionUnderUncertainty threw (non-fatal, proceeding with canned advisory) — ${capExhRecoveryErr instanceof Error ? capExhRecoveryErr.message : String(capExhRecoveryErr)}`);
