@@ -772,6 +772,17 @@ export interface ResolveFinalPublicAnswerParams {
    * preserved).
    */
   lastVerifiedPhaseOutput?: string | null;
+  /**
+   * Wave 4 (Bug 4) — FOQG-rejected synthesis threaded as advisory-recovery
+   * CONTEXT ONLY. When the gate-fail path passes `synthesizedOutput: null`
+   * (correct: FOQG rejected the body, it must not be delivered directly), the
+   * end-of-resolver advisory recovery would otherwise see no pre-baked frame
+   * and emit placeholder copy. This field lets the caller supply the rejected
+   * synthesis so `recoverDecisionUnderUncertainty` reuses the real analysis as
+   * `preBakedDecisionFrame` — it is NEVER promoted to a delivery candidate.
+   * Only consulted when `synthesizedOutput` is null/empty.
+   */
+  foqgRejectedSynthesisForRecovery?: string | null;
 }
 
 /**
@@ -1017,6 +1028,8 @@ function _resolveFinalPublicAnswerImpl(
     strictWithholdReasonCode,
     // Task #1244 — caller-supplied rescue body for the verified_phase_output rung.
     lastVerifiedPhaseOutput,
+    // Wave 4 (Bug 4) — FOQG-rejected synthesis used as advisory-recovery context only.
+    foqgRejectedSynthesisForRecovery = null,
   } = params;
 
   // ── Task #995: Advisory recovery interceptor ──────────────────────────
@@ -1691,11 +1704,20 @@ function _resolveFinalPublicAnswerImpl(
       // integrity_below_threshold) is coerced to a strict whitelist
       // code so the persistence write never carries a non-canonical
       // reason. The free-text detail is preserved verbatim.
+      // Wave 4 (Problem B) — PAR sessions that exhausted advisory recovery have a
+      // subject (no decision), so they must not be coerced to NO_DECISION_OBJECT.
+      // Force the decision-shape arg true for PAR so the coercion yields
+      // STRUCTURAL_INCOHERENCE. (Belt-and-suspenders with Task #2192, which made
+      // coerceToStrictWithholdCode return STRUCTURAL_INCOHERENCE for non-decision
+      // routeFamily via the third arg already passed below.)
+      const _isParForResolver =
+        routeProfile === "personal_advisory_reflection" ||
+        lockedRouteFamily === "personal_advisory_reflection";
       const finalReasonCode: StrictWithholdCode =
         recovery.establishedStrictCode
         ?? coerceToStrictWithholdCode(
           hardGateState.reasonCode,
-          !!detectDecisionShape(userInput || ""),
+          _isParForResolver || !!detectDecisionShape(userInput || ""),
           lockedRouteFamily ?? routeProfile ?? undefined,
         );
       const finalReasonDetail = recovery.establishedDetail ?? hardGateState.reasonDetail;
@@ -2408,7 +2430,12 @@ function _resolveFinalPublicAnswerImpl(
     const preBaked =
       typeof synthesizedOutput === "string" && synthesizedOutput.trim().length > 0
         ? synthesizedOutput
-        : null;
+        // Wave 4 (Bug 4) — when synthesis is null/empty (e.g. FOQG-hardlocked
+        // gate-fail path), fall back to the FOQG-rejected synthesis as the
+        // pre-baked decision frame so advisory recovery reuses the real
+        // analysis instead of emitting placeholder copy. This is CONTEXT ONLY;
+        // it is never returned as a delivery candidate.
+        : (foqgRejectedSynthesisForRecovery ?? null);
     const recovery = tryAdvisoryRecovery("end_of_resolver:no_certified_candidate", {
       preBakedFromSynth: preBaked,
     });

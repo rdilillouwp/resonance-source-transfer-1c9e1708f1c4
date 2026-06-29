@@ -1,0 +1,83 @@
+I think your concern is actually deeper than “multiple funnels.”
+
+What you’re worried about is forced single-route reasoning.
+
+Right now, it sounds like the system assumes:
+
+One prompt → One route → One pipeline → One answer
+
+But real people don’t communicate like that.
+
+Your example:
+
+“I’m grieving my dead mother. She left me money. I could invest it in this business, but my wife is worried about our kids.”
+
+isn’t one problem. It’s simultaneously:
+
+* Grief
+* Family dynamics
+* Financial decision-making
+* Risk tolerance
+* Relationship communication
+* Parenting
+* Ethics (depending on context)
+
+If the runtime says, “This is a grief prompt,” and commits to that route, it may never run the financial reasoning that the user also needs. If it says, “This is a financial decision,” it may miss the grief context that materially affects the decision.
+
+I’d phrase the concern like this
+
+Current Concern
+
+The routing architecture appears to assume a prompt belongs to exactly one primary route family. Human prompts frequently contain multiple independent reasoning domains. If the runtime commits to a single dominant route too early, downstream pipelines that are relevant to secondary domains may never execute. This creates artificial blind spots where the system appears to have a knowledge gap, when in reality it has a routing gap.
+
+Then propose this solution
+
+Proposed Solution
+
+Replace exclusive route selection with route decomposition.
+
+Before execution, decompose the prompt into one or more reasoning objectives.
+
+For each objective:
+
+* Identify the applicable route family.
+* Run the appropriate specialist pipeline.
+* Produce a scoped intermediate result.
+
+After all applicable pipelines complete, perform a synthesis phase that reconciles the intermediate results into a single coherent response.
+
+The runtime should only skip a route when it can explicitly justify why that route is not relevant to any objective extracted from the prompt.
+
+In other words, instead of:
+
+Prompt
+    ↓
+Pick one route
+    ↓
+Run one pipeline
+
+you’d have:
+
+Prompt
+    ↓
+Decompose into objectives
+    ↓
+Route each objective independently
+    ↓
+Run multiple specialist pipelines
+    ↓
+Merge and resolve conflicts
+    ↓
+Produce one integrated answer
+
+One important caution
+
+I would not ask Replit to “always run every pipeline.” That would make the system slower and could introduce unnecessary conflicts.
+
+Instead, ask it to:
+
+1. Detect all materially relevant reasoning domains in the prompt.
+2. Execute each relevant domain exactly once.
+3. Merge the results through a synthesis layer that resolves conflicts and prioritizes the user’s actual question.
+
+That addresses the concern you’re raising without turning every request into an exhaustive run of the entire system.

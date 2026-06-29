@@ -5797,6 +5797,19 @@ Return ONLY the question text, nothing else.`,
       }
       console.log(`[TASK854] Session ${sessionId}: releasing as ADVISORY — reason=${publicationDecision?.reasonCode}, source=${gateFailAdvisorySource}, missingFields=${publicationDecision?.missingCertificateFields.join(",")}`);
     }
+    // Wave 4 (Bug 4) — when FOQG hardlocked a PAR session that HAS real
+    // synthesis content, thread the FOQG-rejected synthesis into the resolver's
+    // advisory recovery as CONTEXT ONLY (preBakedDecisionFrame), never as a
+    // delivery candidate. synthesizedOutput stays null in the resolver call
+    // below so FOQG's rejection is not bypassed. Salvage uses the same pattern
+    // as the advisoryDelivered path above.
+    const _foqgRejectedSynthForRecovery = isFoqgHardlockedWithContent
+      ? (trySalvageFailedSynthesis(
+          deliverySession?.synthesizedOutput ?? null,
+          true,
+          { detectAdversarialContent, checkHasFalseAuthority },
+        )?.preBakedDecisionFrame ?? null)
+      : null;
     // gateFailResolved is built AFTER the atomic decision so the delivered
     // final-public-answer can never be the advisory payload while the
     // publication-state row says "withheld". Either both happen or neither.
@@ -5852,6 +5865,9 @@ Return ONLY the question text, nothing else.`,
           // the lookup, or the body did not pass the same checks the
           // resolver will re-run). Resolver re-validates regardless.
           lastVerifiedPhaseOutput: gateFailRescueLookup?.body ?? null,
+          // Wave 4 (Bug 4) — FOQG-rejected synthesis as advisory-recovery
+          // context only (synthesizedOutput above stays null).
+          foqgRejectedSynthesisForRecovery: _foqgRejectedSynthForRecovery,
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
