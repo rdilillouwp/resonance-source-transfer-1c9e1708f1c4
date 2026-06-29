@@ -33,6 +33,7 @@ import type { TerminalAssessment } from "@shared/delivery-tier";
 import type { TerminalState } from "@shared/terminal-state";
 import { isTerminalOutcomeV2Enabled } from "./terminal-outcome";
 import { legacyWriteFinalizationStatusColumns } from "./terminal-outcome/legacy-fallback";
+import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
 
 export type TerminalVerdict = "certified" | "advisory" | "withheld" | "failed";
 
@@ -122,8 +123,13 @@ function hasCriticalFailure(session: Session): { critical: boolean; reasons: str
  * STEP 3 — Rewrite the body so a `certified` recommendation is replaced with
  * advisory framing. Removes high-confidence verbs and rewrites known canonical
  * blocks (BLOCK_EXECUTIVE_BRIEF, BLOCK_CONFIDENCE).
+ *
+ * Task #2192: `routeFamily` parameter added. For non-decision advisory sessions
+ * (grief, relationship, personal reflection), the `\bshould\b → "may"` replacement
+ * is suppressed because "should" is natural and correct in supportive language
+ * ("you should not blame yourself"). Other replacements remain active for all routes.
  */
-export function rewriteToAdvisory(text: string, _confidence: string = "low"): string {
+export function rewriteToAdvisory(text: string, _confidence: string = "low", routeFamily?: string | null): string {
   if (!text) return text;
   let out = text;
 
@@ -131,7 +137,13 @@ export function rewriteToAdvisory(text: string, _confidence: string = "low"): st
   // longer words that contain these substrings.
   out = out.replace(/\brecommended\b/gi, "tentatively considered");
   out = out.replace(/\brecommendation\b/gi, "tentative consideration");
-  out = out.replace(/\bshould\b/gi, "may");
+  // Task #2192: skip "should" → "may" replacement for non-decision advisory routes.
+  // Supportive language like "you should not blame yourself" or "you should take the
+  // time you need" is semantically correct in grief/relationship contexts — replacing
+  // it with "may" degrades the output without adding advisory accuracy.
+  if (!isNonDecisionAdvisoryFamilyString(routeFamily)) {
+    out = out.replace(/\bshould\b/gi, "may");
+  }
   out = out.replace(/\bbest option\b/gi, "tentative option");
   out = out.replace(/\bhigh confidence\b/gi, "low confidence");
 
@@ -353,10 +365,13 @@ async function forceAdvisoryMode(
   }
 
   // 3. Rewrite body to advisory framing
+  const _forceAdvisoryAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+  const _taRouteFamily =
+    (_forceAdvisoryAi.lockedRouteFamily as string | null) ?? (_forceAdvisoryAi.routeFamily as string | null) ?? session.routeFamily ?? null;
   let rewritten = false;
   let newBody = canonicalBody;
   if (canonicalBody) {
-    newBody = rewriteToAdvisory(canonicalBody, "low");
+    newBody = rewriteToAdvisory(canonicalBody, "low", _taRouteFamily);
     if (newBody !== canonicalBody) {
       try {
         await storage.updateSessionSynthesizedOutput(sessionId, newBody);

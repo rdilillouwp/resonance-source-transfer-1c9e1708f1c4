@@ -40,6 +40,7 @@ import {
   type DecisionRecoveryLog,
   emptyDecisionRecoveryLog,
 } from "../../../shared/decision-recovery-contract";
+import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
 
 // ─── H-2: Salvage scan function interface ────────────────────────────────────
 // Caller injects the two fast pattern-based adversarial checks. The deep
@@ -223,6 +224,13 @@ export interface RecoveryContext {
   /** Pre-detected shape, or null to detect now from `promptText`. */
   decisionShape?: DecisionShape | null;
   /**
+   * Task #2192 — route family for the session. When populated with a
+   * non-decision advisory family, NO_DECISION_OBJECT is not returned
+   * on null-shape; DecisionRecoveryValidationError is thrown instead so
+   * the caller can invoke tryNonDecisionPersonalAdvisoryRecovery.
+   */
+  routeFamily?: string | null;
+  /**
    * If a strict withhold code was POSITIVELY established before recovery
    * would have been called, pass it here. The helper will honor it without
    * attempting advisory recovery. Anything else MUST come back as advisory.
@@ -355,9 +363,13 @@ export function recoverDecisionUnderUncertainty(ctx: RecoveryContext): RecoveryO
   }
 
   // 5. Decision shape required for advisory recovery.
+  //    Task #2192: non-decision advisory sessions must NOT be withheld as
+  //    NO_DECISION_OBJECT merely because the prompt has no decision shape.
+  //    Throw DecisionRecoveryValidationError so callers can route to
+  //    tryNonDecisionPersonalAdvisoryRecovery instead.
   const shape = ctx.decisionShape ?? detectDecisionShape(ctx.promptText);
   if (!shape) {
-    if (ctx.isNonDecisionAdvisory === true) {
+    if (ctx.isNonDecisionAdvisory === true || isNonDecisionAdvisoryFamilyString(ctx.routeFamily)) {
       return { kind: "non_decision_advisory_route" };
     }
     return {

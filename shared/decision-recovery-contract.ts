@@ -101,6 +101,7 @@ export function isReadableWithholdReason(s: unknown): boolean {
 export function coerceToStrictWithholdCode(
   rawCode: string | null | undefined,
   hasDecisionShape: boolean,
+  routeFamily?: string | null,
 ): StrictWithholdCode {
   if (isStrictWithholdCode(rawCode)) return rawCode;
   switch (rawCode) {
@@ -114,6 +115,12 @@ export function coerceToStrictWithholdCode(
     case "missing_core_content":
       return "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY";
     default:
+      // Task #2192: non-decision advisory sessions must not be coerced to
+      // NO_DECISION_OBJECT. Use STRUCTURAL_INCOHERENCE for them.
+      if (!hasDecisionShape && routeFamily) {
+        const f = routeFamily.trim().toLowerCase();
+        if (!f.includes("decision")) return "STRUCTURAL_INCOHERENCE";
+      }
       return hasDecisionShape ? "STRUCTURAL_INCOHERENCE" : "NO_DECISION_OBJECT";
   }
 }

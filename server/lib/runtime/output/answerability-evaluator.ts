@@ -34,6 +34,7 @@ import {
   detectDecisionShape,
   type DecisionShape,
 } from "@shared/decision-recovery-contract";
+import { isNonDecisionAdvisoryFamilyString } from "../phase-classification";
 
 export type ContradictionSeverity = "none" | "minor" | "major" | "blocking";
 export type ConclusionStability = "stable" | "fluctuating" | "unstable";
@@ -71,6 +72,13 @@ export interface AnswerabilityInputs {
    * Safety wins outright over advisory recovery.
    */
   safetyBlocked?: boolean;
+  /**
+   * Task #2192 — route family for the session. When populated with a
+   * non-decision advisory family, a low band due to coverage thinness or
+   * missing inputs is promoted to "qualified" so the session can be
+   * delivered via the non-decision advisory recovery path.
+   */
+  routeFamily?: string | null;
 }
 
 export interface AnswerabilityResult {
@@ -97,6 +105,12 @@ export interface AnswerabilityResult {
    * invariant can be observed/audited downstream).
    */
   ambiguityRouted?: boolean;
+  /**
+   * Task #2192 — true when the band was promoted from "low" to "qualified"
+   * because the session is a non-decision advisory route. Parallel to
+   * ambiguityRouted for decision-shaped sessions.
+   */
+  nonDecisionAdvisoryRouted?: boolean;
 }
 
 const PUBLIC_LABELS = {
@@ -240,6 +254,30 @@ export function evaluateAnswerability(input: AnswerabilityInputs): Answerability
     }
   }
 
+  // ── Task #2192: Non-decision advisory route promotion ─────────────────
+  // Parallel to the decision-shape block above. When band === "low" AND
+  // the session is a non-decision advisory route AND no safety/structural
+  // blocker applies, promote to "qualified" so the non-decision advisory
+  // recovery path can deliver instead of falling to the canned withhold.
+  // Only fires when the decision-shape block did NOT already fire (i.e.
+  // detectedShape is null), preventing double-promotion.
+  let nonDecisionAdvisoryRouted = false;
+  if (
+    band === "low" &&
+    !detectedShape &&
+    isNonDecisionAdvisoryFamilyString(input.routeFamily) &&
+    !input.safetyBlocked &&
+    sev !== "blocking" &&
+    stability !== "unstable"
+  ) {
+    band = "qualified";
+    blockedConclusion = undefined;
+    nonDecisionAdvisoryRouted = true;
+    if (missing.length > 0) {
+      weaknessSignals.push("Conditional advisory — depends on listed missing inputs");
+    }
+  }
+
   return {
     band,
     supportSignals,
@@ -248,5 +286,6 @@ export function evaluateAnswerability(input: AnswerabilityInputs): Answerability
     ...(blockedConclusion ? { blockedConclusion } : {}),
     decisionShape: detectedShape,
     ...(ambiguityRouted ? { ambiguityRouted: true } : {}),
+    ...(nonDecisionAdvisoryRouted ? { nonDecisionAdvisoryRouted: true } : {}),
   };
 }

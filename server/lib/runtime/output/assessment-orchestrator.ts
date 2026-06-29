@@ -80,7 +80,7 @@ function readConclusionStability(v: unknown): ConclusionStability {
  */
 export function buildAnswerabilityInputsFromAdaptiveIntelligence(
   ai: Record<string, unknown> | null | undefined,
-  opts: { promptText?: string | null; safetyBlocked?: boolean } = {},
+  opts: { promptText?: string | null; safetyBlocked?: boolean; routeFamily?: string | null } = {},
 ): AnswerabilityInputs {
   const a = ai ?? {};
   return {
@@ -100,6 +100,9 @@ export function buildAnswerabilityInputsFromAdaptiveIntelligence(
     // routing fires only in unit tests.
     promptText: opts.promptText ?? undefined,
     safetyBlocked: !!opts.safetyBlocked,
+    // Task #2192: forward routeFamily so non-decision advisory sessions get
+    // the band promotion (low → qualified) via the non-decision advisory path.
+    routeFamily: opts.routeFamily ?? (a.lockedRouteFamily as string | null) ?? (a.routeFamily as string | null) ?? null,
   };
 }
 
@@ -143,9 +146,11 @@ export function buildInternalAssessment(
     // Task #995: thread promptText + safetyBlocked into the evaluator so
     // the decision-shape band downgrade is active in the production
     // assessment orchestrator (not only in unit tests).
+    // Task #2192: also thread routeFamily for the non-decision advisory promotion.
     buildAnswerabilityInputsFromAdaptiveIntelligence(ai, {
       promptText: input.prompt ?? null,
       safetyBlocked: !!_aiRaw.safetyBlocked,
+      routeFamily: (_aiRaw.lockedRouteFamily as string | null) ?? (_aiRaw.routeFamily as string | null) ?? null,
     }),
   );
 

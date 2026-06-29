@@ -44,6 +44,7 @@ import {
   shouldForceDegraded,
   isRequiredPhase,
   resolveCanonicalRouteAuthority,
+  isNonDecisionAdvisoryFamilyString,
 } from "./phase-classification";
 import { isSubstantivePublicationOutput } from "./output/publication-substance-policy";
 import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
@@ -269,16 +270,17 @@ export async function persistCanonicalTerminalState(
     // _guardSession is guaranteed non-null here; enforcement runs unconditionally.
     const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
-      const _guardRouteFamily = _guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily ?? null;
+      const _guardRouteFamily = ((_guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily) as string | null) ?? null;
 
-      // PAR cert guard: personal_advisory_reflection sessions MUST NOT certify.
+      // Non-decision advisory cert guard: personal_advisory_reflection and all other
+      // non-decision advisory sessions MUST NOT certify (Task #2192 broadens from PAR-only).
       // This runs in the canonical terminal-state chokepoint so it fires for BOTH
       // the four-layer enforcement path and the computeFinalizationGate path,
       // before the governance contract can lock the state as certified.
-      if (_guardRouteFamily === "personal_advisory_reflection" && _effectiveFinalStatus === "certified") {
+      if (isNonDecisionAdvisoryFamilyString(_guardRouteFamily) && _effectiveFinalStatus === "certified") {
         console.log(
-          `[TERMINALIZATION_GUARD] session=${sessionId}: PAR cert override — ` +
-          `personal_advisory_reflection cannot certify; downgrading certified→degraded (advisory)`
+          `[TERMINALIZATION_GUARD] session=${sessionId}: non-decision advisory cert override — ` +
+          `route family '${_guardRouteFamily}' cannot certify; downgrading certified→degraded (advisory)`
         );
         _effectiveFinalStatus = "degraded";
         _effectiveOutputStatus = "delivered";
@@ -2704,7 +2706,13 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     // sessions where all phases passed. Keep — correct band-aid; long-term fix is route-aware
     // quality gate.
     qualityGateDegraded: qualityGate?.passed === false &&
-      ((ai.lockedRouteFamily as string | null) ?? null) !== "decision_ethics_tradeoff",
+      ((ai.lockedRouteFamily as string | null) ?? null) !== "decision_ethics_tradeoff" &&
+      // Task #2192: parallel bypass for non-decision advisory routes. The quality gate
+      // was designed for decision-route content and stochastically mislabels non-decision
+      // advisory output (grief, relationship, personal reflection) as generic. Like the
+      // decision_ethics_tradeoff bypass above, skip qualityGateDegraded for non-decision
+      // advisory routes so stochastic gate variance doesn't block appropriate delivery.
+      !isNonDecisionAdvisoryFamilyString((ai.lockedRouteFamily as string | null) ?? null),
     semanticValidationPassed,
     spineIntegrityPassed,
     epistemicGroundingPassed: epistemicGroundingPassed ?? undefined,

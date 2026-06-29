@@ -60,6 +60,13 @@ export interface CanonicalPublicationInputs {
   /** Safety / decision-enforcement flag on the prompt. */
   safetyBlocked?: boolean;
   /**
+   * Task #2192 — route family for the session. When a non-decision advisory
+   * family (grief_support, relationship_guidance, personal_advisory_reflection)
+   * is provided, the CROSS_PHASE_CONTRADICTION advisory escape fires without
+   * requiring detectDecisionShape to return non-null.
+   */
+  routeFamily?: string | null;
+  /**
    * Task #1017: real execution coverage from finalization-gate /
    * phase-degradation tracker. When `null`/`undefined`, the resolver tries
    * `ai.executionCoverage`; when still unavailable, the coverage axis fails
@@ -355,6 +362,10 @@ export function resolveCanonicalPublication(
     certificateFields: inputs.certificateFields ?? null,
     promptText: inputs.promptText ?? null,
     safetyBlocked: inputs.safetyBlocked === true,
+    // Task #2192: pass routeFamily so non-decision advisory sessions get the
+    // advisory escape from CROSS_PHASE_CONTRADICTION without needing a detected
+    // decision shape. Fall back to ai.lockedRouteFamily when not explicitly provided.
+    routeFamily: inputs.routeFamily ?? (inputs.ai as Record<string, unknown> | null)?.lockedRouteFamily as string | null ?? null,
     certificationForbidden: certForbidden.forbidden,
     forceDegraded: forceDeg.force,
     requiredPhaseDegradationPresent: requiredDeg,

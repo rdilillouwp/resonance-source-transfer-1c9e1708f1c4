@@ -122,12 +122,23 @@ describe("Task #995 — decision-recovery wiring", () => {
       expect(result.withholdReasonCode).toBe("SAFETY_BLOCKED");
     });
 
-    it("emits NO_DECISION_OBJECT when prompt has no decision shape", () => {
+    // Task #2192: split into decision-route and non-decision-advisory cases.
+    it("emits NO_DECISION_OBJECT for decision-route session when prompt has no decision shape", () => {
       const result = resolveFinalPublicAnswer({
         ...thinSignalParams("The capital of Germany"),
       });
       expect(result.finalPublicAnswerSource).toBe("withhold_message");
       expect(result.withholdReasonCode).toBe("NO_DECISION_OBJECT");
+    });
+
+    it("non-decision advisory session with no detectable shape reaches advisory_recovery, not NO_DECISION_OBJECT withhold", () => {
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("The capital of Germany"),
+        routeProfile: "grief_support",
+        lockedRouteFamily: "grief_support",
+      });
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.withholdReasonCode).toBeUndefined();
     });
 
     it("emits NO_DECISION_OBJECT on the literal #994 P3 vacation prompt (out-of-scope, no decision shape)", () => {
@@ -357,7 +368,8 @@ describe("Task #995 — decision-recovery wiring", () => {
       }
     });
 
-    it("returns NO_DECISION_OBJECT when no shape detected", () => {
+    // Task #2192: split into decision-route and non-decision advisory cases.
+    it("returns NO_DECISION_OBJECT for decision-route session when no shape detected", () => {
       const outcome = recoverDecisionUnderUncertainty({
         promptText: "the capital of germany",
         confidenceBand: "LOW",
@@ -367,6 +379,16 @@ describe("Task #995 — decision-recovery wiring", () => {
       if (outcome.kind === "withhold") {
         expect(outcome.reasonCode).toBe("NO_DECISION_OBJECT");
       }
+    });
+
+    it("non-decision advisory session with no shape returns non_decision_advisory_route, not NO_DECISION_OBJECT", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "the capital of germany",
+        confidenceBand: "LOW",
+        missingInputs: [],
+        routeFamily: "grief_support",
+      });
+      expect(outcome.kind).toBe("non_decision_advisory_route");
     });
   });
 

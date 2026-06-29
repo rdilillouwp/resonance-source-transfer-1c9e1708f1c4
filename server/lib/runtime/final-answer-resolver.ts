@@ -78,6 +78,7 @@ import {
 } from "../../../shared/synthesis-failure";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
+import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -1349,13 +1350,16 @@ function _resolveFinalPublicAnswerImpl(
   function tryNonDecisionPersonalAdvisoryRecovery(
     triggerReason: string,
   ): FinalAnswerResolverResult | null {
-    // Accept both routeProfile and lockedRouteFamily: when the governor reclassified
-    // the session from "decision_ethics_tradeoff" to "personal_advisory_reflection",
-    // routeProfile still carries the legacy value while lockedRouteFamily holds the
-    // authoritative effective family. Either match triggers this recovery path.
+    // Accept routeProfile, lockedRouteFamily, or any non-decision advisory family:
+    // when the governor reclassified the session, routeProfile still carries the
+    // legacy value while lockedRouteFamily holds the authoritative effective family.
+    // Task #2192 broadens from PAR-only to all non-decision advisory families
+    // (grief_support, relationship_guidance, personal_advisory_reflection, etc.)
+    // so grief, relationship, and other non-decision sessions get the same
+    // deterministic recovery body as PAR rather than the canned withhold.
     const isPersonalAdvisory =
-      routeProfile === "personal_advisory_reflection" ||
-      lockedRouteFamily === "personal_advisory_reflection";
+      isNonDecisionAdvisoryFamilyString(routeProfile) ||
+      isNonDecisionAdvisoryFamilyString(lockedRouteFamily);
     if (
       !isPersonalAdvisory ||
       safetyBlocked ||
@@ -1653,17 +1657,18 @@ function _resolveFinalPublicAnswerImpl(
       if (recovery.delivered) {
         return recovery.delivered;
       }
-      // Task #1929 / BUG-S3 — Non-decision PAR recovery rung at hard-gate path.
+      // Task #1929 / BUG-S3 — Non-decision advisory recovery rung at hard-gate path.
+      // Task #2192 broadens from PAR-only to all non-decision advisory families.
       // Expanded from NO_DECISION_OBJECT-only to negative-exclusion guard
       // (mirrors the fix applied to the end-of-resolver site in Task #2119):
-      // also fires when the route is personal_advisory_reflection and advisory
+      // also fires when the route is a non-decision advisory family and advisory
       // recovery failed with any non-null strict code, covering decision-adjacent
-      // PAR prompts where detectDecisionShape finds a shape but synthesis has
+      // non-decision prompts where detectDecisionShape finds a shape but synthesis has
       // no usable candidate. Safety/subject blocks remain excluded.
       {
         const _isParRouteForNdRecovery =
-          routeProfile === "personal_advisory_reflection" ||
-          lockedRouteFamily === "personal_advisory_reflection";
+          isNonDecisionAdvisoryFamilyString(routeProfile) ||
+          isNonDecisionAdvisoryFamilyString(lockedRouteFamily);
         // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
         // delivers nothing at all (strict code is null), PAR sessions must still attempt
         // the non-decision builder. The null check blocked that path entirely.
@@ -1691,6 +1696,7 @@ function _resolveFinalPublicAnswerImpl(
         ?? coerceToStrictWithholdCode(
           hardGateState.reasonCode,
           !!detectDecisionShape(userInput || ""),
+          lockedRouteFamily ?? routeProfile ?? undefined,
         );
       const finalReasonDetail = recovery.establishedDetail ?? hardGateState.reasonDetail;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
@@ -2261,15 +2267,16 @@ function _resolveFinalPublicAnswerImpl(
         ];
         return recovery.delivered;
       }
-      // BUG-S3 — Non-decision PAR recovery at substantive synth contract
-      // failure. When advisory recovery could not deliver and the route is
-      // personal_advisory_reflection, attempt the non-decision builder before
-      // the canned contract-failure withhold. Safety/subject blocks are still
-      // excluded by the tryNonDecisionPersonalAdvisoryRecovery internal guards.
+      // BUG-S3 — Non-decision advisory recovery at substantive synth contract
+      // failure. Task #2192 broadens from PAR-only to all non-decision advisory families.
+      // When advisory recovery could not deliver and the route is a non-decision advisory
+      // family, attempt the non-decision builder before the canned contract-failure withhold.
+      // Safety/subject blocks are still excluded by tryNonDecisionPersonalAdvisoryRecovery's
+      // internal guards.
       {
         const _isParRouteForNdRecovery =
-          routeProfile === "personal_advisory_reflection" ||
-          lockedRouteFamily === "personal_advisory_reflection";
+          isNonDecisionAdvisoryFamilyString(routeProfile) ||
+          isNonDecisionAdvisoryFamilyString(lockedRouteFamily);
         // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
         // delivers nothing at all (strict code is null), PAR sessions must still attempt
         // the non-decision builder. The null check blocked that path entirely.
@@ -2416,20 +2423,21 @@ function _resolveFinalPublicAnswerImpl(
     }
     // Task #1929 / Task #2119 — Non-decision personal advisory recovery rung.
     // Fires before the canned withhold when synthesis failed on a
-    // personal_advisory_reflection route. Originally fired only on
-    // NO_DECISION_OBJECT (prompt not decision-shaped at all). Extended in
-    // Task #2119 to also cover decision-adjacent prompts (e.g. relationship /
-    // cycle prompts) where detectDecisionShape finds a decision shape but
-    // tryAdvisoryRecovery fails with a non-null strict code because there is
-    // no usable synthesis candidate. Without this extension those prompts fall
-    // through to the canned withhold even though buildNonDecisionPersonalAdvisoryBody
-    // can produce a valid response. The rung's own internal eligibility guards
-    // (safetyBlocked, structurallyIncoherent, subjectMissingBeyondRecovery,
-    // strictWithholdReasonCode) still gate the actual delivery — this change
-    // only widens the entry condition, not the approval condition.
+    // non-decision advisory routes. Originally fired only on NO_DECISION_OBJECT
+    // (prompt not decision-shaped at all). Extended in Task #2119 to also cover
+    // decision-adjacent prompts (e.g. relationship / cycle prompts) where
+    // detectDecisionShape finds a decision shape but tryAdvisoryRecovery fails
+    // with a non-null strict code because there is no usable synthesis candidate.
+    // Task #2192 broadens from PAR-only to all non-decision advisory families
+    // (grief_support, relationship_guidance, personal_advisory_reflection, etc.)
+    // so grief and relationship sessions get the same deterministic recovery body.
+    // The rung's own internal eligibility guards (safetyBlocked,
+    // structurallyIncoherent, subjectMissingBeyondRecovery, strictWithholdReasonCode)
+    // still gate the actual delivery — this change only widens the entry condition,
+    // not the approval condition.
     const _isParRouteForNdRecovery =
-      routeProfile === "personal_advisory_reflection" ||
-      lockedRouteFamily === "personal_advisory_reflection";
+      isNonDecisionAdvisoryFamilyString(routeProfile) ||
+      isNonDecisionAdvisoryFamilyString(lockedRouteFamily);
     // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
     // delivers nothing at all (strict code is null), PAR sessions must still attempt
     // the non-decision builder. The null check blocked that path entirely.

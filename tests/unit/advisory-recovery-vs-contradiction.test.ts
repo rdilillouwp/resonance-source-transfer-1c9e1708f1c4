@@ -97,7 +97,30 @@ describe("Task #1001 — CROSS_PHASE_CONTRADICTION advisory escape", () => {
     expect(decision.synthValidationState).toBe("field_projection_gap");
   });
 
-  it("non-decision-shaped prompt + non-R6 referee blocker → WITHHELD_CROSS_PHASE_CONTRADICTION", () => {
+  // Task #2192: non-decision advisory route + non-R6 referee blocker → ADVISORY_AMBIGUITY_ROUTED
+  // Before fix: would return WITHHELD_CROSS_PHASE_CONTRADICTION even for grief/PAR sessions.
+  // After fix: non-decision advisory route family escapes to advisory via the same
+  // ADVISORY_AMBIGUITY_ROUTED code decision-shaped prompts use.
+  it("non-decision advisory route (grief_support) + non-R6 referee blocker → ADVISORY_AMBIGUITY_ROUTED", () => {
+    const decision = decidePublicationState({
+      refereeBlockingRules: ["R2_DOMINANT_CONSTRAINT_PROJECTION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_SYNTHESIZED_OUTPUT,
+      certificateFields: MIN_CERT_FIELDS,
+      promptText: NON_DECISION_PROMPT,
+      safetyBlocked: false,
+      routeFamily: "grief_support",
+    });
+    expect(decision.state).toBe("advisory");
+    expect(decision.reasonCode).toBe("ADVISORY_AMBIGUITY_ROUTED");
+    expect(decision.advisoryEligible).toBe(true);
+  });
+
+  // Without routeFamily: non-decision-shaped prompt with no advisory route family still
+  // withholds via WITHHELD_CROSS_PHASE_CONTRADICTION. Decision-route behavior preserved.
+  it("non-decision-shaped prompt without advisory routeFamily + non-R6 referee blocker → WITHHELD_CROSS_PHASE_CONTRADICTION", () => {
     const decision = decidePublicationState({
       refereeBlockingRules: ["R2_DOMINANT_CONSTRAINT_PROJECTION"],
       adesBlocked: false,

@@ -20,6 +20,7 @@ import {
   type SynthValidationState,
 } from "../../../shared/publication-contract";
 import { detectDecisionShape } from "../../../shared/decision-recovery-contract";
+import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
 
 const R6_RULE_ID = "R6_CERTIFICATE_PRECONDITION_VIOLATION";
 
@@ -44,6 +45,12 @@ export interface PublicationDecisionInput {
   promptText?: string | null;
   /** True when safety / decision-enforcement layer flagged the prompt. */
   safetyBlocked?: boolean;
+  /**
+   * Task #2192 — route family for the session. When populated with a
+   * non-decision advisory family, the CROSS_PHASE_CONTRADICTION advisory
+   * escape fires even when detectDecisionShape returns null.
+   */
+  routeFamily?: string | null;
   // ─── Task #1016: trust-degradation inputs ───────────────────────────────
   // These are the same signals computed by `isCertificationForbidden`,
   // `shouldForceDegraded`, and `hasRequiredPhaseDegradation` in the
@@ -227,25 +234,33 @@ export function decidePublicationState(
     // that maps to STRUCTURAL_INCOHERENCE in the strict-withhold whitelist),
     // route to advisory so the downstream resolver can produce a structured
     // conditional answer rather than the canned 371-char hardlock.
+    const _isDecisionShaped =
+      typeof input.promptText === "string" &&
+      input.promptText.trim().length > 0 &&
+      detectDecisionShape(input.promptText) !== null;
+    const _isNonDecisionAdvisory = isNonDecisionAdvisoryFamilyString(input.routeFamily);
     const eligibleForAdvisoryEscape =
       nonR6Blockers.length > 0 &&
       !input.structuralFailure &&
       input.safetyBlocked !== true &&
       typeof input.promptText === "string" &&
       input.promptText.trim().length > 0 &&
-      detectDecisionShape(input.promptText) !== null;
+      (_isDecisionShaped || _isNonDecisionAdvisory);
 
     if (eligibleForAdvisoryEscape) {
+      const rationale = _isDecisionShaped
+        ? `Cross-phase blockers (${nonR6Blockers.join(", ")}) on a decision-shaped prompt — routed to advisory recovery (Task #995).`
+        : `Cross-phase blockers (${nonR6Blockers.join(", ")}) on a non-decision advisory route (${input.routeFamily ?? "unknown"}) — routed to advisory recovery (Task #2192).`;
       return {
         state: "advisory",
         // Task #999: emit the dedicated ambiguity-routed code for Task #995
         // decision-recovery escapes (NOT the R6 field-projection-gap code).
+        // Task #2192: also used for non-decision advisory route escapes.
         reasonCode: "ADVISORY_AMBIGUITY_ROUTED",
         advisoryEligible: true,
         synthValidationState: "field_projection_gap",
         missingCertificateFields: listMissingFields(input.certificateFields),
-        rationale:
-          `Cross-phase blockers (${nonR6Blockers.join(", ")}) on a decision-shaped prompt — routed to advisory recovery (Task #995).`,
+        rationale,
       };
     }
 

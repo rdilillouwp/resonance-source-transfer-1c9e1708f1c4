@@ -1665,6 +1665,7 @@ export async function finalizeSession(
       const phaseGateStrictCode = coerceToStrictWithholdCode(
         phaseGateState.reasonCode,
         !!detectDecisionShape(userInput || ""),
+        (_finalizeAdaptive.lockedRouteFamily as string | null) ?? finalizeRouteProfile ?? undefined,
       );
       // V2 owns terminal-truth fields; lifecycle/audit fields still flow.
       const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();

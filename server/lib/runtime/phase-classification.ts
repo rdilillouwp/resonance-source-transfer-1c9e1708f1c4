@@ -449,17 +449,17 @@ export function getEffectivePhaseClassification(
 ): PhaseClassification {
   if (
     _DECISION_SPECIFIC_PHASES.has(phaseId) &&
-    canonicalAuthority?.isPersonalAdvisory === true
+    isNonDecisionAdvisoryRoute(canonicalAuthority ?? null)
   ) {
     return "OPTIONAL_ENHANCEMENT_PHASE";
   }
-  // PAR sessions: synthesis/packaging phases are optional. Structural
-  // discontinuity from prior analytical blocks is expected during packaging
-  // and must not trigger required-phase enforcement. Exemption requires BOTH
-  // conditions — PAR route AND synthesis phase identity.
+  // Non-decision advisory sessions: synthesis/packaging phases are optional.
+  // Structural discontinuity from prior analytical blocks is expected during
+  // packaging and must not trigger required-phase enforcement. Exemption
+  // requires BOTH conditions — non-decision advisory route AND synthesis phase.
   if (
     PAR_OPTIONAL_SYNTHESIS_PHASES.has(phaseId) &&
-    canonicalAuthority?.isPersonalAdvisory === true
+    isNonDecisionAdvisoryRoute(canonicalAuthority ?? null)
   ) {
     return "OPTIONAL_ENHANCEMENT_PHASE";
   }
@@ -475,6 +475,61 @@ export function isRequiredPhaseForRoute(
   canonicalAuthority: CanonicalRouteAuthority | null,
 ): boolean {
   return getEffectivePhaseClassification(phaseId, canonicalAuthority) === "REQUIRED_ENFORCEMENT_PHASE";
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// NON-DECISION ADVISORY FAMILY HELPERS (Task #2192)
+//
+// Single source of truth for identifying non-decision advisory route families.
+// Imported by finalization-gate, publication-state, decision-recovery,
+// answerability-evaluator, and terminal-authority. NOT duplicated elsewhere.
+//
+// Decision families: strategic_decision, personal_decision,
+// decision_ethics_tradeoff, and any string containing "decision".
+// Non-decision advisory families: any non-null, non-decision family string.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Returns true when the routeFamily string represents a confirmed
+ * non-decision advisory route. Returns false for:
+ *   - null / undefined / empty string
+ *   - any family whose name contains "decision"
+ *
+ * Used at gates that must apply non-decision-route logic instead of
+ * decision-shape detection. SINGLE SOURCE OF TRUTH — do not duplicate.
+ */
+export function isNonDecisionAdvisoryFamilyString(
+  routeFamily: string | null | undefined,
+): boolean {
+  if (!routeFamily || typeof routeFamily !== "string") return false;
+  const f = routeFamily.trim().toLowerCase();
+  if (f.length === 0) return false;
+  // Exclude decision routes — identified by "decision" in the family name.
+  if (f.includes("decision")) return false;
+  // "general" is not an advisory route — it is the unclassified/catch-all route.
+  if (f === "general") return false;
+  // personal_advisory_reflection and other non-null, non-decision, non-general
+  // families are treated as non-decision advisory.
+  return true;
+}
+
+/**
+ * CanonicalRouteAuthority-based variant. Returns true when the canonical
+ * authority is confirmed non-decision advisory:
+ *   - isPersonalAdvisory === true  (PAR), OR
+ *   - isDecisionRoute === false AND effectiveFamily passes isNonDecisionAdvisoryFamilyString
+ *
+ * Decision routes always return false regardless of isPersonalAdvisory.
+ * "general" and other non-advisory non-decision routes return false.
+ */
+export function isNonDecisionAdvisoryRoute(
+  canonicalAuthority: CanonicalRouteAuthority | null,
+): boolean {
+  if (!canonicalAuthority) return false;
+  if (canonicalAuthority.isPersonalAdvisory) return true;
+  if (canonicalAuthority.isDecisionRoute) return false;
+  // Delegate to the string helper — "general" and unknown routes return false.
+  return isNonDecisionAdvisoryFamilyString(canonicalAuthority.effectiveFamily);
 }
 
 export function computeExecutionCoverage(
