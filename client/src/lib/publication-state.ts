@@ -19,6 +19,11 @@
  * consumes them as the source of truth.
  */
 
+import {
+  isTerminalOutcomePublicationState,
+  type TerminalOutcomePublicationState,
+} from "@shared/terminal-outcome";
+
 export type PublicationStateView =
   | "certified"
   | "advisory"
@@ -87,20 +92,42 @@ export interface PublicationStateBannerData {
 
 // ─── State derivation ─────────────────────────────────────────────────────
 
-const VALID_STATES: ReadonlySet<PublicationStateView> = new Set([
-  "certified",
-  "advisory",
-  "withheld",
-  "failed",
-]);
+/**
+ * Collapse the canonical 5-state publication enum into the banner's 4 visual
+ * states. `grounded_certified` is a certified subtype — the web-grounded
+ * distinction is surfaced by the dedicated web-evidence panel, so the banner
+ * renders it as `certified`. The exhaustive switch (with `assertNever` default)
+ * guarantees any future canonical state must be mapped explicitly here at
+ * compile time, instead of silently falling through to `advisory`.
+ */
+function canonicalToView(
+  state: TerminalOutcomePublicationState,
+): PublicationStateView {
+  switch (state) {
+    case "certified":
+    case "grounded_certified":
+      return "certified";
+    case "advisory":
+      return "advisory";
+    case "withheld":
+      return "withheld";
+    case "failed":
+      return "failed";
+    default: {
+      const _exhaustive: never = state;
+      return _exhaustive;
+    }
+  }
+}
 
 export function derivePublicationState(
   input: PublicationStateInput,
 ): PublicationStateView {
   const ps = (input.publicationState ?? "").toLowerCase();
-  if (VALID_STATES.has(ps as PublicationStateView)) {
-    return ps as PublicationStateView;
+  if (isTerminalOutcomePublicationState(ps)) {
+    return canonicalToView(ps);
   }
+  // Non-canonical / unknown / absent → conservative advisory default.
   return "advisory";
 }
 

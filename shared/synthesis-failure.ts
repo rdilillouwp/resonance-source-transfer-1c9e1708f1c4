@@ -67,10 +67,15 @@ export const SYNTHESIS_BANNED_PHRASES: readonly string[] = [
 ] as const;
 
 /**
- * Canonical route-family identifiers consulted by the candidate contract.
- * Mirrors the `RouteFamilyId` union in `server/lib/runtime/route-families.ts`,
- * but redeclared here so this module can stay in `shared/` without pulling
- * server runtime imports.
+ * Canonical route-family identifiers for the RESONANCE routing system.
+ *
+ * SINGLE SOURCE OF TRUTH for the five canonical route families. This type lives
+ * in `shared/` because both shared consumers (candidate contract, QA fixtures)
+ * and server-runtime consumers (`route-families.ts` `RouteFamilyId`,
+ * `deep-shield.ts` `DomainRouteFamily`) depend on it. `shared/` cannot import
+ * server modules, so the canonical declaration must live here and be aliased by
+ * the server-side names. Do NOT redeclare these members anywhere else — derive
+ * from this type instead, or the enumerations will drift.
  */
 export type SynthesisRouteFamily =
   | "symbolic_creative_platform"

@@ -42,6 +42,7 @@ const REQUIRED_TABLES = [
   "audit_logs",
   "feedback",
   // Identity & access
+  "accounts",
   "user_sessions",
   "user_profiles",
   "ip_bans",
@@ -95,6 +96,7 @@ const REQUIRED_TABLES = [
   "pattern_evolution_log",
   // Evidence & credibility
   "evidence_items",
+  "evidence_objects",
   "evidence_claims",
   "credibility_dimension_scores",
   "evidence_conflicts",

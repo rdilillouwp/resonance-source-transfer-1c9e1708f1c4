@@ -12,6 +12,8 @@
  *                broad domain coverage and regressions are caught early.
  */
 
+import type { SynthesisRouteFamily } from "../synthesis-failure";
+
 export interface GroundedPrompt {
   /** 1-indexed prompt number used in admin telemetry / orchestrator state. */
   idx: number;
@@ -19,13 +21,9 @@ export interface GroundedPrompt {
   body: string;
   /** Expected dominant route family per the route-classifier. The
    *  regression suite uses this both as documentation and as a soft
-   *  assertion (when classifier output is available). */
-  expectedRouteFamily:
-    | "personal_advisory_reflection"
-    | "decision_ethics_tradeoff"
-    | "research_analysis_evidence"
-    | "symbolic_creative_platform"
-    | "diagnostic_software_architecture";
+   *  assertion (when classifier output is available). Typed from the
+   *  canonical route-family SSOT so the fixture cannot drift from runtime. */
+  expectedRouteFamily: SynthesisRouteFamily;
 }
 
 export const GROUNDED_PROMPTS: readonly GroundedPrompt[] = [

@@ -34,6 +34,11 @@ describe("derivePublicationState — direct read of publicationState", () => {
     expect(derivePublicationState({ publicationState: "failed" })).toBe("failed");
   });
 
+  it("maps grounded_certified (a certified subtype) to the certified view, not advisory", () => {
+    expect(derivePublicationState({ publicationState: "grounded_certified" })).toBe("certified");
+    expect(derivePublicationState({ publicationState: "GROUNDED_CERTIFIED" })).toBe("certified");
+  });
+
   it("normalizes case differences", () => {
     expect(derivePublicationState({ publicationState: "CERTIFIED" })).toBe("certified");
     expect(derivePublicationState({ publicationState: "Withheld" })).toBe("withheld");

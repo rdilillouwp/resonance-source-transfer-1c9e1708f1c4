@@ -1,6 +1,7 @@
 import type { PhaseDefinition, AnalysisTypeSelection } from "./types";
 import type { ModelMessage, ContentBlock } from "./providers";
 import { sanitizeShieldedText } from "./shielded-prompts";
+import type { SynthesisRouteFamily } from "@shared/synthesis-failure";
 
 const DEEP_SYSTEM = `You are an analytical engine. Follow all instructions precisely.
 
@@ -716,12 +717,15 @@ export function selectEthicsPhaseGraph(): string[] {
 
 // Task #601: Domain Route Families — these are the 5 canonical families for the RESONANCE routing system.
 // Each family drives a distinct phase configuration, system prompt, and contamination suppression profile.
-export type DomainRouteFamily =
-  | "symbolic_creative_platform"    // music, media, content creation, audience, brand
-  | "decision_ethics_tradeoff"      // moral dilemmas, tradeoffs, obligations, value conflicts
-  | "diagnostic_software_architecture" // debugging, architecture, code review, system design
-  | "research_analysis_evidence"    // research, evidence evaluation, literature, fact-checking
-  | "personal_advisory_reflection"; // personal decisions, relationships, self-reflection, life choices
+// The domain classifier's families ARE the canonical route families, so this type
+// is derived from the single source of truth (`SynthesisRouteFamily` /
+// `RouteFamilyId`) rather than redeclaring the members. Family meanings:
+//   symbolic_creative_platform       — music, media, content creation, audience, brand
+//   decision_ethics_tradeoff         — moral dilemmas, tradeoffs, obligations, value conflicts
+//   diagnostic_software_architecture — debugging, architecture, code review, system design
+//   research_analysis_evidence       — research, evidence evaluation, literature, fact-checking
+//   personal_advisory_reflection     — personal decisions, relationships, self-reflection, life choices
+export type DomainRouteFamily = SynthesisRouteFamily;
 
 export const DOMAIN_CLASSIFIER_VERSION = "1.1.0";
 

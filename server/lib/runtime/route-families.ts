@@ -34,13 +34,14 @@
 // each route capability brings. The PhaseFamily taxonomy is owned by
 // decision-route-authority.ts.
 import type { PhaseFamily } from "./decision-route-authority";
+import type { SynthesisRouteFamily } from "@shared/synthesis-failure";
 
-export type RouteFamilyId =
-  | "symbolic_creative_platform"
-  | "decision_ethics_tradeoff"
-  | "diagnostic_software_architecture"
-  | "research_analysis_evidence"
-  | "personal_advisory_reflection";
+// Canonical route families — single source of truth is `SynthesisRouteFamily`
+// in `shared/synthesis-failure.ts`. `RouteFamilyId` is the server-runtime-facing
+// name and stays identical to the shared union by deriving from it rather than
+// redeclaring the members. `ROUTE_FAMILIES` below is keyed by this type, so tsc
+// enforces a definition for every family.
+export type RouteFamilyId = SynthesisRouteFamily;
 
 export type ArtifactClass =
   | "user_final_answer"
