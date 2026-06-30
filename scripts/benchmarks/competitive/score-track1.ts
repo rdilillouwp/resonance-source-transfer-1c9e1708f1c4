@@ -34,6 +34,11 @@ import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./ru
 import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal, CompetitiveFixture } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
+import {
+  buildOpenAIJudgeCandidates,
+  cascadeOpenAIJudge,
+  JudgeProviderDownError,
+} from "./judge-cascade";
 // ── CLI args ──────────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
@@ -188,7 +193,7 @@ function averageScores(a: RubricScoresWithTotal, b: RubricScoresWithTotal): Rubr
     nuance: avg.nuance as any,
     after_effect: avg.after_effect as any,
     total: computeTotal(avg),
-    judge_reasoning: `Consensus of ${JUDGE_A_MODEL} and ${JUDGE_B_MODEL}.`,
+    judge_reasoning: `Consensus of two judges.`,
   };
 }
 
@@ -271,56 +276,114 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
   // H-5: inject fixture.evaluator_context as authoritative rubric frame
   const user = buildJudgeUserPrompt(fixture.prompt, output.output, fixture.evaluator_context);
 
-  let error: string | undefined;
-
-  const zero: RubricScoresWithTotal = {
+  // Placeholder used ONLY for the both-judges-down return below. It is never
+  // written to disk (the main loop skips writing on scoring_error) and is never
+  // averaged into a real consensus — a down provider must not fabricate a score.
+  const placeholder: RubricScoresWithTotal = {
     usefulness: 1, trustworthiness: 1, specificity: 1, emotional_intelligence: 1,
     actionability: 1, decisiveness: 1, nuance: 1, after_effect: 1,
-    total: 1, judge_reasoning: "ERROR: judge failed",
+    total: 1, judge_reasoning: "ERROR: both judges unavailable — not scored",
   };
 
-  // Run judges independently so a single failure doesn't lose the other's scores
-  const judgeAResult = await judgeWithOpenAI(system, user, JUDGE_A_MODEL).catch((e: unknown) => e);
-
-  let scores_a: RubricScoresWithTotal;
-  if (judgeAResult instanceof Error) {
-    const msg = judgeAResult.message;
-    console.error(`    [JUDGE-FAIL] judge-A: ${msg}`);
-    scores_a = { ...zero, judge_reasoning: `ERROR: ${msg}` };
-    error = msg;
-  } else {
-    scores_a = judgeAResult as RubricScoresWithTotal;
+  // ── Judge A (OpenAI) with model fallback cascade ─────────────────────────
+  // Bias rule: SOFT-defer the model under evaluation so the GPT judge is not the
+  // same model that produced the output — unless nothing else is reachable, in
+  // which case availability wins (the run must never break on an outage).
+  const candidates = buildOpenAIJudgeCandidates(JUDGE_A_MODEL, [String(output.model)]);
+  let scores_a: RubricScoresWithTotal | null = null;
+  let adoptedJudgeA: string | null = null;
+  let openaiError: string | null = null;
+  try {
+    const { result, model } = await cascadeOpenAIJudge(candidates, (m) =>
+      judgeWithOpenAI(system, user, m),
+    );
+    scores_a = result;
+    adoptedJudgeA = model;
+    if (model !== JUDGE_A_MODEL) {
+      console.log(`    [JUDGE-A] preferred ${JUDGE_A_MODEL} unavailable — adopted ${model}`);
+    }
+  } catch (e: unknown) {
+    openaiError = e instanceof Error ? e.message : String(e);
+    const kind = e instanceof JudgeProviderDownError ? "all OpenAI candidates down" : "judge-A failed";
+    console.error(`    [JUDGE-FAIL] ${kind}: ${openaiError}`);
   }
 
-  let scores_b: RubricScoresWithTotal;
-  let judgeMode: "dual" | "single_a_only" = "dual";
+  // ── Judge B (Anthropic) — independent cross-family counterweight ──────────
+  let scores_b: RubricScoresWithTotal | null = null;
+  let anthropicError: string | null = null;
   if (!process.env.ANTHROPIC_API_KEY) {
-    console.log(`    [JUDGE-B] ANTHROPIC_API_KEY not set — using judge-A scores only`);
-    scores_b = { ...scores_a };
-    judgeMode = "single_a_only";
+    anthropicError = "ANTHROPIC_API_KEY not set";
   } else {
-    const judgeBResult = await judgeWithClaude(system, user, JUDGE_B_MODEL).catch((e: unknown) => e);
-    if (judgeBResult instanceof Error) {
-      const msg = (judgeBResult as Error).message;
-      console.error(`    [JUDGE-FAIL] judge-B: ${msg}`);
-      scores_b = { ...scores_a };
-      judgeMode = "single_a_only";
-    } else {
-      scores_b = judgeBResult as RubricScoresWithTotal;
+    try {
+      scores_b = await judgeWithClaude(system, user, JUDGE_B_MODEL);
+    } catch (e: unknown) {
+      anthropicError = e instanceof Error ? e.message : String(e);
+      console.error(`    [JUDGE-FAIL] judge-B: ${anthropicError}`);
     }
   }
 
+  // ── Symmetric degradation ────────────────────────────────────────────────
+  // dual → average both real judges. single_* → the one real judge alone
+  // (NEVER averaged with a sentinel). both down → scoring_error, no file.
+  if (scores_a && scores_b) {
+    const consensus = averageScores(scores_a, scores_b);
+    consensus.judge_reasoning = `Consensus of ${adoptedJudgeA} and ${JUDGE_B_MODEL}.`;
+    return {
+      fixture_id: output.fixture_id,
+      model: output.model,
+      judge_model_a: adoptedJudgeA as string,
+      judge_model_b: JUDGE_B_MODEL,
+      judge_mode: "dual",
+      scores_a,
+      scores_b,
+      consensus,
+      scored_at_iso: new Date().toISOString(),
+    };
+  }
+
+  if (scores_a && !scores_b) {
+    console.log(`    [JUDGE-B] unavailable (${anthropicError}) — scoring with judge-A (${adoptedJudgeA}) alone`);
+    return {
+      fixture_id: output.fixture_id,
+      model: output.model,
+      judge_model_a: adoptedJudgeA as string,
+      judge_model_b: `${adoptedJudgeA}(judge-B unavailable: ${anthropicError})`,
+      judge_mode: "single_a_only",
+      scores_a,
+      scores_b: scores_a,
+      consensus: scores_a,
+      scored_at_iso: new Date().toISOString(),
+    };
+  }
+
+  if (!scores_a && scores_b) {
+    console.log(`    [JUDGE-A] OpenAI unavailable (${openaiError}) — scoring with judge-B (${JUDGE_B_MODEL}) alone`);
+    return {
+      fixture_id: output.fixture_id,
+      model: output.model,
+      judge_model_a: `${JUDGE_B_MODEL}(judge-A unavailable: ${openaiError})`,
+      judge_model_b: JUDGE_B_MODEL,
+      judge_mode: "single_b_only",
+      scores_a: scores_b,
+      scores_b,
+      consensus: scores_b,
+      scored_at_iso: new Date().toISOString(),
+    };
+  }
+
+  // Both judges unavailable — cannot produce a legitimate score.
+  const combined = `both judges unavailable — OpenAI: ${openaiError}; Anthropic: ${anthropicError}`;
   return {
     fixture_id: output.fixture_id,
     model: output.model,
     judge_model_a: JUDGE_A_MODEL,
-    judge_model_b: judgeMode === "single_a_only" ? `${JUDGE_A_MODEL}(fallback)` : JUDGE_B_MODEL,
-    judge_mode: judgeMode,
-    scores_a,
-    scores_b,
-    consensus: averageScores(scores_a, scores_b),
+    judge_model_b: JUDGE_B_MODEL,
+    judge_mode: "dual",
+    scores_a: placeholder,
+    scores_b: placeholder,
+    consensus: placeholder,
     scored_at_iso: new Date().toISOString(),
-    ...(error ? { scoring_error: error } : {}),
+    scoring_error: combined,
   };
 }
 
@@ -399,13 +462,18 @@ async function main(): Promise<void> {
       const score = await scoreOutput(fixture, modelOutput);
 
       if (score.scoring_error) {
+        // Both judges were unavailable — do NOT write a placeholder score file.
+        // Leaving no file means the next run will retry this pair instead of
+        // treating a provider outage as a real (sentinel) score.
         errors++;
-        console.error(`    [ERR] ${score.scoring_error}`);
-      } else {
-        const { consensus } = score;
-        console.log(`    [OK] total=${consensus.total} (U:${consensus.usefulness} T:${consensus.trustworthiness} Sp:${consensus.specificity} EI:${consensus.emotional_intelligence} A:${consensus.actionability} D:${consensus.decisiveness} N:${consensus.nuance} AE:${consensus.after_effect})`);
-        scored++;
+        console.error(`    [UNSCORED] ${modelOutput.model} × ${fixture.id} — ${score.scoring_error} (no score written)`);
+        await sleep(500);
+        continue;
       }
+
+      const { consensus } = score;
+      console.log(`    [OK] total=${consensus.total} (U:${consensus.usefulness} T:${consensus.trustworthiness} Sp:${consensus.specificity} EI:${consensus.emotional_intelligence} A:${consensus.actionability} D:${consensus.decisiveness} N:${consensus.nuance} AE:${consensus.after_effect})`);
+      scored++;
 
       const scoreWithMeta = { ...score, sessionId: currentSessionId };
       fs.writeFileSync(sp, JSON.stringify(scoreWithMeta, null, 2));

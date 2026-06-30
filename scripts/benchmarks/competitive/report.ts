@@ -112,6 +112,55 @@ function deriveModelsFromScores(scores: Track1Score[]): ModelId[] {
   return [...ordered, ...rest];
 }
 
+// ── Judge provenance ──────────────────────────────────────────────────────
+// Derive the actual judge models and modes used from the score files rather
+// than a hardcoded label. Because the scorer cascades across OpenAI judge
+// models and can fall back to a single provider when one is down, the report
+// must reflect what really happened — including a non-comparability notice when
+// any output was scored with a degraded (single-provider / fallback) judge.
+
+export function summarizeJudges(scores: Track1Score[]): {
+  label: string;
+  degraded: boolean;
+  notice: string | null;
+} {
+  const realScores = scores.filter((s) => !s.scoring_error);
+  const judgeAModels = new Set<string>();
+  const judgeBModels = new Set<string>();
+  const modes = new Set<string>();
+  let dualCount = 0;
+  let singleCount = 0;
+
+  for (const s of realScores) {
+    if (s.judge_model_a) judgeAModels.add(s.judge_model_a);
+    if (s.judge_model_b) judgeBModels.add(s.judge_model_b);
+    const mode = s.judge_mode ?? "dual";
+    modes.add(mode);
+    if (mode === "dual") dualCount++;
+    else singleCount++;
+  }
+
+  if (realScores.length === 0) {
+    return { label: "No scored outputs", degraded: false, notice: null };
+  }
+
+  const aList = Array.from(judgeAModels).sort().join(", ") || "unknown";
+  const bList = Array.from(judgeBModels).sort().join(", ") || "unknown";
+  const onlyDual = modes.size === 1 && modes.has("dual");
+  const label = onlyDual
+    ? `Consensus of ${aList} (Judge A) + ${bList} (Judge B)`
+    : `Mixed judging — Judge A: {${aList}}, Judge B: {${bList}} (modes: ${Array.from(modes).sort().join(", ")})`;
+
+  const degraded = !onlyDual;
+  const notice = degraded
+    ? `NON-COMPARABILITY NOTICE: ${singleCount} of ${realScores.length} outputs were scored with a single-provider or fallback judge ` +
+      `(provider/model unavailability during scoring). These scores are NOT directly comparable to a fully dual-judge baseline. ` +
+      `Re-score the affected outputs once all judge providers are available for a comparable run.`
+    : null;
+
+  return { label, degraded, notice };
+}
+
 // ── Domain discovery ──────────────────────────────────────────────────────
 // Derive the domain list from the score files' fixture lookups rather than
 // a hardcoded constant. This ensures any domain added to fixtures.ts and
@@ -240,11 +289,17 @@ export function buildMarkdown(
   const allModels = report.model_ids as ModelId[];
   const domains = deriveDomains(scores, fixtures);
 
+  const judges = summarizeJudges(scores);
+
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
   lines.push(`**Fixtures:** ${report.fixture_count} prompts across ${domains.length} domains`);
-  lines.push(`**Layer 5 Judges (Comparative Analysis):** Consensus of GPT-4.1-mini + Claude Haiku`);
+  lines.push(`**Layer 5 Judges (Comparative Analysis):** ${judges.label}`);
   lines.push(`**Schema:** v${report.schema_version}`);
+  if (judges.notice) {
+    lines.push("");
+    lines.push(`> ⚠️ ${judges.notice}`);
+  }
   lines.push("");
 
   // Overall scores

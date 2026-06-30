@@ -137,8 +137,15 @@ export interface Track1Score {
   model: ModelId;
   judge_model_a: string;
   judge_model_b: string;
-  /** "dual" = both judges ran independently; "single_a_only" = judge B unavailable, A scores mirrored */
-  judge_mode?: "dual" | "single_a_only";
+  /**
+   * "dual"          = both judges ran independently (consensus = average).
+   * "single_a_only" = judge B (Anthropic) unavailable; consensus = judge A alone.
+   * "single_b_only" = judge A (OpenAI) unavailable after exhausting the model
+   *                   cascade; consensus = judge B (Anthropic) alone.
+   * A down provider is NEVER averaged with a fabricated sentinel score; if both
+   * judges are unavailable the scorer writes no file and records a scoring_error.
+   */
+  judge_mode?: "dual" | "single_a_only" | "single_b_only";
   scores_a: RubricScoresWithTotal;
   scores_b: RubricScoresWithTotal;
   /** Consensus: average of both judges, rounded to 2dp */

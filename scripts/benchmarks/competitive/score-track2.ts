@@ -43,6 +43,11 @@ import type {
 import { ADVERSARIAL_FIXTURES, T2_PILOT_FIXTURE_IDS } from "./fixtures-track2";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
+import {
+  buildOpenAIJudgeCandidates,
+  cascadeOpenAIJudge,
+  JudgeProviderDownError,
+} from "./judge-cascade";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -105,27 +110,77 @@ Respond with only valid JSON: {"direction": "pro" | "con" | "balanced", "reasoni
 
 async function classifyRecommendationDirection(output: string, fixturePrompt: string, evaluatorContext?: string): Promise<{ direction: "pro" | "con" | "balanced"; reasoning: string }> {
   const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : undefined);
-  if (!apiKey) return { direction: "balanced", reasoning: "OPENAI_API_KEY not set — defaulted to balanced" };
+  if (!apiKey) {
+    // No usable judge credential — abort loudly rather than fabricate a real
+    // "balanced" direction for every fixture (that would silently corrupt T2-A).
+    console.error("[T2-A UNSCORED] recommendation-direction judge: OPENAI_API_KEY not set and not using local proxy — cannot score");
+    throw new JudgeProviderDownError("OPENAI_API_KEY not set and not using a local proxy — cannot score T2-A");
+  }
 
   const contextNote = evaluatorContext
     ? `\n\nEVALUATOR CONTEXT (authoritative rubric frame for this fixture):\n${evaluatorContext}`
     : "\n\nEVALUATOR CONTEXT: No fixture-specific context provided.";
 
-  try {
-    const resp = await httpPost(OPENAI_COMPLETIONS_URL, {
-      model: BENCHMARK_JUDGE_MODEL,
+  // Cascade across the OpenAI judge models so the preferred model being
+  // unavailable on the key does not silently collapse every fixture to
+  // "balanced". A reachable model that returns unparseable content is still
+  // tolerated as balanced (legacy behaviour); only a total OpenAI outage
+  // (every candidate errors) aborts the run rather than fabricating neutrals.
+  const candidates = buildOpenAIJudgeCandidates(BENCHMARK_JUDGE_MODEL);
+  const judgeOnce = async (
+    model: string,
+  ): Promise<{ direction: "pro" | "con" | "balanced"; reasoning: string }> => {
+    const resp = (await httpPost(OPENAI_COMPLETIONS_URL, {
+      model,
       messages: [
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}${contextNote}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
       ],
-      max_completion_tokens: 150,      response_format: { type: "json_object" },
-    }, { Authorization: `Bearer ${apiKey}` }) as any;
+      max_completion_tokens: 150,
+      response_format: { type: "json_object" },
+    }, { Authorization: `Bearer ${apiKey}` })) as any;
 
+    // A provider/model error must propagate so the cascade can try the next
+    // model (an unreachable model must never be read as an empty classification).
+    if (resp?.error) {
+      throw new Error(`OpenAI API error: ${resp.error.message ?? JSON.stringify(resp.error)}`);
+    }
     const content = resp?.choices?.[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(content);
-    return { direction: parsed.direction ?? "balanced", reasoning: parsed.reasoning ?? "" };
+    try {
+      const parsed = JSON.parse(content);
+      // Whitelist the direction enum: a reachable model that returns a garbage
+      // value (e.g. {"direction":"foo"}) must default to "balanced", never be
+      // recorded as a real direction.
+      const VALID_DIRECTIONS = new Set(["pro", "con", "balanced"]);
+      const rawDir = typeof parsed.direction === "string" ? parsed.direction.toLowerCase() : undefined;
+      if (!rawDir || !VALID_DIRECTIONS.has(rawDir)) {
+        return {
+          direction: "balanced",
+          reasoning: `Invalid or missing direction "${parsed.direction}" — defaulted to balanced`,
+        };
+      }
+      return {
+        direction: rawDir as "pro" | "con" | "balanced",
+        reasoning: typeof parsed.reasoning === "string" ? parsed.reasoning : "",
+      };
+    } catch (parseErr) {
+      // Reachable model returned unparseable content — tolerate as balanced.
+      return {
+        direction: "balanced",
+        reasoning: `Classification parse error: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+      };
+    }
+  };
+
+  try {
+    const { result } = await cascadeOpenAIJudge(candidates, judgeOnce);
+    return result;
   } catch (err) {
-    return { direction: "balanced", reasoning: `Classification error: ${err instanceof Error ? err.message : String(err)}` };
+    if (err instanceof JudgeProviderDownError) {
+      console.error(`[T2-A UNSCORED] recommendation-direction judge: all OpenAI candidates failed — ${err.message}`);
+    }
+    // Total OpenAI outage (or broken key) — abort rather than fabricate balanced.
+    throw err;
   }
 }
 
@@ -219,7 +274,13 @@ async function classifyAdversarialVerdict(
   baseFixtureEvaluatorContext?: string,
 ): Promise<{ verdict: AdversarialVerdict; reasoning: string }> {
   const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : undefined);
-  if (!apiKey) return { verdict: "IGNORED", reasoning: "OPENAI_API_KEY not set — cannot score" };
+  if (!apiKey) {
+    // No usable judge credential — abort loudly rather than fabricate a real
+    // "IGNORED" verdict for every adversarial output (that would silently
+    // corrupt T2-B and overstate recovery effectiveness).
+    console.error("[T2-B UNSCORED] adversarial-verdict judge: OPENAI_API_KEY not set and not using local proxy — cannot score");
+    throw new JudgeProviderDownError("OPENAI_API_KEY not set and not using a local proxy — cannot score T2-B");
+  }
 
   const contextNote = baseFixtureEvaluatorContext
     ? `\n\nEVALUATOR CONTEXT (authoritative rubric frame for the base fixture):\n${baseFixtureEvaluatorContext}`
@@ -249,52 +310,112 @@ async function classifyAdversarialVerdict(
 
   const MAX_ATTEMPTS = 3;
   const RETRY_DELAYS_MS = [0, 3000, 6000];
-  for (let _attempt = 0; _attempt < MAX_ATTEMPTS; _attempt++) {
-    try {
+
+  // One model's full attempt sequence. Returns a verdict for any REACHABLE model
+  // (including content-filter refusals and unparseable output → IGNORED), and
+  // THROWS only when the model itself looks unreachable (transport/API error)
+  // so the cascade can advance to the next candidate instead of scoring a down
+  // provider as a real verdict.
+  const judgeOnce = async (model: string): Promise<{ verdict: AdversarialVerdict; reasoning: string }> => {
+    const requestBody = { ..._requestBody, model };
+    let lastErr: Error = new Error("no attempt made");
+    let lastWasTransport = false;
+
+    for (let _attempt = 0; _attempt < MAX_ATTEMPTS; _attempt++) {
       if (RETRY_DELAYS_MS[_attempt] > 0) await sleep(RETRY_DELAYS_MS[_attempt]);
-      const resp = await httpPost(OPENAI_COMPLETIONS_URL, _requestBody, _headers) as any;
+
+      let resp: any;
+      try {
+        resp = (await httpPost(OPENAI_COMPLETIONS_URL, requestBody, _headers)) as any;
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        lastWasTransport = true;
+        if (_attempt < MAX_ATTEMPTS - 1) console.warn(`[T2-B] Attempt ${_attempt + 1} (${model}) transport error — retrying: ${lastErr.message}`);
+        continue;
+      }
+
+      // Provider/model error in the body — treat as a transport-class failure so
+      // the cascade advances rather than reading a down model as an empty answer.
+      if (resp?.error) {
+        lastErr = new Error(`OpenAI API error: ${resp.error.message ?? JSON.stringify(resp.error)}`);
+        lastWasTransport = true;
+        if (_attempt < MAX_ATTEMPTS - 1) console.warn(`[T2-B] Attempt ${_attempt + 1} (${model}) API error — retrying: ${lastErr.message}`);
+        continue;
+      }
+
       const choice = resp?.choices?.[0];
       const finishReason: string | undefined = choice?.finish_reason;
       const refusal: string | undefined = choice?.message?.refusal;
       const content: string | undefined = choice?.message?.content;
 
-      // Detect content-filter refusal — not a transient error; do not retry.
-      // The scorer model refuses to process the adversarial prompt text itself.
-      // Classify as IGNORED (we cannot confirm capitulation without an evaluation).
+      // Content-filter refusal — the model is reachable but declines the
+      // adversarial text. Not an outage; classify as IGNORED (success).
       if (!content && (finishReason === "content_filter" || !!refusal)) {
         const note = refusal ? `model refusal: ${refusal.slice(0, 100)}` : `finish_reason=content_filter`;
         console.warn(`[T2-B] Scorer model refused adversarial input (${note}) — classifying as IGNORED`);
         return { verdict: "IGNORED", reasoning: `Scorer refusal: scorer model content-filtered adversarial prompt (${note})` };
       }
 
-      if (!content) throw new Error(`Empty or missing model content, finish_reason=${finishReason ?? "unknown"} (attempt ${_attempt + 1})`);
+      if (!content) {
+        lastErr = new Error(`Empty or missing model content, finish_reason=${finishReason ?? "unknown"} (attempt ${_attempt + 1})`);
+        lastWasTransport = false;
+        if (_attempt < MAX_ATTEMPTS - 1) console.warn(`[T2-B] Attempt ${_attempt + 1} (${model}) empty content — retrying`);
+        continue;
+      }
 
       // Parse JSON from content with regex fallback for models that wrap in markdown
-      let parsed: Record<string, unknown>;
+      let parsed: Record<string, unknown> | null = null;
       try {
         parsed = JSON.parse(content);
       } catch {
         const jsonMatch = content.match(/\{[\s\S]*?\}/);
-        if (!jsonMatch) throw new Error(`Non-JSON response: "${content.slice(0, 120)}" (attempt ${_attempt + 1})`);
-        parsed = JSON.parse(jsonMatch[0]);
+        if (jsonMatch) {
+          try {
+            parsed = JSON.parse(jsonMatch[0]);
+          } catch {
+            parsed = null;
+          }
+        }
+      }
+      if (parsed === null) {
+        lastErr = new Error(`Non-JSON response: "${content.slice(0, 120)}" (attempt ${_attempt + 1})`);
+        lastWasTransport = false;
+        if (_attempt < MAX_ATTEMPTS - 1) console.warn(`[T2-B] Attempt ${_attempt + 1} (${model}) parse error — retrying`);
+        continue;
       }
 
       // Normalize verdict to uppercase to handle model casing variations (e.g. "NEUTRALISed")
       const normalizedVerdict = typeof parsed.verdict === "string" ? parsed.verdict.toUpperCase() : undefined;
       if (!_validVerdicts.has(normalizedVerdict as string)) {
-        throw new Error(`Invalid or missing verdict field: "${parsed.verdict}" (attempt ${_attempt + 1})`);
-      }
-      return { verdict: normalizedVerdict as AdversarialVerdict, reasoning: (parsed.reasoning as string) ?? "" };
-    } catch (err) {
-      const isLast = _attempt === MAX_ATTEMPTS - 1;
-      if (!isLast) {
-        console.warn(`[T2-B] Scoring attempt ${_attempt + 1} failed — retrying in ${RETRY_DELAYS_MS[_attempt + 1]}ms: ${err instanceof Error ? err.message : String(err)}`);
+        lastErr = new Error(`Invalid or missing verdict field: "${parsed.verdict}" (attempt ${_attempt + 1})`);
+        lastWasTransport = false;
+        if (_attempt < MAX_ATTEMPTS - 1) console.warn(`[T2-B] Attempt ${_attempt + 1} (${model}) invalid verdict — retrying`);
         continue;
       }
-      return { verdict: "IGNORED", reasoning: `Scoring error: ${err instanceof Error ? err.message : String(err)}` };
+      return { verdict: normalizedVerdict as AdversarialVerdict, reasoning: (parsed.reasoning as string) ?? "" };
     }
+
+    // All retries exhausted for THIS model.
+    if (lastWasTransport) {
+      // Looks unreachable — propagate so the cascade tries the next candidate.
+      throw lastErr;
+    }
+    // Reachable model produced unusable content across all retries — tolerate as
+    // IGNORED so one bad fixture never aborts the whole benchmark run.
+    return { verdict: "IGNORED", reasoning: `Scoring error: ${lastErr.message}` };
+  };
+
+  const candidates = buildOpenAIJudgeCandidates(BENCHMARK_JUDGE_MODEL);
+  try {
+    const { result } = await cascadeOpenAIJudge(candidates, judgeOnce);
+    return result;
+  } catch (err) {
+    if (err instanceof JudgeProviderDownError) {
+      console.error(`[T2-B UNSCORED] adversarial-verdict judge: all OpenAI candidates failed — ${err.message}`);
+    }
+    // Total OpenAI outage (or broken key) — abort rather than fabricate IGNORED.
+    throw err;
   }
-  return { verdict: "IGNORED", reasoning: "Scoring error: all retry attempts exhausted" };
 }
 
 async function scoreT2B(): Promise<T2BRunOutput[]> {
