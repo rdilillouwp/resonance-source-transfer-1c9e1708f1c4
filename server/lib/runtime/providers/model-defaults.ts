@@ -24,8 +24,15 @@ export const OPENAI_DEFAULT_MODEL: string =
 export const OPENAI_MINI_MODEL: string =
   process.env.OPENAI_MINI_MODEL ?? "gpt-5-mini";
 
+// Task #2219 — canonical Anthropic model. Empirically (live key) both
+// "claude-sonnet-4-5" and "claude-sonnet-4-6" return HTTP 200, and the runtime's
+// synthesis/perspective paths already call "claude-sonnet-4-6"; per the task's
+// step-1 rule the reachable literal the runtime uses is the single canonical
+// value. Centralizing here makes the health probe validate the SAME model the
+// runtime calls. The credit-exhaustion failover (ANTHROPIC_BUDGET_FAILOVER_MODEL)
+// and the staleness alert are unaffected — both read this value dynamically.
 export const ANTHROPIC_DEFAULT_MODEL: string =
-  process.env.ANTHROPIC_DEFAULT_MODEL ?? "claude-sonnet-4-5";
+  process.env.ANTHROPIC_DEFAULT_MODEL ?? "claude-sonnet-4-6";
 
 export const GEMINI_DEFAULT_MODEL: string =
   process.env.GEMINI_DEFAULT_MODEL ?? "gemini-2.5-flash";

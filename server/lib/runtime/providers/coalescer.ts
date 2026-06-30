@@ -20,15 +20,19 @@
 import { benchKillSwitches } from "../feature-flags";
 import type { ModelCallResult } from "./openai";
 import type { ProviderRequestFingerprint } from "./request-fingerprint";
+import { resolveCoalescerEvictionMs } from "./keepalive-transport";
 
 /**
  * Zombie watchdog timeout. If an originator promise never settles (hung
  * provider call that bypasses the phase-level timeout), this forces eviction
  * of the in-flight entry so subsequent callers are not stuck waiting forever.
- * Set 20 s above PHASE_CALL_TIMEOUT_MS (180 s) so legitimate slow calls can
- * always complete before the watchdog fires.
+ * Task #2219 — derived from the ordered timeout hierarchy (phase budget ceiling
+ * + coalescer margin = 360 s at the 180 s provider-call default) so it always
+ * sits ABOVE the real phase-budget ceiling (300 s). The previous standalone
+ * 200 s ("20 s above PHASE_CALL_TIMEOUT_MS = 180 s") assumed a 180 s phase
+ * ceiling and could force-evict a phase that was legitimately still running.
  */
-const COALESCER_ZOMBIE_TIMEOUT_MS = 200_000;
+const COALESCER_ZOMBIE_TIMEOUT_MS = resolveCoalescerEvictionMs();
 
 interface InFlightEntry {
   promise: Promise<ModelCallResult>;

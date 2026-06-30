@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult, SynthesisJsonResponseFormat, ModelMessage } from "./providers/openai";
 import { PROVIDER_DEFAULT_MODELS } from "./providers";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { OPENAI_MINI_MODEL, ANTHROPIC_DEFAULT_MODEL } from "./providers/model-defaults";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { truthIntegrityGate } from "@shared/truth-integrity";
@@ -4689,7 +4689,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
       const result = await withConcurrencyThrottle(
-        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-6", anthropicCallSignal.signal, undefined, anthropicTool, temperature),
+        () => callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature),
         { sessionId: sessionId ?? undefined },
       );
       pushSynthesisReceipt(result.providerRequestId);

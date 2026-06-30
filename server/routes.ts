@@ -22,6 +22,7 @@ import * as pubContractModule from "@shared/publication-contract";
 import * as governanceContractModule from "@shared/governance-contract";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions, sourceDocuments } from "@shared/schema";
 import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
+import { resolveWatchdogStageThresholdMs } from "./lib/runtime/providers/keepalive-transport";
 import { sql, eq, and, or, desc, asc, ilike, gte, lte, inArray } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
@@ -4737,10 +4738,15 @@ export async function registerRoutes(
           // Per-stage silence thresholds. Synthesis and finalization can take many minutes;
           // phase execution has its own 30s heartbeat but a phase can genuinely take 8+ min.
           // Export (assembleOutputBundle) is a DB-read-heavy operation; 5 min is generous.
+          // Task #2219 — phase_execution/synthesis/finalization use the derived
+          // watchdog stage threshold (top of the ordered timeout hierarchy) so
+          // they can never drift below the coalescer eviction layer. baseline and
+          // export are not LLM-call stages and keep their own 5-min thresholds.
+          const watchdogStageThresholdMs = resolveWatchdogStageThresholdMs();
           const stageThresholds: Record<string, number> = {
-            phase_execution: 8 * 60 * 1000,
-            synthesis:       8 * 60 * 1000,
-            finalization:    8 * 60 * 1000,
+            phase_execution: watchdogStageThresholdMs,
+            synthesis:       watchdogStageThresholdMs,
+            finalization:    watchdogStageThresholdMs,
             baseline:        5 * 60 * 1000,
             export:          5 * 60 * 1000,
           };
@@ -4761,7 +4767,7 @@ export async function registerRoutes(
               activeStageLastActivity = lastTs;
             }
           }
-          const activeStageThreshold = stageThresholds[activeStage] ?? 8 * 60 * 1000;
+          const activeStageThreshold = stageThresholds[activeStage] ?? watchdogStageThresholdMs;
           const activeStageAge = activeStageLastActivity !== null ? now - activeStageLastActivity : null;
           // CRITICAL: If the active stage's last heartbeat is within its own threshold, the session
           // is still alive in that stage — skip intervention even though detectStuckSessions returned it

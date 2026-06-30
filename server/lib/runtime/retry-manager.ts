@@ -4,6 +4,7 @@ import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
 import { callModel, getFailoverProviders, isProviderCreditExhausted, isRetryableProviderError, isCreditsExhaustedError, setProviderCreditExhausted, incrementSessionAnthropicFailover, isSessionAnthropicBudgetExhausted, incrementDailyAnthropicFailover } from "./providers";
 import { ANTHROPIC_BUDGET_FAILOVER_MODEL } from "./providers/model-defaults";
+import { resolveProviderCallTimeoutMs } from "./providers/keepalive-transport";
 import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
@@ -39,7 +40,10 @@ import {
   type FastPathResult,
 } from "./validator-fastpath";
 
-const PHASE_CALL_TIMEOUT_MS = 180_000;
+// Task #2219 — the per-call ceiling is the SSOT base of the timeout hierarchy
+// (provider call < phase budget < coalescer eviction < watchdog). Derive it so
+// retry's per-attempt timeout can never drift from the transport/phase ceilings.
+const PHASE_CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
 
 // Task #1491 — exponential back-off constants for transient-error retries.
 const RETRY_BACKOFF_BASE_MS = 1_000;

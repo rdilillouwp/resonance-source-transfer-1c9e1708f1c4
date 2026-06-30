@@ -71,17 +71,41 @@ export interface KeepAlivePoolMetrics {
   size: number;
 }
 
+// Task #2219 — ordered provider-timeout hierarchy (single source of truth for
+// all four layers). Each layer is the previous layer plus ONE named margin, so
+// the ceilings can never silently invert — the defect that let undici's 30s
+// header timeout abort a 180s non-streaming OpenAI call before the authoritative
+// per-call ceiling. One knob (resolveProviderCallTimeoutMs / PROVIDER_CALL_TIMEOUT_MS)
+// scales the whole hierarchy coherently:
+//
+//   provider call ceiling     = resolveProviderCallTimeoutMs()                (180_000 default)
+//   transport header/body     = provider call ceiling + TRANSPORT margin      (backstop; never fires first)
+//   phase budget ceiling      = provider call ceiling + PHASE_BUDGET margin   (300_000)
+//   coalescer eviction        = phase budget ceiling  + COALESCER margin      (360_000)
+//   watchdog stage threshold  = coalescer eviction    + WATCHDOG margin       (480_000)
+//
+// Heartbeat invariant (phase-controller): heartbeat(120_000) * 3 ≤ watchdog.
+// Holds for any PROVIDER_CALL_TIMEOUT_MS ≥ 60_000 (default 180_000 → 480_000).
+export const TRANSPORT_TIMEOUT_MARGIN_MS = 30_000;
+export const PHASE_BUDGET_MARGIN_MS = 120_000;
+export const COALESCER_EVICTION_MARGIN_MS = 60_000;
+export const WATCHDOG_MARGIN_MS = 120_000;
+
 // Documented defaults. These are tuned for fan-out workloads against a
 // small number of LLM origins (openai, anthropic, gemini): high
 // per-origin connection ceiling so one slow request does not block
-// others, generous keep-alive so bursts amortize TLS, and a long body
-// timeout because LLM completions legitimately take tens of seconds.
+// others, generous keep-alive so bursts amortize TLS. The header/body
+// timeouts derive from the provider-call ceiling (Task #2219): a non-streaming
+// LLM sends its response headers only AFTER the full generation completes, so a
+// header timeout below the call ceiling kills long-but-legitimate completions.
+// Setting both to ceiling + TRANSPORT margin makes the global transport layer a
+// backstop that never fires before the authoritative per-call AbortController.
 const DEFAULT_CONFIG: KeepAlivePoolConfig = {
   connections: 64,
   keepAliveTimeoutMs: 60_000,
   keepAliveMaxTimeoutMs: 600_000,
-  headersTimeoutMs: 30_000,
-  bodyTimeoutMs: 300_000,
+  headersTimeoutMs: resolveProviderCallTimeoutMs() + TRANSPORT_TIMEOUT_MARGIN_MS,
+  bodyTimeoutMs: resolveProviderCallTimeoutMs() + TRANSPORT_TIMEOUT_MARGIN_MS,
   pipelining: 1,
 };
 
@@ -219,6 +243,25 @@ export function getKeepAlivePoolConfig(): KeepAlivePoolConfig {
  */
 export function resolveProviderCallTimeoutMs(): number {
   return readEnvInt("PROVIDER_CALL_TIMEOUT_MS", 180_000);
+}
+
+/**
+ * Task #2219 — derived timeout hierarchy. Each helper returns the previous layer
+ * plus its named margin, read fresh so a PROVIDER_CALL_TIMEOUT_MS change
+ * propagates to every layer (and one change can never reorder them).
+ *
+ *   phase budget ceiling  = provider call ceiling + PHASE_BUDGET margin
+ *   coalescer eviction    = phase budget ceiling  + COALESCER margin
+ *   watchdog stage thresh = coalescer eviction    + WATCHDOG margin
+ */
+export function resolvePhaseBudgetCeilingMs(): number {
+  return resolveProviderCallTimeoutMs() + PHASE_BUDGET_MARGIN_MS;
+}
+export function resolveCoalescerEvictionMs(): number {
+  return resolvePhaseBudgetCeilingMs() + COALESCER_EVICTION_MARGIN_MS;
+}
+export function resolveWatchdogStageThresholdMs(): number {
+  return resolveCoalescerEvictionMs() + WATCHDOG_MARGIN_MS;
 }
 
 /**

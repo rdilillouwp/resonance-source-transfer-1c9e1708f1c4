@@ -1,6 +1,7 @@
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
 import { sharedFetchInit, resolveProviderCallTimeoutMs } from "./keepalive-transport";
 import { normalizeAnthropicParams } from "./param-normalizer";
+import { ANTHROPIC_DEFAULT_MODEL } from "./model-defaults";
 
 function toAnthropicContent(content: string | ContentBlock[]) {
   if (typeof content === "string") return content;
@@ -72,14 +73,14 @@ interface AnthropicStructuredTool {
 export async function callAnthropic(
   messages: ModelMessage[],
   userApiKey: string,
-  // Task #1321 — aligned with PROVIDER_DEFAULT_MODELS (claude-sonnet-4-6);
-  // the hardcoded per-function default is only a last-resort guard for
-  // direct callers that bypass callModel(). callModel() always resolves
-  // from the PROVIDER_DEFAULT_MODELS table and passes the value explicitly,
-  // so this default is effectively unreachable from the normal runtime path.
-  // The health-check probe may patch PROVIDER_DEFAULT_MODELS at runtime to a
-  // different model if this key is in a restricted workspace.
-  model: string = "claude-sonnet-4-6",
+  // Task #1321 / #2219 — derives from the centralized SSOT (ANTHROPIC_DEFAULT_MODEL),
+  // so this last-resort default for direct callers that bypass callModel() can never
+  // diverge from the model the health probe validates. callModel() always resolves
+  // from the PROVIDER_DEFAULT_MODELS table and passes the value explicitly, so this
+  // default is effectively unreachable from the normal runtime path. The health-check
+  // probe may patch PROVIDER_DEFAULT_MODELS at runtime to a different model if this
+  // key is in a restricted workspace.
+  model: string = ANTHROPIC_DEFAULT_MODEL,
   // Task #1103 — production run #93 hung on synthesis Step 1/5 because the
   // Anthropic fallback's raw fetch had no abort path. The synthesizer's
   // Promise.race timeout would resolve, but the underlying fetch held the

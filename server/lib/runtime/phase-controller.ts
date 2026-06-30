@@ -104,6 +104,7 @@ async function __runPhaseWithAttribution<T>(
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
 import { clearSessionAnthropicFailoverBudget } from "./providers";
+import { resolveWatchdogStageThresholdMs } from "./providers/keepalive-transport";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
 import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
@@ -9114,7 +9115,11 @@ async function advanceSessionInner(
   // detection window before a stale-loop alarm could possibly fire). At
   // 120s vs 480s, that's 4 heartbeats per window — comfortably safe.
   const HEARTBEAT_INTERVAL_MS = 120_000;
-  const WATCHDOG_STAGE_THRESHOLD_MS = 8 * 60 * 1000;
+  // Task #2219 — top layer of the ordered timeout hierarchy, derived from the
+  // coalescer eviction layer plus the watchdog margin (= 480_000 at the 180_000
+  // provider-call default, matching the routes.ts stageThresholds value). The
+  // heartbeat invariant below guards that at least 3 heartbeats fit the window.
+  const WATCHDOG_STAGE_THRESHOLD_MS = resolveWatchdogStageThresholdMs();
   if (HEARTBEAT_INTERVAL_MS * 3 > WATCHDOG_STAGE_THRESHOLD_MS) {
     throw new Error(
       `[HEARTBEAT-INVARIANT] heartbeat ${HEARTBEAT_INTERVAL_MS}ms violates ` +
