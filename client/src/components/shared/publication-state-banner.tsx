@@ -493,8 +493,17 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
           </div>
         )}
 
-        {/* 7. Recommended next step — always visible, not expandable */}
-        {view.recommendedNextStep && (
+        {/* 7. Recommended next step + retry. The text line is suppressed for
+            serious-withheld and failed states (publication-state.ts contract),
+            but the functional retry button must still render for failed /
+            withheld states when a host wires `onRetry`, so the box mounts when
+            EITHER the text or the retry affordance is present. */}
+        {(() => {
+          const showRetry =
+            !!onRetry &&
+            (view.state === "failed" || view.state === "withheld");
+          return view.recommendedNextStep || showRetry;
+        })() && (
           <div
             className="rounded-lg px-3 py-2.5 space-y-2.5"
             style={{
@@ -503,18 +512,22 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
             }}
             data-testid={`${testId}-next-step`}
           >
-            <div
-              className="text-[10px] uppercase tracking-widest font-semibold mb-1"
-              style={{ color: visual.fg, opacity: 0.75 }}
-            >
-              Recommended next step
-            </div>
-            <p
-              className="text-xs leading-relaxed"
-              style={{ color: "rgba(255,255,255,0.72)" }}
-            >
-              {view.recommendedNextStep}
-            </p>
+            {view.recommendedNextStep && (
+              <>
+                <div
+                  className="text-[10px] uppercase tracking-widest font-semibold mb-1"
+                  style={{ color: visual.fg, opacity: 0.75 }}
+                >
+                  Recommended next step
+                </div>
+                <p
+                  className="text-xs leading-relaxed"
+                  style={{ color: "rgba(255,255,255,0.72)" }}
+                >
+                  {view.recommendedNextStep}
+                </p>
+              </>
+            )}
             {onRetry && (view.state === "failed" || view.state === "withheld") && (
               <button
                 type="button"

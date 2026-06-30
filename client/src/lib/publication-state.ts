@@ -249,11 +249,20 @@ function deriveRecommendedNextStep(
     case "advisory":
       return "Compare your options using the reasoning above. Test your key assumptions before acting.";
     case "withheld":
+      // Soft withheld means "more context would help" — retry guidance is
+      // honest there. Serious withheld (safety refusal, insufficient basis,
+      // cross-phase contradiction) is a deliberate non-answer: suggesting
+      // "rephrase and run again" would falsely imply the user can re-roll a
+      // refusal into an answer, so the next-step line is suppressed.
       return variant === "soft"
         ? "Add the specific details that are still unknown, then re-analyze."
-        : "This question may work better with more context or a different angle. Add specific details, rephrase, or try a different framing and run again.";
+        : null;
     case "failed":
-      return "This was a system-side issue — your question is valid. Re-running the same input typically succeeds.";
+      // A failed run produced no analysis. The product intent is silence
+      // rather than a "re-running typically succeeds" promise the system
+      // cannot stand behind. The functional retry button (when wired by the
+      // host) still gives the user a way to re-run.
+      return null;
   }
 }
 
