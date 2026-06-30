@@ -175,6 +175,12 @@ import { publicOutcomeToExportBlock } from "@shared/public-outcome";
 import { isCompletedForAssessment } from "./lib/runtime/terminal-assessment-helpers";
 import { featureFlags as runtimeFeatureFlags } from "./lib/runtime/feature-flags";
 import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
+// Task #2214 (Slice 2): execution-loop accessors for the persisted active-capability
+// set. Static import is cycle-safe — execution-governor (imported above) already
+// pulls decision-route-authority into the static graph. Used ONLY under
+// `runtimeFeatureFlags.additiveCapabilityCompositionV1`; flag OFF leaves every
+// downstream call byte-identical (override/view resolve to undefined/null).
+import { readActiveCompositionView, activeFamiliesAllowedSetFromView, type PhaseFamily } from "./lib/runtime/decision-route-authority";
 
 import type { Request, Response } from "express";
 import { OPENAI_MINI_MODEL } from "./lib/runtime/providers/model-defaults";
@@ -922,11 +928,23 @@ async function runSequentialLoop(
               ? loopAI.routeFamily
               : undefined
         ) as string | undefined;
-        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef, loopSessionRouteFamily);
+        // Task #2214 (Slice 2): when composition is ON, widen this in-loop decision
+        // guard's allowed families to the active-capability union so a legitimately
+        // activated secondary-capability phase is NOT misread as a forbidden family
+        // and rerouted out mid-run. Flag OFF ⇒ override undefined ⇒ both the
+        // validateNoForbiddenPhaseFamily check and the enforceDecisionRoute reroute
+        // are byte-identical to today. A lone-decision session reduces to today's
+        // {decision, packaging} set (load-bearing invariant).
+        let _loopAllowedOverride: Set<PhaseFamily> | undefined = undefined;
+        if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+          const _loopActiveView = readActiveCompositionView(loopAI);
+          if (_loopActiveView) _loopAllowedOverride = activeFamiliesAllowedSetFromView(_loopActiveView);
+        }
+        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef, loopSessionRouteFamily, _loopAllowedOverride);
         if (!familyCheck.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${currentPhaseId} (family=${familyCheck.family}) in decision session. Rerouting and restarting loop.`);
           await logRouteAuthorityFailure(sessionId, currentPhaseId, familyCheck.family, "reroute_from_forbidden_family");
-          const enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases);
+          const enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases, _loopAllowedOverride);
           routePhases = enforcement.enforcedPhaseIds;
           await storage.updateSessionPhaseRoute(sessionId, routePhases);
           await storage.createAuditLog({
@@ -1636,7 +1654,14 @@ async function runSequentialLoop(
           }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for synthesis_replaced_by_recovery:`, e instanceof Error ? e.message : String(e)));
         }
 
-        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null });
+        // Task #2214 (Slice 2): thread the persisted active-capability set into the
+        // in-loop governor adaptation so a secondary-capability producer phase is
+        // not pruned as off-route mid-run. Flag OFF ⇒ _loopAdaptView null ⇒ both
+        // options fields undefined ⇒ governorAdaptRoute call byte-identical to today.
+        const _loopAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
+          ? readActiveCompositionView(loopAIAdapt)
+          : null;
+        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null, activePhaseFamilies: _loopAdaptView?.activePhaseFamilies, isComposite: _loopAdaptView?.isComposite });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
           try {
             const skipAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -13974,6 +13999,44 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // written to adaptiveIntelligence after session creation.
       let _initialRoutingTrace: unknown = null;
 
+      // ── Task #2214 (Slice 2): additive capability composition — compute EARLY ─
+      // Flag OFF ⇒ this block is skipped entirely: `_activeFamiliesOverride`,
+      // `_governorCompositionOptions` stay undefined and `_activeCapabilitySet`
+      // stays null, so route construction, the governor detect calls below, the
+      // DRA calls, structural widening, and persistence are ALL byte-identical.
+      //
+      // Flag ON ⇒ compute the capped active-capability set ONCE, here, BEFORE the
+      // construction `governorDetectRoute` calls — so the governor pruning points
+      // (shouldSkipPhase, strict_preflight) and the composite MED budget floor are
+      // active-set-aware. The DRA allowed-families override and the structural
+      // phaseRoute widening (after the ethics block) reuse this same set. Express,
+      // psych-pure, and ethics-locked routes are intentionally NOT widened later.
+      const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA, computeCappedActiveCapabilitySet: computeCappedActiveCapabilitySetFn, activeFamiliesAllowedSet: activeFamiliesAllowedSetFn, widenPhaseRouteWithActiveFamilies: widenPhaseRouteWithActiveFamiliesFn } = await import("./lib/runtime/decision-route-authority");
+      let _activeCapabilitySet: import("./lib/runtime/route-families").ActiveCapabilitySet | null = null;
+      let _activeFamiliesOverride: Set<import("./lib/runtime/decision-route-authority").PhaseFamily> | undefined = undefined;
+      let _compositionWidenApplied = false;
+      let _governorCompositionOptions: import("./lib/runtime/execution-governor").GovernorCompositionOptions | undefined = undefined;
+      if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+        // Reuse the locked primary classification (no reclassification). If an LLM
+        // override re-sealed the family, align the active-set primary to the sealed
+        // family so composition agrees with the route that will actually run.
+        let _primaryClsForComposition = _classifierResult;
+        if (_classifierResult && _lockedRouteFamilySealed && _classifierResult.routeFamily !== _lockedRouteFamilySealed) {
+          _primaryClsForComposition = { ..._classifierResult, routeFamily: _lockedRouteFamilySealed as typeof _classifierResult.routeFamily };
+        }
+        _activeCapabilitySet = computeCappedActiveCapabilitySetFn(input, analysisType, _primaryClsForComposition);
+        _activeFamiliesOverride = activeFamiliesAllowedSetFn(_activeCapabilitySet);
+        // Governor composition carrier — threaded into every governorDetectRoute/
+        // governorAdaptRoute/governorValidateRoute call for this session so the
+        // governor pruning points exempt active-family phases and the composite
+        // MED budget floor applies. Built ONLY under the flag ⇒ OFF passes
+        // undefined to every governor call (byte-identical).
+        _governorCompositionOptions = {
+          activePhaseFamilies: new Set(_activeCapabilitySet.activePhaseFamilies),
+          isComposite: _activeCapabilitySet.isComposite,
+        };
+      }
+
       if (lowDepthCandidate) {
         const lowDepthPhases = ["phase_1", "phase_24"];
         const rationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
@@ -14011,7 +14074,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           timestamp: null,
         };
       } else if (executionModeUser === "express") {
-        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
+        // Task #2214 (Slice 2): thread the composition carrier (undefined when the
+        // flag is OFF ⇒ byte-identical). Express overwrites phaseIds below, so the
+        // exemption is inert here; the MED floor is moot (EXPRESS budget override).
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW", undefined, _governorCompositionOptions);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
@@ -14031,7 +14097,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
         _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       } else if (executionModeUser === "analyze") {
-        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
+        // Task #2214 (Slice 2): thread the composition carrier (undefined when the
+        // flag is OFF ⇒ byte-identical).
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH", undefined, _governorCompositionOptions);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
@@ -14047,7 +14115,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
         _initialRoutingTrace = govResult.routingDecisionTrace ?? null;
       } else {
-        const govResult = governorDetectRoute(input, inputContentType, analysisType);
+        // Task #2214 (Slice 2): thread the composition carrier (undefined when the
+        // flag is OFF ⇒ byte-identical). This is the default (non-express, non-
+        // analyze) construction path where active-set widening actually takes hold.
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, undefined, undefined, undefined, _governorCompositionOptions);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
@@ -14071,9 +14142,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const govDomainFamily = _govDomainFamilyCapture;
 
       let isDecisionSession = false;
-      const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
       const mainProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
-      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases);
+
+      // Task #2214 (Slice 2): the capped active-capability set, the DRA allowed-
+      // families override (`_activeFamiliesOverride`), and the governor composition
+      // carrier are all computed EARLY (above, before the route-construction
+      // governorDetectRoute calls). `_activeFamiliesOverride` is undefined when the
+      // flag is OFF → default {decision, packaging} enforcement (byte-identical).
+      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
       if (decisionRouteAuth.classification.isDecision) {
         isDecisionSession = true;
         if (decisionRouteAuth.routeProfile) {
@@ -14082,11 +14158,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (decisionRouteAuth.enforcedPhaseIds) {
           phaseRoute = decisionRouteAuth.enforcedPhaseIds;
         }
-        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases);
+        // Task #2214: same override threaded into validation + re-enforcement.
+        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases, _activeFamiliesOverride);
         if (!finalValidation.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing`);
           const { enforceDecisionRoute: reEnforceDRAMain } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases);
+          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
@@ -14122,6 +14199,47 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const divergences = phaseRoute.filter(p => !legacyGraph.includes(p)).concat(legacyGraph.filter(p => !phaseRoute.includes(p)));
         if (divergences.length > 0) {
           routeRationale.push(`[ETHICS-PRERUN] Cross-check: ethics-phase-graph.ts and deep-shield differ on: ${divergences.join(", ")}`);
+        }
+      }
+
+      // ── Task #2214 (Slice 2): additive capability composition (widen) ────────
+      // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped (the
+      // constructed `phaseRoute` is byte-identical). Flag ON ⇒ for COMPOSITE
+      // sessions on a NON-locked route, union in the active families' producer
+      // phases so the materially-relevant secondary capabilities actually run.
+      //
+      // Excluded from structural widening (intentional, safety-preserving):
+      //   - ethics-locked routes (routeProfile/govDomainFamily/sealed family ===
+      //     decision_ethics_tradeoff): the ethics graph is an immutable 10-step
+      //     sequence that HARD-EXCLUDES exactly these foreign families;
+      //   - express routes (minimal phase_1/phase_24 envelope by design);
+      //   - psych-pure routes (locked psych_1…psych_10 sequence with input
+      //     preconditions).
+      // For those, we also do NOT persist a composite active set (below) so no
+      // downstream slice treats phases as active that never ran.
+      if (_activeCapabilitySet && _activeCapabilitySet.isComposite) {
+        // routeProfile is statically typed to the detected-profile union but is
+        // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
+        // string to read that runtime value without a type error.
+        const _isEthicsLocked = (routeProfile as string) === "decision_ethics_tradeoff"
+          || govDomainFamily === "decision_ethics_tradeoff"
+          || _lockedRouteFamilySealed === "decision_ethics_tradeoff";
+        const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
+        const _isPsychPure = detected.profile === "psych";
+        if (!_isEthicsLocked && !_isExpressLocked && !_isPsychPure) {
+          _compositionWidenApplied = true;
+          const _beforeLen = phaseRoute.length;
+          const _widen = widenPhaseRouteWithActiveFamiliesFn(
+            phaseRoute,
+            mainProtocolPhases,
+            new Set(_activeCapabilitySet.activePhaseFamilies),
+          );
+          phaseRoute = _widen.phaseIds;
+          if (_widen.addedPhases.length > 0) {
+            routeRationale.push(`[COMPOSITION] Active-capability union added ${_widen.addedPhases.length} producer phase(s): ${_widen.addedPhases.join(", ")} (families: ${_activeCapabilitySet.activePhaseFamilies.join(", ")}; route ${_beforeLen}→${phaseRoute.length})`);
+          } else {
+            routeRationale.push(`[COMPOSITION] Active-capability set is composite (${_activeCapabilitySet.activeRouteFamilies.join(", ")}) but all producer phases already present — no additions`);
+          }
         }
       }
 
@@ -14421,6 +14539,37 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         ...(inputContentType ? { inputContentType } : {}),
         ...(_promptHashForSession ? { promptHash: _promptHashForSession } : {}),
       }).catch(err => console.error(`[PUBLIC RUN] Failed to persist inputContentType/promptHash for session ${session.id}:`, err));
+
+      // ── Task #2214 (Slice 2): persist the active-capability set (carrier) ────
+      // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped, so
+      // `adaptiveIntelligence.activeCapabilitySet` is never written. Flag ON ⇒
+      // persist the computed set so later slices (merged document / synthesis)
+      // and the active-set-aware gates read a single authoritative copy.
+      // We persist when the set is NON-composite (the route already reflects it)
+      // OR when composite widening was actually applied — never a composite set
+      // whose phases were suppressed (express/psych-pure/ethics-locked), so no
+      // consumer treats phases as active that never entered the route.
+      if (_activeCapabilitySet && (!_activeCapabilitySet.isComposite || _compositionWidenApplied)) {
+        const { patchAdaptiveIntelligence } = await import("./lib/runtime/execution-context");
+        // Task #2214 (Slice 2): the active-capability set is a DURABLE CARRIER read by
+        // active-set-aware consumers that run later in THIS request — the cross-phase
+        // referee snapshot, phase-controller coverage, finalization-gate, and the ECPE
+        // credibility engine read it back from the persisted adaptiveIntelligence blob
+        // (they have no access to this in-scope local). AWAIT the write so the carrier
+        // is durably committed before execution begins; without the await the flag-ON
+        // path can race a consumer read and silently degrade to the null/legacy active
+        // view. This is a single, disjoint key, and updateSessionAdaptiveIntelligence
+        // merges at the DB level (atomic JSONB `||`, Task #1485), so concurrent writers
+        // in this handler neither clobber nor are clobbered by it regardless of order.
+        // Non-fatal: a carrier-write failure logs and degrades to the legacy view rather
+        // than failing the session. Flag OFF ⇒ `_activeCapabilitySet` is null ⇒ this
+        // block is skipped (byte-identical).
+        try {
+          await patchAdaptiveIntelligence(session.id, { activeCapabilitySet: _activeCapabilitySet });
+        } catch (err) {
+          console.error(`[COMPOSITION] Failed to persist activeCapabilitySet for session ${session.id}:`, err);
+        }
+      }
 
       // Task #1527 — Log NDA acceptance event linkage for replayable proof chain.
       // The acceptance event predates session creation (NDA is accepted before any run),
@@ -15507,6 +15656,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                               originalInput: input,
                               isDecisionSession,
                               domainFamily: govDomainFamily,
+                              // Task #2214 (Slice 2): in-scope active-capability set (local
+                              // `_activeCapabilitySet`, null when flag OFF) so the parallel
+                              // dispatch governor keeps secondary-capability producer phases.
+                              // OFF ⇒ both fields undefined ⇒ identical to today.
+                              activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined,
+                              isComposite: _activeCapabilitySet?.isComposite,
                             });
                             if ((_govAdapt.adaptation.added.length > 0 || _govAdapt.adaptation.removed.length > 0) && _govAdapt.approved && _govAdapt.newRoute) {
                               liveRoute = _govAdapt.newRoute;
@@ -15628,7 +15783,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               // causing only 1–2 phases to execute instead of the full ethics graph.
               const _isEthicsRoute = liveRoute.some(id => id.startsWith("ethics_phase_"));
               if (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_isEthicsRoute) {
-                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input, isDecisionSession, domainFamily: govDomainFamily });
+                // Task #2214 (Slice 2): thread the in-scope active-capability set
+                // (local `_activeCapabilitySet`, null when flag OFF) so the main
+                // sequential governor keeps secondary-capability producer phases.
+                // OFF ⇒ both fields undefined ⇒ governorAdaptRoute call identical to today.
+                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input, isDecisionSession, domainFamily: govDomainFamily, activePhaseFamilies: _activeCapabilitySet ? new Set(_activeCapabilitySet.activePhaseFamilies) : undefined, isComposite: _activeCapabilitySet?.isComposite });
                 if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                   try {
                     const pskSess = await storage.getSession(session.id);
@@ -16536,7 +16695,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   } catch (structErr) {
                     console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
                   }
-                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput, isDecisionSession: compIsDecisionSession, domainFamily: govDomainFamily });
+                  // Task #2214 (Slice 2): comparison-handler loop — read the active set
+                  // from the freshly-fetched session AI (`currentSession`, non-null
+                  // after the break guard above). The comparison route is not widened
+                  // in this slice, so today the view is null (no-op); the call site is
+                  // threaded for forward-consistency. Flag OFF ⇒ view null ⇒ identical.
+                  const _compAdaptView = runtimeFeatureFlags.additiveCapabilityCompositionV1
+                    ? readActiveCompositionView(currentSession.adaptiveIntelligence as Record<string, unknown> | null)
+                    : null;
+                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput, isDecisionSession: compIsDecisionSession, domainFamily: govDomainFamily, activePhaseFamilies: _compAdaptView?.activePhaseFamilies, isComposite: _compAdaptView?.isComposite });
                   if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                     try {
                       const pskCS = await storage.getSession(currentSid);

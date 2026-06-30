@@ -51,6 +51,8 @@ import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shi
 import { isLegacyPhaseBlockedForEthics } from "./ethics-phase-graph";
 import { ROUTE_FAMILIES, isHardExcludedPhaseCategory, type RouteFamilyId } from "./route-families";
 import { getPhaseClassification } from "./phase-classification";
+// Task #2214 (Slice 2): active-capability awareness for the hard-exclusion loop.
+import { getPhaseFamily, readActiveCompositionView } from "./decision-route-authority";
 import { runEthicsQualityGate } from "./ethics-quality-gate";
 import {
   checkAdesDiagnosticLeak,
@@ -3023,6 +3025,15 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     ?? (ai.routeFamily as string | null)
     ?? (session.routeFamily as string | null)
     ?? null;
+  // Task #2214 (Slice 2): a producer phase of an active capability is an ELIGIBLE
+  // producer, not a hard-excluded phase. It must stay visible to the silent-skip
+  // integrity check below (a missing active *required* phase is a genuine gap,
+  // not an accounted-for exclusion). Flag OFF ⇒ null ⇒ loop byte-identical;
+  // lone-family sessions are a no-op (active families never appear in their own
+  // DOMAIN_HARD_EXCLUSIONS list).
+  const _finalizeGateActiveView = featureFlags.additiveCapabilityCompositionV1
+    ? readActiveCompositionView(ai)
+    : null;
   const _hardExcludedRoutePhases = new Set<string>();
   if (_sessionDomainFamilyForExclusion) {
     const _domainList = DOMAIN_HARD_EXCLUSIONS[_sessionDomainFamilyForExclusion as keyof typeof DOMAIN_HARD_EXCLUSIONS] ?? [];
@@ -3039,6 +3050,11 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
             _excluded = true;
           }
         } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
+      }
+      // Active-capability producer phases are never treated as hard-excluded.
+      if (_excluded && _finalizeGateActiveView) {
+        const _activePf = getPhaseFamily(_pid);
+        if (_activePf && _finalizeGateActiveView.activePhaseFamilies.has(_activePf)) _excluded = false;
       }
       if (_excluded) _hardExcludedRoutePhases.add(_pid);
     }

@@ -137,7 +137,7 @@ import { isCognitivePipelineEnabledForPhase } from "./cognitive-pipeline-config"
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
-import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
+import { PHASE_FAMILY_REGISTRY, getPhaseFamily, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
 import { validateLockedFormat, runLockedOutputGates, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE, buildWithholdArtifact } from "./ades-containment";
 import { getHardWithholdState, PHASE_COMPLETION_THRESHOLD } from "./hard-withhold-utils";
@@ -962,6 +962,15 @@ export async function finalizeSession(
     ?? (_finalizeAdaptive.domainRouteFamily as string | null)
     ?? (_finalizeAdaptive.lockedRouteFamily as string | null)
     ?? null;
+  // Task #2214 (Slice 2): producer phases of ANY active capability are eligible
+  // and must stay in the completion denominator (never subtracted as
+  // "ineligible"), otherwise a legitimately-run secondary-capability phase would
+  // be mis-counted as a contamination skip. Flag OFF ⇒ _finalizeActiveView null
+  // ⇒ the loop below is byte-identical. Lone-family sessions are a no-op because
+  // their active families never appear in their own DOMAIN_HARD_EXCLUSIONS list.
+  const _finalizeActiveView = featureFlags.additiveCapabilityCompositionV1
+    ? readActiveCompositionView(_finalizeAdaptive)
+    : null;
   let _finalizeIneligibleCount = 0;
   if (_finalizeDomainFamily) {
     try {
@@ -971,6 +980,11 @@ export async function finalizeSession(
       const _isEthicsFamily = _finalizeDomainFamily === "decision_ethics_tradeoff";
       for (const _pid of finalizeRawPhaseRoute) {
         if (_pid === "_synthesis") continue;
+        // Active-capability producer phases are eligible — never subtract them.
+        if (_finalizeActiveView) {
+          const _activePf = getPhaseFamily(_pid);
+          if (_activePf && _finalizeActiveView.activePhaseFamilies.has(_activePf)) continue;
+        }
         let _excluded = _domainList.includes(_pid);
         if (!_excluded && _isEthicsFamily) _excluded = isLegacyPhaseBlockedForEthics(_pid);
         if (!_excluded) {
@@ -2392,7 +2406,38 @@ Return ONLY the question text, nothing else.`,
     const _synthEvaluated = _synthArtifactCandidates.map(c => evaluatePhaseArtifact(c));
     const _synthEligible = _synthEvaluated.filter(e => e.eligibility.eligible);
     const _synthRejected = _synthEvaluated.filter(e => !e.eligibility.eligible);
-    const _synthCoverage = computeSynthesisCoverage(_synthEvaluated);
+    // Task #2214 (Slice 2): supply active-set context so a secondary-capability
+    // required-phase failure degrades to advisory instead of withholding the
+    // whole session. Built ONLY under the flag and ONLY for composite sessions;
+    // OFF / non-composite ⇒ compositionContext undefined ⇒ byte-identical.
+    let _synthCompositionContext: import("./phase-artifact-validity").SynthesisCompositionContext | undefined;
+    let _synthCompositePrimary: string | undefined;
+    if (featureFlags.additiveCapabilityCompositionV1) {
+      const _synthActiveView = readActiveCompositionView(
+        (synthSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? null,
+      );
+      if (_synthActiveView && _synthActiveView.isComposite) {
+        _synthCompositePrimary = _synthActiveView.primary;
+        _synthCompositionContext = {
+          isComposite: true,
+          classifyPhaseCapability: (phaseId: string) => {
+            const _pf = getPhaseFamily(phaseId);
+            if (!_pf || !_synthActiveView.activePhaseFamilies.has(_pf)) return "none";
+            return _synthActiveView.primaryPhaseFamilies.has(_pf) ? "primary" : "secondary";
+          },
+        };
+      }
+    }
+    const _synthCoverage = computeSynthesisCoverage(_synthEvaluated, _synthCompositionContext);
+    // Task #2214 (Slice 2): record any dropped secondary capability for audit/
+    // observability (stable event name, no raw user content). Does NOT mutate the
+    // active-set rationale.
+    if (_synthCoverage.secondaryRequiredRejectedPhaseIds && _synthCoverage.secondaryRequiredRejectedPhaseIds.length > 0) {
+      logSessionEvent(sessionId, "composite_secondary_capability_dropped", {
+        droppedPhaseIds: _synthCoverage.secondaryRequiredRejectedPhaseIds,
+        primary: _synthCompositePrimary,
+      }).catch(() => { /* non-fatal */ });
+    }
     // Task #1564: derive timed-out subset from gate results.
     // Previously tracked by a standalone filter variable; now derived from the
     // artifact gate so the two sources of truth stay in sync.
@@ -10544,6 +10589,14 @@ async function advanceSessionInner(
       ? "decision_ethics_tradeoff"
       : effectiveRouteFamily ?? undefined;
 
+  // Task #2214 (Slice 2): co-presence of an active-capability producer phase is
+  // NOT domain contamination — such a phase must not be runtime-blocked. Read
+  // once here from the in-memory session AI. Flag OFF ⇒ null ⇒ the runtime hard
+  // block below is byte-identical.
+  const _activeCompositionView = featureFlags.additiveCapabilityCompositionV1
+    ? readActiveCompositionView(sessionAIForDomain)
+    : null;
+
   // Task #1325E — per-phase retrieval-aware context assembly.
   // A ContextAssembly is created for EVERY phase call to ensure all LLM calls are
   // traceable to an assembly instance. For attachment phases the retriever populates
@@ -10663,7 +10716,17 @@ async function advanceSessionInner(
     }
   }
 
-  if ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded) {
+  // Task #2214 (Slice 2): a phase produced by ANY active capability is a
+  // legitimate producer for this composite session — co-presence is not
+  // contamination, so it must NOT be runtime-blocked. Flag OFF ⇒
+  // _activeCompositionView is null ⇒ isActiveCapabilityPhase stays false ⇒ the
+  // guard below is byte-identical to the prior behavior.
+  let isActiveCapabilityPhase = false;
+  if (_activeCompositionView) {
+    const _activeCapPf = getPhaseFamily(currentPhase.id);
+    isActiveCapabilityPhase = _activeCapPf !== null && _activeCompositionView.activePhaseFamilies.has(_activeCapPf);
+  }
+  if (!isActiveCapabilityPhase && ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded)) {
     const blockSource = isCategoryExcluded
       ? `route-families category exclusion (${categoryExclusionReason})`
       : isEthicsLegacyBlocked

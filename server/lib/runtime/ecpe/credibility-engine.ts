@@ -1,5 +1,7 @@
 import { storage } from "../../../storage";
 import { logSessionEvent } from "../audit-logger";
+import { resolvePhaseFamily, readActiveCompositionView, type ActiveCompositionView, type PhaseFamily } from "../decision-route-authority";
+import { featureFlags } from "../feature-flags";
 import type { EvidenceObject, ClaimObject, CredibilityScore, ReasoningWeight, EcpeSourceType, EcpeEvidenceType } from "@shared/schema";
 
 const CREDIBILITY_DIMENSION_WEIGHTS = {
@@ -298,6 +300,15 @@ interface IndependentClaim {
   reasoningWeight: number;
   evidenceId: number;
   sourceType: string;
+  /**
+   * Task #2214 Slice 2 (additive capability composition). The producing
+   * capability phase family, resolved from the source evidence's
+   * `sourceMetadata.phaseId`. Null when the evidence carries no phase linkage
+   * (e.g. user-supplied evidence) or an unknown phase. Used ONLY by the
+   * flag-gated cross-capability tension check; absent/undefined everywhere on
+   * the flag-OFF path, so legacy contradiction behaviour is byte-identical.
+   */
+  phaseFamily?: PhaseFamily | null;
 }
 
 function countIndependentSources(claims: IndependentClaim[]): number {
@@ -316,6 +327,56 @@ function detectContradictions(claims: IndependentClaim[]): boolean {
   const maxScore = Math.max(...scores);
   const minScore = Math.min(...scores);
   return (maxScore - minScore) > 0.50;
+}
+
+/** The credibility-spread threshold mirrored from {@link detectContradictions},
+ *  reused below to test whether a single capability is INTERNALLY consistent. */
+const CONTRADICTION_SPREAD_THRESHOLD = 0.50;
+
+/**
+ * Task #2214 Slice 2 (additive capability composition). Resolve the producing
+ * capability phase family from an evidence object's `sourceMetadata.phaseId`
+ * (attached by the ECPE pipeline hook). Returns null when no phase linkage is
+ * present or the phase maps to no known family. PURE — no I/O.
+ */
+export function familyFromEvidenceMetadata(sourceMetadata: unknown): PhaseFamily | null {
+  const meta = (sourceMetadata ?? {}) as Record<string, unknown>;
+  const phaseId = typeof meta.phaseId === "string" ? meta.phaseId : null;
+  return phaseId ? resolvePhaseFamily(phaseId) : null;
+}
+
+/**
+ * Task #2214 Slice 2 (additive capability composition). Decide whether a
+ * credibility contradiction (already detected by {@link detectContradictions})
+ * is purely a CROSS-CAPABILITY tension rather than a credibility-failing
+ * contradiction. True ONLY when:
+ *   1. every distinct contributing evidence item carries a KNOWN family that is
+ *      in the session's active capability set (any unknown / non-active family
+ *      → false, preserve the legacy contradiction);
+ *   2. the spread is across >= 2 DISTINCT active families; and
+ *   3. each family is INTERNALLY consistent (its own claim-score spread does not
+ *      itself exceed the contradiction threshold) — so a genuine within-capability
+ *      contradiction is never masked by co-present capabilities.
+ * PURE — no I/O.
+ */
+export function isCrossActiveCapabilityTension(
+  claims: IndependentClaim[],
+  activePhaseFamilies: ReadonlySet<PhaseFamily>,
+): boolean {
+  const scoresByFamily = new Map<PhaseFamily, number[]>();
+  for (const c of claims) {
+    const fam = c.phaseFamily ?? null;
+    if (!fam || !activePhaseFamilies.has(fam)) return false;
+    const scores = scoresByFamily.get(fam) ?? [];
+    scores.push(c.credibilityScore);
+    scoresByFamily.set(fam, scores);
+  }
+  if (scoresByFamily.size < 2) return false;
+  for (const scores of scoresByFamily.values()) {
+    if (scores.length === 0) continue;
+    if (Math.max(...scores) - Math.min(...scores) > CONTRADICTION_SPREAD_THRESHOLD) return false;
+  }
+  return true;
 }
 
 function checkEliminationEligibility(
@@ -432,6 +493,19 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
     });
   }
 
+  // Task #2214 Slice 2 (additive capability composition). Resolve THIS evidence's
+  // producing family once, and — only when the flag is ON and the evidence has a
+  // session — read the session's active-capability view. Both are inert on the
+  // flag-OFF path (no extra fetch; selfPhaseFamily is computed but unused).
+  const selfPhaseFamily = familyFromEvidenceMetadata(evidence.sourceMetadata);
+  let activeView: ActiveCompositionView | null = null;
+  if (featureFlags.additiveCapabilityCompositionV1 && evidence.sessionId) {
+    const scoringSession = await storage.getSession(evidence.sessionId);
+    activeView = readActiveCompositionView(
+      (scoringSession?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? null,
+    );
+  }
+
   let crossEvidenceClaims: IndependentClaim[] = [...localClaimScores];
   if (evidence.sessionId) {
     const sessionEvidence = await storage.getEvidenceObjectsBySession(evidence.sessionId);
@@ -447,6 +521,8 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
             reasoningWeight: rw.reasoningWeight,
             evidenceId: otherEvidence.id,
             sourceType: otherEvidence.sourceType,
+            // Task #2214 Slice 2: producing family for cross-capability tension.
+            phaseFamily: familyFromEvidenceMetadata(otherEvidence.sourceMetadata),
           });
         }
       }
@@ -458,12 +534,46 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
       c => c.evidenceId !== evidence.id
     );
     const claimSpecificWithSelf: IndependentClaim[] = [
-      { credibilityScore: result.baseCredibilityScore, reasoningWeight: result.reasoningWeight, evidenceId: evidence.id, sourceType: evidence.sourceType },
+      { credibilityScore: result.baseCredibilityScore, reasoningWeight: result.reasoningWeight, evidenceId: evidence.id, sourceType: evidence.sourceType, phaseFamily: selfPhaseFamily },
       ...claimSpecificEvidence,
     ];
 
     const claimIndependentSourceCount = countIndependentSources(claimSpecificWithSelf);
-    const claimHasContradictions = detectContradictions(claimSpecificWithSelf);
+    let claimHasContradictions = detectContradictions(claimSpecificWithSelf);
+    // Task #2214 Slice 2 (additive capability composition). When the flag is ON
+    // and the session is composite, a credibility "contradiction" arising SOLELY
+    // from score differences ACROSS distinct active capabilities (each internally
+    // consistent) is cross-capability TENSION — not a credibility-failing
+    // contradiction. Downgrade it to non-failing and record a tension signal.
+    // Unknown-family or within-capability contradictions are preserved (legacy).
+    if (
+      claimHasContradictions
+      && activeView
+      && activeView.isComposite
+      && isCrossActiveCapabilityTension(claimSpecificWithSelf, activeView.activePhaseFamilies)
+    ) {
+      claimHasContradictions = false;
+      const tensionLog = {
+        run_id: evidence.runId,
+        evidence_id: evidence.id,
+        claim_id: result.claimId,
+        tension_families: [...new Set(
+          claimSpecificWithSelf.map(c => c.phaseFamily).filter((f): f is PhaseFamily => !!f),
+        )],
+        evidence_ids: [...new Set(claimSpecificWithSelf.map(c => c.evidenceId))],
+        scores: claimSpecificWithSelf.map(c => Number(c.credibilityScore.toFixed(3))),
+      };
+      if (evidence.sessionId) {
+        logSessionEvent(evidence.sessionId, "ecpe_cross_capability_tension", tensionLog)
+          .catch(err => console.error("[audit-logger] write failed", { sessionId: evidence.sessionId, phase: "ecpe_cross_capability_tension", err }));
+      } else {
+        storage.createAuditLog({
+          sessionId: null,
+          action: "ecpe_cross_capability_tension",
+          details: tensionLog,
+        }).catch(err => console.error("[audit-logger] write failed", { sessionId: null, phase: "ecpe_cross_capability_tension", err }));
+      }
+    }
 
     const elimination = checkEliminationEligibility(
       result.baseCredibilityScore,

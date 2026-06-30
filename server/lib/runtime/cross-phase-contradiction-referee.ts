@@ -28,8 +28,9 @@
 import { createHash } from "crypto";
 import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
-import { resolvePhaseFamily, PHASE_FAMILY_MARKERS as CANONICAL_PHASE_FAMILY_MARKERS, type PhaseFamily } from "./decision-route-authority";
+import { resolvePhaseFamily, PHASE_FAMILY_MARKERS as CANONICAL_PHASE_FAMILY_MARKERS, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
 import { TIER_ASSERTING_PHASE_IDS } from "./phase-classification";
+import { featureFlags } from "./feature-flags";
 import { type InevitableDecisionModeState } from "./inevitable-decision-mode";
 
 function isInevitableActive(mode: InevitableDecisionModeState | null | undefined): boolean {
@@ -230,6 +231,21 @@ export interface CrossPhaseEvaluationContext {
   allowedTierAsserterPhaseIds: ReadonlySet<string> | null;
   executedPhases: PhaseExecutionRecord[];
   allowedPhaseFamilies: ReadonlySet<PhaseFamily> | null;
+  /**
+   * Task #2214 Slice 2 (additive capability composition). Populated ONLY when
+   * `featureFlags.additiveCapabilityCompositionV1` is ON AND the session carries
+   * a persisted COMPOSITE active-capability set: the union of phase families
+   * activated for the session (primary + capped secondaries). When null
+   * (flag OFF or single capability) every composite-aware branch below is inert
+   * and the referee behaves byte-identically to legacy.
+   */
+  activePhaseFamilies?: ReadonlySet<PhaseFamily> | null;
+  /**
+   * Task #2214 Slice 2. The phase families of the PRIMARY locked capability
+   * only. Secondary-capability families = `activePhaseFamilies` minus
+   * `primaryPhaseFamilies`. Null when not composite.
+   */
+  primaryPhaseFamilies?: ReadonlySet<PhaseFamily> | null;
   finalConfidence: number | null;
   perPhaseConfidence: Readonly<Record<string, number>>;
   confidenceFloor: number;
@@ -385,14 +401,25 @@ export function evaluateR1(s: CrossPhaseEvaluationContext): RuleVerdict {
     return verdict("R1", false, "no authoritative tier resolved — R1 not evaluable", [], { authoritativeTier: null });
   }
   const allowed = s.allowedTierAsserterPhaseIds;
-  const considered = allowed
-    ? s.phaseTierAssertions.filter(a => allowed.has(a.phaseId))
-    : s.phaseTierAssertions;
-  const ignoredAssertions = allowed
-    ? s.phaseTierAssertions
-        .filter(a => !allowed.has(a.phaseId))
-        .map(a => ({ phaseId: a.phaseId, declaredTier: a.declaredTier ?? null }))
-    : [];
+  // Task #2214 Slice 2 (additive capability composition). A secondary-capability
+  // phase (resolved family is in the active set but NOT the primary capability)
+  // legitimately participates in composite execution and must not be treated as
+  // an authoritative tier asserter — otherwise its tier assertion trips R1's
+  // TIER_ASSERTION_MISMATCH. Demote such assertions to advisory (ignoredAssertions).
+  // When activePhaseFamilies/primaryPhaseFamilies are null (flag OFF or a single
+  // capability) this predicate is always false → byte-identical to legacy.
+  const isSecondaryCapabilityPhase = (phaseId: string): boolean => {
+    if (!s.activePhaseFamilies || !s.primaryPhaseFamilies) return false;
+    const fam = resolvePhaseFamily(phaseId);
+    if (!fam) return false;
+    return s.activePhaseFamilies.has(fam) && !s.primaryPhaseFamilies.has(fam);
+  };
+  const isConsideredAsserter = (a: PhaseAssertion): boolean =>
+    (allowed ? allowed.has(a.phaseId) : true) && !isSecondaryCapabilityPhase(a.phaseId);
+  const considered = s.phaseTierAssertions.filter(isConsideredAsserter);
+  const ignoredAssertions = s.phaseTierAssertions
+    .filter(a => !isConsideredAsserter(a))
+    .map(a => ({ phaseId: a.phaseId, declaredTier: a.declaredTier ?? null }));
   const mismatches = considered.filter(a => a.declaredTier && a.declaredTier !== auth);
   if (mismatches.length === 0) {
     return verdict("R1", false, `all allowed-asserter phase tier assertions agree with authoritative tier "${auth}"`, [], {
@@ -595,6 +622,40 @@ export function evaluateR3(s: CrossPhaseEvaluationContext): RuleVerdict {
       distinctRegisters: registers.size,
     });
   }
+  // Task #2214 Slice 2 (additive capability composition). Multiple active
+  // capabilities can legitimately span tonal registers (tone is classified once
+  // globally from the user input). If (a) EVERY tone signal maps to a known
+  // phase family in the active set, AND (b) each such family is internally
+  // register-stable, then the register diversity is compositional breadth — not
+  // drift. Record a non-blocking signal instead of firing R3. Genuine drift
+  // WITHIN a single capability, or any signal from an unknown / non-active
+  // family, still fires exactly as before. Null active set (flag OFF) → skipped.
+  if (s.activePhaseFamilies && s.activePhaseFamilies.size > 0) {
+    const registerByFamily = new Map<PhaseFamily, Set<string>>();
+    let allKnownActive = true;
+    for (const t of s.toneSignals) {
+      const fam = resolvePhaseFamily(t.phaseId);
+      if (!fam || !s.activePhaseFamilies.has(fam)) { allKnownActive = false; break; }
+      const regs = registerByFamily.get(fam) ?? new Set<string>();
+      regs.add(t.register);
+      registerByFamily.set(fam, regs);
+    }
+    const everyFamilyRegisterStable =
+      allKnownActive && [...registerByFamily.values()].every(regs => regs.size <= 1);
+    const spansMultipleActiveFamilies = registerByFamily.size >= 2;
+    if (allKnownActive && everyFamilyRegisterStable && spansMultipleActiveFamilies) {
+      return verdict("R3", false,
+        `compositional tonal breadth across ${registerByFamily.size} active capabilities (each register-stable) — not drift`,
+        [],
+        {
+          path: "cross_phase_fallback",
+          compositionalToneBreadth: [...registerByFamily.entries()].map(
+            ([family, regs]) => ({ family, register: [...regs][0] ?? null }),
+          ),
+        },
+      );
+    }
+  }
   const drift = s.toneSignals.map(t => `${t.phaseId}=${t.register}`);
   return verdict("R3", true,
     `tonal register drift across ${registers.size} distinct registers (no input/output annotation present)`,
@@ -624,6 +685,19 @@ export function evaluateR4(s: CrossPhaseEvaluationContext): RuleVerdict {
     markers: string[];
   }> = [];
 
+  // Task #2214 Slice 2 (additive capability composition). Foreign-family markers
+  // whose family is in the session's ACTIVE capability set are legitimate
+  // composite breadth, not contamination. They are diverted here as a
+  // non-blocking `compositional_marker_overlap` signal instead of counting
+  // toward the contamination tally. When activePhaseFamilies is null (flag OFF)
+  // nothing is ever diverted → the contamination tally is byte-identical.
+  const compositionalMarkerOverlaps: Array<{
+    phaseId: string;
+    assignedFamily: PhaseFamily | null;
+    overlapFamily: PhaseFamily;
+    markers: string[];
+  }> = [];
+
   for (const p of s.executedPhases) {
     if (!p.outputText || !p.family) continue;
     const lower = p.outputText.toLowerCase();
@@ -631,6 +705,15 @@ export function evaluateR4(s: CrossPhaseEvaluationContext): RuleVerdict {
       if (!markers || fam === p.family) continue;
       const hits = markers.filter(m => lower.includes(m));
       if (hits.length >= R4_CONTAMINATION_MARKER_THRESHOLD) {
+        if (s.activePhaseFamilies && s.activePhaseFamilies.has(fam)) {
+          compositionalMarkerOverlaps.push({
+            phaseId: p.phaseId,
+            assignedFamily: p.family,
+            overlapFamily: fam,
+            markers: hits,
+          });
+          continue;
+        }
         semanticContaminating.push({
           phaseId: p.phaseId,
           assignedFamily: p.family,
@@ -647,6 +730,12 @@ export function evaluateR4(s: CrossPhaseEvaluationContext): RuleVerdict {
     }
     return verdict("R4", false, "all executed phases stay within their assigned family", [], {
       allowedFamilies: s.allowedPhaseFamilies ? [...s.allowedPhaseFamilies] : null,
+      // Task #2214 Slice 2: only present on the flag-ON composite path (the array
+      // is always empty when activePhaseFamilies is null) → flag-OFF evidence is
+      // byte-identical to legacy.
+      ...(compositionalMarkerOverlaps.length > 0
+        ? { compositionalMarkerOverlap: compositionalMarkerOverlaps }
+        : {}),
     });
   }
 
@@ -667,6 +756,11 @@ export function evaluateR4(s: CrossPhaseEvaluationContext): RuleVerdict {
     allowedFamilies: s.allowedPhaseFamilies ? [...s.allowedPhaseFamilies] : null,
     structural: structuralContaminating.map(p => ({ phaseId: p.phaseId, family: p.family })),
     semantic: semanticContaminating,
+    // Task #2214 Slice 2: non-blocking — co-present active-family markers recorded
+    // alongside genuine contamination. Omitted (empty) on the flag-OFF path.
+    ...(compositionalMarkerOverlaps.length > 0
+      ? { compositionalMarkerOverlap: compositionalMarkerOverlaps }
+      : {}),
   });
 }
 
@@ -1492,8 +1586,33 @@ export async function buildSnapshotFromSession(
 
   const allowedTierAsserterPhaseIds = TIER_ASSERTING_PHASE_IDS;
 
+  // Task #2214 Slice 2 (additive capability composition). When the flag is ON
+  // and the session carries a persisted COMPOSITE active-capability set, expose
+  // the active/primary phase-family projections (read directly by R1/R3) and
+  // widen the STRUCTURAL allowed-family set to the active-set union. Step 4: the
+  // structural branch of evaluateR4 then exempts active families with NO change
+  // to that evaluator. The union is applied ONLY when a base allowed set already
+  // exists — never start structural evaluation where it was previously skipped
+  // (allowedPhaseFamilies === null). Flag OFF (or a single capability) leaves
+  // all three values null/unchanged → the snapshot is byte-identical to legacy.
+  let activePhaseFamilies: ReadonlySet<PhaseFamily> | null = null;
+  let primaryPhaseFamilies: ReadonlySet<PhaseFamily> | null = null;
+  let effectiveAllowedPhaseFamilies = input.allowedPhaseFamilies;
+  if (featureFlags.additiveCapabilityCompositionV1) {
+    const compositionView = readActiveCompositionView(ai);
+    if (compositionView && compositionView.isComposite) {
+      activePhaseFamilies = compositionView.activePhaseFamilies;
+      primaryPhaseFamilies = compositionView.primaryPhaseFamilies;
+      if (input.allowedPhaseFamilies) {
+        const union = new Set<PhaseFamily>(input.allowedPhaseFamilies);
+        for (const pf of compositionView.activePhaseFamilies) union.add(pf);
+        effectiveAllowedPhaseFamilies = union;
+      }
+    }
+  }
+
   const capturedAt = Date.now();
-  const snapshotHash = computeSnapshotHash({
+  const snapshotHashParts: Record<string, unknown> = {
     sessionId, authoritativeTier: input.authoritativeTier, phaseTierAssertions,
     constraintRankings, dominantConstraint, finalRecommendation, toneSignals,
     inputToneSignal, finalOutputToneSignal,
@@ -1503,7 +1622,17 @@ export async function buildSnapshotFromSession(
     executedPhases, finalConfidence, perPhaseConfidence, certificateFields,
     certificateApplicable, decisionValidationResults,
     failedCertificatePreconditions: input.failedCertificatePreconditions ?? [],
-  });
+  };
+  // Task #2214 Slice 2: perturb the snapshot hash ONLY on the flag-ON composite
+  // path so a post-repair re-evaluation reflects the changed composite
+  // semantics. Omitted entirely when null → the flag-OFF hash is byte-identical.
+  if (activePhaseFamilies) {
+    snapshotHashParts.activePhaseFamilies = [...activePhaseFamilies].sort();
+  }
+  if (primaryPhaseFamilies) {
+    snapshotHashParts.primaryPhaseFamilies = [...primaryPhaseFamilies].sort();
+  }
+  const snapshotHash = computeSnapshotHash(snapshotHashParts);
 
   return {
     sessionId,
@@ -1520,7 +1649,9 @@ export async function buildSnapshotFromSession(
     finalOutputTonePhaseId: explicitFinalOutputTonePhaseId
       ?? (executedPhases.length > 0 ? executedPhases[executedPhases.length - 1].phaseId : null),
     executedPhases,
-    allowedPhaseFamilies: input.allowedPhaseFamilies,
+    allowedPhaseFamilies: effectiveAllowedPhaseFamilies,
+    activePhaseFamilies,
+    primaryPhaseFamilies,
     finalConfidence,
     perPhaseConfidence,
     confidenceFloor,
@@ -1567,6 +1698,8 @@ export function buildSnapshotForTest(partial: Partial<CrossPhaseEvaluationContex
     allowedTierAsserterPhaseIds: null,
     executedPhases: [],
     allowedPhaseFamilies: new Set<PhaseFamily>(["decision", "symbolic_interpretation"]),
+    activePhaseFamilies: null,
+    primaryPhaseFamilies: null,
     finalConfidence: 0.9,
     perPhaseConfidence: {},
     confidenceFloor: 0.5,

@@ -21,6 +21,18 @@ import { logSessionEvent } from "./audit-logger";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { LOCKED_FAILURE_RESPONSE, validateLockedFormat, validatePublicOutputClean, validateFactualClaims } from "./decision-serializers";
+// Task #2214 (Slice 2) — additive capability composition. route-families.ts
+// imports ONLY `type PhaseFamily` from this module (erased at compile time), so
+// importing its runtime helpers here creates NO runtime import cycle.
+import {
+  computeActiveCapabilitySet,
+  CAPABILITY_PHASE_FAMILIES,
+  CANONICAL_PHASE_FAMILY_ORDER,
+  type ActiveCapability,
+  type ActiveCapabilitySet,
+  type RouteFamilyId,
+  type RouteFamilyClassification,
+} from "./route-families";
 
 export type PhaseFamily =
   | "decision"
@@ -294,7 +306,30 @@ export function isAllowedForDecision(phaseId: string, phaseDef?: { phaseFamily?:
   return ALLOWED_FAMILIES_FOR_DECISION.has(family);
 }
 
-export function enforceDecisionRoute(currentPhaseIds: string[], phaseDefs?: Array<{ id: string; phaseFamily?: string }>): {
+// Task #2214 (Slice 2) — like isAllowedForDecision but checks membership against
+// a caller-supplied allowed-family set. When the set === ALLOWED_FAMILIES_FOR_DECISION
+// (the default everywhere the composition flag is OFF) this is byte-identical to
+// isAllowedForDecision.
+function isAllowedForDecisionWith(
+  phaseId: string,
+  phaseDef: { phaseFamily?: string } | undefined,
+  allowed: Set<PhaseFamily>,
+): boolean {
+  const family = resolvePhaseFamily(phaseId, phaseDef);
+  if (!family) return false;
+  return allowed.has(family);
+}
+
+export function enforceDecisionRoute(
+  currentPhaseIds: string[],
+  phaseDefs?: Array<{ id: string; phaseFamily?: string }>,
+  // Task #2214 (Slice 2) — when the composition flag is ON, callers widen the
+  // allowed-family set to ALLOWED_FAMILIES_FOR_DECISION ∪ active-capability
+  // phase families. Absent (default) → today's {decision, packaging} behavior.
+  // DECISION_CORE_PHASES are still force-added and foreign families NOT in the
+  // override are still stripped, so decision/ethics protection is preserved.
+  allowedFamiliesOverride?: Set<PhaseFamily>,
+): {
   enforcedPhaseIds: string[];
   removedPhases: string[];
   addedPhases: string[];
@@ -310,9 +345,11 @@ export function enforceDecisionRoute(currentPhaseIds: string[], phaseDefs?: Arra
     }
   }
 
+  const allowed = allowedFamiliesOverride ?? ALLOWED_FAMILIES_FOR_DECISION;
+
   const removedPhases: string[] = [];
   const filtered = currentPhaseIds.filter(id => {
-    if (!isAllowedForDecision(id, phaseDefMap.get(id))) {
+    if (!isAllowedForDecisionWith(id, phaseDefMap.get(id), allowed)) {
       removedPhases.push(id);
       return false;
     }
@@ -345,7 +382,9 @@ export function enforceDecisionRoute(currentPhaseIds: string[], phaseDefs?: Arra
     addedPhases,
     enforced: removedPhases.length > 0 || addedPhases.length > 0,
     routeProfile: "decision",
-    allowedPhaseFamilies: [...ALLOWED_FAMILIES_FOR_DECISION],
+    // When no override is supplied, `allowed` === ALLOWED_FAMILIES_FOR_DECISION,
+    // so this spread is byte-identical to the previous behavior.
+    allowedPhaseFamilies: [...allowed],
     outputMode: "decision_certificate",
   };
 }
@@ -366,6 +405,9 @@ export function applyDecisionRouteAuthority(
   input: string,
   currentPhaseIds: string[],
   phaseDefs?: Array<{ id: string; phaseFamily?: string }>,
+  // Task #2214 (Slice 2) — threaded straight through to enforceDecisionRoute.
+  // Absent (default) → byte-identical {decision, packaging} enforcement.
+  allowedFamiliesOverride?: Set<PhaseFamily>,
 ): RouteAuthorityResult {
   const classification = classifyDecisionInput(input);
 
@@ -383,7 +425,7 @@ export function applyDecisionRouteAuthority(
     };
   }
 
-  const enforcement = enforceDecisionRoute(currentPhaseIds, phaseDefs);
+  const enforcement = enforceDecisionRoute(currentPhaseIds, phaseDefs, allowedFamiliesOverride);
 
   return {
     classification,
@@ -402,6 +444,10 @@ export function validateDecisionRouteAuthority(
   phaseIds: string[],
   isDecisionSession: boolean,
   phaseDefs?: Array<{ id: string; phaseFamily?: string }>,
+  // Task #2214 (Slice 2) — widened allowed-family set when composition is ON.
+  // Absent (default) → today's {decision, packaging} validation, and the error
+  // string renders exactly "[decision, packaging]" as before.
+  allowedFamiliesOverride?: Set<PhaseFamily>,
 ): { valid: boolean; errors: string[] } {
   if (!isDecisionSession) return { valid: true, errors: [] };
 
@@ -412,12 +458,13 @@ export function validateDecisionRouteAuthority(
     }
   }
 
+  const allowed = allowedFamiliesOverride ?? ALLOWED_FAMILIES_FOR_DECISION;
   const errors: string[] = [];
 
   for (const phaseId of phaseIds) {
     const family = resolvePhaseFamily(phaseId, phaseDefMap.get(phaseId));
-    if (!family || !ALLOWED_FAMILIES_FOR_DECISION.has(family)) {
-      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [decision, packaging] for decision route`);
+    if (!family || !allowed.has(family)) {
+      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [${[...allowed].join(", ")}] for decision route`);
     }
   }
 
@@ -435,6 +482,10 @@ export function validateNoForbiddenPhaseFamily(
   isDecisionSession: boolean,
   phaseDef?: { phaseFamily?: string },
   sessionRouteFamily?: string,
+  // Task #2214 (Slice 2) — widened allowed-family set when composition is ON.
+  // Absent (default) → today's {decision, packaging} guard, including the exact
+  // "(allowed: decision, packaging)" error string.
+  allowedFamiliesOverride?: Set<PhaseFamily>,
 ): { valid: boolean; family: PhaseFamily | null; error: string | null } {
   if (!isDecisionSession) {
     return { valid: true, family: resolvePhaseFamily(phaseId, phaseDef), error: null };
@@ -451,12 +502,13 @@ export function validateNoForbiddenPhaseFamily(
     return { valid: true, family: resolvePhaseFamily(phaseId, phaseDef), error: null };
   }
 
+  const allowed = allowedFamiliesOverride ?? ALLOWED_FAMILIES_FOR_DECISION;
   const family = resolvePhaseFamily(phaseId, phaseDef);
-  if (!family || !ALLOWED_FAMILIES_FOR_DECISION.has(family)) {
+  if (!family || !allowed.has(family)) {
     return {
       valid: false,
       family,
-      error: `Phase ${phaseId} (family=${family}) not allowed in decision sessions (allowed: decision, packaging)`,
+      error: `Phase ${phaseId} (family=${family}) not allowed in decision sessions (allowed: ${[...allowed].join(", ")})`,
     };
   }
 
@@ -632,4 +684,228 @@ export async function logRouteAuthorityFailure(
     routeAuthoritySource: source,
     action: "abort_and_reroute",
   });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ADDITIVE CAPABILITY COMPOSITION — Task #2214 (Slice 2)
+//
+// Capping + allowed-family derivation for the active-capability set. The raw
+// computeActiveCapabilitySet (route-families.ts, Slice 1) can return up to all
+// five families; Slice 2 caps the ACTIVE set to the primary plus the two
+// highest-scoring non-primary capabilities so a session never fans out past a
+// bounded, auditable set. These helpers are pure and deterministic, and they
+// have NO consumers unless featureFlags.additiveCapabilityCompositionV1 is ON
+// (every call site is flag-gated), so they change no behavior on their own.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Maximum capabilities that may be simultaneously active: primary + top-2 non-primary. */
+export const MAX_ACTIVE_CAPABILITIES = 3;
+
+/**
+ * Computes the active-capability set, then caps it to MAX_ACTIVE_CAPABILITIES
+ * (primary + the highest-scoring non-primary capabilities) and re-derives the
+ * downstream projections (activeRouteFamilies / activePhaseFamilies /
+ * isComposite / rationale) from the capped membership.
+ *
+ * Determinism: computeActiveCapabilitySet returns capabilities in
+ * CANONICAL_CAPABILITY_ORDER; the non-primary sort below is a STABLE descending
+ * sort by score, so ties resolve in canonical order. activePhaseFamilies is
+ * re-projected in CANONICAL_PHASE_FAMILY_ORDER. Identical input → identical set.
+ */
+export function computeCappedActiveCapabilitySet(
+  input: string,
+  analysisType?: { categoryId?: string; typeId?: string } | null,
+  primaryClassification?: RouteFamilyClassification | null,
+): ActiveCapabilitySet {
+  const raw = computeActiveCapabilitySet(input, analysisType ?? undefined, primaryClassification ?? undefined);
+  if (raw.capabilities.length <= MAX_ACTIVE_CAPABILITIES) {
+    return raw;
+  }
+
+  const primaryCap = raw.capabilities.find((c) => c.isPrimary) ?? raw.capabilities[0];
+  const secondaries = raw.capabilities
+    .filter((c) => !c.isPrimary)
+    .slice()
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_ACTIVE_CAPABILITIES - 1);
+
+  const keptFamilies = new Set<RouteFamilyId>([
+    primaryCap.routeFamily,
+    ...secondaries.map((c) => c.routeFamily),
+  ]);
+
+  // Re-derive everything from the kept membership, preserving canonical order.
+  const capabilities: ActiveCapability[] = raw.capabilities.filter((c) => keptFamilies.has(c.routeFamily));
+  const activeRouteFamilies = capabilities.map((c) => c.routeFamily);
+
+  const phaseFamilySet = new Set<PhaseFamily>();
+  for (const fid of activeRouteFamilies) {
+    for (const pf of CAPABILITY_PHASE_FAMILIES[fid]) phaseFamilySet.add(pf);
+  }
+  const activePhaseFamilies = CANONICAL_PHASE_FAMILY_ORDER.filter((pf) => phaseFamilySet.has(pf));
+
+  const isComposite = activeRouteFamilies.length > 1;
+  const rationale = isComposite
+    ? `composite capabilities [${activeRouteFamilies.join(", ")}] (primary=${raw.primary}, capped to ${MAX_ACTIVE_CAPABILITIES}); phase families [${activePhaseFamilies.join(", ")}]`
+    : `single capability ${raw.primary}; phase families [${activePhaseFamilies.join(", ")}]`;
+
+  return {
+    primary: raw.primary,
+    capabilities,
+    activeRouteFamilies,
+    activePhaseFamilies,
+    isComposite,
+    rationale,
+  };
+}
+
+/**
+ * Derives the widened allowed-family set for decision-route enforcement under
+ * composition: ALLOWED_FAMILIES_FOR_DECISION ({decision, packaging}) UNION the
+ * active set's phase families. Because decision+packaging are always retained,
+ * DECISION_CORE_PHASES survive; foreign families NOT brought by an active
+ * capability remain excluded, preserving decision/ethics protection.
+ *
+ * INVARIANT (load-bearing): for a lone decision capability,
+ * activePhaseFamilies === {decision, packaging}, so this returns a set equal to
+ * ALLOWED_FAMILIES_FOR_DECISION and enforcement is a no-op.
+ */
+export function activeFamiliesAllowedSet(set: ActiveCapabilitySet): Set<PhaseFamily> {
+  const allowed = new Set<PhaseFamily>(ALLOWED_FAMILIES_FOR_DECISION);
+  for (const pf of set.activePhaseFamilies) allowed.add(pf);
+  return allowed;
+}
+
+/**
+ * Task #2214 (Slice 2): execution-side view of the persisted active-capability
+ * set. routes.ts persists the full ActiveCapabilitySet onto
+ * `adaptiveIntelligence.activeCapabilitySet` ONLY under
+ * `featureFlags.additiveCapabilityCompositionV1`. The runtime pruning, coverage,
+ * and graceful-degradation gates need a narrowed, typed projection of it.
+ */
+export interface ActiveCompositionView {
+  /** Primary route family the session was classified into. */
+  primary: RouteFamilyId;
+  /** Union of every active capability's phase families (primary + secondaries). */
+  activePhaseFamilies: Set<PhaseFamily>;
+  /** Phase families belonging to the PRIMARY capability only. */
+  primaryPhaseFamilies: Set<PhaseFamily>;
+  /** True when more than one route-family capability is active. */
+  isComposite: boolean;
+}
+
+/**
+ * Narrow the persisted `adaptiveIntelligence.activeCapabilitySet` into an
+ * {@link ActiveCompositionView}. Returns `null` when no usable active set is
+ * present (flag OFF / never persisted, malformed value, or an unknown primary
+ * family) so every caller can fall back to today's single-family behavior.
+ * PURE — no I/O, no mutation. Unknown phase-family strings are silently dropped.
+ */
+export function readActiveCompositionView(
+  ai: Record<string, unknown> | null | undefined,
+): ActiveCompositionView | null {
+  if (!ai) return null;
+  const raw = ai.activeCapabilitySet;
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const primaryRaw = obj.primary;
+  const apfRaw = obj.activePhaseFamilies;
+  if (typeof primaryRaw !== "string" || !Array.isArray(apfRaw)) return null;
+  if (!(primaryRaw in CAPABILITY_PHASE_FAMILIES)) return null;
+  const primaryFamilies = CAPABILITY_PHASE_FAMILIES[primaryRaw as RouteFamilyId];
+  const activePhaseFamilies = new Set<PhaseFamily>();
+  for (const pf of apfRaw) {
+    if (typeof pf === "string" && isValidPhaseFamily(pf)) activePhaseFamilies.add(pf);
+  }
+  return {
+    primary: primaryRaw as RouteFamilyId,
+    activePhaseFamilies,
+    primaryPhaseFamilies: new Set<PhaseFamily>(primaryFamilies),
+    isComposite: obj.isComposite === true,
+  };
+}
+
+/**
+ * Task #2214 (Slice 2): build the widened decision allowed-families set from an
+ * {@link ActiveCompositionView} (the execution-loop projection of the persisted
+ * active set). Equivalent to {@link activeFamiliesAllowedSet} but keyed off the
+ * narrowed view the runtime loops carry, rather than the full
+ * {@link ActiveCapabilitySet}. Returns
+ * `ALLOWED_FAMILIES_FOR_DECISION ∪ view.activePhaseFamilies`; for a lone decision
+ * capability this reduces to `ALLOWED_FAMILIES_FOR_DECISION` (the load-bearing
+ * invariant). PURE — no I/O, no mutation; never mutates the shared constant set.
+ */
+export function activeFamiliesAllowedSetFromView(view: ActiveCompositionView): Set<PhaseFamily> {
+  const allowed = new Set<PhaseFamily>(ALLOWED_FAMILIES_FOR_DECISION);
+  for (const pf of view.activePhaseFamilies) allowed.add(pf);
+  return allowed;
+}
+
+/**
+ * Terminal/closing phase IDs. These are NEVER added by the composition union and
+ * mark the insertion boundary (producer additions go strictly BEFORE the first
+ * one present in the route). phase_17–22 are the `packaging` family; phase_23 and
+ * phase_24 are `decision`-family closing phases (output authority + final
+ * packaging) per PHASE_FAMILY_REGISTRY — so a family-only boundary check is not
+ * sufficient and this explicit set is load-bearing.
+ */
+export const TERMINAL_CLOSING_PHASE_IDS: ReadonlySet<string> = new Set<string>([
+  "phase_17", "phase_18", "phase_19", "phase_20", "phase_21", "phase_22", "phase_23", "phase_24",
+]);
+
+/**
+ * Task #2214 (Slice 2): widen a constructed phaseRoute with the producer phases
+ * of the active-capability set's phase families. PURE + deterministic.
+ *
+ * Rules:
+ *  - Additions = protocol phases whose resolved family ∈ `activePhaseFamilies`,
+ *    EXCLUDING the `packaging` family (producers only) and EXCLUDING any
+ *    TERMINAL_CLOSING_PHASE_IDS, and not already present in the route.
+ *  - Additions follow canonical protocol order (the order of `protocolPhases`).
+ *  - Insertion boundary = index of the first route phase that is a
+ *    terminal/closing phase (id in TERMINAL_CLOSING_PHASE_IDS, or family
+ *    `packaging`); additions are spliced in just before it so producers always
+ *    run ahead of the closing/packaging suffix. If no such boundary exists,
+ *    additions are appended.
+ *  - When there are no additions, the input array reference is returned
+ *    unchanged (callers rely on this for a no-op fast path).
+ *
+ * This NEVER strips an existing phase and NEVER adds a terminal/packaging phase,
+ * so decision/ethics terminal protection is preserved. Foreign families not
+ * present in `activePhaseFamilies` are never added.
+ */
+export function widenPhaseRouteWithActiveFamilies(
+  currentPhaseIds: string[],
+  protocolPhases: ReadonlyArray<{ id: string; phaseFamily?: string }>,
+  activePhaseFamilies: ReadonlySet<PhaseFamily>,
+): { phaseIds: string[]; addedPhases: string[] } {
+  const present = new Set(currentPhaseIds);
+  const additions: string[] = [];
+  for (const p of protocolPhases) {
+    if (present.has(p.id)) continue;
+    if (TERMINAL_CLOSING_PHASE_IDS.has(p.id)) continue;
+    const family = resolvePhaseFamily(p.id, p);
+    if (family === null || family === "packaging") continue;
+    if (!activePhaseFamilies.has(family)) continue;
+    additions.push(p.id);
+  }
+  if (additions.length === 0) {
+    return { phaseIds: currentPhaseIds, addedPhases: [] };
+  }
+
+  let boundary = currentPhaseIds.length;
+  for (let i = 0; i < currentPhaseIds.length; i++) {
+    const id = currentPhaseIds[i];
+    if (TERMINAL_CLOSING_PHASE_IDS.has(id) || resolvePhaseFamily(id) === "packaging") {
+      boundary = i;
+      break;
+    }
+  }
+
+  const phaseIds = [
+    ...currentPhaseIds.slice(0, boundary),
+    ...additions,
+    ...currentPhaseIds.slice(boundary),
+  ];
+  return { phaseIds, addedPhases: additions };
 }

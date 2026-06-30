@@ -82,7 +82,7 @@ Fallback sessions (no family clears 0.25) stay single-capability → no composit
 Owner chose Option B (explicit merge layer) over extending ASS. Revised slices:
 - **Slice 1 (DONE):** flag + pure `computeActiveCapabilitySet` helper + unit test.
   No consumers; zero behavior change. Shared foundation for all slices below.
-- **Slice 2 — activation (track #2212):** confidence-gated exclusions + multi-
+- **Slice 2 — activation (LANDED):** confidence-gated exclusions + multi-
   capability activation so the materially-relevant capabilities actually RUN and
   emit separate outputs. Allowed-families widening to `activePhaseFamilies` +
   R4 REDEFINITION — structural R4 fires only for families OUTSIDE the active set;
@@ -96,17 +96,12 @@ Owner chose Option B (explicit merge layer) over extending ASS. Revised slices:
   tags tensions. Sits BETWEEN capability execution and synthesis. New typed object
   (own file, e.g. `merged-capability-document.ts`); deterministic build; hashed as
   its own proof-chain node (additive — flag-OFF proof chains stay byte-identical).
-- **Slice 4 — synthesis consumes the merged document (track #2213, REFRAMED):**
+- **Slice 4 — synthesis consumes the merged document (REFRAMED):**
   synthesis reads the merged document (Governing/Evidence blocks derived from it),
   adjudicates tagged tensions under the anchors, and is the ONLY layer that
   prioritizes/compresses/omits. The synthesizer is NOT made responsible for
-  merging. #2213's prior "synthesizer composes sections" framing is SUPERSEDED.
-
-Tooling note: `proposeFollowUpTasks` is one-shot and was already spent on #2212
-(activation) + #2213 (final answer reflects all angles). The NEW merge-layer
-stage cannot be filed as its own follow-up this session; it is tracked here in the
-plan doc that #2212/#2213 both point to. When #2210's lineage is next opened,
-file the merge layer as an explicit task.
+  merging. The earlier "synthesizer composes sections" framing is SUPERSEDED — the
+  merge layer (Slice 3) is a distinct upstream stage, never folded into synthesis.
 
 ## Merge-document design constraints (Option B)
 - **Deterministic build → stable hash:** canonical capability order
@@ -129,3 +124,41 @@ file the merge layer as an explicit task.
 capabilities are a namespaced sidecar — never run competing terminal writers
 (phase_15/15b/16, 23/24, ethics_7/9, packaging 17-22) into the same DecisionState
 keys. The merged document is a read-consolidation artifact, NOT a terminal writer.
+
+## Slice 2 — LANDED (activation; flag-gated, OFF byte-identical)
+- **R4 co-presence redefinition (referee):** the diversion of a foreign-family
+  marker hit into a NON-BLOCKING `compositionalMarkerOverlap` signal is guarded by
+  `if (s.activePhaseFamilies && s.activePhaseFamilies.has(fam))`. When
+  `activePhaseFamilies` is null (flag OFF / no persisted set) NOTHING is diverted →
+  the contamination tally is byte-identical. A foreign family NOT in the active set
+  still lands in `semanticContaminating` and fires. The builder is the only place
+  that projects the flag into `activePhaseFamilies`; `evaluateR4` never reads the
+  flag — so pure-evaluator tests model both states by presence/absence of that field.
+- **ECPE 9f tension downgrade (`isCrossActiveCapabilityTension`):** a credibility
+  contradiction is downgraded to non-blocking "tension" ONLY when the spread is
+  purely ACROSS ≥2 distinct ACTIVE phase families AND each family is internally
+  consistent. It returns false (preserve the real contradiction) if ANY contributing
+  evidence has an unknown family, ANY family is outside the active set, only one
+  distinct family is present, or ANY single family is itself internally contradictory
+  (per-family spread > `CONTRADICTION_SPREAD_THRESHOLD`=0.50). Within-capability
+  contradictions are never masked by co-present capabilities.
+- **Active-set view is the execution-loop projection:** routes.ts persists the full
+  capped `ActiveCapabilitySet` onto `adaptiveIntelligence.activeCapabilitySet` ONLY
+  under the flag; runtime loops read it back via `readActiveCompositionView(ai)`
+  which returns null on absent/malformed/unknown-primary (every caller falls back to
+  single-family behavior). Widening = `ALLOWED_FAMILIES_FOR_DECISION ∪
+  activePhaseFamilies`; a lone decision capability is the load-bearing no-op
+  (activePhaseFamilies == {decision,packaging}). Cap is MAX_ACTIVE_CAPABILITIES=3
+  (primary + top-2 non-primary by score, stable canonical-order tiebreak).
+- **Pre-existing main failures (NOT caused by composition — verified by reverting all
+  changed files to HEAD and re-running; failures reproduce identically):**
+  `publish-matrix-rule-3-and-5` (rule-#3 decision-route canary delivering a
+  contaminated body as `canonical_synthesized_output`), `canonical-publication-decision`
+  (trust-extraction fail-closed cases), `publication-state` (recommendedNextStep
+  banner), and `resolve-canonical-route-authority` (phase_21 PAR guard) all FAIL on
+  main, independent of `ADDITIVE_CAPABILITY_COMPOSITION_V1`. They live in
+  unowned/unchanged publication/finalization/route-authority code. Future agents
+  re-running these suites should not attribute them to the composition work.
+- **Test-justified exports:** `familyFromEvidenceMetadata` + `isCrossActiveCapabilityTension`
+  in `ecpe/credibility-engine.ts` are exported solely so the pure 9f decision logic
+  can be unit-tested directly without mocking the full storage surface.

@@ -32,7 +32,7 @@
 import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase } from "./sufficiency-gate";
 import { logSessionEvent, logTelemetryEvent } from "./audit-logger";
-import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
+import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, getPhaseFamily, type PhaseFamily, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 import { isRequiredPhase, getPhaseClassification, resolveCanonicalRouteAuthority } from "./phase-classification";
 import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation } from "./route-detection";
@@ -713,6 +713,55 @@ export function checkRuntimeSufficiency(
   };
 }
 
+// ── Task #2214 (Slice 2): additive capability composition — governor options ──
+// Carrier for active-capability context threaded from the OWNED routes.ts call
+// sites. Present ONLY when the caller has additiveCapabilityCompositionV1 ON
+// (caller-side flag gating is the contract); absent ⇒ byte-identical legacy
+// behavior at every governor pruning/budget point below.
+export interface GovernorCompositionOptions {
+  /**
+   * Phase families belonging to the session's capped ActiveCapabilitySet. A phase
+   * whose getPhaseFamily(phaseId) is in this set is a legitimate member of the
+   * composite route and is exempt from: content/psych skip (shouldSkipPhase),
+   * strict_preflight domain hard-exclusion, and the adaptive-routing decision
+   * filter. Absent/empty ⇒ no exemption (legacy behavior).
+   */
+  activePhaseFamilies?: Set<PhaseFamily>;
+  /**
+   * True for a composite (multi-capability) session. Raises the effective tier
+   * floor to MED for BUDGET checks only (the returned/authority tier is
+   * unchanged) so the additive phases are not starved. Absent/false ⇒ no floor.
+   */
+  isComposite?: boolean;
+}
+
+/**
+ * Task #2214 (Slice 2): true iff phaseId belongs to one of the session's active
+ * capability families. Returns false whenever no composition context is present,
+ * so every legacy (no-option) governor call path stays byte-identical.
+ */
+function isActiveCapabilityPhase(
+  phaseId: string,
+  activePhaseFamilies: Set<PhaseFamily> | undefined,
+): boolean {
+  if (!activePhaseFamilies || activePhaseFamilies.size === 0) return false;
+  const fam = getPhaseFamily(phaseId);
+  return fam !== null && activePhaseFamilies.has(fam);
+}
+
+/**
+ * Task #2214 (Slice 2): composite budget floor. Raises a LOW tier to MEDIUM for
+ * budget purposes when the session is composite; all other tiers and the
+ * non-composite path are unchanged (byte-identical when composition is absent).
+ */
+function applyCompositeBudgetFloor(
+  tier: GovernorTier,
+  composition: { isComposite?: boolean } | undefined,
+): GovernorTier {
+  if (composition?.isComposite && tier === "LOW") return "MEDIUM";
+  return tier;
+}
+
 export function shouldSkipPhase(
   tier: GovernorTier,
   phaseId: string,
@@ -720,6 +769,7 @@ export function shouldSkipPhase(
   decisionState: DecisionState | null | undefined,
   phaseIndex: number,
   phaseRoute: string[],
+  composition?: GovernorCompositionOptions,
 ): PhaseSkipDecision {
   const phaseIsRequired: boolean = isRequiredPhase(phaseId);
 
@@ -730,6 +780,18 @@ export function shouldSkipPhase(
       phaseId,
       skip: false,
       reason: "Phase is mandatory for all execution tiers",
+      authority: "governor",
+    };
+  }
+
+  // Task #2214 (Slice 2): active-capability-family phases are legitimate members
+  // of a composite route — exempt from content-type / psych-eligibility skip.
+  // No composition context (flag OFF or no active families) ⇒ legacy behavior.
+  if (isActiveCapabilityPhase(phaseId, composition?.activePhaseFamilies)) {
+    return {
+      phaseId,
+      skip: false,
+      reason: "Phase belongs to an active capability family (composite route) — skip suppressed",
       authority: "governor",
     };
   }
@@ -854,6 +916,7 @@ export function governorDetectRoute(
   goalClassification?: string | null,
   overrideTier?: GovernorTier,
   lockedRouteFamily?: string | null,
+  composition?: GovernorCompositionOptions,
 ): GovernorRouteSelection {
   const decisionClassification = classifyDecisionInput(input);
   const isDecisionSession = decisionClassification.isDecision;
@@ -894,7 +957,11 @@ export function governorDetectRoute(
   }
   // -------------------------------------------
 
-  const budget = getExecutionBudget(tier, lockedRouteFamily || detected.profile);
+  // Task #2214 (Slice 2): composite sessions budget against at least MED so the
+  // additive active-capability phases are not starved. getExecutionBudget still
+  // resolves the route profile, so EXPRESS_BUDGET_OVERRIDE keeps winning for
+  // express routes. Non-composite / no-composition ⇒ unchanged.
+  const budget = getExecutionBudget(applyCompositeBudgetFloor(tier, composition), lockedRouteFamily || detected.profile);
   let finalPhaseIds = [...detected.phaseIds];
 
   if (isDecisionSession) {
@@ -928,7 +995,7 @@ export function governorDetectRoute(
   if (!isDecisionSession) {
     const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
     for (let i = 0; i < finalPhaseIds.length; i++) {
-      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds);
+      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds, composition);
       if (skip.skip) {
         skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
       }
@@ -984,6 +1051,13 @@ export function governorDetectRoute(
     const strictPreflightBlocked: string[] = [];
     for (const phaseId of finalPhaseIds) {
       if (hardExcludeSet.has(phaseId)) {
+        // Task #2214 (Slice 2): a hard-excluded phase belonging to an active
+        // capability family is legitimate co-presence, not contamination —
+        // exempt it from the preflight block. No composition context ⇒ legacy.
+        if (isActiveCapabilityPhase(phaseId, composition?.activePhaseFamilies)) {
+          adjustments.push(`[STRICT-PREFLIGHT] active-capability exemption: phase ${phaseId} retained for composite route despite domain=${domainFamily} hard-exclusion`);
+          continue;
+        }
         strictPreflightBlocked.push(phaseId);
         adjustments.push(`[STRICT-PREFLIGHT] route_contamination_preflight: phase ${phaseId} blocked for domain=${domainFamily}`);
         // Queue per-phase preflight audit event (emitted once sessionId is known by caller)
@@ -1000,8 +1074,11 @@ export function governorDetectRoute(
       }
     }
     if (strictPreflightBlocked.length > 0) {
-      // Remove hard-excluded phases from route immediately at detection time
-      finalPhaseIds = finalPhaseIds.filter(id => !hardExcludeSet.has(id));
+      // Remove ONLY the phases actually blocked above (active-capability-exempt
+      // phases are intentionally retained). With no composition context this set
+      // equals every hard-excluded phase present, so behavior is byte-identical.
+      const _blockedSet = new Set(strictPreflightBlocked);
+      finalPhaseIds = finalPhaseIds.filter(id => !_blockedSet.has(id));
       adjustments.push(`[DOMAIN-LOCK] Strict preflight removed ${strictPreflightBlocked.length} hard-excluded phases: ${strictPreflightBlocked.join(", ")}`);
       // Queue end-of-preflight summary event (per-run contamination counts)
       pendingAuditEvents.push({
@@ -1057,7 +1134,7 @@ export function governorAdaptRoute(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null },
+  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
   const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
 
@@ -1101,6 +1178,12 @@ export function governorAdaptRoute(
 
   if (options?.isDecisionSession) {
     adaptation.added = adaptation.added.filter((phaseId: string) => {
+      // Task #2214 (Slice 2): active-capability-family phases are legitimate in a
+      // composite decision route — allow them before hard-exclusion / decision-
+      // allow filtering. No composition context ⇒ legacy behavior.
+      if (isActiveCapabilityPhase(phaseId, options?.activePhaseFamilies)) {
+        return true;
+      }
       if (hardExcluded.has(phaseId)) {
         console.warn(`[DOMAIN-CONTAMINATION] Runtime block (decision): phase ${phaseId} hard-excluded for domain=${domainFamily}`);
         return false;
@@ -1124,7 +1207,9 @@ export function governorAdaptRoute(
     return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor", preSkipRecords: [], midRunEscalation: null };
   }
 
-  const budget = TIER_BUDGETS[tier];
+  // Task #2214 (Slice 2): composite sessions adapt against at least MED budget so
+  // the additive active-capability phases are not trimmed. Non-composite ⇒ unchanged.
+  const budget = TIER_BUDGETS[applyCompositeBudgetFloor(tier, options)];
   const projectedPhaseCount = currentRoute.length + adaptation.added.length - adaptation.removed.length;
 
   let effectiveAdaptation = adaptation;
@@ -1181,8 +1266,11 @@ export function governorValidateRoute(
   proposedPhaseIds: string[],
   input: string,
   decisionState: DecisionState | null | undefined,
+  composition?: GovernorCompositionOptions,
 ): Omit<GovernorRouteSelection, "detectionResult"> {
-  const budget = TIER_BUDGETS[tier];
+  // Task #2214 (Slice 2): composite sessions validate against at least MED budget
+  // (logging only here — validate never trims). Non-composite ⇒ unchanged.
+  const budget = TIER_BUDGETS[applyCompositeBudgetFloor(tier, composition)];
   const adjustments: string[] = [];
   let finalPhaseIds = [...proposedPhaseIds];
 
@@ -1193,7 +1281,7 @@ export function governorValidateRoute(
   const adaptPreSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
   const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
   for (let i = 0; i < finalPhaseIds.length; i++) {
-    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, decisionState, i, finalPhaseIds);
+    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, decisionState, i, finalPhaseIds, composition);
     if (skip.skip) {
       skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
     }

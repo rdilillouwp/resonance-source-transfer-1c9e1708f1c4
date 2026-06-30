@@ -114,6 +114,13 @@ export interface SynthesisCoverage {
   requiredEligible: number;
   requiredRejected: number;
   governingRequiredMissing: string[];
+  /**
+   * Task #2214 (Slice 2): required-phase rejections that belonged ONLY to a
+   * secondary active capability and were dropped (degraded to advisory) instead
+   * of withholding the whole session. Undefined/absent when not composite or
+   * when no secondary required phase was rejected.
+   */
+  secondaryRequiredRejectedPhaseIds?: string[];
   optionalRejected: number;
   degradedEligible: number;
   rejectedArtifacts: RejectedArtifactRecord[];
@@ -538,6 +545,28 @@ export function evaluatePhaseArtifact(
 // ─── Coverage computation ─────────────────────────────────────────────────
 
 /**
+ * Task #2214 (Slice 2): optional active-set context for graceful degradation.
+ * Supplied by the phase-controller caller ONLY under
+ * `featureFlags.additiveCapabilityCompositionV1`. When absent (flag OFF or a
+ * non-composite session), {@link computeSynthesisCoverage} behaves
+ * byte-for-byte as before.
+ */
+export interface SynthesisCompositionContext {
+  /** True when >1 route-family capability is active for this session. */
+  isComposite: boolean;
+  /**
+   * Capability tier of a phase under the active set:
+   *  - "primary"   → belongs to the primary capability's phase families; a
+   *                  required failure WITHHOLDS the session (today's behavior).
+   *  - "secondary" → belongs ONLY to a secondary active capability; a required
+   *                  failure drops that capability and degrades to advisory
+   *                  instead of withholding the whole session.
+   *  - "none"      → not part of the active set; treated as today (withholds).
+   */
+  classifyPhaseCapability: (phaseId: string) => "primary" | "secondary" | "none";
+}
+
+/**
  * Compute synthesis coverage from a set of evaluated phase artifacts.
  *
  * Determines whether full synthesis, advisory_partial, withhold_structural,
@@ -553,6 +582,7 @@ export function evaluatePhaseArtifact(
  */
 export function computeSynthesisCoverage(
   evaluated: EvaluatedPhaseArtifact[],
+  compositionContext?: SynthesisCompositionContext,
 ): SynthesisCoverage {
   const rejectedArtifacts: RejectedArtifactRecord[] = [];
   let requiredTotal = 0;
@@ -628,8 +658,34 @@ export function computeSynthesisCoverage(
     }
   }
 
+  // Task #2214 (Slice 2): under additive capability composition, a required
+  // failure that belongs ONLY to a secondary active capability drops that
+  // capability and degrades to advisory rather than withholding the whole
+  // session. A primary-capability (or non-active "none") required failure still
+  // withholds. `governingRequiredMissing` holds exactly the phaseIds counted in
+  // `requiredRejected`, so partitioning it by tier is equivalent to the count.
+  // Flag OFF / no compositionContext ⇒ byte-identical to the prior behavior.
   let synthesisMode: SynthesisCoverage["synthesisMode"];
-  if (requiredRejected > 0) {
+  let secondaryRequiredRejectedPhaseIds: string[] | undefined;
+  if (compositionContext?.isComposite && requiredRejected > 0) {
+    const droppedSecondary: string[] = [];
+    let blockingRequiredRejected = 0;
+    for (const pid of governingRequiredMissing) {
+      if (compositionContext.classifyPhaseCapability(pid) === "secondary") {
+        droppedSecondary.push(pid);
+      } else {
+        blockingRequiredRejected += 1;
+      }
+    }
+    secondaryRequiredRejectedPhaseIds = droppedSecondary.length > 0 ? droppedSecondary : undefined;
+    if (blockingRequiredRejected > 0) {
+      synthesisMode = "withhold_structural";
+    } else if (optionalRejected > 0 || droppedSecondary.length > 0) {
+      synthesisMode = "advisory_partial";
+    } else {
+      synthesisMode = "full";
+    }
+  } else if (requiredRejected > 0) {
     synthesisMode = "withhold_structural";
   } else if (optionalRejected > 0) {
     synthesisMode = "advisory_partial";
@@ -642,6 +698,7 @@ export function computeSynthesisCoverage(
     requiredEligible,
     requiredRejected,
     governingRequiredMissing,
+    secondaryRequiredRejectedPhaseIds,
     optionalRejected,
     degradedEligible,
     rejectedArtifacts,
