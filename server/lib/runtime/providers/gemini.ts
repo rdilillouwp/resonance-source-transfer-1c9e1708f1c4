@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
 import { sharedFetchInit, resolveProviderCallTimeoutMs } from "./keepalive-transport";
-import { normalizeGeminiParams } from "./param-normalizer";
+import { normalizeGeminiParams, GEMINI_SAFE_MAX_OUTPUT_TOKENS } from "./param-normalizer";
+import { GEMINI_DEFAULT_MODEL } from "./model-defaults";
 
 function toGeminiParts(content: string | ContentBlock[]) {
   if (typeof content === "string") return [{ text: content }];
@@ -43,7 +44,7 @@ function isTransientHttpStatus(status: number): boolean {
 export async function callGemini(
   messages: ModelMessage[],
   userApiKey: string,
-  model: string = "gemini-2.5-flash",
+  model: string = GEMINI_DEFAULT_MODEL,
   // Task #1104 — accept optional caller signal symmetric with
   // callOpenAI / callAnthropic so the synthesizer's rung wall-clock
   // kill (or watchdog stall reap) can cancel an in-flight Gemini call
@@ -52,7 +53,14 @@ export async function callGemini(
   // Structured output schema for synthesis calls. When provided, adds
   // responseMimeType: "application/json" and responseSchema to generationConfig,
   // forcing the model to return valid JSON matching the schema.
-  responseSchema?: Record<string, unknown>
+  responseSchema?: Record<string, unknown>,
+  // Provider-parity fix: thread the caller's requested output-token budget
+  // (callModel → dispatchProviderCall passes options.maxTokens here), matching
+  // how callOpenAI/callAnthropic already honor the caller's value. Previously
+  // Gemini ignored the caller and always sent a hardcoded 8192. The value is
+  // CLAMPED to GEMINI_SAFE_MAX_OUTPUT_TOKENS in normalizeGeminiParams so the
+  // safety ceiling can never be removed; undefined falls back to that ceiling.
+  maxTokens?: number
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -72,7 +80,7 @@ export async function callGemini(
 
   // Normalizer hook — future Gemini model parameter differences are fixed
   // here. Pass real computed params; always use the returned (normalized) value.
-  const { maxOutputTokens } = normalizeGeminiParams(model, { maxOutputTokens: 8192 });
+  const { maxOutputTokens } = normalizeGeminiParams(model, { maxOutputTokens: maxTokens ?? GEMINI_SAFE_MAX_OUTPUT_TOKENS });
 
   // Task #2175 — BYOK hardening: move the API key from the URL query parameter
   // (where it leaks into server access logs, CDN logs, and referer headers) to

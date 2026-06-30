@@ -403,7 +403,7 @@ async function dispatchProviderCall(
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
       if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
       return callGemini(messages, apiKey, effectiveModel, signal,
-        structuredOutputSchema?.schema);
+        structuredOutputSchema?.schema, maxTokens);
     }
     default:
       throw new Error(`Provider not configured: ${provider}`);

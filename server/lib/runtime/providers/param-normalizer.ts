@@ -26,6 +26,15 @@ export interface GeminiCallParams {
   maxOutputTokens: number;
 }
 
+// Provider-safe upper bound for Gemini output tokens. The caller's requested
+// maxOutputTokens is CLAMPED to this ceiling so threading the caller's value
+// (parity with OpenAI/Anthropic, which already thread it) can never
+// accidentally remove the safety limit by requesting an unbounded value.
+// Historically Gemini calls were issued with a hardcoded 8192; this preserves
+// that exact ceiling as the clamp while still letting callers request FEWER
+// tokens. min(caller, safeMax) — never a blanket replacement.
+export const GEMINI_SAFE_MAX_OUTPUT_TOKENS = 8192;
+
 export function normalizeOpenAIParams(
   _model: string,
   params: OpenAICallParams,
@@ -44,5 +53,14 @@ export function normalizeGeminiParams(
   _model: string,
   params: GeminiCallParams,
 ): GeminiCallParams {
-  return params;
+  // Clamp the caller's requested output tokens to the provider-safe ceiling.
+  // Invalid / non-positive / non-finite requests fall back to the safe max so
+  // a bad caller value can never disable generation. This is the single
+  // choke-point for Gemini output-token safety.
+  const requested = params.maxOutputTokens;
+  const clamped =
+    Number.isFinite(requested) && requested > 0
+      ? Math.min(requested, GEMINI_SAFE_MAX_OUTPUT_TOKENS)
+      : GEMINI_SAFE_MAX_OUTPUT_TOKENS;
+  return { maxOutputTokens: clamped };
 }
