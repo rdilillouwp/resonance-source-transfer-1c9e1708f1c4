@@ -1,15 +1,15 @@
 import { callModel } from "./providers";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 import type { RouteFamilyId } from "./route-families";
+import { SYNTHESIS_ROUTE_FAMILIES } from "@shared/synthesis-failure";
 
-/** Exported so routes.ts can validate LLM results against the canonical enum. */
-export const VALID_FAMILIES = new Set<RouteFamilyId>([
-  "symbolic_creative_platform",
-  "decision_ethics_tradeoff",
-  "diagnostic_software_architecture",
-  "research_analysis_evidence",
-  "personal_advisory_reflection",
-]);
+/**
+ * Exported so routes.ts can validate LLM results against the canonical enum.
+ * Derived from `SYNTHESIS_ROUTE_FAMILIES` (the single source of truth) rather
+ * than hand-listing the members, so a family added to / removed from the
+ * canonical union can never leave this accepted-output set stale.
+ */
+export const VALID_FAMILIES = new Set<RouteFamilyId>(SYNTHESIS_ROUTE_FAMILIES);
 
 const SYSTEM_PROMPT = `You are a routing classifier. Given a user's prompt, pick exactly ONE of these five route families that best fits the user's intent.
 

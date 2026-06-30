@@ -991,14 +991,29 @@ export const CAPABILITY_PHASE_FAMILIES: Record<RouteFamilyId, readonly PhaseFami
   personal_advisory_reflection: ["psychological", "decision"],
 };
 
-/** Deterministic ordering for activated capabilities (audit + composition order). */
-export const CANONICAL_CAPABILITY_ORDER: readonly RouteFamilyId[] = [
+/**
+ * Deterministic ordering for activated capabilities (audit + composition order).
+ *
+ * This list has a DELIBERATE ordering distinct from the canonical declaration
+ * order, so it is validated against — rather than derived from —
+ * `SynthesisRouteFamily`. `as const` preserves the literal members so the
+ * `_AssertCapabilityOrderExhaustive` guard below can fail compilation if a
+ * family is ever added to / removed from the union without being mirrored here.
+ */
+export const CANONICAL_CAPABILITY_ORDER = [
   "decision_ethics_tradeoff",
   "research_analysis_evidence",
   "diagnostic_software_architecture",
   "symbolic_creative_platform",
   "personal_advisory_reflection",
-];
+] as const satisfies readonly RouteFamilyId[];
+
+// Compile-time exhaustiveness guard: resolves to `never` (failing the `= true`
+// assignment) if `CANONICAL_CAPABILITY_ORDER` omits any canonical family.
+type _AssertCapabilityOrderExhaustive =
+  RouteFamilyId extends (typeof CANONICAL_CAPABILITY_ORDER)[number] ? true : never;
+const _capabilityOrderExhaustive: _AssertCapabilityOrderExhaustive = true;
+void _capabilityOrderExhaustive;
 
 /** Deterministic ordering for composed phase-family sections. */
 export const CANONICAL_PHASE_FAMILY_ORDER: readonly PhaseFamily[] = [

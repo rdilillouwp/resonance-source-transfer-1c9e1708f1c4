@@ -1,3 +1,5 @@
+import { SYNTHESIS_ROUTE_FAMILIES } from "@shared/synthesis-failure";
+
 // Banned-language and estimation-label enforcement (task #761/773)
 //
 // These checks run as the final pass of the public-response assembler.
@@ -46,11 +48,14 @@ const BANNED_INTERNAL_TOKENS: string[] = [
   "answerability-evaluator", "challenge-detector",
   "prompt-complexity-classifier", "honest-failure-generator",
   "qualified-answer-generator", "strong-answer-generator",
-  // Route family names — must not appear in public output
-  "decision_ethics_tradeoff", "research_analysis_evidence",
-  "symbolic_creative_platform", "factual_retrieval_grounded",
-  "comparative_analysis_structured", "diagnostic_software_architecture",
-  "personal_advisory_reflection", "structured_uncertainty",
+  // Route family names — must not appear in public output. The canonical five
+  // are sourced from SYNTHESIS_ROUTE_FAMILIES (single source of truth) so a
+  // newly-added family is auto-suppressed here without a manual edit; the
+  // trailing entries are legacy / alternate route labels outside the canonical
+  // union that must also stay suppressed.
+  ...SYNTHESIS_ROUTE_FAMILIES,
+  "factual_retrieval_grounded", "comparative_analysis_structured",
+  "structured_uncertainty",
   // Internal terminal/status codes
   "withheld_unspecified", "cross_phase_contradiction", "validator_blocking",
   "WITHHELD_MISSING_CORE_OUTPUT", "RESCUE_PATH_PROMOTED",

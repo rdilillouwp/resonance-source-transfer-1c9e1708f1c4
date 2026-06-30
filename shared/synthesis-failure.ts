@@ -84,6 +84,41 @@ export type SynthesisRouteFamily =
   | "research_analysis_evidence"
   | "personal_advisory_reflection";
 
+/**
+ * Canonical RUNTIME VALUE LIST of the five route families declared by
+ * `SynthesisRouteFamily`.
+ *
+ * SINGLE SOURCE OF TRUTH for any runtime code that needs to enumerate,
+ * iterate, or validate against the family *strings* (e.g. the LLM
+ * route-classifier's accepted-output `VALID_FAMILIES` set and the
+ * capability-ordering list in `route-families.ts`). Do NOT hand-maintain a
+ * parallel array of these strings anywhere — import this constant (or validate
+ * a locally-ordered list against it with a compile-time guard like the one
+ * below) instead, or the lists silently drift out of sync with the union.
+ *
+ * Drift is impossible at compile time:
+ *   - `satisfies readonly SynthesisRouteFamily[]` rejects any element that is
+ *     NOT a valid family (catches a stale/renamed entry), and
+ *   - `_AssertRouteFamilyArrayExhaustive` below resolves to `never` (failing the
+ *     `= true` assignment) if a family is added to / removed from the union
+ *     without being mirrored here (catches a missing entry).
+ */
+export const SYNTHESIS_ROUTE_FAMILIES = [
+  "symbolic_creative_platform",
+  "decision_ethics_tradeoff",
+  "diagnostic_software_architecture",
+  "research_analysis_evidence",
+  "personal_advisory_reflection",
+] as const satisfies readonly SynthesisRouteFamily[];
+
+// Compile-time exhaustiveness guard for `SYNTHESIS_ROUTE_FAMILIES`. If the
+// union and the value list ever fall out of sync, the conditional resolves to
+// `never` and this assignment stops type-checking.
+type _AssertRouteFamilyArrayExhaustive =
+  SynthesisRouteFamily extends (typeof SYNTHESIS_ROUTE_FAMILIES)[number] ? true : never;
+const _routeFamilyArrayExhaustive: _AssertRouteFamilyArrayExhaustive = true;
+void _routeFamilyArrayExhaustive;
+
 export interface RouteCandidateRequirements {
   /** What the candidate must directly do for this route family. */
   directAnswerExpectation: string;
