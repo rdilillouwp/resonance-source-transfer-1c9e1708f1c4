@@ -2090,21 +2090,45 @@ function _resolveFinalPublicAnswerImpl(
             // unaffected and continue to defer to governance as before.
             if (!_shellAbsentRefusalRejected) {
               if (isEthicsRoute) {
-                return returnDelivered(
-                  synth,
-                  "canonical_synthesized_output",
-                  "shell-absent substantive ethics synthesis — refusal check passed, normalization channel inapplicable for prose ethics output",
+                // Task #2217 — Contract gate on the shell-absent ethics
+                // delivery. The ethics exception (Task #1487) delivered prose
+                // ethics synthesis directly because the normalization channel
+                // cannot process prose output — but it ran BEFORE the
+                // substantive-synth candidate-contract pre-check (L2473),
+                // letting a contaminated / structurally-invalid decision-route
+                // body reach the user as canonical_synthesized_output
+                // (PUBLISH_MATRIX rule #3 leak). Run the candidate-contract
+                // verdict here: a legitimate prose ethics answer satisfies ≥3
+                // of the 4 structural elements and is delivered exactly as
+                // before; a contract-failing body is rejected and deferred to
+                // the governed downstream chain (substantive-synth contract-
+                // failure pre-check → advisory_recovery on decision-shaped
+                // prompts, otherwise strict-coded withhold).
+                const ethicsShellAbsentVerdict =
+                  substantiveSynthCandidateContractVerdict();
+                if (ethicsShellAbsentVerdict === null) {
+                  return returnDelivered(
+                    synth,
+                    "canonical_synthesized_output",
+                    "shell-absent substantive ethics synthesis — refusal check passed, normalization channel inapplicable for prose ethics output",
+                  );
+                }
+                rejectCandidate(
+                  "synthesizedOutput",
+                  `shell-absent ethics synthesis failed candidate contract (${ethicsShellAbsentVerdict.failureClass}) — deferring to governance channels (Task #2217)`,
                 );
+                deferredToNormalization = true;
+              } else {
+                rejectCandidate(
+                  "synthesizedOutput",
+                  "canonical shell absent — deferring to governance channels (Task #1487)",
+                );
+                // Task #1510 — Step 3: mark as deferred so the normalization
+                // block (L1366+) knows Candidate 1 already registered this
+                // synthesizedOutput in candidatesEvaluated and must not
+                // increment it a second time (Step 4 double-delivery guard).
+                deferredToNormalization = true;
               }
-              rejectCandidate(
-                "synthesizedOutput",
-                "canonical shell absent — deferring to governance channels (Task #1487)",
-              );
-              // Task #1510 — Step 3: mark as deferred so the normalization
-              // block (L1366+) knows Candidate 1 already registered this
-              // synthesizedOutput in candidatesEvaluated and must not
-              // increment it a second time (Step 4 double-delivery guard).
-              deferredToNormalization = true;
             }
           } else {
             rejectCandidate("synthesizedOutput", `canonical shell parse failed: ${shellParse.reason}`);
@@ -2491,37 +2515,19 @@ function _resolveFinalPublicAnswerImpl(
         ];
         return recovery.delivered;
       }
-      // BUG-S3 — Non-decision advisory recovery at substantive synth contract
-      // failure. Task #2192 broadens from PAR-only to all non-decision advisory families.
-      // When advisory recovery could not deliver and the route is a non-decision advisory
-      // family, attempt the non-decision builder before the canned contract-failure withhold.
-      // Safety/subject blocks are still excluded by tryNonDecisionPersonalAdvisoryRecovery's
-      // internal guards.
-      {
-        const _isParRouteForNdRecovery =
-          isNonDecisionAdvisoryFamilyString(routeProfile) ||
-          isNonDecisionAdvisoryFamilyString(lockedRouteFamily);
-        // Task #2157 (P4 / BUG-05) — Remove `!== null` guard: when advisory recovery
-        // delivers nothing at all (strict code is null), PAR sessions must still attempt
-        // the non-decision builder. The null check blocked that path entirely.
-        if (
-          recovery.establishedStrictCode === "NO_DECISION_OBJECT" ||
-          _isParRouteForNdRecovery
-        ) {
-          const ndRecovery = tryNonDecisionPersonalAdvisoryRecovery(
-            `substantive_synth_contract_failure:nd_par_fallback:${verdict.failureClass}`,
-          );
-          if (ndRecovery) {
-            ndRecovery.synthesisFailureClass = verdict.failureClass;
-            ndRecovery.synthesisFailureDetail = verdict.failureDetail;
-            ndRecovery.resolverReasons = [
-              ...ndRecovery.resolverReasons,
-              `bug_s3: substantive_synth_contract_failure(${verdict.failureClass}) → nd_par_recovery delivered`,
-            ];
-            return ndRecovery;
-          }
-        }
-      }
+      // Task #2217 — The substantive-synth contract-failure path follows the
+      // documented Task #1256 two-step contract exactly: advisory recovery
+      // first (decision-shaped prompts deliver advisory_recovery above),
+      // otherwise a strict-coded withhold. The Task #2192 nd_par fallback that
+      // previously sat here reshaped a contaminated / structurally-invalid
+      // substantive body (≥200 chars that failed the candidate contract) into a
+      // non-decision advisory delivery, violating PUBLISH_MATRIX rule #3 — a
+      // substantive synth that fails the candidate contract must withhold, not
+      // be salvaged into a delivery. nd_par recovery for genuinely absent/empty
+      // synthesis is unaffected: it remains at the end-of-resolver rung below,
+      // which is the path exercised by the grief/relationship #2192 fixtures
+      // (null or short abort-envelope synthesis that never reaches this
+      // ≥200-char contract pre-check).
       return buildSubstantiveSynthContractFailureWithhold(verdict);
     }
   }

@@ -13,13 +13,20 @@ or `provisional_baseline_fallback`. The `route_contamination` guard is scoped to
 `personal_advisory_reflection` only, so for decision routes the catch comes from
 the `structural_candidate_invalid` 3-of-4 candidate contract.
 
-**Observed regression (unfixed as of this note):** the
-`decision_ethics_tradeoff` case delivers the contaminated body as
-`canonical_synthesized_output`. It fails deterministically on main and is NOT
-caused by the Wave 4 FOQG/PAR recovery work (verified by running the test against
-HEAD with those changes reverted). It appears to be a side effect of the
-Decision-Shape Systemic Debiasing change that globally broadened non-decision
-advisory recovery / candidate-contract handling.
+**Resolved regression (FIXED):** the `decision_ethics_tradeoff` (and
+`research_analysis_evidence`) case used to deliver the contaminated body as
+`canonical_synthesized_output`. Root cause: the substantive-synth
+contract-failure rung in `final-answer-resolver.ts` had an nd_par fallback that
+reshaped a ≥200-char contaminated body (failing the candidate contract) into a
+non-decision advisory delivery, and the Candidate-1 ethics shell-absent branch
+direct-delivered without re-checking the substantive-synth contract. Fix:
+(1) removed the nd_par fallback from that rung so the path follows the #1256
+two-step contract (advisory recovery → strict-coded withhold); (2) gated the
+ethics shell-absent direct delivery on `substantiveSynthCandidateContractVerdict()`
+— defer to governed downstream when the verdict is non-null. nd_par recovery for
+genuinely absent/short synthesis stays at the end-of-resolver rung (the grief/
+relationship #2192 fixtures use null/short abort-envelope synth and never reach
+the ≥200-char contract pre-check), so those stay green.
 
 **Why this matters / how to apply:** any change that broadens advisory recovery,
 the synthesis candidate contract, or non-decision routing must re-run this test —
