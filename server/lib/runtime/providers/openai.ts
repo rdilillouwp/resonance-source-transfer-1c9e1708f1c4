@@ -8,12 +8,18 @@ const replitApiKey  = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
 const directKey     = process.env.OpenAI || process.env.OPENAI_API_KEY;
 
+// Per-call timeout SSOT: both static clients must use resolveProviderCallTimeoutMs()
+// — the same authoritative per-call ceiling Anthropic and Gemini already honor. A
+// hardcoded literal here makes the OpenAI SDK abort BEFORE the per-call
+// AbortController in callOpenAI (which reads resolveProviderCallTimeoutMs() fresh)
+// can fire. That divergence (client 120s vs SSOT 180s) is the self-inflicted
+// "Request timed out" defect: heavy calls were killed 60s early.
 const replitClient = replitApiKey
-  ? new OpenAI({ apiKey: replitApiKey, baseURL: replitBaseURL, maxRetries: 0, timeout: 120_000 })
+  ? new OpenAI({ apiKey: replitApiKey, baseURL: replitBaseURL, maxRetries: 0, timeout: resolveProviderCallTimeoutMs() })
   : null;
 
 const fallbackClient = directKey
-  ? new OpenAI({ apiKey: directKey, maxRetries: 0, timeout: 120_000 })
+  ? new OpenAI({ apiKey: directKey, maxRetries: 0, timeout: resolveProviderCallTimeoutMs() })
   : null;
 
 export const openai = replitClient ?? fallbackClient!;
