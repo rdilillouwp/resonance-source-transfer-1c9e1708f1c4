@@ -1,0 +1,22 @@
+Here’s a single response you can send back to Replit:
+
+Proceed with Step 4 and Step 3a next. Do not begin Steps 5 or 6 yet; those remain gated because they change runtime behavior and require explicit approval after the timeout/transport work is verified.
+
+For the Anthropic model, the canonical default should reflect actual production behavior, not an older constant. If production is currently using claude-sonnet-4-6, then update the SSOT to claude-sonnet-4-6 and centralize all Anthropic model references onto that value. Do not “centralize” by downgrading live behavior to claude-sonnet-4-5.
+
+Also verify that the architecture still preserves the intended provider model fallback chain. The canonical model should simply be the first entry in that chain—not the only model. If the preferred model becomes unavailable, unsupported, or overloaded, the runtime should cascade to the next approved model for that provider. The work here is to centralize the default, not eliminate or bypass fallback behavior.
+
+For Step 3a, reconcile the keepalive transport with the authoritative provider-call timeout. If the global headersTimeout is causing non-streaming OpenAI requests to fail before the provider-call ceiling, correct the transport configuration so the timeout hierarchy is coherent instead of competing. The hierarchy should remain:
+
+Provider call timeout < Phase budget < Coalescer eviction < Watchdog/heartbeat
+
+After Steps 3a and 4 are complete, verify with:
+
+* npx tsc --noEmit
+* Provider timeout regression tests
+* Empirical verification that OpenAI no longer times out because of the transport header timeout
+* Documentation showing the final timeout hierarchy and confirming that the provider fallback chain remains intact.
+
+Once those results are back, we’ll review them before approving Steps 5 and 6.
+
+This keeps the implementation aligned with the architecture you’ve been building: one authoritative default model per provider, an ordered fallback chain beneath it, and one coherent timeout hierarchy instead of competing timeout ceilings.
