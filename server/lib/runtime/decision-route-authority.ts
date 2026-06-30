@@ -723,11 +723,16 @@ export function computeCappedActiveCapabilitySet(
   }
 
   const primaryCap = raw.capabilities.find((c) => c.isPrimary) ?? raw.capabilities[0];
-  const secondaries = raw.capabilities
+  // Stable descending sort by score (raw.capabilities is already in
+  // CANONICAL_CAPABILITY_ORDER, so equal-score ties resolve in canonical order).
+  // Keep the top-(MAX-1) non-primary capabilities; anything past that is dropped
+  // by the cap and recorded in `rationale` below.
+  const sortedSecondaries = raw.capabilities
     .filter((c) => !c.isPrimary)
     .slice()
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_ACTIVE_CAPABILITIES - 1);
+    .sort((a, b) => b.score - a.score);
+  const secondaries = sortedSecondaries.slice(0, MAX_ACTIVE_CAPABILITIES - 1);
+  const droppedSecondaries = sortedSecondaries.slice(MAX_ACTIVE_CAPABILITIES - 1);
 
   const keptFamilies = new Set<RouteFamilyId>([
     primaryCap.routeFamily,
@@ -745,9 +750,21 @@ export function computeCappedActiveCapabilitySet(
   const activePhaseFamilies = CANONICAL_PHASE_FAMILY_ORDER.filter((pf) => phaseFamilySet.has(pf));
 
   const isComposite = activeRouteFamilies.length > 1;
+  // Task #2214 Slice 2: when the cap drops a 4th+ materially-relevant family,
+  // record its relevance in the rationale — route family + score + matched signal
+  // names only (never raw prompt text) — so the capping decision stays auditable.
+  const droppedSuffix =
+    droppedSecondaries.length > 0
+      ? `; dropped (capped to ${MAX_ACTIVE_CAPABILITIES}): ${droppedSecondaries
+          .map(
+            (c) =>
+              `${c.routeFamily} (score=${c.score.toFixed(2)}, signals=[${c.matchedSignals.join(", ")}])`,
+          )
+          .join("; ")}`
+      : "";
   const rationale = isComposite
-    ? `composite capabilities [${activeRouteFamilies.join(", ")}] (primary=${raw.primary}, capped to ${MAX_ACTIVE_CAPABILITIES}); phase families [${activePhaseFamilies.join(", ")}]`
-    : `single capability ${raw.primary}; phase families [${activePhaseFamilies.join(", ")}]`;
+    ? `composite capabilities [${activeRouteFamilies.join(", ")}] (primary=${raw.primary}, capped to ${MAX_ACTIVE_CAPABILITIES}); phase families [${activePhaseFamilies.join(", ")}]${droppedSuffix}`
+    : `single capability ${raw.primary}; phase families [${activePhaseFamilies.join(", ")}]${droppedSuffix}`;
 
   return {
     primary: raw.primary,

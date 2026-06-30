@@ -164,3 +164,12 @@ keys. The merged document is a read-consolidation artifact, NOT a terminal write
 - **Test-justified exports:** `familyFromEvidenceMetadata` + `isCrossActiveCapabilityTension`
   in `ecpe/credibility-engine.ts` are exported solely so the pure 9f decision logic
   can be unit-tested directly without mocking the full storage surface.
+- **publication-state + coherence-resolver are UPSTREAM-satisfied (no composition edit
+  needed):** `decidePublicationState` and `resolveCoherenceDecision` are pure mappers over
+  `refereeBlockingRules` + `structuralFailure`. Legitimate co-presence is suppressed UPSTREAM
+  (R1/R3/R4 + ECPE 9f) so it never becomes a blocking rule id — therefore these mappers
+  certify a co-presence-only session with NO composition-aware change. Contract is locked by
+  guard tests: empty blocking ⇒ certified; a genuine `R4` / `structuralFailure` / `degraded`
+  ⇒ withheld; `safetyBlocked:true` still suppresses the advisory-downgrade escape (hard
+  withhold). **If a future change ever moves co-presence detection out of the upstream gates,
+  these two mappers will need their own active-set exemption** — today they do not.

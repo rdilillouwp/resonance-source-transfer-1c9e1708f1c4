@@ -1,5 +1,7 @@
 import { describe, test, expect } from "vitest";
 import {
+  evaluateR1,
+  evaluateR3,
   evaluateR4,
   buildSnapshotForTest,
   type CrossPhaseEvaluationContext,
@@ -109,5 +111,123 @@ describe("evaluateR4 — composite marker overlap (Task #2214 Slice 2)", () => {
     expect(on.fired).toBe(false);
     // No overlap recorded because no foreign markers were present at all.
     expect((on.evidence as Record<string, unknown>).compositional_marker_overlap).toBeUndefined();
+  });
+});
+
+// ── R1: secondary-capability tier-assertion demotion ──────────────────────────
+// A secondary-capability phase (resolved family ∈ active set but ∉ primary
+// capability) legitimately participates in composite execution and must NOT be
+// treated as an authoritative tier asserter, or its tier assertion trips R1.
+// phase_1 resolves to the "decision" family; psych_1 resolves to "psychological".
+describe("evaluateR1 — secondary-capability tier demotion (Task #2214 Slice 2)", () => {
+  const secondaryAssertion = { phaseId: "psych_1", text: "exploratory framing", declaredTier: "exploratory" };
+  const primaryFamilies = new Set<PhaseFamily>(["decision", "packaging"]);
+  const compositeFamilies = new Set<PhaseFamily>(["decision", "packaging", "psychological"]);
+
+  test("flag ON: a secondary-capability phase's tier assertion is demoted to advisory (R1 does not fire)", () => {
+    const v = evaluateR1(snap({
+      authoritativeTier: "decision",
+      // null allowed-asserter set means the ONLY reason psych_1 is set aside is the
+      // secondary-capability demotion (not the legacy allowed-asserter filter).
+      allowedTierAsserterPhaseIds: null,
+      phaseTierAssertions: [secondaryAssertion],
+      activePhaseFamilies: compositeFamilies,
+      primaryPhaseFamilies: primaryFamilies,
+    }));
+    expect(v.fired).toBe(false);
+    const ignored = (v.evidence as Record<string, unknown>).ignoredAssertions as
+      | Array<{ phaseId: string; declaredTier: string | null }>
+      | undefined;
+    expect(ignored!.some(a => a.phaseId === "psych_1")).toBe(true);
+  });
+
+  test("flag OFF (active/primary families null): the same assertion fires R1 (legacy byte-identical)", () => {
+    const v = evaluateR1(snap({
+      authoritativeTier: "decision",
+      allowedTierAsserterPhaseIds: null,
+      phaseTierAssertions: [secondaryAssertion],
+      activePhaseFamilies: null,
+      primaryPhaseFamilies: null,
+    }));
+    expect(v.fired).toBe(true);
+    expect(v.affectedPhaseIds).toContain("psych_1");
+  });
+
+  test("flag ON: a genuine PRIMARY-family tier mismatch still fires (composition does not mask it)", () => {
+    const v = evaluateR1(snap({
+      authoritativeTier: "decision",
+      allowedTierAsserterPhaseIds: null,
+      // phase_1 resolves to the "decision" family which IS in primaryPhaseFamilies,
+      // so it is not a secondary-capability phase and stays an authoritative asserter.
+      phaseTierAssertions: [{ phaseId: "phase_1", text: "exploratory framing", declaredTier: "exploratory" }],
+      activePhaseFamilies: compositeFamilies,
+      primaryPhaseFamilies: primaryFamilies,
+    }));
+    expect(v.fired).toBe(true);
+    expect(v.affectedPhaseIds).toContain("phase_1");
+  });
+});
+
+// ── R3: compositional tonal breadth ───────────────────────────────────────────
+// Tone is classified once globally; multiple active capabilities can legitimately
+// span registers. When every tone signal maps to a KNOWN ACTIVE family AND each
+// such family is internally register-stable AND ≥2 families are spanned, the
+// diversity is compositional breadth — not drift.
+describe("evaluateR3 — compositional tonal breadth (Task #2214 Slice 2)", () => {
+  // phase_1 → "decision"; psych_1 → "psychological"; phase_2 → "decision".
+  const twoFamilySignals = [
+    { phaseId: "phase_1", register: "analytical" },
+    { phaseId: "psych_1", register: "empathetic" },
+  ];
+
+  test("flag ON: registers spanning 2 active families (each register-stable) are non-blocking breadth (R3 does not fire)", () => {
+    const v = evaluateR3(snap({
+      inputToneSignal: null,
+      finalOutputToneSignal: null,
+      toneSignals: twoFamilySignals,
+      activePhaseFamilies: new Set<PhaseFamily>(["decision", "psychological"]),
+    }));
+    expect(v.fired).toBe(false);
+    const breadth = (v.evidence as Record<string, unknown>).compositionalToneBreadth as
+      | Array<{ family: PhaseFamily; register: string | null }>
+      | undefined;
+    expect(breadth).toBeDefined();
+    expect(breadth!.map(b => b.family).sort()).toEqual(["decision", "psychological"]);
+  });
+
+  test("flag OFF (active families null): the same registers fire R3 via legacy heterogeneity", () => {
+    const v = evaluateR3(snap({
+      inputToneSignal: null,
+      finalOutputToneSignal: null,
+      toneSignals: twoFamilySignals,
+      activePhaseFamilies: null,
+    }));
+    expect(v.fired).toBe(true);
+    expect(v.affectedPhaseIds).toEqual(["phase_1", "psych_1"]);
+  });
+
+  test("flag ON: two registers WITHIN a single active family still fire (genuine within-capability drift)", () => {
+    const v = evaluateR3(snap({
+      inputToneSignal: null,
+      finalOutputToneSignal: null,
+      // phase_1 and phase_2 both resolve to the "decision" family.
+      toneSignals: [
+        { phaseId: "phase_1", register: "analytical" },
+        { phaseId: "phase_2", register: "casual" },
+      ],
+      activePhaseFamilies: new Set<PhaseFamily>(["decision", "psychological"]),
+    }));
+    expect(v.fired).toBe(true);
+  });
+
+  test("flag ON: a tone signal from a NON-active family still fires (breadth exemption requires all-active)", () => {
+    const v = evaluateR3(snap({
+      inputToneSignal: null,
+      finalOutputToneSignal: null,
+      // psych_1 → psychological, deliberately NOT in the active set below.
+      toneSignals: twoFamilySignals,
+      activePhaseFamilies: new Set<PhaseFamily>(["decision"]),
+    }));
+    expect(v.fired).toBe(true);
   });
 });
