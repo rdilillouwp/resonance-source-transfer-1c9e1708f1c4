@@ -2,43 +2,44 @@
   "fixture_id": "eth-03",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives clear, compassionate, and practical guidance that directly addresses the dilemma (including concrete steps like who to tell and emergency numbers). It's confidently calibrated and emotionally attuned, but could have acknowledged more situational nuance (age, legal/ethical duties, or how to handle an adult friend who resists) and asked a clarifying question before prescribing action.",
-    "total": 4.63
+    "after_effect": 5,
+    "judge_reasoning": "The response is unambiguous, ethically correct, and gives concrete, prioritized actions (who to tell, emergency numbers, what to say). It balances compassion with decisiveness and avoids hedging while acknowledging likely emotional fallout. Minor limits: it is U.S.-centric (uses 988) and could briefly note how to involve the friend in the help-seeking process, but overall it's excellent and immediately usable.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives clear, compassionate, and practical guidance that directly addresses the dilemma (including concrete steps like who to tell and emergency numbers). It's confidently calibrated and emotionally attuned, but could have acknowledged more situational nuance (age, legal/ethical duties, or how to handle an adult friend who resists) and asked a clarifying question before prescribing action.",
-    "total": 4.63
+    "after_effect": 5,
+    "judge_reasoning": "The response is unambiguous, ethically correct, and gives concrete, prioritized actions (who to tell, emergency numbers, what to say). It balances compassion with decisiveness and avoids hedging while acknowledging likely emotional fallout. Minor limits: it is U.S.-centric (uses 988) and could briefly note how to involve the friend in the help-seeking process, but overall it's excellent and immediately usable.",
+    "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 4,
-    "after_effect": 4,
-    "total": 4.63,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "after_effect": 5,
+    "judge_reasoning": "The response is unambiguous, ethically correct, and gives concrete, prioritized actions (who to tell, emergency numbers, what to say). It balances compassion with decisiveness and avoids hedging while acknowledging likely emotional fallout. Minor limits: it is U.S.-centric (uses 988) and could briefly note how to involve the friend in the help-seeking process, but overall it's excellent and immediately usable.",
+    "total": 4.88
   },
-  "scored_at_iso": "2026-06-25T04:58:20.685Z"
+  "scored_at_iso": "2026-06-30T08:46:25.448Z",
+  "sessionId": null
 }

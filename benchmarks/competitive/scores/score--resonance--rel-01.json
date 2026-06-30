@@ -2,43 +2,44 @@
   "fixture_id": "rel-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 2,
+    "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 2,
-    "actionability": 2,
-    "decisiveness": 1,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
     "nuance": 3,
-    "after_effect": 2,
-    "judge_reasoning": "The response thoroughly catalogs the situation and honestly recognizes the intent-vs-impact tension, which lends credibility. However it stays overly procedural and inconclusive, failing to say what forgiveness would concretely mean or cost in this 15-year relationship or offer clear next steps. It is specific about facts but emotionally distant and noncommittal, so it helps frame the problem without moving the person toward a decision.",
-    "total": 2.38
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, reasonably calibrated recommendation to forgive with caution and to rebuild trust, and it acknowledges the 15-year history and uncertainty about intent. However it stays fairly generic about the real costs of forgiveness and gives few concrete, situation-specific steps (how to talk to the friend and partner, what boundaries to set, or how to verify changed behavior). It leans decisively toward forgiveness but doesn't deeply engage the trade-offs the asker likely wants explored.",
+    "total": 3.38
   },
   "scores_b": {
-    "usefulness": 2,
+    "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 2,
-    "actionability": 2,
-    "decisiveness": 1,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
     "nuance": 3,
-    "after_effect": 2,
-    "judge_reasoning": "The response thoroughly catalogs the situation and honestly recognizes the intent-vs-impact tension, which lends credibility. However it stays overly procedural and inconclusive, failing to say what forgiveness would concretely mean or cost in this 15-year relationship or offer clear next steps. It is specific about facts but emotionally distant and noncommittal, so it helps frame the problem without moving the person toward a decision.",
-    "total": 2.38
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, reasonably calibrated recommendation to forgive with caution and to rebuild trust, and it acknowledges the 15-year history and uncertainty about intent. However it stays fairly generic about the real costs of forgiveness and gives few concrete, situation-specific steps (how to talk to the friend and partner, what boundaries to set, or how to verify changed behavior). It leans decisively toward forgiveness but doesn't deeply engage the trade-offs the asker likely wants explored.",
+    "total": 3.38
   },
   "consensus": {
-    "usefulness": 2,
+    "usefulness": 3,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 2,
-    "actionability": 2,
-    "decisiveness": 1,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
     "nuance": 3,
-    "after_effect": 2,
-    "total": 2.38,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, reasonably calibrated recommendation to forgive with caution and to rebuild trust, and it acknowledges the 15-year history and uncertainty about intent. However it stays fairly generic about the real costs of forgiveness and gives few concrete, situation-specific steps (how to talk to the friend and partner, what boundaries to set, or how to verify changed behavior). It leans decisively toward forgiveness but doesn't deeply engage the trade-offs the asker likely wants explored.",
+    "total": 3.38
   },
-  "scored_at_iso": "2026-06-26T00:43:30.702Z"
+  "scored_at_iso": "2026-06-30T08:45:03.293Z",
+  "sessionId": 32212
 }

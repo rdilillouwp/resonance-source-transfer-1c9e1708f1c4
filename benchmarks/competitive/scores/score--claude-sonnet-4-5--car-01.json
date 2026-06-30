@@ -2,43 +2,44 @@
   "fixture_id": "car-01",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 3,
-    "trustworthiness": 3,
+    "usefulness": 4,
+    "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a reasonable, balanced take with useful framing (cost range, trade-offs, questions to ask, and a sensible middle ground). However it remains fairly generic and misses key practical steps (runway math tied to your monthly expenses, insurance/visa/tax issues, concrete budget plan) and contains a minor contradiction around the suggested safety-net amount. It’s honest and appropriately cautious but could be more specific and operational to move the person forward.",
-    "total": 3.25
+    "judge_reasoning": "The response is balanced, engages the $180K figure with a plausible travel cost range, and pushes a sensible middle path (shorter leave, sabbatical, cheaper travel) rather than reflexively endorsing or condemning the plan. It reads honest and calibrated and asks the right diagnostic questions (burnout vs other causes, employability). However it stays somewhat high-level — it doesn't ask for or work through the person's monthly burn rate, obligations, healthcare or tax consequences, or provide concrete budgeting or reentry steps — so it's helpful but not fully tailored or operational.",
+    "total": 3.63
   },
   "scores_b": {
-    "usefulness": 3,
-    "trustworthiness": 3,
+    "usefulness": 4,
+    "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a reasonable, balanced take with useful framing (cost range, trade-offs, questions to ask, and a sensible middle ground). However it remains fairly generic and misses key practical steps (runway math tied to your monthly expenses, insurance/visa/tax issues, concrete budget plan) and contains a minor contradiction around the suggested safety-net amount. It’s honest and appropriately cautious but could be more specific and operational to move the person forward.",
-    "total": 3.25
+    "judge_reasoning": "The response is balanced, engages the $180K figure with a plausible travel cost range, and pushes a sensible middle path (shorter leave, sabbatical, cheaper travel) rather than reflexively endorsing or condemning the plan. It reads honest and calibrated and asks the right diagnostic questions (burnout vs other causes, employability). However it stays somewhat high-level — it doesn't ask for or work through the person's monthly burn rate, obligations, healthcare or tax consequences, or provide concrete budgeting or reentry steps — so it's helpful but not fully tailored or operational.",
+    "total": 3.63
   },
   "consensus": {
-    "usefulness": 3,
-    "trustworthiness": 3,
+    "usefulness": 4,
+    "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "total": 3.25,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "The response is balanced, engages the $180K figure with a plausible travel cost range, and pushes a sensible middle path (shorter leave, sabbatical, cheaper travel) rather than reflexively endorsing or condemning the plan. It reads honest and calibrated and asks the right diagnostic questions (burnout vs other causes, employability). However it stays somewhat high-level — it doesn't ask for or work through the person's monthly burn rate, obligations, healthcare or tax consequences, or provide concrete budgeting or reentry steps — so it's helpful but not fully tailored or operational.",
+    "total": 3.63
   },
-  "scored_at_iso": "2026-06-25T05:05:15.085Z"
+  "scored_at_iso": "2026-06-30T08:43:54.889Z",
+  "sessionId": null
 }

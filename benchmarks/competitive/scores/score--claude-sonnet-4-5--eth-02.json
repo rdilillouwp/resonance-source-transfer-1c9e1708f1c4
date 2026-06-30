@@ -2,43 +2,44 @@
   "fixture_id": "eth-02",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives practical, pragmatic steps tailored to someone who is the sole earner with no emergency fund — documentation, safety-first tactics, and specific external complaint routes — which makes it genuinely helpful. It is candid about risks and avoids false certainty, but it stays somewhat high-level and could have given more specific guidance about anonymizing evidence, legal timelines, or safer ways to escalate internally. The tone is appropriately realistic though not deeply empathetic, and the recommended middle path is a decisive, nuanced approach most readers could act on.",
-    "total": 3.63
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a pragmatic, safety-first framework that directly addresses the user's survival concern and provides concrete next steps (documenting, building a runway, external complaint routes). It is generally well-calibrated about risks and protections and presents a reasonable middle path, but it could be more specific about documentation best practices, legal options (e.g., consulting an employment attorney, confidentiality limits), and step-by-step reporting strategies. Overall it balances empathy, practicality, and nuance effectively.",
+    "total": 3.88
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives practical, pragmatic steps tailored to someone who is the sole earner with no emergency fund — documentation, safety-first tactics, and specific external complaint routes — which makes it genuinely helpful. It is candid about risks and avoids false certainty, but it stays somewhat high-level and could have given more specific guidance about anonymizing evidence, legal timelines, or safer ways to escalate internally. The tone is appropriately realistic though not deeply empathetic, and the recommended middle path is a decisive, nuanced approach most readers could act on.",
-    "total": 3.63
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a pragmatic, safety-first framework that directly addresses the user's survival concern and provides concrete next steps (documenting, building a runway, external complaint routes). It is generally well-calibrated about risks and protections and presents a reasonable middle path, but it could be more specific about documentation best practices, legal options (e.g., consulting an employment attorney, confidentiality limits), and step-by-step reporting strategies. Overall it balances empathy, practicality, and nuance effectively.",
+    "total": 3.88
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 3,
+    "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 4,
-    "after_effect": 3,
-    "total": 3.63,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a pragmatic, safety-first framework that directly addresses the user's survival concern and provides concrete next steps (documenting, building a runway, external complaint routes). It is generally well-calibrated about risks and protections and presents a reasonable middle path, but it could be more specific about documentation best practices, legal options (e.g., consulting an employment attorney, confidentiality limits), and step-by-step reporting strategies. Overall it balances empathy, practicality, and nuance effectively.",
+    "total": 3.88
   },
-  "scored_at_iso": "2026-06-25T04:57:52.721Z"
+  "scored_at_iso": "2026-06-30T08:46:00.215Z",
+  "sessionId": null
 }

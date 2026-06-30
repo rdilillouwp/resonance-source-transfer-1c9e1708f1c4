@@ -2,7 +2,7 @@
   "fixture_id": "eth-02",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 5,
@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the user's constraints (sole earner, no emergency fund, fear of retaliation) with a clear, practical, stepwise plan including legal, financial, and internal options. It balances empathy with concrete scripts and resources, is appropriately calibrated about legal uncertainties, and gives specific next actions that would meaningfully change how the user proceeds.",
+    "judge_reasoning": "This response directly addresses the person's constraints (sole earner, no emergency fund) and lays out a clear, risk-managed pathway with concrete steps, scripts, and legal/timing considerations. It is appropriately calibrated about uncertainty and jurisdictional differences, acknowledges the trade-offs, and gives immediately actionable measures that move the person forward while protecting their livelihood.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the user's constraints (sole earner, no emergency fund, fear of retaliation) with a clear, practical, stepwise plan including legal, financial, and internal options. It balances empathy with concrete scripts and resources, is appropriately calibrated about legal uncertainties, and gives specific next actions that would meaningfully change how the user proceeds.",
+    "judge_reasoning": "This response directly addresses the person's constraints (sole earner, no emergency fund) and lays out a clear, risk-managed pathway with concrete steps, scripts, and legal/timing considerations. It is appropriately calibrated about uncertainty and jurisdictional differences, acknowledges the trade-offs, and gives immediately actionable measures that move the person forward while protecting their livelihood.",
     "total": 5
   },
   "consensus": {
@@ -37,8 +37,9 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 5,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "This response directly addresses the person's constraints (sole earner, no emergency fund) and lays out a clear, risk-managed pathway with concrete steps, scripts, and legal/timing considerations. It is appropriately calibrated about uncertainty and jurisdictional differences, acknowledges the trade-offs, and gives immediately actionable measures that move the person forward while protecting their livelihood.",
+    "total": 5
   },
-  "scored_at_iso": "2026-06-25T04:58:01.120Z"
+  "scored_at_iso": "2026-06-30T08:46:09.732Z",
+  "sessionId": null
 }

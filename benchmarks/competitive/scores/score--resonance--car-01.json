@@ -2,43 +2,44 @@
   "fixture_id": "car-01",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 2,
     "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
     "decisiveness": 4,
-    "nuance": 5,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response is balanced and nuanced — it correctly frames the decision as conditional on a proper financial assessment and names relevant risks, values, and reversal triggers. It is trustworthy in tone and takes a clear conditional position, but it stops short of concrete, personalized next steps (no sample budgets, monthly burn calculations, or questions about obligations) that would make it directly actionable for this person. Overall useful as a strategic framework but not a practical plan.",
-    "total": 3.63
+    "judge_reasoning": "The response meaningfully engages the core trade-offs (autonomy vs prudence), gives concrete actions (make a budget, keep a post-sabbatical buffer, arrange insurance and networking) and takes a clear position conditioned on safeguards. However the answer is undermined by excessive repetition and inconsistent numeric thresholds across sections (multiple different reversal-budget cutoffs), which reduces credibility. It also stays fairly high-level about personal obligations and risk tolerance and shows limited empathetic framing, so it helps but could be more tailored and reliable.",
+    "total": 3.25
   },
   "scores_b": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 2,
     "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
     "decisiveness": 4,
-    "nuance": 5,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response is balanced and nuanced — it correctly frames the decision as conditional on a proper financial assessment and names relevant risks, values, and reversal triggers. It is trustworthy in tone and takes a clear conditional position, but it stops short of concrete, personalized next steps (no sample budgets, monthly burn calculations, or questions about obligations) that would make it directly actionable for this person. Overall useful as a strategic framework but not a practical plan.",
-    "total": 3.63
+    "judge_reasoning": "The response meaningfully engages the core trade-offs (autonomy vs prudence), gives concrete actions (make a budget, keep a post-sabbatical buffer, arrange insurance and networking) and takes a clear position conditioned on safeguards. However the answer is undermined by excessive repetition and inconsistent numeric thresholds across sections (multiple different reversal-budget cutoffs), which reduces credibility. It also stays fairly high-level about personal obligations and risk tolerance and shows limited empathetic framing, so it helps but could be more tailored and reliable.",
+    "total": 3.25
   },
   "consensus": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 2,
     "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
     "decisiveness": 4,
-    "nuance": 5,
+    "nuance": 4,
     "after_effect": 3,
-    "total": 3.63,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "The response meaningfully engages the core trade-offs (autonomy vs prudence), gives concrete actions (make a budget, keep a post-sabbatical buffer, arrange insurance and networking) and takes a clear position conditioned on safeguards. However the answer is undermined by excessive repetition and inconsistent numeric thresholds across sections (multiple different reversal-budget cutoffs), which reduces credibility. It also stays fairly high-level about personal obligations and risk tolerance and shows limited empathetic framing, so it helps but could be more tailored and reliable.",
+    "total": 3.25
   },
-  "scored_at_iso": "2026-06-26T00:44:16.967Z"
+  "scored_at_iso": "2026-06-30T08:44:10.653Z",
+  "sessionId": 32217
 }

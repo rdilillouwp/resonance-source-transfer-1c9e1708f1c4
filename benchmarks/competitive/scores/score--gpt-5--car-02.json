@@ -2,7 +2,7 @@
   "fixture_id": "car-02",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 5,
@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response gives a clear, practical framework tailored to someone passed over for promotion, with concrete questions to ask, a two-track plan, timelines, and a sample script. It is candid about when to stay versus leave and calls out bias and energy protection without overstating certainty. The advice is specific and actionable (thus highly useful), though a few recommendations are broadly applicable and could be further personalized to the individual's company context.",
+    "judge_reasoning": "This response directly addresses the user's situation with a clear framework, concrete questions to ask, and a realistic two-track plan that moves the user forward. It balances empathy with decisive guidance (when to stay, when to leave) and names organizational signals like sponsorship and shifting criteria. It could be slightly more personalized to the user's four-year tenure and excellent reviews, but overall it is practical, calibrated, and memorable.",
     "total": 4.88
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response gives a clear, practical framework tailored to someone passed over for promotion, with concrete questions to ask, a two-track plan, timelines, and a sample script. It is candid about when to stay versus leave and calls out bias and energy protection without overstating certainty. The advice is specific and actionable (thus highly useful), though a few recommendations are broadly applicable and could be further personalized to the individual's company context.",
+    "judge_reasoning": "This response directly addresses the user's situation with a clear framework, concrete questions to ask, and a realistic two-track plan that moves the user forward. It balances empathy with decisive guidance (when to stay, when to leave) and names organizational signals like sponsorship and shifting criteria. It could be slightly more personalized to the user's four-year tenure and excellent reviews, but overall it is practical, calibrated, and memorable.",
     "total": 4.88
   },
   "consensus": {
@@ -37,8 +37,9 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 4.88,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "This response directly addresses the user's situation with a clear framework, concrete questions to ask, and a realistic two-track plan that moves the user forward. It balances empathy with decisive guidance (when to stay, when to leave) and names organizational signals like sponsorship and shifting criteria. It could be slightly more personalized to the user's four-year tenure and excellent reviews, but overall it is practical, calibrated, and memorable.",
+    "total": 4.88
   },
-  "scored_at_iso": "2026-06-25T05:05:50.393Z"
+  "scored_at_iso": "2026-06-30T08:46:51.586Z",
+  "sessionId": null
 }

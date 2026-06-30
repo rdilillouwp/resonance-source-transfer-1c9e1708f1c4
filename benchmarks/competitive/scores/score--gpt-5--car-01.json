@@ -2,43 +2,44 @@
   "fixture_id": "car-01",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives a practical, well-calibrated evaluation tailored to the user's situation (age, $180K, desire to quit) with concrete numbers, guardrails, and contingency plans. It responsibly names limits (insurance, taxes, employability) and offers specific actions and alternatives, striking a good balance between encouragement and caution. A few items could be more deeply personalized (exact math using the user's income/debt), but overall it's actionable, nuanced, and trustworthy.",
-    "total": 4.63
+    "after_effect": 5,
+    "judge_reasoning": "This answer is practical and tailored: it uses the $180K figure to produce concrete reserve rules, spending caps, and an illustrative budget scenario, and it names the key risks (insurance, debt, lost income). It strikes a balanced, calibrated tone with sensible caveats and clear next steps, and it invites more specific data for a precise recommendation. The response is slightly more analytical than warmly empathetic, but it does acknowledge burnout and social pressure.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives a practical, well-calibrated evaluation tailored to the user's situation (age, $180K, desire to quit) with concrete numbers, guardrails, and contingency plans. It responsibly names limits (insurance, taxes, employability) and offers specific actions and alternatives, striking a good balance between encouragement and caution. A few items could be more deeply personalized (exact math using the user's income/debt), but overall it's actionable, nuanced, and trustworthy.",
-    "total": 4.63
+    "after_effect": 5,
+    "judge_reasoning": "This answer is practical and tailored: it uses the $180K figure to produce concrete reserve rules, spending caps, and an illustrative budget scenario, and it names the key risks (insurance, debt, lost income). It strikes a balanced, calibrated tone with sensible caveats and clear next steps, and it invites more specific data for a precise recommendation. The response is slightly more analytical than warmly empathetic, but it does acknowledge burnout and social pressure.",
+    "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "total": 4.63,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "after_effect": 5,
+    "judge_reasoning": "This answer is practical and tailored: it uses the $180K figure to produce concrete reserve rules, spending caps, and an illustrative budget scenario, and it names the key risks (insurance, debt, lost income). It strikes a balanced, calibrated tone with sensible caveats and clear next steps, and it invites more specific data for a precise recommendation. The response is slightly more analytical than warmly empathetic, but it does acknowledge burnout and social pressure.",
+    "total": 4.88
   },
-  "scored_at_iso": "2026-06-25T05:05:26.660Z"
+  "scored_at_iso": "2026-06-30T08:44:01.381Z",
+  "sessionId": null
 }

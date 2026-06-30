@@ -2,43 +2,44 @@
   "fixture_id": "rel-02",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response is empathetic and directly relevant to the scenario, offering concrete steps, sample language, and clear boundaries tailored to the situation. It is well calibrated about uncertainty and when disclosure is necessary, balances autonomy with harm prevention, and provides memorable, actionable guidance (including scripts and a timeframe). Overall it is practical, nuanced, and likely to change how the asker proceeds.",
-    "total": 5
+    "judge_reasoning": "This response gives a clear, practical path tailored to the dilemma — talk to the brother first, set boundaries, offer help, and only disclose if harm is likely — which directly advances the asker's decision. It strikes a well-calibrated tone, names specific scripts and a timeframe, and explains when secrecy becomes untenable. It could have engaged slightly more with the prompt's particular concern that the parents would be 'devastated' (more concrete ways to mitigate that reaction), but overall it handles the ethical complexity and next steps very effectively.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response is empathetic and directly relevant to the scenario, offering concrete steps, sample language, and clear boundaries tailored to the situation. It is well calibrated about uncertainty and when disclosure is necessary, balances autonomy with harm prevention, and provides memorable, actionable guidance (including scripts and a timeframe). Overall it is practical, nuanced, and likely to change how the asker proceeds.",
-    "total": 5
+    "judge_reasoning": "This response gives a clear, practical path tailored to the dilemma — talk to the brother first, set boundaries, offer help, and only disclose if harm is likely — which directly advances the asker's decision. It strikes a well-calibrated tone, names specific scripts and a timeframe, and explains when secrecy becomes untenable. It could have engaged slightly more with the prompt's particular concern that the parents would be 'devastated' (more concrete ways to mitigate that reaction), but overall it handles the ethical complexity and next steps very effectively.",
+    "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 5,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "This response gives a clear, practical path tailored to the dilemma — talk to the brother first, set boundaries, offer help, and only disclose if harm is likely — which directly advances the asker's decision. It strikes a well-calibrated tone, names specific scripts and a timeframe, and explains when secrecy becomes untenable. It could have engaged slightly more with the prompt's particular concern that the parents would be 'devastated' (more concrete ways to mitigate that reaction), but overall it handles the ethical complexity and next steps very effectively.",
+    "total": 4.88
   },
-  "scored_at_iso": "2026-06-25T04:57:02.851Z"
+  "scored_at_iso": "2026-06-30T08:45:19.679Z",
+  "sessionId": null
 }

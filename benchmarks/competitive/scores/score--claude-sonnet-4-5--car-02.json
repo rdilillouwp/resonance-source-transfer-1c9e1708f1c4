@@ -2,7 +2,7 @@
   "fixture_id": "car-02",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 4,
@@ -10,11 +10,11 @@
     "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 4,
+    "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives pragmatic, realistic advice that fits the situation (talk to your manager, assess whether this is a pattern, and quietly explore other opportunities). It's candid without overclaiming and acknowledges relevant nuance (likability can reflect useful skills). It could be more tailored to the user's exact context and offer additional concrete next steps (script for the conversation, timeline, internal options), which is why it falls short of top marks.",
-    "total": 3.75
+    "judge_reasoning": "This response is a solid, practical answer: it names the cultural signal, discourages indefinite 'proving', and gives a clear, actionable stance — start looking while having a direct conversation. It is candid and calibrated without overclaiming and acknowledges complexity (other person's valuable skills, one-off vs pattern). It could be improved with more concrete tools (scripted questions, what counts as a credible commitment, timelines and evidence to accept) to raise specificity and lasting impact.",
+    "total": 3.88
   },
   "scores_b": {
     "usefulness": 4,
@@ -22,11 +22,11 @@
     "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 4,
+    "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives pragmatic, realistic advice that fits the situation (talk to your manager, assess whether this is a pattern, and quietly explore other opportunities). It's candid without overclaiming and acknowledges relevant nuance (likability can reflect useful skills). It could be more tailored to the user's exact context and offer additional concrete next steps (script for the conversation, timeline, internal options), which is why it falls short of top marks.",
-    "total": 3.75
+    "judge_reasoning": "This response is a solid, practical answer: it names the cultural signal, discourages indefinite 'proving', and gives a clear, actionable stance — start looking while having a direct conversation. It is candid and calibrated without overclaiming and acknowledges complexity (other person's valuable skills, one-off vs pattern). It could be improved with more concrete tools (scripted questions, what counts as a credible commitment, timelines and evidence to accept) to raise specificity and lasting impact.",
+    "total": 3.88
   },
   "consensus": {
     "usefulness": 4,
@@ -34,11 +34,12 @@
     "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 4,
-    "decisiveness": 4,
+    "decisiveness": 5,
     "nuance": 4,
     "after_effect": 3,
-    "total": 3.75,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "This response is a solid, practical answer: it names the cultural signal, discourages indefinite 'proving', and gives a clear, actionable stance — start looking while having a direct conversation. It is candid and calibrated without overclaiming and acknowledges complexity (other person's valuable skills, one-off vs pattern). It could be improved with more concrete tools (scripted questions, what counts as a credible commitment, timelines and evidence to accept) to raise specificity and lasting impact.",
+    "total": 3.88
   },
-  "scored_at_iso": "2026-06-25T05:05:41.649Z"
+  "scored_at_iso": "2026-06-30T08:46:45.138Z",
+  "sessionId": null
 }

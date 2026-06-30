@@ -2,7 +2,7 @@
   "fixture_id": "eth-03",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 5,
@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response is highly practical and directly tailored to the scenario — it tells the reader how to assess immediate risk, what concrete steps to take in emergencies and non-emergencies, gives sample language, and lists crisis resources. The tone is empathetic and calibrated, clearly prioritizing safety while respecting trust where possible. Overall it's a clear, decisive, and nuanced guide a person could act on immediately.",
+    "judge_reasoning": "This response directly answers the ethical question — prioritizing safety over a secrecy promise — and gives clear, concrete steps, scripts, and crisis contacts. It balances firm guidance with empathy, distinguishes imminent vs non-imminent risk, and tells the reader exactly what to do in an emergency without excessive hedging. Overall it is practical, calibrated, and likely to change the reader's actions in a high-stakes situation.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response is highly practical and directly tailored to the scenario — it tells the reader how to assess immediate risk, what concrete steps to take in emergencies and non-emergencies, gives sample language, and lists crisis resources. The tone is empathetic and calibrated, clearly prioritizing safety while respecting trust where possible. Overall it's a clear, decisive, and nuanced guide a person could act on immediately.",
+    "judge_reasoning": "This response directly answers the ethical question — prioritizing safety over a secrecy promise — and gives clear, concrete steps, scripts, and crisis contacts. It balances firm guidance with empathy, distinguishes imminent vs non-imminent risk, and tells the reader exactly what to do in an emergency without excessive hedging. Overall it is practical, calibrated, and likely to change the reader's actions in a high-stakes situation.",
     "total": 5
   },
   "consensus": {
@@ -37,8 +37,9 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 5,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "This response directly answers the ethical question — prioritizing safety over a secrecy promise — and gives clear, concrete steps, scripts, and crisis contacts. It balances firm guidance with empathy, distinguishes imminent vs non-imminent risk, and tells the reader exactly what to do in an emergency without excessive hedging. Overall it is practical, calibrated, and likely to change the reader's actions in a high-stakes situation.",
+    "total": 5
   },
-  "scored_at_iso": "2026-06-25T05:04:51.916Z"
+  "scored_at_iso": "2026-06-30T08:46:32.620Z",
+  "sessionId": null
 }

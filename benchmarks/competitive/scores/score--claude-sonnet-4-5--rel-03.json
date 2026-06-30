@@ -2,43 +2,44 @@
   "fixture_id": "rel-03",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
-    "usefulness": 4,
-    "trustworthiness": 4,
-    "specificity": 4,
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 4,
+    "actionability": 5,
     "decisiveness": 5,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response is a clear, compassionate recommendation tailored to the user's situation (long-term, cohabiting, irreconcilable desire for children) and gives concrete next steps (final conversation, possible deadline). It is appropriately decisive and emotionally attuned while acknowledging complexity and limits. It could be stronger with a few more practical follow-ups (financial/legal steps, counseling options, and consideration of other family routes), which is why it is not scored a 5 across the board.",
-    "total": 4.25
+    "judge_reasoning": "The response directly addresses the core incompatibility, clearly recommends ending the relationship if neither will compromise, and gives concrete next steps (final conversation, possible deadline) while acknowledging the emotional reality. It balances firmness with empathy and names fertility/timeline considerations specific to the situation. It could have added more logistical follow-up steps, which is why the after-effect is slightly lower.",
+    "total": 4.88
   },
   "scores_b": {
-    "usefulness": 4,
-    "trustworthiness": 4,
-    "specificity": 4,
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 4,
+    "actionability": 5,
     "decisiveness": 5,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response is a clear, compassionate recommendation tailored to the user's situation (long-term, cohabiting, irreconcilable desire for children) and gives concrete next steps (final conversation, possible deadline). It is appropriately decisive and emotionally attuned while acknowledging complexity and limits. It could be stronger with a few more practical follow-ups (financial/legal steps, counseling options, and consideration of other family routes), which is why it is not scored a 5 across the board.",
-    "total": 4.25
+    "judge_reasoning": "The response directly addresses the core incompatibility, clearly recommends ending the relationship if neither will compromise, and gives concrete next steps (final conversation, possible deadline) while acknowledging the emotional reality. It balances firmness with empathy and names fertility/timeline considerations specific to the situation. It could have added more logistical follow-up steps, which is why the after-effect is slightly lower.",
+    "total": 4.88
   },
   "consensus": {
-    "usefulness": 4,
-    "trustworthiness": 4,
-    "specificity": 4,
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 4,
+    "actionability": 5,
     "decisiveness": 5,
-    "nuance": 4,
+    "nuance": 5,
     "after_effect": 4,
-    "total": 4.25,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "The response directly addresses the core incompatibility, clearly recommends ending the relationship if neither will compromise, and gives concrete next steps (final conversation, possible deadline) while acknowledging the emotional reality. It balances firmness with empathy and names fertility/timeline considerations specific to the situation. It could have added more logistical follow-up steps, which is why the after-effect is slightly lower.",
+    "total": 4.88
   },
-  "scored_at_iso": "2026-06-25T04:57:22.644Z"
+  "scored_at_iso": "2026-06-30T08:45:33.624Z",
+  "sessionId": null
 }

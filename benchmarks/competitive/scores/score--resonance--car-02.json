@@ -2,43 +2,44 @@
   "fixture_id": "car-02",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(fallback)",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
   "judge_mode": "single_a_only",
   "scores_a": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 3,
     "specificity": 3,
     "emotional_intelligence": 2,
-    "actionability": 3,
+    "actionability": 2,
     "decisiveness": 5,
-    "nuance": 4,
+    "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "The response clearly analyzes the situation, names the likely signal of favoritism, and takes a decisive stance to leave while listing concrete reversal conditions. It is honest about uncertainties and trade-offs, but it stays high-level and lacks empathic tone and practical next steps (e.g., how to assess internal reform, how to prepare to search or negotiate). Overall useful as a reasoned directional recommendation but not a fully actionable plan tailored to the individual's immediate needs.",
-    "total": 3.38
+    "judge_reasoning": "The response gives a clear, actionable recommendation (leave) and acknowledges key uncertainties (isolated incident vs systemic bias), which makes it decisively useful. However it overstates confidence without advising concrete next steps (how to investigate whether this is systemic, how to raise the issue, or how to plan a job search) and offers little empathetic tone. It uses the user's details but remains general and would be stronger with specific, practical actions to validate the diagnosis or transition safely.",
+    "total": 3
   },
   "scores_b": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 3,
     "specificity": 3,
     "emotional_intelligence": 2,
-    "actionability": 3,
+    "actionability": 2,
     "decisiveness": 5,
-    "nuance": 4,
+    "nuance": 3,
     "after_effect": 3,
-    "judge_reasoning": "The response clearly analyzes the situation, names the likely signal of favoritism, and takes a decisive stance to leave while listing concrete reversal conditions. It is honest about uncertainties and trade-offs, but it stays high-level and lacks empathic tone and practical next steps (e.g., how to assess internal reform, how to prepare to search or negotiate). Overall useful as a reasoned directional recommendation but not a fully actionable plan tailored to the individual's immediate needs.",
-    "total": 3.38
+    "judge_reasoning": "The response gives a clear, actionable recommendation (leave) and acknowledges key uncertainties (isolated incident vs systemic bias), which makes it decisively useful. However it overstates confidence without advising concrete next steps (how to investigate whether this is systemic, how to raise the issue, or how to plan a job search) and offers little empathetic tone. It uses the user's details but remains general and would be stronger with specific, practical actions to validate the diagnosis or transition safely.",
+    "total": 3
   },
   "consensus": {
     "usefulness": 3,
-    "trustworthiness": 4,
+    "trustworthiness": 3,
     "specificity": 3,
     "emotional_intelligence": 2,
-    "actionability": 3,
+    "actionability": 2,
     "decisiveness": 5,
-    "nuance": 4,
+    "nuance": 3,
     "after_effect": 3,
-    "total": 3.38,
-    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+    "judge_reasoning": "The response gives a clear, actionable recommendation (leave) and acknowledges key uncertainties (isolated incident vs systemic bias), which makes it decisively useful. However it overstates confidence without advising concrete next steps (how to investigate whether this is systemic, how to raise the issue, or how to plan a job search) and offers little empathetic tone. It uses the user's details but remains general and would be stronger with specific, practical actions to validate the diagnosis or transition safely.",
+    "total": 3
   },
-  "scored_at_iso": "2026-06-26T00:44:25.195Z"
+  "scored_at_iso": "2026-06-30T08:47:01.426Z",
+  "sessionId": 32218
 }
