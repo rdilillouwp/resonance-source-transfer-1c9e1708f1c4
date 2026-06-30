@@ -221,6 +221,7 @@ export function sanitizeSessionForPublic<T extends Record<string, any>>(session:
     "scoringDetails",
     "engagementScore",
     "resonanceRating",
+    "mergedCapabilityDocument",
   ];
   for (const field of fieldsToStrip) {
     if (field in sanitized) {

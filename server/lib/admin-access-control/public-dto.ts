@@ -90,6 +90,7 @@ export const ADMIN_ONLY_FIELDS: readonly string[] = [
   "hardlockDiagnostics",
   "auditTrail",
   "monitoringSignal",
+  "mergedCapabilityDocument",
 ] as const;
 
 export const ADMIN_LEAK_PATTERNS: readonly RegExp[] = [
@@ -122,6 +123,7 @@ export const ADMIN_LEAK_PATTERNS: readonly RegExp[] = [
   /["']adaptiveIntelligence["']\s*:/gi,
   /["']rawProtocolOutput["']\s*:/gi,
   /["']objectiveScores["']\s*:/gi,
+  /["']mergedCapabilityDocument["']\s*:/gi,
   /FINAL_OUTPUT_VALIDATION_FAILED/gi,
 ];
 

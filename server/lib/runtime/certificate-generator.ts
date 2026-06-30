@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { storage } from "../../storage";
+import { featureFlags } from "./feature-flags";
 import {
   buildCanonicalProofChain,
   buildLegacyProofChain,
@@ -23,6 +24,16 @@ export interface ProofCertificateData {
   qualityGatePassed: boolean;
   rootHash: string | null;
   proofVersion: number | null;
+  /**
+   * Task #2215 (Slice 3/4): content hash of the merged capability document, when
+   * one was persisted (composite, flag-ON sessions). Surfaced as SEPARATE
+   * certificate metadata — it intentionally does NOT participate in the proof
+   * chain / rootHash, so the certificate root stays consistent with the
+   * separately-persisted proofRootHash and the (unowned) public verification
+   * surface, both of which rebuild the chain from phase executions only. null
+   * when the flag is OFF or no document was persisted.
+   */
+  mergedCapabilityDocumentHash: string | null;
   phasesVerified: number;
   totalPhases: number;
   genesisHash: string | null;
@@ -209,6 +220,18 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     qualityGatePassed,
     rootHash: proofChainResult?.rootHash || null,
     proofVersion: proofChainResult?.proofVersion || null,
+    // Task #2215 (Slice 3/4): separate certificate metadata (NOT a proof-chain
+    // leaf). Populated only for composite, flag-ON sessions; null otherwise, so
+    // flag-OFF certificates are byte-identical.
+    mergedCapabilityDocumentHash: (() => {
+      if (!featureFlags.additiveCapabilityCompositionV1) return null;
+      const mcd = session.mergedCapabilityDocument;
+      if (mcd && typeof mcd === "object") {
+        const ch = (mcd as Record<string, unknown>).contentHash;
+        if (typeof ch === "string" && ch.length > 0) return ch;
+      }
+      return null;
+    })(),
     phasesVerified: completedCount,
     totalPhases: routePhaseCount,
     genesisHash: genesis,
@@ -575,6 +598,10 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
       <div class="meta-label" style="margin-bottom:4px;">Genesis Hash</div>
       <div class="proof-hash">${escHtml(genesisHashFull)}</div>
     </div>
+    ${data.mergedCapabilityDocumentHash ? `<div style="margin-bottom:12px;">
+      <div class="meta-label" style="margin-bottom:4px;">Merged Capability Document Hash</div>
+      <div class="proof-hash">${escHtml(data.mergedCapabilityDocumentHash)}</div>
+    </div>` : ''}
     <div class="meta-grid" style="margin-top:12px;">
       <div>
         <div class="meta-label">Phases in Chain</div>

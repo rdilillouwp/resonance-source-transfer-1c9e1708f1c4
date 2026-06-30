@@ -228,6 +228,14 @@ export const sessions = pgTable("sessions", {
   // promotion is applied. Array of { url, title, snippet, retrievedAt } items
   // captured at finalization time. NULL for non-grounded sessions.
   webEvidenceSnapshot: jsonb("web_evidence_snapshot"),
+  // Task #2215: Additive capability composition — auditable merged capability
+  // document built BETWEEN phase execution and synthesis when
+  // featureFlags.additiveCapabilityCompositionV1 is ON. Written ONCE at
+  // finalization to its own dedicated column (never into adaptiveIntelligence)
+  // to avoid wholesale-read leakage and write amplification. NULL when the flag
+  // is OFF or the session is not a composite run. Excluded from every public
+  // surface (admin-only). Type lives in server/lib/runtime/merged-capability-document.ts.
+  mergedCapabilityDocument: jsonb("merged_capability_document"),
 }, (table) => ({
   statusIdx: index("idx_sessions_status").on(table.status),
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),

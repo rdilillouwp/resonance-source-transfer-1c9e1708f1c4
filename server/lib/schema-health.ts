@@ -157,6 +157,8 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   // Task #2029: Email OTP step-up gate for credential-escalation ops (migration 0084)
   { table: "accounts", column: "sensitive_op_challenge" },
   { table: "accounts", column: "sensitive_op_challenge_expires" },
+  // Task #2215: Additive capability composition merged document (migration 0086)
+  { table: "sessions", column: "merged_capability_document" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

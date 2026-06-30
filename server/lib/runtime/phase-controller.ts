@@ -3563,11 +3563,49 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
+        // ─── Task #2215 (Slice 3/4) — Additive Capability Composition ──────────
+        // Build the merged capability document from the EXACT synthesis seam
+        // (synthPhaseOutputsWithDiscard) and the persisted active set, then
+        // persist it ONCE here. This is the effective finalization seam — the
+        // only place the seam and the active set co-exist. Gated on the flag AND
+        // composite sessions: flag OFF, or a lone-capability session, leaves the
+        // column NULL and keeps every downstream proof/cert path byte-identical.
+        // The document is also CARRIED on the synthesis input below (carrier
+        // only; the synthesizer does not consume it in this slice). The
+        // canned-envelope retry reuses the same local. An already-persisted
+        // document is never rebuilt or overwritten (re-advance idempotency).
+        let _mergedCapDoc2215: import("./merged-capability-document").MergedCapabilityDocument | null = null;
+        if (featureFlags.additiveCapabilityCompositionV1) {
+          try {
+            const { readActiveSetForMerge: _readActiveSet2215, buildMergedCapabilityDocument: _buildMergedDoc2215 } =
+              await import("./merged-capability-document");
+            const _activeSet2215 = _readActiveSet2215(synthCurrentAI);
+            if (_activeSet2215 && _activeSet2215.isComposite) {
+              const _persistedDoc2215 = synthSession?.mergedCapabilityDocument;
+              if (_persistedDoc2215 && typeof _persistedDoc2215 === "object") {
+                _mergedCapDoc2215 = _persistedDoc2215 as import("./merged-capability-document").MergedCapabilityDocument;
+              } else {
+                const _builtDoc2215 = _buildMergedDoc2215(synthPhaseOutputsWithDiscard, _activeSet2215);
+                await storage.updateSessionMergedCapabilityDocument(sessionId, _builtDoc2215);
+                _mergedCapDoc2215 = _builtDoc2215;
+              }
+            }
+          } catch (_mcdErr2215: unknown) {
+            console.warn(
+              `[MERGED-CAP-DOC][2215] session=${sessionId}: build/persist failed (non-fatal): `,
+              _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215),
+            );
+            _mergedCapDoc2215 = null;
+          }
+        }
+
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: _1701SynthInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
           routeProfile: synthRouteProfile,
+          // Task #2215 (Slice 3/4): carrier only — synthesizer ignores it.
+          mergedCapabilityDocument: _mergedCapDoc2215 ?? undefined,
           lockedRouteFamily: synthLockedRouteFamily,
           authoritativeSynthesisState: _synthASSState,
           cognitiveMode: _1701CognitiveMode,
@@ -3621,6 +3659,8 @@ Return ONLY the question text, nothing else.`,
                 phaseOutputs: synthPhaseOutputsWithDiscard,
                 standardOutput: synthStandard,
                 routeProfile: synthRouteProfile,
+                // Task #2215 (Slice 3/4): carrier only — synthesizer ignores it.
+                mergedCapabilityDocument: _mergedCapDoc2215 ?? undefined,
                 lockedRouteFamily: synthLockedRouteFamily,
                 authoritativeSynthesisState: _synthASSState,
                 cognitiveMode: _1701CognitiveMode,

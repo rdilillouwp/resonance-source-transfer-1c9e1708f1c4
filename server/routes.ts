@@ -1381,11 +1381,28 @@ async function runSequentialLoop(
                   const abortOriginalInput = abortInputLog?.prompt || input;
                   const abortRouteProfile = (currentStatus?.routeProfile as string) || "standard";
 
+                  // Task #2215 (Slice 3/4): carrier for the abort rescue path.
+                  // Prefer the persisted column; if absent (the main seam never
+                  // ran), rebuild from the EXACT rescue collector (abortPhaseOutputs)
+                  // + persisted active set, composite-only, WITHOUT persisting.
+                  let _mcdAbort2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
+                  if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+                    try {
+                      const { resolveMergedCapabilityDocumentForSynthesis: _resolveMcd2215 } =
+                        await import("./lib/runtime/merged-capability-document");
+                      _mcdAbort2215 = _resolveMcd2215(currentStatus ?? null, abortPhaseOutputs);
+                    } catch (_mcdErr2215: unknown) {
+                      console.warn(`[MERGED-CAP-DOC][2215] session=${sessionId}: rescue resolve failed (non-fatal):`, _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215));
+                      _mcdAbort2215 = null;
+                    }
+                  }
+
                   const partialResult = await synthesizeFinalAnswer({
                     originalUserInput: abortOriginalInput,
                     phaseOutputs: abortPhaseOutputs,
                     standardOutput: currentStatus?.standardOutput || "",
                     routeProfile: abortRouteProfile,
+                    mergedCapabilityDocument: _mcdAbort2215 ?? undefined,
                     integrityScore: 0,
                     totalRetries: 0,
                     phaseCount: routePhases.length,
@@ -1476,11 +1493,25 @@ async function runSequentialLoop(
                 const timeoutSession = await storage.getSession(sessionId);
                 const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || "standard";
 
+                // Task #2215 (Slice 3/4): carrier for the timeout rescue path.
+                let _mcdTimeout2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
+                if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+                  try {
+                    const { resolveMergedCapabilityDocumentForSynthesis: _resolveMcd2215 } =
+                      await import("./lib/runtime/merged-capability-document");
+                    _mcdTimeout2215 = _resolveMcd2215(timeoutSession ?? null, timeoutPhaseOutputs);
+                  } catch (_mcdErr2215: unknown) {
+                    console.warn(`[MERGED-CAP-DOC][2215] session=${sessionId}: rescue resolve failed (non-fatal):`, _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215));
+                    _mcdTimeout2215 = null;
+                  }
+                }
+
                 const partialResult = await synthesizeFinalAnswer({
                   originalUserInput: timeoutOriginalInput,
                   phaseOutputs: timeoutPhaseOutputs,
                   standardOutput: timeoutSession?.standardOutput || "",
                   routeProfile: timeoutRouteProfile,
+                  mergedCapabilityDocument: _mcdTimeout2215 ?? undefined,
                   integrityScore: 0,
                   totalRetries: 0,
                   phaseCount: routePhases.length,
@@ -3234,12 +3265,26 @@ async function runSequentialLoop(
           const synthRouteProfile = (errSession?.routeProfile as string) || "standard";
           const _errAI = (errSession?.adaptiveIntelligence as Record<string, unknown>) || {};
 
+          // Task #2215 (Slice 3/4): carrier for the init/error rescue path.
+          let _mcdInitErr2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
+          if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
+            try {
+              const { resolveMergedCapabilityDocumentForSynthesis: _resolveMcd2215 } =
+                await import("./lib/runtime/merged-capability-document");
+              _mcdInitErr2215 = _resolveMcd2215(errSession ?? null, synthPhaseOutputs);
+            } catch (_mcdErr2215: unknown) {
+              console.warn(`[MERGED-CAP-DOC][2215] session=${sessionId}: rescue resolve failed (non-fatal):`, _mcdErr2215 instanceof Error ? _mcdErr2215.message : String(_mcdErr2215));
+              _mcdInitErr2215 = null;
+            }
+          }
+
           const partialResult = await synthesizeFinalAnswer({
             originalUserInput: synthOriginalInput,
             phaseOutputs: synthPhaseOutputs,
             standardOutput: errSession?.standardOutput || "",
             routeProfile: synthRouteProfile,
             lockedRouteFamily: (_errAI.lockedRouteFamily as string | null) || null,
+            mergedCapabilityDocument: _mcdInitErr2215 ?? undefined,
             integrityScore: 0,
             totalRetries: 0,
             phaseCount: routePhases.length,

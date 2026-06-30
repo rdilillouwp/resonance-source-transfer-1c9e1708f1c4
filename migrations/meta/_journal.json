@@ -631,6 +631,13 @@
       "when": 1750377600000,
       "tag": "0085_ci_feedback_log",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1750464000000,
+      "tag": "0086_merged_capability_document",
+      "breakpoints": true
     }
   ]
 }

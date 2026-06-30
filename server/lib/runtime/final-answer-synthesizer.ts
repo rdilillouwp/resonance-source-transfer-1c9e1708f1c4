@@ -87,6 +87,7 @@ import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate
 import { detectDecisionShape as _detectDecisionShapeForAdvisoryGate } from "../../../shared/decision-recovery-contract";
 import { detectPersonalStakes } from "./route-families";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
+import type { MergedCapabilityDocument } from "./merged-capability-document";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
 import { type CognitiveMode, getCognitiveModeDeliveryProfile } from "./cognitive-mode";
 import { _emitPreGovernanceCapture } from "../benchmark/pre-governance-hook";
@@ -100,6 +101,14 @@ export interface SynthesisInput {
   phaseOutputs: Array<{ phaseId: string; output: string }>;
   standardOutput: string;
   routeProfile: string;
+  /**
+   * Task #2215 (Slice 3/4): the merged capability document built BETWEEN phase
+   * execution and synthesis (additive capability composition). CARRIER ONLY —
+   * the synthesizer does NOT read this field in this slice (merge != synthesis),
+   * so synthesis output is byte-identical whether or not it is present. Set only
+   * for composite, flag-ON sessions; null/absent otherwise.
+   */
+  mergedCapabilityDocument?: MergedCapabilityDocument | null;
   /**
    * Task #1237: locked route family from the pre-execution classifier
    * (`adaptiveIntelligence.lockedRouteFamily`). When present and matching

@@ -138,6 +138,7 @@ import { emitTerminalStateTransition, isTerminalStatusForAudit } from "./lib/run
 import { isTerminalOutcomeV2Enabled } from "./lib/runtime/terminal-outcome/feature-flag";
 import { normalizeSynthValidationStateTuple, isPublicationTupleContradictory } from "./lib/runtime/terminal-outcome/publication-tuple-integrity";
 import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./lib/runtime/adaptive-intelligence-guards";
+import type { MergedCapabilityDocument } from "./lib/runtime/merged-capability-document";
 import {
   deriveTerminalAssessmentFromSession,
   type TerminalAssessmentSourceRow,
@@ -531,6 +532,18 @@ export interface IStorage {
   updateSessionWebGrounding(
     sessionId: number,
     evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }>,
+  ): Promise<void>;
+  /**
+   * Task #2215 — Additive capability composition. Persists the auditable
+   * MergedCapabilityDocument to its dedicated `merged_capability_document`
+   * column ONCE at finalization (never into adaptiveIntelligence — that would
+   * leak it through wholesale reads and amplify every patch write). Single
+   * targeted column write; no other session state is touched. Called only when
+   * featureFlags.additiveCapabilityCompositionV1 is ON.
+   */
+  updateSessionMergedCapabilityDocument(
+    sessionId: number,
+    document: MergedCapabilityDocument,
   ): Promise<void>;
   /**
    * Task #1048 — V2 atomic terminal-truth writer. Performs every write
@@ -4079,6 +4092,21 @@ export class DatabaseStorage implements IStorage {
         publicationState: "grounded_certified",
         publicationReasonCode: "GROUNDED_CERTIFIED",
         webEvidenceSnapshot: evidence as unknown as Record<string, unknown>,
+      })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  // ── Task #2215 — Additive capability composition single-column writer ──
+  // Mirrors updateSessionWebGrounding: a direct, targeted single-column write
+  // performed ONCE at finalization. Does NOT touch adaptiveIntelligence,
+  // publication state, or any other column.
+  async updateSessionMergedCapabilityDocument(
+    sessionId: number,
+    document: MergedCapabilityDocument,
+  ): Promise<void> {
+    await db.update(sessions)
+      .set({
+        mergedCapabilityDocument: document as unknown as Record<string, unknown>,
       })
       .where(eq(sessions.id, sessionId));
   }
