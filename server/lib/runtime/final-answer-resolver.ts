@@ -79,6 +79,119 @@ import {
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
 import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
+import type {
+  MergedCapabilityDocument,
+  MergedCapabilityTension,
+} from "./merged-capability-document";
+
+// ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
+//
+// Pure, deterministic, NO LLM. Given the composed body and the merged
+// capability document, returns the high-severity cross-capability tensions that
+// were NOT disclosed in the body. A tension counts as DISCLOSED only when the
+// body uses contrast/tradeoff language AND mentions concepts from BOTH sides of
+// the tension axis. Anything short of that is treated as a silent omission so
+// the finalization gate can fail closed (withhold → needs_review). The detector
+// is flag-agnostic; gating happens at the call sites in finalization-gate.ts.
+//
+// Concept keyword groups are keyed by the deterministic axis strings emitted by
+// CAPABILITY_TENSION_AXES in merged-capability-document.ts. An unknown axis is
+// conservatively treated as undisclosed (fail-closed).
+const _TENSION_DISCLOSURE_LANGUAGE: readonly string[] = [
+  "tension",
+  "trade-off",
+  "tradeoff",
+  "however",
+  "but ",
+  "although",
+  "though ",
+  "whereas",
+  "in contrast",
+  "on the other hand",
+  "conflict",
+  "competing",
+  "at odds",
+  "balance between",
+  "versus",
+  " vs ",
+  "disagree",
+  "friction",
+  "caveat",
+  "yet ",
+  "while ",
+];
+
+const _TENSION_AXIS_CONCEPTS: Readonly<Record<string, { a: readonly string[]; b: readonly string[] }>> = {
+  normative_vs_implementation: {
+    a: ["ethic", "moral", "should", "ought", "principle", "right", "wrong", "values", "fairness", "harm"],
+    b: ["implement", "technical", "architecture", "engineering", "system", "code", "deploy", "feasib", "build"],
+  },
+  principle_vs_personal: {
+    a: ["principle", "ethic", "moral", "values", "ought", "norm", "right"],
+    b: ["personal", "you", "your", "feel", "emotion", "individual", "circumstance", "situation"],
+  },
+  normative_vs_empirical: {
+    a: ["ethic", "moral", "should", "ought", "principle", "values", "norm"],
+    b: ["evidence", "data", "research", "study", "empirical", "finding", "fact"],
+  },
+  normative_vs_interpretive: {
+    a: ["ethic", "moral", "should", "ought", "principle", "values", "norm"],
+    b: ["symbol", "meaning", "metaphor", "interpret", "narrative", "creative", "express"],
+  },
+  technical_vs_personal: {
+    a: ["technical", "architecture", "system", "engineering", "implement", "code", "design"],
+    b: ["personal", "you", "your", "feel", "emotion", "individual", "circumstance"],
+  },
+  design_vs_evidence: {
+    a: ["design", "architecture", "structure", "approach", "pattern", "build"],
+    b: ["evidence", "data", "research", "study", "empirical", "finding", "fact"],
+  },
+  structural_vs_symbolic: {
+    a: ["structure", "architecture", "design", "system", "technical", "implement"],
+    b: ["symbol", "meaning", "metaphor", "interpret", "narrative", "creative", "express"],
+  },
+  subjective_vs_empirical: {
+    a: ["personal", "subjective", "feel", "emotion", "you", "your", "experience"],
+    b: ["evidence", "data", "research", "study", "empirical", "finding", "fact"],
+  },
+  reflective_vs_interpretive: {
+    a: ["personal", "reflect", "feel", "emotion", "experience", "you", "your"],
+    b: ["symbol", "meaning", "metaphor", "interpret", "narrative", "creative", "express"],
+  },
+  literal_vs_interpretive: {
+    a: ["evidence", "data", "fact", "literal", "research", "concrete", "empirical"],
+    b: ["symbol", "meaning", "metaphor", "interpret", "narrative", "creative", "express"],
+  },
+};
+
+export function detectSilentlyOmittedHighSeverityTensions(
+  body: string,
+  mergedDoc: Pick<MergedCapabilityDocument, "tensions">,
+): MergedCapabilityTension[] {
+  const highTensions = mergedDoc.tensions.filter(t => t.severity === "high");
+  if (highTensions.length === 0) return [];
+
+  const text = (body ?? "").toLowerCase();
+  if (text.trim().length === 0) {
+    // An empty/whitespace body cannot disclose anything → every high-severity
+    // tension is silently omitted (fail-closed).
+    return highTensions;
+  }
+
+  const hasTensionLanguage = _TENSION_DISCLOSURE_LANGUAGE.some(kw => text.includes(kw));
+
+  return highTensions.filter(t => {
+    const concepts = _TENSION_AXIS_CONCEPTS[t.axis];
+    if (!concepts) {
+      // Unknown axis ⇒ cannot confirm disclosure ⇒ treat as omitted (fail-closed).
+      return true;
+    }
+    const sideA = concepts.a.some(kw => text.includes(kw));
+    const sideB = concepts.b.some(kw => text.includes(kw));
+    const disclosed = hasTensionLanguage && sideA && sideB;
+    return !disclosed;
+  });
+}
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -783,6 +896,20 @@ export interface ResolveFinalPublicAnswerParams {
    * Only consulted when `synthesizedOutput` is null/empty.
    */
   foqgRejectedSynthesisForRecovery?: string | null;
+  /**
+   * Task #2216 (Slice 4/4) — the persisted MergedCapabilityDocument for the
+   * session, threaded so the resolver's deterministic fallback builders can
+   * CONSUME the active reasoning angles rather than silently collapsing to a
+   * single-family body. ONLY consulted under
+   * `featureFlags.additiveCapabilityCompositionV1 && activeSet.isComposite`;
+   * when the flag is OFF or the active set is non-composite the resolver is
+   * byte-for-byte identical to today. The resolver still only SELECTS and
+   * VALIDATES (Q4): it never rebuilds the synthesis prompt and no guard
+   * (validateSynthesisCandidate, the decision-route contamination canary,
+   * isDeliverableArtifact / containsNonDeliverableArtifact, synthesisFailureClass)
+   * is weakened — the consumption is a bounded, markup-free additive disclosure.
+   */
+  mergedCapabilityDocument?: MergedCapabilityDocument | null;
 }
 
 /**
@@ -849,10 +976,65 @@ const _NON_DECISION_STRUCTURAL_SUFFIX =
   `If this becomes difficult to carry alone, then reaching out to a qualified counselor, therapist, or crisis support line is the right next step. ` +
   `This guidance is not a substitute for professional support when that support is needed.`;
 
+// ── Task #2216 (Slice 4/4) — composite-aware fallback disclosure ─────────────
+//
+// Builds a bounded, markup-free sentence naming the active NON-PRIMARY reasoning
+// angles carried in the merged capability document, so a deterministic fallback
+// body does not silently drop the composition. Returns "" unless the merged
+// document is genuinely composite with ≥1 non-primary active capability.
+//
+// Hard safety properties (so appending it weakens NO resolver/output guard):
+//   • Sources only registry-style route-family IDS → humanized labels; never
+//     raw model / phase output, so it cannot smuggle markup or refusal strings.
+//   • Defensively strips `<`, `>`, and `BLOCK_` substrings from each label.
+//   • Length-bounded (≤4 labels) and contains none of the canned-refusal
+//     trigger strings the M-2 guard rejects, nor any `<!--` / `-->` / `BLOCK_`
+//     marker, nor any canonical-shell token.
+function _humanizeRouteFamilyId2216(fid: string): string {
+  return fid
+    .replace(/BLOCK_/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function _buildActiveAnglesDisclosure2216(
+  mergedDoc: MergedCapabilityDocument | null | undefined,
+): string {
+  // Gate the derivation itself on compositeness; callers ALSO gate on the
+  // feature flag so the OFF path never reaches here.
+  if (!mergedDoc?.activeSet?.isComposite) return "";
+  const labels = mergedDoc.capabilities
+    .filter((c) => !c.isPrimary)
+    .map((c) => _humanizeRouteFamilyId2216(c.routeFamily))
+    .filter((s) => s.length > 0)
+    .slice(0, 4);
+  if (labels.length === 0) return "";
+  const phrases = labels.map((l) => `a ${l} angle`);
+  const joined =
+    phrases.length === 1
+      ? phrases[0]
+      : `${phrases.slice(0, -1).join(", ")}, and ${phrases[phrases.length - 1]}`;
+  return (
+    `\n\nAngles considered: alongside the reflection above, this guidance also weighed ${joined}. ` +
+    `Each was integrated into the points above rather than treated as a separate track.`
+  );
+}
+
 export function buildNonDecisionPersonalAdvisoryBody(
   prompt: string,
   _synthesizedFragment: string | null,
+  // Task #2216 (Slice 4/4) — optional merged capability document. Appends a
+  // bounded active-angles disclosure ONLY under
+  // `featureFlags.additiveCapabilityCompositionV1 && activeSet.isComposite`.
+  // Omitted / null / non-composite ⇒ byte-for-byte identical to today.
+  mergedDoc?: MergedCapabilityDocument | null,
 ): string {
+  const _compositionDisclosure =
+    featureFlags.additiveCapabilityCompositionV1 && mergedDoc?.activeSet?.isComposite
+      ? _buildActiveAnglesDisclosure2216(mergedDoc)
+      : "";
   // M-2: If a substantive original answer (> 100 chars) is available, use it
   // as the body with minimal structural framing rather than replacing it with
   // the generic grief/support template. Guards ensure the original body is
@@ -868,7 +1050,7 @@ export function buildNonDecisionPersonalAdvisoryBody(
       !trimmed.toLowerCase().includes("cannot be resolved") &&
       !trimmed.toLowerCase().includes("as an ai language model")
     ) {
-      return trimmed + _NON_DECISION_STRUCTURAL_SUFFIX;
+      return trimmed + _NON_DECISION_STRUCTURAL_SUFFIX + _compositionDisclosure;
     }
   }
 
@@ -921,7 +1103,8 @@ export function buildNonDecisionPersonalAdvisoryBody(
     `WHEN THIS CHANGES: This guidance applies when the primary need is to process and reflect without immediate pressure. ` +
     `If urgency or safety is involved → direct support and clarity take priority over open-ended reflection.\n\n` +
     `If this becomes difficult to carry alone, then reaching out to a qualified counselor, therapist, or crisis support line is the right next step. ` +
-    `This guidance is not a substitute for professional support when that support is needed.`
+    `This guidance is not a substitute for professional support when that support is needed.` +
+    _compositionDisclosure
   );
 }
 
@@ -1030,6 +1213,9 @@ function _resolveFinalPublicAnswerImpl(
     lastVerifiedPhaseOutput,
     // Wave 4 (Bug 4) — FOQG-rejected synthesis used as advisory-recovery context only.
     foqgRejectedSynthesisForRecovery = null,
+    // Task #2216 (Slice 4/4) — merged capability document for composite-aware
+    // fallback consumption. Null/undefined for every non-composite session.
+    mergedCapabilityDocument = null,
   } = params;
 
   // ── Task #995: Advisory recovery interceptor ──────────────────────────
@@ -1059,6 +1245,16 @@ function _resolveFinalPublicAnswerImpl(
     // returns NO_DECISION_OBJECT in that branch, which is one of the
     // four allowed bypass codes).
     const detectedShape = detectDecisionShape(userInput || "");
+    // Task #2216 (Slice 4/4) — composite-aware advisory-recovery consumption.
+    // A bounded, ADES-safe, boilerplate-safe disclosure of the active NON-PRIMARY
+    // reasoning angles, appended to the rendered advisory body so it flows through
+    // the SAME detectBoilerplate + sharpening guards (no bypass). Empty string
+    // unless flag + composite ⇒ byte-for-byte identical to today otherwise.
+    const _advisoryAnglesDisclosure2216 =
+      featureFlags.additiveCapabilityCompositionV1 &&
+      mergedCapabilityDocument?.activeSet?.isComposite
+        ? _buildActiveAnglesDisclosure2216(mergedCapabilityDocument)
+        : "";
     try {
       const outcome = recoverDecisionUnderUncertainty({
         promptText: userInput || "",
@@ -1129,7 +1325,7 @@ function _resolveFinalPublicAnswerImpl(
       }
 
       // Advisory artifact accepted — render and return as user_final_answer.
-      let body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+      let body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact) + _advisoryAnglesDisclosure2216;
       // Task #1597 — template-residue gate on advisory recovery bodies.
       // Recovery paths bypass canonical-shell parsing but must pass the same
       // template-residue check as primary synthesis. A flagged body falls through
@@ -1230,7 +1426,7 @@ function _resolveFinalPublicAnswerImpl(
               synthesizedOutput: synthesizedOutput ?? undefined,
             });
             if (retryOutcome.kind === "advisory") {
-              let body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);
+              let body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact) + _advisoryAnglesDisclosure2216;
               // Task #1597 — template-residue gate on retry advisory body.
               // IMPORTANT: when flagged we MUST return from within this branch — we cannot
               // "fall through" to the withhold path below because that path assumes
@@ -1388,6 +1584,10 @@ function _resolveFinalPublicAnswerImpl(
     let body = buildNonDecisionPersonalAdvisoryBody(
       userInput || "",
       typeof synthesizedOutput === "string" ? synthesizedOutput : null,
+      // Task #2216 (Slice 4/4) — composite-aware fallback consumption. Gated
+      // inside the builder on flag + activeSet.isComposite; null/non-composite
+      // ⇒ byte-for-byte identical to today.
+      mergedCapabilityDocument,
     );
 
     // Guard: body must meet MIN_SUBSTANTIVE_CHARS (300). The deterministic

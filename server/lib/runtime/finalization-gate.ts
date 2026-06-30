@@ -70,7 +70,9 @@ import {
   containsNakedEstimate,
   repairNakedEstimates,
 } from "./output/banned-language-filter";
-import { containsNonDeliverableArtifact, detectRefusal } from "./final-answer-resolver";
+import { containsNonDeliverableArtifact, detectRefusal, detectSilentlyOmittedHighSeverityTensions } from "./final-answer-resolver";
+import { resolveMergedCapabilityDocumentForSynthesis } from "./merged-capability-document";
+import type { MergedCapabilityDocument } from "./merged-capability-document";
 import { sanitizePublicOutput } from "../../../shared/sanitize-public-output";
 import {
   terminalStateFromFinalStatus,
@@ -111,6 +113,27 @@ import { hasAllRequiredSections } from "./synthesis-quality-utils";
 // before mirroring into the AI envelope. When the column already carries
 // a more specific reasonCode for the same publicationState, we preserve
 // it (no overwrite) — the column never regresses to a generic code.
+/**
+ * Task #2216 (Slice 4) — pure decision for `grounded_certified` promotion.
+ *
+ * `grounded_certified` is a PROMOTION above `certified` that asserts the
+ * delivered body is web-grounded. In a COMPOSITE session the composed body
+ * weaves in SECONDARY capability sections whose empirical claims may NOT be
+ * covered by the pre-synthesis evidence registry (which is collected against the
+ * primary reasoning line). We cannot currently prove per-section grounding for
+ * the composed body, so promoting it would over-promote ungrounded secondary
+ * content. The safe behavior (Task #2216 step 6: "does not over-promote
+ * ungrounded secondary sections") is to BLOCK the promotion for composite
+ * sessions — they stay `certified`, never regressing. Pure/side-effect free so
+ * it is unit-testable; returns false for `null` (non-composite) docs, so flag-ON
+ * non-composite and flag-OFF sessions promote exactly as today.
+ */
+export function compositeSessionBlocksGroundedPromotion(
+  doc: MergedCapabilityDocument | null,
+): boolean {
+  return !!(doc && doc.activeSet.isComposite);
+}
+
 export function defaultColumnFieldsFor(publicationState: string): {
   publicationReasonCode: string;
   synthValidationState: string;
@@ -1924,7 +1947,30 @@ export async function persistCanonicalTerminalState(
           const { MIN_WEB_GROUNDING_THRESHOLD: _minThreshold, claimPreSynthesisEvidence: _claimEvidence } = await import("./web-grounding");
           // Always claim to guarantee registry cleanup regardless of outcome.
           const _preCollected = _claimEvidence(sessionId);
-          if (_actualPersistedPub === "certified" && _preCollected.length >= _minThreshold) {
+          // Task #2216 (Slice 4) — do NOT over-promote a composite session whose
+          // secondary sections may be ungrounded. Resolved from the already-fetched
+          // freshSession (no extra read); flag-OFF/non-composite → false, so the
+          // promotion condition stays byte-identical. Fail-closed on resolve error.
+          let _compositeBlocksGrounded2216 = false;
+          if (featureFlags.additiveCapabilityCompositionV1) {
+            try {
+              const _docG2216 = resolveMergedCapabilityDocumentForSynthesis(
+                {
+                  mergedCapabilityDocument: freshSession.mergedCapabilityDocument,
+                  adaptiveIntelligence: (freshSession.adaptiveIntelligence ?? {}) as Record<string, unknown>,
+                },
+                [],
+              );
+              _compositeBlocksGrounded2216 = compositeSessionBlocksGroundedPromotion(_docG2216);
+            } catch (_gErr2216: unknown) {
+              _compositeBlocksGrounded2216 = true;
+              console.warn(
+                `[WEB-GROUNDING] session=${sessionId}: composite grounding check error ` +
+                  `(non-fatal, blocking promotion): ${_gErr2216 instanceof Error ? _gErr2216.message : String(_gErr2216)}`,
+              );
+            }
+          }
+          if (_actualPersistedPub === "certified" && _preCollected.length >= _minThreshold && !_compositeBlocksGrounded2216) {
             try {
               await storage.updateSessionWebGrounding(sessionId, _preCollected);
               _finalPublicationState = "grounded_certified";
@@ -3279,10 +3325,45 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // letting the empty-pair case escape the gate and fall through to
   // legacy downstream reasoning instead of being arbitrated by the
   // canonical authority.
+  // Task #2216 (Slice 4) — composition silent-omission gate.
+  //
+  // Under flag + composite ONLY: read the persisted merged capability document
+  // and deterministically check whether the composed body silently omitted any
+  // HIGH-severity cross-capability tension. Disclosed disagreement is fine and
+  // remains certifiable; a SILENT high-severity omission must fail closed. We do
+  // not invent a new publication reason code — instead we null BOTH publishable
+  // candidates so the canonical truth-integrity gate withholds via its existing
+  // (null, null) path → publicationState=withheld → certificationStatus
+  // needs_review (via the existing cert IIFE). Flag OFF or non-composite ⇒
+  // _compositionOmissionWithhold stays false and gate inputs are byte-identical.
+  let _compositionOmissionWithhold = false;
+  if (featureFlags.additiveCapabilityCompositionV1) {
+    const _mergedDoc2216 = resolveMergedCapabilityDocumentForSynthesis(
+      { mergedCapabilityDocument: session.mergedCapabilityDocument, adaptiveIntelligence: ai },
+      [],
+    );
+    if (_mergedDoc2216 && _mergedDoc2216.activeSet.isComposite) {
+      const _bodyForOmission2216 = primaryCandidate ?? "";
+      const _omitted2216 = detectSilentlyOmittedHighSeverityTensions(_bodyForOmission2216, _mergedDoc2216);
+      if (_omitted2216.length > 0) {
+        _compositionOmissionWithhold = true;
+        // Observability only — stable event name, structured, no raw user text /
+        // model output. NOT a new publication reason code.
+        console.warn(
+          `[finalization-gate] event=composition_silent_omission_withhold session=${sessionId} ` +
+            `primary=${_mergedDoc2216.activeSet.primary} omitted=${_omitted2216.length} ` +
+            `axes=${_omitted2216.map(t => t.axis).join(",")}`,
+        );
+      }
+    }
+  }
+  const _gatePublicDecisionInput2216 = _compositionOmissionWithhold ? null : publicDecisionOutputText;
+  const _gateSynthesizedInput2216 = _compositionOmissionWithhold ? null : synthesizedOutputText;
+
   {
     const bodySelection = selectPublishableBodyViaTruthIntegrityGate({
-      publicDecisionOutput: publicDecisionOutputText,
-      synthesizedOutput: synthesizedOutputText,
+      publicDecisionOutput: _gatePublicDecisionInput2216,
+      synthesizedOutput: _gateSynthesizedInput2216,
       candidateClass: _candidateClass,
       primarySource,
       fallbackSource,

@@ -21,6 +21,7 @@ import type { DecisionState, Assumption } from "./decision-state";
 import { REQUIRED_CANONICAL_SECTIONS } from "./synthesis-quality-utils";
 import { TONE_CODE_LABELS, type ToneClassificationResult } from "./tone-classifier/tone-types";
 import { LENS_HEADINGS, extractSymbolsFromSection } from "./symbol-extractor";
+import type { MergedCapabilityDocument } from "./merged-capability-document";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -53,6 +54,13 @@ export type AuthoritativeSynthesisState = {
     unresolvedAssumptions?: string[];
     contradictionOutcome?: string | null;
     groundingStatus?: string | null;
+    /**
+     * Task #2216 (Slice 4): high-severity cross-capability tensions tagged by the
+     * merged capability document, surfaced for mandatory disclosure. OPTIONAL +
+     * additive — populated only for composite, flag-ON sessions. Does NOT
+     * participate in _assHasGoverningFields and never gates certification here.
+     */
+    compositionHighTensions?: Array<{ a: string; b: string; axis: string }>;
   };
   synthesisAuthority: {
     governingSource: "decision_state" | "validated_phase_outputs" | "recovery" | "fallback";
@@ -76,6 +84,12 @@ export type AuthoritativeSynthesisState = {
       phaseId: string;
       reason: string;
     }>;
+    /**
+     * Task #2216 (Slice 4): bounded excerpts from NON-PRIMARY active capabilities
+     * (additive composition). OPTIONAL — populated only for composite, flag-ON
+     * sessions; rendered only under the flag. Never satisfies _assHasGoverningFields.
+     */
+    compositionAngleExcerpts?: Array<{ routeFamily: string; excerpt: string }>;
   };
   symbolic: {
     /** Symbol tokens detected in phase 2 output via LENS_HEADINGS extraction. */
@@ -121,6 +135,40 @@ export interface BuildAuthoritativeSynthesisStateParams {
     advisoryCauses?: string[];
     cannotCertifyReasons?: string[];
   } | null;
+}
+
+// ─── Task #2216 (Slice 4): additive composition augmentation ──────────────────
+//
+// Pure, deterministic derivation of the OPTIONAL composition fields from a
+// MergedCapabilityDocument. Caller-gated: only invoked under
+// featureFlags.additiveCapabilityCompositionV1 && mergedDoc.activeSet.isComposite.
+// Does NOT touch any governing/authority field, so it can never satisfy
+// _assHasGoverningFields. Excerpts are bounded to keep prompt size in check.
+const _COMPOSITION_ASS_EXCERPT_CHAR_BUDGET = 400;
+
+export function deriveCompositionAugmentation(
+  mergedDoc: Pick<MergedCapabilityDocument, "capabilities" | "tensions">,
+): {
+  compositionAngleExcerpts: Array<{ routeFamily: string; excerpt: string }>;
+  compositionHighTensions: Array<{ a: string; b: string; axis: string }>;
+} {
+  const compositionAngleExcerpts = mergedDoc.capabilities
+    .filter(c => !c.isPrimary)
+    .map(c => {
+      const excerpt = c.phaseOutputs
+        .map(o => o.output.trim())
+        .filter(s => s.length > 0)
+        .join("\n")
+        .slice(0, _COMPOSITION_ASS_EXCERPT_CHAR_BUDGET);
+      return { routeFamily: String(c.routeFamily), excerpt };
+    })
+    .filter(e => e.excerpt.length > 0);
+
+  const compositionHighTensions = mergedDoc.tensions
+    .filter(t => t.severity === "high")
+    .map(t => ({ a: String(t.capabilityA), b: String(t.capabilityB), axis: t.axis }));
+
+  return { compositionAngleExcerpts, compositionHighTensions };
 }
 
 // ─── Generic constraint patterns ──────────────────────────────────────────────

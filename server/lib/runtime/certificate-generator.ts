@@ -207,6 +207,17 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     // When V2 is active, the canonical publication state is the source of truth.
     // A session that is withheld or failed MUST NOT appear as "certified" in the
     // proof certificate, regardless of what the local quality-gate score says.
+    //
+    // Task #2216 (Slice 4/4) — composite cross-capability-tension cert rule
+    // (certify + disclose) is realized HERE via this same publicationState
+    // projection — there is NO cert-local divergent downgrade (architect Q1):
+    //   • A DISCLOSED cross-capability disagreement does not set a restrictive
+    //     publicationState, so it falls through to the quality-gate score and
+    //     remains certifiable.
+    //   • A SILENTLY-OMITTED high-severity tension (the integrity inverse) is
+    //     caught upstream in the finalization gate, which sets publicationState
+    //     to the EXISTING restrictive value ("withheld"); that maps to
+    //     "needs_review" below — no new code path, no new reason code.
     certificationStatus: (() => {
       if (v2On) {
         const ps = (session.publicationState as string | null) ?? null;

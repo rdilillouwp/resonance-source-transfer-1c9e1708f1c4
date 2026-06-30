@@ -173,3 +173,25 @@ keys. The merged document is a read-consolidation artifact, NOT a terminal write
   ⇒ withheld; `safetyBlocked:true` still suppresses the advisory-downgrade escape (hard
   withhold). **If a future change ever moves co-presence detection out of the upstream gates,
   these two mappers will need their own active-set exemption** — today they do not.
+
+## Slice 4 — synthesis consumes the merged document (LANDED, flag-OFF byte-identical)
+- **Composition is additive, never a route override:** the synthesis prompt builder WRAPS
+  the PRIMARY family builder and only APPENDS an "active reasoning angles" directive that
+  restates the primary contract first; dispatch still follows `lockedRouteFamily`, never the
+  merged-doc primary. ASS augmentation is OPTIONAL fields only and must NOT satisfy
+  `_assHasGoverningFields` (governing/authority stays primary-`DecisionState`-sourced).
+  Silent-omission of a high-severity tension is detected DETERMINISTICALLY (no LLM) and
+  consumed by the finalization gate into an EXISTING restrictive `publicationState`
+  (withheld → cert IIFE → needs_review) — no new TerminalState / route string / code.
+- **Composite-aware gates MUST fail CLOSED — the load-bearing lesson:** when a cert or
+  grounding gate becomes composite-aware, uncertainty must DOWNGRADE, never pass. The
+  architect rejected this slice TWICE for fail-OPEN: (1) the four-layer composite deep-content
+  check let certification proceed on read-error/session-missing; (2) the `grounded_certified`
+  promotion path could over-promote a composite session on primary-only grounding. Both fixes:
+  extract an EXPORTED PURE helper (`compositeDeepContentBlocksCertification(doc)`,
+  `compositeSessionBlocksGroundedPromotion(doc)`) and make the gate block on error.
+  **Why:** an inline composite check that errors silently is indistinguishable from "no
+  composite content," so it defaults to the permissive branch — exactly the leak the gate
+  exists to prevent. **How to apply:** any future composite-aware gate resolves the doc via an
+  already-fetched session (no extra read), and on any resolve error blocks cert / blocks
+  promotion. The grounded helper reuses `freshSession`; it does not re-query.

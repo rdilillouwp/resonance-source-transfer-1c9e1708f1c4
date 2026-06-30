@@ -27,6 +27,7 @@
 import type { GovernorTier } from "./execution-governor";
 import type { CognitiveTier } from "./cognitive-router";
 import type { RouteFamilyId } from "./route-families";
+import type { MergedCapabilityDocument } from "./merged-capability-document";
 import { legacyWriteSessionStatusColumnsVia } from "./terminal-outcome/legacy-fallback";
 
 export type FourLayerId =
@@ -339,6 +340,37 @@ export function normalizeTerminalSessionStatus(inputs: TerminalOutcomeInputs): C
 }
 
 /**
+ * Task #2216 (Slice 4) — pure decision used by the composite-aware four-layer
+ * coverage check below.
+ *
+ * The terminal contract derives `isDeepRoute` (and therefore the required-now
+ * status of L3 consequence-simulation / L4 adversarial-hard-mode) from the
+ * PRIMARY route family ONLY (see `evaluateTerminalCertificationContract`). In a
+ * COMPOSITE session whose primary is NOT a deep route but an active SECONDARY
+ * capability IS deep, the composed body carries deep reasoning the contract
+ * never required deep-layer coverage for. Task #2216 step 6 requires such
+ * composed deep content to be covered by the four-layer contract OR to NOT
+ * certify; this helper detects the uncovered case so the caller can take the
+ * safe (block-certification) branch.
+ *
+ * The deep-family set is kept in lockstep with `isDeepRoute` above
+ * (`"unclassified"` is omitted because it can never be a capability family).
+ * Pure and side-effect free so it is unit-testable.
+ */
+export function compositeDeepContentBlocksCertification(
+  doc: Pick<MergedCapabilityDocument, "activeSet" | "capabilities">,
+): boolean {
+  if (!doc.activeSet.isComposite) return false;
+  const isDeepFamily = (rf: RouteFamilyId): boolean =>
+    rf === "decision_ethics_tradeoff" ||
+    rf === "diagnostic_software_architecture" ||
+    rf === "personal_advisory_reflection";
+  const primaryDeep = isDeepFamily(doc.activeSet.primary);
+  const anyActiveDeep = doc.capabilities.some(c => isDeepFamily(c.routeFamily));
+  return !primaryDeep && anyActiveDeep;
+}
+
+/**
  * Single chokepoint for writing terminal session status. Every terminal
  * status path in phase-controller.ts must route through this helper so the
  * mapping from internal outcome → canonical sessions.status is performed in
@@ -440,6 +472,73 @@ export async function writeCanonicalTerminalStatus(params: {
       // Fail-closed: gate error must not allow certified publication
       if (_wouldCertify) {
         effectiveInputs = { ...effectiveInputs, certificationBlocked: true };
+      }
+    }
+  }
+
+  // Task #2216 (Slice 4) — composite deep-content certification coverage.
+  //
+  // The four-layer terminal contract derives `isDeepRoute` (and therefore the
+  // required-now status of L3 consequence-simulation / L4 adversarial-hard-mode)
+  // from the PRIMARY route family only (see evaluateTerminalCertificationContract
+  // above). In a COMPOSITE session whose primary is NOT a deep route but an
+  // active SECONDARY capability IS deep, the composed body contains deep
+  // reasoning that the contract never required deep-layer coverage for. Task
+  // #2216 step 6 requires such composed deep content to be covered by the
+  // four-layer contract OR to NOT certify. We take the safe branch: block
+  // certification so the session resolves to an advisory/degraded (still-
+  // delivered) terminal rather than a certified one.
+  //
+  // FAIL-CLOSED (matches the evidence-alignment-gate precedent above, lines
+  // ~440-443): when the flag is ON and we CANNOT read/validate the merged
+  // document (read throws or the session is missing), we cannot prove the
+  // composed deep content is covered, so we must NOT certify. The only divergence
+  // from flag-OFF this introduces for a non-composite session is on an actual
+  // read-error path (an exceptional, already-degraded condition) — never on the
+  // happy path. Flag-OFF sessions never enter this block, so flag-OFF is fully
+  // byte-identical; a definitively non-composite session (resolver returns
+  // null) is left untouched, preserving flag-ON non-composite parity.
+  if (_wouldCertify && !effectiveInputs.certificationBlocked) {
+    const { featureFlags: _ff2216 } = await import("./feature-flags");
+    if (_ff2216.additiveCapabilityCompositionV1) {
+      let _blockCompositeCert2216 = false;
+      try {
+        const { storage: _stor2216 } = await import("../../storage");
+        const _sess2216 = await _stor2216.getSession(params.sessionId);
+        if (!_sess2216) {
+          // Cannot verify composite deep coverage → fail closed.
+          _blockCompositeCert2216 = true;
+        } else {
+          const { resolveMergedCapabilityDocumentForSynthesis: _resolve2216 } = await import(
+            "./merged-capability-document"
+          );
+          const _doc2216 = _resolve2216(
+            {
+              mergedCapabilityDocument: _sess2216.mergedCapabilityDocument,
+              adaptiveIntelligence: (_sess2216.adaptiveIntelligence ?? {}) as Record<string, unknown>,
+            },
+            [],
+          );
+          // _doc2216 === null ⇒ definitively non-composite ⇒ no block.
+          if (_doc2216 && compositeDeepContentBlocksCertification(_doc2216)) {
+            _blockCompositeCert2216 = true;
+          }
+        }
+      } catch (_compErr2216) {
+        // Fail-closed: inability to read/validate the merged document under the
+        // flag must NOT let potentially-uncovered composite deep content certify.
+        _blockCompositeCert2216 = true;
+        console.error(
+          `[four-layer-contract] composite deep-coverage check error session=${params.sessionId}:`,
+          _compErr2216 instanceof Error ? _compErr2216.message : String(_compErr2216),
+        );
+      }
+      if (_blockCompositeCert2216) {
+        effectiveInputs = { ...effectiveInputs, certificationBlocked: true };
+        console.warn(
+          `[four-layer-contract] event=composite_deep_content_cert_block ` +
+            `session=${params.sessionId}`,
+        );
       }
     }
   }

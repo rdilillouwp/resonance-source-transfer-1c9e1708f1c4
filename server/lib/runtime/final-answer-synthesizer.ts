@@ -85,8 +85,9 @@ import {
 } from "./synthesis-progress";
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
 import { detectDecisionShape as _detectDecisionShapeForAdvisoryGate } from "../../../shared/decision-recovery-contract";
-import { detectPersonalStakes } from "./route-families";
+import { detectPersonalStakes, ROUTE_FAMILIES } from "./route-families";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
+import { deriveCompositionAugmentation } from "./authoritative-synthesis-state";
 import type { MergedCapabilityDocument } from "./merged-capability-document";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
 import { type CognitiveMode, getCognitiveModeDeliveryProfile } from "./cognitive-mode";
@@ -2750,6 +2751,29 @@ function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | 
   // Flag is pre-resolved at synthesizeFinalAnswer dispatch — builders trust the input field directly.
   const ass = input.authoritativeSynthesisState ?? null;
   if (!ass || !_assHasGoverningFields(ass)) return null;
+
+  // Task #2216 (Slice 4) — additive composition augmentation. The ASS stays
+  // sourced from the PRIMARY DecisionState (governing already validated above);
+  // here we attach OPTIONAL non-primary excerpts + high-severity tensions read
+  // from the merged capability document so the governing/evidence blocks can
+  // reflect every active angle. The augmentation never touches governing fields,
+  // so _assHasGoverningFields is unaffected. Flag OFF or non-composite ⇒ the ASS
+  // is returned unchanged and rendering stays byte-identical.
+  const _mergedDoc2216 = input.mergedCapabilityDocument;
+  if (
+    featureFlags.additiveCapabilityCompositionV1 &&
+    _mergedDoc2216 &&
+    _mergedDoc2216.activeSet.isComposite
+  ) {
+    const _aug2216 = deriveCompositionAugmentation(_mergedDoc2216);
+    if (_aug2216.compositionAngleExcerpts.length > 0 || _aug2216.compositionHighTensions.length > 0) {
+      return {
+        ...ass,
+        evidence: { ...ass.evidence, compositionHighTensions: _aug2216.compositionHighTensions },
+        support: { ...ass.support, compositionAngleExcerpts: _aug2216.compositionAngleExcerpts },
+      };
+    }
+  }
   return ass;
 }
 
@@ -2784,9 +2808,19 @@ export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisStat
   const gapStr = synthesisAuthority.cannotCertifyReasons.length > 0
     ? `\n[GAPS]: ${synthesisAuthority.cannotCertifyReasons.join(", ")}`
     : "";
+  // Task #2216 (Slice 4) — append mandatory cross-angle tension disclosure list.
+  // Flag-gated AND requires populated composition tensions (only set for composite,
+  // flag-ON sessions). Flag OFF or non-composite ⇒ empty string ⇒ block byte-identical.
+  const _compTensions2216 = ass.evidence.compositionHighTensions;
+  const _compTensionStr2216 =
+    featureFlags.additiveCapabilityCompositionV1 && _compTensions2216 && _compTensions2216.length > 0
+      ? `\n[CROSS-ANGLE TENSIONS — MUST DISCLOSE]: ${_compTensions2216
+          .map(t => `${_routeFamilyDisplayLabel2216(t.a)} ↔ ${_routeFamilyDisplayLabel2216(t.b)} (${_humanizeTensionAxis2216(t.axis)})`)
+          .join("; ")}`
+      : "";
   return `=== AUTHORITATIVE GOVERNING STATE ===
 ${lines.join("\n")}
-[AUTHORITY]: ${synthesisAuthority.governingSource} / ${synthesisAuthority.authorityLevel}${gapStr}
+[AUTHORITY]: ${synthesisAuthority.governingSource} / ${synthesisAuthority.authorityLevel}${gapStr}${_compTensionStr2216}
 
 These governing fields were established by a multi-phase authority system during execution. They are NOT suggestions. Treat them as anchors. Phase prose below provides supporting evidence and depth. When supporting excerpts conflict with an anchor, the anchor wins.
 ===`;
@@ -2794,9 +2828,29 @@ These governing fields were established by a multi-phase authority system during
 
 export function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): string {
   const excerpts = ass.support.selectedPhaseExcerpts;
-  if (excerpts.length === 0) return "";
   const lines = excerpts.map(e => `[${e.role.toUpperCase()} EVIDENCE]\n${e.excerpt}`);
-  return `SUPPORTING EVIDENCE (selected excerpts — secondary context; do not treat as primary authority):\n\n${lines.join("\n\n---\n\n")}`;
+  const base =
+    lines.length > 0
+      ? `SUPPORTING EVIDENCE (selected excerpts — secondary context; do not treat as primary authority):\n\n${lines.join("\n\n---\n\n")}`
+      : "";
+
+  // Task #2216 (Slice 4) — additive cross-angle evidence from NON-PRIMARY active
+  // capabilities. Flag-gated AND requires populated composition excerpts (only set
+  // for composite, flag-ON sessions). Flag OFF or non-composite ⇒ returns `base`,
+  // which is byte-identical to the legacy output ("" when no selected excerpts).
+  const _compExcerpts2216 = ass.support.compositionAngleExcerpts;
+  if (
+    featureFlags.additiveCapabilityCompositionV1 &&
+    _compExcerpts2216 &&
+    _compExcerpts2216.length > 0
+  ) {
+    const compLines = _compExcerpts2216.map(
+      e => `[${_routeFamilyDisplayLabel2216(e.routeFamily).toUpperCase()} — CROSS-ANGLE EVIDENCE]\n${e.excerpt}`,
+    );
+    const compBlock = `CROSS-ANGLE EVIDENCE (additional active reasoning angles — secondary context; integrate into the single primary answer, do not treat as primary authority):\n\n${compLines.join("\n\n---\n\n")}`;
+    return base ? `${base}\n\n${compBlock}` : compBlock;
+  }
+  return base;
 }
 
 /**
@@ -3932,6 +3986,108 @@ function buildGroundingPreamble(groundingContext: string): string {
   );
 }
 
+// ── Task #2216 (Slice 4): Additive capability composition synthesis directive ──
+// MERGE ≠ SYNTHESIS. The merged capability document (built BETWEEN phase
+// execution and synthesis) already ORGANIZED and ATTRIBUTED every active
+// reasoning angle and TAGGED the cross-capability tensions. Synthesis is the
+// COMMUNICATION authority: it composes ONE body inside the PRIMARY family's
+// contract, then adjudicates / prioritizes / compresses / discloses. It must
+// NOT re-merge or re-attribute (that already happened in the document layer).
+//
+// This directive WRAPS the primary-family prompt (passed in as `primaryPrompt`)
+// and is appended AFTER it so the model reads the primary contract first and the
+// composition mandate last (recency). All content is bounded to control prompt
+// size. Only invoked under featureFlags.additiveCapabilityCompositionV1 &&
+// mergedDoc.activeSet.isComposite (caller-gated); flag OFF ⇒ never invoked ⇒
+// byte-identical prompt + dispatch.
+
+const _COMPOSITION_SECONDARY_CAP_CHAR_BUDGET = 1500;
+const _COMPOSITION_MAX_SECONDARY_OUTPUTS = 6;
+
+function _routeFamilyDisplayLabel2216(fid: string): string {
+  const fam = (ROUTE_FAMILIES as Record<string, { displayName?: string } | undefined>)[fid];
+  return fam?.displayName ?? fid;
+}
+
+function _humanizeTensionAxis2216(axis: string): string {
+  return axis.replace(/_/g, " ");
+}
+
+function buildCompositionSynthesisPrompt(
+  input: SynthesisInput,
+  primaryPrompt: string,
+  mergedDoc: MergedCapabilityDocument,
+): string {
+  void input;
+  const primaryId = mergedDoc.activeSet.primary;
+  const primaryLabel = _routeFamilyDisplayLabel2216(primaryId);
+  const secondaryCaps = mergedDoc.capabilities.filter((c) => !c.isPrimary);
+  // Defensive: composite implies ≥2 active capabilities; if none survive the
+  // filter there is nothing to compose — return the primary prompt unchanged.
+  if (secondaryCaps.length === 0) return primaryPrompt;
+
+  // Bounded digest of each secondary angle's attributed phase outputs.
+  const angleBlocks: string[] = [];
+  for (const cap of secondaryCaps) {
+    const label = _routeFamilyDisplayLabel2216(cap.routeFamily);
+    const outputs = cap.phaseOutputs.slice(0, _COMPOSITION_MAX_SECONDARY_OUTPUTS);
+    const digest = outputs
+      .map((o) => o.output.trim())
+      .filter((s) => s.length > 0)
+      .join("\n\n")
+      .slice(0, _COMPOSITION_SECONDARY_CAP_CHAR_BUDGET);
+    angleBlocks.push(
+      digest.length > 0
+        ? `### Angle: ${label}\n${digest}`
+        : `### Angle: ${label}\n(no attributed phase content; integrate this angle's perspective where the evidence above supports it)`,
+    );
+  }
+
+  // Enumerate HIGH-severity tensions for mandatory disclosure. Medium/low are
+  // surfaced as context but not mandated by the disclosure gate.
+  const highTensions = mergedDoc.tensions.filter((t) => t.severity === "high");
+  const otherTensions = mergedDoc.tensions.filter((t) => t.severity !== "high");
+  const highTensionLines = highTensions.map((t) => {
+    const a = _routeFamilyDisplayLabel2216(t.capabilityA);
+    const b = _routeFamilyDisplayLabel2216(t.capabilityB);
+    return `- ${a} ↔ ${b} (${_humanizeTensionAxis2216(t.axis)})`;
+  });
+  const otherTensionLines = otherTensions.map((t) => {
+    const a = _routeFamilyDisplayLabel2216(t.capabilityA);
+    const b = _routeFamilyDisplayLabel2216(t.capabilityB);
+    return `- ${a} ↔ ${b} (${_humanizeTensionAxis2216(t.axis)}, ${t.severity})`;
+  });
+
+  const tensionSection =
+    highTensions.length > 0
+      ? `MANDATORY TENSION DISCLOSURE — you MUST explicitly address each of the following high-tension pairs in the body (state how the answer prioritizes between them; never silently drop one side):\n${highTensionLines.join("\n")}`
+      : `No high-severity cross-angle tensions were tagged. Integrate the angles coherently.`;
+  const otherTensionSection =
+    otherTensionLines.length > 0
+      ? `\n\nAdditional lower-severity tensions (address where they materially affect the answer):\n${otherTensionLines.join("\n")}`
+      : "";
+
+  const directive = `
+
+=== ACTIVE REASONING ANGLES (additive capability composition) ===
+This session activated MULTIPLE reasoning angles. The contract, structure, section labels, mandatory vocabulary, decision boundary, dominant-driver requirement, and minimum-depth floor specified ABOVE for the PRIMARY angle (${primaryLabel}) are AUTHORITATIVE and NON-NEGOTIABLE. Produce exactly ONE body that fully satisfies that primary contract.
+
+Within that single primary shell, you MUST integrate the substance of every additional angle below. Do not produce separate per-angle sections and do not restate internal route names; weave each angle's substance into the answer under PLAIN, reader-facing headings. Adjudicate, prioritize, compress, or omit detail as needed for a single coherent answer — but the PRIMARY contract's required elements always take precedence when something must be cut.
+
+${angleBlocks.join("\n\n")}
+
+${tensionSection}${otherTensionSection}
+
+Composition rules:
+- ONE coherent body; the PRIMARY angle's contract and structure govern.
+- PLAIN headings only — no internal route identifiers, phase IDs, or protocol markers.
+- Disclose every high-severity tension explicitly; never present one angle's conclusion as undisputed when another active angle materially disagrees.
+- Do not invent agreement that the angles do not support.
+===`;
+
+  return primaryPrompt + directive;
+}
+
 export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
   // Task #1237: prefer the locked route family (set from
   // adaptiveIntelligence.lockedRouteFamily by the pre-execution classifier)
@@ -3986,6 +4142,24 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       break;
     default:
       corePrompt = buildSynthesisPrompt(input);
+  }
+
+  // Task #2216 (Slice 4) — additive capability composition.
+  // PRIMARY dispatch is resolved exactly as today (route string unchanged).
+  // Under flag + composite, WRAP the primary-family prompt with an additive
+  // ACTIVE REASONING ANGLES directive that restates the primary contract,
+  // integrates every secondary angle inside the single primary shell, and
+  // mandates disclosure of every high-severity cross-capability tension. The
+  // directive is folded into corePrompt here so the downstream psych /
+  // direction-lock / grounding prepends still apply unchanged and the mandate
+  // reads last (recency). Flag OFF or non-composite ⇒ corePrompt byte-identical.
+  const _mergedDoc2216 = input.mergedCapabilityDocument;
+  if (
+    featureFlags.additiveCapabilityCompositionV1 &&
+    _mergedDoc2216 &&
+    _mergedDoc2216.activeSet.isComposite
+  ) {
+    corePrompt = buildCompositionSynthesisPrompt(input, corePrompt, _mergedDoc2216);
   }
 
   // Task #2048 — universal psych-hypothesis injection for non-PAR routes.
