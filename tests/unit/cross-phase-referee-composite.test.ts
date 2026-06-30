@@ -13,7 +13,7 @@ import type { PhaseFamily } from "../../server/lib/runtime/decision-route-author
 //   - flag OFF (activePhaseFamilies null) → byte-identical legacy behaviour;
 //   - flag ON  (activePhaseFamilies set)  → foreign-family markers belonging to
 //     an ACTIVE capability are diverted to a NON-BLOCKING
-//     `compositionalMarkerOverlap` signal instead of firing R4;
+//     `compositional_marker_overlap` signal instead of firing R4;
 //   - genuine contamination (a family NOT in the active set) still fires.
 // The flag itself is not read by evaluateR4 — the builder projects it into
 // `activePhaseFamilies`, so these pure-evaluator tests model both states by
@@ -45,7 +45,7 @@ describe("evaluateR4 — composite marker overlap (Task #2214 Slice 2)", () => {
     expect(v.fired).toBe(true);
     expect(v.affectedPhaseIds).toContain("phase_decision_x");
     // Legacy evidence shape: no compositional overlap key on the OFF path.
-    expect((v.evidence as Record<string, unknown>).compositionalMarkerOverlap).toBeUndefined();
+    expect((v.evidence as Record<string, unknown>).compositional_marker_overlap).toBeUndefined();
   });
 
   test("flag ON: foreign markers of an ACTIVE family are exempt (non-blocking overlap, R4 does not fire)", () => {
@@ -55,7 +55,7 @@ describe("evaluateR4 — composite marker overlap (Task #2214 Slice 2)", () => {
       executedPhases: [decisionPhaseWithSymbolicMarkers],
     }));
     expect(v.fired).toBe(false);
-    const overlap = (v.evidence as Record<string, unknown>).compositionalMarkerOverlap as
+    const overlap = (v.evidence as Record<string, unknown>).compositional_marker_overlap as
       | Array<{ phaseId: string; overlapFamily: PhaseFamily }>
       | undefined;
     expect(overlap).toBeDefined();
@@ -108,6 +108,6 @@ describe("evaluateR4 — composite marker overlap (Task #2214 Slice 2)", () => {
     expect(off.fired).toBe(false);
     expect(on.fired).toBe(false);
     // No overlap recorded because no foreign markers were present at all.
-    expect((on.evidence as Record<string, unknown>).compositionalMarkerOverlap).toBeUndefined();
+    expect((on.evidence as Record<string, unknown>).compositional_marker_overlap).toBeUndefined();
   });
 });

@@ -127,7 +127,9 @@ keys. The merged document is a read-consolidation artifact, NOT a terminal write
 
 ## Slice 2 — LANDED (activation; flag-gated, OFF byte-identical)
 - **R4 co-presence redefinition (referee):** the diversion of a foreign-family
-  marker hit into a NON-BLOCKING `compositionalMarkerOverlap` signal is guarded by
+  marker hit into a NON-BLOCKING `compositional_marker_overlap` signal (snake_case
+  is the cross-slice contract key Slices 3/4 read; the local accumulator var stays
+  camelCase) is guarded by
   `if (s.activePhaseFamilies && s.activePhaseFamilies.has(fam))`. When
   `activePhaseFamilies` is null (flag OFF / no persisted set) NOTHING is diverted →
   the contamination tally is byte-identical. A foreign family NOT in the active set

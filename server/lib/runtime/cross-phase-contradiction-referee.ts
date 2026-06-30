@@ -734,7 +734,7 @@ export function evaluateR4(s: CrossPhaseEvaluationContext): RuleVerdict {
       // is always empty when activePhaseFamilies is null) → flag-OFF evidence is
       // byte-identical to legacy.
       ...(compositionalMarkerOverlaps.length > 0
-        ? { compositionalMarkerOverlap: compositionalMarkerOverlaps }
+        ? { compositional_marker_overlap: compositionalMarkerOverlaps }
         : {}),
     });
   }
@@ -759,7 +759,7 @@ export function evaluateR4(s: CrossPhaseEvaluationContext): RuleVerdict {
     // Task #2214 Slice 2: non-blocking — co-present active-family markers recorded
     // alongside genuine contamination. Omitted (empty) on the flag-OFF path.
     ...(compositionalMarkerOverlaps.length > 0
-      ? { compositionalMarkerOverlap: compositionalMarkerOverlaps }
+      ? { compositional_marker_overlap: compositionalMarkerOverlaps }
       : {}),
   });
 }

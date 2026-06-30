@@ -14014,7 +14014,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA, computeCappedActiveCapabilitySet: computeCappedActiveCapabilitySetFn, activeFamiliesAllowedSet: activeFamiliesAllowedSetFn, widenPhaseRouteWithActiveFamilies: widenPhaseRouteWithActiveFamiliesFn } = await import("./lib/runtime/decision-route-authority");
       let _activeCapabilitySet: import("./lib/runtime/route-families").ActiveCapabilitySet | null = null;
       let _activeFamiliesOverride: Set<import("./lib/runtime/decision-route-authority").PhaseFamily> | undefined = undefined;
-      let _compositionWidenApplied = false;
       let _governorCompositionOptions: import("./lib/runtime/execution-governor").GovernorCompositionOptions | undefined = undefined;
       if (runtimeFeatureFlags.additiveCapabilityCompositionV1) {
         // Reuse the locked primary classification (no reclassification). If an LLM
@@ -14215,8 +14214,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       //   - express routes (minimal phase_1/phase_24 envelope by design);
       //   - psych-pure routes (locked psych_1…psych_10 sequence with input
       //     preconditions).
-      // For those, we also do NOT persist a composite active set (below) so no
-      // downstream slice treats phases as active that never ran.
+      // For those the active families' producer phases do NOT enter phaseRoute, but
+      // the capped active set is still persisted unconditionally below (carrier
+      // contract): downstream active-set-aware consumers key their phase
+      // expectations off `session.phaseRoute` (the real executed union), so a
+      // persisted-but-suppressed family never inflates coverage or required counts.
       if (_activeCapabilitySet && _activeCapabilitySet.isComposite) {
         // routeProfile is statically typed to the detected-profile union but is
         // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
@@ -14227,7 +14229,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
         const _isPsychPure = detected.profile === "psych";
         if (!_isEthicsLocked && !_isExpressLocked && !_isPsychPure) {
-          _compositionWidenApplied = true;
           const _beforeLen = phaseRoute.length;
           const _widen = widenPhaseRouteWithActiveFamiliesFn(
             phaseRoute,
@@ -14543,13 +14544,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // ── Task #2214 (Slice 2): persist the active-capability set (carrier) ────
       // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped, so
       // `adaptiveIntelligence.activeCapabilitySet` is never written. Flag ON ⇒
-      // persist the computed set so later slices (merged document / synthesis)
-      // and the active-set-aware gates read a single authoritative copy.
-      // We persist when the set is NON-composite (the route already reflects it)
-      // OR when composite widening was actually applied — never a composite set
-      // whose phases were suppressed (express/psych-pure/ethics-locked), so no
-      // consumer treats phases as active that never entered the route.
-      if (_activeCapabilitySet && (!_activeCapabilitySet.isComposite || _compositionWidenApplied)) {
+      // persist the capped set UNCONDITIONALLY. This is the carrier contract
+      // (task #2214 lines 24-26): this handler is the SOLE writer of
+      // `adaptiveIntelligence.activeCapabilitySet`, and Slices 3 (merged document)
+      // and 4 (synthesis) only READ it. Gating the write on route widening would
+      // leave a composite-but-route-locked session (express/psych-pure/ethics-locked)
+      // with a null carrier, so a downstream reader would silently fall back to the
+      // legacy/null active view. Route widening is a SEPARATE concern (handled above);
+      // the active-set-aware consumers key their phase expectations off
+      // `session.phaseRoute` (the real executed union), not this carrier's family list.
+      if (_activeCapabilitySet) {
         const { patchAdaptiveIntelligence } = await import("./lib/runtime/execution-context");
         // Task #2214 (Slice 2): the active-capability set is a DURABLE CARRIER read by
         // active-set-aware consumers that run later in THIS request — the cross-phase
