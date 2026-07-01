@@ -376,12 +376,21 @@ export function buildAuthoritativeSynthesisState(
   if (!preSynthesisDecisionType && ds) {
     const stabVerdict = ds.stability?.stabilityVerdict;
     const volatility = ds.stability?.volatilityLevel;
-    // confidenceScore is 0–100; default to 100 (maximum confidence) when absent
-    // so the derivation does not incorrectly downgrade authority on missing data.
-    const confScore = typeof ds.stability?.confidenceScore === "number" ? ds.stability.confidenceScore : 100;
-    if (stabVerdict === "unstable" || confScore < 40) {
+    // confidenceScore is 0–100. A missing score is NOT evidence of high
+    // confidence — treating absent measurement as maximum confidence would
+    // manufacture unmeasured certainty. Fail toward caution: an absent score
+    // hedges authority to "conditional" (partial), while measured low/unstable
+    // signals still drive the stronger "underdetermined" downgrade.
+    // (Task #2228 WS3 — do not imply an unmeasured confidence value.)
+    const hasConfScore = typeof ds.stability?.confidenceScore === "number";
+    const confScore = hasConfScore ? (ds.stability?.confidenceScore ?? null) : null;
+    if (stabVerdict === "unstable" || (confScore !== null && confScore < 40)) {
       preSynthesisDecisionType = "underdetermined";
-    } else if (volatility === "high" || confScore < 65) {
+    } else if (
+      volatility === "high" ||
+      (confScore !== null && confScore < 65) ||
+      !hasConfScore
+    ) {
       preSynthesisDecisionType = "conditional";
     }
     // else: remains null → preSynthesisTypeToLevel returns null → no authority downgrade

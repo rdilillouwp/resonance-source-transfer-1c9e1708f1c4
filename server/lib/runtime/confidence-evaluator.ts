@@ -10,6 +10,12 @@ export interface ConfidenceEvaluation {
   assumptions: string[];
   unknowns: string[];
   failurePoints: string[];
+  /**
+   * Task #2228 (WS3): true only when `level` came from a completed evaluation of the
+   * protocol output. False for the no-measurement fallback (`defaultResult`), so callers
+   * can avoid turning an unmeasured "Medium" into a measured-looking numeric score.
+   */
+  measured: boolean;
 }
 
 const CONFIDENCE_PROMPT = `You are an analytical confidence evaluator. Given a protocol output and the original user input, evaluate the confidence level of the analysis and identify areas of uncertainty.
@@ -67,6 +73,7 @@ export async function evaluateConfidence(
     assumptions: ["The source material provided is complete and representative", "Input context has been interpreted correctly"],
     unknowns: ["Whether external factors not captured in the input affect conclusions", "The completeness of the information used for analysis"],
     failurePoints: ["Conclusions may not generalize beyond the stated context", "Automated confidence evaluation was unable to complete detailed assessment"],
+    measured: false,
   };
 
   if (!protocolOutput || protocolOutput.length < 10) {
@@ -96,10 +103,16 @@ export async function evaluateConfidence(
       return defaultResult;
     }
 
-    const level: ConfidenceLevel =
-      parsed.level === "Low" ? "Low"
-      : parsed.level === "High" ? "High"
-      : "Medium";
+    // Task #2228 (WS3): a completed call is only a real measurement when the model
+    // returned one of the three valid levels. Missing/invalid `level` (e.g. `{}` or
+    // `{ "level": "Certain" }`) must NOT coerce to a measured-looking "Medium" — that
+    // is a fabricated 55. Treat it as unmeasured so the caller fails toward caution.
+    const rawLevel = parsed.level;
+    if (rawLevel !== "Low" && rawLevel !== "Medium" && rawLevel !== "High") {
+      console.warn("[confidence-evaluator] missing/invalid level in parsed result — treating as unmeasured:", rawLevel);
+      return defaultResult;
+    }
+    const level: ConfidenceLevel = rawLevel;
 
     const assumptions = Array.isArray(parsed.assumptions)
       ? parsed.assumptions.filter((a) => typeof a === "string").slice(0, 5) as string[]
@@ -131,6 +144,7 @@ export async function evaluateConfidence(
       assumptions,
       unknowns,
       failurePoints,
+      measured: true,
     };
   } catch (err) {
     console.error("[CONFIDENCE] Evaluation failed:", err);

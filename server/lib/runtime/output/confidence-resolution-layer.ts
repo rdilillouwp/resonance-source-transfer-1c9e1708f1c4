@@ -502,3 +502,267 @@ function assertBaselineNotPresent(input: ConfidenceResolutionInput): void {
     );
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ONE RESOLVED CONFIDENCE NUMBER — Task #2228 (WS3)
+//
+// Reconciles the several confidence/uncertainty values that circulate in the
+// runtime (the displayed confidence, the per-axis uncertainty map, the
+// knowledge composite, decision-state stability) into ONE resolved value plus
+// a tier, and exposes it for downstream consumers (the certification-gate /
+// label task and the receipt).
+//
+// This module only PRODUCES and EXPOSES the value. Wiring it into the
+// certification gate / label decision and into client display is explicitly out
+// of scope here (owned by downstream tasks).
+//
+// Governing rules:
+//   • Pure and deterministic. No I/O, no LLM, no Date.now, no randomness.
+//   • Fail toward caution. The resolved score is the CAUTIOUS MINIMUM of the
+//     available measured scores, then capped DOWN — never up — by the weakest
+//     per-axis uncertainty tier. A single low-confidence axis pins the whole
+//     result to that band.
+//   • No measured-looking number without a real measurement. When NO measured
+//     score is present the result is `none`/0 with `cautionApplied=true`, not a
+//     fabricated midpoint. A bare tier/label can only LOWER a measured score
+//     (it acts as a ceiling), never substitute for one.
+//   • Reused phases are discounted (not counted as fresh corroboration). The
+//     caller may pass a reuse ratio; the resolved score is discounted
+//     proportionally. The reuse signal is optional and stays inert until the
+//     (unowned) phase-controller wiring populates it.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Normalized floor (0..1) below which a confidence signal is treated as
+ * insufficient. Anchored to the none→low tier boundary (a score of 25 on the
+ * 0..100 scale). Single source of truth shared with the psychology-hypothesis
+ * injection gate so "insufficient confidence" means the same thing everywhere.
+ */
+export const INSUFFICIENT_CONFIDENCE_FLOOR_FRACTION = 0.25;
+
+/**
+ * Tier band lower bounds on the 0..100 scale. A resolved score at or above a
+ * bound earns that tier. The none→low boundary matches
+ * `INSUFFICIENT_CONFIDENCE_FLOOR_FRACTION` (0.25 × 100 = 25).
+ */
+export const CONFIDENCE_TIER_BANDS = {
+  high: 75,
+  medium: 50,
+  low: 25,
+} as const;
+
+/**
+ * Upward ceiling (0..100) each tier imposes when used as a cap. The weakest
+ * per-axis tier (or a bare display tier) pins this ceiling: a `low` axis cannot
+ * exceed the top of the low band, etc. `high` imposes no ceiling.
+ */
+const CONFIDENCE_TIER_CEILING: Record<ConfidenceTier, number> = {
+  high: 100,
+  medium: CONFIDENCE_TIER_BANDS.high - 1, // 74
+  low: CONFIDENCE_TIER_BANDS.medium - 1, // 49
+  none: CONFIDENCE_TIER_BANDS.low - 1, // 24
+};
+
+const CONFIDENCE_TIER_ORDINAL: Record<ConfidenceTier, number> = {
+  none: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+};
+
+/**
+ * Weight applied to the reused-phase fraction when discounting. A session whose
+ * phases were entirely reused loses this fraction of its resolved score. Reused
+ * work is real but is not fresh corroboration, so it is discounted, not
+ * discarded.
+ */
+const REUSE_DISCOUNT_WEIGHT = 0.5;
+
+export interface ResolvedConfidenceInput {
+  /** Confidence number currently shown / stored on the decision state, 0..100. */
+  displayConfidenceScore?: number | null;
+  /**
+   * Optional display tier when only a coarse label is known (no numeric
+   * measure). Treated as a CEILING, never as a measured score, so a bare label
+   * cannot manufacture a measured-looking number.
+   */
+  displayConfidenceTier?: ConfidenceTier | null;
+  /** Overall certainty from the uncertainty map, 0..100. */
+  overallCertaintyScore?: number | null;
+  /** Knowledge composite confidence, 0..100. */
+  knowledgeCompositeScore?: number | null;
+  /**
+   * Per-axis confidence levels from the uncertainty map. The weakest axis caps
+   * the resolved score.
+   */
+  perAxisConfidenceLevels?: ConfidenceTier[] | null;
+  /**
+   * Reused-phase accounting (Step 3). When provided with a positive total, the
+   * reused fraction discounts the resolved score so reused work is not counted
+   * as fresh. Optional and inert until the caller populates it.
+   */
+  reuse?: { reusedPhaseCount: number; totalPhaseCount: number } | null;
+}
+
+export interface ResolvedConfidence {
+  /** The single reconciled confidence value, 0..100, rounded. */
+  score: number;
+  /** Tier derived from `score` using CONFIDENCE_TIER_BANDS. */
+  tier: ConfidenceTier;
+  /**
+   * True when any cautious step lowered the score below the plain minimum of the
+   * measured inputs (per-axis / display-tier cap, reuse discount, or a missing
+   * measurement).
+   */
+  cautionApplied: boolean;
+  /**
+   * True when at least one real measured score contributed. False means the
+   * result defaulted to the cautious floor rather than a fabricated number.
+   */
+  measurementPresent: boolean;
+  /** Weakest per-axis tier seen, when axes were supplied. */
+  weakestAxisTier: ConfidenceTier | null;
+  /** True when the reuse discount lowered the score. */
+  reuseDiscountApplied: boolean;
+  /** Names of the inputs that actually contributed. */
+  inputsUsed: string[];
+  /** Machine-readable reason codes explaining how the value was resolved. */
+  reasons: string[];
+}
+
+function clampScore(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  if (n < 0) return 0;
+  if (n > 100) return 100;
+  return n;
+}
+
+function clampFraction(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  if (n < 0) return 0;
+  if (n > 1) return 1;
+  return n;
+}
+
+/** Map a resolved 0..100 score to its tier using CONFIDENCE_TIER_BANDS. */
+export function confidenceTierForScore(score: number): ConfidenceTier {
+  if (score >= CONFIDENCE_TIER_BANDS.high) return "high";
+  if (score >= CONFIDENCE_TIER_BANDS.medium) return "medium";
+  if (score >= CONFIDENCE_TIER_BANDS.low) return "low";
+  return "none";
+}
+
+function isMeasuredScore(n: number | null | undefined): n is number {
+  return typeof n === "number" && Number.isFinite(n);
+}
+
+/**
+ * Reconcile the family of confidence/uncertainty signals into ONE resolved
+ * value. Pure and deterministic. See the header block for the governing rules.
+ */
+export function resolveConfidence(
+  input: ResolvedConfidenceInput,
+): ResolvedConfidence {
+  const reasons: string[] = [];
+  const inputsUsed: string[] = [];
+  const measured: number[] = [];
+
+  if (isMeasuredScore(input.displayConfidenceScore)) {
+    measured.push(clampScore(input.displayConfidenceScore));
+    inputsUsed.push("display_confidence_score");
+  }
+  if (isMeasuredScore(input.overallCertaintyScore)) {
+    measured.push(clampScore(input.overallCertaintyScore));
+    inputsUsed.push("overall_certainty_score");
+  }
+  if (isMeasuredScore(input.knowledgeCompositeScore)) {
+    measured.push(clampScore(input.knowledgeCompositeScore));
+    inputsUsed.push("knowledge_composite_score");
+  }
+
+  let cautionApplied = false;
+  const measurementPresent = measured.length > 0;
+
+  // Base: cautious minimum of the measured scores. No measured score → cautious
+  // floor (0), never a fabricated midpoint.
+  let score: number;
+  if (measurementPresent) {
+    score = Math.min(...measured);
+    reasons.push("cautious_minimum_of_measured");
+  } else {
+    score = 0;
+    cautionApplied = true;
+    reasons.push("no_measured_confidence_input");
+  }
+
+  // A bare display tier is a ceiling, never a measured value.
+  if (input.displayConfidenceTier) {
+    inputsUsed.push(`display_confidence_tier_${input.displayConfidenceTier}`);
+    const ceiling = CONFIDENCE_TIER_CEILING[input.displayConfidenceTier];
+    if (score > ceiling) {
+      score = ceiling;
+      cautionApplied = true;
+      reasons.push(`display_tier_ceiling_${input.displayConfidenceTier}`);
+    }
+  }
+
+  // Per-axis uncertainty cap: the weakest axis pins the ceiling.
+  let weakestAxisTier: ConfidenceTier | null = null;
+  const axes = input.perAxisConfidenceLevels ?? [];
+  if (axes.length > 0) {
+    let weakest: ConfidenceTier = "high";
+    for (const a of axes) {
+      if (CONFIDENCE_TIER_ORDINAL[a] < CONFIDENCE_TIER_ORDINAL[weakest]) {
+        weakest = a;
+      }
+    }
+    weakestAxisTier = weakest;
+    inputsUsed.push(`per_axis_weakest_${weakest}`);
+    const ceiling = CONFIDENCE_TIER_CEILING[weakest];
+    if (score > ceiling) {
+      score = ceiling;
+      cautionApplied = true;
+      reasons.push(`per_axis_uncertainty_cap_${weakest}`);
+    }
+  }
+
+  // Reuse discount (Step 3): reused phases are not fresh corroboration.
+  let reuseDiscountApplied = false;
+  if (
+    input.reuse &&
+    Number.isFinite(input.reuse.totalPhaseCount) &&
+    input.reuse.totalPhaseCount > 0 &&
+    Number.isFinite(input.reuse.reusedPhaseCount) &&
+    input.reuse.reusedPhaseCount > 0
+  ) {
+    const reusedFraction = clampFraction(
+      input.reuse.reusedPhaseCount / input.reuse.totalPhaseCount,
+    );
+    if (reusedFraction > 0) {
+      const before = score;
+      score = score * (1 - REUSE_DISCOUNT_WEIGHT * reusedFraction);
+      if (score < before) {
+        reuseDiscountApplied = true;
+        cautionApplied = true;
+        inputsUsed.push("reuse_ratio");
+        reasons.push(
+          `reused_phase_discount_${Math.round(reusedFraction * 100)}pct`,
+        );
+      }
+    }
+  }
+
+  score = Math.round(clampScore(score));
+  const tier = confidenceTierForScore(score);
+
+  return {
+    score,
+    tier,
+    cautionApplied,
+    measurementPresent,
+    weakestAxisTier,
+    reuseDiscountApplied,
+    inputsUsed,
+    reasons,
+  };
+}

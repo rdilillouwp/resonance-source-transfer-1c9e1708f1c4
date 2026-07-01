@@ -11,6 +11,9 @@ function makeHypothesis(overrides: Partial<PsychHypothesis> = {}): PsychHypothes
     hypothesisText: "Shows a pattern of avoidance when direct conflict is required.",
     status: "active",
     confidenceLevel: "0.72",
+    confidence: 0.72,
+    decayRate: 0.04,
+    lastExercisedAt: new Date(),
     confidenceFactors: {
       sessionCount: 4,
       agreementCount: 3,
@@ -96,5 +99,30 @@ describe("assemblePsychHypothesisContext", () => {
     // Lines are rendered as "- [HYPOTHESIS — status:...]" with a bullet prefix.
     const hypLines = result.split("\n").filter((l) => l.includes("[HYPOTHESIS — status:"));
     expect(hypLines.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // Task #2228 (WS3) — insufficient-confidence gate synced to the central floor.
+  it("excludes a hypothesis whose effective confidence is below the central floor", () => {
+    const weak = makeHypothesis({ status: "active", confidence: 0.1 });
+    expect(assemblePsychHypothesisContext([weak], [], new Date())).toBeNull();
+  });
+
+  it("injects only above-floor hypotheses when mixed with below-floor ones", () => {
+    const strong = makeHypothesis({
+      status: "active",
+      familyKey: "strong_pattern",
+      hypothesisText: "Strong, well-corroborated pattern.",
+      confidence: 0.8,
+    });
+    const weak = makeHypothesis({
+      status: "active",
+      familyKey: "weak_pattern",
+      hypothesisText: "Barely-supported weak pattern.",
+      confidence: 0.05,
+    });
+    const result = assemblePsychHypothesisContext([strong, weak], [], new Date()) as string;
+    expect(result).not.toBeNull();
+    expect(result).toContain("Strong, well-corroborated pattern.");
+    expect(result).not.toContain("Barely-supported weak pattern.");
   });
 });

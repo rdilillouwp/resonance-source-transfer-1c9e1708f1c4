@@ -25,6 +25,7 @@
 
 import { storage } from "../../storage";
 import type { PsychHypothesis, PsychConfidenceFactors, PsychDomainFamily } from "@shared/schema";
+import { INSUFFICIENT_CONFIDENCE_FLOOR_FRACTION } from "./output/confidence-resolution-layer";
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -881,8 +882,20 @@ export function assemblePsychHypothesisContext(
     return { h, effectiveConfidence, score };
   });
 
-  scored.sort((a, b) => b.score - a.score);
-  const topN = scored.slice(0, MAX_HYPOTHESIS_INJECTION);
+  // Task #2228 (WS3) — sync the insufficient-confidence gate to the central
+  // confidence floor. A hypothesis whose effective confidence is below the
+  // shared floor is too weak to inform synthesis and must not be injected,
+  // where it could be read as a verified fact. Non-finite confidence is treated
+  // as below the floor (fail toward caution).
+  const eligible = scored.filter(
+    (s) =>
+      Number.isFinite(s.effectiveConfidence) &&
+      s.effectiveConfidence >= INSUFFICIENT_CONFIDENCE_FLOOR_FRACTION,
+  );
+  if (eligible.length === 0) return null;
+
+  eligible.sort((a, b) => b.score - a.score);
+  const topN = eligible.slice(0, MAX_HYPOTHESIS_INJECTION);
 
   const lines: string[] = [
     "PSYCHOLOGICAL HYPOTHESES (evidence-backed cross-session patterns — labeled hypotheses only, never verified facts):",

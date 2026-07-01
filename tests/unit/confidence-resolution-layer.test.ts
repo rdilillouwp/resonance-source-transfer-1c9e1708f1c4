@@ -6,6 +6,10 @@ import { createHash } from "node:crypto";
 import {
   applyConfidenceAlignedResolution,
   runClaimSafetyGuard,
+  resolveConfidence,
+  confidenceTierForScore,
+  INSUFFICIENT_CONFIDENCE_FLOOR_FRACTION,
+  CONFIDENCE_TIER_BANDS,
 } from "../../server/lib/runtime/output/confidence-resolution-layer";
 import {
   RESOLVED_PUBLIC_ANSWER_SOURCE,
@@ -286,6 +290,96 @@ describe("confidence-resolution-layer", () => {
     expect("resolutionRejectedReason" in pub).toBe(false);
     expect(CONFIDENCE_RESOLUTION_ADMIN_ONLY_KEYS).toContain(
       "resolutionRejectedReason",
+    );
+  });
+});
+
+describe("resolveConfidence (Task #2228 — one confidence number)", () => {
+  it("takes the cautious minimum of the measured scores", () => {
+    const r = resolveConfidence({
+      displayConfidenceScore: 90,
+      overallCertaintyScore: 60,
+      knowledgeCompositeScore: 80,
+    });
+    expect(r.score).toBe(60);
+    expect(r.tier).toBe("medium");
+    expect(r.measurementPresent).toBe(true);
+    expect(r.inputsUsed).toContain("display_confidence_score");
+    expect(r.inputsUsed).toContain("overall_certainty_score");
+    expect(r.inputsUsed).toContain("knowledge_composite_score");
+  });
+
+  it("caps the score down to the weakest per-axis tier", () => {
+    const r = resolveConfidence({
+      displayConfidenceScore: 90,
+      overallCertaintyScore: 88,
+      perAxisConfidenceLevels: ["high", "low", "medium"],
+    });
+    // weakest axis is low → ceiling 49 → tier low
+    expect(r.score).toBeLessThanOrEqual(49);
+    expect(r.tier).toBe("low");
+    expect(r.weakestAxisTier).toBe("low");
+    expect(r.cautionApplied).toBe(true);
+    expect(r.reasons).toContain("per_axis_uncertainty_cap_low");
+  });
+
+  it("returns the cautious floor (none/0) when no measured score is present", () => {
+    const r = resolveConfidence({});
+    expect(r.score).toBe(0);
+    expect(r.tier).toBe("none");
+    expect(r.measurementPresent).toBe(false);
+    expect(r.cautionApplied).toBe(true);
+    expect(r.reasons).toContain("no_measured_confidence_input");
+  });
+
+  it("treats a bare display tier as a ceiling, never as a measured value", () => {
+    // Tier-only, no measured score → still the cautious floor.
+    const tierOnly = resolveConfidence({ displayConfidenceTier: "high" });
+    expect(tierOnly.score).toBe(0);
+    expect(tierOnly.measurementPresent).toBe(false);
+
+    // A low display tier caps a high measured score down.
+    const capped = resolveConfidence({
+      displayConfidenceScore: 95,
+      displayConfidenceTier: "low",
+    });
+    expect(capped.score).toBeLessThanOrEqual(49);
+    expect(capped.tier).toBe("low");
+    expect(capped.reasons).toContain("display_tier_ceiling_low");
+  });
+
+  it("discounts reused phases so reused work is not counted as fresh", () => {
+    const fresh = resolveConfidence({ displayConfidenceScore: 80 });
+    const halfReused = resolveConfidence({
+      displayConfidenceScore: 80,
+      reuse: { reusedPhaseCount: 2, totalPhaseCount: 4 },
+    });
+    expect(halfReused.score).toBeLessThan(fresh.score);
+    expect(halfReused.reuseDiscountApplied).toBe(true);
+    expect(halfReused.cautionApplied).toBe(true);
+    expect(
+      halfReused.reasons.some((x) => x.startsWith("reused_phase_discount_")),
+    ).toBe(true);
+  });
+
+  it("no reuse signal → no discount applied", () => {
+    const r = resolveConfidence({ displayConfidenceScore: 80 });
+    expect(r.reuseDiscountApplied).toBe(false);
+  });
+
+  it("maps scores to tiers at the documented band boundaries", () => {
+    expect(confidenceTierForScore(75)).toBe("high");
+    expect(confidenceTierForScore(74)).toBe("medium");
+    expect(confidenceTierForScore(50)).toBe("medium");
+    expect(confidenceTierForScore(49)).toBe("low");
+    expect(confidenceTierForScore(25)).toBe("low");
+    expect(confidenceTierForScore(24)).toBe("none");
+    expect(confidenceTierForScore(0)).toBe("none");
+  });
+
+  it("the insufficient-confidence floor matches the none→low band boundary", () => {
+    expect(INSUFFICIENT_CONFIDENCE_FLOOR_FRACTION * 100).toBe(
+      CONFIDENCE_TIER_BANDS.low,
     );
   });
 });

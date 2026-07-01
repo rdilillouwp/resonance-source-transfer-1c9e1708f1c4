@@ -24,7 +24,11 @@ import type { PsychHypothesis, PsychConfidenceFactors } from "@shared/schema";
 // ── Fixtures ──────────────────────────────────────────────────────────────
 
 function makeHypothesis(overrides: Partial<PsychHypothesis> = {}): PsychHypothesis {
-  const now = new Date("2024-01-01T00:00:00Z");
+  // Task #2228 (WS3): hypotheses are exercised recently relative to evaluation,
+  // so effective confidence reflects the stored confidence (no spurious decay
+  // below the insufficient-confidence floor). Decay-specific behavior is covered
+  // separately with explicit fixed dates in the "lazy decay" describe block.
+  const now = new Date();
   return {
     id: 1,
     accountId: 42,

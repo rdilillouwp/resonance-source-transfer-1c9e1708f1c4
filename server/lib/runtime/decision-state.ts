@@ -771,7 +771,12 @@ export async function enforcePostSynthesisContract(
     const { evaluateConfidence } = await import("./confidence-evaluator");
     const confResult = await evaluateConfidence(synthesizedOutput, userInput);
     if (confResult) {
-      const confScore = confidenceLabelToScore(confResult.level);
+      // Task #2228 (WS3): only a completed evaluation is a real measurement. When the
+      // evaluator returns its no-measurement fallback, do not manufacture a
+      // measured-looking Medium (55) score from the coarse label — fail toward caution (Low).
+      const confScore = confResult.measured
+        ? confidenceLabelToScore(confResult.level)
+        : confidenceLabelToScore("Low");
       current = {
         ...current,
         stability: { ...current.stability, confidenceScore: confScore },
@@ -1009,7 +1014,15 @@ export function extractDecisionStateFromSynthesis(
   const volatilityLevel = extractLabeledValue(synthesizedOutput, "VOLATILITY LEVEL") as DecisionState["stability"]["volatilityLevel"];
   const confidenceScore = extractNumericValue(synthesizedOutput, "CONFIDENCE SCORE");
 
-  const seededScore = confidenceScore ?? (confidenceLevel ? confidenceLabelToScore(confidenceLevel) : null);
+  // Task #2228 (WS3) — a coarse label is not a live measurement. When no numeric
+  // CONFIDENCE SCORE was extracted from the synthesized output, do NOT
+  // manufacture a measured-looking score from the label; leave it null. A real
+  // measurement (an extracted numeric score, or a completed evaluateConfidence in
+  // enforcePostSynthesisContract) fills it downstream; if none ever does,
+  // resolveTerminalState treats null confidence as a missing field and fails closed
+  // (INCOMPLETE_STATE) — never a fabricated score. The `confidenceLevel` parameter
+  // is retained on the signature for callers.
+  const seededScore = confidenceScore ?? null;
   state.stability = {
     confidenceScore: seededScore,
     stabilityVerdict: stabilityVerdict || null,
@@ -1522,7 +1535,13 @@ CRITICAL RULES:
       fieldsSet++;
     }
     if (parsed.confidence) {
-      patched.stability.confidenceScore = confidenceLabelToScore(parsed.confidence);
+      // Task #2228 (WS3): field-first generation is a degraded rescue path, not a live
+      // confidence measurement. A coarse generated label must not manufacture a
+      // Medium/High measured-looking score — cap the backfill at the cautious floor (Low).
+      patched.stability.confidenceScore = Math.min(
+        confidenceLabelToScore(parsed.confidence),
+        confidenceLabelToScore("Low"),
+      );
       fieldsSet++;
     }
     if (parsed.why) {
