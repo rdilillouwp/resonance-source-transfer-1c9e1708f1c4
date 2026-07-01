@@ -131,6 +131,7 @@ import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-cont
 import {
   assertTerminalOutcomeReasonCodeForWrite,
   isTerminalOutcomePublicationState,
+  mapColumnToCanonicalPublicationState,
 } from "@shared/terminal-outcome";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionInvariants } from "./lib/runtime/session-state-guards";
 import { TERMINAL_GUARD_STATUS_SET, PROTECTED_TERMINAL_STATUS_SET } from "./lib/runtime/status-taxonomy";
@@ -215,6 +216,110 @@ function assertCanonicalCombination(
   if (!check.valid) {
     throw new Error(`[CANONICAL-STATE-MACHINE][${context}] forbidden combination: ${check.reason}`);
   }
+}
+
+/**
+ * Task #2227 (Step 1) — single publication-state write guard (terminal lock).
+ *
+ * The atomic terminal chokepoint (`persistTerminalTruthAtomic`) owns the first
+ * terminal publication-state write and already runs the full invariant battery
+ * (reason-code whitelist, canonical-combination, mirror-drift). Three "side-door"
+ * writers can also touch `publication_state` AFTER a session is terminal — the
+ * legacy fallback (`updateSessionPublicationState`), the web-grounding promotion
+ * (`updateSessionWebGrounding`), and the null-repair scanner
+ * (`repairNullPublicationStates`). This guard enforces the terminal lock
+ * uniformly across those side doors so none of them can silently re-label a
+ * committed terminal outcome.
+ *
+ * Terminal lock (status ∈ PROTECTED_TERMINAL_STATUS_SET): once a session is
+ * terminal AND already carries a committed (non-null) publication state, the
+ * only permitted publication-label changes are:
+ *   - idempotent same-state re-writes;
+ *   - strictly-pessimistic downgrades to `failed` / `withheld`;
+ *   - the evidence-backed `certified` → `grounded_certified` promotion (only when
+ *     the caller explicitly opts in via `allowGroundedPromotion` and the current
+ *     committed state is `certified`).
+ *
+ * A currently-absent (null / unrecognized) publication state is faithful-
+ * reconstruction territory: the repair scanner and legacy fallback derive the
+ * target from the authoritative terminal `status`, and both scope their writes
+ * with `publication_state IS NULL` so they cannot overwrite a committed value.
+ * Non-terminal rows are owned by the normal finalization path and are not locked.
+ *
+ * Pure + synchronous so it is unit-testable without a DB. Callers read the
+ * current (status, publicationState) once and pass them in. Throws on violation.
+ */
+function assertPublicationWriteAllowed(args: {
+  context: string;
+  sessionId: number;
+  currentStatus: string | null | undefined;
+  currentPublicationState: string | null | undefined;
+  targetPublicationState: string;
+  allowGroundedPromotion?: boolean;
+}): void {
+  const {
+    context,
+    sessionId,
+    currentStatus,
+    currentPublicationState,
+    targetPublicationState,
+    allowGroundedPromotion,
+  } = args;
+
+  const targetCanonical = mapColumnToCanonicalPublicationState(targetPublicationState);
+  // A write of an unrecognized publication label is never allowed — it would
+  // poison every downstream read that maps the column to a canonical state.
+  if (targetCanonical === "unknown") {
+    throw new Error(
+      `[PUBLICATION-WRITE-GUARD][${context}] session ${sessionId}: refusing to write ` +
+        `unrecognized publication state '${targetPublicationState}'.`,
+    );
+  }
+
+  const statusIsTerminal =
+    typeof currentStatus === "string" &&
+    PROTECTED_TERMINAL_STATUS_SET.has(currentStatus as never);
+
+  // Not yet terminal → the normal finalization path owns the write. The
+  // canonical tuple/reason-code invariants are still enforced at each write site.
+  if (!statusIsTerminal) {
+    return;
+  }
+
+  const currentCanonical = mapColumnToCanonicalPublicationState(currentPublicationState);
+
+  // Terminal row with no committed publication state → faithful reconstruction
+  // from the authoritative status (repair / legacy fallback). Allowed; the
+  // callers already gate these writes with `publication_state IS NULL`.
+  if (currentCanonical === "unknown") {
+    return;
+  }
+
+  // Idempotent same-state write.
+  if (currentCanonical === targetCanonical) {
+    return;
+  }
+
+  // Evidence-backed certified → grounded_certified promotion (opt-in only).
+  if (
+    allowGroundedPromotion === true &&
+    currentCanonical === "certified" &&
+    targetCanonical === "grounded_certified"
+  ) {
+    return;
+  }
+
+  // Strictly-pessimistic downgrade to a suppressed terminal state.
+  if (targetCanonical === "failed" || targetCanonical === "withheld") {
+    return;
+  }
+
+  throw new Error(
+    `[PUBLICATION-WRITE-GUARD][${context}] session ${sessionId}: refusing to change committed ` +
+      `terminal publication state '${currentCanonical}' → '${targetCanonical}' (status='${currentStatus}'). ` +
+      `Only an idempotent same-state re-write, a pessimistic downgrade to failed/withheld, or the ` +
+      `certified→grounded_certified promotion is permitted once a session is terminal.`,
+  );
 }
 
 function generateCode(): string {
@@ -2129,6 +2234,27 @@ export class DatabaseStorage implements IStorage {
 
   async setSessionClarification(id: number, question: string | null, deadline: Date | null): Promise<void> {
     if (question !== null && deadline !== null) {
+      // Task #2227 (Step 5) — clarify/resume must not erase a real terminal
+      // failure. Moving a session INTO awaiting_clarification overwrites its
+      // status; if the session already committed a protected terminal status
+      // (failed/hardlocked/knowledge_gap/etc.) or a suppressed terminal
+      // publication state (failed/withheld), that overwrite would resurrect a
+      // dead session and silently discard the recorded failure. Refuse it.
+      const [_clarPre] = await db
+        .select({ status: sessions.status, publicationState: sessions.publicationState })
+        .from(sessions)
+        .where(eq(sessions.id, id));
+      const _clarStatus = _clarPre?.status ?? null;
+      const _clarPub = mapColumnToCanonicalPublicationState(_clarPre?.publicationState ?? null);
+      const _statusIsProtectedTerminal =
+        typeof _clarStatus === "string" && PROTECTED_TERMINAL_STATUS_SET.has(_clarStatus as never);
+      if (_statusIsProtectedTerminal || _clarPub === "failed" || _clarPub === "withheld") {
+        throw new Error(
+          `[storage:setSessionClarification] session ${id}: refusing to move a terminal session into ` +
+          `awaiting_clarification (status='${_clarStatus}', publicationState='${_clarPub}'). A committed ` +
+          `terminal failure/withhold must not be erased by a clarify/resume request.`,
+        );
+      }
       // Setting: store the question and deadline, set status to awaiting_clarification
       await db.update(sessions)
         .set({ clarificationQuestion: question, clarificationDeadline: deadline, status: "awaiting_clarification", updatedAt: new Date() })
@@ -2374,6 +2500,28 @@ export class DatabaseStorage implements IStorage {
           );
           continue;
         }
+        // Task #2227 (Step 1) — run the same publication-state invariant battery
+        // the legacy writer runs, so the repair side door cannot introduce an
+        // internally-inconsistent publication tuple. The current publication
+        // state is guaranteed null here (WHERE isNull below), so the terminal
+        // lock permits this faithful, status-derived reconstruction while still
+        // rejecting an unrecognized target label.
+        assertCanonicalPublicationStateTuple(
+          `repairNullPublicationStates(${id})`,
+          {
+            publicationState: targetPublicationState,
+            status: _rnps_prevStatus,
+            finalStatus: _rnps_finalStatus,
+            outputStatus: _rnps_outputStatus,
+          },
+        );
+        assertPublicationWriteAllowed({
+          context: `repairNullPublicationStates(${id})`,
+          sessionId: id,
+          currentStatus: _rnps_prevStatus,
+          currentPublicationState: null,
+          targetPublicationState,
+        });
         const result = await db
           .update(sessions)
           .set({ publicationState: targetPublicationState, updatedAt: sql`CURRENT_TIMESTAMP` })
@@ -4045,16 +4193,28 @@ export class DatabaseStorage implements IStorage {
         extractionFailed: fields.extractionFailed === true,
       },
     );
+    // Task #2227 (Step 1) — terminal-lock guard for the legacy side-door writer.
+    // Single pre-read of (status, publicationState); the guard forbids this
+    // legacy path from re-labelling an already-committed terminal outcome
+    // (except idempotent same-state or pessimistic downgrade). The Task #1846
+    // certified-onto-failed check below reuses the same read (no extra query).
+    const [_preWriteRow] = await db
+      .select({ status: sessions.status, publicationState: sessions.publicationState })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId));
+    assertPublicationWriteAllowed({
+      context: `updateSessionPublicationState(${sessionId})`,
+      sessionId,
+      currentStatus: _preWriteRow?.status ?? null,
+      currentPublicationState: _preWriteRow?.publicationState ?? null,
+      targetPublicationState: fields.publicationState,
+    });
     // Task #1846 — guard against illegal (publicationState, status) combinations.
     // "certified" requires a non-failed session status; writing certified onto a
     // failed session would produce the exact forbidden tuple this contract forbids.
     // We check here (before the write) so mis-routed calls throw rather than persist.
     if (fields.publicationState === "certified") {
-      const [_pre1846] = await db
-        .select({ status: sessions.status })
-        .from(sessions)
-        .where(eq(sessions.id, sessionId));
-      if (_pre1846 && _pre1846.status === "failed") {
+      if (_preWriteRow && _preWriteRow.status === "failed") {
         throw new Error(
           `[storage:updateSessionPublicationState] ILLEGAL_TUPLE — session ${sessionId} has status=failed; ` +
           `cannot write publicationState=certified (would produce forbidden certified+failed combination).`,
@@ -4087,6 +4247,27 @@ export class DatabaseStorage implements IStorage {
     sessionId: number,
     evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }>,
   ): Promise<void> {
+    // Task #2227 (Step 1) — terminal-lock guard for the grounded_certified
+    // promotion. This is the ONE side door allowed to advance a committed
+    // terminal state, and only in the narrow certified→grounded_certified
+    // direction with evidence (opt-in via allowGroundedPromotion). The guard
+    // rejects the promotion when the session is not currently certified, so a
+    // race that already downgraded the session to advisory/withheld/failed can
+    // never be re-labelled grounded_certified. (This is the intentional
+    // assertValidPublicationOutcome-bypass path — resonance-005 — so we add a
+    // narrow precondition here rather than the full outcome assertion.)
+    const [_wgRow] = await db
+      .select({ status: sessions.status, publicationState: sessions.publicationState })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId));
+    assertPublicationWriteAllowed({
+      context: `updateSessionWebGrounding(${sessionId})`,
+      sessionId,
+      currentStatus: _wgRow?.status ?? null,
+      currentPublicationState: _wgRow?.publicationState ?? null,
+      targetPublicationState: "grounded_certified",
+      allowGroundedPromotion: true,
+    });
     await db.update(sessions)
       .set({
         publicationState: "grounded_certified",
@@ -6359,6 +6540,18 @@ export class DatabaseStorage implements IStorage {
         await tx.execute(sql`DELETE FROM evidence_claims WHERE session_id = ${sid}`);
         await tx.execute(sql`DELETE FROM evidence_items WHERE session_id = ${sid}`);
         await tx.execute(sql`DELETE FROM broad_term_definitions WHERE session_id = ${sid}`);
+        // Task #2227 (Step 6) — certificate / proof / public-verify rows.
+        // decision_certificates and decision_proof_objects carry a NOT-NULL
+        // session_id FK WITHOUT ON DELETE CASCADE, so leaving them would (a)
+        // block the TX-4 sessions row delete and (b) leave a live, publicly
+        // verifiable certificate/proof pointing at a purged session. shared_records
+        // (the /verify public record) does cascade, but we delete it explicitly
+        // to match this function's "delete every child, never rely on cascade"
+        // contract and to keep purge deterministic if the cascade is absent.
+        // All three are idempotent no-ops when the session produced no such rows.
+        await tx.execute(sql`DELETE FROM decision_certificates WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM decision_proof_objects WHERE session_id = ${sid}`);
+        await tx.execute(sql`DELETE FROM shared_records WHERE session_id = ${sid}`);
       });
       await audit("purge_tx_2_completed", { sessionId: sid, step: "parse_tree_and_children" });
     } catch (err) {
