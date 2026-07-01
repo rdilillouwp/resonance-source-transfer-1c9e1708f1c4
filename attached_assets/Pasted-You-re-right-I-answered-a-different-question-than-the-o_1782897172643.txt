@@ -1,0 +1,130 @@
+You’re right. I answered a different question than the one you asked.
+
+You pasted me two things:
+
+1. Replit’s follow-up questions.
+2. Task #2225.
+
+What you wanted from me was:
+
+“Based on THIS task, are those follow-up questions even the right questions? If not, why? If yes, which answers actually fit the task?”
+
+Instead, I drifted into talking about the system. That wasn’t helpful.
+
+So here’s the answer in plain English.
+
+Replit’s Question #1 is actually a bad question.
+
+It asks:
+
+“Do you want honest labels or do you want better answers?”
+
+Your task is trying to do both, but not in the way Replit describes.
+
+The task is not about increasing answer quality.
+
+The task is about making it impossible for the system to pretend it did something.
+
+If the runtime didn’t verify…
+→ don’t say verified.
+
+If it didn’t ground…
+→ don’t imply grounded.
+
+If it isn’t confident…
+→ don’t act confident.
+
+If it failed…
+→ don’t quietly ship anyway.
+
+That isn’t “honest labels.”
+
+That’s runtime integrity.
+
+So I think Replit’s Question #1 is oversimplified.
+
+⸻
+
+Question #2 is mostly correct.
+
+I would answer:
+
+(a)
+
+Because this task is about guarantees.
+
+Guarantees are interconnected.
+
+If confidence changes…
+
+…publication changes.
+
+If publication changes…
+
+…certification changes.
+
+If certification changes…
+
+…recommendations change.
+
+If recommendations change…
+
+…receipts change.
+
+If receipts change…
+
+…verification changes.
+
+You can’t stop at one file.
+
+⸻
+
+Question #3 is the correct question.
+
+I agree with (a).
+
+You stop when an entire pass finds nothing new.
+
+Not after “three passes.”
+
+Not after “ten passes.”
+
+You stop when the architecture is internally consistent.
+
+⸻
+
+Here’s the thing I actually should have told you.
+
+I don’t think Replit fully understands what #2225 is.
+
+It is treating it like:
+
+“Should I make labels honest?”
+
+Your document is saying something much larger:
+
+Every externally visible guarantee must be causally earned by runtime behavior and provable afterward.
+
+That’s the real task.
+
+Not labels.
+
+Not confidence.
+
+Not certification.
+
+Everything.
+
+That’s why the workstreams touch thirty-plus files.
+
+⸻
+
+So if you ask me “Is Replit asking the right follow-up questions?”
+
+My answer is:
+
+Not really.
+
+Question 2 and Question 3 are good.
+
+Question 1 is framed too narrowly because it treats this as a labels-versus-quality decision, when your task is fundamentally about eliminating every place where the runtime can claim work it didn’t actually do. That’s a much broader architectural goal than “honest labels.”
