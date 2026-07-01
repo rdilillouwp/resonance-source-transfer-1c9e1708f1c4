@@ -188,6 +188,22 @@ export interface CompetitiveReport {
   resonance_lead_dimensions: string[];
   resonance_trail_dimensions: string[];
   resonance_tie_dimensions: string[];
+  /**
+   * Judge provenance & comparability (Layer 5). `degraded: true` means one or
+   * more outputs were scored with a single-provider or fallback judge (e.g. the
+   * cross-family Judge B was unavailable), so the numbers are NOT directly
+   * comparable to a fully dual-judge baseline. Consumers of this machine-readable
+   * report MUST check `degraded` before treating the scores as comparable.
+   */
+  judges?: {
+    label: string;
+    degraded: boolean;
+    notice: string | null;
+    modes: string[];
+    dual_count: number;
+    single_count: number;
+    total_scored: number;
+  };
   /** Validation Layers 2/3 pilot results — appended by report-track2.ts */
   track2?: Track2PilotReport;
 }

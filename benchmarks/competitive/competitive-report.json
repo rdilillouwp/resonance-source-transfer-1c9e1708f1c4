@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_iso": "2026-07-01T01:43:30.107Z",
+  "generated_at_iso": "2026-07-01T05:55:31.289Z",
   "fixture_count": 15,
   "model_ids": [
     "resonance",
@@ -73,5 +73,16 @@
   ],
   "resonance_tie_dimensions": [
     "decisiveness"
-  ]
+  ],
+  "judges": {
+    "label": "Mixed judging — Judge A: {gpt-5-mini}, Judge B: {gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)} (modes: single_a_only)",
+    "degraded": true,
+    "notice": "NON-COMPARABILITY NOTICE: 21 of 21 outputs were scored with a single-provider, fallback, or unknown-provenance judge (provider/model unavailability during scoring, or a score file with no recorded judge mode). These scores are NOT directly comparable to a fully dual-judge baseline. Re-score the affected outputs once all judge providers are available for a comparable run.",
+    "modes": [
+      "single_a_only"
+    ],
+    "dual_count": 0,
+    "single_count": 21,
+    "total_scored": 21
+  }
 }

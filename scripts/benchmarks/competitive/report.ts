@@ -123,6 +123,10 @@ export function summarizeJudges(scores: Track1Score[]): {
   label: string;
   degraded: boolean;
   notice: string | null;
+  modes: string[];
+  dual_count: number;
+  single_count: number;
+  total_scored: number;
 } {
   const realScores = scores.filter((s) => !s.scoring_error);
   const judgeAModels = new Set<string>();
@@ -134,14 +138,26 @@ export function summarizeJudges(scores: Track1Score[]): {
   for (const s of realScores) {
     if (s.judge_model_a) judgeAModels.add(s.judge_model_a);
     if (s.judge_model_b) judgeBModels.add(s.judge_model_b);
-    const mode = s.judge_mode ?? "dual";
+    // A score is only trusted as dual-judge when it explicitly says so. Absent
+    // provenance is "unknown", NOT assumed dual — silently over-trusting a score
+    // with no recorded judge mode is exactly the misleading behavior this report
+    // is meant to prevent. Unknown counts toward the non-dual (degraded) bucket.
+    const mode = s.judge_mode ?? "unknown";
     modes.add(mode);
     if (mode === "dual") dualCount++;
     else singleCount++;
   }
 
   if (realScores.length === 0) {
-    return { label: "No scored outputs", degraded: false, notice: null };
+    return {
+      label: "No scored outputs",
+      degraded: false,
+      notice: null,
+      modes: [],
+      dual_count: 0,
+      single_count: 0,
+      total_scored: 0,
+    };
   }
 
   const aList = Array.from(judgeAModels).sort().join(", ") || "unknown";
@@ -153,12 +169,20 @@ export function summarizeJudges(scores: Track1Score[]): {
 
   const degraded = !onlyDual;
   const notice = degraded
-    ? `NON-COMPARABILITY NOTICE: ${singleCount} of ${realScores.length} outputs were scored with a single-provider or fallback judge ` +
-      `(provider/model unavailability during scoring). These scores are NOT directly comparable to a fully dual-judge baseline. ` +
+    ? `NON-COMPARABILITY NOTICE: ${singleCount} of ${realScores.length} outputs were scored with a single-provider, fallback, or unknown-provenance judge ` +
+      `(provider/model unavailability during scoring, or a score file with no recorded judge mode). These scores are NOT directly comparable to a fully dual-judge baseline. ` +
       `Re-score the affected outputs once all judge providers are available for a comparable run.`
     : null;
 
-  return { label, degraded, notice };
+  return {
+    label,
+    degraded,
+    notice,
+    modes: Array.from(modes).sort(),
+    dual_count: dualCount,
+    single_count: singleCount,
+    total_scored: realScores.length,
+  };
 }
 
 // ── Domain discovery ──────────────────────────────────────────────────────
@@ -274,6 +298,7 @@ export function buildReport(
     resonance_lead_dimensions,
     resonance_trail_dimensions,
     resonance_tie_dimensions,
+    judges: summarizeJudges(scores),
   };
 }
 

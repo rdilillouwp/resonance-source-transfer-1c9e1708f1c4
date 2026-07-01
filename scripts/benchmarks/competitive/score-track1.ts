@@ -218,7 +218,13 @@ async function judgeWithOpenAI(
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      max_completion_tokens: 1200,
+      // gpt-5-mini (the default Judge A) is an extended-thinking model: reasoning
+      // tokens count against this budget before any JSON is emitted. A tight
+      // ceiling can exhaust the budget and yield empty content (a sibling scorer
+      // hit exactly this at 150). 4096 leaves ample room; raising an unhit ceiling
+      // does not change already-fitting responses, so non-truncated scores stay
+      // comparable.
+      max_completion_tokens: 4096,
     }, { Authorization: `Bearer ${apiKey}` }) as any;
 
     if (resp?.error) {

@@ -1,10 +1,10 @@
 # RESONANCE Competitive Benchmark Report
-**Generated:** Wed, 01 Jul 2026 01:43:30 GMT
+**Generated:** Wed, 01 Jul 2026 05:55:31 GMT
 **Fixtures:** 15 prompts across 3 domains
 **Layer 5 Judges (Comparative Analysis):** Mixed judging — Judge A: {gpt-5-mini}, Judge B: {gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)} (modes: single_a_only)
 **Schema:** v1.0.0
 
-> ⚠️ NON-COMPARABILITY NOTICE: 21 of 21 outputs were scored with a single-provider or fallback judge (provider/model unavailability during scoring). These scores are NOT directly comparable to a fully dual-judge baseline. Re-score the affected outputs once all judge providers are available for a comparable run.
+> ⚠️ NON-COMPARABILITY NOTICE: 21 of 21 outputs were scored with a single-provider, fallback, or unknown-provenance judge (provider/model unavailability during scoring, or a score file with no recorded judge mode). These scores are NOT directly comparable to a fully dual-judge baseline. Re-score the affected outputs once all judge providers are available for a comparable run.
 
 ## Overall Scores — Layer 5: Comparative Analysis
 

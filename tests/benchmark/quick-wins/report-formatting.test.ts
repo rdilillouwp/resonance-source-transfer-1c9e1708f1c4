@@ -208,3 +208,54 @@ describe("L-5 — new domain flows through full report pipeline", () => {
     expect(md).toContain("philosophy_ethics");
   });
 });
+
+// ── Judge provenance surfaces in the machine-readable JSON report ──────────
+// Regression guard: the authoritative competitive-report.json must carry the
+// single-judge / fallback degradation flag, not only the Markdown. A consumer
+// reading the JSON must be able to detect that the numbers are NOT dual-judge
+// comparable.
+
+describe("judge provenance is exposed in buildReport() JSON output", () => {
+  const fixtures: CompetitiveFixture[] = [
+    { id: "biz-01", domain: "business_strategic", prompt: "p" },
+  ];
+
+  it("marks degraded=true with a notice when a score used a single-judge fallback", () => {
+    const single = makeScore("biz-01", "resonance", 4);
+    single.judge_mode = "single_a_only";
+    single.judge_model_b = "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)";
+    const report = buildReport([single], fixtures);
+
+    expect(report.judges).toBeDefined();
+    expect(report.judges?.degraded).toBe(true);
+    expect(report.judges?.notice).toBeTruthy();
+    expect(report.judges?.single_count).toBe(1);
+    expect(report.judges?.dual_count).toBe(0);
+    expect(report.judges?.total_scored).toBe(1);
+    expect(report.judges?.modes).toContain("single_a_only");
+  });
+
+  it("marks degraded=false with no notice when every score is dual-judge", () => {
+    const dual = makeScore("biz-01", "resonance", 4);
+    dual.judge_mode = "dual";
+    const report = buildReport([dual], fixtures);
+
+    expect(report.judges).toBeDefined();
+    expect(report.judges?.degraded).toBe(false);
+    expect(report.judges?.notice).toBeNull();
+    expect(report.judges?.dual_count).toBe(1);
+    expect(report.judges?.single_count).toBe(0);
+  });
+
+  it("treats a score with no recorded judge_mode as degraded (unknown provenance), not assumed dual", () => {
+    const noMode = makeScore("biz-01", "resonance", 4);
+    // Intentionally do NOT set judge_mode — legacy / absent provenance.
+    expect(noMode.judge_mode).toBeUndefined();
+    const report = buildReport([noMode], fixtures);
+
+    expect(report.judges?.degraded).toBe(true);
+    expect(report.judges?.notice).toBeTruthy();
+    expect(report.judges?.modes).toContain("unknown");
+    expect(report.judges?.dual_count).toBe(0);
+  });
+});
