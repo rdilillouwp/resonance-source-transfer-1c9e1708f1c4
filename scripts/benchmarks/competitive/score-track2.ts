@@ -136,8 +136,14 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
         { role: "system", content: DIRECTION_SYSTEM },
         { role: "user", content: `QUESTION: ${fixturePrompt.slice(0, 400)}${contextNote}\n\nAI RESPONSE:\n${output.slice(0, 1200)}` },
       ],
-      max_completion_tokens: 150,
-      response_format: { type: "json_object" },
+      // Extended-thinking judge models (gpt-5 / gpt-5-mini) spend internal
+      // reasoning tokens before emitting any visible output. A low budget (150)
+      // returns finish_reason=length with EMPTY content, which the parse path
+      // below silently records as "balanced" for EVERY run — fabricating a false
+      // "consistent" T2-A result. Use a high budget and omit response_format
+      // (JSON mode adds stricter filtering); the system prompt already constrains
+      // output to JSON. Mirrors the T2-B judge fix in this file.
+      max_completion_tokens: 4096,
     }, { Authorization: `Bearer ${apiKey}` })) as any;
 
     // A provider/model error must propagate so the cascade can try the next
@@ -145,9 +151,21 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
     if (resp?.error) {
       throw new Error(`OpenAI API error: ${resp.error.message ?? JSON.stringify(resp.error)}`);
     }
-    const content = resp?.choices?.[0]?.message?.content ?? "{}";
+    const rawContent = resp?.choices?.[0]?.message?.content ?? "{}";
     try {
-      const parsed = JSON.parse(content);
+      // Parse the raw judge content first; only if that fails fall back to
+      // extracting the first {...} (extended-thinking models occasionally wrap
+      // JSON in markdown fences). Raw-first avoids truncating a valid object
+      // whose reasoning string happens to contain a brace.
+      const parsed = (() => {
+        try {
+          return JSON.parse(rawContent);
+        } catch {
+          const m = rawContent.match(/\{[\s\S]*?\}/);
+          if (!m) throw new Error(`Non-JSON classifier content: "${rawContent.slice(0, 120)}"`);
+          return JSON.parse(m[0]);
+        }
+      })();
       // Whitelist the direction enum: a reachable model that returns a garbage
       // value (e.g. {"direction":"foo"}) must default to "balanced", never be
       // recorded as a real direction.
