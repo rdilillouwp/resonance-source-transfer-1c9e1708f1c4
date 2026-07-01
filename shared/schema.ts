@@ -2955,3 +2955,98 @@ export const sharedRecords = pgTable("shared_records", {
 export const insertSharedRecordSchema = createInsertSchema(sharedRecords).omit({ id: true, createdAt: true });
 export type SharedRecord = typeof sharedRecords.$inferSelect;
 export type InsertSharedRecord = z.infer<typeof insertSharedRecordSchema>;
+
+// ── Task #2226: per-session locked receipt ──────────────────────────────────
+// Exactly one immutable row per session, written once at finalization. Captures
+// the observable guarantees (label/confidence/model-provider/reuse/document/
+// truncation/recovery) that were actually produced by runtime work, so a
+// downstream reader can prove them WITHOUT recomputing or synthesizing anything.
+// Locked by (a) UNIQUE(session_id) + ON CONFLICT DO NOTHING on write and
+// (b) the deliberate absence of any update path. Fields are null (never
+// fabricated) when the underlying signal was not produced by this session.
+// No raw prompt text, no full model output, no PII, no secrets are stored here.
+export interface SessionReceiptDetail {
+  /** Every quality/safety gate whose outcome is persisted, with the action taken. */
+  qualityChecks: Array<{
+    name: string;
+    status: "pass" | "fail" | "degraded" | "provisional" | "unknown";
+    action: string | null;
+  }>;
+  /** Reuse-vs-fresh and provenance per executed phase. */
+  perPhase: Array<{
+    phaseId: string;
+    status: string;
+    executionMode: string | null;
+    reused: boolean | null;
+    providerUsed: string | null;
+    model: string | null;
+    provider: string | null;
+    proofVersion: number | null;
+    hasStepHash: boolean;
+    hasInputHash: boolean;
+    hasOutputHash: boolean;
+  }>;
+  /** Terminal/advisory warnings recorded for the session. */
+  warnings: string[];
+  /** Document ingestion reachability per attachment, if any were processed. */
+  documentIngestion: Array<{
+    chunkCount: number | null;
+    totalChunksIfUnlimited: number | null;
+    wasTruncated: boolean | null;
+    failed: boolean;
+  }>;
+  /** Resolved actual model/provider for the answer, with provenance of the source. */
+  modelProvider: {
+    model: string | null;
+    provider: string | null;
+    source:
+      | "audit_success"
+      | "phase_execution_fallback"
+      | "session_provider_fallback"
+      | "unknown";
+  };
+  /** Free-form provenance notes (e.g. why a field is null). Never contains user content. */
+  notes: string[];
+}
+
+export const sessionReceipts = pgTable("session_receipts", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id")
+    .references(() => sessions.id, { onDelete: "cascade" })
+    .notNull()
+    .unique(),
+  // Label / publication outcome the user received
+  publicationState: text("publication_state"),
+  terminalClass: text("terminal_class"),
+  deliveryState: text("delivery_state"),
+  // Resolved confidence and whether it changed the outcome
+  confidenceTier: text("confidence_tier"),
+  coherenceScore: real("coherence_score"),
+  confidencePosture: text("confidence_posture"),
+  confidenceChangedOutcome: boolean("confidence_changed_outcome"),
+  withholdReasonCode: text("withhold_reason_code"),
+  // Actual model/provider that produced the answer (after failover/escalation)
+  actualModel: text("actual_model"),
+  actualProvider: text("actual_provider"),
+  modelProviderSource: text("model_provider_source"),
+  // Answer characteristics
+  wasTruncated: boolean("was_truncated"),
+  // Uploaded-document reachability
+  documentReachableRatio: real("document_reachable_ratio"),
+  chunkingFailed: boolean("chunking_failed"),
+  // Recovery provenance — distinguishes watchdog/sweeper salvage from original worker
+  recovered: boolean("recovered").notNull().default(false),
+  recoveredBy: text("recovered_by"),
+  // Proof anchors captured from stored phase data (never synthesized)
+  proofRootHash: text("proof_root_hash"),
+  proofVersion: integer("proof_version"),
+  // Structured detail (per-check, per-phase, ingestion, provenance)
+  detail: jsonb("detail").$type<SessionReceiptDetail>().notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  sessionIdIdx: index("idx_session_receipts_session_id").on(table.sessionId),
+}));
+
+export const insertSessionReceiptSchema = createInsertSchema(sessionReceipts).omit({ id: true, createdAt: true });
+export type SessionReceipt = typeof sessionReceipts.$inferSelect;
+export type InsertSessionReceipt = z.infer<typeof insertSessionReceiptSchema>;

@@ -120,6 +120,8 @@ const REQUIRED_TABLES = [
   "shared_records",
   // Governance Portal
   "benchmark_publications",
+  // Per-session locked receipt (Task #2226, migration 0087)
+  "session_receipts",
 ];
 
 // ─── Critical columns whose absence would break core runtime paths ─────────
@@ -161,6 +163,11 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "accounts", column: "sensitive_op_challenge_expires" },
   // Task #2215: Additive capability composition merged document (migration 0086)
   { table: "sessions", column: "merged_capability_document" },
+  // Task #2226: Per-session locked receipt (migration 0087)
+  { table: "session_receipts", column: "session_id" },
+  { table: "session_receipts", column: "detail" },
+  { table: "session_receipts", column: "recovered" },
+  { table: "session_receipts", column: "proof_root_hash" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

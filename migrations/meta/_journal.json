@@ -638,6 +638,13 @@
       "when": 1750464000000,
       "tag": "0086_merged_capability_document",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1750550400000,
+      "tag": "0087_session_receipts",
+      "breakpoints": true
     }
   ]
 }

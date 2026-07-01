@@ -14,6 +14,8 @@
  */
 
 import { storage } from "../../storage";
+import { db } from "../../db";
+import { sessionReceipts, type SessionReceiptDetail } from "@shared/schema";
 import { snapshotEvents } from "./snapshot-events";
 import { getHardWithholdState } from "./hard-withhold-utils";
 import { getCanonicalFinalAnswer, getCanonicalFinalAnswerSource } from "@shared/v2-output-authority";
@@ -1110,6 +1112,251 @@ function createFallbackSnapshot(sessionId: number, reason: string): TerminalTrut
   };
 }
 
+// ── Task #2226: locked session receipt ──────────────────────────────────────
+// One immutable row per session written alongside the terminal truth snapshot.
+// Records the observable guarantees that were actually produced by runtime work
+// (label, confidence, actual model/provider, phase reuse, document reachability,
+// truncation, recovery provenance, proof anchor) so a downstream reader can prove
+// them WITHOUT recomputing or synthesizing. Never throws — a receipt failure must
+// not break finalization. Write-once is enforced by UNIQUE(session_id) +
+// onConflictDoNothing, so every branch below can safely attempt the write.
+
+function _rcRecord(v: unknown): Record<string, unknown> | null {
+  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+function _rcStr(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
+}
+function _rcNum(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function _rcBool(v: unknown): boolean | null {
+  return typeof v === "boolean" ? v : null;
+}
+
+async function writeSessionReceipt(
+  sessionId: number,
+  snapshot: TerminalTruthSnapshot,
+): Promise<void> {
+  try {
+    const session = await storage.getSession(sessionId);
+    if (session === undefined) {
+      console.warn(`[SESSION-RECEIPT] Session ${sessionId}: session row not found — skipping receipt`);
+      return;
+    }
+    const allRows = await storage.getPhaseExecutions(sessionId);
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    // Deterministic order for "most recent" scans regardless of storage ordering.
+    const orderedLogs = [...auditLogs].sort((a, b) => a.id - b.id);
+
+    // ── Confidence / posture (from truthIntegrityMetadata) ──
+    const ai = _rcRecord(session.adaptiveIntelligence);
+    const tim = ai ? _rcRecord(ai.truthIntegrityMetadata) : null;
+    const confidenceTier = tim ? _rcStr(tim.confidence) : null;
+    const coherenceScore = tim ? _rcNum(tim.coherenceScore) : null;
+    const confidencePosture = tim ? _rcStr(tim.posture) : null;
+    const confidenceChangedOutcome = tim ? _rcBool(tim.confidenceAdjusted) : null;
+    const withholdReasonCode =
+      (tim ? _rcStr(tim.withholdReasonCode) : null) ?? _rcStr(snapshot.withholdReasonCode) ?? null;
+
+    // ── Truncation (from synthesis telemetry) ──
+    const synthTelemetry = ai ? _rcRecord(ai.synthesisTelemetry) : null;
+    const wasTruncated = synthTelemetry ? _rcBool(synthTelemetry.overexpansionTriggered) : null;
+
+    // ── Per-phase model/provider map from successful phase audit rows ──
+    // Only "phase_passed" rows attest the model/provider that actually produced
+    // a passing phase output. Other audit actions (baseline probes, validator
+    // rows, recovery/quality events) can also carry details.model/provider, and
+    // locking one of those as the answer producer would misattribute the runtime
+    // cause — a North Star P1/P2 violation. Filter strictly to phase_passed.
+    const phaseModelMap = new Map<string, { model: string | null; provider: string | null }>();
+    for (const log of orderedLogs) {
+      if (log.action !== "phase_passed") continue;
+      const d = log.details;
+      if (d && _rcStr(d.phaseId) && _rcStr(d.model)) {
+        phaseModelMap.set(d.phaseId as string, { model: _rcStr(d.model), provider: _rcStr(d.provider) });
+      }
+    }
+
+    // ── Actual model/provider that produced the answer (after any failover) ──
+    // The last phase to pass is the answer-producing (synthesis) phase, and its
+    // phase_passed details.model is the post-failover model actually used. Scan
+    // backward but only over phase_passed rows so a later non-phase audit row
+    // carrying a model can never be locked as the answer producer.
+    let actualModel: string | null = null;
+    let actualProvider: string | null = null;
+    let modelProviderSource: SessionReceiptDetail["modelProvider"]["source"] = "unknown";
+    for (let i = orderedLogs.length - 1; i >= 0; i--) {
+      if (orderedLogs[i].action !== "phase_passed") continue;
+      const d = orderedLogs[i].details;
+      const m = d ? _rcStr(d.model) : null;
+      if (m) {
+        actualModel = m;
+        actualProvider = d ? _rcStr(d.provider) : null;
+        modelProviderSource = "audit_success";
+        break;
+      }
+    }
+    if (actualModel === null) {
+      const withProvider = [...allRows].sort((a, b) => b.id - a.id).find(r => _rcStr(r.providerUsed));
+      if (withProvider) {
+        actualProvider = _rcStr(withProvider.providerUsed);
+        modelProviderSource = "phase_execution_fallback";
+      } else if (_rcStr(session.provider)) {
+        actualProvider = _rcStr(session.provider);
+        modelProviderSource = "session_provider_fallback";
+      }
+    }
+
+    // ── Document ingestion reachability ──
+    const documentIngestion: SessionReceiptDetail["documentIngestion"] = [];
+    let sumChunks = 0;
+    let sumTotal = 0;
+    let anyDocFailed = false;
+    let anyDoc = false;
+    for (const log of orderedLogs) {
+      if (log.eventCategory !== "ATTACHMENT_INGESTION") continue;
+      anyDoc = true;
+      const d = log.details;
+      const chunkCount = d ? _rcNum(d.chunkCount) : null;
+      const totalIfUnlimited = d ? _rcNum(d.totalChunksIfUnlimited) : null;
+      const wasTrunc = d ? _rcBool(d.wasTruncated) : null;
+      const failed =
+        (typeof log.action === "string" && log.action.toLowerCase().includes("fail")) ||
+        (d ? _rcStr(d.error) !== null : false) ||
+        chunkCount === 0;
+      if (failed) anyDocFailed = true;
+      if (chunkCount !== null) sumChunks += chunkCount;
+      if (totalIfUnlimited !== null) sumTotal += totalIfUnlimited;
+      documentIngestion.push({ chunkCount, totalChunksIfUnlimited: totalIfUnlimited, wasTruncated: wasTrunc, failed });
+    }
+    const documentReachableRatio = anyDoc
+      ? (sumTotal > 0 ? Math.min(1, sumChunks / sumTotal) : (sumChunks > 0 ? 1 : null))
+      : null;
+    const chunkingFailed = anyDoc ? anyDocFailed : null;
+
+    // ── Recovery provenance ──
+    let recovered = false;
+    let recoveredBy: string | null = null;
+    for (const log of orderedLogs) {
+      if (typeof log.action === "string" && log.action.includes("finalization_rescue_completed")) {
+        recovered = true;
+        recoveredBy = (log.details ? _rcStr(log.details.source) : null) ?? "finalization_rescue";
+        break;
+      }
+    }
+
+    // ── Proof anchor (from stored step hashes — never synthesized) ──
+    const proofBearing = allRows
+      .filter(r => typeof r.stepHash === "string" && r.stepHash.length > 0)
+      .sort((a, b) => a.id - b.id);
+    const proofRootHash = proofBearing.length > 0 ? proofBearing[proofBearing.length - 1].stepHash : null;
+    const proofVersion = proofBearing.length > 0 ? (proofBearing[proofBearing.length - 1].proofVersion ?? null) : null;
+
+    // ── Quality/safety checks with the action taken on each ──
+    const qualityChecks: SessionReceiptDetail["qualityChecks"] = [
+      {
+        name: "integrity_gate",
+        status: snapshot.integrityState === "pass" ? "pass" : snapshot.integrityState === "degraded" ? "degraded" : "fail",
+        action: snapshot.integrityState === "pass" ? null : `terminalClass=${snapshot.terminalClass}; benchmarkEligible=${snapshot.benchmarkEligible}`,
+      },
+      {
+        name: "quality_gate",
+        status: snapshot.qualityGateState === "pass" ? "pass" : snapshot.qualityGateState === "provisional" ? "provisional" : "fail",
+        action: snapshot.qualityGateState === "pass" ? null : `releaseStatus=${snapshot.releaseStatus}`,
+      },
+      {
+        name: "finalization_checkpoint",
+        status: snapshot.checkpointPassed ? "pass" : "fail",
+        action: snapshot.checkpointPassed ? null : `deliveryState=${snapshot.deliveryState ?? "null"}`,
+      },
+    ];
+    if (snapshot.completionTruthPassed !== null) {
+      qualityChecks.push({
+        name: "certificate_completion_truth",
+        status: snapshot.completionTruthPassed ? "pass" : "fail",
+        action: snapshot.completionTruthPassed ? null : `certificationStatus=${snapshot.certificationStatus}`,
+      });
+    }
+    if (snapshot.forbiddenStateViolation) {
+      qualityChecks.push({ name: "forbidden_state_check", status: "fail", action: `violation=${snapshot.forbiddenStateViolation}` });
+    }
+
+    // ── Per-phase reuse/provenance ──
+    const perPhase: SessionReceiptDetail["perPhase"] = allRows.map(r => {
+      const mode = r.executionMode ?? null;
+      const reused = mode === null
+        ? null
+        : (mode.toLowerCase().includes("reuse") || mode.toLowerCase().includes("cache"));
+      const mp = phaseModelMap.get(r.phaseId) ?? null;
+      return {
+        phaseId: r.phaseId,
+        status: r.status,
+        executionMode: mode,
+        reused,
+        providerUsed: r.providerUsed ?? null,
+        model: mp ? mp.model : null,
+        provider: mp ? mp.provider : (r.providerUsed ?? null),
+        proofVersion: r.proofVersion ?? null,
+        hasStepHash: typeof r.stepHash === "string" && r.stepHash.length > 0,
+        hasInputHash: typeof r.phaseInputHash === "string" && r.phaseInputHash.length > 0,
+        hasOutputHash: typeof r.phaseOutputHash === "string" && r.phaseOutputHash.length > 0,
+      };
+    });
+
+    const notes: string[] = [];
+    if (confidenceTier === null && coherenceScore === null) notes.push("no truthIntegrityMetadata persisted for this session");
+    if (proofRootHash === null) notes.push("no proof-bearing phase executions (no stored step hashes)");
+    if (!anyDoc) notes.push("no document ingestion events (no attachment processed)");
+
+    const detail: SessionReceiptDetail = {
+      qualityChecks,
+      perPhase,
+      warnings: [...snapshot.terminalWarnings, ...snapshot.advisoryWarnings],
+      documentIngestion,
+      modelProvider: { model: actualModel, provider: actualProvider, source: modelProviderSource },
+      notes,
+    };
+
+    await db
+      .insert(sessionReceipts)
+      .values({
+        sessionId,
+        publicationState: _rcStr(session.publicationState),
+        terminalClass: snapshot.terminalClass,
+        deliveryState: snapshot.deliveryState ?? null,
+        confidenceTier,
+        coherenceScore,
+        confidencePosture,
+        confidenceChangedOutcome,
+        withholdReasonCode,
+        actualModel,
+        actualProvider,
+        modelProviderSource,
+        wasTruncated,
+        documentReachableRatio,
+        chunkingFailed,
+        recovered,
+        recoveredBy,
+        proofRootHash,
+        proofVersion,
+        detail,
+      })
+      .onConflictDoNothing({ target: sessionReceipts.sessionId });
+  } catch (receiptErr) {
+    const msg = receiptErr instanceof Error ? receiptErr.message : String(receiptErr);
+    console.error(`[SESSION-RECEIPT] Session ${sessionId}: receipt write failed (non-fatal): ${msg}`);
+    await storage.createAuditLog({
+      sessionId,
+      action: "session_receipt_write_failed",
+      eventCategory: "PUBLICATION_LIFECYCLE",
+      details: { reason: msg },
+    }).catch((auditErr: unknown) => {
+      console.error(`[SESSION-RECEIPT] Session ${sessionId}: could not record receipt failure audit event:`, auditErr instanceof Error ? auditErr.message : String(auditErr));
+    });
+  }
+}
+
 // ── Main entry point: createTerminalTruthSnapshot ───────────────────────────
 
 /**
@@ -1140,6 +1387,7 @@ export async function createTerminalTruthSnapshot(
     console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already exists (idempotency guard) — returning existing snapshot`);
     // Wrap DB-deserialized snapshot in deep-freeze + Proxy to enforce immutability on read path
     const existingFrozen = deepFreeze(structuredClone(deserializeStoredSnapshot(existing)));
+    await writeSessionReceipt(sessionId, existingFrozen);
     return proxySnapshot(existingFrozen, sessionId);
   }
 
@@ -1193,6 +1441,7 @@ export async function createTerminalTruthSnapshot(
       if (persisted !== null) {
         // Wrap DB-deserialized snapshot in deep-freeze + Proxy to enforce immutability on read path
         const persistedFrozen = deepFreeze(structuredClone(deserializeStoredSnapshot(persisted)));
+        await writeSessionReceipt(sessionId, persistedFrozen);
         return proxySnapshot(persistedFrozen, sessionId);
       }
       // If we still can't read it, fall through to error path
@@ -1207,6 +1456,8 @@ export async function createTerminalTruthSnapshot(
     }
 
     console.log(`[TERMINAL-SNAPSHOT-CREATED] sessionId=${sessionId} terminalClass=${frozen.terminalClass} benchmarkEligible=${frozen.benchmarkEligible} isFallbackDelivered=${frozen.isFallbackDelivered} hasDegradedPhases=${frozen.hasDegradedPhases} integrityScore=${frozen.integrityScore} timestamp=${frozen.timestamp} snapshotId=${frozen.snapshotId}`);
+
+    await writeSessionReceipt(sessionId, frozen);
 
     return frozen;
 
@@ -1242,9 +1493,12 @@ export async function createTerminalTruthSnapshot(
             return null;
           });
         if (persisted !== null) {
-          return proxySnapshot(deepFreeze(structuredClone(deserializeStoredSnapshot(persisted))), sessionId);
+          const forbiddenPersistedFrozen = deepFreeze(structuredClone(deserializeStoredSnapshot(persisted)));
+          await writeSessionReceipt(sessionId, forbiddenPersistedFrozen);
+          return proxySnapshot(forbiddenPersistedFrozen, sessionId);
         }
       }
+      await writeSessionReceipt(sessionId, inconsistentFrozen);
       return inconsistentFrozen;
     }
 
@@ -1271,6 +1525,7 @@ export async function createTerminalTruthSnapshot(
     // Return a deep-frozen + Proxy-wrapped fallback snapshot so consumers don't crash
     const fallback = createFallbackSnapshot(sessionId, errMsg);
     const fallbackFrozen = deepFreeze(structuredClone(fallback));
+    await writeSessionReceipt(sessionId, fallbackFrozen);
     return proxySnapshot(fallbackFrozen, sessionId);
   }
 }

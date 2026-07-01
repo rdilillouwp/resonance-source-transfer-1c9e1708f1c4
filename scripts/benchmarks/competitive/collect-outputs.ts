@@ -30,8 +30,11 @@ import * as path from "path";
 import * as http from "http";
 import * as https from "https";
 import { execSync } from "child_process";
+import pg from "pg";
 import { COMPETITIVE_FIXTURES, FIXTURES_VERSION } from "./fixtures";
 import type { CompetitiveFixture, ModelId, ModelOutput } from "./types";
+
+const { Client } = pg;
 
 const COMMIT_HASH = (() => {
   try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); }
@@ -80,6 +83,56 @@ function outputPath(model: ModelId, fixtureId: string): string {
 
 function saveOutput(output: ModelOutput): void {
   fs.writeFileSync(outputPath(output.model, output.fixture_id), JSON.stringify(output, null, 2));
+}
+
+// ── Task #2226 step 7 — locked per-session receipt sidecar ─────────────────
+// Benchmark sessions reach terminal state through the normal finalization path,
+// which writes the SINGLE LOCKED per-session receipt to session_receipts
+// (server/lib/runtime/terminal-truth-snapshot.ts). Record that locked row
+// alongside the collected output so scored artifacts are provable against the
+// authoritative record instead of a read-time recompute. The receipt-read API
+// wiring is a later task, so the collector — which already runs locally with
+// DATABASE_URL — reads the locked row directly by sessionId. It is read-only
+// and never fabricates: a missing or unreadable receipt is recorded as null.
+
+function receiptPath(model: ModelId, fixtureId: string): string {
+  return path.join(OUTPUT_DIR, `${model}--${fixtureId}.receipt.json`);
+}
+
+async function fetchSessionReceipt(sessionId: number): Promise<Record<string, unknown> | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  const client = new Client({ connectionString: dbUrl });
+  try {
+    await client.connect();
+    const res = await client.query(
+      `SELECT publication_state, terminal_class, delivery_state,
+              confidence_tier, coherence_score, confidence_posture,
+              confidence_changed_outcome, withhold_reason_code,
+              actual_model, actual_provider, model_provider_source,
+              was_truncated, document_reachable_ratio, chunking_failed,
+              recovered, recovered_by, proof_root_hash, proof_version, detail
+         FROM session_receipts WHERE session_id = $1 LIMIT 1`,
+      [sessionId],
+    );
+    return res.rows.length > 0 ? (res.rows[0] as Record<string, unknown>) : null;
+  } catch (err: unknown) {
+    console.warn(`    [RECEIPT-WARN] session ${sessionId}: could not read session_receipts — ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  } finally {
+    try { await client.end(); } catch { /* non-fatal */ }
+  }
+}
+
+function saveReceiptSidecar(model: ModelId, fixtureId: string, sessionId: number, receipt: Record<string, unknown> | null): void {
+  try {
+    const payload = receipt !== null
+      ? { sessionId, receipt }
+      : { sessionId, receipt: null, reason: "no_receipt_row" };
+    fs.writeFileSync(receiptPath(model, fixtureId), JSON.stringify(payload, null, 2));
+  } catch (err: unknown) {
+    console.warn(`    [RECEIPT-WARN] session ${sessionId}: could not write receipt sidecar — ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 function shouldSkip(model: ModelId, fixtureId: string): boolean {
@@ -467,6 +520,13 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           finalRecommendation: null as null,
           recommendationMatch: null as null,
         };
+
+        // Task #2226 step 7 — record the SINGLE LOCKED per-session receipt
+        // (written at finalization) alongside the benchmark output so scored
+        // artifacts are provable against the locked record, not a read-time
+        // recompute. Best-effort: a missing/unreadable receipt is recorded null.
+        const receipt = await fetchSessionReceipt(sessionId);
+        saveReceiptSidecar("resonance", fixture.id, sessionId, receipt);
 
         return {
           model: "resonance",

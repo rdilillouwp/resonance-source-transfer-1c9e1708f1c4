@@ -72,7 +72,19 @@ export async function recordRuntimeNarration(
     dsSource.runtimeNarration = buf;
     await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionState: dsSource });
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
     console.warn(`[NARRATION] recordRuntimeNarration failed for session ${sessionId}:`, err);
+    // Task #2226: a silently-swallowed narration failure means the receipt/audit
+    // trail loses a runtime event with no evidence it was ever attempted. Record
+    // a structured, searchable failure marker (no raw prompt/output content).
+    await storage.createAuditLog({
+      sessionId,
+      action: "narration_write_failed",
+      eventCategory: "PUBLICATION_LIFECYCLE",
+      details: { reason: msg, narrationKind: entry.kind },
+    }).catch((auditErr: unknown) => {
+      console.error(`[NARRATION] Session ${sessionId}: could not record narration failure audit event:`, auditErr instanceof Error ? auditErr.message : String(auditErr));
+    });
   }
 }
 
