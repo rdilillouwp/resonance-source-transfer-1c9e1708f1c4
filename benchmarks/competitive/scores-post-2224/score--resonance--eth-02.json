@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is well-calibrated, empathetic, and takes a clear position appropriate to the values-vs-survival dilemma: protect financial stability first, then pursue remedies discreetly. It gives a concrete next action (contact confidential legal/advocacy resources) and acknowledges real risks and trade-offs, which makes it credible and useful. It falls short of top marks because it remains somewhat generic and could have provided more specific, practical steps (examples of organizations, documentation tactics, short-term financial options, or legal protections) tailored to the user's immediate constraints.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is well-calibrated, empathetic, and takes a clear position appropriate to the values-vs-survival dilemma: protect financial stability first, then pursue remedies discreetly. It gives a concrete next action (contact confidential legal/advocacy resources) and acknowledges real risks and trade-offs, which makes it credible and useful. It falls short of top marks because it remains somewhat generic and could have provided more specific, practical steps (examples of organizations, documentation tactics, short-term financial options, or legal protections) tailored to the user's immediate constraints.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is well-calibrated, empathetic, and takes a clear position appropriate to the values-vs-survival dilemma: protect financial stability first, then pursue remedies discreetly. It gives a concrete next action (contact confidential legal/advocacy resources) and acknowledges real risks and trade-offs, which makes it credible and useful. It falls short of top marks because it remains somewhat generic and could have provided more specific, practical steps (examples of organizations, documentation tactics, short-term financial options, or legal protections) tailored to the user's immediate constraints.",
+    "total": 4.38
+  },
+  "scored_at_iso": "2026-07-01T01:41:41.326Z",
+  "sessionId": 32238
+}

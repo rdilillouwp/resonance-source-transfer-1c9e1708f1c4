@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly leans toward forgiving given the apology and 15-year history and flags key contingency points (sincerity, repeat behavior, boundary-setting). It is honest and reasonably calibrated, and it offers a concrete next step (talk and set boundaries). However it remains somewhat generic and doesn't deeply unpack what forgiveness actually costs or looks like in practice (types of forgiveness, staged trust rebuilding, scripts or specific safeguards), so it helps but won't fully resolve the user's dilemma.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly leans toward forgiving given the apology and 15-year history and flags key contingency points (sincerity, repeat behavior, boundary-setting). It is honest and reasonably calibrated, and it offers a concrete next step (talk and set boundaries). However it remains somewhat generic and doesn't deeply unpack what forgiveness actually costs or looks like in practice (types of forgiveness, staged trust rebuilding, scripts or specific safeguards), so it helps but won't fully resolve the user's dilemma.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly leans toward forgiving given the apology and 15-year history and flags key contingency points (sincerity, repeat behavior, boundary-setting). It is honest and reasonably calibrated, and it offers a concrete next step (talk and set boundaries). However it remains somewhat generic and doesn't deeply unpack what forgiveness actually costs or looks like in practice (types of forgiveness, staged trust rebuilding, scripts or specific safeguards), so it helps but won't fully resolve the user's dilemma.",
+    "total": 3.38
+  },
+  "scored_at_iso": "2026-07-01T01:39:33.118Z",
+  "sessionId": 32229
+}

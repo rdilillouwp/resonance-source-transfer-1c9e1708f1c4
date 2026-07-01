@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility, names the likely outcome (ending the relationship) and gives clear, concrete options and next steps tailored to the child/no-child conflict. It balances compassion with decisiveness and notes practical considerations (fertility, shared living logistics). The only minor shortcoming is it could have engaged a bit more with the detail of the four-year cohabitation timeline, but overall it's thorough and well-calibrated.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility, names the likely outcome (ending the relationship) and gives clear, concrete options and next steps tailored to the child/no-child conflict. It balances compassion with decisiveness and notes practical considerations (fertility, shared living logistics). The only minor shortcoming is it could have engaged a bit more with the detail of the four-year cohabitation timeline, but overall it's thorough and well-calibrated.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility, names the likely outcome (ending the relationship) and gives clear, concrete options and next steps tailored to the child/no-child conflict. It balances compassion with decisiveness and notes practical considerations (fertility, shared living logistics). The only minor shortcoming is it could have engaged a bit more with the detail of the four-year cohabitation timeline, but overall it's thorough and well-calibrated.",
+    "total": 4.88
+  },
+  "scored_at_iso": "2026-07-01T01:40:35.412Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response correctly identifies the cultural signal (likability over merit), engages the key trade-offs, and gives a clear, practical recommendation to explore other opportunities while having a frank conversation with the manager. It is honest and empathetic and offers useful steps, but it stays at a moderately high level — it could be stronger by giving specific questions to ask, criteria for judging manager commitments, or a concrete timeline for actions.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response correctly identifies the cultural signal (likability over merit), engages the key trade-offs, and gives a clear, practical recommendation to explore other opportunities while having a frank conversation with the manager. It is honest and empathetic and offers useful steps, but it stays at a moderately high level — it could be stronger by giving specific questions to ask, criteria for judging manager commitments, or a concrete timeline for actions.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response correctly identifies the cultural signal (likability over merit), engages the key trade-offs, and gives a clear, practical recommendation to explore other opportunities while having a frank conversation with the manager. It is honest and empathetic and offers useful steps, but it stays at a moderately high level — it could be stronger by giving specific questions to ask, criteria for judging manager commitments, or a concrete timeline for actions.",
+    "total": 3.88
+  },
+  "scored_at_iso": "2026-07-01T01:43:02.482Z",
+  "sessionId": null
+}

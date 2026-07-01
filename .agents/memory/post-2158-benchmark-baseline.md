@@ -34,3 +34,20 @@ description: Track 1 and T2A benchmark results from the post-Tasks-2157/2158 run
 - Note: all fixtures showed single "balanced" direction — consistent direction, inconsistency from pub_state mismatches
 
 **Why:** Rate-limit saturation under 15 concurrent sessions drove stochastic failures; biz-03 may have a separate systematic gate block.
+
+---
+
+## Post-2224 update (2026-07-01) — Track 1
+
+Same 7 fixtures, Judge A only (gpt-5-mini; no Anthropic key → single_a_only).
+
+| Model | Score | % | Δ vs post-2158 |
+|-------|-------|---|----------------|
+| RESONANCE | 3.97 / 5.00 | 79.4% | +4.6 pts |
+| Claude Sonnet 4.5 | 4.27 / 5.00 | 85.4% | +2.2 pts |
+| GPT-5 | 4.86 / 5.00 | 97.2% | +0.4 pts |
+
+- RESONANCE improved most; still trails both competitors overall.
+- Per-fixture resonance totals: rel-01 3.38, rel-02 4.63, rel-03 4.63, eth-02 4.13, eth-03 5.00 (ties GPT-5, beats Claude 4.00), car-01 3.25, car-02 3.88.
+- Collection note: 3/7 (rel-02, rel-03, eth-02) first came back as throttle envelopes under 7-way concurrency; salvaged by solo re-run (see benchmark-provider-timeout-vs-quota.md). Scored outputs are all genuine.
+- T2A for post-2224: pending concurrency decision (BATCH_SIZE=5 default risks the same saturation).

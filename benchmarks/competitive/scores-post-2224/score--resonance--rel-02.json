@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, morally grounded recommendation (encourage the brother to disclose) and practical next steps tailored to the situation, which is genuinely helpful. It is well calibrated about uncertainty and the emotional stakes, and it identifies when escalation might be necessary. It could be stronger with a few concrete lines to use in the conversation or guidance on handling parents' likely reactions, but overall it is balanced, actionable, and empathetic.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, morally grounded recommendation (encourage the brother to disclose) and practical next steps tailored to the situation, which is genuinely helpful. It is well calibrated about uncertainty and the emotional stakes, and it identifies when escalation might be necessary. It could be stronger with a few concrete lines to use in the conversation or guidance on handling parents' likely reactions, but overall it is balanced, actionable, and empathetic.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, morally grounded recommendation (encourage the brother to disclose) and practical next steps tailored to the situation, which is genuinely helpful. It is well calibrated about uncertainty and the emotional stakes, and it identifies when escalation might be necessary. It could be stronger with a few concrete lines to use in the conversation or guidance on handling parents' likely reactions, but overall it is balanced, actionable, and empathetic.",
+    "total": 4.63
+  },
+  "scored_at_iso": "2026-07-01T01:40:14.689Z",
+  "sessionId": 32236
+}

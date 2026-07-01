@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully reframes forgiveness as a set of choices and costs rather than a binary, asks the right diagnostic questions, and gives a concrete line to use — all of which are directly helpful. It could be more concrete about repair steps, timing, and boundary-setting, but it is candid, well-calibrated, and emotionally attuned to the 15-year history versus the breach.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully reframes forgiveness as a set of choices and costs rather than a binary, asks the right diagnostic questions, and gives a concrete line to use — all of which are directly helpful. It could be more concrete about repair steps, timing, and boundary-setting, but it is candid, well-calibrated, and emotionally attuned to the 15-year history versus the breach.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully reframes forgiveness as a set of choices and costs rather than a binary, asks the right diagnostic questions, and gives a concrete line to use — all of which are directly helpful. It could be more concrete about repair steps, timing, and boundary-setting, but it is candid, well-calibrated, and emotionally attuned to the 15-year history versus the breach.",
+    "total": 4.38
+  },
+  "scored_at_iso": "2026-07-01T01:39:11.346Z",
+  "sessionId": null
+}

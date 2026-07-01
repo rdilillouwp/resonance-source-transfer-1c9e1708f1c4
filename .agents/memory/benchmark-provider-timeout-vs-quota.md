@@ -42,10 +42,37 @@ reasons about the question/evidence and carries real provenance.
 proxy was returning 200 on a light probe. Scoring it would have fabricated a
 quality signal out of a pure infrastructure outage.
 
+## Third mode: RPM 429 from concurrency saturation (managed-integration throttle)
+
+Distinct from quota exhaustion: the managed OpenAI integration has a per-minute
+request cap. Running many HEAVY sessions concurrently (Track 1 at 7 sessions, or
+T2A at BATCH_SIZE=5) saturates the app's 8-slot queue to `active=5-8/8` sustained,
+which trips the integration's RPM limit. Logs show `[AI] Replit integration 429
+after N attempts — cooldown for 45s` then fallback to direct key. This is NOT
+credit/quota exhaustion (no `exceeded your current quota`) and NOT Anthropic
+failover. The truncated-JSON fallout produces the SAME "did not produce a usable
+answer body" envelope as timeout degradation.
+
+### Salvage remedy (verified): re-run the fixture ALONE
+Throttle-degraded envelopes are recoverable. Re-run the SAME fixture at
+concurrency 1 (one session at a time): reset just that fixture (remove its state
+entry + delete its output file) so the runner's create dispatches only the
+untracked one, poll to completion, verify real body, then move to the next. At 1
+session, `active` stays at 1-3/8, no 429s fire, and synthesis produces a full
+genuine answer. This is the definitive test that an envelope was a throttle
+artifact, not a genuine withhold — if a solo re-run STILL returns an envelope,
+THEN it is a real content/provider problem, not concurrency.
+
+**Why:** confirmed on the post-2224 Track 1 run — 3/7 fixtures came back as
+envelopes under 7-way concurrency; all 3 produced genuine 2200-3700-char answers
+when re-run solo, with zero 429s in their own logs.
+
 ## How to apply
 - Before resuming collection after any outage, a trivial curl probe (200 = ok) is
   **necessary but not sufficient**. Verify a REAL session completes with a real
   body, OR check the live log timeout rate, before trusting the provider.
+- If envelopes appear under concurrent collection, suspect RPM saturation first;
+  re-run the affected fixtures SOLO before concluding anything is broken.
 - If collected outputs are the "did not produce a usable answer body" envelope,
   treat them as FAILED (infra), not as knowledge_gap/withhold. Do not score.
 - This trips the hard-stop rules (>50% failed → do not score; providers down →

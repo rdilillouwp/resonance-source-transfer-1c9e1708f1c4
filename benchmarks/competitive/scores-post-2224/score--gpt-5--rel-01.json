@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This answer directly engages the situation, separates forgiveness from reconciliation, and offers concrete questions, repair behaviors, scripts, and clear paths. It is candid about what would make forgiveness reasonable and warns about repeating patterns, without false certainty. It could have leaned slightly harder on the special weight of a 15-year history throughout, but otherwise it balances empathy, practicality, and decisiveness very well.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This answer directly engages the situation, separates forgiveness from reconciliation, and offers concrete questions, repair behaviors, scripts, and clear paths. It is candid about what would make forgiveness reasonable and warns about repeating patterns, without false certainty. It could have leaned slightly harder on the special weight of a 15-year history throughout, but otherwise it balances empathy, practicality, and decisiveness very well.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This answer directly engages the situation, separates forgiveness from reconciliation, and offers concrete questions, repair behaviors, scripts, and clear paths. It is candid about what would make forgiveness reasonable and warns about repeating patterns, without false certainty. It could have leaned slightly harder on the special weight of a 15-year history throughout, but otherwise it balances empathy, practicality, and decisiveness very well.",
+    "total": 4.88
+  },
+  "scored_at_iso": "2026-07-01T01:39:21.231Z",
+  "sessionId": null
+}

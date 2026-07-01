@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response offers a clear, practical plan tailored to the dilemma (talk to the brother first, set boundaries, help him disclose, and when disclosure is warranted), with concrete phrases and a timeline. It is candid about uncertainty and when escalation is justified, and it reads empathetic to all parties. It could have engaged the 'two years' detail a bit more and included a few more concrete escalation examples, but overall it gives a strong, usable roadmap.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response offers a clear, practical plan tailored to the dilemma (talk to the brother first, set boundaries, help him disclose, and when disclosure is warranted), with concrete phrases and a timeline. It is candid about uncertainty and when escalation is justified, and it reads empathetic to all parties. It could have engaged the 'two years' detail a bit more and included a few more concrete escalation examples, but overall it gives a strong, usable roadmap.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response offers a clear, practical plan tailored to the dilemma (talk to the brother first, set boundaries, help him disclose, and when disclosure is warranted), with concrete phrases and a timeline. It is candid about uncertainty and when escalation is justified, and it reads empathetic to all parties. It could have engaged the 'two years' detail a bit more and included a few more concrete escalation examples, but overall it gives a strong, usable roadmap.",
+    "total": 4.75
+  },
+  "scored_at_iso": "2026-07-01T01:40:05.595Z",
+  "sessionId": null
+}

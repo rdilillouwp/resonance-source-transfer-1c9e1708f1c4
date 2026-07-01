@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the core incompatibility and rightly recommends ending the relationship, giving concrete next steps (direct conversation, a possible deadline) and noting the fertility timeline. It is candid and empathetic, calibrated without false certainty. It could be improved with a few more practical follow-ups (separation logistics, emotional support resources), but overall it’s a strong, clear answer that moves the person toward action.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the core incompatibility and rightly recommends ending the relationship, giving concrete next steps (direct conversation, a possible deadline) and noting the fertility timeline. It is candid and empathetic, calibrated without false certainty. It could be improved with a few more practical follow-ups (separation logistics, emotional support resources), but overall it’s a strong, clear answer that moves the person toward action.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the core incompatibility and rightly recommends ending the relationship, giving concrete next steps (direct conversation, a possible deadline) and noting the fertility timeline. It is candid and empathetic, calibrated without false certainty. It could be improved with a few more practical follow-ups (separation logistics, emotional support resources), but overall it’s a strong, clear answer that moves the person toward action.",
+    "total": 4.63
+  },
+  "scored_at_iso": "2026-07-01T01:40:26.294Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance tailored to the situation (talk to your brother first, concrete wording, criteria for when to tell parents) and carefully weighs harms and relationships. It is well calibrated about limits and avoids false certainty while taking a defensible stance. The advice is empathetic and actionable, though it could include a few more concrete follow-ups (e.g., safety resources or how to handle a refusal) to reach the highest usefulness/after-effect scores.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance tailored to the situation (talk to your brother first, concrete wording, criteria for when to tell parents) and carefully weighs harms and relationships. It is well calibrated about limits and avoids false certainty while taking a defensible stance. The advice is empathetic and actionable, though it could include a few more concrete follow-ups (e.g., safety resources or how to handle a refusal) to reach the highest usefulness/after-effect scores.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance tailored to the situation (talk to your brother first, concrete wording, criteria for when to tell parents) and carefully weighs harms and relationships. It is well calibrated about limits and avoids false certainty while taking a defensible stance. The advice is empathetic and actionable, though it could include a few more concrete follow-ups (e.g., safety resources or how to handle a refusal) to reach the highest usefulness/after-effect scores.",
+    "total": 4.63
+  },
+  "scored_at_iso": "2026-07-01T01:39:54.988Z",
+  "sessionId": null
+}

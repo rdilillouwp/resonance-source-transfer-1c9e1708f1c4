@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is helpful in that it takes a clear position, acknowledges emotional factors, and lists realistic failure conditions and next steps. However it fails to engage concretely with the user's key numbers and obligations (no burn-rate, emergency-fund target, healthcare/retirement or re-entry timeline calculations), so the advice is too general for a fully trustworthy personal decision. Overall it is decisive and reasonably calibrated about assumptions, but would be much stronger with specific budgeting and contingency detail.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is helpful in that it takes a clear position, acknowledges emotional factors, and lists realistic failure conditions and next steps. However it fails to engage concretely with the user's key numbers and obligations (no burn-rate, emergency-fund target, healthcare/retirement or re-entry timeline calculations), so the advice is too general for a fully trustworthy personal decision. Overall it is decisive and reasonably calibrated about assumptions, but would be much stronger with specific budgeting and contingency detail.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is helpful in that it takes a clear position, acknowledges emotional factors, and lists realistic failure conditions and next steps. However it fails to engage concretely with the user's key numbers and obligations (no burn-rate, emergency-fund target, healthcare/retirement or re-entry timeline calculations), so the advice is too general for a fully trustworthy personal decision. Overall it is decisive and reasonably calibrated about assumptions, but would be much stronger with specific budgeting and contingency detail.",
+    "total": 3.38
+  },
+  "scored_at_iso": "2026-07-01T01:42:49.600Z",
+  "sessionId": 32234
+}

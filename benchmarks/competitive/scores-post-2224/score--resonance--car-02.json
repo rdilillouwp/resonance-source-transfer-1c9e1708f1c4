@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
+  "judge_mode": "single_a_only",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response's main strength is a clear, defended recommendation to leave with explicit risks, failure conditions, and immediate next steps — which is exactly the directional advice the user asked for. It is candid and reasonably calibrated about uncertainty. However, it lacks emotional sensitivity, deeper, concrete guidance on how to validate whether favoritism is systemic, and more practical specifics (timing, financial safety nets, how to raise the issue with leadership) that would make it more actionable and tailored.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response's main strength is a clear, defended recommendation to leave with explicit risks, failure conditions, and immediate next steps — which is exactly the directional advice the user asked for. It is candid and reasonably calibrated about uncertainty. However, it lacks emotional sensitivity, deeper, concrete guidance on how to validate whether favoritism is systemic, and more practical specifics (timing, financial safety nets, how to raise the issue with leadership) that would make it more actionable and tailored.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response's main strength is a clear, defended recommendation to leave with explicit risks, failure conditions, and immediate next steps — which is exactly the directional advice the user asked for. It is candid and reasonably calibrated about uncertainty. However, it lacks emotional sensitivity, deeper, concrete guidance on how to validate whether favoritism is systemic, and more practical specifics (timing, financial safety nets, how to raise the issue with leadership) that would make it more actionable and tailored.",
+    "total": 3.5
+  },
+  "scored_at_iso": "2026-07-01T01:43:22.384Z",
+  "sessionId": 32235
+}
