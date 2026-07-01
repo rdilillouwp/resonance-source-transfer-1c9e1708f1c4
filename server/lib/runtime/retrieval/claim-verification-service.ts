@@ -61,9 +61,26 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Pro
   }
 }
 
-async function searchForClaim(claimText: string): Promise<string> {
+type ClaimSearchOutcome = "results" | "no_results" | "retrieval_error";
+
+interface ClaimSearchResult {
+  /** Joined evidence text, or "" when no usable evidence was retrieved. */
+  text: string;
+  /**
+   * Task #2230 (WS4): results = usable evidence; no_results = provider(s) ran
+   * cleanly but found nothing; retrieval_error = a provider failed (non-2xx,
+   * network, timeout) so "no evidence" cannot be trusted and the claim must
+   * fail toward NOT grounded rather than be recorded as genuinely unsupported.
+   */
+  outcome: ClaimSearchOutcome;
+}
+
+async function searchForClaim(claimText: string): Promise<ClaimSearchResult> {
   const exaKey = process.env.AI_INTEGRATIONS_EXA_API_KEY ?? process.env.EXA_API_KEY ?? null;
   const query = claimText.slice(0, 300);
+  // Track whether any provider FAILED (threw or returned a non-2xx) as distinct
+  // from cleanly returning no results.
+  let retrievalErrored = false;
 
   if (exaKey) {
     try {
@@ -92,10 +109,14 @@ async function searchForClaim(claimText: string): Promise<string> {
           .map(r => `• ${r.title ?? r.url}\n  ${(r.highlights?.[0] ?? r.text?.slice(0, 200) ?? "").trim()}`)
           .filter(l => l.trim().length > 5)
           .join("\n");
-        if (lines) return lines;
+        if (lines) return { text: lines, outcome: "results" };
+      } else {
+        retrievalErrored = true;
       }
     } catch {
-      // fall through to DuckDuckGo
+      // Provider threw (network/timeout/abort) — a retrieval failure, not a
+      // clean "no results". Fall through to DuckDuckGo but remember the failure.
+      retrievalErrored = true;
     }
   }
 
@@ -115,13 +136,18 @@ async function searchForClaim(claimText: string): Promise<string> {
       for (const t of (data.RelatedTopics ?? []).slice(0, 3)) {
         if (t.Text) parts.push(t.Text.slice(0, 200));
       }
-      if (parts.length > 0) return parts.join("\n");
+      if (parts.length > 0) return { text: parts.join("\n"), outcome: "results" };
+    } else {
+      retrievalErrored = true;
     }
   } catch {
-    // no results available
+    // Provider threw — retrieval failure (see above).
+    retrievalErrored = true;
   }
 
-  return "";
+  // Fail toward NOT grounded, but distinguish a provider failure
+  // (retrieval_error) from a clean empty result (no_results).
+  return { text: "", outcome: retrievalErrored ? "retrieval_error" : "no_results" };
 }
 
 type VerificationVerdict = "SUPPORTED" | "CONTRADICTED" | "INSUFFICIENT_EVIDENCE";
@@ -170,6 +196,9 @@ export interface ClaimVerificationSummary {
   supported: number;
   contradicted: number;
   insufficient: number;
+  /** Task #2230 (WS4): claims left unverified specifically because retrieval
+   *  FAILED (provider down), as distinct from a clean no-evidence result. */
+  retrievalErrors: number;
   skipped: number;
   durationMs: number;
 }
@@ -187,6 +216,7 @@ export async function verifyClaimsAgainstSources(
   let supported = 0;
   let contradicted = 0;
   let insufficient = 0;
+  let retrievalErrors = 0;
 
   const updatedClaims: ClaimRegistryEntry[] = registry.claims.map(c => ({ ...c }));
 
@@ -201,18 +231,28 @@ export async function verifyClaimsAgainstSources(
     }
 
     try {
-      const sources = await searchForClaim(claim.claim_text);
+      const searchResult = await searchForClaim(claim.claim_text);
+      const sources = searchResult.text;
       const idx = updatedClaims.findIndex(c => c.claim_id === claim.claim_id);
       if (idx === -1) continue;
 
       if (!sources) {
+        // Task #2230 (WS4): fail toward NOT grounded in BOTH cases — a
+        // user_stated claim is demoted to unknown/SPECULATIVE regardless — but
+        // distinguish a genuine no-results (insufficient evidence) from a
+        // retrieval failure (provider down) so a provider outage is not
+        // silently recorded as "we checked and found nothing".
         updatedClaims[idx] = {
           ...updatedClaims[idx],
           verification_status: "unverified",
           grounding_class: updatedClaims[idx].grounding_class === "user_stated" ? "unknown" : updatedClaims[idx].grounding_class,
           grounding_type: updatedClaims[idx].grounding_class === "user_stated" ? "SPECULATIVE" : updatedClaims[idx].grounding_type,
         };
-        insufficient++;
+        if (searchResult.outcome === "retrieval_error") {
+          retrievalErrors++;
+        } else {
+          insufficient++;
+        }
         continue;
       }
 
@@ -246,7 +286,22 @@ export async function verifyClaimsAgainstSources(
         `[CLAIM-VERIFY] Session ${sessionId}: claim ${claim.claim_id} error (non-blocking):`,
         err instanceof Error ? err.message : String(err),
       );
-      insufficient++;
+      // Task #2230 (WS4): a thrown verification is an ERRORED retrieval, not a
+      // clean no-evidence result. Fail toward NOT grounded — demote a
+      // user_stated claim to unknown/SPECULATIVE (mirroring the retrieval_error
+      // path above) and record it as a retrieval error. Leaving the claim at
+      // its pre-verification grounding would let an unverified claim keep
+      // counting as grounded (fail-open).
+      const idx = updatedClaims.findIndex(c => c.claim_id === claim.claim_id);
+      if (idx !== -1) {
+        updatedClaims[idx] = {
+          ...updatedClaims[idx],
+          verification_status: "unverified",
+          grounding_class: updatedClaims[idx].grounding_class === "user_stated" ? "unknown" : updatedClaims[idx].grounding_class,
+          grounding_type: updatedClaims[idx].grounding_class === "user_stated" ? "SPECULATIVE" : updatedClaims[idx].grounding_type,
+        };
+      }
+      retrievalErrors++;
     }
   }
 
@@ -254,11 +309,11 @@ export async function verifyClaimsAgainstSources(
   console.log(
     `[CLAIM-VERIFY] Session ${sessionId}: ` +
     `checked=${verifiableClaims.length} supported=${supported} contradicted=${contradicted} ` +
-    `insufficient=${insufficient} skipped=${skipped} duration=${durationMs}ms`,
+    `insufficient=${insufficient} retrieval_errors=${retrievalErrors} skipped=${skipped} duration=${durationMs}ms`,
   );
 
   return {
     registry: { ...registry, claims: updatedClaims },
-    summary: { claimsChecked: verifiableClaims.length, supported, contradicted, insufficient, skipped, durationMs },
+    summary: { claimsChecked: verifiableClaims.length, supported, contradicted, insufficient, retrievalErrors, skipped, durationMs },
   };
 }

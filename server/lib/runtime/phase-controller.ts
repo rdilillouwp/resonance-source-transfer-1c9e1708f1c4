@@ -1003,6 +1003,17 @@ export async function finalizeSession(
     finalizeRawPhaseRoute.filter(id => id !== "_synthesis").length - _finalizeIneligibleCount,
   );
   {
+    // Task #2230 (WS4): This is a PHASE-COMPLETION-ONLY gate. `integrityScore` is
+    // passed as a neutral 100 sentinel, NOT a measured guarantee — the real
+    // integrity score is not computed until much later (computeForResolver →
+    // resolverIntegrityScore) and is enforced separately at the integrity gate
+    // (FAILED_INTEGRITY_GATE below). The caller here acts ONLY on
+    // terminalClass === "FAILED_PHASE_GATE" (see the guard on the next line), and
+    // `phaseGateState.integrityScore` is never read or persisted downstream, so
+    // this sentinel cannot fabricate a certification/integrity guarantee. It is
+    // explicitly non-guarantee-affecting at this site by design; do not mistake it
+    // for a fail-open. Integrity failures are caught by the dedicated integrity
+    // gate, which uses the measured resolverIntegrityScore.
     const phaseGateState = getHardWithholdState({
       passedPhaseCount: finalizePassedPhaseCount,
       totalRoutePhases: finalizeTotalRoutePhases,
@@ -1922,6 +1933,21 @@ Return ONLY the question text, nothing else.`,
           degraded: true,
           severity: "functional",
           reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+          timestamp: Date.now(),
+        });
+      } else if (preGateResult.degradedEvaluation) {
+        // Task #2230 (WS4): the quality-gate evaluator could not complete
+        // (provider error after a bounded transient retry, or an unparseable
+        // response). The body is NOT hard-blocked (downstream canonical
+        // validators remain authoritative), but an answer whose quality could
+        // not be measured must not be certified. Record a degraded subsystem so
+        // the finalization gate treats the session as structurally degraded and
+        // downgrades it to advisory rather than certifying an unmeasured answer.
+        const de = preGateResult.degradedEvaluation;
+        await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "qualityGate", {
+          degraded: true,
+          severity: "required",
+          reason: `Quality gate evaluator degraded (${de.reason}) after ${de.attempts} attempt(s) — could not measure quality; certification blocked`,
           timestamp: Date.now(),
         });
       }

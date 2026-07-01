@@ -144,6 +144,32 @@ export const featureFlags = {
     return readBoolEnv("DELIVERY_TIERS_V1", false);
   },
   /**
+   * FAILED_CHECKS_CONSEQUENCES_V1 — Task #2230 kill switch (WS4).
+   *
+   * Gates the "failed checks have consequences" behavior: guarantee-affecting
+   * checks (quality gate, semantic verifier, constraint validator, assessment
+   * orchestrator, grounding/claim verification, citation/numeric verification)
+   * apply a defined failure action on the ladder retry → downgrade → withhold
+   * instead of failing open (treating their own error as a pass) or logging a
+   * FAIL and shipping anyway.
+   *
+   * **Default ON.** The task deliverable is that these consequences are live.
+   * Because the runtime env cannot be edited here to opt in, this defaults ON
+   * and is disabled only by an explicit `FAILED_CHECKS_CONSEQUENCES_V1=0`
+   * (or `false`) — an operator kill switch to neutralize a downgrade/withhold
+   * regression without a redeploy.
+   *
+   * Removal condition: once WS4 has soaked in production without a mass
+   * downgrade/withhold regression, fold the behavior in unconditionally and
+   * delete this flag (follow-up: remove flag + its call sites).
+   *
+   * Non-cached: re-read from env on every access. Mirrors the deliveryTiersV1
+   * kill-switch pattern.
+   */
+  get failedChecksConsequencesV1(): boolean {
+    return readBoolEnv("FAILED_CHECKS_CONSEQUENCES_V1", true);
+  },
+  /**
    * MASTER_COHERENCE_V1 — Task #933 kill switch.
    *
    * Gates the system-wide coherence resolver chokepoint. When ON, every

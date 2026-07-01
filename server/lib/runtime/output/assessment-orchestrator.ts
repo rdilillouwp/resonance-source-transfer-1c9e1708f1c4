@@ -32,6 +32,7 @@ import {
   type RawSelfCorrectionEntry,
   type RawInevitabilityEntry,
 } from "./shadow-feature-emitters";
+import { featureFlags } from "../feature-flags";
 
 /**
  * Inputs to the orchestrator. Every field is optional so callers can hand
@@ -80,7 +81,7 @@ function readConclusionStability(v: unknown): ConclusionStability {
  */
 export function buildAnswerabilityInputsFromAdaptiveIntelligence(
   ai: Record<string, unknown> | null | undefined,
-  opts: { promptText?: string | null; safetyBlocked?: boolean; routeFamily?: string | null } = {},
+  opts: { promptText?: string | null; safetyBlocked?: boolean; routeFamily?: string | null; evidenceAbsentConservative?: boolean } = {},
 ): AnswerabilityInputs {
   const a = ai ?? {};
   // Task #2202: resolve the effective route family once so the routeFamily
@@ -88,9 +89,18 @@ export function buildAnswerabilityInputsFromAdaptiveIntelligence(
   // lockstep (single source — no drift between the two fields).
   const _resolvedRouteFamily: string | null =
     opts.routeFamily ?? (a.lockedRouteFamily as string | null) ?? (a.routeFamily as string | null) ?? null;
+  // Task #2230 (WS4): when NO evidence signals were produced this session,
+  // the caller sets evidenceAbsentConservative so the grounding ratios fall
+  // back to 0 (honest "thin evidence") instead of the optimistic 0.5/0.4.
+  // This prevents fabricated grounding numbers from producing a misleading
+  // "partial/strong" evidence band before any evidence exists. Route-aware
+  // promotion in evaluateAnswerability still protects advisory/decision
+  // routes from being wrongly forced to withhold.
+  const coverageFallback = opts.evidenceAbsentConservative ? 0 : 0.5;
+  const strongFallback = opts.evidenceAbsentConservative ? 0 : 0.4;
   return {
-    groundingCoverageRatio: num(a.groundingCoverageRatio, 0.5),
-    strongGroundingRatio: num(a.strongGroundingRatio, 0.4),
+    groundingCoverageRatio: num(a.groundingCoverageRatio, coverageFallback),
+    strongGroundingRatio: num(a.strongGroundingRatio, strongFallback),
     verificationFailures: Math.max(0, num(a.verificationFailures, 0) | 0),
     criticalUnverified: Math.max(0, num(a.criticalUnverified, 0) | 0),
     contradictionSeverity: readContradictionSeverity(a.contradictionSeverity),
@@ -126,28 +136,36 @@ export function buildInternalAssessment(
   const complexityResult = classifyPromptComplexity(input.prompt);
   const challengeFindings = detectChallengeFindings(input.prompt);
 
-  // Task #2161 — Answerability gate post-evidence guard.
+  // Task #2161 / #2230 — Answerability gate evidence guard.
   // evaluateAnswerability() consumes evidence signals (groundingCoverageRatio,
   // verificationFailures, criticalUnverified) from adaptiveIntelligence. When
-  // these fields are absent — because the evidence-collection phases have not
-  // yet completed — buildAnswerabilityInputsFromAdaptiveIntelligence() silently
-  // supplies optimistic defaults (groundingCoverageRatio=0.5, strongGroundingRatio=0.4)
-  // that produce a misleading "qualified" band before any evidence exists.
-  // Guard: detect absence of primary evidence signals and emit a structured
-  // warning so operators can distinguish pre-evidence from post-evidence
-  // assessments. Behavior is unchanged — the guard is observability-only so
-  // that callers can gate on it once they have evidence-phase completion tracking.
+  // these fields are absent, buildAnswerabilityInputsFromAdaptiveIntelligence()
+  // used to silently supply optimistic defaults (0.5/0.4) that produce a
+  // misleading "partial/qualified" evidence band before any evidence exists.
+  // Task #2161 detected the absence (observability-only). Task #2230 (WS4)
+  // gives that detection a consequence: fail toward caution by flooring the
+  // grounding fallbacks to 0 (see _evidenceAbsentConservative below).
   const _aiRaw = ai as Record<string, unknown>;
   const _evidenceDataPresent = typeof _aiRaw.groundingCoverageRatio === "number"
     || typeof _aiRaw.verificationFailures === "number"
     || typeof _aiRaw.criticalUnverified === "number";
+  // Task #2230 (WS4): when the evidence subsystem produced NO signals for this
+  // session, the previous behavior silently supplied optimistic defaults
+  // (groundingCoverageRatio=0.5, strongGroundingRatio=0.4) — a "log FAIL and
+  // ship" that could yield a "partial/strong" evidence band before any evidence
+  // existed. Fail toward caution: fall back to honest 0/0 ("thin evidence") so
+  // the band cannot be optimistically inflated by fabricated grounding numbers.
+  // Route-aware promotion inside evaluateAnswerability still keeps advisory /
+  // decision-shaped routes at "qualified" (a conditional answer), so this is a
+  // downgrade of unearned confidence — never a forced withhold.
+  const _evidenceAbsentConservative = !_evidenceDataPresent && featureFlags.failedChecksConsequencesV1;
   if (!_evidenceDataPresent) {
-    // Evidence phases have not yet written signals — answerability band will
-    // be derived from conservative defaults, not real grounding data.
     console.debug(
-      "[ANSWERABILITY-GATE] evaluating before evidence signals are available " +
-      "(groundingCoverageRatio/verificationFailures absent from adaptiveIntelligence); " +
-      "band will use conservative defaults until evidence phases complete",
+      "[ANSWERABILITY-GATE] no evidence signals available " +
+      "(groundingCoverageRatio/verificationFailures/criticalUnverified absent from adaptiveIntelligence); " +
+      (_evidenceAbsentConservative
+        ? "failing toward caution — grounding ratios floored to 0 (thin evidence)"
+        : "band will use legacy optimistic defaults"),
     );
   }
 
@@ -160,6 +178,8 @@ export function buildInternalAssessment(
       promptText: input.prompt ?? null,
       safetyBlocked: !!_aiRaw.safetyBlocked,
       routeFamily: (_aiRaw.lockedRouteFamily as string | null) ?? (_aiRaw.routeFamily as string | null) ?? null,
+      // Task #2230 (WS4): floor grounding fallbacks to 0 when no evidence exists.
+      evidenceAbsentConservative: _evidenceAbsentConservative,
     }),
   );
 

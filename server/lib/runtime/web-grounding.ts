@@ -46,7 +46,7 @@ async function searchWebOpenAI(
   query: string,
   apiKey: string,
   baseURL: string,
-): Promise<WebEvidenceItem[]> {
+): Promise<{ items: WebEvidenceItem[]; errored: boolean }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -66,7 +66,8 @@ async function searchWebOpenAI(
     });
     if (!res.ok) {
       console.warn(`[WEB-GROUNDING] OpenAI responses API returned ${res.status}`);
-      return [];
+      // Task #2230 (WS4): a non-2xx is a retrieval FAILURE, not "no results".
+      return { items: [], errored: true };
     }
     const data = (await res.json()) as {
       output?: Array<{
@@ -104,14 +105,14 @@ async function searchWebOpenAI(
         }
       }
     }
-    return items;
+    return { items, errored: false };
   } catch (err) {
     if ((err as Error).name === "AbortError") {
       console.warn("[WEB-GROUNDING] OpenAI web search timed out");
     } else {
       console.warn("[WEB-GROUNDING] OpenAI web search error:", (err as Error).message);
     }
-    return [];
+    return { items: [], errored: true };
   } finally {
     clearTimeout(timer);
   }
@@ -124,7 +125,7 @@ async function searchWebOpenAI(
 async function searchWebAnthropic(
   query: string,
   apiKey: string,
-): Promise<WebEvidenceItem[]> {
+): Promise<{ items: WebEvidenceItem[]; errored: boolean }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -154,7 +155,8 @@ async function searchWebAnthropic(
     });
     if (!res.ok) {
       console.warn(`[WEB-GROUNDING] Anthropic API returned ${res.status}`);
-      return [];
+      // Task #2230 (WS4): a non-2xx is a retrieval FAILURE, not "no results".
+      return { items: [], errored: true };
     }
     const data = (await res.json()) as {
       content?: Array<{
@@ -196,14 +198,14 @@ async function searchWebAnthropic(
         }
       }
     }
-    return items;
+    return { items, errored: false };
   } catch (err) {
     if ((err as Error).name === "AbortError") {
       console.warn("[WEB-GROUNDING] Anthropic web search timed out");
     } else {
       console.warn("[WEB-GROUNDING] Anthropic web search error:", (err as Error).message);
     }
-    return [];
+    return { items: [], errored: true };
   } finally {
     clearTimeout(timer);
   }
@@ -268,33 +270,53 @@ export async function fetchWebEvidence(
   // Truncate query to avoid extremely long search strings
   const searchQuery = query.trim().slice(0, 500);
 
+  // Task #2230 (WS4): distinguish a provider FAILURE from a genuine no-results.
+  // The grounded_certified earning path is unchanged — a provider must still
+  // return >=1 usable item to be promoted — but when nothing is returned we now
+  // record WHY (retrieval error vs. clean empty vs. no credentials) so a
+  // provider outage is never silently indistinguishable from "found nothing".
+  let providerAttempted = false;
+  let providerErrored = false;
+
   const openaiCreds = resolveOpenAIKey(byokKeys);
   if (openaiCreds) {
+    providerAttempted = true;
     try {
-      const results = await searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL);
-      if (results.length > 0) {
-        console.info(`[WEB-GROUNDING] OpenAI returned ${results.length} evidence items`);
-        return results;
+      const result = await searchWebOpenAI(searchQuery, openaiCreds.key, openaiCreds.baseURL);
+      if (result.items.length > 0) {
+        console.info(`[WEB-GROUNDING] OpenAI returned ${result.items.length} evidence items`);
+        return result.items;
       }
+      if (result.errored) providerErrored = true;
     } catch (err) {
+      providerErrored = true;
       console.warn("[WEB-GROUNDING] OpenAI provider failed:", (err as Error).message);
     }
   }
 
   const anthropicKey = resolveAnthropicKey(byokKeys);
   if (anthropicKey) {
+    providerAttempted = true;
     try {
-      const results = await searchWebAnthropic(searchQuery, anthropicKey);
-      if (results.length > 0) {
-        console.info(`[WEB-GROUNDING] Anthropic returned ${results.length} evidence items`);
-        return results;
+      const result = await searchWebAnthropic(searchQuery, anthropicKey);
+      if (result.items.length > 0) {
+        console.info(`[WEB-GROUNDING] Anthropic returned ${result.items.length} evidence items`);
+        return result.items;
       }
+      if (result.errored) providerErrored = true;
     } catch (err) {
+      providerErrored = true;
       console.warn("[WEB-GROUNDING] Anthropic provider failed:", (err as Error).message);
     }
   }
 
-  console.info("[WEB-GROUNDING] no providers available or no results — grounding skipped");
+  if (!providerAttempted) {
+    console.info("[WEB-GROUNDING] no_providers — no web-search credentials available; grounding skipped");
+  } else if (providerErrored) {
+    console.warn("[WEB-GROUNDING] retrieval_error — web-search provider(s) failed; grounding NOT earned (fail-closed)");
+  } else {
+    console.info("[WEB-GROUNDING] no_results — provider(s) ran but returned no evidence; grounding skipped");
+  }
   return [];
 }
 

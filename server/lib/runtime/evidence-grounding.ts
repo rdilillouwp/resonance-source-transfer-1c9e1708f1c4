@@ -2,6 +2,7 @@ import type { ProblemModel, ProblemAssumption } from "./cognitive-model-builder"
 import type { HypothesisGenerationResult, Hypothesis } from "./hypothesis-generator";
 import type { AdversarialChallengeResult } from "./adversarial-challenge";
 import type { UncertaintyMap } from "./uncertainty-map";
+import { featureFlags } from "./feature-flags";
 
 export type GroundingClass = "verified" | "user_stated" | "inferred" | "assumed" | "unknown";
 
@@ -330,17 +331,42 @@ export function computeGroundingCoverage(registry: ClaimRegistry): GroundingCove
   const unknown = decisionRelevant.filter(c => c.grounding_class === "unknown").length;
 
   const criticalClaims = decisionRelevant.filter(c => c.decision_relevance === "critical");
-  const criticalVerified = criticalClaims.filter(
-    c => (c.grounding_class === "verified" || c.grounding_class === "user_stated")
-      && c.verification_status !== "failed"
-  ).length;
+  const criticalVerified = criticalClaims.filter(c => {
+    if (c.verification_status === "failed") return false;
+    if (c.grounding_class === "verified") return true;
+    if (c.grounding_class === "user_stated") {
+      // Task #2230 (WS4): a user-asserted CRITICAL claim counts as "verified"
+      // for grounding only when retrieval actually verified it. An unverified
+      // user_stated claim (unchecked, errored, or budget-skipped) must NOT keep
+      // the run certification-positive — this mirrors the strongGroundedCount
+      // rule below so both grounding signals fail toward NOT grounded on the
+      // same terms. Flag-gated for reversibility.
+      return featureFlags.failedChecksConsequencesV1
+        ? c.verification_status === "verified"
+        : true;
+    }
+    return false;
+  }).length;
   const criticalUnverified = criticalClaims.length - criticalVerified;
 
   const verificationFailures = decisionRelevant.filter(c => c.verification_status === "failed").length;
 
   const groundedCount = verified + userStated + inferred;
   const groundingCoverageRatio = total > 0 ? Math.round((groundedCount / total) * 100) / 100 : 0;
-  const strongGroundedCount = verified + userStated;
+  // Task #2230 (WS4): "strong" grounding must reflect real verification, not the
+  // mere fact that the user asserted something. An unverified user_stated claim
+  // is NOT strong grounding — counting it inflates strongGroundingRatio, which
+  // feeds answerability + finalization and can make a session look well-grounded
+  // with zero retrieval. Under the flag, only count user_stated claims that were
+  // actually verified (claim-verification promotes those to grounding_class
+  // "verified", so in practice this collapses strong grounding to verified
+  // claims). Flag-gated for reversibility.
+  const userStatedVerified = decisionRelevant.filter(
+    c => c.grounding_class === "user_stated" && c.verification_status === "verified",
+  ).length;
+  const strongGroundedCount = featureFlags.failedChecksConsequencesV1
+    ? verified + userStatedVerified
+    : verified + userStated;
   const strongGroundingRatio = total > 0 ? Math.round((strongGroundedCount / total) * 100) / 100 : 0;
 
   return {

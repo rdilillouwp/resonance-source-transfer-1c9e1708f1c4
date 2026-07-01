@@ -1,11 +1,39 @@
 import { callModel } from "./providers";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { featureFlags } from "./feature-flags";
+import {
+  classifyCheckError,
+  runCheckWithTransientRetry,
+  type CheckErrorClass,
+} from "./transient-error-classifier";
+
+/**
+ * Task #2230 (WS4) — when the quality-gate evaluator itself cannot complete
+ * (provider error after a bounded transient retry, or an unparseable response),
+ * the gate does NOT silently return a clean pass. It returns `passed: true`
+ * (the body is not hard-blocked — downstream canonical/Core-Read validators
+ * remain authoritative) BUT carries this `degradedEvaluation` marker so the
+ * caller records a `degradedSubsystems.qualityGate` entry. The finalization gate
+ * treats any degraded subsystem as structurally degraded → the session is
+ * delivered as advisory (downgrade), never certified. The quality gate could
+ * not measure quality, so certification is dishonest.
+ */
+export interface QualityGateDegradedEvaluation {
+  errorClass: CheckErrorClass;
+  /** Always "degrade" here: transient retries are already exhausted by the time
+   *  this marker is produced, so the caller's consequence is a downgrade. */
+  recommendedAction: "degrade";
+  reason: string;
+  attempts: number;
+}
 
 export interface QualityGateResult {
   passed: boolean;
   issues: string[];
   refinedOutput?: string;
   outputModified?: boolean;
+  /** Set only when the evaluator could not complete (see type doc above). */
+  degradedEvaluation?: QualityGateDegradedEvaluation;
   checksRun: {
     contradictions: boolean;
     synthesisAlignment: boolean;
@@ -161,60 +189,109 @@ export async function runQualityGate(
   const truncatedInput = userInput.slice(0, 2000);
 
   let evaluationResult: any;
-  try {
-    const result = await callModel({
-      provider: "openai",
-      model: OPENAI_MINI_MODEL,
-      messages: [
-        { role: "system", content: QUALITY_GATE_PROMPT },
-        {
-          role: "user",
-          content: `USER INPUT:\n${truncatedInput}\n\nPROTOCOL OUTPUT:\n${truncatedOutput}`,
-        },
-      ],
-      maxTokens: 2000,
-      skipInspection: true,
-    });
 
+  const degradedChecksRun = {
+    contradictions: false,
+    synthesisAlignment: false,
+    reasoningCompleteness: false,
+    nonGenericInsights: false,
+    outputReuseResistance: false,
+    ...emptyHardChecks,
+  };
+  // Task #2230 (WS4): when the evaluator itself cannot complete, do NOT return a
+  // silent pass. Return passed:true (body not hard-blocked — downstream canonical
+  // validators remain authoritative) with a degradedEvaluation marker so the
+  // caller records a degraded subsystem → the finalization gate downgrades the
+  // session to advisory rather than certifying an unmeasured answer.
+  const makeDegraded = (
+    reason: string,
+    errorClass: CheckErrorClass,
+    attempts: number,
+  ): QualityGateResult => ({
+    passed: true,
+    issues: [
+      `Quality gate evaluator could not complete (${reason}) — recorded as degraded evaluation; certification blocked`,
+    ],
+    hardValidationFailures: [],
+    checksRun: degradedChecksRun,
+    degradedEvaluation: { errorClass, recommendedAction: "degrade", reason, attempts },
+  });
+
+  const consequencesOn = featureFlags.failedChecksConsequencesV1;
+
+  let modelOutput: string;
+  if (consequencesOn) {
+    // Retry transient provider hiccups (429/5xx/network/timeout) instead of
+    // mislabeling them as evaluator failures. On exhaustion or a real error,
+    // record a degraded evaluation (downgrade) — never a silent pass.
+    const outcome = await runCheckWithTransientRetry(() =>
+      callModel({
+        provider: "openai",
+        model: OPENAI_MINI_MODEL,
+        messages: [
+          { role: "system", content: QUALITY_GATE_PROMPT },
+          {
+            role: "user",
+            content: `USER INPUT:\n${truncatedInput}\n\nPROTOCOL OUTPUT:\n${truncatedOutput}`,
+          },
+        ],
+        maxTokens: 2000,
+        skipInspection: true,
+      }),
+    );
+    if (!outcome.ok) {
+      const cls = outcome.classification;
+      console.error(
+        `[QUALITY_GATE] Evaluation call failed after ${outcome.attempts} attempt(s) — recording degraded evaluation (${cls.reason})`,
+      );
+      return makeDegraded(cls.reason, cls.errorClass, outcome.attempts);
+    }
+    modelOutput = outcome.value.output;
+  } else {
+    // Legacy fail-open (flag OFF): preserve pre-task behavior for rollback.
     try {
-      evaluationResult = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    } catch (e) {
-      // Evaluator returned non-JSON — this is an evaluator degradation, not a synthesis
-      // failure. Treating as a hard-fail would block synthesis even when the protocol
-      // output is perfectly valid. Pass through so the downstream canonical-shell and
-      // Core Read validators (which don't depend on the LLM evaluator) remain the
-      // authoritative gate.
-      console.warn("[QUALITY_GATE] JSON parse failed — evaluator degraded, treating as pass (synthesis gated by canonical validators)");
+      const result = await callModel({
+        provider: "openai",
+        model: OPENAI_MINI_MODEL,
+        messages: [
+          { role: "system", content: QUALITY_GATE_PROMPT },
+          {
+            role: "user",
+            content: `USER INPUT:\n${truncatedInput}\n\nPROTOCOL OUTPUT:\n${truncatedOutput}`,
+          },
+        ],
+        maxTokens: 2000,
+        skipInspection: true,
+      });
+      modelOutput = result.output;
+    } catch (err) {
+      console.error("[QUALITY_GATE] Evaluation call failed — evaluator unavailable, treating as pass:", err);
       return {
         passed: true,
-        issues: ["Quality gate evaluator returned unparseable response — evaluator degraded, downstream validators authoritative"],
+        issues: ["Quality gate evaluator call failed — evaluator unavailable, downstream validators authoritative"],
         hardValidationFailures: [],
-        checksRun: {
-          contradictions: false,
-          synthesisAlignment: false,
-          reasoningCompleteness: false,
-          nonGenericInsights: false,
-          outputReuseResistance: false,
-          ...emptyHardChecks,
-        },
+        checksRun: degradedChecksRun,
       };
     }
-  } catch (err) {
-    // Evaluator call failed entirely (network, timeout, etc.) — same reasoning:
-    // evaluator unavailability is not a synthesis fault. Pass through.
-    console.error("[QUALITY_GATE] Evaluation call failed — evaluator unavailable, treating as pass:", err);
+  }
+
+  try {
+    evaluationResult = JSON.parse(modelOutput.replace(/```json\n?|```/g, "").trim());
+  } catch (e) {
+    if (consequencesOn) {
+      // A parse failure of a RECEIVED response is a real evaluator failure
+      // (retrying rarely helps) — record a degraded evaluation, not a pass.
+      const cls = classifyCheckError(e, { parseFailure: true });
+      console.warn("[QUALITY_GATE] JSON parse failed — recording degraded evaluation (unparseable evaluator response)");
+      return makeDegraded(cls.reason, cls.errorClass, 1);
+    }
+    // Legacy fail-open (flag OFF): preserve pre-task behavior for rollback.
+    console.warn("[QUALITY_GATE] JSON parse failed — evaluator degraded, treating as pass (synthesis gated by canonical validators)");
     return {
       passed: true,
-      issues: ["Quality gate evaluator call failed — evaluator unavailable, downstream validators authoritative"],
+      issues: ["Quality gate evaluator returned unparseable response — evaluator degraded, downstream validators authoritative"],
       hardValidationFailures: [],
-      checksRun: {
-        contradictions: false,
-        synthesisAlignment: false,
-        reasoningCompleteness: false,
-        nonGenericInsights: false,
-        outputReuseResistance: false,
-        ...emptyHardChecks,
-      },
+      checksRun: degradedChecksRun,
     };
   }
 

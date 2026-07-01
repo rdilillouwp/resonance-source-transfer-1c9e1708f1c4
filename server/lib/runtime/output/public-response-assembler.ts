@@ -708,6 +708,102 @@ function applyTruthIntegrityCeiling(
   return response;
 }
 
+// ── Task #2230 (WS4): post-synthesis citation / URL grounding gate ──────────
+// This assembler layer has NO runtime-collected source registry — evidence is
+// carried only as categorical `EvidenceCategory` labels, never as the concrete
+// list of sources gathered for THIS session. A URL or hyperlink in the public
+// body therefore cannot be traced to a real collected source here, so shipping
+// it would risk presenting a fabricated citation as fact. The gate strips such
+// unverifiable URLs/links from every public body field. (Numeric grounding is
+// enforced separately by `repairNakedEstimates` in the content-filter stage.)
+// Scope is deliberately conservative — only unambiguous URLs and markdown
+// hyperlinks are removed, never bare numbers or bracketed enumerations — to
+// avoid destroying legitimate answer content. Pure + idempotent.
+const UNBACKED_MARKDOWN_LINK = /\[([^\]]+)\]\(\s*(?:https?:\/\/|www\.)[^)]*\)/gi;
+const UNBACKED_BARE_URL = /\b(?:https?:\/\/|www\.)[^\s)\]]+/gi;
+
+export function neutralizeUnbackedCitations(s: string): { text: string; removed: number } {
+  if (!s) return { text: s ?? "", removed: 0 };
+  let removed = 0;
+  let out = s.replace(UNBACKED_MARKDOWN_LINK, (_full, label: string) => {
+    removed += 1;
+    return label;
+  });
+  out = out.replace(UNBACKED_BARE_URL, () => {
+    removed += 1;
+    return "";
+  });
+  if (removed > 0) {
+    out = out
+      .replace(/\(\s*\)/g, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\s+([.,;:])/g, "$1")
+      .trim();
+  }
+  return { text: out, removed };
+}
+
+/** Apply {@link neutralizeUnbackedCitations} to every public body field of a
+ *  response, mutating in place. Returns the total tokens removed and whether
+ *  the PRIMARY answer was gutted (non-empty → empty) by the strip — the signal
+ *  the caller uses to collapse to honest_failure ("only if unsafe"). */
+export function stripUnbackedCitationsFromResponse(
+  r: PublicResponse,
+): { answerGutted: boolean; removedTotal: number } {
+  let removedTotal = 0;
+  let answerGutted = false;
+  const scrubOptional = (v: string | undefined): string | undefined => {
+    if (v === undefined) return undefined;
+    const res = neutralizeUnbackedCitations(v);
+    removedTotal += res.removed;
+    return res.text.trim().length > 0 ? res.text : undefined;
+  };
+  const scrubArray = (a: string[] | undefined): string[] | undefined => {
+    if (!a) return a;
+    const out: string[] = [];
+    for (const item of a) {
+      const res = neutralizeUnbackedCitations(item);
+      removedTotal += res.removed;
+      if (res.text.trim().length > 0) out.push(res.text);
+    }
+    return out.length > 0 ? out : undefined;
+  };
+
+  if (r.answer !== undefined) {
+    const hadContent = r.answer.trim().length > 0;
+    const res = neutralizeUnbackedCitations(r.answer);
+    removedTotal += res.removed;
+    r.answer = res.text;
+    if (hadContent && r.answer.trim().length === 0) answerGutted = true;
+  }
+  {
+    const res = neutralizeUnbackedCitations(r.confidenceReason);
+    removedTotal += res.removed;
+    r.confidenceReason = res.text;
+  }
+  r.decisiveFactor = scrubOptional(r.decisiveFactor);
+  r.scopeBoundary = scrubOptional(r.scopeBoundary);
+  r.whyImLeaningThisWay = scrubArray(r.whyImLeaningThisWay);
+  r.whatWeakensThisAnswer = scrubArray(r.whatWeakensThisAnswer);
+  r.whatYouMayBeGettingWrong = scrubArray(r.whatYouMayBeGettingWrong);
+  r.whatWouldChangeThisAnswer = scrubArray(r.whatWouldChangeThisAnswer);
+  r.whatINeedFromYouNext = scrubArray(r.whatINeedFromYouNext);
+  if (r.disagreement) {
+    const d = r.disagreement;
+    const s = (x: string): string => {
+      const res = neutralizeUnbackedCitations(x);
+      removedTotal += res.removed;
+      return res.text;
+    };
+    d.pathA.decision = s(d.pathA.decision);
+    d.pathA.reasoning = s(d.pathA.reasoning);
+    d.pathB.decision = s(d.pathB.decision);
+    d.pathB.reasoning = s(d.pathB.reasoning);
+    d.resolution = s(d.resolution);
+  }
+  return { answerGutted, removedTotal };
+}
+
 function finalizeResponse(
   draft: PublicResponse,
   assessment: InternalAssessment,
@@ -743,6 +839,31 @@ function finalizeResponse(
   // Step 3: attach disagreement block (rare-signal; detector decides whether
   // to surface it).
   attachDisagreementIfWarranted(response, assessment, disagreementResolution);
+
+  // Step 3b — Task #2230 (WS4): post-synthesis citation / URL grounding gate.
+  // Runs on the fully-sanitized body (content filters + naked-estimate
+  // labeling have already applied) but before the verdict/ceiling gates, so
+  // any unverifiable URL or hyperlink is removed from the delivered body. The
+  // assembler cannot trace a citation to a source collected for this session
+  // (no source registry at this layer), so an unbacked URL is stripped rather
+  // than shipped. If the strip guts the primary answer, we collapse to
+  // honest_failure — it is unsafe to present an emptied verdict. Flag-gated.
+  if (featureFlags.failedChecksConsequencesV1) {
+    const citationGate = stripUnbackedCitationsFromResponse(response);
+    if (citationGate.removedTotal > 0) {
+      console.log(
+        `[CITATION-GATE] site=finalizeResponse removed=${citationGate.removedTotal} ` +
+          `answerGutted=${citationGate.answerGutted}`,
+      );
+    }
+    if (citationGate.answerGutted) {
+      response = downgradeToHonestFailure(
+        response,
+        assessment,
+        "The drafted answer relied on citations or links that could not be traced to a source gathered for this request — withholding rather than presenting unverifiable references as fact.",
+      );
+    }
+  }
 
   // Step 4: no-forced-answer rule.
   // Engaged only when the synthesizer participated in the new artifact-
@@ -812,6 +933,25 @@ function finalizeResponse(
     response.presentation = toPublicConfidenceResolution(
       result,
     ) as PublicResponse["presentation"];
+
+    // Task #2230 (WS4): the Step 3b citation/URL gate ran before this
+    // presentation projection existed. `presentation.resolvedPublicAnswer` is
+    // public-rendered when `resolutionApplied` is true, so an unbacked URL here
+    // would bypass Step 3b and still ship. Scrub the public presentation body on
+    // the same terms — the assembler has no source registry, so a URL that
+    // cannot be traced to a source collected for this session is removed.
+    if (featureFlags.failedChecksConsequencesV1 && response.presentation) {
+      const presentationBody = response.presentation.resolvedPublicAnswer ?? "";
+      if (presentationBody) {
+        const scrubbed = neutralizeUnbackedCitations(presentationBody);
+        if (scrubbed.removed > 0) {
+          response.presentation.resolvedPublicAnswer = scrubbed.text;
+          console.log(
+            `[CITATION-GATE] site=finalizeResponse.presentation removed=${scrubbed.removed}`,
+          );
+        }
+      }
+    }
 
     // Task #2229 (WS2): explicit confidence threshold policy.
     // resolutionMode drives the commit-vs-hedge decision downgrade-only:

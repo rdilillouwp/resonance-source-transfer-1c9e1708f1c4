@@ -2,6 +2,9 @@ import { createHash } from "crypto";
 import type { DecisionState, DominantConstraintLock, ValidationFailure, ValidationFailureCode, ConstraintValidationResult } from "./decision-state";
 import { callModel } from "./providers";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { featureFlags } from "./feature-flags";
+import { recordPhaseDegradation } from "./phase-degradation-tracker";
+import { classifyCheckError, runCheckWithTransientRetry } from "./transient-error-classifier";
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Four-Stage Blocking Validator
@@ -96,15 +99,16 @@ async function runStage4Semantic(
   userInput: string,
 ): Promise<ValidationFailure[]> {
   const failures: ValidationFailure[] = [];
+  const consequencesOn = featureFlags.failedChecksConsequencesV1;
+  const sessionId = decisionState.sessionId;
 
-  try {
-    const constraintName = lockedConstraint.name;
-    const decision = decisionState.finalDecision || "";
-    const why = decisionState.why || "";
-    const reversal = decisionState.stability?.reversalThreshold || "";
-    const action = decisionState.execution?.doThisNow || decisionState.execution?.doThisNext || "";
+  const constraintName = lockedConstraint.name;
+  const decision = decisionState.finalDecision || "";
+  const why = decisionState.why || "";
+  const reversal = decisionState.stability?.reversalThreshold || "";
+  const action = decisionState.execution?.doThisNow || decisionState.execution?.doThisNext || "";
 
-    const prompt = `You are a constraint-grounding auditor. The decision engine identified "${constraintName}" as the dominant constraint for the user's question.
+  const prompt = `You are a constraint-grounding auditor. The decision engine identified "${constraintName}" as the dominant constraint for the user's question.
 
 USER INPUT: ${userInput.slice(0, 300)}
 DECISION: ${decision}
@@ -120,38 +124,87 @@ Check each field (YES/NO only):
 
 Respond with ONLY a JSON object: {"ANSWER_GROUNDED":true/false,"WHY_GROUNDED":true/false,"REVERSAL_GROUNDED":true/false,"ACTION_DECISIONAL":true/false}`;
 
-    const response = await callModel({
-      provider: "openai",
-      messages: [{ role: "user", content: prompt }],
-      model: OPENAI_MINI_MODEL,
-      maxTokens: 80,
-      skipInspection: true,
-    });
-
-    const raw = response.output?.trim() || "{}";
-    let parsed: Record<string, boolean> = {};
-    try {
-      parsed = JSON.parse(raw.replace(/```json\n?|```/g, "").trim());
-    } catch {
-      console.warn("[STAGE4-VALIDATOR] JSON parse failed — skipping stage 4:", raw.slice(0, 80));
+  let raw: string;
+  if (consequencesOn) {
+    // Task #2230 (WS4): a provider hiccup must be retried, not silently
+    // skip Stage 4. If the validator is genuinely unavailable (transient
+    // budget exhausted or a real error), record a degradation so the run is
+    // downgraded (never certified) instead of shipping an unverified decision.
+    // We record a degradation rather than pushing a ValidationFailure so the
+    // synthesis-regeneration loop (which retries on isValid===false) is not
+    // spun uselessly while the provider is down; the degradation still blocks
+    // certification via the finalization gate.
+    const outcome = await runCheckWithTransientRetry(() =>
+      callModel({
+        provider: "openai",
+        messages: [{ role: "user", content: prompt }],
+        model: OPENAI_MINI_MODEL,
+        maxTokens: 80,
+        skipInspection: true,
+      }),
+    );
+    if (!outcome.ok) {
+      console.warn(
+        `[STAGE4-VALIDATOR] LLM call failed after ${outcome.attempts} attempt(s) — recording degradation (${outcome.classification.reason})`,
+      );
+      await recordPhaseDegradation(
+        sessionId,
+        "constraint-validator.stage4-semantic",
+        `stage-4 constraint validator unavailable: ${outcome.classification.reason}`,
+        { severity: "required" },
+      );
       return [];
     }
+    raw = outcome.value.output?.trim() || "{}";
+  } else {
+    // Legacy fail-open (flag OFF): preserve pre-task behavior for rollback.
+    try {
+      const response = await callModel({
+        provider: "openai",
+        messages: [{ role: "user", content: prompt }],
+        model: OPENAI_MINI_MODEL,
+        maxTokens: 80,
+        skipInspection: true,
+      });
+      raw = response.output?.trim() || "{}";
+    } catch (err) {
+      console.warn("[STAGE4-VALIDATOR] LLM call failed — skipping stage 4:", err instanceof Error ? err.message : String(err));
+      return [];
+    }
+  }
 
-    if (parsed.ANSWER_GROUNDED === false) {
-      failures.push(failure("ANSWER_CONSTRAINT_MISMATCH", `Decision answer does not relate to dominant constraint: "${constraintName}"`));
+  let parsed: Record<string, boolean> = {};
+  try {
+    parsed = JSON.parse(raw.replace(/```json\n?|```/g, "").trim());
+  } catch (e) {
+    if (consequencesOn) {
+      // Parse failure of a RECEIVED response is a real validator failure —
+      // record a degradation (retrying rarely helps) rather than silent skip.
+      const cls = classifyCheckError(e, { parseFailure: true });
+      console.warn("[STAGE4-VALIDATOR] JSON parse failed — recording degradation (unparseable validator response)");
+      await recordPhaseDegradation(
+        sessionId,
+        "constraint-validator.stage4-semantic",
+        `stage-4 constraint validator response unparseable: ${cls.reason}`,
+        { severity: "required" },
+      );
+      return [];
     }
-    if (parsed.WHY_GROUNDED === false) {
-      failures.push(failure("WHY_UNGROUNDED", `WHY explanation is not grounded in dominant constraint: "${constraintName}"`));
-    }
-    if (parsed.REVERSAL_GROUNDED === false) {
-      failures.push(failure("REVERSAL_CONSTRAINT_MISMATCH", `Reversal condition does not reference dominant constraint context: "${constraintName}"`));
-    }
-    if (parsed.ACTION_DECISIONAL === false) {
-      failures.push(failure("ACTION_NOT_DECISIONAL", "Action is too generic to be decisional"));
-    }
-  } catch (err) {
-    console.warn("[STAGE4-VALIDATOR] LLM call failed — skipping stage 4:", err instanceof Error ? err.message : String(err));
+    console.warn("[STAGE4-VALIDATOR] JSON parse failed — skipping stage 4:", raw.slice(0, 80));
     return [];
+  }
+
+  if (parsed.ANSWER_GROUNDED === false) {
+    failures.push(failure("ANSWER_CONSTRAINT_MISMATCH", `Decision answer does not relate to dominant constraint: "${constraintName}"`));
+  }
+  if (parsed.WHY_GROUNDED === false) {
+    failures.push(failure("WHY_UNGROUNDED", `WHY explanation is not grounded in dominant constraint: "${constraintName}"`));
+  }
+  if (parsed.REVERSAL_GROUNDED === false) {
+    failures.push(failure("REVERSAL_CONSTRAINT_MISMATCH", `Reversal condition does not reference dominant constraint context: "${constraintName}"`));
+  }
+  if (parsed.ACTION_DECISIONAL === false) {
+    failures.push(failure("ACTION_NOT_DECISIONAL", "Action is too generic to be decisional"));
   }
 
   return failures;
