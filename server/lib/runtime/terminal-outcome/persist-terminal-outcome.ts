@@ -796,14 +796,22 @@ export async function persistTerminalOutcome(
     //
     // BUG-001: COERCE before asserting.
     // qualityGatePassed is set during execution. A later gate (safety, content, hardlock,
-    // force-fail) may override publicationState to "withheld" or "failed" AFTER the quality
-    // gate already recorded "pass". Carrying the raw "certified" status into the assertion
-    // would THROW at the terminal-write boundary — a worse failure mode than normalizing.
-    // Coerce first so the status reflects the canonical publication outcome, then assert
-    // the invariant on the normalized value.
+    // force-fail) may override publicationState to "withheld", "failed", or "advisory"
+    // AFTER the quality gate already recorded "pass". Carrying the raw "certified" status
+    // into the assertion would THROW at the terminal-write boundary — a worse failure mode
+    // than normalizing. Coerce first so the status reflects the canonical publication
+    // outcome, then assert the invariant on the normalized value.
+    //
+    // Task #2227 (Step 4): "advisory" is included so an Advisory result can NEVER carry a
+    // "certified" certificationStatus (badge). The central invariant checker
+    // (isCanonicalPublicationStateTuple) currently rejects advisory+finalStatus=certified
+    // but NOT advisory+certificationStatus=certified; that checker lives in the unowned
+    // shared/session-state-machine.ts, so this persist-boundary coerce is the enforcement
+    // point for the advisory≠certified badge rule until that gap is closed by its owner.
     const _coercedCertStatus =
       _independentCertStatus === "certified" &&
       (sanitizedOutcome.publicationState === "withheld" ||
+        sanitizedOutcome.publicationState === "advisory" ||
         sanitizedOutcome.publicationState === "failed")
         ? "needs_review"
         : _independentCertStatus;

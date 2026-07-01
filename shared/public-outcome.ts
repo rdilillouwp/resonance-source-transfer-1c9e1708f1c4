@@ -234,7 +234,6 @@ export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOu
 
   // A substantive answer exists. From here the kind is either
   // delivered_certified or delivered_advisory — never withheld.
-  const tier: DeliveryTier | undefined = input.terminalAssessment?.delivery_tier;
   const publicationState = input.publicationState ?? null;
   const advisoryCauses = deriveAdvisoryCauses(input);
 
@@ -304,15 +303,15 @@ export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOu
     };
   }
 
-  // ── Legacy fallback (publicationState == null) — re-derive from tier ─
-  if (tier === "certified" && advisoryCauses.length === 0) {
-    return assertNonNegotiableRule(input, {
-      kind: "delivered_certified",
-      title: PUBLICATION_TRUST_COPY.certified.badge,
-      summary: PUBLICATION_TRUST_COPY.certified.line,
-      advisoryCauses: [],
-    });
-  }
+  // ── Legacy fallback (publicationState == null) — fail pessimistic ────
+  // Task #2227 (Step 4): a missing/absent publicationState must never be
+  // promoted to a certified label from trust signals (delivery tier) alone.
+  // A substantive answer body is guaranteed present at this point (Step 1
+  // returned withheld_refused when it was absent), and the non-negotiable
+  // rule forbids withheld_refused when a body exists — so the pessimistic,
+  // legal resolution for unearned/absent state is delivered_advisory. The
+  // previous `tier === "certified" → delivered_certified` shortcut certified
+  // a row that never carried a persisted certified state and is removed.
   return assertNonNegotiableRule(input, {
     kind: "delivered_advisory",
     title: PUBLICATION_TRUST_COPY.advisory.badge,

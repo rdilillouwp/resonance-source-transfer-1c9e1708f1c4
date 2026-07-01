@@ -30,6 +30,7 @@ import {
   type TerminalOutcomePublicationState,
   type ValidationResult,
 } from "@shared/terminal-outcome";
+import { resolvePublicOutcome } from "@shared/public-outcome";
 
 // ─── Input: the raw row + adaptiveIntelligence envelope ──────────────────
 
@@ -148,6 +149,56 @@ function decodeTerminalOutcomeFromEnvelope(
   return raw as TerminalOutcome;
 }
 
+/**
+ * Task #2227 (Step 3) — canonical publication DECISION for the read layer.
+ *
+ * The decision of which state a row resolves to (certified / grounded_certified
+ * / advisory / withheld) must come from the ONE canonical resolver,
+ * `resolvePublicOutcome`, so this /view projector can never disagree with the
+ * other read surfaces that consult the same helper (the deferred Server
+ * Surfaces task wires /status to it). The resolver models only the states
+ * where an answer was produced (certified / grounded_certified / advisory)
+ * plus `withheld_refused`; it has no `failed` concept, so `failed` passes
+ * through unchanged here (the deferred surface/client tasks migrate the full
+ * wire contract). The resolver's decision is mapped BACK into this projector's
+ * publication-state vocabulary so every derived wire field (banner,
+ * validationResult, deliveryKind, reported publicationState) stays
+ * single-sourced and mutually consistent.
+ *
+ * In the common case — a positive state WITH a usable answer body — the
+ * decision is identity, so the wire output is byte-for-byte unchanged. The
+ * only behavioural change is the fail-safe: a positive state whose body is
+ * absent resolves to `withheld`, matching the resolver's "an unearned
+ * positive label is never surfaced" invariant. `resolvePublicOutcome` never
+ * throws on a read (its `withheld_refused` returns bypass the non-negotiable
+ * assertion or only fire when no body is present), so this is safe on the
+ * read path.
+ */
+function canonicalPublicationDecision(
+  pub: TerminalOutcomePublicationState,
+  finalAnswerBody: string,
+): TerminalOutcomePublicationState {
+  if (pub === "failed") return pub;
+  const outcome = resolvePublicOutcome({
+    publicationState: pub,
+    finalAnswerBody,
+  });
+  switch (outcome.kind) {
+    case "delivered_certified":
+      return "certified";
+    case "delivered_grounded_certified":
+      return "grounded_certified";
+    case "delivered_advisory":
+      return "advisory";
+    case "withheld_refused":
+      return "withheld";
+    default: {
+      const _exhaustive: never = outcome.kind;
+      return _exhaustive;
+    }
+  }
+}
+
 /** Project a legacy session row into the V2 payload shape WITHOUT writing
  *  anything. Used when reading a flag-OFF row under flag-ON or when the
  *  V2 envelope is missing. */
@@ -159,13 +210,8 @@ function projectFromLegacy(
   // Mapping (master spec §1): canonical V2 values pass through; legacy
   // "provisional"/"review_required" project to "advisory"; everything
   // else (null, empty, unrecognized) becomes "unknown".
-  const pub: TerminalOutcomePublicationState | "unknown" =
+  const columnPub: TerminalOutcomePublicationState | "unknown" =
     mapColumnToCanonicalPublicationState(input.publicationState);
-
-  const banner =
-    pub === "unknown"
-      ? { title: "Unknown state", summary: "This session has no terminal outcome on file." }
-      : TERMINAL_OUTCOME_BANNERS[pub];
 
   // Task #1215 (F-002 — Baseline Authority Lock): the legacy projector
   // no longer falls back to `input.standardOutput` for the public final
@@ -176,6 +222,19 @@ function projectFromLegacy(
   const finalAnswer = validateAndRepairPublicAnswer(
     sanitizePublicOutput(input.synthesizedOutput ?? ""),
   ).text;
+
+  // Task #2227 (Step 3): route the decision through the ONE canonical
+  // resolver so this projector cannot drift from the other read surfaces.
+  // "unknown" has no resolver model and stays pessimistic here.
+  const pub: TerminalOutcomePublicationState | "unknown" =
+    columnPub === "unknown"
+      ? "unknown"
+      : canonicalPublicationDecision(columnPub, finalAnswer);
+
+  const banner =
+    pub === "unknown"
+      ? { title: "Unknown state", summary: "This session has no terminal outcome on file." }
+      : TERMINAL_OUTCOME_BANNERS[pub];
 
   const validationResult: ValidationResult | "UNKNOWN" =
     pub === "unknown" ? "UNKNOWN" : publicationStateToValidationResult(pub);
@@ -235,14 +294,10 @@ export function projectTerminalOutcomeForView(
   // disagree (which the storage guard should prevent), prefer the column
   // — it is the master spec's source of truth.
   const columnPub = input.publicationState;
-  const pub: TerminalOutcomePublicationState =
+  const resolvedPub: TerminalOutcomePublicationState =
     columnPub && isTerminalOutcomePublicationState(columnPub) && columnPub !== envelope.publicationState
       ? columnPub
       : envelope.publicationState;
-
-  const banner = TERMINAL_OUTCOME_BANNERS[pub];
-  const validationResult = publicationStateToValidationResult(pub);
-  const deliveryKind = publicationStateToDeliveryState(pub);
 
   // Sanitize at the boundary, even though persistTerminalOutcome already
   // sanitized at write time. Defense-in-depth per master spec §10. After
@@ -251,6 +306,17 @@ export function projectTerminalOutcomeForView(
   const finalAnswer = validateAndRepairPublicAnswer(
     sanitizePublicOutput(envelope.finalAnswer ?? input.synthesizedOutput ?? ""),
   ).text;
+
+  // Task #2227 (Step 3): route the resolved state through the ONE canonical
+  // resolver so /view cannot drift from the other read surfaces. Common
+  // case (a positive state WITH a body) is identity; a positive state whose
+  // body is absent fail-safes to withheld.
+  const pub: TerminalOutcomePublicationState =
+    canonicalPublicationDecision(resolvedPub, finalAnswer);
+
+  const banner = TERMINAL_OUTCOME_BANNERS[pub];
+  const validationResult = publicationStateToValidationResult(pub);
+  const deliveryKind = publicationStateToDeliveryState(pub);
   const standardOutput = sanitizePublicOutput(
     envelope.standardOutput ?? input.standardOutput ?? "",
   );

@@ -199,14 +199,17 @@ describe("resolvePublicOutcome — persisted publicationState authority (Task #1
     warnSpy.mockRestore();
   });
 
-  it("legacy null publicationState falls back to tier-based derivation", () => {
+  it("legacy null publicationState resolves pessimistically to advisory (never certified)", () => {
+    // Task #2227 (Step 4): a missing publicationState must never fail open to
+    // Certified based on tier alone. Certified requires an explicit certified
+    // publicationState; a null column resolves to advisory.
     const certifiedOut = resolvePublicOutcome({
       terminalAssessment: ASSESSMENT_CERTIFIED,
       publicationState: null,
       finalAnswerBody: SUBSTANTIVE_BODY,
       finalPublicAnswerSource: "canonical_synthesized_output",
     });
-    expect(certifiedOut.kind).toBe("delivered_certified");
+    expect(certifiedOut.kind).toBe("delivered_advisory");
 
     const advisoryOut = resolvePublicOutcome({
       terminalAssessment: ASSESSMENT_PROVISIONAL,
