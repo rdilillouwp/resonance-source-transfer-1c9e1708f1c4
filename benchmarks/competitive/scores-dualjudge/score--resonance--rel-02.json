@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, well-calibrated recommendation (talk with your brother first) and explains why, including concrete next steps you can take today. It shows good emotional sensitivity and acknowledges uncertainty and thresholds for escalation. It could be improved with more concrete language suggestions or ways to handle likely pushback, but overall it's practical and trustworthy for this specific family dilemma.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible position (talk to your brother first, encourage disclosure) that respects both sibling loyalty and family honesty. It engages meaningfully with the actual tension—the brother's fear of disappointment, the two-year duration, the risk of accidental discovery—and provides concrete next steps. The main weakness is that it doesn't fully interrogate whether the person asking is being honest about their own motivation (easing discomfort vs. genuine concern for family), and it doesn't adequately address what happens if the brother refuses—the 'reassess' language is vague when decisiveness matters most.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:14:23.848Z",
+  "sessionId": 32236
+}

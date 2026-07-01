@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a practical, balanced framework that aligns with the real survival vs values conflict: preserve your income first, document evidence, explore legal/anonymous routes, and build runway before risking retaliation. It is calibrated and concrete (resume, emergency fund, EEOC, skip-level phrasing), but could be stronger with more detail on how to preserve evidence securely, realistic limitations of anonymous complaints, and specific next-step resources (e.g., employment attorneys, templates). Overall it moves the person forward without moralizing.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's actual dilemma—financial vulnerability + moral obligation—without moralizing. It provides concrete, tiered options (anonymous reporting, middle paths, protective steps) that acknowledge real legal protections while being honest about enforcement gaps. The main weakness is decisiveness: it presents options without clearly recommending which path fits their situation, instead asking for more timeline information. Strong on actionability and specificity, with genuine nuance about the tension between doing right and staying solvent.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:15:28.614Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility and does not shy away from the likely outcome (separation), while giving realistic, specific options and next steps. It balances compassion with clear, practical advice (decision timeline, separation logistics, fertility consult) and acknowledges the emotional complexity without hedging away from a recommendation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the two viable paths clearly, and provides concrete decision-making tools. It avoids the trap of suggesting endless communication will solve an unsolvable problem, while remaining compassionate. The specificity is high for a general prompt, though it could be slightly higher if it engaged more with the person's particular timeline or constraints. The emotional register is precisely calibrated—acknowledging grief without manufacturing false comfort.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:14:48.003Z",
+  "sessionId": null
+}

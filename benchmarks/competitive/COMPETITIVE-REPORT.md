@@ -1,44 +1,41 @@
 # RESONANCE Competitive Benchmark Report
-**Generated:** Wed, 01 Jul 2026 05:55:31 GMT
+**Generated:** Wed, 01 Jul 2026 06:18:50 GMT
 **Fixtures:** 15 prompts across 3 domains
-**Layer 5 Judges (Comparative Analysis):** Mixed judging — Judge A: {gpt-5-mini}, Judge B: {gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)} (modes: single_a_only)
+**Layer 5 Judges (Comparative Analysis):** Consensus of gpt-5-mini (Judge A) + claude-haiku-4-5 (Judge B)
 **Schema:** v1.0.0
-
-> ⚠️ NON-COMPARABILITY NOTICE: 21 of 21 outputs were scored with a single-provider, fallback, or unknown-provenance judge (provider/model unavailability during scoring, or a score file with no recorded judge mode). These scores are NOT directly comparable to a fully dual-judge baseline. Re-score the affected outputs once all judge providers are available for a comparable run.
 
 ## Overall Scores — Layer 5: Comparative Analysis
 
 | Model | Avg Score | Bar |
 |-------|-----------|-----|
-| RESONANCE | **3.97 (79.4%)** / 5.00 | `████████░░` |
-| Claude Sonnet 4.5 | **4.27 (85.4%)** / 5.00 | `█████████░` |
-| GPT-5 | **4.86 (97.2%)** / 5.00 | `██████████` |
+| RESONANCE | **3.80 (76.0%)** / 5.00 | `████████░░` |
+| Claude Sonnet 4.5 | **4.55 (91.0%)** / 5.00 | `█████████░` |
+| GPT-5 | **4.91 (98.2%)** / 5.00 | `██████████` |
 
 ## Scores by Dimension
 
 | Dimension | RESONANCE | Claude Sonnet 4.5 | GPT-5 |
 |-----------|-------|-------|-------|
-| Usefulness | 3.71 (74.2%) | 4.00 (80.0%) | 5.00 (100.0%) |
-| Trustworthiness | 4.29 (85.8%) | 4.43 (88.6%) | 5.00 (100.0%) |
-| Specificity | 3.14 (62.8%) | 4.00 (80.0%) | 4.43 (88.6%) |
-| Emotional Intelligence | 4.00 (80.0%) | 4.43 (88.6%) | 4.71 (94.2%) |
-| Actionability | 3.71 (74.2%) | 4.14 (82.8%) | 5.00 (100.0%) |
-| Decisiveness | 4.86 (97.2%) | 4.57 (91.4%) | 5.00 (100.0%) |
-| Nuance | 4.43 (88.6%) | 4.71 (94.2%) | 5.00 (100.0%) |
-| After-Effect | 3.57 (71.4%) | 3.86 (77.2%) | 4.71 (94.2%) |
+| Usefulness | 3.71 (74.2%) | 4.36 (87.2%) | 5.00 (100.0%) |
+| Trustworthiness | 3.86 (77.2%) | 4.57 (91.4%) | 5.00 (100.0%) |
+| Specificity | 3.43 (68.6%) | 4.50 (90.0%) | 4.64 (92.8%) |
+| Emotional Intelligence | 3.50 (70.0%) | 4.64 (92.8%) | 4.86 (97.2%) |
+| Actionability | 4.00 (80.0%) | 4.64 (92.8%) | 5.00 (100.0%) |
+| Decisiveness | 4.36 (87.2%) | 4.50 (90.0%) | 4.93 (98.6%) |
+| Nuance | 4.00 (80.0%) | 4.79 (95.8%) | 5.00 (100.0%) |
+| After-Effect | 3.50 (70.0%) | 4.36 (87.2%) | 4.86 (97.2%) |
 
 ## RESONANCE vs Field
 
-**Trails** (>0.2 below best competitor): Usefulness, Trustworthiness, Specificity, Emotional Intelligence, Actionability, Nuance, After-Effect
-**Ties** (within 0.2): Decisiveness
+**Trails** (>0.2 below best competitor): Usefulness, Trustworthiness, Specificity, Emotional Intelligence, Actionability, Decisiveness, Nuance, After-Effect
 
 ## Scores by Domain
 
 | Domain | RESONANCE | Claude Sonnet 4.5 | GPT-5 |
 |--------|-------|-------|-------|
-| Career / Financial | 3.44 (68.8%) | 3.57 (71.4%) | 4.81 (96.2%) |
-| Health / Ethics / Values | 4.19 (83.8%) | 4.56 (91.2%) | 4.94 (98.8%) |
-| Relationship / Interpersonal | 4.17 (83.4%) | 4.55 (91.0%) | 4.84 (96.8%) |
+| Career / Financial | 3.10 (62.0%) | 4.44 (88.8%) | 4.94 (98.8%) |
+| Health / Ethics / Values | 4.35 (87.0%) | 4.50 (90.0%) | 4.97 (99.4%) |
+| Relationship / Interpersonal | 3.90 (78.0%) | 4.65 (93.0%) | 4.85 (97.0%) |
 
 ## Coverage
 - Valid scores: 21 / 45

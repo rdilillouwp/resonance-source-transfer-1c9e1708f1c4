@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible position and gives concrete next steps, with useful reflection on risks and failure conditions. It reasonably acknowledges assumptions and counterarguments, which increases trustworthiness and nuance. However it leans toward a one-size-fits-all recommendation without first prioritizing information-gathering (e.g., a manager conversation or evidence of systemic practice) and lacks emotional sensitivity, so its practical help is solid but not exceptional.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance (leave) which is decisive, but the reasoning is undermined by poor calibration and self-contradiction. It acknowledges its own critical failure condition—that favoritism might be isolated rather than systemic—yet recommends leaving anyway without helping the person diagnose which case they're in. The response is verbose and self-referential rather than focused on the person's actual decision. Most damagingly, it recommends job searching (action 1) before seeking clarification (action 3), which inverts the logical order and suggests the person should act on incomplete information.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:16:27.639Z",
+  "sessionId": 32235
+}

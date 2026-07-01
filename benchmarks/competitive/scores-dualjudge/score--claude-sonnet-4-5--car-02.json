@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a strong, well-calibrated answer: it names the cultural signal (likability over merit), warns that continued proving often fails, and takes a clear, practical stance (look while you talk). It gives concrete next steps (direct conversation, assess whether the choice reflects real skills, start interviewing) and acknowledges nuances, though it could be slightly more actionable with example questions or what a solid managerial commitment looks like.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core issue—that the person has already proven themselves and further proof-seeking is likely futile—while avoiding false comfort. It takes a clear directional stance (explore other opportunities) without being absolutist, names the specific signal the decision sends about organizational culture, and provides concrete next steps that give the person agency. The 'uncomfortable truth' framing is honest without being cruel, and the final question invites deeper reflection rather than closing the conversation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:16:03.511Z",
+  "sessionId": null
+}

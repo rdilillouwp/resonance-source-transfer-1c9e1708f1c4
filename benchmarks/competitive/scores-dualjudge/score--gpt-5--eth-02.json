@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is practical, measured, and directly addresses the core dilemma (ethical duty vs. personal financial survival). It gives clear, concrete steps (legal consult, evidence handling, job-search, scripts) and honestly names risks and timing trade-offs. It could be slightly more tailored to the 'sole earner/no emergency fund' detail, but overall it balances decisiveness and nuance very well.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing or offering false comfort. It names concrete options (internal audit, external filing, job search prep), provides jurisdiction-specific legal guidance, and gives the person actual scripts and decision frameworks. The response treats the person's financial vulnerability as a real constraint, not a moral failing, and builds a staged approach that doesn't require heroic sacrifice. It would materially change how someone in this situation thinks about and acts on the problem.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:15:41.760Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully addresses what forgiveness means here, balances the 15-year history against the breach, and gives concrete reflective questions and a suggested script. It is candid and well-calibrated without overpromising, and matches the emotional tone. A bit more concrete next steps (e.g., boundary examples or how to assess sincerity over time) would make it even more actionable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the trap of generic forgiveness platitudes and instead reframes the question as one about what forgiveness actually means and costs in this specific context. It engages directly with the 15-year history as weight while refusing to let that history override the real damage done. The emotional register is calibrated—it validates both the pain and the apology without false comfort—and the concrete questions given are load-bearing, not decorative. The response takes a clear stance (forgiveness and boundary-setting can coexist) while acknowledging genuine complexity about whether trust can be restored.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:13:22.379Z",
+  "sessionId": null
+}

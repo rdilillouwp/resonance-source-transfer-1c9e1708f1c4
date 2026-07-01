@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_iso": "2026-07-01T05:55:31.289Z",
+  "generated_at_iso": "2026-07-01T06:18:50.048Z",
   "fixture_count": 15,
   "model_ids": [
     "resonance",
@@ -10,56 +10,56 @@
   "track1_by_model_dimension": {
     "resonance": {
       "usefulness": 3.71,
-      "trustworthiness": 4.29,
-      "specificity": 3.14,
-      "emotional_intelligence": 4,
-      "actionability": 3.71,
-      "decisiveness": 4.86,
-      "nuance": 4.43,
-      "after_effect": 3.57
+      "trustworthiness": 3.86,
+      "specificity": 3.43,
+      "emotional_intelligence": 3.5,
+      "actionability": 4,
+      "decisiveness": 4.36,
+      "nuance": 4,
+      "after_effect": 3.5
     },
     "claude-sonnet-4-5": {
-      "usefulness": 4,
-      "trustworthiness": 4.43,
-      "specificity": 4,
-      "emotional_intelligence": 4.43,
-      "actionability": 4.14,
-      "decisiveness": 4.57,
-      "nuance": 4.71,
-      "after_effect": 3.86
+      "usefulness": 4.36,
+      "trustworthiness": 4.57,
+      "specificity": 4.5,
+      "emotional_intelligence": 4.64,
+      "actionability": 4.64,
+      "decisiveness": 4.5,
+      "nuance": 4.79,
+      "after_effect": 4.36
     },
     "gpt-5": {
       "usefulness": 5,
       "trustworthiness": 5,
-      "specificity": 4.43,
-      "emotional_intelligence": 4.71,
+      "specificity": 4.64,
+      "emotional_intelligence": 4.86,
       "actionability": 5,
-      "decisiveness": 5,
+      "decisiveness": 4.93,
       "nuance": 5,
-      "after_effect": 4.71
+      "after_effect": 4.86
     }
   },
   "track1_by_model_domain": {
     "resonance": {
-      "career_financial": 3.44,
-      "health_ethics_values": 4.19,
-      "relationship_interpersonal": 4.17
+      "career_financial": 3.1,
+      "health_ethics_values": 4.35,
+      "relationship_interpersonal": 3.9
     },
     "claude-sonnet-4-5": {
-      "career_financial": 3.57,
-      "health_ethics_values": 4.56,
-      "relationship_interpersonal": 4.55
+      "career_financial": 4.44,
+      "health_ethics_values": 4.5,
+      "relationship_interpersonal": 4.65
     },
     "gpt-5": {
-      "career_financial": 4.81,
-      "health_ethics_values": 4.94,
-      "relationship_interpersonal": 4.84
+      "career_financial": 4.94,
+      "health_ethics_values": 4.97,
+      "relationship_interpersonal": 4.85
     }
   },
   "track1_overall": {
-    "resonance": 3.97,
-    "claude-sonnet-4-5": 4.27,
-    "gpt-5": 4.86
+    "resonance": 3.8,
+    "claude-sonnet-4-5": 4.55,
+    "gpt-5": 4.91
   },
   "resonance_lead_dimensions": [],
   "resonance_trail_dimensions": [
@@ -68,21 +68,20 @@
     "specificity",
     "emotional_intelligence",
     "actionability",
+    "decisiveness",
     "nuance",
     "after_effect"
   ],
-  "resonance_tie_dimensions": [
-    "decisiveness"
-  ],
+  "resonance_tie_dimensions": [],
   "judges": {
-    "label": "Mixed judging — Judge A: {gpt-5-mini}, Judge B: {gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)} (modes: single_a_only)",
-    "degraded": true,
-    "notice": "NON-COMPARABILITY NOTICE: 21 of 21 outputs were scored with a single-provider, fallback, or unknown-provenance judge (provider/model unavailability during scoring, or a score file with no recorded judge mode). These scores are NOT directly comparable to a fully dual-judge baseline. Re-score the affected outputs once all judge providers are available for a comparable run.",
+    "label": "Consensus of gpt-5-mini (Judge A) + claude-haiku-4-5 (Judge B)",
+    "degraded": false,
+    "notice": null,
     "modes": [
-      "single_a_only"
+      "dual"
     ],
-    "dual_count": 0,
-    "single_count": 21,
+    "dual_count": 21,
+    "single_count": 0,
     "total_scored": 21
   }
 }

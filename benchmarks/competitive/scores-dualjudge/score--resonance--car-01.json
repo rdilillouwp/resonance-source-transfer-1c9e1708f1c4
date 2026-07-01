@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, clear endorsement with reasonable caveats and some useful next steps, but it stays high-level and misses many concrete, money-specific calculations or questions about obligations (debts, dependents, healthcare, retirement contributions). It appropriately names failure conditions and assumptions, which supports trust, but the outright decision to quit feels stronger than warranted by the sparse facts provided. Overall it moves the conversation forward but would be much more helpful with tailored budgeting, runway estimates, and follow-up questions.",
+    "total": 3
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response directly answers the question with a clear stance ('not inherently irresponsible') and provides concrete next steps tailored to the person's numbers and situation. However, it lacks genuine nuance on the real tension—whether a year-long gap at 38 actually damages career prospects, or what 'figuring out what to do next' means operationally. The self-aware structure (naming assumptions, failure conditions, counterarguments) is intellectually honest but somewhat mechanical; it reads like reasoning shown rather than reasoning felt. The emotional register is neutral-to-clinical when the prompt carries real anxiety about judgment from others.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:12:42.194Z",
+  "sessionId": 32234
+}

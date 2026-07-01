@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, balanced take: it engages the user's numbers, pushes back on blanket 'irresponsible' claims, and offers concrete middle-ground options (shorter break, sabbatical, lower-cost travel). However it stays somewhat generic about personal obligations and monthly burn, makes a few broad claims without qualification, and could better tailor the financial guidance to the person's specific expenses and rehire prospects. Overall helpful and reasonably calibrated, but not deeply personalized or memorable.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and offers concrete diagnostic questions that reframe the decision. The distinction between running from vs. toward something is the kind of insight that stays with people and changes how they think about their situation. It's calibrated, not hedged.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:12:14.893Z",
+  "sessionId": null
+}

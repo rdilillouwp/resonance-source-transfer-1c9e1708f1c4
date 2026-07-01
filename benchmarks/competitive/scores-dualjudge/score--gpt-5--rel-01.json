@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is empathetic and practical, directly engaging the central trade-off between forgiveness and the cost to the friendship and offering concrete next steps (script, boundaries, partner-looping). It is well calibrated—avoiding platitudes while giving a clear, conditional recommendation—and handles complexity by naming patterns, accountability, and staged repair. It could have leaned a touch more into how 15 years of history specifically shifts the calculus, but overall it gives a strong, actionable framework.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: that the question isn't whether to forgive but what forgiveness means and costs. It avoids platitudes, distinguishes forgiveness from reconciliation, and makes impact-over-intent the load-bearing principle. The framework (key distinctions, diagnostic questions, repair criteria, concrete paths, and a usable script) is tailored to this specific breach and relationship history, giving the person genuine handles to work with rather than generic advice.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:13:34.780Z",
+  "sessionId": null
+}

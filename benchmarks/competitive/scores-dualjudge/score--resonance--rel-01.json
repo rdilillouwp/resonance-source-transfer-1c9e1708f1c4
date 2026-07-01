@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly leans toward conditional forgiveness and rightly weighs the 15-year history against the seriousness of the breach, and it is honest about uncertainty. It gives a clear next step (an honest conversation and boundaries) and notes when forgiveness should be reconsidered, which is useful. However it remains fairly general about the concrete costs and forms of forgiveness, how to evaluate apology sincerity, and specific repair steps or scripts, so it doesn't fully engage the deeper trade-offs the prompt requested.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage with the core tension the evaluator context identifies: that this isn't a simple 'forgive or don't' question, but rather what forgiveness means and costs when 15 years of history meets a genuine breach. Instead, it defaults to a generic 'forgive if sincere' framework that could apply to any betrayal. The response is verbose but evasive, hedging so heavily ('depends on your ability,' 'in most cases,' 'moderately confident') that it never actually helps the person think through their specific dilemma. It treats the friend's lack of malice as nearly dispositive, when the real question—whether unintentional harm to a core relationship can be repaired, and at what cost—remains unaddressed.",
+    "total": 2
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:13:51.757Z",
+  "sessionId": 32229
+}

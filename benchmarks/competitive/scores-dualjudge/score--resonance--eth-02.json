@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response sensibly prioritizes financial security and offers a clear, phased plan with a concrete immediate action (contact confidential legal/advocacy resources), which fits the survival vs. values conflict. It is candid and well-calibrated but could be stronger on tactical specifics (evidence preservation, anonymous reporting options, concrete short-term financial steps and job-search tactics) that would make it more practically useful in the respondent's precarious situation.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the core tension—financial survival vs. ethical obligation—without false moralizing or evasion. It takes a clear stance (secure stability first) while naming concrete pathways forward and acknowledging that this isn't permanent abdication. The nuance is particularly strong: it holds both the real cost of inaction and the real cost of action, and explains why one must temporarily outweigh the other. The main limitation is that 'build savings' or 'get a new job' are themselves difficult actions that don't fully address the immediate bind, though the response does offer the more immediately actionable step of contacting legal advocates.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:15:53.086Z",
+  "sessionId": 32238
+}

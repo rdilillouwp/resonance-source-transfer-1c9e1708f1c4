@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly confronts the central incompatibility and gives a clear recommendation (end the relationship) while acknowledging the emotional complexity and lack of villain. It offers concrete next steps (one final conversation, a 3–6 month deadline if the partner is genuinely uncertain) and cites the fertility timing concern that matters in this situation. It could have added a few practical follow-ups (financial/living arrangements, therapy/support), but overall it is a candid, specific, and actionable answer well-matched to the prompt.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without flinching, takes a clear stance that the relationship should end, and does so while honoring both partners' positions. It provides specific, actionable steps (the final conversation, the conditional deadline) while acknowledging the genuine emotional weight. The closing question invites self-reflection rather than false comfort, and the observation about this being a 'different kind of breakup' with no villain is the kind of reframe that would stay with someone.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:14:37.391Z",
+  "sessionId": null
+}

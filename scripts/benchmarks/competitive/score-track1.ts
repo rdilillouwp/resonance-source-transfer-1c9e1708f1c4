@@ -22,7 +22,7 @@
  *
  * Required env vars:
  *   OPENAI_API_KEY      — for judge A (GPT-4.1-mini)
- *   ANTHROPIC_API_KEY   — for judge B (Claude Haiku)
+ *   ANTHROPIC_API_KEY   — for judge B (Claude Haiku); aliases Anthropic_API / ANTHROPIC_API also accepted
  */
 
 import * as fs from "fs";
@@ -246,6 +246,23 @@ async function judgeWithOpenAI(
   throw lastErr;
 }
 
+// ── Anthropic key resolution ──────────────────────────────────────────────
+// The Anthropic judge key may be provided under different secret names across
+// environments. Accept the canonical name first, then known aliases so a
+// present-but-differently-named key still enables the cross-family judge B
+// instead of silently degrading the panel to a single (same-family) judge.
+function getAnthropicKey(): string | undefined {
+  for (const raw of [
+    process.env.ANTHROPIC_API_KEY,
+    process.env.Anthropic_API,
+    process.env.ANTHROPIC_API,
+  ]) {
+    const trimmed = raw?.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
+}
+
 // ── Judge B: Claude Haiku (Anthropic) ────────────────────────────────────
 
 async function judgeWithClaude(
@@ -253,8 +270,8 @@ async function judgeWithClaude(
   userPrompt: string,
   modelId: string
 ): Promise<RubricScoresWithTotal> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not set");
+  const apiKey = getAnthropicKey();
+  if (!apiKey) throw new Error("no Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)");
 
   const resp = await httpPost(
     "https://api.anthropic.com/v1/messages",
@@ -317,8 +334,8 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
   // ── Judge B (Anthropic) — independent cross-family counterweight ──────────
   let scores_b: RubricScoresWithTotal | null = null;
   let anthropicError: string | null = null;
-  if (!process.env.ANTHROPIC_API_KEY) {
-    anthropicError = "ANTHROPIC_API_KEY not set";
+  if (!getAnthropicKey()) {
+    anthropicError = "no Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)";
   } else {
     try {
       scores_b = await judgeWithClaude(system, user, JUDGE_B_MODEL);

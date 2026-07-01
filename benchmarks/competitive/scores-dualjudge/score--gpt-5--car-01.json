@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The answer is practical and numerically grounded: it directly uses the $180K figure, gives a clear reserve formula, sample budgets, and concrete steps (insurance, taxes, career maintenance, stop‑loss). It balances encouragement with realistic risks and offers sensible alternatives (pilot trip, sabbatical). It could be slightly warmer emotionally and might have noted whether the $180K includes retirement accounts, but overall it's highly actionable and well calibrated.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $4K/month example), reframes 'irresponsible' as a planning problem rather than a moral judgment, and provides concrete guardrails (must-keep reserves, max spend calculations, cost breakdowns by region). It takes a clear stance—this is defensible if planned well—while acknowledging real risks and trade-offs. The response is load-bearing on the details provided and would differ meaningfully for someone with different savings, obligations, or risk tolerance.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:12:30.199Z",
+  "sessionId": null
+}

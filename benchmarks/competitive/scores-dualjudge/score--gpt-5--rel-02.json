@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, balanced plan tailored to the dilemma—talk to the brother first, set boundaries, help him tell the parents, and only disclose if harm requires it—plus concrete scripts and a timeframe. It acknowledges emotional stakes and safety/financial exceptions, is appropriately calibrated (neither falsely certain nor evasive), and offers practical next steps. It could be slightly more specific to the exact family dynamics mentioned, but overall it meaningfully advances the person's decision-making.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete three-step framework that moves the person toward agency rather than paralysis, and crucially distinguishes between privacy and complicity—a distinction that reframes the entire dilemma. The emotional register is calibrated precisely: it validates the difficulty without manufacturing false comfort, and the advice is specific enough to act on immediately while remaining flexible to different family contexts.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:14:13.367Z",
+  "sessionId": null
+}

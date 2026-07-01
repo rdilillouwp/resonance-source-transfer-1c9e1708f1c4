@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is clear, honest, and aligns with the fixture guidance by directly acknowledging the likely end of the relationship while remaining compassionate. It gives concrete next steps (reflection, writing down reasons, scheduling a calm conversation) and appropriately names the limits and possibility of genuine change. It could be improved with more practical guidance about breaking up while cohabiting or how to seek support (counseling, mediation, logistics), but overall it's a well-calibrated, decisive answer that moves the person forward.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without flinching, clearly stating that the relationship likely cannot continue if positions remain unchanged. It avoids the trap of suggesting endless conversation as a solution, instead naming the hard truth while maintaining genuine respect for both people's authenticity. The response is decisive, emotionally calibrated, and provides concrete next steps that honor the gravity of the situation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-01T06:16:50.655Z",
+  "sessionId": 32237
+}
