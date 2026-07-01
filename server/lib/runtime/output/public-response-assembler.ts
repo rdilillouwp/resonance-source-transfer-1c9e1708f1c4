@@ -812,6 +812,26 @@ function finalizeResponse(
     response.presentation = toPublicConfidenceResolution(
       result,
     ) as PublicResponse["presentation"];
+
+    // Task #2229 (WS2): explicit confidence threshold policy.
+    // resolutionMode drives the commit-vs-hedge decision downgrade-only:
+    //   "certified_final_answer"         → High confidence → earned commit (no cap)
+    //   "advisory_best_supported_answer" → Medium         → cap at useful_but_conditional
+    //   "none"                           → Low            → cap at useful_but_conditional
+    // Runs AFTER truth-integrity ceiling so all upstream downgrades are
+    // already applied; this is a final safety net for callers that engage
+    // the resolution layer without a full truth-integrity gate.
+    if (result.resolutionMode !== "certified_final_answer") {
+      const postureOrd = POSTURE_ORDINAL[response.confidencePosture];
+      const hedgeOrd = POSTURE_ORDINAL["useful_but_conditional"];
+      if (postureOrd > hedgeOrd) {
+        response.confidencePosture = "useful_but_conditional";
+        console.log(
+          `[ASSEMBLER] Confidence threshold policy: resolutionMode=${result.resolutionMode}` +
+          ` caps posture at useful_but_conditional`,
+        );
+      }
+    }
   }
 
   return response;

@@ -76,6 +76,17 @@ export interface LayerPresence {
   layer2Detail?: string;
   layer3Detail?: string;
   layer4Detail?: string;
+  /**
+   * Task #2229 (WS2 — "Certified Means What Was Checked"): set to true only
+   * when the grounding phase returned at least one externally retrieved
+   * evidence item (not merely user-stated claims that automatically count as
+   * VERIFIED_FACT). When false, the session should not receive the Layer 1
+   * pass credit even if the gate's numeric verdict was "grounded". When
+   * absent (undefined), the caller did not supply evidence-of-retrieval info
+   * and the check falls back to the existing layer1Present flag for
+   * backward compatibility.
+   */
+  layer1EvidenceVerified?: boolean;
 }
 
 export interface TerminalCertificationContractResult {
@@ -253,8 +264,19 @@ export function evaluateTerminalCertificationContract(params: {
     routeFamily === "personal_advisory_reflection" ||
     routeFamily === "unclassified";
 
+  // Task #2229 (WS2): Layer 1 credit requires real evidence retrieval when
+  // the caller supplies `layer1EvidenceVerified`. If the field is explicitly
+  // false, Layer 1 fails even if the numeric grounding gate passed — a gate
+  // that passes solely on user-stated claims (auto-VERIFIED_FACT) has not
+  // performed a real verification step. When absent (backward-compat callers),
+  // fall through to the existing layer1Present flag only.
+  const layer1Effective =
+    presence.layer1EvidenceVerified === false
+      ? false
+      : presence.layer1Present;
+
   const evaluations: LayerEvaluation[] = [
-    evaluateLayer("layer_1_grounding", "required_now", presence.layer1Present, presence.layer1Detail),
+    evaluateLayer("layer_1_grounding", "required_now", layer1Effective, presence.layer1Detail),
     evaluateLayer("layer_2_knowledge_confidence", "required_now", presence.layer2Present, presence.layer2Detail),
     evaluateLayer(
       "layer_3_consequence_simulation",

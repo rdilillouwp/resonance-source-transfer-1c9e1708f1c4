@@ -263,6 +263,13 @@ const ESTIMATION_LABELS: RegExp[] = [
 const NAKED_PERCENT = /\b\d{1,3}(?:\.\d+)?\s?%/;
 const NAKED_ODDS = /\b\d+\s+in\s+\d+\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i;
 const NAKED_PROBABILITY_VERB = /\b(?:highly\s+likely|very\s+likely|near\s+certain|almost\s+certain|extremely\s+likely)\b/i;
+// Task #2229 (WS2): bare currency amounts and raw headcounts are implicit
+// quantity estimates that require an inference label exactly like percentages.
+// A figure like "$5,000" or "23 users" stated without a label (modelled/
+// estimated/reported/inferred) implies false precision and must be flagged.
+// Currency symbols covered: $ £ € ¥ ₹ (the five most common in outputs).
+const NAKED_CURRENCY = /(?:[\$£€¥₹])\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*(?:dollars?|USD|GBP|EUR|pounds?|euros?)\b/i;
+const NAKED_COUNT = /\b\d{2,}(?:,\d{3})*\s+(?:users?|people|patients?|cases?|incidents?|events?|instances?|examples?|respondents?|participants?|samples?|employees?|customers?|workers?|subjects?)\b/i;
 
 export interface UnlabeledEstimateHit {
   field: string;
@@ -278,7 +285,7 @@ function hasNearbyLabel(s: string, idx: number, len: number): boolean {
 
 export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
   if (!s) return null;
-  for (const rx of [NAKED_PERCENT, NAKED_ODDS, NAKED_PROBABILITY_VERB]) {
+  for (const rx of [NAKED_PERCENT, NAKED_ODDS, NAKED_PROBABILITY_VERB, NAKED_CURRENCY, NAKED_COUNT]) {
     const m = s.match(rx);
     if (m && m.index !== undefined) {
       if (!hasNearbyLabel(s, m.index, m[0].length)) {
@@ -313,6 +320,9 @@ export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
 
 const PERCENT_GLOBAL = /\b\d{1,3}(?:\.\d+)?\s?%/g;
 const ODDS_GLOBAL = /\b\d+\s+in\s+\d+\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/gi;
+// Task #2229 (WS2): global versions of the new patterns for repair pass.
+const CURRENCY_GLOBAL = /(?:[\$£€¥₹])\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*(?:dollars?|USD|GBP|EUR|pounds?|euros?)\b/gi;
+const COUNT_GLOBAL = /\b\d{2,}(?:,\d{3})*\s+(?:users?|people|patients?|cases?|incidents?|events?|instances?|examples?|respondents?|participants?|samples?|employees?|customers?|workers?|subjects?)\b/gi;
 
 export interface NakedEstimateRepairResult {
   text: string;
@@ -324,9 +334,9 @@ export interface NakedEstimateRepairResult {
   unrepairableNakedRemains: boolean;
 }
 
-/** Rewrite every naked numeric / odds estimate in `s` to a labeled
- *  form. Already-labeled occurrences and probability-verb phrases pass
- *  through untouched. Pure + idempotent. */
+/** Rewrite every naked numeric / odds / currency / count estimate in `s`
+ *  to a labeled form. Already-labeled occurrences and probability-verb
+ *  phrases pass through untouched. Pure + idempotent. */
 export function repairNakedEstimates(s: string): NakedEstimateRepairResult {
   if (!s || s.length === 0) {
     return { text: s ?? "", repaired: false, occurrencesRewritten: 0, unrepairableNakedRemains: false };
@@ -344,14 +354,22 @@ export function repairNakedEstimates(s: string): NakedEstimateRepairResult {
   const afterOdds = afterPercent.replace(ODDS_GLOBAL, (full, offset) =>
     rewriteIfNaked(full, afterPercent, offset),
   );
+  // Task #2229 (WS2): repair naked currency amounts and raw headcounts using
+  // the same label-prefix approach as percentages and odds ratios.
+  const afterCurrency = afterOdds.replace(CURRENCY_GLOBAL, (full, offset) =>
+    rewriteIfNaked(full, afterOdds, offset),
+  );
+  const afterCount = afterCurrency.replace(COUNT_GLOBAL, (full, offset) =>
+    rewriteIfNaked(full, afterCurrency, offset),
+  );
 
   // Probability-verb leftover detection — these can't be safely numerically
   // labeled, so we just signal the caller that a naked verb-style estimate
   // remains. The caller decides whether to drop the field or keep it.
-  const verbLeft = NAKED_PROBABILITY_VERB.test(afterOdds);
+  const verbLeft = NAKED_PROBABILITY_VERB.test(afterCount);
 
   return {
-    text: afterOdds,
+    text: afterCount,
     repaired: rewritten > 0,
     occurrencesRewritten: rewritten,
     unrepairableNakedRemains: verbLeft,

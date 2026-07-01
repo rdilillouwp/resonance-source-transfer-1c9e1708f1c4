@@ -186,7 +186,23 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
 
   const runId = `RUN-${sessionId.toString().padStart(5, "0")}`;
   const routeProfile = (session.routeProfile as string) || "full";
-  const executionMode = "COMPLETE";
+  // Task #2229 (WS2): derive executionMode from persisted coverage rather than
+  // hardcoding "COMPLETE". A session with any recorded skip records or an
+  // enforcement_coverage_ratio below 1.0 ran fewer phases than the full route
+  // plan — label that honestly as "PARTIAL".
+  const executionMode = (() => {
+    const sessionAi = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+    const coverageData = sessionAi.executionCoverage as { enforcement_coverage_ratio?: number } | undefined;
+    const skipRecords = (sessionAi.skipRecords as unknown[] | undefined) ?? [];
+    if (
+      skipRecords.length > 0 ||
+      (coverageData?.enforcement_coverage_ratio !== undefined &&
+        coverageData.enforcement_coverage_ratio < 1.0)
+    ) {
+      return "PARTIAL";
+    }
+    return "COMPLETE";
+  })();
   const verificationHash = createHash("sha256")
     .update(`verify:${sessionId}:${session.createdAt.toISOString()}`)
     .digest("hex")
@@ -223,7 +239,13 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
         const ps = (session.publicationState as string | null) ?? null;
         if (ps === "withheld" || ps === "failed") return "needs_review";
         if (ps === "advisory") return "advisory";
-        // ps === "certified" (or null/unknown): fall through to quality-gate score.
+        // Task #2229 (WS2 — BUG-001): when publicationState is explicitly
+        // "certified", the locked state IS the source of truth. Return
+        // "certified" directly — do NOT re-derive from qualityGatePassed,
+        // which is a local render-time signal that can disagree with the
+        // persisted canonical publication decision.
+        if (ps === "certified" || ps === "grounded_certified") return "certified";
+        // ps is null or an unrecognised value: fall back to quality-gate score.
       }
       return qualityGatePassed ? "certified" : "needs_review";
     })(),

@@ -3738,14 +3738,18 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     // here: use the skip-aware unaccounted gap count instead, which is always 0 when
     // all skips are properly recorded.
     const unaccountedPhaseGaps = missingSkipRecordIds.length;
-    // AUDIT-APPROVED (scope-creep remediation, Jun 2026): epistemicGroundingPassed === false only
-    // degrades when the prompt required external empirical evidence (isEmpiricalPrompt). For
-    // personal advisory, career/financial, and business strategy prompts the claims are
-    // user-provided facts — the grounding gate is structurally inappropriate and must not block
-    // certification on these routes. Keep — correct.
+    // Task #2229 (WS2 — "Certified Means What Was Checked"): degrade when
+    // epistemicGroundingPassed === false regardless of route type. The previous
+    // isEmpiricalPrompt guard was added to avoid blocking advisory routes where
+    // grounding is structurally inappropriate — but those routes set
+    // epistemicGroundingPassed to null (gate never ran), not false. A false
+    // value means the gate explicitly ran and failed, making the "certified"
+    // label dishonest for any route. If the gate was inappropriate for the
+    // route it should not have run; if it ran and failed, certification must
+    // be withheld.
     const structuralDegraded = degradedSubsystems.length > 0 ||
       evidenceAlignmentPassed === false ||
-      (epistemicGroundingPassed === false && isEmpiricalPrompt) ||
+      epistemicGroundingPassed === false ||
       (unaccountedPhaseGaps > 0 && requiredPhases > 0) ||
       enforcementGateFailures.length > 0;
 
@@ -3783,12 +3787,16 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       if (evidenceAlignmentPassed === false) {
         reasons.push("Evidence alignment check failed");
       }
-      if (epistemicGroundingPassed === false && isEmpiricalPrompt) {
+      if (epistemicGroundingPassed === false) {
         const groundingResult = (epistemicGrounding as Record<string, unknown> | undefined);
         const groundingGateResult = groundingResult?.groundingGateResult as { verdict?: string; blockers?: string[] } | undefined;
         const groundingVerdict = groundingGateResult?.verdict || "unknown";
         const groundingBlockers = groundingGateResult?.blockers || [];
-        reasons.push(`Epistemic grounding gate failed on empirical prompt (verdict: ${groundingVerdict}${groundingBlockers.length > 0 ? `, blockers: ${groundingBlockers.slice(0, 2).join("; ").slice(0, 150)}` : ""})`);
+        // Task #2229 (WS2): removed isEmpiricalPrompt guard — grounding failure
+        // degrades regardless of route type. Routes where grounding is
+        // structurally inappropriate return null (not false), so false reliably
+        // means the gate ran and failed.
+        reasons.push(`Epistemic grounding gate failed (verdict: ${groundingVerdict}${groundingBlockers.length > 0 ? `, blockers: ${groundingBlockers.slice(0, 2).join("; ").slice(0, 150)}` : ""}${isEmpiricalPrompt ? ", empirical prompt" : ""})`);
       }
       if (missingSkipRecordIds.length > 0) {
         reasons.push(`Phases skipped without skip record (${missingSkipRecordIds.length} total, ${missingRequiredSkipRecords.length} required): ${missingSkipRecordIds.join(", ")}`);
