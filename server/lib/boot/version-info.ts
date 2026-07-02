@@ -40,6 +40,11 @@ function readGitSha(): string {
   }
 }
 
+// NOTE (Task #2235): this reports RAW env values only — "(unset)" does NOT
+// mean inactive. SYNTHESIS_NORMALIZATION_V1, DELIVERY_TIERS_V1,
+// MASTER_COHERENCE_V1, and RUNTIME_ATTRIBUTION_ENABLED are default ON in
+// code (feature-flags.ts), so "(unset)" means active-by-default for those.
+// For effective states use /api/admin/feature-flags, which reads the getters.
 function readSynthesisFlags(): Record<string, string> {
   const FLAG_NAMES = [
     "SYNTHESIS_NORMALIZATION_V1",

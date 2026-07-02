@@ -521,34 +521,34 @@ app.use((req, res, next) => {
   console.log(`[BOOT] All required seeds completed in ${Date.now() - seedStart}ms — awaiting bind.`);
 
   // Task #1404 — flag-state audit log so every process start produces a
-  // verifiable record of which output flags are active. Each flag maps to an
-  // env var that must be "1" in both dev and prod (shared environment). This
-  // log line is present in every boot trace and is checked by the production
-  // verification step.
+  // verifiable record of which output flags are active. Task #2235 flipped
+  // these four flags to default ON, so "active" is decided by the canonical
+  // featureFlags getters (env can still kill-switch with =0) rather than by
+  // requiring the env var to be explicitly set. Raw env values are still
+  // logged so operators can see whether a value was set or defaulted.
   {
-    const FLAG_NAMES = [
-      "SYNTHESIS_NORMALIZATION_V1",
-      "DELIVERY_TIERS_V1",
-      "MASTER_COHERENCE_V1",
-      "RUNTIME_ATTRIBUTION_ENABLED",
-    ] as const;
-    // Use the same truthy set as feature-flags.ts readBoolEnv to avoid
-    // false negatives for other accepted values ("true"/"on"/"yes").
-    const TRUTHY_ENV = new Set(["1", "true", "on", "yes"]);
+    const { featureFlags: bootFlags } = await import("./lib/runtime/feature-flags");
+    const FLAG_STATES: Array<[envName: string, active: boolean]> = [
+      ["SYNTHESIS_NORMALIZATION_V1", bootFlags.synthesisNormalizationV1],
+      ["DELIVERY_TIERS_V1", bootFlags.deliveryTiersV1],
+      ["MASTER_COHERENCE_V1", bootFlags.masterCoherenceV1],
+      ["RUNTIME_ATTRIBUTION_ENABLED", bootFlags.runtimeAttributionEnabled],
+    ];
     const flagStates = Object.fromEntries(
-      FLAG_NAMES.map((k) => [k, process.env[k] ?? "(unset)"]),
+      FLAG_STATES.map(([k, active]) => [
+        k,
+        `${process.env[k] ?? "(unset)"} → ${active ? "active" : "INACTIVE"}`,
+      ]),
     );
-    const allActive = FLAG_NAMES.every((k) =>
-      TRUTHY_ENV.has((process.env[k] ?? "").trim().toLowerCase()),
-    );
+    const allActive = FLAG_STATES.every(([, active]) => active);
     console.log(
       `[BOOT] Output flags (Task #1404): ${JSON.stringify(flagStates)} — all active: ${allActive}`,
     );
-    // AUTHORITATIVE_SYNTHESIS_STATE_V1 uses strict === "true" parsing (not readBoolEnv).
-    // Setting it to "1"/"on"/"yes" will NOT activate it — only the exact string "true" does.
-    // Logged separately so operators can verify the actual env value at boot time.
+    // AUTHORITATIVE_SYNTHESIS_STATE_V1 is opt-in (default OFF). Task #2235
+    // normalized its parser: it now accepts "1"/"true"/"on"/"yes" like every
+    // other flag (the old strict === "true" comparison is gone).
     console.log(
-      `[BOOT] AUTHORITATIVE_SYNTHESIS_STATE_V1=${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)"} — active: ${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 === "true"} (requires exact "true"; "1"/"on"/"yes" do NOT activate)`,
+      `[BOOT] AUTHORITATIVE_SYNTHESIS_STATE_V1=${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)"} — active: ${bootFlags.authoritativeSynthesisStateV1} (opt-in, default OFF; accepts 1/true/on/yes)`,
     );
   }
 

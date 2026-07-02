@@ -74,7 +74,8 @@ const baseEvidence: TierEvidence = {
 
 describe("runtime attribution recorder — flag OFF (parity)", () => {
   beforeEach(() => {
-    delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
+    // Task #2235: flag is now DEFAULT ON — OFF requires the explicit kill switch.
+    process.env.RUNTIME_ATTRIBUTION_ENABLED = "0";
     __resetForTests();
     createSpy.mockClear();
     auditLogsForSession.clear();
@@ -241,10 +242,9 @@ describe("RUNTIME_ATTRIBUTION_ENABLED parsing parity", () => {
     });
   }
 
-  for (const v of ["0", "false", "off", "no", "FALSE", ""]) {
+  for (const v of ["0", "false", "off", "no", "FALSE"]) {
     it(`value "${v}" leaves the recorder OFF`, async () => {
-      if (v === "") delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
-      else process.env.RUNTIME_ATTRIBUTION_ENABLED = v;
+      process.env.RUNTIME_ATTRIBUTION_ENABLED = v;
       __resetForTests();
       createSpy.mockClear();
       const { isRuntimeAttributionEnabled } = await import("../../server/lib/runtime/feature-flags");
@@ -254,6 +254,25 @@ describe("RUNTIME_ATTRIBUTION_ENABLED parsing parity", () => {
       recordPhaseEnd(7778, "p", 10);
       await finalizeAndPersist(7778, { totalDurationMs: 10 });
       expect(createSpy).not.toHaveBeenCalled();
+      delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
+    });
+  }
+
+  // Task #2235: the flag is now DEFAULT ON — unset (and empty string, which
+  // readBoolEnv treats as unset) must enable the recorder.
+  for (const label of ["unset", "empty string"] as const) {
+    it(`${label} defaults the recorder ON (Task #2235 default flip)`, async () => {
+      if (label === "unset") delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
+      else process.env.RUNTIME_ATTRIBUTION_ENABLED = "";
+      __resetForTests();
+      createSpy.mockClear();
+      const { isRuntimeAttributionEnabled } = await import("../../server/lib/runtime/feature-flags");
+      expect(isRuntimeAttributionEnabled()).toBe(true);
+      recordTier(7779, "LOW", baseEvidence);
+      recordPhaseStart(7779, "p");
+      recordPhaseEnd(7779, "p", 10);
+      await finalizeAndPersist(7779, { totalDurationMs: 10 });
+      expect(createSpy).toHaveBeenCalledTimes(1);
       delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
     });
   }

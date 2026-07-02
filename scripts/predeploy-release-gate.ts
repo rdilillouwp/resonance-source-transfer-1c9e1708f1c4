@@ -184,14 +184,24 @@ const REQUIRED_ENV_VARS: Array<{ name: string }> = [
   { name: "DATABASE_URL" },
   { name: "OPENAI_API_KEY" },
 ];
-// Required feature flags — all are hard-block if missing or misconfigured.
-// AUTHORITATIVE_SYNTHESIS_STATE_V1 requires the exact string "true" (=== comparison in code).
-const REQUIRED_FLAGS: Array<{ name: string; strictTrue?: boolean }> = [
+// Feature-flag policy (Task #2235, WS7 flag triage):
+// - The four guarantee flags below are DEFAULT ON in code (feature-flags.ts).
+//   Unset ⇒ active. The gate therefore passes when the var is unset or truthy
+//   and BLOCKS only when an explicit falsy value (kill switch) is present —
+//   deploying with a kill switch engaged must be a deliberate, visible act.
+// - AUTHORITATIVE_SYNTHESIS_STATE_V1 is opt-in (default OFF, experimental).
+//   Its parser now accepts 1/true/on/yes like every other flag (the old
+//   strict === "true" rule is gone). Unset/falsy is WARN, not a block:
+//   dev opts in via the workflow env; production intentionally does not.
+const TRUTHY_FLAG_VALUES = new Set(["1", "true", "on", "yes"]);
+const DEFAULT_ON_FLAGS: Array<{ name: string }> = [
   { name: "DELIVERY_TIERS_V1" },
   { name: "SYNTHESIS_NORMALIZATION_V1" },
   { name: "MASTER_COHERENCE_V1" },
   { name: "RUNTIME_ATTRIBUTION_ENABLED" },
-  { name: "AUTHORITATIVE_SYNTHESIS_STATE_V1", strictTrue: true },
+];
+const OPT_IN_FLAGS: Array<{ name: string }> = [
+  { name: "AUTHORITATIVE_SYNTHESIS_STATE_V1" },
 ];
 
 for (const { name } of REQUIRED_ENV_VARS) {
@@ -203,16 +213,28 @@ for (const { name } of REQUIRED_ENV_VARS) {
   }
 }
 
-for (const { name, strictTrue } of REQUIRED_FLAGS) {
-  const val = process.env[name];
-  if (!val) {
-    block(`Required feature flag not set: ${name}`);
-  } else if (strictTrue && val !== "true") {
-    block(
-      `${name} must be exactly "true" (got ${JSON.stringify(val)}) — code uses strict === "true" comparison. Setting it to 1/on/yes leaves the flag disabled.`,
-    );
+for (const { name } of DEFAULT_ON_FLAGS) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") {
+    pass(`Feature flag active by default: ${name} (unset ⇒ ON per Task #2235)`);
+  } else if (TRUTHY_FLAG_VALUES.has(raw.trim().toLowerCase())) {
+    pass(`Feature flag explicitly enabled: ${name}=${raw}`);
   } else {
-    pass(`Feature flag set: ${name}=${val}`);
+    block(
+      `${name}=${JSON.stringify(raw)} — kill switch engaged for a default-ON guarantee flag. Unset it (or set a truthy value) before deploying, or record an explicit sign-off for shipping with this guarantee disabled.`,
+    );
+  }
+}
+
+for (const { name } of OPT_IN_FLAGS) {
+  const raw = process.env[name];
+  const active = raw !== undefined && TRUTHY_FLAG_VALUES.has(raw.trim().toLowerCase());
+  if (active) {
+    pass(`Opt-in feature flag enabled: ${name}=${raw}`);
+  } else {
+    warn(
+      `Opt-in feature flag not enabled: ${name}=${raw === undefined ? "(unset)" : JSON.stringify(raw)} — default OFF. Dev workflow opts in; production intentionally does not (Task #2235). Enable deliberately if the experimental path should ship.`,
+    );
   }
 }
 

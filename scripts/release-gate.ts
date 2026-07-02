@@ -722,7 +722,10 @@ async function checkFlagSanity(): Promise<boolean> {
     }
   }
 
-  // Required flags for production correctness
+  // Required flags for production correctness.
+  // Task #2235 (WS7): these four flags are DEFAULT ON in code
+  // (feature-flags.ts) — unset or empty means ACTIVE. Only an explicit
+  // falsy value (kill switch) blocks, mirroring predeploy-release-gate.ts.
   const requiredActive: Array<{ key: string; desc: string }> = [
     { key: "SYNTHESIS_NORMALIZATION_V1", desc: "Required for normalized synthesis output" },
     { key: "DELIVERY_TIERS_V1",           desc: "Required for delivery tier classification" },
@@ -732,10 +735,12 @@ async function checkFlagSanity(): Promise<boolean> {
 
   let anyFail = false;
   for (const { key, desc } of requiredActive) {
-    const val = (process.env[key] ?? "").trim().toLowerCase();
-    if (!TRUTHY.has(val)) {
-      addBlocker(`FLAG_${key}_NOT_ACTIVE`, `${key} is not active (value=${process.env[key] ?? "(unset)"}) — ${desc}`);
-      logSection(`BLOCKED: ${key} not active`);
+    const raw = process.env[key];
+    const val = (raw ?? "").trim().toLowerCase();
+    const active = raw === undefined || val === "" || TRUTHY.has(val);
+    if (!active) {
+      addBlocker(`FLAG_${key}_KILL_SWITCH_ENGAGED`, `${key}=${JSON.stringify(raw)} — kill switch engaged for a default-ON guarantee flag (Task #2235: unset ⇒ active) — ${desc}`);
+      logSection(`BLOCKED: ${key} kill switch engaged`);
       anyFail = true;
     }
   }

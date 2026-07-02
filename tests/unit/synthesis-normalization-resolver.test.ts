@@ -29,8 +29,10 @@ const ORIGINAL_FLAG = process.env.SYNTHESIS_NORMALIZATION_V1;
 function enableFlag() {
   process.env.SYNTHESIS_NORMALIZATION_V1 = "1";
 }
+// Task #2235: the flag is now DEFAULT ON (unset ⇒ active). "OFF" is therefore
+// expressed via the explicit kill switch ("0"), not by deleting the env var.
 function disableFlag() {
-  delete process.env.SYNTHESIS_NORMALIZATION_V1;
+  process.env.SYNTHESIS_NORMALIZATION_V1 = "0";
 }
 
 beforeEach(() => disableFlag());

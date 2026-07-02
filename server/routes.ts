@@ -5940,7 +5940,9 @@ export async function registerRoutes(
       // Task #1671: Additional fields required by release-gate.ts
       const terminalOutcomeV2Enabled = isTerminalOutcomeV2Enabled();
       const authoritativeSynthesisStateV1Raw = process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)";
-      const authoritativeSynthesisStateV1Active = process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 === "true";
+      // Task #2235: delegate to the canonical getter (shared truthy parser)
+      // instead of re-implementing the old strict === "true" comparison.
+      const authoritativeSynthesisStateV1Active = runtimeFeatureFlags.authoritativeSynthesisStateV1;
       // Database fingerprint: hash of host+db name (no credentials exposed)
       const dbFingerprint = createHash("sha256")
         .update((process.env.PGHOST ?? "") + ":" + (process.env.PGDATABASE ?? ""))

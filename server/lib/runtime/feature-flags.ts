@@ -1,12 +1,15 @@
 // Centralized feature-flag registry for runtime-gated paths.
 //
-// Flags here are READ-ONLY at runtime: each flag is resolved once from its
-// environment variable on first access and cached. To flip a flag in
-// production, set the env var and restart the process. This keeps flag
-// state predictable across a request lifecycle and avoids mid-run drift.
+// Flags are exposed as getters that read their environment variable on
+// every access (no caching), so an env change is picked up on the next
+// read. In practice env vars only change across process restarts, but
+// tests rely on the fresh-read behavior to toggle flags at runtime.
 //
-// Default policy: every flag defaults to OFF. A flag is ON only when its
-// env var is set to one of: "1", "true", "on", "yes" (case-insensitive).
+// Default policy (Task #2235, WS7 flag triage): each flag declares its own
+// documented default. Guarantee-affecting flags default ON (unset ⇒ active;
+// explicit falsy value acts as a kill switch); opt-in/experimental flags
+// default OFF. A value is truthy when set to one of: "1", "true", "on",
+// "yes" (case-insensitive). Empty string is treated as unset (⇒ default).
 
 const TRUTHY = new Set(["1", "true", "on", "yes"]);
 
@@ -36,9 +39,20 @@ function readIntEnv(name: string, defaultValue: number): number {
  * case-insensitive, with whitespace tolerated) stay consistent across
  * every instrumentation site (recorder, throttle, phase-controller,
  * storage writer wrappers).
+ *
+ * Task #2235 (WS7 flag triage) — **default flipped OFF → ON.** The
+ * recorder is observation-only (master-plan flag table verdict: SAFE):
+ * nothing it produces may influence Governor routing, retries,
+ * validators, cache eviction, publication gating, or output assembly.
+ * The Task #1404 boot audit and the predeploy release gate both expect
+ * it active in production, but the production deploy command sets no
+ * flag env vars — default ON closes that gap. Kill switch:
+ * `RUNTIME_ATTRIBUTION_ENABLED=0` disables without a redeploy.
+ * Removal condition: fold in once attribution rows are a permanent
+ * operational dependency (dashboards/receipts) — then delete the flag.
  */
 export function isRuntimeAttributionEnabled(): boolean {
-  return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
+  return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", true);
 }
 
 /**
@@ -112,24 +126,44 @@ export const featureFlags = {
    * SYNTHESIS_NORMALIZATION_V1 — Task #910 kill switch.
    *
    * Gates the canonical synthesis schema + normalization layer + delivery
-   * guarantee fast-path. Default OFF.
+   * guarantee fast-path.
+   *
+   * Task #2235 (WS7 flag triage) — **default flipped OFF → ON.** This is a
+   * guarantee path: with it OFF the delivery-guarantee fast-path is inert.
+   * The dev workflow has forced it ON since Task #910 and the entire
+   * truthful-labels program (WS1–WS6) was built and validated with it ON,
+   * but the production deploy command (`npm run start`) sets no flag env
+   * vars — so production silently ran the pre-#910 path. Default ON makes
+   * the validated behavior the default everywhere.
    *
    * Unlike the cached flags above, this flag is read from the environment
    * on EVERY access (non-cached). That makes the kill switch toggleable at
    * runtime without a process restart — operators can flip
    * `SYNTHESIS_NORMALIZATION_V1=0` and the next request observes the
    * change immediately, neutralizing a regression without a redeploy.
+   * Removal condition: after the default-ON config has soaked in
+   * production, fold the behavior in unconditionally and delete the flag.
    */
   get synthesisNormalizationV1(): boolean {
-    return readBoolEnv("SYNTHESIS_NORMALIZATION_V1", false);
+    return readBoolEnv("SYNTHESIS_NORMALIZATION_V1", true);
   },
   /**
    * DELIVERY_TIERS_V1 — Task #911 kill switch.
    *
    * Gates the canonical three-tier delivery classification (CERTIFIED /
    * PROVISIONAL / FAILED) and the "preserve usable answer instead of
-   * silent withhold" surfacing path. Default OFF — banner copy must be
-   * signed off by product before this is flipped on.
+   * silent withhold" surfacing path.
+   *
+   * Task #2235 (WS7 flag triage) — **default flipped OFF → ON.** The
+   * three-tier truthful labels ARE the deliverable of the truthful-labels
+   * program; with the flag OFF the runtime reverts to binary
+   * deliver-or-withhold, silently discarding usable answers. The original
+   * "banner copy needs product sign-off" hold (Task #911) is stale: the
+   * banners have been live in the dev workflow throughout WS1–WS6 and the
+   * client surface (Task #2234) now reads the official status. Production
+   * deploys with no flag env vars, so default OFF meant the guarantee
+   * behavior was OFF in production. Removal condition: after production
+   * soak, fold in unconditionally and delete the flag.
    *
    * Non-cached: re-read from env on every access so operators can flip
    * the switch at runtime without a process restart, neutralizing a
@@ -141,7 +175,7 @@ export const featureFlags = {
    * publication behavior — binary deliver-or-withhold.
    */
   get deliveryTiersV1(): boolean {
-    return readBoolEnv("DELIVERY_TIERS_V1", false);
+    return readBoolEnv("DELIVERY_TIERS_V1", true);
   },
   /**
    * FAILED_CHECKS_CONSEQUENCES_V1 — Task #2230 kill switch (WS4).
@@ -207,12 +241,21 @@ export const featureFlags = {
    * OFF, the prior publication-state path is preserved unchanged for
    * rollback safety.
    *
+   * Task #2235 (WS7 flag triage) — **default flipped OFF → ON.** The
+   * coherence resolver is the chokepoint that writes the narrow, truthful
+   * `advisory_reason` / `withhold_reason` enums — a guarantee path. It has
+   * been forced ON in the dev workflow throughout the truthful-labels
+   * program, but the production deploy command sets no flag env vars, so
+   * production silently ran the pre-#933 path. Default ON reconciles the
+   * two; `MASTER_COHERENCE_V1=0` remains the rollback. Removal condition:
+   * after production soak, fold in unconditionally and delete the flag.
+   *
    * Non-cached: re-read from env on every access so operators can flip
    * the switch at runtime without a process restart, neutralizing a
    * regression without a redeploy. Mirrors the deliveryTiersV1 pattern.
    */
   get masterCoherenceV1(): boolean {
-    return readBoolEnv("MASTER_COHERENCE_V1", false);
+    return readBoolEnv("MASTER_COHERENCE_V1", true);
   },
   /**
    * PHASE_REUSE_V1 — Task #906 kill switch.
@@ -268,30 +311,46 @@ export const featureFlags = {
    * governing state, the call site catches and passes null — synthesis
    * falls back to the existing path automatically.
    *
+   * Task #2235 (WS7 flag triage) — **parser normalized; default stays
+   * OFF.** Task #1576 originally required the exact string "true"
+   * (`=== "true"`); the truthful-labels master plan reclassified that as
+   * a parsing bug because an operator setting the documented truthy value
+   * `1` would silently disable this path. This flag now uses the shared
+   * parser (accepts `1`/`true`/`on`/`yes`) like every other flag —
+   * deliberately overriding the Task #1576 exact-match decision per the
+   * master plan. The default remains OFF (explicit opt-in): the path is
+   * experimental, has a designed null→fallback contract, and enabling it
+   * in production is a user decision, not a triage decision. The dev
+   * workflow opts in via `AUTHORITATIVE_SYNTHESIS_STATE_V1=true`, so dev
+   * and production intentionally diverge on this flag — documented here
+   * and in the Task #2235 completion report.
+   *
    * Non-cached: re-read on every access so an operator can flip the kill
    * switch at runtime without a process restart.
    */
   get authoritativeSynthesisStateV1(): boolean {
-    // Task #1576: exact-match only — "1"/"on"/"yes" must not activate this flag.
-    // Operator must set AUTHORITATIVE_SYNTHESIS_STATE_V1=true explicitly.
-    return process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 === "true";
+    return readBoolEnv("AUTHORITATIVE_SYNTHESIS_STATE_V1", false);
   },
   /**
    * RUNTIME_ATTRIBUTION_ENABLED — Task #1026 diagnostic-only flag.
    *
    * Gates the per-run attribution recorder (governor tier evidence,
    * per-phase wall-clock, retry/continuation/validator counters, cache
-   * hit/miss, lock-wait). Default OFF — when OFF the recorder is a
-   * no-op on every hot path and writes no rows. When ON the recorder
-   * captures observation-only data; nothing it produces may influence
-   * Governor routing, retries, validators, cache eviction, publication
-   * gating, or output assembly.
+   * hit/miss, lock-wait). When OFF the recorder is a no-op on every hot
+   * path and writes no rows. When ON the recorder captures
+   * observation-only data; nothing it produces may influence Governor
+   * routing, retries, validators, cache eviction, publication gating,
+   * or output assembly.
+   *
+   * Task #2235 (WS7 flag triage) — default is now ON; see
+   * `isRuntimeAttributionEnabled()` (the single source of truth this
+   * getter delegates to) for the rationale and kill switch.
    *
    * Non-cached: re-read on every access so an operator can flip the
    * switch at runtime without a process restart.
    */
   get runtimeAttributionEnabled(): boolean {
-    return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
+    return isRuntimeAttributionEnabled();
   },
   /**
    * BASELINE_MAX_RETRIES — Task #1495 configurable baseline auto-retry cap.
@@ -323,6 +382,10 @@ export const featureFlags = {
    *
    * Default OFF. Enable with `DECISION_COMPRESSION_V1=1`. Non-cached so
    * operators can disable a live regression without a process restart.
+   *
+   * Task #2235 (WS7 flag triage) — default OFF confirmed: presentation
+   * optimization (adds an LLM call per decision session), not a
+   * guarantee path; OFF produces longer but equally truthful output.
    */
   get decisionCompressionV1(): boolean {
     return readBoolEnv("DECISION_COMPRESSION_V1", false);
@@ -339,6 +402,16 @@ export const featureFlags = {
    *
    * Exa requires EXA_API_KEY env var — gracefully skipped when absent.
    * Academic APIs are free/keyless and always attempted when flag is ON.
+   *
+   * Task #2235 (WS7 flag triage) — **default stays OFF (explicit
+   * decision).** Retrieval is context enrichment, not a label-truthfulness
+   * guarantee: with it OFF no false "grounded" label is produced — the
+   * grounded tier is simply not earned. Default ON would add external
+   * HTTP calls (latency, cost, third-party dependency) to every empirical
+   * prompt in production, which is a user/product decision, not a triage
+   * decision. The dev workflow opts in via `REALTIME_RETRIEVAL_V1=1`, so
+   * dev and production intentionally diverge on this flag — documented
+   * here and in the Task #2235 completion report.
    *
    * Non-cached: re-read on every access so operators can flip the kill
    * switch at runtime without a process restart.
@@ -443,6 +516,10 @@ export const featureFlags = {
    * Default OFF. Enable with `REASONING_ESCALATION_ENABLED=1`.
    * Non-cached: re-read on every access so operators can enable/disable at
    * runtime without a process restart.
+   *
+   * Task #2235 (WS7 flag triage) — default OFF confirmed: model-cost
+   * escalation policy (o3 substitution), not a guarantee path; labels
+   * remain truthful either way.
    */
   get reasoningEscalationEnabled(): boolean {
     return readBoolEnv("REASONING_ESCALATION_ENABLED", false);
@@ -511,6 +588,10 @@ export const featureFlags = {
    * Non-cached: re-read on every access so operators can flip the switch at
    * runtime without a process restart, mirroring the synthesisNormalizationV1
    * pattern.
+   *
+   * Task #2235 (WS7 flag triage) — default OFF confirmed: work-in-progress
+   * architectural change (multi-capability composition) not yet validated
+   * on real traffic; exclusive routing remains the guaranteed behavior.
    */
   get additiveCapabilityCompositionV1(): boolean {
     return readBoolEnv("ADDITIVE_CAPABILITY_COMPOSITION_V1", false);
@@ -603,6 +684,10 @@ export const benchKillSwitches = {
    * Supported providers: OpenAI (Responses API web_search_preview) and
    * Anthropic (web search tool). Providers are tried in order; the first
    * successful call wins. BYOK keys from the session are used when present.
+   *
+   * Task #2235 (WS7 flag triage) — default OFF confirmed: promotion-only
+   * enhancement with real provider cost; with it OFF no session is ever
+   * mislabeled — 'grounded_certified' is simply never awarded.
    */
   get webGroundingEnabled(): boolean {
     return flag("WEB_GROUNDING_ENABLED", false);
