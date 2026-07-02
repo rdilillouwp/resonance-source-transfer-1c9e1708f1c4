@@ -39,6 +39,7 @@ import {
   buildTruthIntegrityWithholdBody,
   formatTruthIntegrityLogLine,
   isLegacyAbstainTemplate,
+  validateClaims,
   type TruthIntegrityInput,
   type TruthIntegrityMetadata,
 } from "../../shared/truth-integrity";
@@ -531,5 +532,91 @@ describe("truth integrity — block-level unit coverage", () => {
     expect(line).not.toContain("dominant_source");
     expect(line).not.toContain("candidates_considered");
     expect(line).not.toContain("agreement_type");
+  });
+});
+
+// ── Task #2247 — personal_advisory_reflection (grief/reflective) ──────────
+//
+// Root cause: `negationFlipped` (the core-contradiction check inside
+// `validateClaims`) flags two claims as contradictory when they merely
+// share a subject AND differ in negation-token presence — no verb match
+// is required for this path. Direct-address advisory prose ("You are
+// allowed to...", "You cannot force...") addresses the reader as "you" in
+// nearly every sentence, so before the fix "you" survived as the
+// extracted subject for most claims, and ordinary hedged phrasing
+// ("you don't have to...", "you're not required...") got flagged as
+// self-contradictory against a "you"-subject core conclusion even though
+// the sentences are fully compatible advisory content.
+//
+// These regressions lock in:
+//   (a) a real, coherent, direct-address PAR/grief body is NOT flagged as
+//       internally contradictory and is NOT withheld by the gate.
+//   (b) a genuinely contradictory body — using concrete-noun subjects,
+//       not generic pronouns — is STILL detected and STILL withheld with
+//       withholdReasonCode="internal_contradiction". This proves the fix
+//       narrowly excludes pronoun-anchored false positives without
+//       weakening real contradiction detection.
+
+describe("truth integrity — Task #2247 PAR/grief false-positive contradiction fix", () => {
+  const GOOD_PAR_BODY =
+    "Losing someone this important does not follow a clean schedule, and there is no single right way to move through it. " +
+    "You cannot force grief to move faster than it wants to, no matter how much you want the pain to ease sooner. " +
+    "Some days will feel unbearably heavy, and other days will feel almost ordinary, and neither one means you are grieving wrong. " +
+    "You don't have to perform strength for the people around you, and you are not required to have this figured out right now. " +
+    "Reaching out to someone you trust, or giving yourself quiet space when you need it, are both valid ways to cope. " +
+    "You are allowed to feel whatever comes up without needing anyone else's approval.";
+
+  const GENUINELY_CONTRADICTORY_GRIEF_BODY =
+    "Grief is not something you need to fix, rush, or reason your way out of, and there is no deadline for how long it should last. " +
+    "The people around you may want you to move on quickly, but healing does not run on their timetable. " +
+    "Give yourself permission to feel whatever comes up without judging it. " +
+    "Grief is something to move past as quickly as possible once you decide you are ready.";
+
+  test("(a) a coherent direct-address PAR/grief body is NOT flagged as internally contradictory", () => {
+    expect(GOOD_PAR_BODY.length).toBeGreaterThan(300);
+    const validation = validateClaims(GOOD_PAR_BODY);
+    expect(validation.contradictionDetected).toBe(false);
+    expect(validation.coherenceScore).toBeGreaterThanOrEqual(0.9);
+  });
+
+  test("(a) the gate does not withhold a coherent direct-address PAR/grief body (single-candidate path)", () => {
+    const result = runGate({ synth: GOOD_PAR_BODY });
+    expect(result.metadata.withheld).toBe(false);
+    expect(result.metadata.withholdReasonCode).toBeNull();
+    expect(result.metadata.chosenSource).toBe("synth");
+    expect(result.body).toContain("allowed to feel whatever comes up");
+  });
+
+  test("(b) a genuinely contradictory grief body (concrete-noun subject) is still detected as internally contradictory", () => {
+    const validation = validateClaims(GENUINELY_CONTRADICTORY_GRIEF_BODY);
+    expect(validation.contradictionDetected).toBe(true);
+    expect(validation.coherenceScore).toBeLessThanOrEqual(0.5);
+  });
+
+  test("(b) the gate still withholds a genuinely contradictory grief body with withholdReasonCode='internal_contradiction'", () => {
+    const result = runGate({ synth: GENUINELY_CONTRADICTORY_GRIEF_BODY });
+    expect(result.metadata.withheld).toBe(true);
+    expect(result.metadata.withholdReasonCode).toBe("internal_contradiction");
+    expect(result.body).toBe(buildTruthIntegrityWithholdBody());
+  });
+
+  // Task #2247 step (2): when synthesis itself hands the gate an
+  // already-canned/no-usable-answer envelope as its candidate body, the
+  // pre-filter (`isSubstantiveSafeBody` inside `collectCandidateSources`)
+  // already rejects it BEFORE arbitration/`validateClaims` ever sees it —
+  // marking the slot non-viable with `preFilterReason: "canned_no_usable_
+  // answer"`. This is a distinct, correctly-attributed code path from the
+  // contradiction bug fixed above: it withholds via `no_viable_candidate`,
+  // never `internal_contradiction`. This regression locks in that the two
+  // failure modes stay distinguishable and neither masks the other.
+  test("(2) a canned no-usable-answer envelope handed to the gate as synth is excluded pre-arbitration, distinct from internal_contradiction", () => {
+    const cannedBody =
+      CANNED_NO_USABLE_ANSWER_LEAD +
+      " the run did not produce a usable answer body. " +
+      "This requires a successful re-run, or additional context before it can be answered.";
+    const result = runGate({ synth: cannedBody });
+    expect(result.metadata.withheld).toBe(true);
+    expect(result.metadata.withholdReasonCode).toBe("no_viable_candidate");
+    expect(result.metadata.withholdReasonCode).not.toBe("internal_contradiction");
   });
 });

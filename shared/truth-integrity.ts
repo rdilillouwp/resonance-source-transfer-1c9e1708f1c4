@@ -396,11 +396,37 @@ const NEGATION_TOKENS: ReadonlySet<string> = new Set([
  *  unrelated claims. They are only skipped for subject extraction.
  *  Note: "should/must/will" are the verb-list modals — they can BE
  *  the verb of a claim, so we never skip them as subject candidates
- *  either. */
+ *  either.
+ *
+ *  Task #2247: generic personal pronouns ("you", "i", "we", etc.) are
+ *  also skipped here. Direct-address advisory prose (personal_advisory_
+ *  reflection / grief content) addresses the reader as "you" in nearly
+ *  every sentence, so "you" was surviving as the extracted subject for
+ *  most claims in a body. Because {@link negationFlipped} only requires
+ *  a shared subject (no verb match) to flag a core-conclusion
+ *  contradiction, any body with hedged, negation-bearing sentences
+ *  ("you don't have to...", "you're not alone...") alongside its
+ *  (also "you"-subject) core conclusion was flagged as self-
+ *  contradictory even when the sentences are entirely compatible.
+ *  Excluding generic pronouns from subject-candidacy only affects
+ *  which token anchors a match — concrete-noun subjects (e.g. "ship",
+ *  "grief", "treatment") used by every existing contradiction fixture
+ *  are untouched, so real contradiction detection is unaffected. */
+const GENERIC_PERSONAL_PRONOUNS: ReadonlySet<string> = new Set([
+  "you", "your", "yours",
+  "i", "me", "my", "mine",
+  "we", "us", "our", "ours",
+  "he", "him", "his",
+  "she", "her", "hers",
+  "they", "them", "their", "theirs",
+  "one", "someone", "somebody", "anyone", "anybody", "everyone", "everybody",
+]);
+
 const SUBJECT_SKIP_TOKENS: ReadonlySet<string> = new Set([
   "do", "does", "did",
   "can", "could", "would", "may", "might", "shall", "ought",
   ...NEGATION_TOKENS,
+  ...GENERIC_PERSONAL_PRONOUNS,
 ]);
 
 /** Normalize a claim per Block A: lowercase, strip ASCII punctuation
