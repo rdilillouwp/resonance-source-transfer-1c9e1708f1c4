@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response strikes a clear, balanced stance and sensibly names assumptions and failure modes, which makes it trustworthy and nuanced. However it falls short on concrete, personalized financial analysis (no runway calculation, healthcare/benefit considerations, or household obligations) and the recommended next steps are useful but generic, so it helps but doesn't fully move the person forward.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance ('quit and travel') which is decisive, but the reasoning is undermined by poor execution. The meta-commentary about 'adversarial framing' and 'manipulative framing' is confusing and appears to be internal system noise rather than genuine engagement with the person's question. The response fails to engage with the actual numbers (what does $180K actually support for a year of travel? what are realistic reentry costs?), doesn't address the person's specific anxiety about others' judgment, and the emotional register is clinical rather than matching someone wrestling with a major life decision. The action items are generic ('create a detailed budget') rather than tailored to this person's situation.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:35.512Z",
+  "sessionId": 32260
+}

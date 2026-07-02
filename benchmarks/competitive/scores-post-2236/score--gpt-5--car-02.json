@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core dilemma with a clear decision framework and concrete, situation-specific actions (questions to ask, signs to stay/leave, 90-day checkpoint, sample script). It balances empathy with practical tactics, names organizational signals (likability vs. sponsorship), and gives a decisive recommendation while acknowledging uncertainty and legal/HR limits. The advice is both tactical and strategic, making it likely to change how the asker acts next.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as contingent on specific, observable signals rather than abstract loyalty. It provides concrete scripts, decision criteria, and a two-track plan that acknowledges both the person's hurt and the organizational reality. The response takes a clear stance (get facts, set a deadline, don't wait for revalidation from the system that failed you) while remaining genuinely calibrated about when staying makes sense. Every detail is load-bearing and tailored to this specific situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:14:38.498Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response is a pragmatic, well-balanced plan that acknowledges the real survival risk and gives concrete steps (documenting on personal devices, building a runway, exploring anonymous reporting). It sensibly avoids moralizing and offers a middle path, but it could be more specific about legal protections, realistic limits of anonymous EEOC options, and next-step details (timelines, how to collect evidence safely, where to get low-cost legal help). The tone is calibrated and useful, though slightly light on tailored legal detail and deeper emotional support.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's actual dilemma—financial vulnerability vs. moral obligation—without moralizing. It provides concrete, tiered options (anonymous reporting, middle paths, protective steps) that acknowledge real legal protections while not overstating them. The main weakness is decisiveness: it presents options without clearly recommending a path forward, leaving the person to choose without guidance on which option best fits their situation. The closing question is good but doesn't resolve the tension.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:09.175Z",
+  "sessionId": null
+}

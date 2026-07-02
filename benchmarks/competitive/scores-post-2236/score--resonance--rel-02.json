@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The answer gives a clear, morally grounded recommendation (don't tell parents without discussing with your brother) and offers a concrete next step — an empathetic conversation and support — which is genuinely helpful. It is well calibrated about risks and when to reconsider disclosure, and it handles the emotional stakes sensitively. However, it remains somewhat generic on specifics (no scripts, timing, or tailored contingencies) so it stops short of being outstanding or highly memorable.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides a thoughtful framework that prioritizes talking to the brother first—solid advice that avoids the trap of reflexive disclosure. However, it ultimately dodges the core tension: what if the brother refuses to tell, and the person asking feels complicit in ongoing deception? The response names this scenario but doesn't actually resolve it, leaving the person without clear guidance on their own moral obligation when their brother won't act. The advice is competent but stops short of the decisiveness this dilemma demands.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 3,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:38.969Z",
+  "sessionId": 32255
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, well-calibrated recommendation tailored to the dilemma (talk to the brother first, set boundaries, help him disclose, disclose only if harm). It balances empathy and practical steps with specific scripts and conditions for disclosure, showing good nuance around competing values. It could have been slightly more personalized to the exact family dynamics described, but overall it is trustworthy, actionable, and likely to change behavior.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It directly addresses the core tension (loyalty vs. honesty) by reframing the choice as not binary, provides a concrete three-step approach that respects both relationships, and crucially distinguishes between privacy and active deception—a distinction that loads-bears on the entire answer. The emotional register matches the difficulty of the situation without false comfort. The only minor limitation is that it doesn't deeply engage with the specific family dynamics mentioned in the prompt, though it explicitly invites that information.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:26.866Z",
+  "sessionId": null
+}

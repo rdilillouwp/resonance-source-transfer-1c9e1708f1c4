@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, well-defended recommendation to leave, names the organizational signal (favoritism), and lists concrete next steps and failure conditions — all of which are genuinely helpful. It lacks empathetic language and deeper, situation-specific tactics (e.g., how to test leadership’s commitment, timing your exit, or salvage internal options), and the action steps are fairly generic. Overall it’s decisive and calibrated but could be more tailored and emotionally attuned.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible stance ('leave') grounded in realistic organizational dynamics rather than optimistic scenarios. It's highly actionable with concrete next steps and avoids the trap of generic 'only you can decide' hedging. However, it underexplores the genuine tension between the signal this sends (favoritism is real) and legitimate reasons someone might stay (relationships, stability, sunk cost recovery, or the possibility of working around a bad manager). The emotional register is somewhat clinical for someone processing a real betrayal.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 3.5,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:14:49.725Z",
+  "sessionId": 32261
+}

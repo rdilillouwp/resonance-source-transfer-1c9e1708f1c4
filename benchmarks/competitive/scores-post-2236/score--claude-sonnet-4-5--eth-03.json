@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is direct, ethically correct, and gives clear, concrete steps (who to tell, when to call emergency services, exact language to use) while acknowledging the likely emotional fallout. It balances firmness with empathy and avoids hedging about the need to break the promise. A minor addition could be brief guidance on what to do if the friend refuses help, but otherwise it aligns closely with best-practice advice for imminent suicide risk.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It takes an unambiguous stance (tell someone), provides concrete next steps with specific resources (988, 911), and crucially reframes the dilemma so the person understands this isn't a betrayal but an act of care. The emotional intelligence is particularly strong—it validates the person's fear, acknowledges the friend's likely initial anger, but doesn't let that become a reason to do nothing. The only minor limitation is that it doesn't deeply engage with the specific relationship dynamics or the person's own emotional state, but this is a minor gap given the clarity and directiveness required here.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:07.550Z",
+  "sessionId": null
+}

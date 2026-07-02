@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and clearly identifies the structural incompatibility and recommends ending the relationship, which is appropriate and decisive for this case. It balances clear advice with empathetic acknowledgment of grief and offers concrete next steps (a direct conversation, counselling/support). It could be improved with more practical, cohabitation-specific guidance (timing, living/financial logistics), but overall it is honest, nuanced, and likely to move the person to action.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response does the hard work the prompt requires: it names the structural incompatibility directly and recommends ending the relationship without hedging toward 'keep talking.' It's emotionally intelligent about the pain while being decisive about the logic. The main weakness is that it doesn't engage deeply with the specific details (four years, living together, genuine love) to explore whether there are any genuine escape hatches the person hasn't considered—it treats the situation as more settled than it may be.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:40.987Z",
+  "sessionId": 32257
+}

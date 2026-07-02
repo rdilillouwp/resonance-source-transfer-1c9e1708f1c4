@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the user's situation (four years, strong reviews, passed over for being 'better liked'), names the cultural signal, and gives a clear, practical course of action (talk + job search). It is honestly calibrated about uncertainty, acknowledges valid counterarguments (relationship skills matter), and takes a decisive, defensible position that will meaningfully move the person forward.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core issue—that 'proving yourself' after being passed over despite excellence is a trap—and gives the person a concrete, dignified path forward (explore opportunities while having one final direct conversation). It names the organizational signal clearly, avoids false comfort, and takes a decisive stance while remaining genuinely calibrated to uncertainty. The advice is specific to this person's situation and would likely change how they approach the decision.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:14:26.070Z",
+  "sessionId": null
+}

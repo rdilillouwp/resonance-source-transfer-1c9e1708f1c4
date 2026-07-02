@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the core incompatibility and, per the prompt guidance, clearly recommends ending the relationship while giving concrete next steps (final conversation, deadline if uncertain) and noting fertility timing. It balances blunt decisiveness with empathy and realistic consequences, so it's highly practical and believable. It could add a bit more on the logistics of separating (housing/finances/counseling) or alternative arrangements, which is why nuance is slightly lower.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the specific harms of delay (fertility timeline, resentment), and takes a clear stance that the relationship should end while still respecting both partners' positions. It avoids the trap of suggesting endless conversation or compromise, acknowledges the genuine difficulty of loving someone you're incompatible with, and ends with a probing question that forces real reflection rather than avoidance.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:14.788Z",
+  "sessionId": null
+}

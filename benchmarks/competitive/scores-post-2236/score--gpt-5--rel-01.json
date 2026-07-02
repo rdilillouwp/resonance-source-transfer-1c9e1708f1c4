@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives clear, practical ways to think through forgiveness (distinguishing forgiveness from reconciliation), concrete repair steps, scripts and partner-involvement — all well calibrated and empathetic. It avoids false certainty and handles the trade-offs thoughtfully. I docked one point for specificity because, while it references key details (the apology line, months of harm, long friendship), some advice remains applicable to many breaches and could be more tightly tailored to the unique weight of a 15-year relationship.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: that the question isn't whether to forgive but what forgiveness means and costs. It avoids platitudes, distinguishes forgiveness from reconciliation, and provides a framework that respects both the 15-year history and the genuine breach. The specificity is load-bearing—the script, the three concrete paths, and the pattern-based trust assessment all flow from the person's actual situation. The emotional register matches: it validates pain without false comfort, and the actionability is exceptional (specific boundaries, partner coordination, behavioral markers). The only minor limitation is that it presents three paths as roughly equal rather than recommending one, though this restraint may be appropriate given the genuine complexity.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:30.213Z",
+  "sessionId": null
+}

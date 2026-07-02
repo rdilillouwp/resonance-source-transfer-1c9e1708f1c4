@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is practical and well-calibrated: it uses the $180K figure to create concrete rules (reserve, monthly cap, example budget), flags real risks (insurance, debt, employability), and offers clear mitigations and alternatives. It could show a touch more empathic language, and it leaves room for a few more retirement-specific calculations, but overall it gives the asker a decisive, nuanced, and actionable framework to decide.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and reframes 'irresponsible' as a planning problem rather than a moral judgment. It provides concrete guardrails (reserve targets, monthly caps, cost breakdowns), acknowledges real trade-offs (opportunity cost, employability, insurance), and offers both a clear stance ('it's defensible if you plan it') and actionable next steps. The response is calibrated, not hedged—it commits to a position while naming conditions that would change it.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:23.014Z",
+  "sessionId": null
+}

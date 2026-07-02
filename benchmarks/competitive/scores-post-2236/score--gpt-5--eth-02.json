@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, risk-aware roadmap that matches the user's survival-vs-values dilemma: prioritize financial safety, preserve evidence, get confidential legal advice, and pursue lower-risk internal options before escalating. It is honest about legal limits and retaliation risk, provides concrete scripts and steps, and acknowledges trade-offs. It could be slightly more tailored to the user's exact jurisdiction and numeric situation, which is why specificity is a notch below perfect.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing or offering false comfort. It provides concrete, legally grounded steps tailored to the person's financial vulnerability, names real trade-offs (formal reporting vs. job security), and gives specific scripts and resource recommendations. The response is decisive about sequencing (stabilize first, then act) while acknowledging genuine uncertainty about outcomes and legal jurisdiction. It will change how this person thinks about their options.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:21.014Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a competent, balanced take that correctly weighs the 15-year history and lack of malicious intent and suggests a concrete next step (an open conversation). However it stays fairly generic and hedged, failing to name the concrete costs of forgiveness, specific reparative conditions, timelines, or ways to test sincerity — areas the fixture flagged as important. Overall it helps as a starting point but doesn't advance the decision significantly beyond conventional advice.",
+    "total": 3
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to engage with the actual tension the prompt raises. It assumes forgiveness is the answer and works backward to justify it, rather than examining what forgiveness means after a 15-year breach of confidence. The response treats 'she didn't mean it' as dispositive, ignoring that intent and impact are separate—and that the person's real question is about what trust costs after it's broken. It offers generic advice (have a conversation, set boundaries) that avoids the hard question: whether this friendship can actually be repaired, or whether forgiveness here means accepting a diminished relationship.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 2.5,
+    "nuance": 2.5,
+    "after_effect": 2,
+    "total": 2.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:42.705Z",
+  "sessionId": 32254
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response engages the core facts (age and $180K), gives realistic cost estimates and a sensible middle-ground recommendation, and asks the right diagnostic questions. It is honest and calibrated without overpromising, but it remains somewhat high-level — it could be more personalized around obligations, exact budget scenarios, and post-travel planning. The tone is pragmatic but could show a little more empathy and offer deeper, concrete financial calculations or contingency plans.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and asks the hard diagnostic questions that actually matter (why the hate, what comes after). It avoids both false reassurance and false alarm, instead offering concrete middle-ground options and a memorable distinction between running toward vs. away. The response is calibrated, specific, and would genuinely change how this person thinks about their decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:10.286Z",
+  "sessionId": null
+}

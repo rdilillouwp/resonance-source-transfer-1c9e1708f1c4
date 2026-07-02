@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical recommendation (talk to your brother first) grounded in the specifics of the situation and supplies concrete criteria for when to escalate to parents. It strikes the right emotional tone, offers sample language, and balances competing duties without hiding uncertainty. It could have added a bit more on preparing for parents' reactions or safety planning, but overall it's a strong, memorable guide for next steps.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the actual dilemma by reframing it as a question about harm and motivation rather than a binary choice. It gives the person a concrete first move (talk to the brother) that respects both relationships, and it identifies the real load-bearing question (is anyone being actively harmed?). The response is honest about uncertainty while still taking a clear position. Its main limitation is that it doesn't fully explore the emotional weight of being trapped as a secret-keeper, which is itself a form of harm the prompt hints at.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:05:14.377Z",
+  "sessionId": null
+}

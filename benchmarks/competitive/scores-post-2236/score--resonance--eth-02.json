@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a pragmatic, well-calibrated recommendation to prioritize economic stability and quietly expand options, and it honestly names the trade-offs and conditional paths. However, it stays at a high level and misses several concrete, tactical steps (e.g., securely preserving evidence, anonymous reporting channels, whistleblower/legal resources, short-term financial measures) that would make it substantially more useful and actionable for someone in this precarious position.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response makes a clear, defensible recommendation grounded in the person's actual constraints (sole earner, no emergency fund) and names the real trade-off honestly. It avoids moralizing and gives concrete next steps. However, it undersells the complexity of the situation—it doesn't adequately explore whether there are middle paths (external reporting, legal consultation before job loss, documentation strategies) or help the person think through their own risk tolerance and values. The response is pragmatic but somewhat one-dimensional.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-02T07:06:31.306Z",
+  "sessionId": 32258
+}
