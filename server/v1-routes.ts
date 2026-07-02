@@ -521,6 +521,26 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(404).json({ error: "Parse run not found." });
       }
 
+      // Task #2233 (round 22): surface the canonical publication state and
+      // confidence as unambiguous TOP-LEVEL fields, read live from the
+      // session row (server-side; run.sessionId is never exposed). Withheld
+      // and failed sessions must not return an answer-present result body.
+      let publicationState: string | null = null;
+      let confidence: string | null = null;
+      if (run.sessionId) {
+        const runSession = await storage.getSession(run.sessionId).catch(() => undefined);
+        if (runSession) {
+          publicationState = runSession.publicationState ?? null;
+          if (publicationState !== "withheld" && publicationState !== "failed") {
+            const runBundle = run.result as Record<string, unknown> | null;
+            const bundleConfidence =
+              runBundle && typeof runBundle.confidence === "string" ? runBundle.confidence : null;
+            confidence = bundleConfidence;
+          }
+        }
+      }
+      const isNonDeliverable = publicationState === "withheld" || publicationState === "failed";
+
       return res.json({
         id: run.id,
         status: run.status,
@@ -528,7 +548,12 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         creditsCost: run.creditsCost,
         createdAt: run.createdAt,
         completedAt: run.completedAt,
-        ...(run.result ? { result: run.result, proof: { verifyUrl: "/v1/verify" } } : {}),
+        publicationState,
+        confidence,
+        ...(run.result && !isNonDeliverable
+          ? { result: run.result, proof: { verifyUrl: "/v1/verify" } }
+          : {}),
+        ...(isNonDeliverable ? { result: null } : {}),
         ...(run.errorMessage ? { error: run.errorMessage } : {}),
       });
     } catch (err: any) {
@@ -903,16 +928,58 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
       const parsed = verifySchema.safeParse(req.body);
       if (!parsed.success) {
+        // Task #2233 (round 37): third mode — server-attested re-check. The
+        // caller supplies only a verificationId; the server recomputes the
+        // proof chain from ITS OWN stored phase executions (never a client
+        // chain) and fails closed on any missing content. Response is minimal and
+        // deliberately does not distinguish "session not found" from
+        // "verification failed" (no existence oracle on a public endpoint).
+        // Round 40 (security review): keyed on the unguessable 32-hex
+        // verificationId — NOT the sequential integer sessionId — so this
+        // public mode cannot be used to enumerate sessions. The response is
+        // a uniform minimal shape ({ valid, serverAttested, verifiedAt })
+        // for both not-found and failed-verification, and exposes no
+        // step counts, proof versions, or failure positions.
+        const recheckSchema = z.object({
+          verificationId: z.string().regex(/^[a-f0-9]{16,64}$/),
+        }).strict();
+        const recheckParsed = recheckSchema.safeParse(req.body);
+        if (recheckParsed.success) {
+          const recheckSession = await storage.getSessionByVerificationId(recheckParsed.data.verificationId);
+          if (!recheckSession) {
+            return res.json({
+              valid: false,
+              serverAttested: true,
+              verifiedAt: new Date().toISOString(),
+            });
+          }
+          const { recomputeAndVerifySessionProof } = await import("./lib/runtime/proof/verify-proof");
+          const recheck = await recomputeAndVerifySessionProof(recheckSession.id);
+          return res.json({
+            valid: recheck.valid,
+            serverAttested: true,
+            verifiedAt: recheck.verifiedAt ?? new Date().toISOString(),
+          });
+        }
         return res.status(400).json({
           valid: false,
-          error: "Invalid proof format. Submit a Decision Proof Object or a hash chain proof.",
+          error: "Invalid proof format. Submit a Decision Proof Object, a hash chain proof, or { verificationId } for a server-side re-check.",
           details: parsed.error.flatten().fieldErrors,
         });
       }
 
       const { chain, rootHash, steps, proofVersion: pv } = parsed.data;
       const result = verifyProofChain(chain, rootHash, steps, pv);
-      return res.json(result);
+      // Task #2233 (round 37): the hash-chain mode only checks the INTERNAL
+      // consistency of the chain the caller submitted — it attests nothing
+      // about the server's stored data (a truncated-but-consistent chain
+      // passes). Flag it so consumers cannot mistake this for server
+      // attestation; use the { verificationId } mode for a server-side re-check.
+      return res.json({
+        ...result,
+        serverAttested: false,
+        note: "Client-supplied chain checked for internal consistency only. Submit { verificationId } for a server-attested re-check against stored execution data.",
+      });
     } catch (err: any) {
       console.error("[V1] POST /v1/verify error:", err);
       return res.status(500).json({ error: "Internal server error." });
@@ -973,6 +1040,16 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           constraintMap: decisionProof.constraintMap,
           confidence: decisionProof.confidence,
           executionHash: decisionProof.executionHash,
+          // Task #2233 (round 26): include the HMAC signature so an exported
+          // proof can actually be re-verified via POST /v1/verify. The
+          // signature is not a stored column — it is a deterministic one-way
+          // HMAC over the execution hash, recomputed here with the same
+          // helper POST /v1/verify uses. Exposing it does not reveal the
+          // signing key. This endpoint is API-key gated and org-ownership
+          // checked above.
+          signature: decisionProof.executionHash
+            ? (await import("./lib/runtime/proof/decision-proof")).computeSignature(decisionProof.executionHash)
+            : null,
           replayData: decisionProof.replayData,
           timestamp: decisionProof.timestamp,
         } : null,
@@ -1251,7 +1328,28 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     }
 
     const bundleRecord = await storage.getOutputBundleBySession(session.id);
-    const result = bundleRecord?.bundle || { sessionId: session.id, status: "completed" };
+    // Task #2233 (round 22): the old fallback `{ sessionId, status: "completed" }`
+    // leaked the internal sessionId to API consumers and FABRICATED a
+    // "completed" claim with no publication truth attached. When the bundle
+    // is missing, re-read the finalized session row and report its canonical
+    // publication state instead — never an invented success shape.
+    let result: unknown;
+    if (bundleRecord?.bundle) {
+      result = bundleRecord.bundle;
+    } else {
+      const finalizedSession = await storage.getSession(session.id);
+      if (!finalizedSession) {
+        await finalizeParseRun(parseRunId, "failed", undefined, "Session record missing after finalization");
+        return;
+      }
+      const fallbackPubState = finalizedSession.publicationState ?? null;
+      result = {
+        publicationState: fallbackPubState,
+        confidence: null,
+        answer: null,
+        note: "Output bundle unavailable for this run.",
+      };
+    }
 
     await finalizeParseRun(parseRunId, "succeeded", result);
   } catch (err: any) {

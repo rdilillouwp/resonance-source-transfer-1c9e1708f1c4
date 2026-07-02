@@ -95,7 +95,7 @@ import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } 
 import { getLastHealthResult, checkSchemaHealth } from "./lib/schema-health";
 import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
 import { detectCognitiveMode, serializeCognitiveModeForStorage, COGNITIVE_MODE_METADATA_KEY } from "./lib/runtime/cognitive-mode-detector";
-import { computeObjectiveScores } from "./objective-scoring";
+import { computeObjectiveScores, gateObjectiveScoresForPublication } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } from "./lib/runtime/self-correction-engine";
 import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
@@ -440,21 +440,44 @@ function buildProof(
   const sProtocolVersion = sessionVersions?.protocolVersion || "1.1";
   const sExecutionVersion = sessionVersions?.executionVersion || "legacy";
 
+  // Task #2233 (round 37): fail closed — a proof chain is only emitted when
+  // EVERY execution row carries a real stored stepHash AND the chain covers
+  // the session's full completed-phase set. Placeholder hashes derived from
+  // `${phaseId}:${status}` fabricated proof links for rows that never had a
+  // stored hash; a chain missing executed phases silently attested a subset.
+  // Either condition now yields proofIncomplete=true and NO hashChain.
   let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null; provider?: string }>; proofVersion: number } | undefined;
+  let proofIncomplete = false;
   if (phaseExecutionData && phaseExecutionData.length > 0) {
-    const steps = phaseExecutionData.map(pe => ({
-      phaseId: pe.phaseId,
-      outputHash: pe.stepHash || createHash("sha256").update(`${pe.phaseId}:${pe.status}`).digest("hex"),
-      timestamp: pe.stepHashTimestamp ? parseInt(pe.stepHashTimestamp, 10) : new Date(pe.updatedAt).getTime(),
-      phaseInputHash: pe.phaseInputHash ?? undefined,
-      phaseOutputHash: pe.phaseOutputHash ?? undefined,
-      proofVersion: pe.proofVersion ?? undefined,
-      provider: pe.providerUsed ?? undefined,
-      protocolVersion: sProtocolVersion,
-      executionVersion: sExecutionVersion,
-    }));
-    const { chain, rootHash, proofVersion } = buildProofChain(steps);
-    hashChain = { chain, rootHash, steps, proofVersion };
+    const rowsMissingStepHash = phaseExecutionData.filter(
+      pe => typeof pe.stepHash !== "string" || pe.stepHash.length === 0,
+    );
+    const proofBearingRows = phaseExecutionData.length - rowsMissingStepHash.length;
+    // Completeness: the proof-bearing rows must cover at least the session's
+    // completed-phase set; otherwise the chain attests only a subset of the
+    // work that actually ran.
+    const coversCompletedSet = proofBearingRows >= completedPhases.length;
+    if (rowsMissingStepHash.length === 0 && coversCompletedSet) {
+      const steps = phaseExecutionData.map(pe => ({
+        phaseId: pe.phaseId,
+        outputHash: pe.stepHash as string,
+        timestamp: pe.stepHashTimestamp ? parseInt(pe.stepHashTimestamp, 10) : new Date(pe.updatedAt).getTime(),
+        phaseInputHash: pe.phaseInputHash ?? undefined,
+        phaseOutputHash: pe.phaseOutputHash ?? undefined,
+        proofVersion: pe.proofVersion ?? undefined,
+        provider: pe.providerUsed ?? undefined,
+        protocolVersion: sProtocolVersion,
+        executionVersion: sExecutionVersion,
+      }));
+      const { chain, rootHash, proofVersion } = buildProofChain(steps);
+      hashChain = { chain, rootHash, steps, proofVersion };
+    } else {
+      proofIncomplete = true;
+    }
+  } else if (completedPhases.length > 0) {
+    // Phases completed but no execution rows were supplied — the proof cannot
+    // attest anything about them.
+    proofIncomplete = true;
   }
 
   return {
@@ -473,6 +496,9 @@ function buildProof(
     validationResult,
     autoCorrected,
     ...(hashChain ? { hashChain } : {}),
+    // Task #2233: explicit degraded-proof marker. True when the stored
+    // execution data could not produce a complete, non-fabricated chain.
+    ...(proofIncomplete ? { proofIncomplete: true } : {}),
     verifyUrl: "/v1/verify",
   };
 }
@@ -3483,13 +3509,30 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
       const clarInputLog = clarAuditLogs.find(l => l.action === "session_input");
       const clarUserInput = clarInputLog?.prompt || "";
 
+      // Task #2233 (round 12): compare-and-set claim BEFORE any side effects.
+      // The unconditional reset had a TOCTOU window — a concurrent terminal
+      // write (or the /clarify endpoint) between the freshness read above and
+      // this write would be silently clobbered back to in_progress. The CAS
+      // (WHERE status = 'awaiting_clarification') makes the transition the
+      // atomic claim: exactly one caller wins; losers skip without touching
+      // session state or writing a spurious clarification_answer row.
+      const clarCas = await storage.tryUpdateSessionStatus(
+        clarSession.id,
+        "in_progress",
+        clarSession.currentPhaseIndex ?? -1,
+        "awaiting_clarification",
+      );
+      if (!clarCas.updated) {
+        console.log(`[CLARIFICATION-WATCHDOG] Session ${clarSession.id}: reset skipped (${clarCas.reason ?? "status changed concurrently"})`);
+        skipped++;
+        continue;
+      }
+
       await storage.createAuditLog({
         sessionId: clarSession.id,
         action: "clarification_answer",
         details: { question: clarSession.clarificationQuestion, answer: "(timeout — auto-resumed)", answeredAt: Date.now() },
       });
-
-      await storage.updateSessionStatus(clarSession.id, "in_progress", clarSession.currentPhaseIndex ?? -1);
 
       if (clarSession.notifyEmail) {
         // Task #681 / #689: atomically claim the right to send the email via INSERT ON CONFLICT
@@ -4282,9 +4325,19 @@ export async function registerRoutes(
 
         for (const { session: s, input, provider } of sessionsToAutoResume) {
           try {
-            await db.update(sessions)
+            // Task #2233: conditional write — this session was transitioned to
+            // 'interrupted' by the conditional collect step above; only resume
+            // it if it is STILL interrupted. An unconditional write here could
+            // clobber a terminal state written by a concurrent sweep between
+            // collection and resume.
+            const resumeTransition = await db.update(sessions)
               .set({ status: "in_progress", updatedAt: new Date() })
-              .where(eq(sessions.id, s.id));
+              .where(and(eq(sessions.id, s.id), eq(sessions.status, "interrupted")))
+              .returning({ id: sessions.id });
+            if (resumeTransition.length === 0) {
+              console.log(`[startup] Session ${s.id}: auto-resume skipped (status changed since collection)`);
+              continue;
+            }
 
             await db.execute(sql`
               UPDATE phase_executions SET status = 'pending', updated_at = CURRENT_TIMESTAMP
@@ -7208,6 +7261,23 @@ export async function registerRoutes(
       const clarInputLog = clarAuditLogs.find(l => l.action === "session_input");
       const clarUserInput = clarInputLog?.prompt || "";
 
+      // Task #2233 (round 12): compare-and-set claim BEFORE recording the
+      // answer. The old unconditional reset had a TOCTOU window — a terminal
+      // write (or the clarification watchdog) landing between the status
+      // check above and this write would be silently overwritten back to
+      // in_progress. The CAS (WHERE status = 'awaiting_clarification') makes
+      // this transition the atomic claim; on conflict the request is rejected
+      // with 409 and no state is touched.
+      const clarifyCas = await storage.tryUpdateSessionStatus(
+        sessionId,
+        "in_progress",
+        session.currentPhaseIndex ?? -1,
+        "awaiting_clarification",
+      );
+      if (!clarifyCas.updated) {
+        return res.status(409).json({ message: "Session is no longer awaiting clarification" });
+      }
+
       await storage.createAuditLog({
         sessionId,
         action: "clarification_answer",
@@ -7217,8 +7287,6 @@ export async function registerRoutes(
           answeredAt: Date.now(),
         },
       });
-
-      await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? -1);
 
       // Task #681 (fix): send clarification-timeout email if the deadline has already passed at the
       // time of this POST. This covers active-client auto-submits (countdown reaches zero) where
@@ -10468,7 +10536,9 @@ Rules:
         const cached = session.objectiveScores;
         // Only serve cache if it was computed in product mode (same source domain).
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors && cached.scoringSource !== "internal") {
-          return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
+          // Task #2233 step 4: a withheld/failed publication outcome must never
+          // render a positive comparative verdict on a non-admin surface.
+          return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(gateObjectiveScoresForPublication(cached, session.publicationState)));
         }
       }
 
@@ -10510,7 +10580,8 @@ Rules:
         await storage.updateSessionObjectiveScores(sessionId, taggedScores);
       }
 
-      const responseScores = isAdmin ? taggedScores : serializeObjectiveScoresForPublic(taggedScores);
+      // Task #2233 step 4: gate positive comparative verdicts for withheld/failed outcomes.
+      const responseScores = isAdmin ? taggedScores : serializeObjectiveScoresForPublic(gateObjectiveScoresForPublication(taggedScores, session.publicationState));
       res.json(responseScores);
     } catch (err: any) {
       console.error("[PUBLIC] Error computing objective scores:", err);
@@ -19695,8 +19766,12 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const sess = await storage.getSessionByVerificationId(verificationId);
       const isViewable = !!sess && (sess.status === "completed" || sess.status === "completed_with_errors");
-      const isWithheld = !!sess && (sess as { publicationState?: string | null }).publicationState === "withheld";
-      if (!sess || !isViewable || sess.isPublic === false || isWithheld) {
+      // Task #2233 step 4: withheld AND failed publication outcomes both fall
+      // through to the neutral card — a non-published session must never render
+      // a positive label on the OG preview.
+      const ogPubState = sess ? ((sess as { publicationState?: string | null }).publicationState ?? null) : null;
+      const isNonPublishable = ogPubState === "withheld" || ogPubState === "failed";
+      if (!sess || !isViewable || sess.isPublic === false || isNonPublishable) {
         // Fall through to a generic neutral card so previews still render but
         // do not leak that the session exists.
         const generic = renderOgCardSvg({
@@ -19711,7 +19786,15 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const aiData = (sess.adaptiveIntelligence as Record<string, unknown> | null) || {};
-      const verdict = (typeof aiData.certificationStatusLabel === "string" && aiData.certificationStatusLabel)
+      // Task #2233 step 4: the OG verdict is the CANONICAL publication label
+      // (locked publication_state → trust-copy badge), not an independent
+      // computation. Legacy fallback chain applies only when the session
+      // predates publication states.
+      const ogTrustCopy = ogPubState
+        ? (pubContractModule.PUBLICATION_TRUST_COPY as Record<string, { badge: string }>)[ogPubState]
+        : undefined;
+      const verdict = ogTrustCopy?.badge
+        || (typeof aiData.certificationStatusLabel === "string" && aiData.certificationStatusLabel)
         || (typeof aiData.deliveryState === "string" && aiData.deliveryState)
         || sess.status;
       const integrity = typeof aiData.integrityScore === "number" ? (aiData.integrityScore as number) : null;
@@ -19785,6 +19868,13 @@ Be specific about content differences, not process details. Do not mention inter
       // Only completed sessions may be shared.
       const isCompleted = session.status === "completed" || session.status === "completed_with_errors";
       if (!isCompleted) return res.status(400).json({ message: "Only completed sessions may be shared" });
+
+      // Task #2233 step 4: a withheld/failed publication outcome must not be
+      // shareable as a record — sharing is limited to published outcomes.
+      const sharePubState = (session as { publicationState?: string | null }).publicationState ?? null;
+      if (sharePubState === "withheld" || sharePubState === "failed") {
+        return res.status(403).json({ message: "This session's outcome was not published and cannot be shared" });
+      }
 
       // Owner auth check.
       const token = getSessionToken(req);
@@ -19880,6 +19970,20 @@ Be specific about content differences, not process details. Do not mention inter
       const aiData = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const runId = session ? `RUN-${String(session.id).padStart(5, "0")}` : null;
 
+      // Task #2233 step 4: the shared record must reflect the CANONICAL live
+      // publication label. If the session has since moved to a withheld/failed
+      // outcome, the record is no longer publicly presentable (mirrors the
+      // /api/public/v withheld gate).
+      const liveSharePubState = session
+        ? ((session as { publicationState?: string | null }).publicationState ?? null)
+        : null;
+      if (liveSharePubState === "withheld" || liveSharePubState === "failed") {
+        return res.status(404).json({ message: "Record not found" });
+      }
+      const shareTrustCopy = liveSharePubState
+        ? (pubContractModule.PUBLICATION_TRUST_COPY as Record<string, { badge: string }>)[liveSharePubState]
+        : undefined;
+
       res.setHeader("Cache-Control", "public, max-age=300");
       return res.json({
         recordId: record.recordId,
@@ -19893,7 +19997,10 @@ Be specific about content differences, not process details. Do not mention inter
         provider: session?.provider ?? null,
         routeProfile: session?.routeProfile ?? null,
         integrityScore: typeof aiData.integrityScore === "number" ? aiData.integrityScore : null,
-        certificationStatusLabel: typeof aiData.certificationStatusLabel === "string" ? aiData.certificationStatusLabel : null,
+        // Canonical label from the locked publication state — never an
+        // independently computed certification label (Task #2233 step 4).
+        certificationStatusLabel: shareTrustCopy?.badge ?? null,
+        livePublicationState: liveSharePubState,
         verificationId: session?.verificationId ?? null,
       });
     } catch (err: any) {
@@ -20557,7 +20664,9 @@ Be specific about content differences, not process details. Do not mention inter
       if (session.objectiveScores) {
         const cached = session.objectiveScores;
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors && cached.scoringSource !== "internal") {
-          return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
+          // Task #2233 step 4: a withheld/failed publication outcome must never
+          // render a positive comparative verdict on a non-admin surface.
+          return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(gateObjectiveScoresForPublication(cached, session.publicationState)));
         }
       }
 
@@ -20583,7 +20692,8 @@ Be specific about content differences, not process details. Do not mention inter
       const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
       const taggedPubScores = { ...scores, scoringSource: "product" as const };
       await storage.updateSessionObjectiveScores(sessionId, taggedPubScores);
-      res.json(isAdmin ? taggedPubScores : serializeObjectiveScoresForPublic(taggedPubScores));
+      // Task #2233 step 4: gate positive comparative verdicts for withheld/failed outcomes.
+      res.json(isAdmin ? taggedPubScores : serializeObjectiveScoresForPublic(gateObjectiveScoresForPublication(taggedPubScores, session.publicationState)));
     } catch (err: any) {
       console.error("[PUBLIC] Error computing public objective scores:", err);
       res.status(500).json({ message: "Internal server error." });

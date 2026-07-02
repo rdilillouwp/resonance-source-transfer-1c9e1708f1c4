@@ -83,3 +83,4 @@
 - [session-receipt model attribution](session-receipt-model-attribution.md) — derive actual model/provider ONLY from action==="phase_passed" audit rows; any-row-with-details.model locks the wrong runtime cause (P1/P2 violation)
 - [Full unit suite execution](full-unit-suite-execution.md) — run 274-file vitest suite as sorted-file batches with logs; patent suites have 60s polls; recovery-codes-security Napi-crashes vitest; known pre-existing failure set
 - [Provider coalescer session scoping](coalescer-session-scoping.md) — in-flight coalescing IS a cross-session reuse vector; key must include session scope; unscoped calls fail closed; never add sessionId to the fingerprint itself
+- [Unit suite sharding + failure attribution](unit-suite-sharding-and-attribution.md) — full vitest suite OOMs; shard ≤28 files, foreground only; attribution = import-graph + git-diff marker checks; ~15 known-failing files on main

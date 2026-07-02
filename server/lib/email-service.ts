@@ -3,6 +3,7 @@ import type { Transporter } from "nodemailer";
 import { storage } from "../storage";
 import { generateCertificate } from "./certificate-generator";
 import { sendMailWithTimeout } from "./email-send-with-timeout";
+import { PUBLICATION_TRUST_COPY } from "@shared/publication-contract";
 
 // Task #1104 — every SMTP send now bounded by a hard 10s ceiling with
 // a single bounded retry on transient errors (network blip, 4xx
@@ -436,16 +437,52 @@ export async function sendCompletionNotification(
   }
 
   const sessionUrl = getSessionUrl(sessionId);
-  const isSuccess = status === "completed";
-  const isHardlock = status === "hardlocked" || status === "hardlocked_reviewable";
-  const isKnowledgeGap = status === "knowledge_gap";
-  const isCancelled = status === "cancelled";
+
+  // Task #2233 (round 20): re-read the locked session row so the email
+  // reflects the CANONICAL terminal state, not the caller's possibly stale
+  // pre-finalization snapshot. A session whose publication outcome is
+  // withheld or failed must never be announced as a successful completion,
+  // regardless of what status string the caller passed in.
+  let effectiveStatus: string = status;
+  let publicationState: string | null = null;
+  try {
+    const freshSession = await storage.getSession(sessionId);
+    if (freshSession) {
+      if (typeof freshSession.status === "string" && freshSession.status) {
+        effectiveStatus = freshSession.status;
+      }
+      publicationState = (freshSession as { publicationState?: string | null }).publicationState ?? null;
+    }
+  } catch (readErr) {
+    console.warn(
+      `[EMAIL] Session ${sessionId}: canonical label re-read failed — using caller-provided status:`,
+      readErr instanceof Error ? readErr.message : String(readErr),
+    );
+  }
+  const isWithheldOutcome = publicationState === "withheld";
+  const isFailedOutcome = publicationState === "failed";
+  const isCertifiedOutcome = publicationState === "certified" || publicationState === "grounded_certified";
+  const isAdvisoryOutcome = publicationState === "advisory";
+
+  const isSuccess = effectiveStatus === "completed" && !isWithheldOutcome && !isFailedOutcome;
+  const isHardlock = effectiveStatus === "hardlocked" || effectiveStatus === "hardlocked_reviewable";
+  const isKnowledgeGap = effectiveStatus === "knowledge_gap";
+  const isCancelled = effectiveStatus === "cancelled";
 
   let subject: string;
   let statusLabel: string;
   let statusMessage = "";
 
-  if (isSuccess) {
+  if (isWithheldOutcome) {
+    subject = `RESONANCE session #${sessionId}: result held back`;
+    statusLabel = PUBLICATION_TRUST_COPY.withheld.badge.toUpperCase();
+  } else if (isSuccess && isAdvisoryOutcome) {
+    // Task #2233 step 4 (round 19): an advisory outcome is released as
+    // guidance — it must carry its own truthful label, never "ERROR" and
+    // never a certified claim.
+    subject = `Your RESONANCE session #${sessionId} is complete`;
+    statusLabel = PUBLICATION_TRUST_COPY.advisory.badge.toUpperCase();
+  } else if (isSuccess) {
     subject = `Your RESONANCE session #${sessionId} is complete`;
     statusLabel = "COMPLETED";
   } else if (isHardlock) {
@@ -466,9 +503,13 @@ export async function sendCompletionNotification(
   let hasCertificate = false;
 
   try {
-    const cert = await generateCertificate(sessionId, status);
+    const cert = await generateCertificate(sessionId, effectiveStatus);
     attachments.push({
-      filename: `resonance-certification-${sessionId}.html`,
+      // Task #2233 step 4 (round 19): only a certified outcome may carry a
+      // "certification" attachment name — everything else is an execution record.
+      filename: isCertifiedOutcome
+        ? `resonance-certification-${sessionId}.html`
+        : `resonance-execution-record-${sessionId}.html`,
       content: cert.document,
       contentType: "text/html",
     });
@@ -477,10 +518,26 @@ export async function sendCompletionNotification(
     console.error(`[EMAIL] Failed to generate certificate for session ${sessionId}:`, err);
   }
 
-  if (isSuccess) {
+  if (isWithheldOutcome) {
+    statusMessage = hasCertificate
+      ? `${PUBLICATION_TRUST_COPY.withheld.line} An execution record documenting the session is attached.`
+      : PUBLICATION_TRUST_COPY.withheld.line;
+  } else if (isSuccess && isCertifiedOutcome) {
     statusMessage = hasCertificate
       ? "Your analysis has finished successfully. Your certified IP record is attached to this email."
       : "Your analysis has finished successfully. The certificate could not be generated. Please download it from the session page.";
+  } else if (isSuccess && isAdvisoryOutcome) {
+    // Task #2233 step 4 (round 19): advisory wording — released as guidance,
+    // never described as a certified record.
+    statusMessage = hasCertificate
+      ? `${PUBLICATION_TRUST_COPY.advisory.line} An execution record documenting the session is attached.`
+      : PUBLICATION_TRUST_COPY.advisory.line;
+  } else if (isSuccess) {
+    // Completed but no locked publication state (legacy/pre-publication
+    // session) — do not claim a certified record.
+    statusMessage = hasCertificate
+      ? "Your analysis has finished. An execution record documenting the session is attached."
+      : "Your analysis has finished. Please visit the session page for details.";
   } else if (isHardlock) {
     statusMessage = hasCertificate
       ? "Your session was paused because a quality gate triggered a review requirement. An execution record documenting the session is attached."

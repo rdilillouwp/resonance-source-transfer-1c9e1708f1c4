@@ -36,6 +36,33 @@ export interface ObjectiveScoreResult {
   hasInvalidMetrics?: boolean;
 }
 
+// Task #2233 step 4 — publication-truth gate for comparative verdicts.
+// A session whose locked publication outcome is withheld or failed must never
+// render a positive comparative verdict (PROTOCOL_WIN or the tie-with-process-win
+// variant) on any surface. This is a PURE function: it does not read the DB and
+// callers must pass the locked `sessions.publication_state` value.
+const POSITIVE_COMPARATIVE_VERDICTS: ReadonlySet<string> = new Set([
+  "PROTOCOL_WIN",
+  "TIE_OUTCOME_PROTOCOL_WIN_PROCESS",
+]);
+
+export function isPositiveComparativeVerdict(verdict: string | null | undefined): boolean {
+  return typeof verdict === "string" && POSITIVE_COMPARATIVE_VERDICTS.has(verdict);
+}
+
+export function gateObjectiveScoresForPublication<T extends { verdict?: VerdictClass | string | null }>(
+  scores: T,
+  publicationState: string | null | undefined,
+): T {
+  if (
+    (publicationState === "withheld" || publicationState === "failed") &&
+    isPositiveComparativeVerdict(typeof scores.verdict === "string" ? scores.verdict : null)
+  ) {
+    return { ...scores, verdict: "INCONCLUSIVE" } as T;
+  }
+  return scores;
+}
+
 const OUTCOME_WEIGHT = 0.4;
 const PROCESS_WEIGHT = 0.6;
 

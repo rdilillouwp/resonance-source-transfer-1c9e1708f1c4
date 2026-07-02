@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { storage } from "../storage";
+import { recomputeAndVerifySessionProof } from "../lib/runtime/proof/verify-proof";
 import { computeReportStateSnapshotFirst, deriveAnswerQuality } from "../lib/runtime/report-state";
 import { logRouteError } from "../lib/logging/route-logger";
 import { buildNarrationEntries } from "../lib/runtime/narration-builder";
@@ -117,21 +118,49 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
 
     const matchedAi =
       (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || null;
-    const certAnswerQuality = deriveAnswerQuality(matchedAi, integrityScore);
-    const qualityGatePassed = certAnswerQuality === "pass";
 
     const certTerminalSnapshot = (await storage
       .getTerminalTruthSnapshot(matchedSession.id)
       .catch(() => null)) as Record<string, unknown> | null;
+    // Task #2233: attest the locked snapshot's integrity score when present
+    // instead of re-deriving live state on every public request. The live
+    // recomputation remains only as a fallback for pre-snapshot sessions.
+    const snapshotIntegrityScore =
+      certTerminalSnapshot && typeof certTerminalSnapshot.integrityScore === "number"
+        ? (certTerminalSnapshot.integrityScore as number)
+        : null;
+    const attestedIntegrityScore = snapshotIntegrityScore ?? integrityScore;
+
+    const certAnswerQuality = deriveAnswerQuality(matchedAi, attestedIntegrityScore);
+    const qualityGatePassed = certAnswerQuality === "pass";
+
     const certReportState = computeReportStateSnapshotFirst(
       certTerminalSnapshot,
       matchedSession.status,
       matchedSession.finalStatus || null,
       matchedSession.outputStatus || null,
-      integrityScore,
+      attestedIntegrityScore,
       matchedAi,
       (matchedSession.snapshotStatus as string | null) || null,
     );
+
+    // Task #2233 (WS0 step 1): independent server-side proof re-check. The
+    // certificate badge must be backed by an actual recomputation of the
+    // stored proof chain — never by session.status alone. Fails closed:
+    // missing hashes / versions / rows ⇒ valid=false (never fabricates).
+    // Legacy sessions without stored step hashes still return 200 with
+    // proofRecheck.valid=false and certificationStatus "needs_review" so
+    // old shared links keep resolving.
+    const proofRecheck = await recomputeAndVerifySessionProof(matchedSession.id).catch(
+      (recheckErr: unknown) => {
+        console.error(
+          `[PUBLIC-VERIFY] Proof re-check failed for session ${matchedSession.id}:`,
+          recheckErr instanceof Error ? recheckErr.message : String(recheckErr),
+        );
+        return null;
+      },
+    );
+    const proofRecheckValid = proofRecheck?.valid === true;
 
     const proofSummary = {
       phasesVerified: completedCount,
@@ -165,13 +194,23 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       console.warn(`[PUBLIC-VERIFY] Narration build failed for session ${matchedSession.id}:`, narrErr);
     }
 
+    // Task #2233: the public payload deliberately omits the internal numeric
+    // sessionId (round 25) and exposes only the minimal re-check fields —
+    // valid / stepCount / failedAtStep. Root hashes and internal reason
+    // strings stay off the public surface.
     return res.json({
       verified: true,
-      sessionId: matchedSession.id,
       status: matchedSession.status,
       certificationStatus:
-        certReportState.certificationStatus === "certified" ? "certified" : "needs_review",
-      integrityScore,
+        certReportState.certificationStatus === "certified" && proofRecheckValid
+          ? "certified"
+          : "needs_review",
+      proofRecheck: {
+        valid: proofRecheckValid,
+        stepCount: proofRecheck?.stepCount ?? 0,
+        failedAtStep: proofRecheck?.failedAtStep ?? null,
+      },
+      integrityScore: attestedIntegrityScore,
       qualityGatePassed,
       provider: matchedSession.provider.toUpperCase(),
       routeProfile: matchedSession.routeProfile || "full",

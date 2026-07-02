@@ -49,8 +49,12 @@ export async function buildShareOgMetaForVerificationId(
 
   const isViewableStatus = session.status === "completed" || session.status === "completed_with_errors";
   const isPublic = session.isPublic !== false;
-  const isWithheld = (session as { publicationState?: string | null }).publicationState === "withheld";
-  if (!isViewableStatus || !isPublic || isWithheld) {
+  // Task #2233 step 4: withheld AND failed publication outcomes are both
+  // non-published — neither may render OG metadata (parity with the
+  // /api/og/v/:id.svg neutral-card gate).
+  const ogTagsPubState = (session as { publicationState?: string | null }).publicationState ?? null;
+  const isNonPublished = ogTagsPubState === "withheld" || ogTagsPubState === "failed";
+  if (!isViewableStatus || !isPublic || isNonPublished) {
     return { metaHtml: "", robotsHtml: robotsDeny };
   }
 
