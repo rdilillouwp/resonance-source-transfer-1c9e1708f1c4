@@ -74,3 +74,7 @@ if (!_isPersonalAdvisoryRoute && isDecisionalShape(questionShape)) {
 
 **Symptom:** EI judge scores of 2-3 from Claude Haiku on rel-* and car-* fixtures.
 **Root cause:** Decision-format template leaked into personal advisory output.
+
+## Still NOT universal (confirmed 2026-07-02 audit)
+
+Beyond the DG budget cap (`execution-governor.ts:1537`) and the sites listed above, these read `routeProfile` directly with no `lockedRouteFamily` precedence check — same failure shape, never fixed: `delivery-gate.ts:467,506` (OR-fallback to stale `routeProfile`, not precedence), `deep-shield.ts:1052`, `constraint-selection-engine.ts:1094,1167` (PAR constraint logic), `emergence-detector.ts:123,128,180,269` (no lockedRouteFamily check at all), `executors/phase-executor.ts:305,309`. Treat "lockedRouteFamily is authoritative everywhere" as unverified until these are fixed — do not assume this rule is fully applied just because some sites are correct.
