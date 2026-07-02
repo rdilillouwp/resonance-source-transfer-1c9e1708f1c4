@@ -21,3 +21,6 @@ For any failing suite not caused by your diff, two checks together are conclusiv
 
 ## Known pre-existing failing suites (as of 2026-07-02, ~44 tests)
 synthesis-telemetry ×8, stop-ship-regression ×2 (stale resolveRouteFamily tests); personal-advisory-fallback ×6 (mock lacks storage.mergeRoutingDecisionTrace); personal-advisory-quality-gate-2010 B-6 ×1; output-integrity-gate ×3; prompt-composition-manifest-1769 ×6; resolve-canonical-route-authority ×2; provisional-baseline-fallback ×2; public-answer-corruption-guard ×2; retry-manager-transient-floor ×7–9 (stale vs 60s backoff floor); terminal-state-vocabulary ×2 (stale vs grounded_certified); watchdog-publication-closure-1630 ×1; recovery-codes-security ×8 + native abort.
+
+## pkill self-kill trap
+`pkill -f vitest` (or any pattern appearing literally in your own command line, e.g. `npx vitest` later in the same compound command) SIGTERMs your own bash tool session → exit 143 with no output. Kill orphans in a SEPARATE tool call from the launch, or skip the kill. A single-file vitest run finishes in ~2-5s foreground; the 120s window is only a problem for multi-file runs.

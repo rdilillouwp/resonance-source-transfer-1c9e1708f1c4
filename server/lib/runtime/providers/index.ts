@@ -496,6 +496,10 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         // dispatchProviderCall does not need to re-derive the model.
         ? () => dispatchProviderCall(options, finalModel)
         : () => withConcurrencyThrottle(() => dispatchProviderCall(options, finalModel), { sessionId: options.sessionId }),
+      // Task #2231 (R5) — session-scope the in-flight key so identical
+      // concurrent calls from different sessions never share an upstream
+      // execution. Missing sessionId fails closed inside the coalescer.
+      options.sessionId,
     );
     return outcome.result;
   } finally {

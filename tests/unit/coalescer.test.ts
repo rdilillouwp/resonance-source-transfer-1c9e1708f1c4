@@ -21,6 +21,10 @@ import { __resetFeatureFlagCacheForTests } from "../../server/lib/runtime/featur
 import type { ModelCallResult } from "../../server/lib/runtime/providers/openai";
 import type { ModelMessage } from "../../server/lib/runtime/providers/openai";
 
+// Task #2231 (R5) — coalescing is session-scoped; every test that expects
+// coalescing must pin its calls to one session scope.
+const TEST_SCOPE = 101;
+
 function makeResult(output: string): ModelCallResult {
   return {
     output,
@@ -190,9 +194,9 @@ describe("coalesceInFlight — correctness", () => {
       return new Promise<ModelCallResult>((r) => { resolve = r; });
     };
 
-    const p1 = coalesceInFlight(fp, exec);
-    const p2 = coalesceInFlight(fp, exec);
-    const p3 = coalesceInFlight(fp, exec);
+    const p1 = coalesceInFlight(fp, exec, TEST_SCOPE);
+    const p2 = coalesceInFlight(fp, exec, TEST_SCOPE);
+    const p3 = coalesceInFlight(fp, exec, TEST_SCOPE);
 
     expect(getInFlightCount()).toBe(1);
     resolve(makeResult("ok"));
@@ -219,8 +223,8 @@ describe("coalesceInFlight — correctness", () => {
     const fpB = fpFor([{ role: "user", content: "beta" }]);
     let aCount = 0, bCount = 0;
 
-    const pA = coalesceInFlight(fpA, async () => { aCount++; return makeResult("A"); });
-    const pB = coalesceInFlight(fpB, async () => { bCount++; return makeResult("B"); });
+    const pA = coalesceInFlight(fpA, async () => { aCount++; return makeResult("A"); }, TEST_SCOPE);
+    const pB = coalesceInFlight(fpB, async () => { bCount++; return makeResult("B"); }, TEST_SCOPE);
     const [rA, rB] = await Promise.all([pA, pB]);
 
     expect(aCount).toBe(1);
@@ -238,8 +242,8 @@ describe("coalesceInFlight — correctness", () => {
     const fpB = fpFor(messages, { model: "gpt-5.1" });
     let count = 0;
     await Promise.all([
-      coalesceInFlight(fpA, async () => { count++; return makeResult("a"); }),
-      coalesceInFlight(fpB, async () => { count++; return makeResult("b"); }),
+      coalesceInFlight(fpA, async () => { count++; return makeResult("a"); }, TEST_SCOPE),
+      coalesceInFlight(fpB, async () => { count++; return makeResult("b"); }, TEST_SCOPE),
     ]);
     expect(count).toBe(2);
   });
@@ -252,8 +256,8 @@ describe("coalesceInFlight — correctness", () => {
     const promise = new Promise<ModelCallResult>((res, rej) => { resolve = res; reject = rej; });
     const exec = () => promise;
 
-    const p1 = coalesceInFlight(fp, exec);
-    const p2 = coalesceInFlight(fp, exec);
+    const p1 = coalesceInFlight(fp, exec, TEST_SCOPE);
+    const p2 = coalesceInFlight(fp, exec, TEST_SCOPE);
     reject(err);
     void resolve;
 
@@ -266,9 +270,9 @@ describe("coalesceInFlight — correctness", () => {
     let calls = 0;
     const exec = async () => { calls++; return makeResult("x"); };
 
-    await coalesceInFlight(fp, exec);
+    await coalesceInFlight(fp, exec, TEST_SCOPE);
     expect(getInFlightCount()).toBe(0);
-    await coalesceInFlight(fp, exec);
+    await coalesceInFlight(fp, exec, TEST_SCOPE);
     expect(calls).toBe(2);
   });
 
@@ -281,9 +285,9 @@ describe("coalesceInFlight — correctness", () => {
       return makeResult("ok");
     };
 
-    await expect(coalesceInFlight(fp, exec)).rejects.toThrow("boom");
+    await expect(coalesceInFlight(fp, exec, TEST_SCOPE)).rejects.toThrow("boom");
     expect(getInFlightCount()).toBe(0);
-    const r = await coalesceInFlight(fp, exec);
+    const r = await coalesceInFlight(fp, exec, TEST_SCOPE);
     expect(r.result.output).toBe("ok");
     expect(calls).toBe(2);
   });
@@ -301,8 +305,8 @@ describe("coalesceInFlight — kill switch", () => {
       return new Promise<ModelCallResult>((r) => { resolvers.push(r); });
     };
 
-    const p1 = coalesceInFlight(fp, exec);
-    const p2 = coalesceInFlight(fp, exec);
+    const p1 = coalesceInFlight(fp, exec, TEST_SCOPE);
+    const p2 = coalesceInFlight(fp, exec, TEST_SCOPE);
     expect(calls).toBe(2);
 
     // Each independent in-flight has its own resolver — settle both.
@@ -318,8 +322,8 @@ describe("coalesceInFlight — kill switch", () => {
     const fp = fpFor([{ role: "user", content: "x" }]);
     let calls = 0;
     await Promise.all([
-      coalesceInFlight(fp, async () => { calls++; return makeResult("a"); }),
-      coalesceInFlight(fp, async () => { calls++; return makeResult("b"); }),
+      coalesceInFlight(fp, async () => { calls++; return makeResult("a"); }, TEST_SCOPE),
+      coalesceInFlight(fp, async () => { calls++; return makeResult("b"); }, TEST_SCOPE),
     ]);
     expect(calls).toBe(2);
   });
@@ -332,10 +336,10 @@ describe("coalesceInFlight — observability", () => {
     const exec = () => new Promise<ModelCallResult>((r) => { resolve = r; });
 
     const ps = [
-      coalesceInFlight(fp, exec),
-      coalesceInFlight(fp, exec),
-      coalesceInFlight(fp, exec),
-      coalesceInFlight(fp, exec),
+      coalesceInFlight(fp, exec, TEST_SCOPE),
+      coalesceInFlight(fp, exec, TEST_SCOPE),
+      coalesceInFlight(fp, exec, TEST_SCOPE),
+      coalesceInFlight(fp, exec, TEST_SCOPE),
     ];
     resolve(makeResult("ok"));
     await Promise.all(ps);
@@ -357,8 +361,8 @@ describe("coalesceInFlight — observability", () => {
       const fp = fpFor([{ role: "user", content: "telem" }], { phaseId: "phase_x" });
       let resolve: (v: ModelCallResult) => void = () => {};
       const exec = () => new Promise<ModelCallResult>((r) => { resolve = r; });
-      const p1 = coalesceInFlight(fp, exec);
-      const p2 = coalesceInFlight(fp, exec);
+      const p1 = coalesceInFlight(fp, exec, TEST_SCOPE);
+      const p2 = coalesceInFlight(fp, exec, TEST_SCOPE);
       resolve(makeResult("ok"));
       await Promise.all([p1, p2]);
     } finally {
@@ -389,5 +393,139 @@ describe("coalesceInFlight — observability", () => {
     expect(calls).toBe(1);
     const m = getCoalescerMetrics();
     expect(m.unfingerprintedBypassed).toBe(1);
+  });
+});
+
+// Task #2231 (R5) — no cross-session reuse. The in-flight key includes the
+// caller's session scope; identical concurrent requests from two DIFFERENT
+// sessions must never share an upstream execution.
+describe("coalesceInFlight — session scoping (Task #2231 R5)", () => {
+  beforeEach(() => {
+    delete process.env.REAL_WORK_REEARN_V1;
+  });
+
+  afterEach(() => {
+    delete process.env.REAL_WORK_REEARN_V1;
+  });
+
+  it("does NOT coalesce identical fingerprints across different sessions", async () => {
+    const fp = fpFor([{ role: "user", content: "same prompt" }]);
+    let calls = 0;
+    const resolvers: Array<(v: ModelCallResult) => void> = [];
+    const exec = () => {
+      calls++;
+      return new Promise<ModelCallResult>((r) => { resolvers.push(r); });
+    };
+
+    const p1 = coalesceInFlight(fp, exec, 111);
+    const p2 = coalesceInFlight(fp, exec, 222);
+    // Two distinct sessions → two independent upstream executions.
+    expect(calls).toBe(2);
+    expect(getInFlightCount()).toBe(2);
+
+    resolvers.forEach((r) => r(makeResult("ok")));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.coalesced).toBe(false);
+    expect(r2.coalesced).toBe(false);
+    const m = getCoalescerMetrics();
+    expect(m.coalescedWaiters).toBe(0);
+    expect(m.originatorCalls).toBe(2);
+  });
+
+  it("still coalesces identical in-flight duplicates within the SAME session", async () => {
+    const fp = fpFor([{ role: "user", content: "same prompt" }]);
+    let calls = 0;
+    let resolve: (v: ModelCallResult) => void = () => {};
+    const exec = () => {
+      calls++;
+      return new Promise<ModelCallResult>((r) => { resolve = r; });
+    };
+
+    const p1 = coalesceInFlight(fp, exec, 333);
+    const p2 = coalesceInFlight(fp, exec, 333);
+    expect(calls).toBe(1);
+
+    resolve(makeResult("ok"));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.coalesced).toBe(false);
+    expect(r2.coalesced).toBe(true);
+    expect(r2.result.output).toBe("ok");
+  });
+
+  it("string and numeric scopes are distinct sessions", async () => {
+    const fp = fpFor([{ role: "user", content: "scope types" }]);
+    let calls = 0;
+    const resolvers: Array<(v: ModelCallResult) => void> = [];
+    const exec = () => {
+      calls++;
+      return new Promise<ModelCallResult>((r) => { resolvers.push(r); });
+    };
+
+    const p1 = coalesceInFlight(fp, exec, "sess-a");
+    const p2 = coalesceInFlight(fp, exec, "sess-b");
+    expect(calls).toBe(2);
+    resolvers.forEach((r) => r(makeResult("ok")));
+    await Promise.all([p1, p2]);
+  });
+
+  it("fails closed: a call with NO session scope bypasses coalescing entirely", async () => {
+    const fp = fpFor([{ role: "user", content: "unscoped" }]);
+    let calls = 0;
+    // Two unscoped calls with identical fingerprints — neither may join
+    // or seed a shared execution (no anonymous shared bucket).
+    await Promise.all([
+      coalesceInFlight(fp, async () => { calls++; return makeResult("a"); }),
+      coalesceInFlight(fp, async () => { calls++; return makeResult("b"); }),
+    ]);
+    expect(calls).toBe(2);
+    const m = getCoalescerMetrics();
+    expect(m.unscopedBypassed).toBe(2);
+    expect(m.coalescedWaiters).toBe(0);
+    expect(getInFlightCount()).toBe(0);
+  });
+
+  it("an unscoped call never joins an existing same-fingerprint in-flight entry", async () => {
+    const fp = fpFor([{ role: "user", content: "mixed" }]);
+    let calls = 0;
+    let resolve: (v: ModelCallResult) => void = () => {};
+    const scoped = coalesceInFlight(fp, () => {
+      calls++;
+      return new Promise<ModelCallResult>((r) => { resolve = r; });
+    }, 444);
+    expect(getInFlightCount()).toBe(1);
+
+    const unscoped = await coalesceInFlight(fp, async () => { calls++; return makeResult("independent"); });
+    expect(unscoped.coalesced).toBe(false);
+    expect(unscoped.result.output).toBe("independent");
+    expect(calls).toBe(2);
+
+    resolve(makeResult("scoped"));
+    const r = await scoped;
+    expect(r.result.output).toBe("scoped");
+  });
+
+  it("kill switch REAL_WORK_REEARN_V1=0 restores legacy fingerprint-only coalescing", async () => {
+    process.env.REAL_WORK_REEARN_V1 = "0";
+    const fp = fpFor([{ role: "user", content: "legacy" }]);
+    let calls = 0;
+    let resolve: (v: ModelCallResult) => void = () => {};
+    const exec = () => {
+      calls++;
+      return new Promise<ModelCallResult>((r) => { resolve = r; });
+    };
+
+    // Different sessions AND an unscoped call all share the legacy key.
+    const p1 = coalesceInFlight(fp, exec, 555);
+    const p2 = coalesceInFlight(fp, exec, 666);
+    const p3 = coalesceInFlight(fp, exec);
+    expect(calls).toBe(1);
+
+    resolve(makeResult("legacy"));
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+    expect(r1.coalesced).toBe(false);
+    expect(r2.coalesced).toBe(true);
+    expect(r3.coalesced).toBe(true);
+    const m = getCoalescerMetrics();
+    expect(m.unscopedBypassed).toBe(0);
   });
 });

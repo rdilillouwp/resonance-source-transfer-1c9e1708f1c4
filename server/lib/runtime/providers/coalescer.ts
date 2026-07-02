@@ -17,7 +17,7 @@
 // the coalescing layer entirely — every call launches independently.
 // See benchmarks/CONTRACT.md.
 
-import { benchKillSwitches } from "../feature-flags";
+import { benchKillSwitches, featureFlags } from "../feature-flags";
 import type { ModelCallResult } from "./openai";
 import type { ProviderRequestFingerprint } from "./request-fingerprint";
 import { resolveCoalescerEvictionMs } from "./keepalive-transport";
@@ -59,6 +59,14 @@ export interface CoalescerMetrics {
   killSwitchBypassed: number;
   /** Calls that bypassed coalescing because no fingerprint was supplied. */
   unfingerprintedBypassed: number;
+  /**
+   * Task #2231 (R5) — calls that bypassed coalescing because no session
+   * scope was supplied while realWorkReearnV1 is active. Fail-closed:
+   * a call whose session identity is unknown must never join (or seed)
+   * a shared in-flight execution, or one session's result could be
+   * served to another.
+   */
+  unscopedBypassed: number;
 }
 
 const metrics: CoalescerMetrics = {
@@ -69,6 +77,7 @@ const metrics: CoalescerMetrics = {
   maxWaitersForOneExecution: 0,
   killSwitchBypassed: 0,
   unfingerprintedBypassed: 0,
+  unscopedBypassed: 0,
 };
 
 export function getCoalescerMetrics(): CoalescerMetrics {
@@ -83,6 +92,7 @@ export function resetCoalescerMetrics(): void {
   metrics.maxWaitersForOneExecution = 0;
   metrics.killSwitchBypassed = 0;
   metrics.unfingerprintedBypassed = 0;
+  metrics.unscopedBypassed = 0;
 }
 
 export function getInFlightCount(): number {
@@ -149,12 +159,22 @@ export interface CoalesceOutcome {
 }
 
 /**
- * Run `executor` under in-flight coalescing keyed by `fingerprint.hash`.
+ * Run `executor` under in-flight coalescing keyed by `fingerprint.hash`,
+ * scoped to `sessionScope`.
  *
- * If a prior in-flight execution exists for the same fingerprint, this
- * call joins it as a waiter and resolves with the same result (or fails
- * with the same error). Otherwise, this call becomes the originator and
- * runs `executor` exactly once.
+ * If a prior in-flight execution exists for the same fingerprint within
+ * the same session scope, this call joins it as a waiter and resolves
+ * with the same result (or fails with the same error). Otherwise, this
+ * call becomes the originator and runs `executor` exactly once.
+ *
+ * Task #2231 (R5) — no cross-session reuse. When `realWorkReearnV1` is
+ * active, the in-flight key includes the caller's session scope, so
+ * byte-identical concurrent requests from two DIFFERENT sessions never
+ * share an upstream execution. Calls with no session identity
+ * (`sessionScope` null/undefined) fail closed: they bypass coalescing
+ * entirely rather than pooling into a shared anonymous bucket. Kill
+ * switch `REAL_WORK_REEARN_V1=0` restores the legacy process-global
+ * fingerprint-only key.
  *
  * The originator's promise is removed from the in-flight map as soon as
  * it settles, so coalescing never spans across logically distinct calls
@@ -164,6 +184,7 @@ export interface CoalesceOutcome {
 export async function coalesceInFlight(
   fingerprint: ProviderRequestFingerprint | null,
   executor: () => Promise<ModelCallResult>,
+  sessionScope?: number | string | null,
 ): Promise<CoalesceOutcome> {
   metrics.totalCalls++;
 
@@ -186,7 +207,24 @@ export async function coalesceInFlight(
     };
   }
 
-  const key = fingerprint.hash;
+  const sessionScoping = featureFlags.realWorkReearnV1;
+  if (sessionScoping && (sessionScope === null || sessionScope === undefined)) {
+    // Task #2231 (R5) fail-closed: unknown session identity must never
+    // join or seed a shared in-flight execution.
+    metrics.unscopedBypassed++;
+    metrics.originatorCalls++;
+    const result = await executor();
+    return {
+      result,
+      coalesced: false,
+      coalescedWaiterCount: 0,
+      fingerprintHash: fingerprint.hash,
+    };
+  }
+
+  const key = sessionScoping
+    ? `s:${String(sessionScope)}|${fingerprint.hash}`
+    : fingerprint.hash;
   const existing = inFlight.get(key);
   if (existing) {
     existing.waiters++;
