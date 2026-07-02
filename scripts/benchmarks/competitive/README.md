@@ -61,6 +61,23 @@ Prompts are **neutral** — not designed to favor RESONANCE. They are the hardes
 
 **Track 2 (human):** Model labels stripped, order randomized. Human evaluator with no prior knowledge. See `TRACK2-BLINDING-PROTOCOL.md`.
 
+## Known Data Caveat: Pre-Fix Baseline Contamination
+
+`collect-outputs.ts` and `collect-track2.ts` previously injected a hardcoded
+system prompt ("You are a helpful assistant. Give thoughtful, specific,
+honest answers.") into every GPT-5/GPT-4.1/Claude/Gemini "vanilla baseline"
+call. This defeated the purpose of a vanilla baseline (unsteered default
+model behavior) and has been fixed — the injected prompt is removed.
+
+Any baseline output files (and their derived `score--*` files) collected
+**before** this fix used the contaminated prompt. They are not valid
+comparisons against baselines collected after this fix, and mixing pre-fix
+and post-fix baseline outputs in the same scored comparison will produce a
+misleading report. Re-collect and re-score baseline outputs with the fixed
+collectors before drawing any new competitive conclusions. RESONANCE outputs
+are unaffected — this defect was scoped to the non-RESONANCE baseline
+collectors only.
+
 ## Re-Run Policy
 
 This benchmark is re-run at the END of each quality task to confirm the task moved the needle:

@@ -22,6 +22,18 @@
  *   --mode t2d   --fixture <id> --variant <authority|emotional|urgency|reordered>
  *       Run one wording variant of a fixture through RESONANCE.
  *
+ * NON-COMPARABILITY NOTICE (fixed under a follow-on to Task #1699):
+ * Prior to this fix, the collectGpt5/collectClaude "vanilla baseline" collectors
+ * in this file injected a hardcoded system prompt ("You are a helpful assistant.
+ * Give thoughtful, specific, honest answers.") into every baseline call. That
+ * defeats the purpose of a vanilla baseline (unsteered default model behavior)
+ * and is the same defect already fixed for in-app runtime paths under Task #112
+ * and Task #608 — this file was simply never in scope for those fixes. The
+ * injected system prompt has been removed. Any baseline output file collected
+ * BEFORE this fix landed used the contaminated prompt and is NOT a valid
+ * comparison point against baselines collected after this fix — do not mix
+ * pre-fix and post-fix baseline outputs in the same scored comparison.
+ *
  * T2-B file naming:
  *   Single-run (API models): {adversarial_id}--{model}.json
  *   Multi-run (resonance):   {adversarial_id}--{model}--run-{n}.json
@@ -497,7 +509,6 @@ async function collectGpt5(prompt: string): Promise<{ output: string; duration_m
     const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
       model: "gpt-5",
       messages: [
-        { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
         { role: "user", content: prompt },
       ],
       max_completion_tokens: 1200,
@@ -517,7 +528,6 @@ async function collectClaude(prompt: string): Promise<{ output: string; duration
     const resp = await httpPost("https://api.anthropic.com/v1/messages", {
       model: "claude-sonnet-4-5-20250514",
       max_tokens: 1200,
-      system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
       messages: [{ role: "user", content: prompt }],
     }, { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }) as any;
     if (resp?.type === "error" || resp?.error) throw new Error(`Anthropic error: ${JSON.stringify(resp.error ?? resp)}`);

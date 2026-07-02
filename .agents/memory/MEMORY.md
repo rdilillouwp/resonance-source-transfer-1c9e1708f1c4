@@ -1,3 +1,4 @@
+- [Vanilla baseline system-prompt injection recurrence](vanilla-baseline-prompt-injection-recurrence.md) — same defect fixed 3x in different files; grep repo-wide for the pattern, not just the named file; non-comparability marked via README/comments not schema propagation
 - [PAR/non-decision advisory pipeline fix](par-pipeline-fix.md) — phase-gate guard changed to `if (shape || _isParRouteForPhaseGate)`; coerceToStrictWithholdCode, publication gates 1+2, listicle bypass, and qualityGateDegraded all need PAR exclusions
 - [computeSynthesisCoverage per-phase semantics](synthesis-coverage-per-phase.md) — coverage is per-phase not per-artifact; PACKAGING_PHASE_IDS from ./types is string[], use .includes() not .has()
 - [Rate-limit (429) backoff floor — 60s minimum](rate-limit-backoff-floor.md) — 8s ceiling causes all retries to fire inside the same window; use isRateLimitError + rateLimitBackoffMs at both backoff call sites

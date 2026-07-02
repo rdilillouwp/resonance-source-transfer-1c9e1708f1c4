@@ -23,6 +23,18 @@
  *
  * Outputs one JSON file per (model × fixture) pair under the output dir.
  * Existing files are skipped unless --overwrite is passed.
+ *
+ * NON-COMPARABILITY NOTICE (fixed under a follow-on to Task #1699):
+ * Prior to this fix, the GPT-5, Claude, and Gemini "vanilla baseline" collectors
+ * in this file injected a hardcoded system prompt ("You are a helpful assistant.
+ * Give thoughtful, specific, honest answers.") into every baseline call. That
+ * defeats the purpose of a vanilla baseline (unsteered default model behavior)
+ * and is the same defect already fixed for in-app runtime paths under Task #112
+ * and Task #608 — this file was simply never in scope for those fixes. The
+ * injected system prompt has been removed. Any baseline output file collected
+ * BEFORE this fix landed used the contaminated prompt and is NOT a valid
+ * comparison point against baselines collected after this fix — do not mix
+ * pre-fix and post-fix baseline outputs in the same scored comparison.
  */
 
 import * as fs from "fs";
@@ -567,7 +579,6 @@ async function collectGpt5(fixture: CompetitiveFixture): Promise<ModelOutput> {
     const resp = await httpPost(gpt5Url, {
       model: "gpt-5",
       messages: [
-        { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
         { role: "user", content: fixture.prompt },
       ],
       max_completion_tokens: 4096,
@@ -601,7 +612,6 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
     const resp = await httpPost("https://api.anthropic.com/v1/messages", {
       model: "claude-sonnet-4-5-20250929",
       max_tokens: 1200,
-      system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
       messages: [{ role: "user", content: fixture.prompt }],
     }, {
       "x-api-key": apiKey,
@@ -640,7 +650,6 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
       {
         contents: [{ parts: [{ text: fixture.prompt }] }],
-        systemInstruction: { parts: [{ text: "You are a helpful assistant. Give thoughtful, specific, honest answers." }] },
         // No explicit temperature set — use Gemini's model default for competitive
         // fairness. GPT-5 and Claude Sonnet collectors also omit temperature, so all
         // three competitors run at their respective model defaults. Setting temperature
