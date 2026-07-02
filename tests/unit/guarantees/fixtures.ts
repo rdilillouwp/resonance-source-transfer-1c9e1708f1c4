@@ -101,13 +101,18 @@ export function cleanTrustAi(): Record<string, unknown> {
   };
 }
 
-/** A throwing AI proxy — every property access raises. Drives the resolver's
- *  fail-closed branch (trust-extraction failure). */
+/** A throwing AI proxy — property accesses on trust-signal fields raise,
+ *  driving the resolver's fail-closed branch. Non-trust fields accessed
+ *  outside the trust-extraction try/catch (lockedRouteFamily) return
+ *  undefined so the resolver can reach decidePublicationState and apply
+ *  the fail-closed certForbidden/forceDeg flags set by the catch blocks. */
 export function throwingAi(): Record<string, unknown> {
+  const NON_THROWING = new Set(["lockedRouteFamily"]);
   return new Proxy(
     {},
     {
-      get() {
+      get(_target, prop: string | symbol) {
+        if (typeof prop === "string" && NON_THROWING.has(prop)) return undefined;
         throw new Error("simulated trust-extraction failure (guarantees harness)");
       },
       has() {

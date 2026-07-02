@@ -57,7 +57,7 @@ function inputs(
 
 function tuple(r: ReturnType<typeof resolveCanonicalPublication>) {
   return {
-    publicationState: r.publicationState,
+    publicationState: r.decision.state,
     finalStatus: r.finalStatus,
     outputStatus: r.outputStatus,
   };
@@ -85,8 +85,8 @@ describe("G9/P1 — one flipped trust signal changes the published label for ide
   it("differential: the ONLY changed input is the trust signal — and the label moves with it", () => {
     const clean = resolveCanonicalPublication(inputs(cleanTrustAi(), SUBSTANTIVE_OUTPUT));
     const degraded = resolveCanonicalPublication(inputs(adversarialFailedAi(), SUBSTANTIVE_OUTPUT));
-    expect(clean.publicationState).toBe("certified");
-    expect(degraded.publicationState).not.toBe("certified");
+    expect(clean.decision.state).toBe("certified");
+    expect(degraded.decision.state).not.toBe("certified");
   });
 
   it("trust-degraded with NO substantive output → withheld (nothing releasable, not even advisory)", () => {
@@ -120,7 +120,7 @@ describe("G9/P2 — the resolver is pure, deterministic, and fail-closed", () =>
 
   it("trust-extraction FAILURE with no substantive output → withheld", () => {
     const r = resolveCanonicalPublication(inputs(throwingAi(), SHORT_OUTPUT));
-    expect(r.publicationState).toBe("withheld");
+    expect(r.decision.state).toBe("withheld");
   });
 
   it("cross-case invariant: NO degraded or fail-closed case ever resolves to certified", () => {
@@ -131,7 +131,7 @@ describe("G9/P2 — the resolver is pure, deterministic, and fail-closed", () =>
       resolveCanonicalPublication(inputs(throwingAi(), SHORT_OUTPUT)),
     ];
     for (const r of cases) {
-      expect(r.publicationState).not.toBe("certified");
+      expect(r.decision.state).not.toBe("certified");
     }
   });
 });

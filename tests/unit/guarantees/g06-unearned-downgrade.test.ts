@@ -40,15 +40,19 @@ describe("G6/P1 — unearned rewrite strips definitive language", () => {
     expect(out).not.toMatch(/\brecommended\b/i);
     expect(out).not.toMatch(/\bbest option\b/i);
     expect(out).not.toMatch(/\bshould\b/i);
-    expect(out).toMatch(/tentatively considered/);
-    expect(out).toMatch(/tentative option/);
+    // "recommendation" → "tentative consideration" in the Analysis section (outside the replaced block)
+    expect(out).toMatch(/tentative consideration/);
+    // "should" → "may" in the Analysis section
     expect(out).toMatch(/\bmay\b/);
+    // The exec-brief block is replaced wholesale — no recommendation language survives it
+    expect(out).toMatch(/No definitive recommendation can be made/);
   });
 
   it("removes every high-confidence claim", () => {
     const out = rewriteToAdvisory(CERTIFIED_STYLE_BODY, "low");
     expect(out).not.toMatch(/\bhigh confidence\b/i);
-    expect(out).toMatch(/low confidence/i);
+    // The confidence block is replaced wholesale with the insufficient-confidence template
+    expect(out).toMatch(/Confidence is insufficient for a definitive recommendation/);
   });
 
   it("replaces the executive brief with explicit no-recommendation framing", () => {
