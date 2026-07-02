@@ -760,6 +760,63 @@ async function predictVerifiedPhaseRescue(args: {
   return { willFire: true, body: trimmed };
 }
 
+// ── Task #2244: emergency synthesis-contract decision helpers ──────────────
+//
+// Extracted from the emergency-completion contract inside `finalizeSession`
+// so the entry-gate and seed-selection logic can be unit-tested directly.
+// Behavior/thresholds are unchanged from what was previously inlined at the
+// call site — see the comment above the `_emergencyContractNeeded` usage.
+
+/**
+ * Same substantive floor the persist boundary enforces for advisory bodies
+ * (PUBLICATION_COLLAPSE_FLOOR in persist-terminal-outcome.ts). Kept as a
+ * local constant here (not imported) to avoid coupling this narrow decision
+ * helper to that module's other exports; the value must stay in sync with
+ * PUBLICATION_COLLAPSE_FLOOR.
+ */
+export const EMERGENCY_CONTRACT_SUBSTANTIVE_FLOOR = 750;
+
+/**
+ * Returns true when the emergency synthesis-completion contract must run.
+ *
+ * Task #2244 fix: previously this only checked `!existingSynthesizedOutput`
+ * (a truthy check), which let a short-but-nonempty body — e.g. the
+ * personal_advisory_reflection (grief/reflective) quality gate's degraded
+ * fallback, which can be as little as ~150-250 chars when its LLM expansion
+ * pass fails — bypass the entire contract, including the 750-char
+ * publication-collapse floor guard. The contract must also fire whenever an
+ * existing body is present but below that same substantive floor.
+ */
+export function shouldEnforceEmergencySynthesisContract(
+  existingSynthesizedOutput: string | null | undefined,
+  synthSkippedMinimalContext: boolean,
+): boolean {
+  const trimmedLength =
+    typeof existingSynthesizedOutput === "string" ? existingSynthesizedOutput.trim().length : 0;
+  return (
+    (trimmedLength === 0 || trimmedLength < EMERGENCY_CONTRACT_SUBSTANTIVE_FLOOR) &&
+    !synthSkippedMinimalContext
+  );
+}
+
+/**
+ * Selects the initial seed for `emergencyOutput` from any existing
+ * synthesized output. Task #2244: an existing short-but-real synthesized
+ * body (>= 100 chars) is the actual degraded synthesis result — e.g. the
+ * advisory quality gate's listicle-stripped fallback — not a raw
+ * intermediate phase artifact, so it is preserved and supplemented up to the
+ * floor rather than discarded in favor of `lastPhaseOutput`/boilerplate.
+ * Returns "" when there is no existing body of at least 100 chars, in which
+ * case the caller falls through to the pre-existing lastPhaseOutput /
+ * standardOutput / generic-notice chain unchanged.
+ */
+export function selectEmergencyOutputSeed(
+  existingSynthesizedOutput: string | null | undefined,
+): string {
+  const trimmed = typeof existingSynthesizedOutput === "string" ? existingSynthesizedOutput.trim() : "";
+  return trimmed.length >= 100 ? trimmed : "";
+}
+
 export async function finalizeSession(
   sessionId: number,
   userInput: string,
@@ -4664,8 +4721,29 @@ Return ONLY the question text, nothing else.`,
     }
   }
 
-  if (!postSynthSession?.synthesizedOutput && !_synthSkippedMinimalContext) {
-    console.warn(`[SYNTHESIS-CONTRACT] Session ${sessionId}: No synthesized output after all recovery steps. Enforcing completion contract...`);
+  // Task #2244: the emergency-completion contract previously fired ONLY when
+  // synthesizedOutput was completely falsy (null/empty string). A short-but-nonempty
+  // body — e.g. the personal_advisory_reflection (grief/reflective) quality gate's
+  // deterministic degraded fallback, which can return as little as ~150-250 chars
+  // when its LLM expansion pass fails — made this truthy check pass, silently
+  // skipping the ENTIRE emergency contract (including the 750-char
+  // publication-collapse floor guard below) and shipping a near-empty advisory
+  // body as if synthesis had produced substantive output. The contract must also
+  // fire when a body exists but falls below that same substantive floor so the
+  // floor guard actually runs for these degraded-but-nonempty cases.
+  //
+  // Decision logic is factored into named, exported helpers (below the function
+  // that owns this block) purely so it can be unit-tested directly — the control
+  // flow and thresholds are unchanged from what was inlined here.
+  const _emergencyContractExistingSynthOut =
+    typeof postSynthSession?.synthesizedOutput === "string" ? postSynthSession.synthesizedOutput : "";
+  const _emergencyContractNeeded = shouldEnforceEmergencySynthesisContract(
+    _emergencyContractExistingSynthOut,
+    _synthSkippedMinimalContext,
+  );
+
+  if (_emergencyContractNeeded) {
+    console.warn(`[SYNTHESIS-CONTRACT] Session ${sessionId}: No substantive synthesized output after all recovery steps (existing length=${_emergencyContractExistingSynthOut.trim().length}). Enforcing completion contract...`);
     try {
       const contractLogs = await storage.getAuditLogs(sessionId);
       const contractPassed = contractLogs
@@ -4680,8 +4758,13 @@ Return ONLY the question text, nothing else.`,
 
       const truncatedQuestion = (userInput || "").slice(0, 200);
 
-      let emergencyOutput = "";
-      if (lastPhaseOutput.length > 100) {
+      // Task #2244: prefer the existing (short but real) synthesized output as the
+      // emergency-output seed over the raw last-phase output — it is the actual
+      // degraded synthesis result (e.g. the advisory quality gate's stripped
+      // fallback), not a raw intermediate phase artifact, so it should be preserved
+      // and supplemented up to the floor rather than discarded.
+      let emergencyOutput = selectEmergencyOutputSeed(_emergencyContractExistingSynthOut);
+      if (emergencyOutput.length < 100 && lastPhaseOutput.length > 100) {
         emergencyOutput = lastPhaseOutput
           .replace(/^[-*]\s*(Evaluated conclusion|Assembled final package|Below is the assembled)[^\n]*/gim, "")
           .replace(/^[-*]\s*(Block \d+|Section \d+|Phase [IVXLCDM]+)[^\n]*/gim, "")
@@ -4744,6 +4827,7 @@ Return ONLY the question text, nothing else.`,
       }
 
       const emergencySource =
+        _emergencyContractExistingSynthOut.length >= 100 && emergencyOutput.startsWith(_emergencyContractExistingSynthOut) ? "existing_synthesized_output" :
         emergencyOutput === postSynthSession?.standardOutput ? "standard_output" :
         lastPhaseOutput.length > 100 && emergencyOutput.length >= 100 && emergencyOutput !== postSynthSession?.standardOutput ? "last_phase_stripped" :
         emergencyOutput.includes("Advisory Notice — Analysis Incomplete") || emergencyOutput.includes("was received and processing was attempted") ? "session_specific_fallback" :
