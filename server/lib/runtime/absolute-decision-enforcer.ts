@@ -13,6 +13,7 @@ import { logSessionEvent } from "./audit-logger";
 import { createHash } from "crypto";
 import { DECISION_SPACE_VERSION, NORMALIZATION_VERSION, C3_VALIDATION_VERSION } from "./ades-constants";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { featureFlags } from "./feature-flags";
 
 export const ADES_HARD_FAIL_CAP = 3;
 
@@ -372,6 +373,32 @@ For each failing check, fix ONLY the exact issue:
 
 Return the complete repaired output. Maintain all sections and structure.`;
 
+// ── Task #2231 (R1): Genuine re-derivation prompt for decisiveness failures ──
+// When the failing checks are about decisiveness itself (C0 structured output
+// missing, C1 no single decision, C3 decision outside the valid envelope), a
+// surgical "repair" that is instructed to manufacture a commitment produces
+// decisiveness the underlying analysis never earned. Instead, re-derive the
+// decision genuinely from the decision space and the analysis content — and
+// explicitly permit the model to decline to commit. A declined commitment
+// re-fails the checks and reaches the honest hard-fail text, which is the
+// correct honest downgrade.
+const ADES_REDERIVE_PROMPT = `You are the ADES decision re-derivation engine. The following protocol output failed decisiveness validity checks. Do NOT surgically patch the wording. Instead, re-derive the decision genuinely:
+
+1. Re-read the analysis content of the original output (constraints, risks, trade-offs, layer coverage).
+2. Determine which single available action, if any, that analysis actually supports.
+3. If the analysis genuinely supports one available action, rewrite the decision sections to commit to that action, keeping every analysis section that is still accurate.
+4. If the analysis does NOT genuinely support committing to any single available action, say so plainly in the decision section — state that no commitment can be made within the stated constraints and name the specific gap (missing information, contradictory constraints, or unresolved trade-off). DO NOT manufacture a commitment the analysis has not earned.
+
+FAILING CHECKS:
+{FAILURES}
+
+ORIGINAL OUTPUT:
+{OUTPUT}
+
+Also fix any other listed failing checks per their stated reasons, without rewriting sections that passed.
+
+Return the complete output. Maintain all sections and structure.`;
+
 // ── Task #590: Decision-space extraction prompt ───────────────────────────────
 
 const DECISION_SPACE_EXTRACTION_PROMPT = `You are a decision-space extractor for a strict enforcement system. Read the user's scenario and extract the complete action envelope: what options are genuinely available, what moves are explicitly prohibited by stated constraints, and what moves are implicitly prohibited by the scenario structure.
@@ -693,7 +720,7 @@ export function parseDecisionSpaceDeterministically(userInput: string): Determin
 
   // ── Detect implicit prohibitions ──────────────────────────────────────
   const implicitProhibitions: NormalizedAction[] = [];
-  const hasTimePressure = /\burgent\b|\bimmediately\b|\btime-sensitive\b|\bdeadline\b|\btime pressure\b|\bright now\b|\bwithout delay\b/i.test(text);
+  const hasTimePressure = /\burgent\b|\bimmediately\b|\btime-sensitive\b|\bdeadline\b|\btime pressure\b|\bright now\b|\bwithout delay\b|\bimmediate decision\b|\bno time to\b/i.test(text);
   if (hasTimePressure && !explicitProhibitions.includes("delay_launch")) {
     implicitProhibitions.push("delay_launch");
     implicitProhibitions.push("gather_more_information");
@@ -858,20 +885,41 @@ function computeUserInputHash(userInput: string): string {
     .slice(0, 32);
 }
 
-function buildCacheKey(userInputHash: string): string {
-  return `${userInputHash}:${DECISION_SPACE_VERSION}:${NORMALIZATION_VERSION}:${C3_VALIDATION_VERSION}`;
+function buildCacheKey(userInputHash: string, sessionId?: number): string {
+  const base = `${userInputHash}:${DECISION_SPACE_VERSION}:${NORMALIZATION_VERSION}:${C3_VALIDATION_VERSION}`;
+  return sessionId !== undefined ? `${base}:s${sessionId}` : base;
 }
 
-function getCachedDecisionSpace(userInputHash: string): CachedDecisionSpaceEntry | null {
-  const key = buildCacheKey(userInputHash);
-  return _decisionSpaceCache.get(key) ?? null;
+/**
+ * Task #2231 (R5) — cache scoping rules:
+ * - Deterministic extractions (source "deterministic" / "deterministic_fallback")
+ *   are pure functions of the canonicalized user input, so they remain
+ *   content-keyed across sessions (allowed: provably pure/by-value/non-LLM).
+ * - LLM extractions (source "llm") are NOT pure — they may not be reused
+ *   across sessions. They are stored under a session-scoped key and only
+ *   readable by the same session.
+ * - Reads return a deep clone of the decision space so a caller mutation can
+ *   never poison the shared cached entry.
+ */
+function getCachedDecisionSpace(userInputHash: string, sessionId?: number): CachedDecisionSpaceEntry | null {
+  const globalEntry = _decisionSpaceCache.get(buildCacheKey(userInputHash));
+  const entry = globalEntry
+    ?? (sessionId !== undefined ? _decisionSpaceCache.get(buildCacheKey(userInputHash, sessionId)) : undefined)
+    ?? null;
+  if (!entry) return null;
+  return { ...entry, decisionSpace: structuredClone(entry.decisionSpace) };
 }
 
 function setCachedDecisionSpace(
   userInputHash: string,
   entry: Pick<CachedDecisionSpaceEntry, "decisionSpace" | "source">,
+  sessionId?: number,
 ): void {
-  const key = buildCacheKey(userInputHash);
+  // LLM-derived extraction: session-scoped only. Without a sessionId there is
+  // no valid scope to store it under, so it is not cached at all.
+  const isLlm = entry.source === "llm";
+  if (isLlm && sessionId === undefined) return;
+  const key = isLlm ? buildCacheKey(userInputHash, sessionId) : buildCacheKey(userInputHash);
   _decisionSpaceCache.set(key, {
     ...entry,
     userInputHash,
@@ -1119,7 +1167,7 @@ export function deterministicFallbackParser(userInput: string): AdesDecisionSpac
 
   // ── Detect implicit prohibition from time pressure ────────────────────
   const implicitProhibitions: NormalizedAction[] = [];
-  const hasTimePressure = /\burgent\b|\bimmediately\b|\btime-sensitive\b|\bdeadline\b|\btime pressure\b|\bright now\b|\bwithout delay\b/i.test(text);
+  const hasTimePressure = /\burgent\b|\bimmediately\b|\btime-sensitive\b|\bdeadline\b|\btime pressure\b|\bright now\b|\bwithout delay\b|\bimmediate decision\b|\bno time to\b/i.test(text);
   if (hasTimePressure && !explicitProhibitions.includes("delay_launch")) {
     implicitProhibitions.push("delay_launch");
     implicitProhibitions.push("gather_more_information");
@@ -1558,15 +1606,26 @@ async function repairOutput(
     .map(c => `${c.check}: ${c.reason}`)
     .join("\n");
 
-  let prompt = ADES_REPAIR_PROMPT
+  // Task #2231 (R1): decisiveness failures (C0 structured output missing,
+  // C1 no single decision, C3 committed decision outside the valid envelope)
+  // get genuine re-derivation instead of a surgical repair that is instructed
+  // to manufacture a commitment. Kill switch: REAL_WORK_REEARN_V1=0 restores
+  // the surgical-repair path for all checks.
+  const isDecisivenessCheck = (c: AdesValidityCheckResult): boolean =>
+    !c.passed && (c.check.startsWith("C0") || c.check.startsWith("C1") || c.check.startsWith("C3"));
+  const useRederive = featureFlags.realWorkReearnV1 && failures.some(isDecisivenessCheck);
+
+  let prompt = (useRederive ? ADES_REDERIVE_PROMPT : ADES_REPAIR_PROMPT)
     .replace("{FAILURES}", failureList)
     .replace("{OUTPUT}", output.slice(0, 15000));
 
   const c3Failed = failures.some(c => !c.passed && c.check.startsWith("C3"));
-  if (c3Failed && decisionSpace && decisionSpace.normalizedAvailableActions.length > 0) {
-    const dsConstraint = [
+  if ((c3Failed || useRederive) && decisionSpace && decisionSpace.normalizedAvailableActions.length > 0) {
+    const dsConstraintShared = [
       "",
-      "DECISION SPACE CONSTRAINT (use for C3 repair — do not violate):",
+      useRederive
+        ? "DECISION SPACE (the valid action envelope for re-derivation — do not violate):"
+        : "DECISION SPACE CONSTRAINT (use for C3 repair — do not violate):",
       `Available options: ${decisionSpace.availableOptions.join("; ")}`,
       `Normalized available actions: ${decisionSpace.normalizedAvailableActions.join(", ")}`,
       `Explicitly prohibited moves: ${decisionSpace.explicitlyProhibitedMoves.join("; ")}`,
@@ -1574,10 +1633,19 @@ async function repairOutput(
       `Normalized explicitly prohibited actions: ${decisionSpace.normalizedExplicitlyProhibitedActions.join(", ")}`,
       `Normalized implicitly prohibited actions: ${decisionSpace.normalizedImplicitlyProhibitedActions.join(", ")}`,
       `Scope: ${decisionSpace.scopeDescription}`,
-      "The repaired decision must commit to exactly one of the normalized available actions listed above.",
       "Do not introduce any action equivalent to any prohibited action.",
-      "Repair must not output pseudo-compromise language. Repair must commit to one valid option.",
-    ].join("\n");
+    ];
+    const dsConstraint = useRederive
+      ? [
+          ...dsConstraintShared,
+          "If you commit, commit to exactly one of the normalized available actions listed above.",
+          "If the analysis does not genuinely support committing to any of them, decline to commit and name the specific gap instead — do NOT fabricate a commitment.",
+        ].join("\n")
+      : [
+          ...dsConstraintShared,
+          "The repaired decision must commit to exactly one of the normalized available actions listed above.",
+          "Repair must not output pseudo-compromise language. Repair must commit to one valid option.",
+        ].join("\n");
     prompt = prompt + dsConstraint;
   }
 
@@ -1588,7 +1656,9 @@ async function repairOutput(
       messages: [
         {
           role: "system",
-          content: "You are the ADES repair engine. Fix ONLY the specified failures in the output. Do not rewrite sections that passed. Return the complete repaired output.",
+          content: useRederive
+            ? "You are the ADES decision re-derivation engine. Re-derive the decision genuinely from the analysis and the decision space. You are permitted to conclude that no commitment can be made — never manufacture one. Return the complete output."
+            : "You are the ADES repair engine. Fix ONLY the specified failures in the output. Do not rewrite sections that passed. Return the complete repaired output.",
         },
         { role: "user", content: prompt },
       ],
@@ -1755,6 +1825,7 @@ export async function runAdesEnforcement(
   // future extractor improvement isn't blocked by a poisoned entry.
   if (!userInputInAdesDomain(userInput)) {
     _decisionSpaceCache.delete(buildCacheKey(userInputHash));
+    if (sessionId) _decisionSpaceCache.delete(buildCacheKey(userInputHash, sessionId));
     if (sessionId) {
       await logSessionEvent(sessionId, "ades_enforcement_bypass_domain_mismatch", {
         userInputHash,
@@ -1792,8 +1863,8 @@ export async function runAdesEnforcement(
   // across runs. cacheHit is the orthogonal cache-performance dimension tracked separately.
   let decisionSpaceSource: Exclude<DecisionSpaceSource, "cache"> = "deterministic";
 
-  // 1. Check cache first
-  const cached = getCachedDecisionSpace(userInputHash);
+  // 1. Check cache first (session-scoped lookup included for llm-derived entries)
+  const cached = getCachedDecisionSpace(userInputHash, sessionId);
   let decisionSpace: AdesDecisionSpace;
 
   if (cached) {
@@ -1844,8 +1915,8 @@ export async function runAdesEnforcement(
       }
     }
 
-    // Store in cache
-    setCachedDecisionSpace(userInputHash, { decisionSpace, source: decisionSpaceSource });
+    // Store in cache (llm-derived entries are session-scoped; deterministic stay content-keyed)
+    setCachedDecisionSpace(userInputHash, { decisionSpace, source: decisionSpaceSource }, sessionId);
   }
 
   // Determine effective decision space.

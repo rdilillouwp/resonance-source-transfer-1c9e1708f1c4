@@ -57,6 +57,7 @@ import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import { isAnswerable, FORBIDDEN_REFUSAL_STRINGS } from "@shared/answerability";
 import { detectDecisionShape } from "@shared/decision-recovery-contract";
 import { isQuestionBlindTask1282Fallback, normalizePublicAnswerProbe } from "../../terminal-answer-guards";
+import { featureFlags } from "../feature-flags";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -644,6 +645,22 @@ function assertParFallbackInvariant(
   }
 }
 
+// Task #2231 (R2): marker line that makes the generic Task #1282 fallback an
+// HONEST non-answer. The PAR route-awareness fix (isQuestionBlindTask1282Fallback)
+// suppressed the generic template because it presented question-blind
+// boilerplate as if it were an analysis. With this notice embedded, the body
+// discloses exactly what it is ("generic decision guidance, not an analysis of
+// your specific situation"), which restores the Task #1282 guarantee for
+// answerable prompts: publish an honestly-labeled advisory, never the
+// canonical refusal envelope. The matcher itself is intentionally unchanged —
+// downstream non-answer detection (isKnownNonAnswerFinal, receipt truth
+// snapshot) must keep recognizing this body as a non-answer.
+const R2_HONEST_NON_ANSWER_MARKER = "Honest non-answer notice:";
+
+function isHonestlyLabeledNonAnswerFallback(body: string): boolean {
+  return typeof body === "string" && body.includes(R2_HONEST_NON_ANSWER_MARKER);
+}
+
 function buildAnswerabilityFallbackAdvisory(
   userInput: string,
   routeFamily?: string | null,
@@ -680,6 +697,23 @@ function buildAnswerabilityFallbackAdvisory(
     "## Advisory — Conditional Analysis",
     "",
     "_Low confidence — treat as a directional read, not a certified answer._",
+    // Task #2231 (R2): honest non-answer disclosure. When this template
+    // fires, primary synthesis (and the foreground recovery-ladder attempt,
+    // where eligible) did not produce a question-specific analysis. Say so
+    // plainly instead of presenting generic guidance as if it were an
+    // answer. Phrasing deliberately mirrors the PAR template's "did not
+    // produce a fully verified synthesis body" wording, which is already
+    // vetted against the refusal-string gates. Flag-gated with the rest of
+    // the R2 behavior. The question-blind matcher
+    // (isQuestionBlindTask1282Fallback) still matches this body (downstream
+    // non-answer detection must keep working); the marker instead grants the
+    // honest-label publish exception at the resolver's fallback guards.
+    ...(featureFlags.realWorkReearnV1
+      ? [
+          "",
+          `_${R2_HONEST_NON_ANSWER_MARKER} the system did not produce a verified, question-specific analysis in this run. What follows is generic decision guidance, not an analysis of your specific situation. Consider resubmitting for a full analysis._`,
+        ]
+      : []),
     "",
     `**Bottom line.** Proceed conditionally given the assumptions listed below${shapeHint}; hold and re-evaluate when additional context becomes available.`,
     "",
@@ -962,7 +996,9 @@ export function resolveTerminalOutcome(
           input.userInput ?? "",
           input.routeFamily,
         );
-        if (!isQuestionBlindTask1282Fallback(fallback)) {
+        // Task #2231 (R2): honestly-labeled boilerplate may publish as
+        // advisory — the honest-notice marker grants the exception.
+        if (!isQuestionBlindTask1282Fallback(fallback) || isHonestlyLabeledNonAnswerFallback(fallback)) {
           return buildOutcome({
             input,
             publicationState: "advisory",
@@ -1047,7 +1083,9 @@ export function resolveTerminalOutcome(
           input.userInput ?? "",
           input.routeFamily,
         );
-        if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
+        // Task #2231 (R2): honestly-labeled boilerplate may publish as
+        // advisory — the honest-notice marker grants the exception.
+        if (!isQuestionBlindTask1282Fallback(fallbackBody) || isHonestlyLabeledNonAnswerFallback(fallbackBody)) {
           return buildOutcome({
             input,
             publicationState: "advisory",
@@ -1099,7 +1137,9 @@ export function resolveTerminalOutcome(
           input.userInput ?? "",
           input.routeFamily,
         );
-        if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
+        // Task #2231 (R2): honestly-labeled boilerplate may publish as
+        // advisory — the honest-notice marker grants the exception.
+        if (!isQuestionBlindTask1282Fallback(fallbackBody) || isHonestlyLabeledNonAnswerFallback(fallbackBody)) {
           return buildOutcome({
             input,
             publicationState: "advisory",
@@ -1192,7 +1232,9 @@ export function resolveTerminalOutcome(
         input.userInput ?? "",
         input.routeFamily,
       );
-      if (!isQuestionBlindTask1282Fallback(fallbackBody)) {
+      // Task #2231 (R2): honestly-labeled boilerplate may publish as
+      // advisory — the honest-notice marker grants the exception.
+      if (!isQuestionBlindTask1282Fallback(fallbackBody) || isHonestlyLabeledNonAnswerFallback(fallbackBody)) {
         return buildOutcome({
           input,
           publicationState: "advisory",

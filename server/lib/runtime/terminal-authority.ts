@@ -34,6 +34,7 @@ import type { TerminalState } from "@shared/terminal-state";
 import { isTerminalOutcomeV2Enabled } from "./terminal-outcome";
 import { legacyWriteFinalizationStatusColumns } from "./terminal-outcome/legacy-fallback";
 import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
+import { featureFlags } from "./feature-flags";
 
 export type TerminalVerdict = "certified" | "advisory" | "withheld" | "failed";
 
@@ -129,37 +130,60 @@ function hasCriticalFailure(session: Session): { critical: boolean; reasons: str
  * is suppressed because "should" is natural and correct in supportive language
  * ("you should not blame yourself"). Other replacements remain active for all routes.
  */
-export function rewriteToAdvisory(text: string, _confidence: string = "low", routeFamily?: string | null): string {
+export function rewriteToAdvisory(
+  text: string,
+  _confidence: string = "low",
+  routeFamily?: string | null,
+  opts?: { earned?: boolean; downgradeCause?: string[] },
+): string {
   if (!text) return text;
   let out = text;
 
-  // Remove recommendation language. Word-boundary protected so we don't mangle
-  // longer words that contain these substrings.
-  out = out.replace(/\brecommended\b/gi, "tentatively considered");
-  out = out.replace(/\brecommendation\b/gi, "tentative consideration");
-  // Task #2192: skip "should" → "may" replacement for non-decision advisory routes.
-  // Supportive language like "you should not blame yourself" or "you should take the
-  // time you need" is semantically correct in grief/relationship contexts — replacing
-  // it with "may" degrades the output without adding advisory accuracy.
-  if (!isNonDecisionAdvisoryFamilyString(routeFamily)) {
-    out = out.replace(/\bshould\b/gi, "may");
-  }
-  out = out.replace(/\bbest option\b/gi, "tentative option");
-  out = out.replace(/\bhigh confidence\b/gi, "low confidence");
+  // Task #2231 (R3): an EARNED downgrade (measured Medium/High confidence and
+  // no answer-critical failures — the downgrade cause is a non-answer
+  // formality) keeps the recommendations the analysis actually earned. Only
+  // certification-level claims are rewritten: the body may still recommend,
+  // but it must not claim certified/high-confidence status.
+  const earned = opts?.earned === true;
 
-  // Replace executive brief
-  out = out.replace(
-    /<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->[\s\S]*?<!--\s*\/BLOCK_EXECUTIVE_BRIEF\s*-->/,
-    `<!-- BLOCK_EXECUTIVE_BRIEF -->
+  if (!earned) {
+    // Remove recommendation language. Word-boundary protected so we don't mangle
+    // longer words that contain these substrings.
+    out = out.replace(/\brecommended\b/gi, "tentatively considered");
+    out = out.replace(/\brecommendation\b/gi, "tentative consideration");
+    // Task #2192: skip "should" → "may" replacement for non-decision advisory routes.
+    // Supportive language like "you should not blame yourself" or "you should take the
+    // time you need" is semantically correct in grief/relationship contexts — replacing
+    // it with "may" degrades the output without adding advisory accuracy.
+    if (!isNonDecisionAdvisoryFamilyString(routeFamily)) {
+      out = out.replace(/\bshould\b/gi, "may");
+    }
+    out = out.replace(/\bbest option\b/gi, "tentative option");
+  }
+
+  const confidenceWord = earned && /^(medium|high)$/i.test(_confidence) ? _confidence.toLowerCase() : "low";
+  out = out.replace(/\bhigh confidence\b/gi, `${confidenceWord === "high" ? "measured" : confidenceWord} confidence`);
+
+  if (!earned) {
+    // Replace executive brief
+    out = out.replace(
+      /<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->[\s\S]*?<!--\s*\/BLOCK_EXECUTIVE_BRIEF\s*-->/,
+      `<!-- BLOCK_EXECUTIVE_BRIEF -->
 No definitive recommendation can be made under current uncertainty.
 The situation requires further validation before action.
 <!-- /BLOCK_EXECUTIVE_BRIEF -->`,
-  );
+    );
+  }
 
   // Replace confidence block
+  const causeText = (opts?.downgradeCause ?? []).filter(Boolean).slice(0, 4).join(", ");
   out = out.replace(
     /<!--\s*BLOCK_CONFIDENCE\s*-->[\s\S]*?<!--\s*\/BLOCK_CONFIDENCE\s*-->/,
-    `<!-- BLOCK_CONFIDENCE -->
+    earned
+      ? `<!-- BLOCK_CONFIDENCE -->
+Measured confidence: ${_confidence}. This output is advisory rather than certified${causeText ? ` because of non-answer issues: ${causeText}` : ""}. The recommendation itself reflects the completed analysis.
+<!-- /BLOCK_CONFIDENCE -->`
+      : `<!-- BLOCK_CONFIDENCE -->
 Confidence is insufficient for a definitive recommendation due to unresolved uncertainty and incomplete validation.
 <!-- /BLOCK_CONFIDENCE -->`,
   );
@@ -183,9 +207,20 @@ export function injectConfidence(text: string, confidenceLevel: string): string 
  * STEP 10 — Hard invariant. Throws if an advisory body still contains
  * recommendation language. Used at the very end of `enforceTerminalAuthority`.
  */
-export function assertAdvisoryInvariant(verdict: TerminalVerdict, body: string): void {
+export function assertAdvisoryInvariant(verdict: TerminalVerdict, body: string, earned: boolean = false): void {
   if (verdict !== "advisory") return;
   if (!body) return;
+  // Task #2231 (R3): earned advisory bodies legitimately keep recommendation
+  // language — the invariant for them is only that no certification-level
+  // confidence claim survives.
+  if (earned) {
+    if (/\bhigh confidence\b/i.test(body)) {
+      throw new Error(
+        "[TERMINAL-AUTHORITY] Invariant violation: earned advisory output still claims high confidence",
+      );
+    }
+    return;
+  }
   if (/\brecommended\b|\bbest option\b|\bhigh confidence\b/i.test(body)) {
     throw new Error(
       "[TERMINAL-AUTHORITY] Invariant violation: advisory output contains recommendation language",
@@ -368,10 +403,35 @@ async function forceAdvisoryMode(
   const _forceAdvisoryAi = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
   const _taRouteFamily =
     (_forceAdvisoryAi.lockedRouteFamily as string | null) ?? (_forceAdvisoryAi.routeFamily as string | null) ?? session.routeFamily ?? null;
+
+  // Task #2231 (R3): distinguish EARNED from UNEARNED downgrades. Earned =
+  // the confidence instrument measured Medium/High (degraded/rescue paths cap
+  // to Low, so Medium/High implies a genuine measurement) AND there are no
+  // answer-critical failures — i.e. the downgrade cause is a non-answer
+  // formality. Earned downgrades keep the recommendations the analysis
+  // earned; only certification-level claims are rewritten. Kill switch:
+  // REAL_WORK_REEARN_V1=0 restores the unconditional full strip.
+  const _measuredLevel =
+    typeof _forceAdvisoryAi.confidenceLevel === "string" ? (_forceAdvisoryAi.confidenceLevel as string) : null;
+  const _taForEarned = (session.terminalAssessment as TerminalAssessment | null) || null;
+  const _noAnswerCriticalFailures =
+    !_taForEarned ||
+    !Array.isArray(_taForEarned.answer_critical_failures) ||
+    _taForEarned.answer_critical_failures.length === 0;
+  const earned =
+    featureFlags.realWorkReearnV1 &&
+    (_measuredLevel === "Medium" || _measuredLevel === "High") &&
+    _noAnswerCriticalFailures;
+
   let rewritten = false;
   let newBody = canonicalBody;
   if (canonicalBody) {
-    newBody = rewriteToAdvisory(canonicalBody, "low", _taRouteFamily);
+    newBody = rewriteToAdvisory(
+      canonicalBody,
+      earned && _measuredLevel ? _measuredLevel.toLowerCase() : "low",
+      _taRouteFamily,
+      { earned, downgradeCause: reasons },
+    );
     if (newBody !== canonicalBody) {
       try {
         await storage.updateSessionSynthesizedOutput(sessionId, newBody);
@@ -386,12 +446,17 @@ async function forceAdvisoryMode(
   // 4. Force confidence alignment in adaptiveIntelligence and mirror the
   //    canonical answer to finalPublicAnswer so downstream surfaces (verify
   //    page, exporters, public-response endpoint) read a single body.
+  //    Task #2231 (R3): an earned downgrade keeps the measured confidence
+  //    level and records the true (non-answer) downgrade cause instead of
+  //    overwriting with a blanket "Low".
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    confidenceLevel: "Low",
-    confidenceJustification:
-      "Confidence reduced due to failed certification and incomplete validation.",
+    confidenceLevel: earned && _measuredLevel ? _measuredLevel : "Low",
+    confidenceJustification: earned
+      ? `Advisory (not certified) due to non-answer issues: ${reasons.slice(0, 4).join(", ")}. Measured confidence preserved.`
+      : "Confidence reduced due to failed certification and incomplete validation.",
     terminalVerdict: "advisory",
     terminalAuthorityReasons: reasons,
+    advisoryDowngradeEarned: earned,
     finalPublicAnswer: newBody,
     finalPublicAnswerSource: bodySource,
   });
@@ -403,7 +468,7 @@ async function forceAdvisoryMode(
   changedFields.push("adaptiveIntelligence.finalPublicAnswer");
 
   // 5. STEP 10 invariant
-  assertAdvisoryInvariant("advisory", newBody);
+  assertAdvisoryInvariant("advisory", newBody, earned);
 
   await storage.createAuditLog({
     sessionId,
@@ -411,6 +476,7 @@ async function forceAdvisoryMode(
     details: {
       verdict: "advisory",
       rewritten,
+      earned,
       bodySource,
       bodyLength: newBody.length,
       reasons,

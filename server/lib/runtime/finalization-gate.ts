@@ -1300,6 +1300,37 @@ export async function persistCanonicalTerminalState(
               `[OUTPUT-INTEGRITY][RECOVERY-STAMP-FAILED] session=${sessionId}: recovery success AI stamp failed:`,
               e instanceof Error ? e.message : String(e),
             ));
+            // ── Task #2231 (R6): stamp salvaged completions "recovered" ──────
+            // Canonical event for the ladder's own success, PLUS a compat row
+            // using the finalization_rescue_completed action name that the
+            // session-receipt matcher (terminal-truth-snapshot, `.includes`
+            // match) already recognizes — so ladder-salvaged sessions are
+            // stamped "recovered" on the receipt immediately, without waiting
+            // for a matcher extension. `emittedBy` distinguishes these rows
+            // from real finalization-rescue sweeper rows.
+            const _r6Details = {
+              source: `synthesis_recovery_ladder:${_recoveryResult.recoveredSource}`,
+              emittedBy: "synthesis-recovery-ladder",
+              recoveredBodyLen: _recoveryResult.recoveredBody.length,
+              ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
+              publicationState: v2Pub,
+            };
+            await storage.createAuditLog({
+              sessionId,
+              action: "synthesis_recovery_completed",
+              details: _r6Details,
+            }).catch((e: unknown) => console.warn(
+              `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: synthesis_recovery_completed write failed:`,
+              e instanceof Error ? e.message : String(e),
+            ));
+            await storage.createAuditLog({
+              sessionId,
+              action: "finalization_rescue_completed",
+              details: _r6Details,
+            }).catch((e: unknown) => console.warn(
+              `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: finalization_rescue_completed compat row write failed:`,
+              e instanceof Error ? e.message : String(e),
+            ));
           } else {
             console.error(
               `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +

@@ -65,12 +65,12 @@ function isInevitable(
 
 /**
  * Memoized variant of applySynthesisCorrectionLayer. Behavior is identical —
- * for the same DecisionState slice and inevitable flag, returns the same
- * (cached) CorrectionResult object.
+ * for the same DecisionState slice and inevitable flag, returns an equivalent
+ * CorrectionResult.
  *
- * Callers that mutate the returned object (none currently) MUST first deep
- * clone — but the underlying function returns a freshly-built object each
- * call so reusing the reference across a process is safe.
+ * Task #2231 (R5): cache hits return a deep clone of the stored result so a
+ * caller mutation can never poison the shared cached entry and leak state
+ * across sessions that share a structurally-equivalent DecisionState slice.
  */
 export function applySynthesisCorrectionLayerMemoized(
   inputState: DecisionState,
@@ -80,7 +80,7 @@ export function applySynthesisCorrectionLayerMemoized(
   const cached = cache.get(key);
   if (cached) {
     hits++;
-    return cached;
+    return structuredClone(cached);
   }
   misses++;
   const result = _applySynthesisCorrectionLayer(inputState, options);

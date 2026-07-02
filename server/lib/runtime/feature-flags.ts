@@ -170,6 +170,35 @@ export const featureFlags = {
     return readBoolEnv("FAILED_CHECKS_CONSEQUENCES_V1", true);
   },
   /**
+   * REAL_WORK_REEARN_V1 — Task #2231 kill switch (WS5 "Real work and re-earn").
+   *
+   * Gates the behavior-changing paths of WS5:
+   * - R1: ADES decisiveness failures trigger genuine re-derivation from the
+   *   decision space (permitted to decline commitment) instead of a surgical
+   *   repair instructed to manufacture a commitment.
+   * - R2: sessions with no usable synthesis get one foreground recovery-ladder
+   *   attempt in finalizeSession before falling back to a template, and the
+   *   fallback template carries an honest non-answer disclosure.
+   * - R3: advisory downgrades preserve EARNED recommendations (measured
+   *   confidence + no answer-critical failures) and only strip unearned ones.
+   * - R4: phase-gate advisory counters reset when fresh work (clarification
+   *   answered / new phase passed) postdates the last advisory downgrade.
+   *
+   * Cache-scoping fixes and recovery audit stamps from the same task are
+   * unconditional correctness fixes and are NOT gated by this flag.
+   *
+   * **Default ON.** Disabled only by explicit `REAL_WORK_REEARN_V1=0` (or
+   * `false`) — an operator kill switch to neutralize a regression without a
+   * redeploy. Non-cached: re-read from env on every access. Mirrors the
+   * failedChecksConsequencesV1 pattern.
+   *
+   * Removal condition: once WS5 has soaked in production, fold the behavior
+   * in unconditionally and delete this flag.
+   */
+  get realWorkReearnV1(): boolean {
+    return readBoolEnv("REAL_WORK_REEARN_V1", true);
+  },
+  /**
    * MASTER_COHERENCE_V1 — Task #933 kill switch.
    *
    * Gates the system-wide coherence resolver chokepoint. When ON, every

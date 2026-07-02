@@ -763,7 +763,14 @@ async function predictVerifiedPhaseRescue(args: {
 export async function finalizeSession(
   sessionId: number,
   userInput: string,
-  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string },
+  // Task #2231 (R2): `foregroundCaller` is an explicit caller discriminator.
+  // ONLY the live foreground execution paths (runSessionToCompletionInner /
+  // advanceSessionInner) set it to true. Watchdog, stall-sweeper, retry and
+  // route-level re-entries leave it unset, which keeps the R2 recovery-ladder
+  // attempt (an LLM call) out of all background/maintenance paths per
+  // constitution rule #14 and prevents re-entry loops (sids 11863/11866
+  // precedent).
+  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean },
 ): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   clearSessionAnthropicFailoverBudget(sessionId);
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
@@ -1043,11 +1050,70 @@ export async function finalizeSession(
       //     when usable synthesized output exists, otherwise fall through to
       //     the canned hardlock path (preserves true-failure routing).
       const MAX_PHASE_GATE_RECOVERY_ATTEMPTS = 3;
-      
+
+      const currentAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+
+      // ── Task #2231 (R4): re-earn counter reset on genuinely fresh work ────
+      // If real work happened AFTER the most recent phase-gate failure or
+      // advisory recovery (a clarification answer or a newly passed phase),
+      // the session re-earns its recovery budget: reset phaseGateFailCount
+      // and phaseGateAdvisoryCount to 0 before the atomic increment below.
+      // NEVER resets breachCollapseNonPromotable (H-6 invariant) — a breach
+      // collapse is a permanent non-promotable mark, not a retry counter.
+      // Kill switch: REAL_WORK_REEARN_V1=0 disables the reset entirely.
+      if (
+        featureFlags.realWorkReearnV1 &&
+        (((currentAI.phaseGateFailCount as number) || 0) > 0 ||
+          ((currentAI.phaseGateAdvisoryCount as number) || 0) > 0)
+      ) {
+        try {
+          const _reearnLogs = await storage.getAuditLogs(sessionId, 300);
+          const _tsOf = (l: { createdAt?: Date | string | null }): number => {
+            const v = l.createdAt;
+            if (!v) return 0;
+            return v instanceof Date ? v.getTime() : new Date(v).getTime();
+          };
+          // Logs are createdAt-desc; first match is the most recent.
+          const _lastGateEvent = _reearnLogs.find(
+            (l) => l.action === "hard_phase_gate_failed" || l.action === "advisory_recovery_at_phase_gate",
+          );
+          if (_lastGateEvent) {
+            const _gateTs = _tsOf(_lastGateEvent);
+            const _freshWork = _reearnLogs.find(
+              (l) =>
+                (l.action === "clarification_answer" || l.action === "phase_passed") &&
+                _tsOf(l) > _gateTs,
+            );
+            if (_freshWork) {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                phaseGateFailCount: 0,
+                phaseGateAdvisoryCount: 0,
+              });
+              currentAI.phaseGateFailCount = 0;
+              currentAI.phaseGateAdvisoryCount = 0;
+              await logSessionEvent(sessionId, "phase_gate_counters_reset", {
+                reason: "fresh_work_since_last_gate_event",
+                freshWorkAction: _freshWork.action,
+                freshWorkAt: _tsOf(_freshWork),
+                lastGateEventAction: _lastGateEvent.action,
+                lastGateEventAt: _gateTs,
+              });
+              console.log(
+                `[PHASE-GATE] Session ${sessionId}: phase-gate counters reset — fresh work (${_freshWork.action}) after last gate event (Task #2231 R4).`,
+              );
+            }
+          }
+        } catch (reearnErr) {
+          console.warn(
+            `[PHASE-GATE] Session ${sessionId}: re-earn counter reset check failed (non-fatal):`,
+            reearnErr instanceof Error ? reearnErr.message : String(reearnErr),
+          );
+        }
+      }
+
       // BUG A Fix: Use an atomic increment and check for the phase-gate cap.
       // We use incrementSessionPhaseGateFailCount in storage to ensure atomicity.
       const priorPhaseGateFailures = await storage.incrementSessionPhaseGateFailCount(sessionId) - 1;
-      const currentAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const priorAdvisoryRecoveries = typeof currentAI.phaseGateAdvisoryCount === "number" ? currentAI.phaseGateAdvisoryCount : 0;
       
       const capExhausted = priorPhaseGateFailures >= MAX_PHASE_GATE_RECOVERY_ATTEMPTS;
@@ -4423,7 +4489,7 @@ Return ONLY the question text, nothing else.`,
     }).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
   }, 30_000);
 
-  const postSynthSession = await getCachedSession(sessionId);
+  let postSynthSession = await getCachedSession(sessionId);
 
   // Baseline integrity check: raw baseline (standardOutput) must not be absent while processed
   // derivative (synthesizedOutput or publicDecisionOutput) exists. Detects source-field swap.
@@ -4443,6 +4509,159 @@ Return ONLY the question text, nothing else.`,
       `[INTEGRITY] Session ${sessionId}: raw_missing_formatted_present event write failed:`,
       e instanceof Error ? e.message : String(e),
     ));
+  }
+
+  // ── Task #2231 (R2): one real recovery-ladder attempt BEFORE boilerplate ──
+  // When synthesis produced no usable output, the Task #521 emergency-contract
+  // block below would previously write a deterministic advisory template with
+  // ZERO retry. R2 requires one genuine re-synthesis attempt through the
+  // recovery ladder first. Guards:
+  //   - foreground callers only (explicit discriminator — constitution #14:
+  //     no LLM from watchdog/sweeper/retry re-entries; sids 11863/11866 loop
+  //     precedent);
+  //   - one attempt per session, with the `recoveryAttempted` stamp written
+  //     BEFORE the LLM call (crash-safe idempotency);
+  //   - never on advisory re-entry (phaseGateAdvisoryCount > 0) or after a
+  //     non-promotable output-collapse breach (H-6 invariant);
+  //   - answerable prompts only (Task #1282 formal definition).
+  if (
+    !postSynthSession?.synthesizedOutput &&
+    !_synthSkippedMinimalContext &&
+    finalizeCtx?.foregroundCaller === true
+  ) {
+    try {
+      const { featureFlags: _r2Flags } = await import("./feature-flags");
+      const _r2AI = (postSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const _r2ReentryAfterAdvisory =
+        typeof _r2AI.phaseGateAdvisoryCount === "number" && (_r2AI.phaseGateAdvisoryCount as number) > 0;
+      const { isAnswerable: _r2IsAnswerable } = await import("@shared/answerability");
+      if (
+        _r2Flags.realWorkReearnV1 &&
+        _r2AI.recoveryAttempted !== true &&
+        _r2AI.breachCollapseNonPromotable !== true &&
+        !_r2ReentryAfterAdvisory &&
+        _r2IsAnswerable(userInput || "")
+      ) {
+        // Idempotency stamp FIRST: even if the process dies mid-attempt, no
+        // later finalize invocation (watchdog, sweeper, crash recovery) can
+        // re-run the ladder for this session.
+        await patchAdaptiveIntelligence(sessionId, {
+          recoveryAttempted: true,
+          recoveryAttemptSite: "finalize_session_pre_boilerplate",
+          recoveryAttemptAt: new Date().toISOString(),
+        });
+        console.warn(
+          `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: no usable synthesized output — ` +
+          `attempting ONE foreground recovery-ladder pass before emergency boilerplate`,
+        );
+        const _r2Logs = await storage.getAuditLogs(sessionId);
+        const _r2PhaseOutputs = _r2Logs
+          .filter(l => l.action === "phase_passed" && typeof l.output === "string" && l.output.length > 0)
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(l => ({ phaseId: String(l.details?.phaseId || "unknown"), output: l.output as string }));
+        const { runSynthesisRecoveryLadder, RECOVERY_SYSTEM_PROMPT } = await import(
+          "./output/synthesis-recovery-ladder"
+        );
+        const { callSynthesisForRecovery } = await import("./final-answer-synthesizer");
+        const _r2Result = await runSynthesisRecoveryLadder({
+          sessionId,
+          primaryBody: null,
+          synthesizedOutput: null,
+          standardOutput: postSynthSession?.standardOutput || null,
+          publicDecisionOutput:
+            typeof postSynthAI.publicDecisionOutput === "string"
+              ? (postSynthAI.publicDecisionOutput as string)
+              : null,
+          baselineOutput: postSynthSession?.standardOutput || null,
+          publicationState: "advisory",
+          providerRetrySynthesisFn: async (rung, prompt, maxTokens, timeoutMs) => {
+            console.info(
+              `[SYNTHESIS-RECOVERY][PROVIDER-RUNG][R2] session=${sessionId} rung=${rung} ` +
+              `maxTokens=${maxTokens} timeoutMs=${timeoutMs}`,
+            );
+            return callSynthesisForRecovery(prompt, RECOVERY_SYSTEM_PROMPT, maxTokens, timeoutMs, sessionId);
+          },
+          providerRetryContext: {
+            phaseOutputs: _r2PhaseOutputs,
+            originalPrompt: userInput || "",
+            sessionId,
+          },
+          userInput: userInput || null,
+          routeFamily:
+            (postSynthAI.lockedRouteFamily as string | null)
+            ?? (postSynthSession?.routeFamily as string | null)
+            ?? (postSynthAI.domainFamily as string | null)
+            ?? null,
+        });
+        if (_r2Result.recovered && _r2Result.recoveredBody) {
+          console.info(
+            `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: recovery SUCCEEDED via ${_r2Result.recoveredSource} — ` +
+            `bodyLen=${_r2Result.recoveredBody.length}; emergency boilerplate skipped`,
+          );
+          await storage.updateSessionSynthesizedOutput(sessionId, _r2Result.recoveredBody);
+          await patchAdaptiveIntelligence(sessionId, {
+            recoverySucceeded: true,
+            recoverySource: _r2Result.recoveredSource,
+            recoveryLadderSteps: _r2Result.ladderStepsAttempted,
+          });
+          // Task #2231 (R6): identical stamp shape to the finalization-gate
+          // ladder site so the session receipt marks this completion
+          // "recovered" (terminal-truth-snapshot matcher uses `.includes` on
+          // finalization_rescue_completed).
+          const _r2R6Details = {
+            source: `synthesis_recovery_ladder:${_r2Result.recoveredSource}`,
+            emittedBy: "synthesis-recovery-ladder",
+            recoveredBodyLen: _r2Result.recoveredBody.length,
+            ladderStepsAttempted: _r2Result.ladderStepsAttempted,
+            publicationState: "advisory",
+          };
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_recovery_completed",
+            details: _r2R6Details,
+          }).catch((e: unknown) => console.warn(
+            `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: synthesis_recovery_completed write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
+          await storage.createAuditLog({
+            sessionId,
+            action: "finalization_rescue_completed",
+            details: _r2R6Details,
+          }).catch((e: unknown) => console.warn(
+            `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: finalization_rescue_completed compat row write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
+          // Refresh the snapshot so the emergency-boilerplate condition below
+          // observes the recovered body and the Task #521 block skips.
+          invalidatePhaseSnapshot(sessionId);
+          postSynthSession = await getCachedSession(sessionId);
+        } else {
+          console.warn(
+            `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: recovery EXHAUSTED after ` +
+            `${_r2Result.ladderStepsAttempted.length} step(s) (${_r2Result.detail.slice(0, 200)}) — ` +
+            `falling through to emergency boilerplate`,
+          );
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_recovery_exhausted",
+            details: {
+              emittedBy: "finalize-session-r2",
+              ladderStepsAttempted: _r2Result.ladderStepsAttempted,
+              detail: _r2Result.detail.slice(0, 300),
+            },
+          }).catch((e: unknown) => console.warn(
+            `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: synthesis_recovery_exhausted write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
+        }
+      }
+    } catch (_r2Err: unknown) {
+      console.error(
+        `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: recovery-ladder attempt threw ` +
+        `(non-fatal — emergency boilerplate proceeds):`,
+        _r2Err instanceof Error ? _r2Err.message : String(_r2Err),
+      );
+    }
   }
 
   if (!postSynthSession?.synthesizedOutput && !_synthSkippedMinimalContext) {
@@ -8564,7 +8783,7 @@ async function runSessionToCompletionInner(
     return { finalized: false, hardlocked: false, unexpectedStatus: finalSession.status, phaseEvents };
   }
 
-  const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey });
+  const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true });
 
   if (finResult.integrityBreached) {
     return {
@@ -9065,7 +9284,7 @@ async function advanceSessionInner(
   }
 
   if (currentPhaseIndex >= phases.length) {
-    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey });
+    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true });
     if (integrityBreached) {
       return {
         success: false,
@@ -12484,7 +12703,7 @@ async function advanceSessionInner(
 
   let ecpeSummary: Record<string, unknown> | null = null;
   if (isComplete) {
-    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey });
+    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true });
     ecpeSummary = finResult.ecpeSummary;
     if (finResult.integrityBreached) {
       return {
