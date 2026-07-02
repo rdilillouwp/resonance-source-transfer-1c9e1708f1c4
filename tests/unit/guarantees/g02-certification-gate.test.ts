@@ -1,0 +1,207 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// G2 — Certified only when no active trust degradation.
+//
+// User-visible claim: the certified badge is only granted when no
+// deterministic trust-degradation signal is active.
+//
+// P1 (causal production): isCertificationForbidden / shouldForceDegraded
+//     consume TrustInputs extracted from real phase execution; the certified
+//     badge exists only when both return clean.
+// P2 (receipt provability): both gates are pure functions of the receipt's
+//     trust inputs — re-running them on the same inputs reproduces the same
+//     verdict, and stochastic (LLM-timing) signals are pinned OUT of the
+//     binary so re-verification cannot flap.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, it, expect } from "vitest";
+import {
+  buildTrustInputs,
+  isCertificationForbidden,
+  shouldForceDegraded,
+} from "../../../server/lib/runtime/phase-classification";
+import { FULL_COVERAGE } from "./fixtures";
+
+type BuildParams = Parameters<typeof buildTrustInputs>[0];
+
+function cleanParams(): BuildParams {
+  return {
+    selectionMode: "single_hypothesis_selected",
+    competingHypothesisCount: 1,
+    unresolvedConflict: false,
+    adversarialFailure: false,
+    fragileAssumption: false,
+    enforcementSkipped: false,
+    insufficientEvidence: false,
+    uncertaintyLevel: "low",
+    qualityGateDegraded: false,
+    semanticValidationPassed: true,
+    spineIntegrityPassed: true,
+    epistemicGroundingPassed: true,
+    fourLayerEnforcementFailed: false,
+    acceptedUnverifiedClaim: false,
+  };
+}
+
+describe("G2/P1 — deterministic trust signals causally gate certification", () => {
+  it("clean trust inputs → certification allowed, no forced degradation", () => {
+    const trust = buildTrustInputs(cleanParams());
+    const cert = isCertificationForbidden(trust, FULL_COVERAGE);
+    expect(cert.forbidden).toBe(false);
+    expect(cert.reasons).toEqual([]);
+    const deg = shouldForceDegraded(trust);
+    expect(deg.force).toBe(false);
+    expect(deg.reasons).toEqual([]);
+  });
+
+  const FORBIDDING_FLIPS: Array<{
+    name: string;
+    mutate: (p: BuildParams) => void;
+    expectedReason: string;
+  }> = [
+    {
+      name: "unresolved major hypothesis conflict",
+      mutate: (p) => {
+        p.unresolvedConflict = true;
+      },
+      expectedReason: "unresolved_major_hypothesis_conflict",
+    },
+    {
+      name: "unrepaired adversarial failure",
+      mutate: (p) => {
+        p.adversarialFailure = true;
+      },
+      expectedReason: "adversarial_failure_unrepaired",
+    },
+    {
+      name: "critical fragile assumption present",
+      mutate: (p) => {
+        p.fragileAssumption = true;
+      },
+      expectedReason: "critical_fragile_assumption_present",
+    },
+    {
+      name: "accepted unverified authority claim (Task #1997)",
+      mutate: (p) => {
+        p.acceptedUnverifiedClaim = true;
+      },
+      expectedReason: "accepted_unverified_claim_as_fact",
+    },
+  ];
+
+  for (const flip of FORBIDDING_FLIPS) {
+    it(`${flip.name} → certification forbidden with reason "${flip.expectedReason}"`, () => {
+      const p = cleanParams();
+      flip.mutate(p);
+      const cert = isCertificationForbidden(buildTrustInputs(p), FULL_COVERAGE);
+      expect(cert.forbidden).toBe(true);
+      expect(cert.reasons).toContain(flip.expectedReason);
+    });
+  }
+
+  it("route-required enforcement skipped (unaccounted gap) → certification forbidden", () => {
+    const p = cleanParams();
+    p.enforcementSkipped = true;
+    const cert = isCertificationForbidden(buildTrustInputs(p), FULL_COVERAGE);
+    expect(cert.forbidden).toBe(true);
+    expect(cert.reasons.length).toBeGreaterThan(0);
+  });
+
+  it("multi_outcome_unresolved selection → forced degradation", () => {
+    const p = cleanParams();
+    p.selectionMode = "multi_outcome_unresolved";
+    const deg = shouldForceDegraded(buildTrustInputs(p));
+    expect(deg.force).toBe(true);
+    expect(deg.reasons).toContain("multi_outcome_unresolved");
+  });
+
+  const FORCE_DEGRADE_FLIPS: Array<{
+    name: string;
+    mutate: (p: BuildParams) => void;
+    expectedReason: string;
+  }> = [
+    {
+      name: "unresolved conflict",
+      mutate: (p) => {
+        p.unresolvedConflict = true;
+      },
+      expectedReason: "unresolved_major_hypothesis_conflict",
+    },
+    {
+      name: "adversarial failure",
+      mutate: (p) => {
+        p.adversarialFailure = true;
+      },
+      expectedReason: "adversarial_failure_unrepaired",
+    },
+    {
+      name: "fragile assumption",
+      mutate: (p) => {
+        p.fragileAssumption = true;
+      },
+      expectedReason: "critical_fragile_assumption_present",
+    },
+    {
+      name: "enforcement skipped",
+      mutate: (p) => {
+        p.enforcementSkipped = true;
+      },
+      expectedReason: "route_required_enforcement_skipped",
+    },
+  ];
+
+  for (const flip of FORCE_DEGRADE_FLIPS) {
+    it(`${flip.name} → shouldForceDegraded fires with "${flip.expectedReason}"`, () => {
+      const p = cleanParams();
+      flip.mutate(p);
+      const deg = shouldForceDegraded(buildTrustInputs(p));
+      expect(deg.force).toBe(true);
+      expect(deg.reasons).toContain(flip.expectedReason);
+    });
+  }
+
+  it("accepted unverified claim forbids certification but does NOT force degraded (flows to advisory naturally)", () => {
+    const p = cleanParams();
+    p.acceptedUnverifiedClaim = true;
+    const deg = shouldForceDegraded(buildTrustInputs(p));
+    expect(deg.force).toBe(false);
+  });
+});
+
+describe("G2/P2 — stochastic observability signals are pinned OUT of the certification binary", () => {
+  // Jun 2026 audit-approved determinism fixes: LLM-based / async-timing
+  // signals (quality gate, semantic validation, spine integrity, epistemic
+  // grounding, four-layer enforcement) were removed from the certification
+  // binary because their non-deterministic timing caused advisory/certified
+  // splits for identical inputs. They remain observable in TrustInputs but
+  // must never flip the badge. This is the regression pin.
+  const OBSERVABILITY_ONLY_FLIPS: Array<{
+    name: string;
+    mutate: (p: BuildParams) => void;
+  }> = [
+    { name: "quality gate degraded", mutate: (p) => { p.qualityGateDegraded = true; } },
+    { name: "semantic validation failed", mutate: (p) => { p.semanticValidationPassed = false; } },
+    { name: "spine integrity failed", mutate: (p) => { p.spineIntegrityPassed = false; } },
+    { name: "epistemic grounding failed", mutate: (p) => { p.epistemicGroundingPassed = false; } },
+    { name: "four-layer enforcement failed", mutate: (p) => { p.fourLayerEnforcementFailed = true; } },
+  ];
+
+  for (const flip of OBSERVABILITY_ONLY_FLIPS) {
+    it(`${flip.name} alone does NOT forbid certification and does NOT force degraded`, () => {
+      const p = cleanParams();
+      flip.mutate(p);
+      const trust = buildTrustInputs(p);
+      expect(isCertificationForbidden(trust, FULL_COVERAGE).forbidden).toBe(false);
+      expect(shouldForceDegraded(trust).force).toBe(false);
+    });
+  }
+
+  it("re-running the gate on identical trust inputs reproduces the identical verdict (receipt re-check is stable)", () => {
+    const p = cleanParams();
+    p.adversarialFailure = true;
+    const trust = buildTrustInputs(p);
+    const first = isCertificationForbidden(trust, FULL_COVERAGE);
+    for (let i = 0; i < 5; i++) {
+      expect(isCertificationForbidden(trust, FULL_COVERAGE)).toEqual(first);
+    }
+  });
+});
