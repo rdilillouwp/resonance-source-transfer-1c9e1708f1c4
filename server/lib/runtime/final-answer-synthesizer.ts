@@ -2867,7 +2867,21 @@ export function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): 
  */
 export function buildSynthesisDirectionLock(ass: AuthoritativeSynthesisState): string {
   const { governing } = ass;
-  const hasDecision = !!(governing.finalDecision?.trim() || governing.recommendedAction?.trim());
+  const hasExplicitDirection = !!(governing.finalDecision?.trim() || governing.recommendedAction?.trim());
+  // Task #2245: governing.finalDecision / governing.recommendedAction are populated
+  // from DecisionState.finalDecision / execution.doThisNow|doThisNext, which are set by
+  // extractStateDeltaFromPhaseOutput's regex header extraction (e.g. "DECISION:",
+  // "NEXT 3 ACTIONS:"). No phase prompt in this codebase actually emits those headers,
+  // so hasExplicitDirection is almost always false and the lock was a near-universal
+  // no-op — repeated runs of the same decision-route prompt had nothing to hold them
+  // to a consistent direction. governing.dominantConstraint, by contrast, IS reliably
+  // populated pre-synthesis for decision-route sessions via the deterministic
+  // Constraint Selection Engine (not text extraction) — see
+  // synthProgressiveState.dominantConstraint assignment in phase-controller.ts. Using
+  // it as a fallback anchor does not change which decision synthesis reaches; it only
+  // gives the lock a real, already-established signal to hold consistent across runs.
+  const hasDominantConstraint = !!governing.dominantConstraint?.trim();
+  const hasDecision = hasExplicitDirection || hasDominantConstraint;
   if (!hasDecision) return "";
 
   const lines: string[] = [
@@ -2889,7 +2903,11 @@ export function buildSynthesisDirectionLock(ass: AuthoritativeSynthesisState): s
     lines.push(`Confidence tier: ${governing.confidenceLabel}`);
   }
   lines.push("");
-  lines.push("HARD REQUIREMENT: Maintain the above direction throughout synthesis. If established direction is affirmative, your recommendation must lean affirmative. If it is cautionary or negative, lean cautionary or negative. If it is explicitly balanced, maintain balance. Contradicting this direction is a synthesis failure.");
+  if (hasExplicitDirection) {
+    lines.push("HARD REQUIREMENT: Maintain the above direction throughout synthesis. If established direction is affirmative, your recommendation must lean affirmative. If it is cautionary or negative, lean cautionary or negative. If it is explicitly balanced, maintain balance. Contradicting this direction is a synthesis failure.");
+  } else {
+    lines.push("HARD REQUIREMENT: The dominant constraint above is the governing force established by the analysis so far. Your recommendation must remain governed by it — do not silently drop it, reverse the direction it implies, or substitute a different governing constraint. Contradicting the direction implied by this constraint is a synthesis failure.");
+  }
   lines.push("===");
 
   return lines.join("\n") + "\n\n";
