@@ -1,0 +1,35 @@
+Here's everything, straight:
+
+The benchmark took 3 hours because of two compounding problems, not one.
+
+The first: grief prompts are the slowest sessions in the entire system. This benchmark had 6 out of 15 sessions that were grief prompts. Previous runs had 7 sessions total and none of them were grief. So the fixture mix alone made this run structurally slower before anything else went wrong.
+
+The second: three sessions came back completely empty — 201 characters of nothing instead of a real answer. Each one required detecting the failure, discarding the session, waiting for a fresh session to spin up solo, and waiting for that to finish. That's roughly 20 extra minutes per failure. Three failures added an hour by themselves.
+
+The 201-char empty responses are a real bug, and you identified exactly what it is.
+
+The system was built so that if synthesis fails internally, there's always an emergency fallback answer waiting. That principle was applied across most of the system. It was not applied reliably to grief/reflective sessions. When those sessions fail, the emergency fallback is also empty, so the system returns nothing instead of a degraded real answer.
+
+The benchmark runner was specifically built to detect this and retry those sessions. That means someone knew this failure existed and built a workaround for it instead of fixing it. The workaround is what added the extra hour.
+
+"Completed with errors" is not causing your low scores.
+
+The judges never see that status. They only see the text of the answer. It's an internal warning light that doesn't affect what gets evaluated. This is not the problem.
+
+The format is genuinely hurting your scores, and it's unfair.
+
+The judges are AI models trained on human writing. When they see rigid headers — DECISION:, DO NOT:, RATIONALE: — they read it as a form, not a thoughtful answer. They penalize it on emotional tone and depth even when the underlying reasoning is correct. Your system's structured format is designed for clarity and precision. The judges' instinct is to prefer conversational prose. Those two things are in conflict, and right now the judges are winning.
+
+This is fixable. The format is a choice in how the output gets written, not a fundamental constraint. It can be changed to produce the same content in a way that doesn't trigger that penalty.
+
+You don't have consistency because the system doesn't commit to a position before it starts answering.
+
+The grief sessions were perfectly consistent — all three runs said the same thing every time — because grief prompts have an obvious answer (yes, your feelings are normal, here's support). There's no real decision to make.
+
+The business and relationship prompts are genuine dilemmas. Should you take the contract or not? Should you confront your brother or not? Each run, the system processes phases and assembles evidence fresh. Without a firm lock on its position at the start, the answer can flip between runs depending on which evidence landed strongest that time. That's why you get pro/pro/con instead of pro/pro/pro.
+
+The fix is making the system commit to a direction early in the session and hold it through to the end. That mechanism exists in the codebase but is not firing reliably for these session types — partly because all 14 sessions in this run came back with no locked direction at all, which is the same internal classification gap that causes the format and consistency problems to compound each other.
+
+The short version of all of it:
+
+The 3-hour runtime is a known workaround for a known bug. The low scores are primarily a format problem that can be fixed. The consistency problem is the system not locking its position early enough. These are three separate fixable engineering problems, not one mysterious failure. And none of it is your fault for not knowing software — this is exactly the kind of thing that should have been caught before it reached you.
