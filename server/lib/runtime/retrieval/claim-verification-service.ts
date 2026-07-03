@@ -53,8 +53,8 @@ const VERIFIABLE_PATTERNS: RegExp[] = [
 
 const SUBJECTIVE_SKIP_PATTERNS: RegExp[] = [
   /\b(I\s+feel|I\s+felt|I\s+think|I\s+believe|in\s+my\s+opinion|personally|my\s+(feeling|belief|sense|view))\b/i,
-  /\b(my\s+(goal|priority|value|preference|choice|decision|situation|experience|relationship))\b/i,
-  /\b(I\s+want|I\s+prefer|I\s+need|I\s+love|I\s+hate)\b/i,
+  /\b(my\s+(goal|priority|value|preference|choice|decision|situation|experience|relationship|income|rent|salary|conversation|circumstances?))\b/i,
+  /\b(I\s+want|I\s+prefer|I\s+need|I\s+love|I\s+hate|I\s+make|I\s+earn|I\s+pay)\b/i,
   /\b(she\s+(feels?|thinks?|wants?|believes?)|he\s+(feels?|thinks?|wants?|believes?))\b/i,
   /\b(we\s+(feel|think|believe|want)|our\s+(feeling|belief|preference))\b/i,
   // Task #2261: taste/aesthetic opinion markers — needed so the non-authority
@@ -118,7 +118,7 @@ function isEntirelySubjectiveClaim(text: string): boolean {
   return parts.every(p => SUBJECTIVE_SKIP_PATTERNS.some(re => re.test(p.text)));
 }
 
-function isVerifiableClaim(claim: ClaimRegistryEntry): boolean {
+export function isVerifiableClaim(claim: ClaimRegistryEntry): boolean {
   if (claim.claim_type !== "factual" && claim.claim_type !== "causal") return false;
   if (claim.grounding_class !== "user_stated" && claim.grounding_class !== "inferred") return false;
   if (claim.verification_status === "verified") return false;
