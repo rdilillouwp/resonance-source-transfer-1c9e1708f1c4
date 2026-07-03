@@ -2756,7 +2756,53 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   const _ecpePipelineResult = ai.ecpePipelineResult as {
     hasAcceptedUnverifiedClaim?: boolean;
   } | undefined;
-  const hasAcceptedUnverifiedClaim = _ecpePipelineResult?.hasAcceptedUnverifiedClaim === true;
+
+  // Task #2261 — fail-closed authority-claim verification. A claim that was
+  // ACTUALLY sent through the real-world claim-verification-service loop
+  // (authority_claim_checked=true) and came back either CONTRADICTED
+  // (verification_status "failed") or still UNVERIFIED after checking now
+  // blocks certification with the same severity as the ECPE signal above —
+  // "insufficient evidence" is no longer treated as safer than "contradicted"
+  // for claims that were genuinely put through verification. Gated by its own
+  // kill switch so this can be reverted independently of claimVerificationV1.
+  //
+  // NOTE: this deliberately does NOT touch isCertificationForbidden /
+  // shouldForceDegraded in phase-classification.ts (those signals were
+  // audit-approved removals due to LLM-timing races) — it extends the
+  // existing, already-race-free hasAcceptedUnverifiedClaim TrustInputs signal
+  // instead, so the fix threads through every extractTrustInputsFromAI call
+  // site (sequential + healing-recheck) with no new call sites needed.
+  let hasAcceptedUnverifiedAuthorityClaim = false;
+  let _authorityClaimGateReason: string | null = null;
+  if (featureFlags.authorityClaimVerificationV2) {
+    const _epistemicGroundingForAuthorityGate = ai.epistemicGrounding as {
+      claimRegistry?: { claims?: Array<{
+        authority_claim_checked?: boolean;
+        verification_status?: string;
+        claim_id?: string;
+      }> };
+    } | undefined;
+    const _checkedClaims = _epistemicGroundingForAuthorityGate?.claimRegistry?.claims ?? [];
+    const _blockingClaim = _checkedClaims.find(
+      c => c.authority_claim_checked === true &&
+        (c.verification_status === "failed" || c.verification_status === "unverified"),
+    );
+    if (_blockingClaim) {
+      hasAcceptedUnverifiedAuthorityClaim = true;
+      // Observability only — preserves the retrieval_error vs no_results
+      // distinction (already logged by claim-verification-service.ts) at the
+      // gate-decision boundary without folding it into the boolean itself.
+      _authorityClaimGateReason = _blockingClaim.verification_status === "failed"
+        ? "contradicted"
+        : "unverified_after_check";
+      console.log(
+        `[FINALIZATION-GATE] Session authority claim ${_blockingClaim.claim_id ?? "?"} blocks certification: ${_authorityClaimGateReason}`,
+      );
+    }
+  }
+
+  const hasAcceptedUnverifiedClaim =
+    _ecpePipelineResult?.hasAcceptedUnverifiedClaim === true || hasAcceptedUnverifiedAuthorityClaim;
 
   return buildTrustInputs({
     selectionMode,

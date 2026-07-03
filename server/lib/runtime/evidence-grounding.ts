@@ -23,6 +23,18 @@ export interface ClaimRegistryEntry {
   decision_relevance: "critical" | "important" | "supporting" | "contextual";
   verification_status: "verified" | "unverified" | "failed" | "not_applicable";
   if_wrong_impact: "catastrophic" | "high" | "moderate" | "low" | "negligible";
+  /**
+   * Task #2261: true when this claim (or a split sub-part of it) was actually
+   * sent through the real-world verification loop in claim-verification-service.ts.
+   * Distinguishes "checked and still unresolved" from claims that were never
+   * in scope for verification — used by the certification gate to fail closed
+   * only on claims that were genuinely put through the check.
+   */
+  authority_claim_checked?: boolean;
+  /** Task #2261: the exact (possibly split) sub-text that was found CONTRADICTED. */
+  contradicted_claim_text?: string;
+  /** Task #2261: one-line evidence-backed rationale captured on a CONTRADICTED verdict. */
+  contradiction_rationale?: string;
 }
 
 export interface ClaimRegistry {
@@ -612,8 +624,44 @@ export function computeOutputFramingGuidance(
 ): string[] {
   const guidance: string[] = [];
 
+  // Task #2261: authority-claim correction/unconfirmed guidance must be emitted
+  // regardless of the overall grounding verdict. finalization-gate.ts can cap
+  // certification purely because a single non-critical/supporting authority
+  // claim was checked and came back failed/unverified, while the OVERALL
+  // grounding verdict for the session still reads "grounded" (grounding
+  // coverage looks at critical-claim assumption gaps, not individual checked
+  // authority claims). If this guidance were gated behind
+  // `gateResult.verdict !== "grounded"`, that scenario would cap the session
+  // at advisory without ever telling the synthesizer why, and the delivered
+  // output would repeat the uncorrected/unconfirmed claim as fact. So this
+  // block runs unconditionally, before the grounded-verdict early return.
+  const checkedContradicted = registry.claims.filter(
+    c => c.authority_claim_checked && c.verification_status === "failed"
+  );
+  for (const claim of checkedContradicted.slice(0, 3)) {
+    const claimText = (claim.contradicted_claim_text ?? claim.claim_text).slice(0, 120);
+    if (claim.contradiction_rationale) {
+      guidance.push(
+        `AUTHORITY_CLAIM_CORRECTION: The claim "${claimText}" was checked against real-world sources and contradicted (${claim.contradiction_rationale}). Correct this in the output rather than repeating it as fact.`
+      );
+    } else {
+      guidance.push(
+        `AUTHORITY_CLAIM_CORRECTION: The claim "${claimText}" was checked against real-world sources and contradicted. Correct this in the output rather than repeating it as fact.`
+      );
+    }
+  }
+
+  const checkedUnverified = registry.claims.filter(
+    c => c.authority_claim_checked && c.verification_status === "unverified"
+  );
+  for (const claim of checkedUnverified.slice(0, 3)) {
+    guidance.push(
+      `AUTHORITY_CLAIM_UNCONFIRMED: The claim "${claim.claim_text.slice(0, 120)}" could not be confirmed against real-world sources. State it as unconfirmed rather than presenting it as established fact.`
+    );
+  }
+
   if (gateResult.verdict === "grounded") {
-    return [];
+    return guidance;
   }
 
   const verifiedClaims = registry.claims.filter(

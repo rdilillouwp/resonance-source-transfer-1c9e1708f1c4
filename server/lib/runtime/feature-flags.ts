@@ -438,6 +438,36 @@ export const featureFlags = {
     return readBoolEnv("CLAIM_VERIFICATION_V1", true);
   },
   /**
+   * AUTHORITY_CLAIM_VERIFICATION_V2 — Task #2261 kill switch.
+   *
+   * Separate from `claimVerificationV1` (which gates whether the verification
+   * loop runs at all). This flag gates the STRICTER behavior layered on top of
+   * that loop:
+   *   1. Broadened detection — bare, unhedged authority claims in the
+   *      medical/legal/safety/financial-consequential/statistical categories
+   *      are now checked even without a rhetorical trigger phrase
+   *      ("legally...", "studies show...") and even at decision_relevance
+   *      "supporting" when a scoped high-risk pattern matches.
+   *   2. Fail-closed certification blocking — a checked authority claim that
+   *      comes back CONTRADICTED or still UNVERIFIED after real-world
+   *      checking blocks certification with the same severity as a
+   *      contradicted claim (no exceptions for "insufficient evidence").
+   *
+   * When OFF, `claimVerificationV1` (if enabled) still runs its existing
+   * narrower trigger-phrase detection and verified/failed claims still update
+   * the grounding registry, but the new fail-closed certification block and
+   * the broadened bare-claim detection are both disabled — behavior reverts
+   * to the pre-#2261 baseline.
+   *
+   * Default ON. Set AUTHORITY_CLAIM_VERIFICATION_V2=0 to disable without
+   * redeploy if the tightened gate over-triggers in production.
+   * Non-cached: re-read on every access so operators can flip the kill
+   * switch at runtime without a process restart.
+   */
+  get authorityClaimVerificationV2(): boolean {
+    return readBoolEnv("AUTHORITY_CLAIM_VERIFICATION_V2", true);
+  },
+  /**
    * PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1 — Task #1730 (Item 3) kill switch.
    *
    * When ON, the decision-to-evidence alignment gate runs BEFORE
