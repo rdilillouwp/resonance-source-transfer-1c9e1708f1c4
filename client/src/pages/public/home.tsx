@@ -1409,6 +1409,7 @@ export default function PublicHome() {
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
+    setReasoningEscalationOptIn(false);
     if (isAdmin) setViewOnly(false);
   };
 
@@ -1422,7 +1423,11 @@ export default function PublicHome() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}), ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}) }),
+        body: JSON.stringify({
+          ...(byokActive ? { byokEnabled: true } : {}),
+          ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}),
+          ...(multiSelectMode ? { providers: selectedProviders } : { provider }),
+        }),
       });
       if (!prepRes.ok) {
         const body = await prepRes.json().catch(() => ({}));
@@ -1471,6 +1476,7 @@ export default function PublicHome() {
       setReturningPhases(null);
       setPriorSessions([]);
       setShowPromptRecall(false);
+      setReasoningEscalationOptIn(false);
       refreshTokenInfo();
     } finally {
       setNewRunLoading(false);

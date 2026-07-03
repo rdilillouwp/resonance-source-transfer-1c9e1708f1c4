@@ -13074,7 +13074,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // cost (base + reasoning-escalation extra) before the user commits to the run.
       // This does NOT deduct or persist anything — the actual charge and the
       // session's reasoningEscalationOptIn column are set at /api/public/run.
-      const reasoningEscalationOptIn = req.body?.reasoningEscalationOptIn === true;
+      // Mirror the /api/public/run eligibility gate (OpenAI-only) here so the
+      // preview cost cannot diverge from what would actually be charged: if the
+      // client tells us which provider(s) the next run will use, only count the
+      // extra cost when OpenAI is among them. If no provider info is sent, fall
+      // back to the raw flag rather than guessing.
+      const rawReasoningEscalationRequested = req.body?.reasoningEscalationOptIn === true;
+      const prepProviderField = typeof req.body?.provider === "string" ? req.body.provider : undefined;
+      const prepProvidersField = Array.isArray(req.body?.providers) ? req.body.providers : undefined;
+      const reasoningEscalationEligible = prepProvidersField
+        ? prepProvidersField.includes("openai")
+        : prepProviderField
+          ? prepProviderField === "openai"
+          : true;
+      const reasoningEscalationOptIn = rawReasoningEscalationRequested && reasoningEscalationEligible;
       const extraCreditCost = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
       const result = await storage.prepareNewRun(token, 1, undefined, extraCreditCost);
       if (!result.ok) {
