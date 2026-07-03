@@ -83,7 +83,7 @@ import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efd
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, PROVIDER_DEFAULT_MODELS, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount, isProviderCreditExhausted, getFailoverProviders } from "./lib/runtime/providers";
 import { getProviderHealth } from "./lib/provider-health";
-import { buildBaselineConfig } from "./lib/runtime/baseline-config";
+import { buildBaselineConfig, getRecordedBaselineModel } from "./lib/runtime/baseline-config";
 import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine-bypass";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, createHmac, randomUUID } from "crypto";
@@ -13000,6 +13000,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // Task #2248: live per-provider default model names, so the client never
+  // has to hardcode a guess (e.g. "GPT-4o") that can drift from the model
+  // actually dispatched by the server. These are non-sensitive strings that
+  // are already shown publicly on completed baseline runs.
+  app.get("/api/public/provider-defaults", (_req, res) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      res.json({ models: PROVIDER_DEFAULT_MODELS });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching provider defaults:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/public/active-session", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
@@ -17088,6 +17102,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           outputStatus: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
+          // Task #2248: the actual model that generated this session's baseline
+          // answer, read back from the recorded BaselineConfig snapshot — never
+          // a hardcoded guess. Null for legacy sessions with no recorded model.
+          baselineModel: getRecordedBaselineModel(session.baselineRequest),
         };
       }));
 

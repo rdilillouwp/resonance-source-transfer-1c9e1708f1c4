@@ -36,11 +36,32 @@ export type ExecutionMode = "express" | "analyze";
 export type StructureInteractionSignal = "tensions" | "limits" | "dependencies" | "system_decide";
 export type TraceEvent = { id: number; time: string; type: "phase" | "system" | "error" | "activity"; message: string };
 
-export const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean; guidance: string }[] = [
-  { id: "openai",    label: "OpenAI",    model: "GPT-4o",            integrated: true,  guidance: "Balanced speed and depth · Strong general reasoning · Always available" },
-  { id: "anthropic", label: "Anthropic", model: "Claude 3.5 Sonnet", integrated: false, guidance: "Nuanced, careful tone · Excels at creative and interpretive content · Requires API key" },
-  { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false, guidance: "Fast processing · Efficient with factual and structured content · Requires API key" },
+// Task #2248 — provider model names are never hardcoded here. The actual
+// default model per provider can change server-side (env override, health
+// probe adoption) and must be fetched live from GET /api/public/provider-defaults
+// (see formatProviderModelLabel below), so this list never claims a specific
+// model version.
+export const PROVIDER_LIST: { id: ProviderName; label: string; integrated: boolean; guidance: string }[] = [
+  { id: "openai",    label: "OpenAI",    integrated: true,  guidance: "Balanced speed and depth · Strong general reasoning · Always available" },
+  { id: "anthropic", label: "Anthropic", integrated: false, guidance: "Nuanced, careful tone · Excels at creative and interpretive content · Requires API key" },
+  { id: "gemini",    label: "Gemini",    integrated: false, guidance: "Fast processing · Efficient with factual and structured content · Requires API key" },
 ];
+
+// Live per-provider default model names, as returned by
+// GET /api/public/provider-defaults. Partial because the fetch may not have
+// resolved yet when this is first rendered.
+export type ProviderDefaultModels = Partial<Record<ProviderName, string>>;
+
+// Task #2248 — formats the pre-run "which model will handle this" hint.
+// Always prefers the live value fetched from the server; falls back to a
+// generic (non-model-specific) label rather than guessing a version string.
+export function formatProviderModelLabel(
+  provider: ProviderName,
+  liveModels?: ProviderDefaultModels | null,
+): string {
+  const model = liveModels?.[provider];
+  return model && model.length > 0 ? model : "Provider default";
+}
 
 export interface DemoPrompt {
   id: string;
@@ -437,6 +458,10 @@ export interface ComparisonSessionResult {
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   deliveryState?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   failureReason?: string | null;
+  // Task #2248 — the model that actually generated this session's baseline
+  // answer, read back server-side from the recorded BaselineConfig snapshot.
+  // Null for legacy sessions with no recorded model.
+  baselineModel?: string | null;
 }
 
 export interface ComparisonGroupStatus {

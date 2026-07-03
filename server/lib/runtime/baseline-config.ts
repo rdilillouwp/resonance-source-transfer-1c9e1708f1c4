@@ -49,3 +49,15 @@ export function buildBaselineConfig(params: {
     messageCount,
   };
 }
+
+// Task #2248 — reads back the model that actually produced a given baseline
+// run, from the BaselineConfig snapshot persisted at session.baselineRequest.
+// This is the single source of truth for "what model generated this specific
+// answer" — callers must NEVER substitute a hardcoded/guessed model string.
+// Returns null for legacy sessions recorded before baselineRequest.model
+// existed, or when no baseline was recorded at all.
+export function getRecordedBaselineModel(baselineRequest: unknown): string | null {
+  if (!baselineRequest || typeof baselineRequest !== "object") return null;
+  const model = (baselineRequest as { model?: unknown }).model;
+  return typeof model === "string" && model.length > 0 ? model : null;
+}

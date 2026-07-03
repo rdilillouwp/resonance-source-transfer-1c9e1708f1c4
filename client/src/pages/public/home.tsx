@@ -17,7 +17,7 @@ import type { SelectedAnalysisType } from "@/lib/analysis-types";
 import {
   type RunState, type Section, type ResultTab, type ProviderName, type OutputMode,
   type PublicStatus, type PhaseTimelineEntry, type ComparisonGroupStatus, type CrossModelSummary,
-  type ExecutionMode, type StructureInteractionSignal,
+  type ExecutionMode, type StructureInteractionSignal, type ProviderDefaultModels,
   TOTAL_PHASES, PROVIDER_LIST,
 } from "@/components/home/types";
 import { getDeviceInfo } from "@/components/home/types";
@@ -262,6 +262,7 @@ export default function PublicHome() {
   const [feedbackDismissed, setFeedbackDismissed] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [adminIntegratedProviders, setAdminIntegratedProviders] = useState<string[]>([]);
+  const [providerDefaultModels, setProviderDefaultModels] = useState<ProviderDefaultModels>({});
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const outputMode: OutputMode = isAdmin ? "system" : "user";
@@ -462,6 +463,22 @@ export default function PublicHome() {
       }
     })();
   }, [authLoading, isAccountAuthenticated, accessToken]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/public/provider-defaults");
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.models && typeof data.models === "object") {
+            setProviderDefaultModels(data.models as ProviderDefaultModels);
+          }
+        }
+      } catch (err) {
+        console.warn("[home] Provider defaults fetch failed:", err);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     const loaded: Record<string, string> = {};
@@ -1914,6 +1931,7 @@ export default function PublicHome() {
                         onToggleProvider={handleToggleProvider}
                         onSetMultiSelectMode={setMultiSelectMode}
                         adminIntegratedProviders={adminIntegratedProviders}
+                        providerDefaultModels={providerDefaultModels}
                       />
                       {!isAdmin && !multiSelectMode && (
                         <ByokComparisonPanel

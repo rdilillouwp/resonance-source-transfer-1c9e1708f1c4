@@ -3,13 +3,13 @@ import { Button } from "@/components/ui/button";
 import {
   Settings2, ArrowLeftRight, Layers, Key, Lock, CheckCheck, Trash2,
 } from "lucide-react";
-import { type ProviderName, PROVIDER_LIST } from "./types";
+import { type ProviderName, type ProviderDefaultModels, PROVIDER_LIST, formatProviderModelLabel } from "./types";
 import { HelpIcon } from "./shared-ui";
 
 export function ProviderPanel({
   selectedProvider, onSelectProvider, byokKeys, onSaveKey, onClearKey,
   multiSelectMode, selectedProviders, onToggleProvider, onSetMultiSelectMode,
-  adminIntegratedProviders,
+  adminIntegratedProviders, providerDefaultModels,
 }: {
   selectedProvider: ProviderName;
   onSelectProvider: (p: ProviderName) => void;
@@ -21,6 +21,7 @@ export function ProviderPanel({
   onToggleProvider: (p: ProviderName) => void;
   onSetMultiSelectMode: (enabled: boolean) => void;
   adminIntegratedProviders: string[];
+  providerDefaultModels?: ProviderDefaultModels;
 }) {
   const [editTarget, setEditTarget] = useState<ProviderName | null>(null);
   const [keyInput, setKeyInput] = useState("");
@@ -135,7 +136,7 @@ export function ProviderPanel({
                   </button>
                 )}
               </div>
-              <div className="text-[11px] text-white/50 mb-0.5 truncate">{p.model}</div>
+              <div className="text-[11px] text-white/50 mb-0.5 truncate">{formatProviderModelLabel(p.id, providerDefaultModels)}</div>
               <div className="text-[10px] text-white/35 mb-1 leading-snug line-clamp-2">{p.guidance}</div>
               {p.integrated ? (
                 <div className="flex items-center gap-1 text-[11px]" style={{ color: "rgba(168,130,255,0.70)" }}>

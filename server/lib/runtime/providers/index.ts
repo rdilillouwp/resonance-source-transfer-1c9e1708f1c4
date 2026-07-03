@@ -233,17 +233,22 @@ export function getAdminIntegratedProviders(): string[] {
 }
 
 /**
- * Returns the user-facing model for the given provider — the exact model the user selected
- * when they chose that provider from the UI (matching the PROVIDER_LIST in client/src/components/home/types.ts).
+ * Returns the model actually dispatched for the given provider when no
+ * explicit model override is supplied.
  *
- * Baseline calls MUST use this function so that the baseline output is indistinguishable from
- * what that AI would return to any user on a fresh session with no context.
- * - OpenAI → GPT-4o (shown as "GPT-4o" in the UI)
- * - Anthropic → Claude 3.5 Sonnet ("Claude 3.5 Sonnet" in the UI)
- * - Gemini → Gemini 2.5 Flash ("Gemini 2.5 Flash" in the UI)
+ * Baseline calls MUST use this function so that the baseline output is
+ * indistinguishable from what that AI would return to any user on a fresh
+ * session with no context.
+ *
+ * Task #2248 — the client no longer hardcodes per-provider model labels;
+ * the UI (PROVIDER_LIST in client/src/components/home/types.ts) shows a
+ * generic fallback until it fetches these live values from
+ * GET /api/public/provider-defaults, and any completed baseline run
+ * displays the model actually recorded on that session (see
+ * getRecordedBaselineModel in baseline-config.ts) rather than this table.
  *
  * NON-NEGOTIABLE: Never hardcode a model string in a baseline sidecar call site.
- * Always call getDefaultModelForProvider() and update this table if the UI model labels change.
+ * Always call getDefaultModelForProvider() instead.
  */
 // User-visible default model labels per provider. NOT a parity table
 // against per-provider dispatch defaults — Task #907 instead enforces

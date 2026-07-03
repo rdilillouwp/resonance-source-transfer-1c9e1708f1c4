@@ -75,6 +75,11 @@ export function MultiModelComparisonView({
                       style={{ background: isFailed ? "#ef4444" : isHardlocked ? "#ef4444" : isKnowledgeGap ? "#f59e0b" : isCompleted ? "#00e5ff" : isRunning ? "#00e5ff" : "rgba(255,255,255,0.2)" }} />
                     <span className="text-[12px] font-mono font-bold text-white/65">{getProviderLabel(session.provider)}</span>
                     <span className="text-[12px] font-mono text-white/50">BASELINE</span>
+                    {session.baselineModel && (
+                      <span className="text-[11px] font-mono text-white/35" data-testid={`text-baseline-model-${session.provider}`}>
+                        ({session.baselineModel})
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5">
                     {isFailed && (

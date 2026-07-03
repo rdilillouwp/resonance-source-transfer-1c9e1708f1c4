@@ -89,9 +89,13 @@ function countryCodeToFlag(code: string | null | undefined): string {
 
 
 
+// Task #2248 — labels no longer bake in a specific model version; the live
+// default model per provider is fetched from GET /api/public/provider-defaults
+// and rendered alongside the label so it can never drift from what the
+// server actually dispatches.
 const PROVIDERS = [
-  { value: "openai", label: "OpenAI (GPT-5.1)", status: "ACTIVE" },
-  { value: "anthropic", label: "Anthropic (Claude)", status: "COMING_SOON" },
+  { value: "openai", label: "OpenAI", status: "ACTIVE" },
+  { value: "anthropic", label: "Anthropic", status: "COMING_SOON" },
   { value: "gemini", label: "Google Gemini", status: "COMING_SOON" },
 ];
 
@@ -166,6 +170,15 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     refetchIntervalInBackground: false,
     staleTime: 15000,
   });
+
+  // Task #2248 — live per-provider default model names, so the "New Session"
+  // provider dropdown never shows a hardcoded/stale model guess.
+  const { data: providerDefaultsData } = useQuery<{ models: Partial<Record<string, string>> }>({
+    queryKey: ["/api/public/provider-defaults"],
+    queryFn: () => fetch("/api/public/provider-defaults").then(r => r.json()),
+    staleTime: 60000,
+  });
+  const providerDefaultModels = providerDefaultsData?.models ?? {};
 
   const stuckSessionIds = useMemo(() => {
     return new Set(stuckData?.stuck?.map(s => s.id) ?? []);
@@ -496,6 +509,9 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         <SelectItem key={prov.value} value={prov.value} data-testid={`option-provider-${prov.value}`}>
                           <div className="flex items-center gap-2">
                             <span>{prov.label}</span>
+                            <span className="text-xs font-mono text-muted-foreground" data-testid={`text-provider-model-${prov.value}`}>
+                              {providerDefaultModels[prov.value] || "Provider default"}
+                            </span>
                             <span className={`text-xs font-mono px-1 py-0.5 rounded ${prov.status === "ACTIVE" ? "bg-green-950/40 text-green-400" : "bg-black/40 text-muted-foreground"}`}>
                               {prov.status === "COMING_SOON" ? "Coming Soon" : prov.status}
                             </span>
