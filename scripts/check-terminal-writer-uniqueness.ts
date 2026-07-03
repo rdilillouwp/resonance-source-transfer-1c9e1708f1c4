@@ -129,6 +129,46 @@ const ALLOWED_PREFIXES: string[] = [
   "scripts/",
 ];
 
+// ─────────────────────────────────────────────────────────────────────────
+// Task #2257 — entity-scoped terminal-status writers OUTSIDE the sessions
+// chokepoint.
+//
+// Task #2250's audit found that `writeCanonicalTerminalStatus`'s "every
+// terminal status path" comment was read as broader than what the code ever
+// implemented: it governs `sessions.status` only. Two other entities have
+// their own independent status writers that were never wired to (and were
+// never meant to be wired to) that chokepoint:
+//   - `benchmark_results.status` / `benchmark_runs.status` — offline
+//     benchmark-run bookkeeping (server/routers/benchmarks.ts).
+//   - `phase_executions.status` — per-phase bookkeeping on a child entity,
+//     including the boot-time orphan-cleanup sweep (server/routes.ts).
+//
+// This section does NOT try to force these onto the sessions chokepoint
+// (that would be a data-model change out of this task's scope). Instead it
+// makes the exception explicit and enforceable: any occurrence of these
+// call/write shapes MUST live inside one of the narrow allow-listed files
+// below (the one known, reviewed home for each), or it is flagged as a new,
+// undocumented bypass. This closes the "silently reappears elsewhere" gap
+// the task calls out — the two known sites pass; a copy-pasted or newly
+// introduced status write to either entity anywhere else in the runtime
+// does not.
+// ─────────────────────────────────────────────────────────────────────────
+const BENCHMARK_ENTITY_STATUS_CALL_PATTERNS: string[] = [
+  "storage\\.createBenchmarkResult\\(",
+  "storage\\.updateBenchmarkResult\\(",
+  "storage\\.createBenchmarkRun\\(",
+  "storage\\.updateBenchmarkRun\\(",
+];
+const BENCHMARK_ENTITY_STATUS_ALLOWED_FILES: string[] = [
+  "server/routers/benchmarks.ts",
+];
+
+const PHASE_EXECUTIONS_STATUS_WRITE_PATTERN =
+  "phase_executions\\s+SET\\s+status\\s*=";
+const PHASE_EXECUTIONS_STATUS_ALLOWED_FILES: string[] = [
+  "server/routes.ts",
+];
+
 // Task #1058 — legacy-fallback helper-call gating.
 // Per-callsite proximity check: every call to a `legacyWrite*` /
 // `legacyOrphanRecovery*` / `_legacy*` helper must have a V2 gate token
@@ -708,6 +748,45 @@ function main(): number {
           `[Task #1168 — legacy withhold-envelope literal string detected outside tests/scripts] ${h.excerpt}`,
       });
     }
+  }
+
+  // Task #2257 — entity-scoped writers OUTSIDE the sessions chokepoint.
+  // Flag any occurrence of these call/write shapes that falls outside the
+  // one known, reviewed home file for each entity. This is deliberately a
+  // narrow exact-file allow-list (not a broad prefix), matching the pattern
+  // already used above for buildWithheldFinalAnswer, so a copy-pasted or
+  // newly introduced status write to either entity elsewhere in the runtime
+  // is caught rather than silently reappearing.
+  for (const pat of BENCHMARK_ENTITY_STATUS_CALL_PATTERNS) {
+    const hits = rgPattern(pat);
+    for (const h of hits) {
+      const norm = normalizePath(h.file);
+      if (BENCHMARK_ENTITY_STATUS_ALLOWED_FILES.includes(norm)) continue;
+      if (LEGACY_ENVELOPE_ALLOWED_PREFIXES.some((p) => norm.startsWith(p))) continue;
+      if (hasAllowMarker(h.file, h.line)) continue;
+      flagged.push({
+        file: h.file,
+        line: h.line,
+        excerpt:
+          `[Task #2257 — benchmark-entity status writer found outside server/routers/benchmarks.ts; ` +
+          `this bypasses the documented chokepoint-scope exception (see four-layer-contract.ts)] ${h.excerpt}`,
+      });
+    }
+  }
+
+  const phaseExecStatusHits = rgPattern(PHASE_EXECUTIONS_STATUS_WRITE_PATTERN);
+  for (const h of phaseExecStatusHits) {
+    const norm = normalizePath(h.file);
+    if (PHASE_EXECUTIONS_STATUS_ALLOWED_FILES.includes(norm)) continue;
+    if (LEGACY_ENVELOPE_ALLOWED_PREFIXES.some((p) => norm.startsWith(p))) continue;
+    if (hasAllowMarker(h.file, h.line)) continue;
+    flagged.push({
+      file: h.file,
+      line: h.line,
+      excerpt:
+        `[Task #2257 — phase_executions.status write found outside server/routes.ts; ` +
+        `this bypasses the documented chokepoint-scope exception (see four-layer-contract.ts)] ${h.excerpt}`,
+    });
   }
 
   if (flagged.length === 0) {

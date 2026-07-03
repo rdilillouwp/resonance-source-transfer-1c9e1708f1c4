@@ -4247,6 +4247,14 @@ export async function registerRoutes(
       const phaseAlreadyProcessed = parseInt(phaseAlreadyRow?.already_count ?? "0", 10);
 
       if (phaseStale > 0) {
+        // Task #2257 — reviewed exception to the writeCanonicalTerminalStatus
+        // chokepoint (server/lib/runtime/four-layer-contract.ts). This writes
+        // `phase_executions.status`, a per-phase bookkeeping column on a
+        // child entity, not the session-level `sessions.status` the
+        // chokepoint governs. Boot-time orphan cleanup for stale phase
+        // executions is intentionally out of that chokepoint's scope; see
+        // the chokepoint's doc comment and
+        // scripts/check-terminal-writer-uniqueness.ts's allowlist.
         await db.execute(sql`
           UPDATE phase_executions SET status = 'failed', updated_at = CURRENT_TIMESTAMP
           WHERE status IN ('executing', 'retrying', 'running')

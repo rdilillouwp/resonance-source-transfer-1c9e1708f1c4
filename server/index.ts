@@ -807,6 +807,13 @@ app.use((req, res, next) => {
             const phaseExecs = await storage.getPhaseExecutions(s.id);
             const passedCount = phaseExecs.filter(pe => pe.status === "passed").length;
             if (passedCount > 0 || s.currentPhaseIndex > 0) {
+              // Task #2257 — reviewed exception to the writeCanonicalTerminalStatus
+              // chokepoint (server/lib/runtime/four-layer-contract.ts). "interrupted"
+              // is NOT a terminal status (see status-taxonomy.ts TERMINAL_STATUSES) —
+              // it is a recoverable boot-time state that can transition back to
+              // in_progress on resume. Writing it directly via updateSessionStatus is
+              // intentional and was never in the chokepoint's scope; do not route
+              // non-terminal recovery bookkeeping through the terminal-outcome writer.
               await storage.updateSessionStatus(s.id, "interrupted", s.currentPhaseIndex);
               transitionedToInterruptedIds.push(s.id);
               console.log(`[RECOVERY] Session ${s.id}: Had progress (${passedCount} phases passed, index ${s.currentPhaseIndex}) — marked interrupted`);

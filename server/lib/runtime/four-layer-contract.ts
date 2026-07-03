@@ -402,6 +402,31 @@ export function compositeDeepContentBlocksCertification(
  *
  * The helper is intentionally async-friendly and side-effect free apart from
  * the single storage write + structured log line so it can be unit-tested.
+ *
+ * Scope (Task #2257 — narrowed and made explicit after Task #2250's audit
+ * found this comment's "every terminal status path" wording read as broader
+ * than what was ever implemented):
+ *   This chokepoint's guarantee applies ONLY to `sessions.status`
+ *   (the canonical session terminal-outcome column). It intentionally does
+ *   NOT cover, and was never wired to cover:
+ *     - `benchmark_results.status` / `benchmark_runs.status`
+ *       (server/routers/benchmarks.ts) — a separate, lower-stakes
+ *       bookkeeping data model for offline benchmark scoring runs, not a
+ *       user-facing session outcome. These are explicitly allowlisted in
+ *       scripts/check-terminal-writer-uniqueness.ts.
+ *     - `phase_executions.status` (server/routes.ts, boot-time orphan
+ *       cleanup sweep) — per-phase bookkeeping on a child entity, not the
+ *       session-level terminal outcome. Also explicitly allowlisted.
+ *     - `sessions.status = "interrupted"` writes (server/index.ts, crash
+ *       recovery boot). `"interrupted"` is NOT a member of
+ *       `TERMINAL_STATUSES` in status-taxonomy.ts — it is a recoverable,
+ *       non-terminal state that can transition back to `in_progress` on
+ *       resume — so writing it directly via `storage.updateSessionStatus`
+ *       is correct and was never in scope for this chokepoint.
+ *   If a future task needs "session bookkeeping across all these tables to
+ *   be consistent," that is new scope, not this chokepoint's job — extend
+ *   it deliberately (and update this comment) rather than assuming it
+ *   already covers benchmark/phase-execution entities.
  */
 export async function writeCanonicalTerminalStatus(params: {
   sessionId: number;
