@@ -7263,11 +7263,42 @@ export class DatabaseStorage implements IStorage {
   // Task #961: persist the typed ArtifactDocument and its discrete
   // falsifiability fields atomically. Idempotent: callers may invoke this
   // repeatedly with identical content; the row simply re-writes.
+  //
+  // Task #2258: this write never touches (status, finalStatus, outputStatus,
+  // publicationState) itself, but it is still a raw `db.update(sessions)`
+  // write against the same row the canonical-combination matrix protects, so
+  // it is brought under the same guard as every other sessions writer
+  // (server/storage.ts:201) rather than being a silent, undisclosed side
+  // door. Since the write doesn't change those fields, the check here is a
+  // defense-in-depth read-then-verify: it confirms the row's existing
+  // combination is still canonical before attaching the artifact document,
+  // so this path cannot be used to "launder" a write onto an already-corrupt
+  // row without anyone noticing.
   async updateSessionArtifactDocument(
     sessionId: number,
     document: import("./../shared/artifact-contract").ArtifactDocument,
     falsifiability: { condition: string | null; timeframe: string | null; conclusionId: string | null },
   ): Promise<void> {
+    const [current] = await db
+      .select({
+        status: sessions.status,
+        finalStatus: sessions.finalStatus,
+        outputStatus: sessions.outputStatus,
+        publicationState: sessions.publicationState,
+      })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId));
+
+    if (current) {
+      assertCanonicalCombination(
+        `updateSessionArtifactDocument(${sessionId})`,
+        current.status,
+        current.finalStatus,
+        current.outputStatus,
+        current.publicationState,
+      );
+    }
+
     await db.update(sessions).set({
       artifactDocument: document,
       falsifiabilityCondition: falsifiability.condition,
