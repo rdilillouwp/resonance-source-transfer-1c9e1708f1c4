@@ -194,6 +194,73 @@ describe("(c) retrieval failure vs clean no-results distinction", () => {
   });
 });
 
+describe("Task #2263: search-level retry on transient failure", () => {
+  it("(a) a fetch that throws once then succeeds on retry is NOT recorded as unconfirmed", async () => {
+    mockCallModel.mockResolvedValue({ output: "VERDICT: SUPPORTED\nREASON: NONE" } as any);
+    fetchMock
+      .mockRejectedValueOnce(new Error("network timeout"))
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          Abstract: "It is illegal in most jurisdictions to record a phone call without consent.",
+          RelatedTopics: [],
+        }),
+      } as unknown as Response);
+
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "search-retry-1",
+        claim_text: "it is illegal to record a phone call without consent",
+        decision_relevance: "important",
+      }),
+    ]);
+
+    const { registry: updated, summary } = await verifyClaimsAgainstSources(registry, 11);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(summary.retrievalErrors).toBe(0);
+    expect(summary.insufficient).toBe(0);
+    expect(summary.supported).toBe(1);
+    expect(updated.claims[0].verification_status).toBe("verified");
+  });
+
+  it("(b) a clean no-results search is NOT retried — fetch is called exactly once", async () => {
+    mockDuckDuckGoEmpty();
+
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "no-retry-1",
+        claim_text: "it is illegal to record a phone call without consent",
+        decision_relevance: "important",
+      }),
+    ]);
+
+    const { summary } = await verifyClaimsAgainstSources(registry, 12);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(summary.insufficient).toBe(1);
+    expect(summary.retrievalErrors).toBe(0);
+  });
+
+  it("(c) retrieval_error vs no_results remain distinguishable after a failed retry (both attempts throw)", async () => {
+    mockDuckDuckGoThrows();
+
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "double-fail-1",
+        claim_text: "it is illegal to record a phone call without consent",
+        decision_relevance: "important",
+      }),
+    ]);
+
+    const { summary } = await verifyClaimsAgainstSources(registry, 13);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(summary.retrievalErrors).toBe(1);
+    expect(summary.insufficient).toBe(0);
+  });
+});
+
 describe("(d) contradicted third-party claim surfaces rationale into output framing", () => {
   it("threads the evidence-backed rationale into an explicit correction guidance line", async () => {
     mockDuckDuckGoWithResults();
