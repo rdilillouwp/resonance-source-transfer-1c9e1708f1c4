@@ -9,6 +9,20 @@ import { sessions } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { db } from "../../../db";
 
+// Task #2259 — Structural type lock (not a runtime check): the publishable
+// candidate-body columns on `sessions` are `synthesizedOutput` and
+// `standardOutput` (see `pickFinalAnswerCandidate` in
+// `resolve-terminal-outcome.ts`). Phase-15b runs BEFORE synthesis and must
+// never be able to write either column via its own raw `db.update` below —
+// doing so would let a session that crashes right after this write leave an
+// unarbitrated body in the field the truth-integrity gate reads. Omitting
+// them from this type means any future attempt to add
+// `synthesizedOutput`/`standardOutput` to the update object fails
+// `npx tsc --noEmit` instead of silently reopening the crash window.
+type Phase15BSessionUpdate = Partial<
+  Omit<typeof sessions.$inferInsert, "synthesizedOutput" | "standardOutput">
+>;
+
 interface Phase15BInput {
   sessionId: number;
   symbolStack: string[];
@@ -139,7 +153,15 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
     for (const evt of behavioralEvents) {
       behavioralSignalsSummary[evt.signalType] = (behavioralSignalsSummary[evt.signalType] || 0) + 1;
     }
-    await db.update(sessions).set({
+    // Task #2259 — phase-15b writes only its own diagnostic/behavioral fields
+    // here. `synthesizedOutput` / `standardOutput` are the two fields the
+    // truth-integrity gate arbitrates over (`ades-containment.ts` §"only
+    // place"; see `resolve-terminal-outcome.ts`'s `pickFinalAnswerCandidate`).
+    // `Phase15BSessionUpdate` locks this write to a field set that
+    // structurally EXCLUDES both, so a future edit that tries to smuggle a
+    // publishable-body write into this raw update becomes a compile error
+    // instead of a silent pre-arbitration crash-window bypass.
+    const phase15bUpdate: Phase15BSessionUpdate = {
       symbolStack: symbolStack,
       toneCode: toneCodes,
       archetypePrediction: archetypes,
@@ -149,7 +171,8 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
       conversionScore: behavioralProfile.conversionScore,
       resonanceRating: combinedScore,
       updatedAt: new Date(),
-    }).where(eq(sessions.id, sessionId));
+    };
+    await db.update(sessions).set(phase15bUpdate).where(eq(sessions.id, sessionId));
   } catch (err: unknown) {
     await logSessionEvent(sessionId, "phase_15b_session_update_error", { error: err instanceof Error ? err.message : String(err) });
   }
