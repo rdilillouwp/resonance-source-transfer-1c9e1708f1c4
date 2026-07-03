@@ -78,14 +78,19 @@ export function isRoutingShadowEnabled(): boolean {
  * Task #2206 — ROUTING_SHADOW_LLM_EXTRACTION_ENABLED.
  *
  * Gates the OPTIONAL LLM objective-extraction pass inside the routing shadow.
- * **Default OFF.** Even when ON, the LLM pass is only ever attempted on
- * LLM-permitted paths (the caller passes `llmAllowed`); it is hard-blocked on
- * no-LLM paths (sweepers, retries, migrations, backfills) per the constitution.
+ * Even when ON, the LLM pass is only ever attempted on LLM-permitted paths
+ * (the caller passes `llmAllowed`); it is hard-blocked on no-LLM paths
+ * (sweepers, retries, migrations, backfills) per the constitution.
+ *
+ * Task #2266 — **default ON.** This is a read-only, side-effect-free
+ * background measurement pass with no user-visible effect and no influence
+ * on the live routing decision. Set `ROUTING_SHADOW_LLM_EXTRACTION_ENABLED=0`
+ * to disable it as a kill switch.
  *
  * Non-cached so operators can flip it without a restart.
  */
 export function isRoutingShadowLlmExtractionEnabled(): boolean {
-  return readBoolEnv("ROUTING_SHADOW_LLM_EXTRACTION_ENABLED", false);
+  return readBoolEnv("ROUTING_SHADOW_LLM_EXTRACTION_ENABLED", true);
 }
 
 const cache = new Map<string, boolean>();
@@ -311,25 +316,25 @@ export const featureFlags = {
    * governing state, the call site catches and passes null — synthesis
    * falls back to the existing path automatically.
    *
-   * Task #2235 (WS7 flag triage) — **parser normalized; default stays
-   * OFF.** Task #1576 originally required the exact string "true"
-   * (`=== "true"`); the truthful-labels master plan reclassified that as
-   * a parsing bug because an operator setting the documented truthy value
-   * `1` would silently disable this path. This flag now uses the shared
-   * parser (accepts `1`/`true`/`on`/`yes`) like every other flag —
-   * deliberately overriding the Task #1576 exact-match decision per the
-   * master plan. The default remains OFF (explicit opt-in): the path is
-   * experimental, has a designed null→fallback contract, and enabling it
-   * in production is a user decision, not a triage decision. The dev
-   * workflow opts in via `AUTHORITATIVE_SYNTHESIS_STATE_V1=true`, so dev
-   * and production intentionally diverge on this flag — documented here
-   * and in the Task #2235 completion report.
+   * Task #2235 (WS7 flag triage) — parser normalized (accepts
+   * `1`/`true`/`on`/`yes` like every other flag; Task #1576 originally
+   * required the exact string "true", which was a parsing bug since an
+   * operator setting the documented truthy value `1` would silently
+   * disable this path).
+   *
+   * Task #2266 — **default ON.** The dev workflow has run this path
+   * continuously (`AUTHORITATIVE_SYNTHESIS_STATE_V1=true`) and it has been
+   * exercised by real benchmark traffic executed against that workflow.
+   * The designed null→fallback contract means a builder failure or empty
+   * governing state still falls back to the legacy synthesis path
+   * automatically — this default change carries no new failure mode. Set
+   * `AUTHORITATIVE_SYNTHESIS_STATE_V1=0` to fall back to the legacy path.
    *
    * Non-cached: re-read on every access so an operator can flip the kill
    * switch at runtime without a process restart.
    */
   get authoritativeSynthesisStateV1(): boolean {
-    return readBoolEnv("AUTHORITATIVE_SYNTHESIS_STATE_V1", false);
+    return readBoolEnv("AUTHORITATIVE_SYNTHESIS_STATE_V1", true);
   },
   /**
    * RUNTIME_ATTRIBUTION_ENABLED — Task #1026 diagnostic-only flag.
@@ -403,21 +408,21 @@ export const featureFlags = {
    * Exa requires EXA_API_KEY env var — gracefully skipped when absent.
    * Academic APIs are free/keyless and always attempted when flag is ON.
    *
-   * Task #2235 (WS7 flag triage) — **default stays OFF (explicit
-   * decision).** Retrieval is context enrichment, not a label-truthfulness
-   * guarantee: with it OFF no false "grounded" label is produced — the
-   * grounded tier is simply not earned. Default ON would add external
-   * HTTP calls (latency, cost, third-party dependency) to every empirical
-   * prompt in production, which is a user/product decision, not a triage
-   * decision. The dev workflow opts in via `REALTIME_RETRIEVAL_V1=1`, so
-   * dev and production intentionally diverge on this flag — documented
-   * here and in the Task #2235 completion report.
+   * Task #2266 — **default ON.** Retrieval is context enrichment, not a
+   * label-truthfulness guarantee: the grounded tier is only earned when
+   * retrieval actually succeeds and is cited, so this default change
+   * introduces no false "grounded" labeling risk. The dev workflow has run
+   * this continuously (`REALTIME_RETRIEVAL_V1=1`) and it has been exercised
+   * by real benchmark traffic executed against that workflow. Exa requires
+   * `EXA_API_KEY` and is gracefully skipped when absent; academic APIs are
+   * free/keyless. Set `REALTIME_RETRIEVAL_V1=0` to disable all retrieval
+   * (zero added latency/cost, identical to pre-#2266 behavior).
    *
    * Non-cached: re-read on every access so operators can flip the kill
    * switch at runtime without a process restart.
    */
   get realtimeRetrievalV1(): boolean {
-    return readBoolEnv("REALTIME_RETRIEVAL_V1", false);
+    return readBoolEnv("REALTIME_RETRIEVAL_V1", true);
   },
   /**
    * CLAIM_VERIFICATION_V1 — Real claim verification loop.

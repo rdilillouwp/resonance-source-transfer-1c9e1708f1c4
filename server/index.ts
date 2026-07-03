@@ -544,11 +544,12 @@ app.use((req, res, next) => {
     console.log(
       `[BOOT] Output flags (Task #1404): ${JSON.stringify(flagStates)} — all active: ${allActive}`,
     );
-    // AUTHORITATIVE_SYNTHESIS_STATE_V1 is opt-in (default OFF). Task #2235
-    // normalized its parser: it now accepts "1"/"true"/"on"/"yes" like every
-    // other flag (the old strict === "true" comparison is gone).
+    // Task #2235 normalized its parser: it now accepts "1"/"true"/"on"/"yes"
+    // like every other flag (the old strict === "true" comparison is gone).
+    // Task #2266 — default flipped to ON (benchmark-validated); explicit
+    // falsy value remains a kill switch back to the legacy synthesis path.
     console.log(
-      `[BOOT] AUTHORITATIVE_SYNTHESIS_STATE_V1=${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)"} — active: ${bootFlags.authoritativeSynthesisStateV1} (opt-in, default OFF; accepts 1/true/on/yes)`,
+      `[BOOT] AUTHORITATIVE_SYNTHESIS_STATE_V1=${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)"} — active: ${bootFlags.authoritativeSynthesisStateV1} (default ON; accepts 1/true/on/yes; explicit falsy = kill switch)`,
     );
   }
 
