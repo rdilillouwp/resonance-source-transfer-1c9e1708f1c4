@@ -139,3 +139,34 @@ evidentiary detail beneath those conclusions (full citations, per-phase and per-
 tables, the four rejected/compared design alternatives) is permanently lost and would
 need to be re-derived if a future task needs that granularity — it should not be assumed
 to still exist anywhere.
+
+## Provenance of the "core design constraint" (confirmed recovered, 2026-07-03)
+
+During a later clarification, the user recalled giving an instruction along the lines of
+"make sure capability isn't toggled off by default — every run should be treated the same
+until the prompt itself gives a reason to skip something." This is **not lost** — it is
+the pre-task-authoring instruction, still present verbatim on disk in
+`attached_assets/Pasted-I-think-your-concern-is-actually-deeper-than-multiple-f_1782692694694.txt`
+(part of session `5fe06e70`, the task-authoring session, before #2205 was created or
+executed):
+
+> "The runtime should only skip a route when it can explicitly justify why that route is
+> not relevant to any objective extracted from the prompt... I would not ask Replit to
+> 'always run every pipeline'... Instead: 1. Detect all materially relevant reasoning
+> domains in the prompt. 2. Execute each relevant domain exactly once. 3. Merge the
+> results through a synthesis layer..."
+
+This was carried directly into `.local/tasks/compositional-routing-spike.md`'s "Core
+design constraint" (required to be quoted verbatim in the report): identify all
+materially relevant layers, activate only what applies (not blind run-everything), don't
+suppress before synthesis, and treat route classification as metadata, not execution
+authority. It is the design constraint the spike's Surgical Verdict Guardrail (17) tested
+against — and found the current codebase cannot honor it without a redesign (6 of 9
+conditions fail).
+
+This is distinct from the separate mid-task "broaden scope to cover every instance of
+capability declared universal but only partially applied" instruction investigated under
+Task #2252, which remains genuinely unrecoverable (no matching text in any of the 18
+locally stored session transcripts, and no git history for the task file). The two should
+not be conflated: the pre-task design constraint above is fully recovered; the mid-task
+scope-broadening instruction is not.
