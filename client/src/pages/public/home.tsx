@@ -289,8 +289,16 @@ export default function PublicHome() {
   // Task #2268: per-run opt-in for deeper reasoning escalation. Only surfaced
   // when the run will actually use the OpenAI provider (the only provider the
   // escalation gate affects), so users are never charged the extra credit for
-  // a choice that cannot apply to their run.
+  // a choice that cannot apply to their run. The server independently
+  // re-derives and enforces this same OpenAI-only gate before charging, so
+  // this reset is defense-in-depth, not the sole safeguard.
   const [reasoningEscalationOptIn, setReasoningEscalationOptIn] = useState(false);
+  const reasoningEscalationAvailable = multiSelectMode ? selectedProviders.includes("openai") : provider === "openai";
+  useEffect(() => {
+    if (!reasoningEscalationAvailable && reasoningEscalationOptIn) {
+      setReasoningEscalationOptIn(false);
+    }
+  }, [reasoningEscalationAvailable, reasoningEscalationOptIn]);
   const [executionMode, setExecutionMode] = useState<ExecutionMode | null>("analyze");
   const [autoSuggestedMode, setAutoSuggestedMode] = useState<ExecutionMode | null>(null);
   const executionModeManuallySetRef = useRef(false);
@@ -2003,7 +2011,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} onDocumentUploaded={(meta) => setDocumentCharCount(meta.charCount)} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} showParNotice={liveInput.analysis.isPersonalAdvisory === true} reasoningEscalationOptIn={reasoningEscalationOptIn} setReasoningEscalationOptIn={setReasoningEscalationOptIn} reasoningEscalationAvailable={multiSelectMode ? selectedProviders.includes("openai") : provider === "openai"} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} onDocumentUploaded={(meta) => setDocumentCharCount(meta.charCount)} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} showParNotice={liveInput.analysis.isPersonalAdvisory === true} reasoningEscalationOptIn={reasoningEscalationOptIn} setReasoningEscalationOptIn={setReasoningEscalationOptIn} reasoningEscalationAvailable={reasoningEscalationAvailable} />
                       {!sessionId && !viewOnly && (
                         <LiveInputPanel
                           analysis={liveInput.analysis}

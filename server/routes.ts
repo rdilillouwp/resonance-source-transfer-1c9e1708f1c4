@@ -13736,8 +13736,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // Task #2268: per-run paid opt-in for deeper reasoning escalation. Strictly
       // boolean-typed (never trusts truthy strings/numbers from the client) and
       // scoped to THIS run only — it never touches the global featureFlags default.
-      const reasoningEscalationOptIn: boolean = rawReasoningEscalationOptIn === true;
-      const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+      // NOTE: the effective opt-in/cost are computed further below, AFTER the
+      // provider preflight substitution, so the charge is always gated on the
+      // FINAL provider actually used for this run (escalation is OpenAI-only).
+      const rawReasoningEscalationRequested: boolean = rawReasoningEscalationOptIn === true;
       // Task #1547 — mutable so the preflight can silently substitute an exhausted
       // primary with the first viable fallback before any session row is created.
       // BUG-45: Validate provider against the allowed set. Unknown provider
@@ -13960,6 +13962,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           provider = substituted;
         }
       }
+
+      // Task #2268 (billing correctness): o3 reasoning escalation only ever applies
+      // to OpenAI sessions, so the opt-in and its extra charge must be gated on the
+      // FINAL provider (post preflight-substitution above), not the raw request body.
+      // This prevents a stale client-side opt-in from charging a run that switched to
+      // (or was silently substituted to) a non-OpenAI provider where escalation can
+      // never fire.
+      const reasoningEscalationOptIn: boolean = rawReasoningEscalationRequested && provider === "openai";
+      const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
 
       const inputContentType: "interpretive" | "factual" =
         (userContentType === "interpretive" || userContentType === "factual")
@@ -16444,8 +16455,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // regardless of how many providers are compared — matches the existing
       // base-cost convention where run-comparison already deducts a single
       // flat unit rather than multiplying per sub-run.
-      const reasoningEscalationOptIn: boolean = rawCompReasoningEscalationOptIn === true;
-      const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+      // NOTE: the effective opt-in/cost are computed further below, once
+      // `requestedProviders` has been validated, so the charge is gated on
+      // OpenAI actually being one of the compared providers (escalation is
+      // OpenAI-only and can never apply otherwise).
+      const rawCompReasoningEscalationRequested: boolean = rawCompReasoningEscalationOptIn === true;
 
       const analysisType = rawCompAnalysisType && typeof rawCompAnalysisType === "object"
         && typeof rawCompAnalysisType.categoryId === "string" && typeof rawCompAnalysisType.typeId === "string"
@@ -16541,6 +16555,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
         }
       }
+
+      // Task #2268 (billing correctness): o3 reasoning escalation only ever applies
+      // to OpenAI sessions, so the opt-in and its extra charge must be gated on
+      // whether OpenAI is actually one of the validated compared providers. This
+      // prevents a stale client-side opt-in (left on from a prior single-OpenAI
+      // run) from charging a comparison run that doesn't include OpenAI at all.
+      const reasoningEscalationOptIn: boolean = rawCompReasoningEscalationRequested && requestedProviders.includes("openai");
+      const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
 
       // Preflight: check both runtime exhaustion state AND probe-detected health so
       // that a provider flagged by health probes (but not yet runtime-marked) is
