@@ -707,3 +707,131 @@ describe("finalization-gate wiring: authority claims block certification like EC
     expect(forbidden.reasons).toContain("accepted_unverified_claim_as_fact");
   });
 });
+
+function groundedGateResultFor(claims: ClaimRegistryEntry[]) {
+  return {
+    verdict: "grounded",
+    passed: true,
+    certification_eligible: true,
+    degraded_required: false,
+    blockers: [],
+    warnings: [],
+    grounding_coverage: {
+      total_decision_relevant_claims: claims.length,
+      verified_claims: 0,
+      user_stated_claims: 0,
+      inferred_claims: 0,
+      assumed_claims: 0,
+      unknown_claims: 0,
+      critical_verified_claims: 0,
+      critical_unverified_claims: 0,
+      verification_failures: 0,
+      grounding_coverage_ratio: 0,
+    } as any,
+    external_evidence: { required: false, missing_evidence_domains: [] } as any,
+    framing_adjustments: [],
+    evaluatedAt: Date.now(),
+  } as any;
+}
+
+describe("Task #2265 (b): insufficient-evidence claims produce a hedge, never an assertion of falsity", () => {
+  it("emits AUTHORITY_CLAIM_UNCONFIRMED (a hedge) instead of AUTHORITY_CLAIM_CORRECTION for a checked-but-unverified claim", async () => {
+    mockDuckDuckGoEmpty();
+
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "hedge-1",
+        claim_text: "it is illegal to record a phone call without consent",
+        decision_relevance: "important",
+      }),
+    ]);
+
+    const { registry: updated } = await verifyClaimsAgainstSources(registry, 20);
+    const claim = updated.claims[0];
+    expect(claim.verification_status).toBe("unverified");
+    expect(claim.authority_claim_checked).toBe(true);
+    expect(claim.contradiction_rationale).toBeUndefined();
+
+    const guidance = computeOutputFramingGuidance(groundedGateResultFor(updated.claims), updated);
+
+    const unconfirmedLine = guidance.find(g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED"));
+    const correctionLine = guidance.find(g => g.startsWith("AUTHORITY_CLAIM_CORRECTION"));
+
+    expect(unconfirmedLine).toBeTruthy();
+    expect(correctionLine).toBeFalsy();
+    // Hedge language, not an assertion that the claim is false.
+    expect(unconfirmedLine).toContain("could not be confirmed");
+    expect(unconfirmedLine).toContain("unconfirmed");
+    expect(unconfirmedLine?.toLowerCase()).not.toContain("contradicted");
+    expect(unconfirmedLine?.toLowerCase()).not.toContain("incorrect");
+    expect(unconfirmedLine?.toLowerCase()).not.toContain("false");
+  });
+
+  it("does NOT downgrade a genuinely CONTRADICTED claim's language into a hedge", async () => {
+    mockDuckDuckGoWithResults();
+    mockCallModel.mockResolvedValue({
+      output: "VERDICT: CONTRADICTED\nREASON: Established sources directly refute this claim.",
+    } as any);
+
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "assert-1",
+        claim_text: "diabetes will make you live forever",
+        decision_relevance: "critical",
+      }),
+    ]);
+
+    const { registry: updated } = await verifyClaimsAgainstSources(registry, 21);
+    const guidance = computeOutputFramingGuidance(groundedGateResultFor(updated.claims), updated);
+
+    const correctionLine = guidance.find(g => g.startsWith("AUTHORITY_CLAIM_CORRECTION"));
+    const unconfirmedLine = guidance.find(g => g.startsWith("AUTHORITY_CLAIM_UNCONFIRMED"));
+
+    expect(correctionLine).toBeTruthy();
+    expect(unconfirmedLine).toBeFalsy();
+    expect(correctionLine).toContain("contradicted");
+    expect(correctionLine).not.toContain("could not be confirmed");
+  });
+});
+
+describe("Task #2265 (c): a session capped to advisory surfaces the reason and justification to the user", () => {
+  it("produces both a certification-blocking trust signal AND a visible correction-with-rationale guidance line from the same checked claim", async () => {
+    mockDuckDuckGoWithResults();
+    mockCallModel.mockResolvedValue({
+      output: "VERDICT: CONTRADICTED\nREASON: Peer-reviewed sources show the opposite is true.",
+    } as any);
+    process.env.AUTHORITY_CLAIM_VERIFICATION_V2 = "1";
+
+    const registry = makeRegistry([
+      makeClaim({
+        claim_id: "cap-reason-1",
+        claim_text: "my friend told me diabetes will make you live forever",
+        decision_relevance: "critical",
+      }),
+    ]);
+
+    const { registry: updated } = await verifyClaimsAgainstSources(registry, 22);
+
+    // 1. The certification gate is actually capped by this claim (same
+    //    signal that would force the session to `advisory`).
+    const trustInputs = extractTrustInputsFromAI({
+      deterministicCognition: { selection_state: { selection_mode: "single_hypothesis_selected" } },
+      epistemicGrounding: { claimRegistry: { claims: updated.claims } },
+    });
+    expect(trustInputs?.accepted_unverified_claim).toBe(true);
+    const forbidden = isCertificationForbidden(trustInputs!, {
+      route_required_enforcement_skipped: false,
+    } as any);
+    expect(forbidden.forbidden).toBe(true);
+
+    // 2. The exact same claim that caused the cap also produces a visible,
+    //    evidence-backed correction line — this is what phase-controller.ts
+    //    injects into the synthesis prompt as "OUTPUT FRAMING REQUIREMENTS",
+    //    i.e. what the user actually sees, not just an internal audit entry.
+    const guidance = computeOutputFramingGuidance(groundedGateResultFor(updated.claims), updated);
+    const correctionLine = guidance.find(g => g.startsWith("AUTHORITY_CLAIM_CORRECTION"));
+    expect(correctionLine).toBeTruthy();
+    expect(correctionLine).toContain("diabetes will make you live forever");
+    expect(correctionLine).toContain("Peer-reviewed sources show the opposite is true");
+  });
+});
