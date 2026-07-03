@@ -105,3 +105,9 @@ export const POLLING_INTERVAL_IDLE_MS = 30000;
 export const PATENT_NOTICE_FULL = "Patent Pending - All Rights Reserved. The Urban Wolf Protocol: RESONANCE and all associated systems, architectures, and methods are protected under one or more pending patent applications, including U.S. Patent Application No. 19/675,458. Unauthorized reproduction, reverse engineering, or implementation of this system is strictly prohibited.";
 
 export const PATENT_NOTICE_SHORT = "Patent Pending - All Rights Reserved · U.S. Patent Application No. 19/675,458";
+
+// Task #2268: Extra credit cost charged for a per-run opt-in into deeper reasoning
+// escalation (o3 model substitution for GovernorTier HIGH OpenAI sessions). This is
+// a single shared source read by both the server (deduction + persistence) and the
+// client (upfront cost display) so the two surfaces can never drift.
+export const REASONING_ESCALATION_EXTRA_CREDIT_COST = 1;

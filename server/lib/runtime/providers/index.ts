@@ -349,6 +349,16 @@ export interface ProviderCallOptions {
    */
   governorTier?: "LOW" | "MEDIUM" | "HIGH";
   /**
+   * Task #2268 — per-run paid opt-in for o3 escalation, threaded from
+   * PhaseExecutionContext. When true (and governorTier is "HIGH" and
+   * provider is "openai"), this substitutes "o3" for THIS call even if the
+   * platform-wide REASONING_ESCALATION_ENABLED flag is OFF. The flag
+   * remains the operator default; this field is the per-run override the
+   * user already paid for via the invite-code/credit-balance deduction at
+   * run creation. Omit/false leaves the platform flag as sole determinant.
+   */
+  reasoningEscalationOptIn?: boolean;
+  /**
    * Structured output schema for synthesis calls. When provided, the schema is
    * passed to each provider to enforce JSON structure at the API level.
    * Replaces regex-based parseCanonicalShell validation with Zod validation.
@@ -458,10 +468,13 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   // string. For OpenAI HIGH + REASONING_ESCALATION_ENABLED → "o3". All other
   // combinations are unchanged. Doing this here prevents a class of cross-tier
   // coalescing where a MEDIUM call could receive an o3-generated HIGH response.
+  // Task #2268 — a per-run paid opt-in (options.reasoningEscalationOptIn)
+  // triggers the same substitution independent of the platform-wide flag.
+  // Either the operator flag OR the run-scoped opt-in is sufficient.
   const finalModel = (
     provider === "openai" &&
     options.governorTier === "HIGH" &&
-    featureFlags.reasoningEscalationEnabled
+    (featureFlags.reasoningEscalationEnabled || options.reasoningEscalationOptIn === true)
   ) ? "o3" : effectiveModel;
   const fingerprint = noCoalesce
     ? null
@@ -478,6 +491,9 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         // thinking) so two calls with identical prompts but different tiers MUST
         // NOT coalesce. Including it here ensures distinct fingerprints.
         governorTier: options.governorTier,
+        // Task #2268 — finalModel already encodes the opt-in's effect on model
+        // choice (e.g. "o3"), so the fingerprint naturally differs whenever the
+        // opt-in changes the resolved model. No separate field is needed here.
       });
 
   // Coalesce BEFORE the throttle so that:

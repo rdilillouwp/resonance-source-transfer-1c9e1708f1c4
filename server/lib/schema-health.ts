@@ -168,6 +168,8 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "session_receipts", column: "detail" },
   { table: "session_receipts", column: "recovered" },
   { table: "session_receipts", column: "proof_root_hash" },
+  // Task #2268: Per-run paid reasoning escalation opt-in (migration 0088)
+  { table: "sessions", column: "reasoning_escalation_opt_in" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

@@ -12,6 +12,7 @@ import { PAR_NOTICE_TEXT } from "@/lib/copy-constants";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
+import { REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
 import {
   type RunState, type ProviderName, type ExecutionMode,
   ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
@@ -21,7 +22,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, onDocumentUploaded, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode, showParNotice }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, onDocumentUploaded, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode, showParNotice, reasoningEscalationOptIn, setReasoningEscalationOptIn, reasoningEscalationAvailable }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -49,6 +50,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   onExecutionModeChange?: (mode: ExecutionMode, manual: boolean) => void;
   autoSuggestedMode?: ExecutionMode | null;
   showParNotice?: boolean;
+  reasoningEscalationOptIn?: boolean;
+  setReasoningEscalationOptIn?: (v: boolean) => void;
+  reasoningEscalationAvailable?: boolean;
 }) {
   const isRunning = runState === "running";
   const [runEmailSubmitted, setRunEmailSubmitted] = useState(false);
@@ -465,6 +469,29 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               disabled={isRunning}
             />
           </div>
+          {reasoningEscalationAvailable && setReasoningEscalationOptIn && (
+            <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap min-w-0" data-testid="row-reasoning-escalation">
+              <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Deeper Reasoning</span>
+              <HelpIcon
+                testId="help-reasoning-escalation"
+                text={`Opt in to escalate to a more advanced reasoning model when this run reaches a high-complexity point. Adds ${REASONING_ESCALATION_EXTRA_CREDIT_COST} extra credit${REASONING_ESCALATION_EXTRA_CREDIT_COST === 1 ? "" : "s"} to the cost of this run only — your choice does not change any future run.`}
+              />
+              <label className="flex items-center gap-2 cursor-pointer select-none min-h-[44px]">
+                <input
+                  type="checkbox"
+                  data-testid="checkbox-reasoning-escalation"
+                  checked={!!reasoningEscalationOptIn}
+                  onChange={e => setReasoningEscalationOptIn(e.target.checked)}
+                  disabled={isRunning}
+                  className="w-4 h-4 accent-current disabled:cursor-not-allowed"
+                  style={{ accentColor: "rgba(74,222,128,0.85)" }}
+                />
+                <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-reasoning-escalation-cost">
+                  Enable (+{REASONING_ESCALATION_EXTRA_CREDIT_COST} credit{REASONING_ESCALATION_EXTRA_CREDIT_COST === 1 ? "" : "s"} for this run)
+                </span>
+              </label>
+            </div>
+          )}
         </>
       )}
       {executionMode && onExecutionModeChange && (

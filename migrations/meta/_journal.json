@@ -645,6 +645,13 @@
       "when": 1750550400000,
       "tag": "0087_session_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1750636800000,
+      "tag": "0088_reasoning_escalation_opt_in",
+      "breakpoints": true
     }
   ]
 }

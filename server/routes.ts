@@ -25,7 +25,7 @@ import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
 import { resolveWatchdogStageThresholdMs } from "./lib/runtime/providers/keepalive-transport";
 import { sql, eq, and, or, desc, asc, ilike, gte, lte, inArray } from "drizzle-orm";
 import { api } from "@shared/routes";
-import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
+import { ALL_PHASE_IDS, PHASE_NAME_MAP, REASONING_ESCALATION_EXTRA_CREDIT_COST } from "@shared/constants";
 import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
@@ -5597,7 +5597,11 @@ export async function registerRoutes(
                 });
               }
               if (userSess?.inviteCodeId) {
-                await storage.restoreRunCredits(userSess.inviteCodeId).catch(err => {
+                // Task #2268: s.reasoningEscalationOptIn is the DB-persisted per-run choice
+                // for THIS session (this watchdog spans multiple sessions/handlers, so it
+                // must read the column rather than rely on a request-scoped closure var).
+                const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+                await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
                   console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
                   storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                 });
@@ -5651,7 +5655,9 @@ export async function registerRoutes(
                   });
                 }
                 if (userSess?.inviteCodeId) {
-                  await storage.restoreRunCredits(userSess.inviteCodeId).catch(err => {
+                  // Task #2268: see comment above — read the persisted column, not a closure var.
+                  const ghostExtraCost = s.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+                  await storage.restoreRunCredits(userSess.inviteCodeId, undefined, ghostExtraCost).catch(err => {
                     console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
                     storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
@@ -9110,7 +9116,11 @@ export async function registerRoutes(
         if (!anyPassed) {
           const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
           if (wasMarked && stopUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(stopUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
+            // Task #2268: session.reasoningEscalationOptIn is the DB-persisted per-run
+            // choice — read from the session row (not a closure var) since this handler
+            // is reached independently of the run-creation request.
+            const stopExtraCost = session.reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+            await storage.restoreRunCredits(stopUserSession.inviteCodeId, undefined, stopExtraCost).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
           }
         } else {
           const notifyEmail = session.notifyEmail ?? null;
@@ -13060,12 +13070,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     try {
       if (!(await requireSessionToken(req, res))) return;
       const token = getSessionToken(req) as string;
-      const result = await storage.prepareNewRun(token, 1);
+      // Task #2268: preview-only opt-in check so the client can show the combined
+      // cost (base + reasoning-escalation extra) before the user commits to the run.
+      // This does NOT deduct or persist anything — the actual charge and the
+      // session's reasoningEscalationOptIn column are set at /api/public/run.
+      const reasoningEscalationOptIn = req.body?.reasoningEscalationOptIn === true;
+      const extraCreditCost = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
+      const result = await storage.prepareNewRun(token, 1, undefined, extraCreditCost);
       if (!result.ok) {
         const status = result.viewOnly ? 403 : result.reason?.includes("in progress") ? 409 : 403;
         return res.status(status).json({ message: result.reason, ...(result.viewOnly ? { viewOnly: true } : {}) });
       }
-      return res.json({ ok: true, creditBalance: result.creditBalance, creditCost: result.creditCost });
+      return res.json({ ok: true, creditBalance: result.creditBalance, creditCost: result.creditCost, reasoningEscalationCost: result.reasoningEscalationCost });
     } catch (err: any) {
       console.error("[PUBLIC] Error preparing new run:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -13716,7 +13732,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider: _reqProvider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags, documentId: rawDocumentId } = req.body;
+      const { input, provider: _reqProvider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags, documentId: rawDocumentId, reasoningEscalationOptIn: rawReasoningEscalationOptIn } = req.body;
+      // Task #2268: per-run paid opt-in for deeper reasoning escalation. Strictly
+      // boolean-typed (never trusts truthy strings/numbers from the client) and
+      // scoped to THIS run only — it never touches the global featureFlags default.
+      const reasoningEscalationOptIn: boolean = rawReasoningEscalationOptIn === true;
+      const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
       // Task #1547 — mutable so the preflight can silently substitute an exhausted
       // primary with the first viable fallback before any session row is created.
       // BUG-45: Validate provider against the allowed set. Unknown provider
@@ -14439,11 +14460,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               viewOnly: true,
             });
           }
-          const deducted = await storage.deductAccountRun(runUserSession.accountId);
+          const deducted = await storage.deductAccountRun(runUserSession.accountId, 1 + escalationExtraCost);
           if (!deducted) {
             await storage.unmarkSessionTokenUsed(runToken);
             return res.status(403).json({
-              message: "No runs remaining. Purchase a run pack to continue.",
+              message: escalationExtraCost > 0
+                ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
+                : "No runs remaining. Purchase a run pack to continue.",
               viewOnly: true,
             });
           }
@@ -14462,13 +14485,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           if (runUserSession?.inviteCodeId) {
             const isCreditGrant = (runInvite?.creditGrant ?? 0) > 0;
             const deducted = isCreditGrant
-              ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1)
-              : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId);
+              ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1 + escalationExtraCost)
+              : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId, 1 + escalationExtraCost);
             if (!deducted) {
               await storage.unmarkSessionTokenUsed(runToken);
               return res.status(403).json({
                 message: isCreditGrant
-                  ? "Not enough credits remaining on this invite code."
+                  ? (escalationExtraCost > 0
+                    ? "Not enough credits remaining on this invite code for this run with deeper reasoning escalation enabled."
+                    : "Not enough credits remaining on this invite code.")
                   : "This access code has reached its maximum number of uses.",
                 viewOnly: true,
               });
@@ -14515,14 +14540,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             }
           });
           if (runUserSession?.accountId) {
-            await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
+            // Task #2268: restore the combined base + escalation-extra amount that was
+            // deducted above (escalationExtraCost is in scope for this whole handler).
+            await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => {
               console.error(`[PUBLIC-RUN] credit_restoration_failed — addAccountRunBalance (stage=${stage}, deliveryState=${deliveryState}):`, err);
               if (sessionIdForLog) {
                 storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "addAccountRunBalance", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
               }
             });
           } else if (runUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
+            await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => {
               console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreRunCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
               if (sessionIdForLog) {
                 storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "restoreRunCredits", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
@@ -14639,6 +14666,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             accountId: authAccount?.id ?? null,
             runMode: null,
             isPublic: accountDefaultPublic,
+            reasoningEscalationOptIn,
             ..._isBenchmarkInvite ? { benchmarkEligible: true } : {},
           },
           {
@@ -15276,9 +15304,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             let creditsRestored = false;
             if (wasUnmarked) {
               if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => { console.error(`[SC] Failed to restore account run balance:`, err); });
+                await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore account run balance:`, err); });
               } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
+                await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
               }
               creditsRestored = true;
             }
@@ -15635,7 +15663,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               let quotaRestoreSucceeded = false;
 
               if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1)
+                await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost)
                   .then(() => {
                     quotaRestoreSucceeded = true;
                     restorationOutcome = "quota_restored_account";
@@ -15646,7 +15674,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "addAccountRunBalance", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
                   });
               } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId)
+                await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost)
                   .then(() => {
                     quotaRestoreSucceeded = true;
                     restorationOutcome = "quota_restored_invite";
@@ -16316,12 +16344,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                 });
                 if (runUserSession?.accountId) {
-                  await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
+                  await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => {
                     console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
                     storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                   });
                 } else if (runUserSession?.inviteCodeId) {
-                  await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
+                  await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => {
                     console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
                     storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                   });
@@ -16411,7 +16439,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType, deviceInfo: rawCompDeviceInfo } = req.body;
+      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType, deviceInfo: rawCompDeviceInfo, reasoningEscalationOptIn: rawCompReasoningEscalationOptIn } = req.body;
+      // Task #2268: same per-run opt-in as /api/public/run. Flat extra cost
+      // regardless of how many providers are compared — matches the existing
+      // base-cost convention where run-comparison already deducts a single
+      // flat unit rather than multiplying per sub-run.
+      const reasoningEscalationOptIn: boolean = rawCompReasoningEscalationOptIn === true;
+      const escalationExtraCost: number = reasoningEscalationOptIn ? REASONING_ESCALATION_EXTRA_CREDIT_COST : 0;
 
       const analysisType = rawCompAnalysisType && typeof rawCompAnalysisType === "object"
         && typeof rawCompAnalysisType.categoryId === "string" && typeof rawCompAnalysisType.typeId === "string"
@@ -16613,11 +16647,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               viewOnly: true,
             });
           }
-          const deducted = await storage.deductAccountRun(runUserSession.accountId);
+          const deducted = await storage.deductAccountRun(runUserSession.accountId, 1 + escalationExtraCost);
           if (!deducted) {
             await storage.unmarkSessionTokenUsed(runToken);
             return res.status(403).json({
-              message: "No runs remaining. Purchase a run pack to continue.",
+              message: escalationExtraCost > 0
+                ? "Not enough runs remaining for this run with deeper reasoning escalation enabled. Purchase a run pack to continue."
+                : "No runs remaining. Purchase a run pack to continue.",
               viewOnly: true,
             });
           }
@@ -16633,13 +16669,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const compInviteForDeduct = await storage.getInviteCodeById(runUserSession.inviteCodeId);
             const compIsCreditGrant = (compInviteForDeduct?.creditGrant ?? 0) > 0;
             const deducted = compIsCreditGrant
-              ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1)
-              : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId);
+              ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1 + escalationExtraCost)
+              : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId, 1 + escalationExtraCost);
             if (!deducted) {
               await storage.unmarkSessionTokenUsed(runToken);
               return res.status(403).json({
                 message: compIsCreditGrant
-                  ? "Not enough credits remaining on this invite code."
+                  ? (escalationExtraCost > 0
+                    ? "Not enough credits remaining on this invite code for this run with deeper reasoning escalation enabled."
+                    : "Not enough credits remaining on this invite code.")
                   : "This access code has reached its maximum number of uses.",
                 viewOnly: true,
               });
@@ -16692,6 +16730,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           displayMode: compInitialDisplayMode,
           accountId: compAuthAccount?.id ?? null,
           runMode: null,
+          reasoningEscalationOptIn,
         });
         sessionIds.push(session.id);
 
@@ -16733,9 +16772,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             let creditsRestored = false;
             if (wasUnmarked) {
               if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => { console.error(`[SC] Failed to restore account run balance:`, err); });
+                await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore account run balance:`, err); });
               } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
+                await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
               }
               creditsRestored = true;
             }
@@ -16854,9 +16893,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
               if (wasMarked) {
                 if (runUserSession?.accountId) {
-                  await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => console.error(`[SPINE] Failed to restore account run balance:`, err));
+                  await storage.addAccountRunBalance(runUserSession.accountId, 1 + escalationExtraCost).catch(err => console.error(`[SPINE] Failed to restore account run balance:`, err));
                 } else if (runUserSession?.inviteCodeId) {
-                  await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
+                  await storage.restoreRunCredits(runUserSession.inviteCodeId, undefined, escalationExtraCost).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
                 }
               }
               console.log(`[COMPARISON RUN] Restored quota on zero-execution group failure, group ${comparisonGroupId}`);

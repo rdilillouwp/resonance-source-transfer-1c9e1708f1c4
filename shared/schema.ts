@@ -236,6 +236,13 @@ export const sessions = pgTable("sessions", {
   // is OFF or the session is not a composite run. Excluded from every public
   // surface (admin-only). Type lives in server/lib/runtime/merged-capability-document.ts.
   mergedCapabilityDocument: jsonb("merged_capability_document"),
+  // Task #2268: Paid per-run opt-in for deeper reasoning escalation (o3 substitution
+  // for GovernorTier HIGH OpenAI sessions). Distinct from the global platform flag
+  // featureFlags.reasoningEscalationEnabled (default OFF) — this column records a
+  // single user's per-run choice, made and charged for at run start, and threaded
+  // through PhaseExecutionContext as a per-call override. It never changes the
+  // global flag's default and has no effect on other runs.
+  reasoningEscalationOptIn: boolean("reasoning_escalation_opt_in").notNull().default(false),
 }, (table) => ({
   statusIdx: index("idx_sessions_status").on(table.status),
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),

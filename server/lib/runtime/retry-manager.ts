@@ -945,6 +945,8 @@ export async function executeWithRetry(
           // Task #1924 — thread complexity tier so the dispatch layer can
           // activate extended thinking (Anthropic HIGH) or o3 (OpenAI HIGH).
           governorTier: ctx.governorTier,
+          // Task #2268 — per-run paid opt-in override for o3 escalation.
+          reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
         }),
         PHASE_CALL_TIMEOUT_MS,
         phase.id
@@ -1015,6 +1017,8 @@ export async function executeWithRetry(
             attempt,
             // Task #1924 — continuations use the same tier as the primary call.
             governorTier: ctx.governorTier,
+            // Task #2268 — continuations carry the same per-run escalation opt-in.
+            reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
           }),
           PHASE_CALL_TIMEOUT_MS,
           phase.id
@@ -1176,6 +1180,8 @@ export async function executeWithRetry(
                 // Task #1924 — propagate tier to failover provider so
                 // extended thinking / o3 apply on the failover path too.
                 governorTier: ctx.governorTier,
+                // Task #2268 — failover path preserves the same opt-in.
+                reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
               }),
               PHASE_CALL_TIMEOUT_MS,
               phase.id
@@ -1265,6 +1271,8 @@ export async function executeWithRetry(
                   attempt,
                   // Task #1924 — failover continuations carry same tier.
                   governorTier: ctx.governorTier,
+                  // Task #2268 — failover continuations carry the same opt-in.
+                  reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
                 }),
                 PHASE_CALL_TIMEOUT_MS,
                 phase.id

@@ -619,6 +619,9 @@ async function rerunPhaseForReferee(args: {
     governorTier: typeof ai.governorTier === "string"
       ? (ai.governorTier as "LOW" | "MEDIUM" | "HIGH")
       : undefined,
+    // Task #2268 — referee repair re-runs must honor the same per-run
+    // escalation opt-in as the original phase execution.
+    reasoningEscalationOptIn: session.reasoningEscalationOptIn === true,
   };
   try {
     const result = await executePhase(ctx);
@@ -11065,6 +11068,11 @@ async function advanceSessionInner(
     // computed at the top of runSessionToCompletionInner from the persisted
     // adaptive intelligence value or a fresh classification of userInput.
     governorTier,
+    // Task #2268 — per-run paid opt-in, persisted on the session row at
+    // run creation. Threaded so the provider dispatch layer can apply the
+    // o3 substitution for this run even when the platform-wide
+    // REASONING_ESCALATION_ENABLED flag default is OFF.
+    reasoningEscalationOptIn: session.reasoningEscalationOptIn === true,
   };
 
   // Task #601/607: Runtime hard block — three-tier enforcement:

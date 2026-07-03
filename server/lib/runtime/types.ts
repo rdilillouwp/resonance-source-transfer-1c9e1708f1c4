@@ -66,6 +66,17 @@ export interface PhaseExecutionContext {
    */
   governorTier?: "LOW" | "MEDIUM" | "HIGH";
   /**
+   * Task #2268 — per-run paid opt-in for the o3 reasoning escalation.
+   * Persisted on the session row (`sessions.reasoning_escalation_opt_in`)
+   * at run creation. When true AND governorTier is "HIGH" AND provider is
+   * OpenAI, the dispatch layer substitutes "o3" for this run regardless of
+   * the platform-wide REASONING_ESCALATION_ENABLED flag default — the flag
+   * remains the operator-controlled default; this field is the per-run
+   * override the user paid for. Absent/false leaves the platform flag as
+   * the sole determinant, preserving prior behavior.
+   */
+  reasoningEscalationOptIn?: boolean;
+  /**
    * Task #1325E — Structured retrieval-aware context assembly.
    * When an attachment is present, this replaces the legacy `sourceDocumentText`
    * scalar. The retry manager assembles the final message array from its parts.

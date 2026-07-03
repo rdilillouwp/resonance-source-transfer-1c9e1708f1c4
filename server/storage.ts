@@ -546,21 +546,21 @@ export interface IStorage {
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
   hasActiveSessionForToken(token: string): Promise<boolean>;
-  prepareNewRun(token: string, requiredUses?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }>;
+  prepareNewRun(token: string, requiredUses?: number, runMode?: string, extraCreditCost?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number; reasoningEscalationCost?: number }>;
 
   listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
   getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
   upsertCreditPack(data: import("@shared/schema").InsertCreditPack): Promise<import("@shared/schema").CreditPack>;
   updateCreditPack(id: number, data: Partial<import("@shared/schema").InsertCreditPack>): Promise<import("@shared/schema").CreditPack>;
   deleteCreditPack(id: number): Promise<void>;
-  incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
+  incrementInviteCodeUseCount(inviteCodeId: number, amount?: number): Promise<boolean>;
   deductInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<boolean>;
-  decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
+  decrementInviteCodeUseCount(inviteCodeId: number, amount?: number): Promise<boolean>;
   restoreInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<void>;
-  restoreRunCredits(inviteCodeId: number, sessionRunMode?: string | null): Promise<void>;
+  restoreRunCredits(inviteCodeId: number, sessionRunMode?: string | null, extraCreditCost?: number): Promise<void>;
   getAccountRunBalance(accountId: number): Promise<number>;
   addAccountRunBalance(accountId: number, runs: number): Promise<void>;
-  deductAccountRun(accountId: number): Promise<boolean>;
+  deductAccountRun(accountId: number, amount?: number): Promise<boolean>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
 
@@ -3516,10 +3516,13 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
-  async incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean> {
+  async incrementInviteCodeUseCount(inviteCodeId: number, amount: number = 1): Promise<boolean> {
     const result = await db.update(inviteCodes)
-      .set({ useCount: sql`${inviteCodes.useCount} + 1` })
-      .where(and(eq(inviteCodes.id, inviteCodeId), lt(inviteCodes.useCount, inviteCodes.maxUses)))
+      .set({ useCount: sql`${inviteCodes.useCount} + ${amount}` })
+      .where(and(
+        eq(inviteCodes.id, inviteCodeId),
+        sql`${inviteCodes.useCount} + ${amount} <= ${inviteCodes.maxUses}`
+      ))
       .returning({ id: inviteCodes.id });
     return result.length > 0;
   }
@@ -3541,13 +3544,17 @@ export class DatabaseStorage implements IStorage {
       .where(eq(inviteCodes.id, inviteCodeId));
   }
 
-  async restoreRunCredits(inviteCodeId: number, _sessionRunMode?: string | null): Promise<void> {
+  // Task #2268: extraCreditCost restores the additional reasoning-escalation
+  // charge (if any) alongside the base 1-credit/1-use run cost, in the same
+  // call, so a session that was charged the escalation extra is never
+  // under-refunded on failure.
+  async restoreRunCredits(inviteCodeId: number, _sessionRunMode?: string | null, extraCreditCost: number = 0): Promise<void> {
     const [invite] = await db.select({ creditGrant: inviteCodes.creditGrant }).from(inviteCodes).where(eq(inviteCodes.id, inviteCodeId));
     if (!invite) return;
     if ((invite.creditGrant ?? 0) > 0) {
-      await this.restoreInviteCodeCredits(inviteCodeId, 1);
+      await this.restoreInviteCodeCredits(inviteCodeId, 1 + extraCreditCost);
     } else {
-      await this.decrementInviteCodeUseCount(inviteCodeId);
+      await this.decrementInviteCodeUseCount(inviteCodeId, 1 + extraCreditCost);
     }
   }
 
@@ -3562,10 +3569,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(accounts.id, accountId));
   }
 
-  async deductAccountRun(accountId: number): Promise<boolean> {
+  async deductAccountRun(accountId: number, amount: number = 1): Promise<boolean> {
     const result = await db.update(accounts)
-      .set({ runBalance: sql`${accounts.runBalance} - 1`, updatedAt: sql`CURRENT_TIMESTAMP` })
-      .where(and(eq(accounts.id, accountId), gt(accounts.runBalance, 0)))
+      .set({ runBalance: sql`${accounts.runBalance} - ${amount}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(accounts.id, accountId), gte(accounts.runBalance, amount)))
       .returning({ id: accounts.id });
     return result.length > 0;
   }
@@ -3622,7 +3629,12 @@ export class DatabaseStorage implements IStorage {
     return activeSessions.length > 0;
   }
 
-  async prepareNewRun(token: string, requiredUses: number = 1, _runMode?: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }> {
+  // Task #2268: extraCreditCost is the additional reasoning-escalation charge
+  // (0 when the user has not opted in). It is folded into the SAME balance
+  // check and reported back as `reasoningEscalationCost` so the caller can
+  // charge both amounts atomically at run-creation time rather than issuing
+  // a second, separately-failable deduction.
+  async prepareNewRun(token: string, requiredUses: number = 1, _runMode?: string, extraCreditCost: number = 0): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number; reasoningEscalationCost?: number }> {
     return await db.transaction(async (tx) => {
       const [userSession] = await tx.select().from(userSessions)
         .where(eq(userSessions.sessionToken, token));
@@ -3647,15 +3659,19 @@ export class DatabaseStorage implements IStorage {
         const [acct] = await tx.select({ runBalance: accounts.runBalance }).from(accounts)
           .where(eq(accounts.id, userSession.accountId));
         if (!acct) return { ok: false, reason: "Account not found." };
-        if (acct.runBalance <= 0) {
+        const requiredRunBalance = 1 + extraCreditCost;
+        if (acct.runBalance < requiredRunBalance) {
           // Pre-flight block: nothing was deducted. Make the message explicit
           // so users understand they have not been charged for an attempted run.
-          return { ok: false, reason: "No runs remaining. Purchase a run pack to continue. No run was used for this attempt.", viewOnly: true };
+          const reason = extraCreditCost > 0
+            ? `This run needs ${requiredRunBalance} runs (1 base + ${extraCreditCost} for deeper reasoning escalation), but only ${acct.runBalance} remain. No runs were used for this attempt.`
+            : "No runs remaining. Purchase a run pack to continue. No run was used for this attempt.";
+          return { ok: false, reason, viewOnly: true };
         }
         await tx.update(userSessions)
           .set({ hasRun: false })
           .where(eq(userSessions.sessionToken, token));
-        return { ok: true, creditBalance: acct.runBalance, creditCost: 1 };
+        return { ok: true, creditBalance: acct.runBalance, creditCost: 1, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
       }
 
       const [invite] = await tx.select().from(inviteCodes)
@@ -3670,7 +3686,7 @@ export class DatabaseStorage implements IStorage {
           // Pre-flight block. The use is NOT deducted because the request never reached the run pipeline.
           return { ok: false, reason: "Not enough credits remaining on this invite code. No credits were taken for this attempt.", viewOnly: remaining === 0 };
         }
-        const requiredCredits = requiredUses * creditCost;
+        const requiredCredits = requiredUses * creditCost + extraCreditCost;
         if (remaining < requiredCredits) {
           return {
             ok: false,
@@ -3678,27 +3694,32 @@ export class DatabaseStorage implements IStorage {
             // more than 1 credit. When a user has fewer credits than the run
             // needs, the request is rejected before any deduction — surface
             // that explicitly so users know their balance is unchanged.
-            reason: `This run needs ${requiredCredits} credits (${requiredUses} sub-runs at ${creditCost} each), but only ${remaining} remain on your invite code. No credits were taken — you can retry with a smaller run or obtain a new invite code.`,
+            reason: extraCreditCost > 0
+              ? `This run needs ${requiredCredits} credits (${requiredUses} sub-runs at ${creditCost} each + ${extraCreditCost} for deeper reasoning escalation), but only ${remaining} remain on your invite code. No credits were taken — you can retry without the escalation option, with a smaller run, or obtain a new invite code.`
+              : `This run needs ${requiredCredits} credits (${requiredUses} sub-runs at ${creditCost} each), but only ${remaining} remain on your invite code. No credits were taken — you can retry with a smaller run or obtain a new invite code.`,
             viewOnly: remaining < creditCost,
           };
         }
         await tx.update(userSessions)
           .set({ hasRun: false })
           .where(eq(userSessions.sessionToken, token));
-        return { ok: true, creditBalance: remaining, creditCost };
+        return { ok: true, creditBalance: remaining, creditCost, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
       }
 
+      const requiredTotalUses = requiredUses + extraCreditCost;
       if (remaining <= 0) {
         return { ok: false, reason: "No remaining uses on this invite code. No use was taken for this attempt.", viewOnly: true };
       }
-      if (remaining < requiredUses) {
+      if (remaining < requiredTotalUses) {
         return {
           ok: false,
           // Multi-use prompts (e.g. comparison / multi-question runs) consume
           // multiple uses. When the invite code lacks enough remaining uses,
           // the request is rejected before any deduction — surface that
           // explicitly so users know their balance is unchanged.
-          reason: `This run needs ${requiredUses} uses (multi-question/comparison run), but only ${remaining} remain on your invite code. No uses were taken — disable the comparison/multi-question option or obtain a new invite code.`,
+          reason: extraCreditCost > 0
+            ? `This run needs ${requiredTotalUses} uses (${requiredUses} for the run + ${extraCreditCost} for deeper reasoning escalation), but only ${remaining} remain on your invite code. No uses were taken — retry without the escalation option or obtain a new invite code.`
+            : `This run needs ${requiredUses} uses (multi-question/comparison run), but only ${remaining} remain on your invite code. No uses were taken — disable the comparison/multi-question option or obtain a new invite code.`,
           viewOnly: remaining === 0,
         };
       }
@@ -3706,13 +3727,13 @@ export class DatabaseStorage implements IStorage {
       await tx.update(userSessions)
         .set({ hasRun: false })
         .where(eq(userSessions.sessionToken, token));
-      return { ok: true, creditBalance: remaining, creditCost };
+      return { ok: true, creditBalance: remaining, creditCost, ...(extraCreditCost > 0 ? { reasoningEscalationCost: extraCreditCost } : {}) };
     });
   }
 
-  async decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean> {
+  async decrementInviteCodeUseCount(inviteCodeId: number, amount: number = 1): Promise<boolean> {
     const result = await db.update(inviteCodes)
-      .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - 1, 0)` })
+      .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - ${amount}, 0)` })
       .where(and(eq(inviteCodes.id, inviteCodeId), gt(inviteCodes.useCount, 0)))
       .returning({ id: inviteCodes.id });
     return result.length > 0;

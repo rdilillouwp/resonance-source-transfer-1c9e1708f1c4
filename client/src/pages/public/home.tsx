@@ -286,6 +286,11 @@ export default function PublicHome() {
   const [bypassResult, setBypassResult] = useState<{ result: string; label: string } | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
+  // Task #2268: per-run opt-in for deeper reasoning escalation. Only surfaced
+  // when the run will actually use the OpenAI provider (the only provider the
+  // escalation gate affects), so users are never charged the extra credit for
+  // a choice that cannot apply to their run.
+  const [reasoningEscalationOptIn, setReasoningEscalationOptIn] = useState(false);
   const [executionMode, setExecutionMode] = useState<ExecutionMode | null>("analyze");
   const [autoSuggestedMode, setAutoSuggestedMode] = useState<ExecutionMode | null>(null);
   const executionModeManuallySetRef = useRef(false);
@@ -685,7 +690,7 @@ export default function PublicHome() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}) }),
+        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}), ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}) }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -748,6 +753,7 @@ export default function PublicHome() {
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
+          ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -782,6 +788,7 @@ export default function PublicHome() {
               ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
               ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
               ...(disableMemory ? { disableMemory: true } : {}),
+              ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}),
               deviceInfo: getDeviceInfo(),
             }),
           });
@@ -1156,6 +1163,7 @@ export default function PublicHome() {
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
+          ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}),
           ...(executionMode ? { executionMode } : {}),
           ...(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]
             ? { byokProvider: byokComparisonProvider, byokApiKey: byokComparisonKeys[byokComparisonProvider] }
@@ -1206,6 +1214,7 @@ export default function PublicHome() {
               ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
               ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
               ...(disableMemory ? { disableMemory: true } : {}),
+              ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}),
               ...(executionMode ? { executionMode } : {}),
               ...(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]
                 ? { byokProvider: byokComparisonProvider, byokApiKey: byokComparisonKeys[byokComparisonProvider] }
@@ -1405,7 +1414,7 @@ export default function PublicHome() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}) }),
+        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}), ...(reasoningEscalationOptIn ? { reasoningEscalationOptIn: true } : {}) }),
       });
       if (!prepRes.ok) {
         const body = await prepRes.json().catch(() => ({}));
@@ -1994,7 +2003,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} onDocumentUploaded={(meta) => setDocumentCharCount(meta.charCount)} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} showParNotice={liveInput.analysis.isPersonalAdvisory === true} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} onDocumentUploaded={(meta) => setDocumentCharCount(meta.charCount)} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} showParNotice={liveInput.analysis.isPersonalAdvisory === true} reasoningEscalationOptIn={reasoningEscalationOptIn} setReasoningEscalationOptIn={setReasoningEscalationOptIn} reasoningEscalationAvailable={multiSelectMode ? selectedProviders.includes("openai") : provider === "openai"} />
                       {!sessionId && !viewOnly && (
                         <LiveInputPanel
                           analysis={liveInput.analysis}
