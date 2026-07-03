@@ -31,7 +31,7 @@ const FLAG_KEY = "ADDITIVE_CAPABILITY_COMPOSITION_V1";
 
 function setFlag(on: boolean): void {
   if (on) process.env[FLAG_KEY] = "1";
-  else delete process.env[FLAG_KEY];
+  else process.env[FLAG_KEY] = "0";
 }
 
 afterEach(() => {

@@ -33,20 +33,22 @@ describe("ADDITIVE_CAPABILITY_COMPOSITION_V1 flag", () => {
     else process.env[KEY] = original;
   });
 
-  it("defaults OFF when the env var is unset", () => {
+  it("defaults ON when the env var is unset (Task #2267)", () => {
     delete process.env[KEY];
-    expect(featureFlags.additiveCapabilityCompositionV1).toBe(false);
+    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
   });
 
-  it("is ON only when the env var is truthy", () => {
+  it("is OFF only when the env var is explicitly falsy (kill switch)", () => {
     process.env[KEY] = "true";
     expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
     process.env[KEY] = "1";
     expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
     process.env[KEY] = "0";
     expect(featureFlags.additiveCapabilityCompositionV1).toBe(false);
-    process.env[KEY] = "";
+    process.env[KEY] = "false";
     expect(featureFlags.additiveCapabilityCompositionV1).toBe(false);
+    process.env[KEY] = "";
+    expect(featureFlags.additiveCapabilityCompositionV1).toBe(true);
   });
 });
 

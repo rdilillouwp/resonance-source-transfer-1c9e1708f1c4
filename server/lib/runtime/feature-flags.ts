@@ -614,22 +614,36 @@ export const featureFlags = {
    * gated call site begins `if (!featureFlags.additiveCapabilityCompositionV1)
    * return <existing behaviour>`.
    *
-   * Default OFF. One-line rollback: leave the env var unset (or set
-   * `ADDITIVE_CAPABILITY_COMPOSITION_V1=0`) and restart is NOT required (see
-   * below). Removal condition: delete this flag and its `if (!flag)` guards once
-   * composition has been validated on real traffic and the exclusive-routing
-   * path is confirmed no longer needed.
+   * Default ON as of Task #2267. One-line rollback (kill switch preserved):
+   * set `ADDITIVE_CAPABILITY_COMPOSITION_V1=0` (or `false`) — no restart
+   * required (see below). Removal condition: delete this flag and its
+   * `if (!flag)` guards once composition has run on real traffic for an
+   * extended period and the exclusive-routing path is confirmed no longer
+   * needed as a fallback.
    *
    * Non-cached: re-read on every access so operators can flip the switch at
    * runtime without a process restart, mirroring the synthesisNormalizationV1
    * pattern.
    *
-   * Task #2235 (WS7 flag triage) — default OFF confirmed: work-in-progress
-   * architectural change (multi-capability composition) not yet validated
-   * on real traffic; exclusive routing remains the guaranteed behavior.
+   * Task #2235 (WS7 flag triage) — originally shipped default OFF pending
+   * validation on real traffic.
+   *
+   * Task #2267 — validated via a 9-prompt multi-topic trial (4 control +
+   * 5 composite-candidate prompts) comparing ON vs OFF: routing
+   * (lockedRouteFamily/routeProfile), publicationState, and reasonCode were
+   * byte-identical between ON and OFF for every prompt. Two prompts crossed
+   * the composite-activation threshold and correctly produced merged
+   * capability documents (contentHash present, `normative_vs_empirical`
+   * tension detected) without altering downstream publication outcome. The
+   * 10-file targeted regression suite and the golden-cases suite were run
+   * with the flag ON and produced identical pass/fail results to an OFF
+   * control run (10 pre-existing failures across both suites, all
+   * unrelated to this flag — see
+   * `.local/qa/composition-trial-2267/` for full trial data and logs).
+   * Default flipped to ON with the kill switch preserved.
    */
   get additiveCapabilityCompositionV1(): boolean {
-    return readBoolEnv("ADDITIVE_CAPABILITY_COMPOSITION_V1", false);
+    return readBoolEnv("ADDITIVE_CAPABILITY_COMPOSITION_V1", true);
   },
 };
 
