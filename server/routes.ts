@@ -14968,6 +14968,43 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
+      // Task #2251: Psychology phase shadow-mode instrumentation (log-only, no
+      // live behavior change). Reuses the EXISTING per-family relevance signal
+      // (computeActiveCapabilitySet / computeRouteFamilyScores, unchanged) to
+      // record whether the "psychological" capability (psych_1-10) would clear
+      // the material-relevance threshold for this input, independent of which
+      // family actually won the exclusive route lock. Never mutates
+      // lockedRouteFamily, finalPhaseIds, or any dispatch-time decision — this
+      // block only reads already-computed classification state and writes an
+      // audit-log row. Wrapped so a failure here can never affect the session.
+      try {
+        const {
+          computeActiveCapabilitySet: _computeActiveCapabilitySetForPsychShadow,
+          CAPABILITY_MATERIAL_RELEVANCE_THRESHOLD: _psychShadowThreshold,
+        } = await import("./lib/runtime/route-families");
+        let _psychShadowPrimaryCls = _classifierResult;
+        if (_classifierResult && _lockedRouteFamilySealed && _classifierResult.routeFamily !== _lockedRouteFamilySealed) {
+          _psychShadowPrimaryCls = { ..._classifierResult, routeFamily: _lockedRouteFamilySealed as typeof _classifierResult.routeFamily };
+        }
+        const _psychShadowSet = _computeActiveCapabilitySetForPsychShadow(input, analysisType, _psychShadowPrimaryCls);
+        const _psychShadowRelevant = _psychShadowSet.activePhaseFamilies.includes("psychological");
+        const _psychIsLockedPrimary = _psychShadowSet.primary === "personal_advisory_reflection";
+        const _psychPhasesActuallyExecuted = detected.phaseIds.some(id => typeof id === "string" && id.startsWith("psych_"));
+        const _psychShadowCapability = _psychShadowSet.capabilities.find(c => c.routeFamily === "personal_advisory_reflection");
+        logSessionEvent(session.id, "psych_shadow_relevance", {
+          shadowRelevant: _psychShadowRelevant,
+          shadowScore: _psychShadowCapability ? Number(_psychShadowCapability.score.toFixed(3)) : 0,
+          matchedSignalCount: _psychShadowCapability?.matchedSignals.length ?? 0,
+          threshold: _psychShadowThreshold,
+          lockedRouteFamily: _lockedRouteFamilySealed,
+          psychIsLockedPrimary: _psychIsLockedPrimary,
+          psychPhasesActuallyExecuted: _psychPhasesActuallyExecuted,
+          suppressedByExclusiveLock: _psychShadowRelevant && !_psychIsLockedPrimary && !_psychPhasesActuallyExecuted,
+        }).catch(err => console.error(`[PSYCH-SHADOW] Failed to emit psych_shadow_relevance audit event for session ${session.id}:`, err));
+      } catch (err: unknown) {
+        console.warn(`[PSYCH-SHADOW] non-fatal shadow scoring failed for session ${session.id}:`, err instanceof Error ? err.message : String(err));
+      }
+
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
       const sessionDisplayMode = detectDisplayMode(
         userDisplayPreference,
