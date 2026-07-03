@@ -339,58 +339,113 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
   };
 }
 
-async function probeGemini(): Promise<ProviderHealthResult> {
-  const model = PROVIDER_DEFAULT_MODELS.gemini;
-  const apiKey = resolveServerApiKey("gemini");
-  if (!apiKey) {
-    return { status: "unconfigured", model, checkedAt: new Date().toISOString(), latencyMs: null, error: "No server API key configured (BYOK-only mode)", reachable: false, failureReason: null };
-  }
+// Task #2260 — single-model probe helper used by the Gemini adoption waterfall.
+// Mirrors probeOpenAISingleModel's shape: returns enough detail for the caller
+// to decide whether to advance to the next candidate or stop (auth failure).
+async function probeGeminiSingleModel(
+  apiKey: string,
+  model: string,
+): Promise<{ ok: boolean; latencyMs: number; error: string | null; status: ProviderHealthStatus; noAccess: boolean }> {
   const t0 = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    let response: Response;
-    try {
-      response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: "ping" }] }],
-            generationConfig: { maxOutputTokens: 1 },
-          }),
-          signal: controller.signal,
-        }
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "ping" }] }],
+          generationConfig: { maxOutputTokens: 1 },
+        }),
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
     const latencyMs = Date.now() - t0;
     if (!response.ok) {
       const body = await response.text().catch(() => "");
-      return {
-        status: classifyHttpProbeStatus(response.status, body),
-        model,
-        checkedAt: new Date().toISOString(),
-        latencyMs,
-        error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
-        reachable: false,
-        failureReason: null,
-      };
+      const status = classifyHttpProbeStatus(response.status, body);
+      // Task #2260 — 404 ("model not found") is also a discovery signal that this
+      // specific model string is unavailable on the key, not that access is denied.
+      // classifyHttpProbeStatus maps unmatched non-OK statuses (including 404) to
+      // "provider_unavailable", which the waterfall correctly treats as "try next".
+      const noAccess = status === "auth_invalid";
+      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, status, noAccess };
     }
-    return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null, reachable: true, failureReason: null };
+    return { ok: true, latencyMs, error: null, status: "ok", noAccess: false };
   } catch (err) {
+    clearTimeout(timer);
     return {
-      status: "provider_unavailable",
-      model,
-      checkedAt: new Date().toISOString(),
+      ok: false,
       latencyMs: Date.now() - t0,
       error: err instanceof Error ? err.message : String(err),
+      status: "provider_unavailable",
+      noAccess: false,
+    };
+  }
+}
+
+// Task #2260 — Gemini model-adoption waterfall, analogous to OPENAI_MODEL_PRIORITY
+// in probeOpenAI. The configured PROVIDER_DEFAULT_MODELS.gemini (driven by
+// GEMINI_DEFAULT_MODEL) is always probed first so normal operation is unaffected;
+// the static fallbacks only matter once the primary model is deprecated/removed.
+// Deduplicated so a default matching a fallback entry isn't probed twice.
+function buildGeminiModelPriority(): string[] {
+  const primary = PROVIDER_DEFAULT_MODELS.gemini;
+  const fallbacks = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"];
+  const ordered = [primary, ...fallbacks];
+  return ordered.filter((model, index) => ordered.indexOf(model) === index);
+}
+
+async function probeGemini(): Promise<ProviderHealthResult> {
+  const apiKey = resolveServerApiKey("gemini");
+  if (!apiKey) {
+    return {
+      status: "unconfigured",
+      model: PROVIDER_DEFAULT_MODELS.gemini,
+      checkedAt: new Date().toISOString(),
+      latencyMs: null,
+      error: "No server API key configured (BYOK-only mode)",
       reachable: false,
       failureReason: null,
     };
   }
+
+  // Waterfall: try each candidate model in order. On first success, patch
+  // PROVIDER_DEFAULT_MODELS.gemini so all live call sites adopt it immediately.
+  // On auth failure (HTTP 401/403), stop — the key itself is broken, no point
+  // probing further models.
+  const GEMINI_MODEL_PRIORITY = buildGeminiModelPriority();
+  let lastResult: Awaited<ReturnType<typeof probeGeminiSingleModel>> | null = null;
+
+  for (const candidate of GEMINI_MODEL_PRIORITY) {
+    const result = await probeGeminiSingleModel(apiKey, candidate);
+    lastResult = result;
+
+    if (result.ok) {
+      PROVIDER_DEFAULT_MODELS.gemini = candidate;
+      clearProviderCreditExhausted("gemini");
+      return { status: "ok", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: null, reachable: true, failureReason: null };
+    }
+
+    if (result.noAccess) {
+      return { status: "auth_invalid", model: candidate, checkedAt: new Date().toISOString(), latencyMs: result.latencyMs, error: result.error, reachable: false, failureReason: null };
+    }
+
+    console.log(`[provider-health] Gemini model "${candidate}" unavailable — trying next candidate`);
+  }
+
+  return {
+    status: lastResult?.status ?? "provider_unavailable",
+    model: GEMINI_MODEL_PRIORITY[0],
+    checkedAt: new Date().toISOString(),
+    latencyMs: lastResult?.latencyMs ?? null,
+    error: lastResult?.error ?? null,
+    reachable: false,
+    failureReason: null,
+  };
 }
 
 // ─── Public entry points ──────────────────────────────────────────────────────
