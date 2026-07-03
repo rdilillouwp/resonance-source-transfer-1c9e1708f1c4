@@ -465,7 +465,7 @@ export const featureFlags = {
    * switch at runtime without a process restart.
    */
   get authorityClaimVerificationV2(): boolean {
-    return readBoolEnv("AUTHORITY_CLAIM_VERIFICATION_V2", true);
+    return readBoolEnv("AUTHORITY_CLAIM_VERIFICATION_V2", false);
   },
   /**
    * PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1 — Task #1730 (Item 3) kill switch.

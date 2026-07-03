@@ -69,7 +69,12 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   delete process.env.AI_INTEGRATIONS_EXA_API_KEY;
   delete process.env.EXA_API_KEY;
-  delete process.env.AUTHORITY_CLAIM_VERIFICATION_V2;
+  // Task #2264: AUTHORITY_CLAIM_VERIFICATION_V2 now defaults OFF in
+  // production (pending pre-launch backtest review). This suite exercises
+  // V2's detection/certification behavior, so tests opt in explicitly here;
+  // individual tests that need to exercise the OFF default or the kill
+  // switch override this value themselves.
+  process.env.AUTHORITY_CLAIM_VERIFICATION_V2 = "1";
 });
 
 afterEach(() => {
@@ -666,5 +671,39 @@ describe("finalization-gate wiring: authority claims block certification like EC
 
     const trustInputs = extractTrustInputsFromAI(ai);
     expect(trustInputs?.accepted_unverified_claim).toBe(false);
+  });
+
+  it("Task #2264: defaults OFF when AUTHORITY_CLAIM_VERIFICATION_V2 is unset (no explicit opt-in)", () => {
+    delete process.env.AUTHORITY_CLAIM_VERIFICATION_V2;
+    const ai = buildAiBlob([
+      makeClaim({
+        claim_id: "gate-5",
+        verification_status: "unverified",
+        authority_claim_checked: true,
+      }),
+    ]);
+
+    const trustInputs = extractTrustInputsFromAI(ai);
+    expect(trustInputs?.accepted_unverified_claim).toBe(false);
+  });
+
+  it("Task #2264: explicit opt-in (AUTHORITY_CLAIM_VERIFICATION_V2=1) restores fail-closed block on unverified authority claims", () => {
+    process.env.AUTHORITY_CLAIM_VERIFICATION_V2 = "1";
+    const ai = buildAiBlob([
+      makeClaim({
+        claim_id: "gate-6",
+        verification_status: "unverified",
+        authority_claim_checked: true,
+      }),
+    ]);
+
+    const trustInputs = extractTrustInputsFromAI(ai);
+    expect(trustInputs?.accepted_unverified_claim).toBe(true);
+
+    const forbidden = isCertificationForbidden(trustInputs!, {
+      route_required_enforcement_skipped: false,
+    } as any);
+    expect(forbidden.forbidden).toBe(true);
+    expect(forbidden.reasons).toContain("accepted_unverified_claim_as_fact");
   });
 });
