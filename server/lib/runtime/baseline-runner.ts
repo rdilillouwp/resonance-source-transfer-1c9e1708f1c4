@@ -15,7 +15,9 @@
 //        pending → running → (retrying →) succeeded | failed
 //   2. Up to BASELINE_MAX_RETRIES automatic retries on retryable provider
 //      errors (5xx / network / isRetryableProviderError === true), with
-//      exponential back-off (1000 × 2^attempt, capped at 8000ms). Default
+//      rate-limit-aware back-off shared from retry-manager.ts (Task #1493 /
+//      #2274): 429s use the Retry-After header or a 60s floor / 90s cap,
+//      other transient errors use a 30s-cap exponential back-off. Default
 //      is 1 retry (original behaviour). The retry counter is bumped via
 //      `incrementBaselineRetryCount` so a manual retry route can enforce
 //      per-session retry budgets.
@@ -44,6 +46,13 @@ import {
 } from "./providers";
 import type { ContentBlock } from "./providers/openai";
 import { benchKillSwitches, featureFlags } from "./feature-flags";
+// Task #2274 (audit remediation for #1493) — reuse retry-manager.ts's
+// rate-limit-aware backoff instead of the flat 1000×2^n/8000ms formula, which
+// had drifted out of sync with retry-manager's now-tuned 30s transient /
+// 60s-floor 429 backoff (Task #1491 follow-on). Sustained 429s against the
+// baseline call would otherwise keep retrying inside the same rate-limit
+// window that the main phase retry path has since learned to avoid.
+import { isRateLimitError, rateLimitBackoffMs, retryBackoffDelayMs } from "./retry-manager";
 
 export type BaselineFailureReason = "missing_key" | "transient" | "unknown";
 export type BaselineLifecycleStatus = "running" | "retrying" | "succeeded" | "failed";
@@ -300,10 +309,15 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
       return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: globalRetryCount };
     }
 
-    // Retryable path — auto-retry up to `maxRetries` times for this provider
-    // with exponential back-off (1000 × 2^attempt, capped at 8000ms).
+    // Retryable path — auto-retry up to `maxRetries` times for this provider.
+    // Task #1493 / #2274: back-off is rate-limit-aware, sharing retry-manager.ts's
+    // formula — a 429 waits its Retry-After header (or a 60s floor / 90s cap),
+    // any other retryable transient error uses the generic 30s-cap exponential
+    // back-off. Both come from retry-manager.ts so a future re-tune of one
+    // retry path can't silently leave the other on stale values.
     const firstErrMsg = providerLastErr; // original first-attempt error — stable across iterations
     let lastRetryMsg = providerLastErr;
+    let lastRawErr: unknown = firstAttemptErr;
     let providerRetryCount = 0;
 
     for (let iteration = 0; iteration < maxRetries; iteration++) {
@@ -327,9 +341,12 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
         },
       }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
 
+      const isRateLimited = isRateLimitError(lastRawErr);
       const backoffMs = benchKillSwitches.retryBackoffDisabled
         ? 0
-        : Math.min(1000 * Math.pow(2, iteration), 8000);
+        : isRateLimited
+          ? rateLimitBackoffMs(lastRawErr)
+          : retryBackoffDelayMs(iteration);
       await storage.createAuditLog({
         sessionId: opts.sessionId,
         action: "baseline_retry_backoff_delay",
@@ -340,6 +357,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
           persistedRetryCount: providerRetryCount,
           maxRetries,
           disabled: benchKillSwitches.retryBackoffDisabled,
+          rateLimited: isRateLimited,
         },
       }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
       if (backoffMs > 0) {
@@ -352,6 +370,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
         return { ok: true, output: retryResult.output, retryAvailable: false, retryCount: globalRetryCount };
       } catch (retryErr: unknown) {
         lastRetryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+        lastRawErr = retryErr;
         console.error(`[baseline-runner] Retry ${iteration + 1}/${maxRetries} (provider=${activeProvider}) failed for session ${opts.sessionId}:`, lastRetryMsg);
         const retryErrCls = classifyFailure(retryErr);
         if (retryErrCls.isMissingKey) {

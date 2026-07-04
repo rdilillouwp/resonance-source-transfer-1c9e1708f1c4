@@ -72,18 +72,22 @@ const _circuitBreaker = new Map<string, _CircuitState>();
  * spread ensures concurrent sessions do not synchronize retries into a
  * thundering herd against an already-stressed provider.
  */
-function retryBackoffDelayMs(attempt: number, cap = TRANSIENT_BACKOFF_MAX_MS): number {
+export function retryBackoffDelayMs(attempt: number, cap = TRANSIENT_BACKOFF_MAX_MS): number {
   return Math.floor(Math.random() * Math.min(cap, RETRY_BACKOFF_BASE_MS * Math.pow(2, attempt)));
 }
 
-function isRateLimitError(error: unknown): boolean {
+// Task #2274 (audit) — exported so other retry loops (e.g. baseline-runner.ts,
+// Task #1493) that also call isRetryableProviderError can share the SAME
+// rate-limit classification instead of re-deriving it, keeping the 429 vs
+// generic-transient distinction (and its backoff floor) in one place.
+export function isRateLimitError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   if (error.constructor.name === "RateLimitError") return true;
   const status = (error as unknown as Record<string, unknown>).status;
   return status === 429;
 }
 
-function rateLimitBackoffMs(error: unknown): number {
+export function rateLimitBackoffMs(error: unknown): number {
   if (error != null && typeof error === "object") {
     const rawHeaders = (error as Record<string, unknown>).headers;
     const retryAfterStr: unknown =
