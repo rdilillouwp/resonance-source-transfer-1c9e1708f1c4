@@ -7132,7 +7132,9 @@ export async function registerRoutes(
           try {
             existingRes.write("event: error\ndata: connection_limit_exceeded\n\n");
             existingRes.end();
-          } catch (e) {}
+          } catch (e) {
+            console.warn(`[SSE] failed to close prior connection for session ${userSession.id}:`, e instanceof Error ? e.message : String(e));
+          }
         }
         activeSseConnections.set(userSession.id, res);
       }
@@ -7195,7 +7197,9 @@ export async function registerRoutes(
           if (us && activeSseConnections.get(us.id) === res) {
             activeSseConnections.delete(us.id);
           }
-        } catch (e) {}
+        } catch (e) {
+          console.warn(`[SSE] cleanup failed to resolve session for token during connection teardown:`, e instanceof Error ? e.message : String(e));
+        }
       }
       if (!res.writableEnded) {
         try { res.end(); } catch (err: unknown) { console.warn('[ROUTES] SSE end failed (stream may be closed):', err instanceof Error ? err.message : String(err)); }

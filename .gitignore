@@ -62,6 +62,12 @@ playwright-report/
 # Regenerated test artifacts (timestamps differ each run)
 test-output/artifact-quality/
 
+# Task #1825 full-system audit export zip: a one-time downloadable deliverable
+# that must never be committed to the repo (per the task's own "Done looks
+# like" and replit.md's documentation/deliverable rule). It was committed by
+# mistake in the original task; untracked and ignored during #2283 verification.
+/resonance_full_audit_export.zip
+
 # Patent project (task #1136): the canonical, version-controlled
 # location for the ADES patent project is `patent_publication_state/`
 # at the repo root, NOT `.local/patent/`. The system gitignore
