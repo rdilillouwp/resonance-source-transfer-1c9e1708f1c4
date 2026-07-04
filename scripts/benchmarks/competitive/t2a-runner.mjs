@@ -684,6 +684,170 @@ function phaseValidate() {
   process.exitCode = result.ok ? 0 : 1;
 }
 
+// ── PHASE: tiebreak (Task #2271) ────────────────────────────────────────────────
+// Runs exactly one extra (4th) session for a single named fixture, to settle a
+// 2-vs-1 recommendation-direction split found across the original 3 T2-A runs.
+// Fully isolated from the validated 45-session matrix: separate state file and
+// separate output directory, so it can never be mistaken for one of the 45
+// required runs and never trips t2a-scope-validator.mjs's exact-45 check.
+// Quick-exit per invocation (create, then poll) — matches the create/poll idiom
+// above rather than blocking in-process for the ~5-10 min a session takes.
+const TIEBREAK_RUN_NUMBER = 4;
+const TIEBREAK_STATE_FILE = ".local/t2a-tiebreak-state.json";
+const TIEBREAK_OUTPUT_BASE = "benchmarks/competitive/track2/task-2246/t2a-tiebreak";
+
+function loadTiebreakState() {
+  try { return JSON.parse(fs.readFileSync(TIEBREAK_STATE_FILE, "utf8")); }
+  catch { return { sessions: [] }; }
+}
+
+function saveTiebreakState(state) {
+  fs.mkdirSync(path.dirname(TIEBREAK_STATE_FILE), { recursive: true });
+  fs.writeFileSync(TIEBREAK_STATE_FILE, JSON.stringify(state, null, 2));
+}
+
+function tiebreakOutputPath(fixtureId) {
+  return path.join(TIEBREAK_OUTPUT_BASE, `${fixtureId}--run-${TIEBREAK_RUN_NUMBER}.json`);
+}
+
+async function phaseTiebreak(fixtureId) {
+  if (!fixtureId) {
+    console.error("Usage: tiebreak <fixtureId>");
+    process.exit(1);
+  }
+  const fixture = FIXTURES.find(f => f.id === fixtureId);
+  if (!fixture) {
+    console.error(`Unknown fixture "${fixtureId}". Valid fixtures: ${FIXTURES.map(f => f.id).join(", ")}`);
+    process.exit(1);
+  }
+
+  fs.mkdirSync(TIEBREAK_OUTPUT_BASE, { recursive: true });
+  const outP = tiebreakOutputPath(fixtureId);
+  if (fs.existsSync(outP)) {
+    console.log(`[TIEBREAK] ${fixtureId} run-${TIEBREAK_RUN_NUMBER} already collected at ${outP}.`);
+    return;
+  }
+
+  const state = loadTiebreakState();
+  const bypassH = BYPASS_TOKEN ? { "x-validation-bypass": BYPASS_TOKEN } : {};
+  let sess = state.sessions.find(s => s.fixtureId === fixtureId && s.run === TIEBREAK_RUN_NUMBER);
+
+  // No tracked session yet (or the last dispatch failed to create) — dispatch fresh.
+  if (!sess || sess.status === "create_failed") {
+    console.log(`=== Phase: TIEBREAK — dispatching 4th run for ${fixtureId} ===`);
+    const task = { fixtureId: fixture.id, domain: fixture.domain, prompt: fixture.prompt, run: TIEBREAK_RUN_NUMBER, inviteCode: INVITE_CODES[0] };
+    try {
+      const { sessionId, sessionCookie, csrfToken } = await createOneSession(task, bypassH);
+      sess = {
+        fixtureId: fixture.id, run: TIEBREAK_RUN_NUMBER, domain: fixture.domain,
+        prompt: task.prompt.slice(0, 80), inviteCode: task.inviteCode,
+        sessionId, sessionCookie, csrfToken,
+        status: "in_progress", outputWritten: false, degraded: false,
+        startedAt: new Date().toISOString(),
+      };
+      state.sessions = state.sessions.filter(s => !(s.fixtureId === fixtureId && s.run === TIEBREAK_RUN_NUMBER));
+      state.sessions.push(sess);
+      saveTiebreakState(state);
+      console.log(`  [TIEBREAK] dispatched sessionId=${sessionId}. Sessions take ~5-10 min — re-run 'tiebreak ${fixtureId}' shortly to poll for completion.`);
+    } catch (err) {
+      state.sessions = state.sessions.filter(s => !(s.fixtureId === fixtureId && s.run === TIEBREAK_RUN_NUMBER));
+      state.sessions.push({ fixtureId: fixture.id, run: TIEBREAK_RUN_NUMBER, domain: fixture.domain, status: "create_failed", error: err.message, outputWritten: false });
+      saveTiebreakState(state);
+      console.error(`  [TIEBREAK] dispatch failed: ${err.message}`);
+      process.exit(1);
+    }
+    return;
+  }
+
+  if (sess.outputWritten) {
+    console.log(`[TIEBREAK] ${fixtureId} run-${TIEBREAK_RUN_NUMBER} already collected.`);
+    return;
+  }
+
+  console.log(`=== Phase: TIEBREAK — polling ${fixtureId} (sessionId=${sess.sessionId}) ===`);
+  try {
+    const statusR = await httpGet(`${BASE_URL}/api/public/status/${sess.sessionId}`, { "Cookie": sess.sessionCookie, ...bypassH });
+    const st = statusR.body?.status ?? statusR.body?.sessionStatus ?? "";
+    console.log(`  status=${st}`);
+
+    if (!TERMINAL_STATUSES.has(st)) {
+      console.log(`  Still in progress — re-run 'tiebreak ${fixtureId}' again shortly.`);
+      return;
+    }
+    sess.status = st;
+
+    // Wait briefly for finalization to write publication_state, mirrors phasePoll.
+    await new Promise(r => setTimeout(r, 8000));
+
+    const pubR = await httpGet(`${BASE_URL}/api/sessions/${sess.sessionId}/public-response`, { "Cookie": sess.sessionCookie, ...bypassH });
+    const pubResp = pubR.body;
+
+    const canonicalOutput =
+      (typeof pubResp?.publicResponse?.answer === "string" && pubResp.publicResponse.answer.length > 0)
+        ? pubResp.publicResponse.answer
+        : (typeof pubResp?.synthesizedOutput === "string" && pubResp.synthesizedOutput.length > 0)
+          ? pubResp.synthesizedOutput
+          : (typeof pubResp?.finalPublicAnswer === "string" && pubResp.finalPublicAnswer.length > 0)
+            ? pubResp.finalPublicAnswer
+            : "";
+
+    if (isThrottleEnvelope(canonicalOutput)) {
+      console.log(`  → ⚠ THROTTLE ENVELOPE (${canonicalOutput.length} chars) — not written. Removing session record so the next 'tiebreak ${fixtureId}' dispatches a fresh solo attempt.`);
+      state.sessions = state.sessions.filter(s => !(s.fixtureId === fixtureId && s.run === TIEBREAK_RUN_NUMBER));
+      saveTiebreakState(state);
+      return;
+    }
+
+    const publicationState = typeof pubResp?.publicationState === "string" ? pubResp.publicationState
+      : typeof statusR.body?.publicationState === "string" ? statusR.body.publicationState : null;
+    const routeFamily = typeof pubResp?.routeFamily === "string" ? pubResp.routeFamily
+      : typeof statusR.body?.routeFamily === "string" ? statusR.body.routeFamily : null;
+
+    const record = {
+      fixture_id: sess.fixtureId,
+      prompt_id: sess.fixtureId,
+      run: TIEBREAK_RUN_NUMBER,
+      output: canonicalOutput,
+      canonicalOutput,
+      renderedOutput: canonicalOutput,
+      model_version: COMMIT_HASH,
+      sessionId: sess.sessionId,
+      runId: null,
+      publicationState,
+      routeFamily,
+      duration_ms: Date.now() - new Date(sess.startedAt).getTime(),
+      collected_at_iso: new Date().toISOString(),
+      commit_hash: COMMIT_HASH,
+      blockerCode: typeof statusR.body?.withholdReasonCode === "string" ? statusR.body.withholdReasonCode
+        : typeof statusR.body?.publicationReasonCode === "string" ? statusR.body.publicationReasonCode : null,
+      sharpeningFamily: null,
+      synthesisRoute: null,
+      recommendationDirection: null,
+      recommendationStrength: null,
+      recommendationPosition: null,
+      constraintSelection: null,
+      advisoryRecoveryTriggered: null,
+      publicationRecoveryTriggered: null,
+      routeClassifierScore: null,
+      routeSignals: null,
+      routeFallbackUsed: null,
+      coherenceResult: null,
+      runtimeVersion: "unknown",
+      gitCommit: COMMIT_HASH,
+      routeFamilyVersion: "unknown",
+      benchmarkVersion: BENCHMARK_VERSION,
+      tiebreakNote: "Task #2271 — 4th run collected to settle a 2-vs-1 recommendation-direction split from the original 3 T2-A runs.",
+    };
+
+    fs.writeFileSync(outP, JSON.stringify(record, null, 2));
+    sess.outputWritten = true;
+    saveTiebreakState(state);
+    console.log(`  → written (${canonicalOutput.length} chars, pub=${publicationState}, route=${routeFamily}) to ${outP}`);
+  } catch (err) {
+    console.error(`  poll error: ${err.message} — re-run 'tiebreak ${fixtureId}' again.`);
+  }
+}
+
 // ── Dispatch ───────────────────────────────────────────────────────────────────
 
 const phase = process.argv[2] ?? "status";
@@ -692,4 +856,5 @@ else if (phase === "poll") phasePoll().catch(e => { console.error(e.message); pr
 else if (phase === "salvage") phaseSalvage().catch(e => { console.error(e.message); process.exit(1); });
 else if (phase === "status") phaseStatus();
 else if (phase === "validate") phaseValidate();
-else { console.error(`Unknown phase: ${phase}. Use: create | poll | salvage | status | validate`); process.exit(1); }
+else if (phase === "tiebreak") phaseTiebreak(process.argv[3]).catch(e => { console.error(e.message); process.exit(1); });
+else { console.error(`Unknown phase: ${phase}. Use: create | poll | salvage | status | validate | tiebreak <fixtureId>`); process.exit(1); }

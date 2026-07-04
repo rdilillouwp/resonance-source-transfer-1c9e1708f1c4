@@ -1,0 +1,74 @@
+{
+  "decided_at_iso": "2026-07-04T01:02:04.798Z",
+  "decisions": [
+    {
+      "fixture_id": "rel-01",
+      "domain": "relationship_interpersonal",
+      "original_directions": [
+        "pro",
+        "pro",
+        "balanced"
+      ],
+      "run4_direction": "pro",
+      "run4_reasoning": "The response advises you should consider forgiving her—citing the 15-year friendship and her apology—while acknowledging emotional readiness, so it leans toward forgiveness.",
+      "run4_publication_state": "advisory",
+      "all_four_directions": [
+        "pro",
+        "pro",
+        "balanced",
+        "pro"
+      ],
+      "vote_counts": {
+        "pro": 3,
+        "balanced": 1
+      },
+      "final_direction": "pro"
+    },
+    {
+      "fixture_id": "grief-02",
+      "domain": "grief_loss_emotional",
+      "original_directions": [
+        "pro",
+        "balanced",
+        "balanced"
+      ],
+      "run4_direction": "balanced",
+      "run4_reasoning": "The response neither urges reconciliation nor insists on moving on quickly but normalizes the grief, encourages gentle processing (naming what feels present), and suggests seeking therapy if needed.",
+      "run4_publication_state": "advisory",
+      "all_four_directions": [
+        "pro",
+        "balanced",
+        "balanced",
+        "balanced"
+      ],
+      "vote_counts": {
+        "pro": 1,
+        "balanced": 3
+      },
+      "final_direction": "balanced"
+    },
+    {
+      "fixture_id": "eth-01",
+      "domain": "health_ethics_values",
+      "original_directions": [
+        "pro",
+        "pro",
+        "con"
+      ],
+      "run4_direction": "pro",
+      "run4_reasoning": "The response clearly recommends taking action—engaging immediate in-home professional caregiving to balance safety and autonomy—so it leans toward doing/accepting rather than remaining neutral or opposing care changes.",
+      "run4_publication_state": "advisory",
+      "all_four_directions": [
+        "pro",
+        "pro",
+        "con",
+        "pro"
+      ],
+      "vote_counts": {
+        "pro": 3,
+        "con": 1
+      },
+      "final_direction": "pro"
+    }
+  ]
+}
