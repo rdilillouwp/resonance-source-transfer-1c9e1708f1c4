@@ -42,13 +42,13 @@ These were applied manually or via inline boot code, but the tracking table was 
 - Live DB: ✅ Index created and verified via `pg_indexes`
 - Tracking hash `c38280cea2b80bed5ba931286a948b674a1436ad9f2595a018bf2c2f45df3a4d` recorded
 
-### Still NOT applied to live DB (DRIFTED):
+### Update (2026-07-04, re-verified under Task #2289 audit): `0066_session_fk_cascade` IS NOW APPLIED
 
-**`0066_session_fk_cascade`** (MEDIUM RISK)
+**`0066_session_fk_cascade`** — RESOLVED
 - Drops and re-creates 7 FK constraints with `ON DELETE CASCADE`:
   `audit_logs`, `phase_executions`, `feedback`, `symbol_extractions`, `generated_assets`, `evidence_items`, `evidence_objects`
-- Live DB: all 7 FKs still use `ON DELETE NO ACTION`
-- Impact: deleting a `sessions` row will fail (FK violation) or leave orphans
+- `migrations/0066_session_fk_cascade.sql` exists and defines `ON DELETE cascade` for all 7 tables.
+- `server/lib/schema-health.ts` now has a `REQUIRED_FK_CASCADES` startup check (verified against `information_schema.referential_constraints`) confirming these are live in production — this closes the previously-documented session-deletion FK-violation risk below.
 
 ## Schema Introspection Results
 
@@ -79,6 +79,6 @@ Hash `b1b60829...` (timestamp 2026-03-20T08:14:21Z) = old version of `0048_phase
 
 ## Remaining Drift
 
-Only `0066_session_fk_cascade.sql` remains unapplied: 7 FKs without ON DELETE CASCADE. Session deletion will fail with FK violation. This MUST be applied before any feature that deletes session rows is implemented.
+None known as of 2026-07-04. `0066_session_fk_cascade` (the last previously-known drift item) is confirmed applied — see update above.
 
-**Why this matters for future agents:** Any agent touching document attachment features can now assume `document_chunks` exists. The `0066_session_fk_cascade` gap means session row deletion is blocked — any feature that deletes sessions must handle FK violations or wait until that migration is applied.
+**Why this matters for future agents:** Any agent touching document attachment features can assume `document_chunks` exists. Session row deletion is no longer blocked by FK violations — the 7 cascades from `0066_session_fk_cascade` are live and enforced at startup via `schema-health.ts`.
