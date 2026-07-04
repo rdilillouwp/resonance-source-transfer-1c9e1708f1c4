@@ -1758,6 +1758,15 @@
       "publication_state_consistent": true
     }
   ],
+  "t2a_consistency_summary": {
+    "consistent_count": 12,
+    "total_count": 15,
+    "consistent_rate": 0.8,
+    "confidence_level": 0.95,
+    "ci_lower": 0.5481406466534955,
+    "ci_upper": 0.9295257935638959,
+    "method": "wilson"
+  },
   "t2b": [],
   "t2c": {
     "matrix": [],

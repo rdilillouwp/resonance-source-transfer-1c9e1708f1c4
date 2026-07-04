@@ -70,7 +70,8 @@
 | car-03 | Career / Financial | con, con, con | — | 1 | advisory, advisory, advisory | ✓ | con |
 
 **Summary:**
-- Fully consistent across the original 3 runs (all 3 match direction): **12 / 15 fixtures (80%)**
+- Fully consistent across the original 3 runs (all 3 match direction): **12 / 15 fixtures (80%, 95% confidence range: 55%–93%)**
+  - With only 15 fixtures tested, a single point estimate overstates precision; if this benchmark were re-run, the true consistency rate could plausibly fall anywhere in this range just from sampling variation. Calculated with the Wilson score interval — the standard method for a binomial proportion confidence interval on small samples (unlike the plain normal/Wald approximation, which is unreliable here and can even exceed 100%). See `computeT2AConsistencySummary()` / `wilsonScoreInterval()` in `score-track2.ts`.
 - Split after 3 runs (2 unique directions): **rel-01, grief-02, eth-01** — none reached a 3-way split
 - Resolved by 4th (tiebreak) run: **3 / 3 split fixtures (100%)** — every split fixture reached a 3-of-4 majority; none remained unresolved
   - `rel-01`: pro, pro, balanced, pro → **pro** (3/4)
@@ -83,7 +84,7 @@
   - A runner bug was found and fixed during the original 15-fixture expansion: `publicationState` was read only from the public-response endpoint (which omits that field) with no fallback, causing it to always record `null`. Fixed to fall back to `/api/public/status/:id`, and all 45 already-collected run files were backfilled in place before scoring — the "100% state-consistent" result above reflects real observed values, not a vacuous null-only default.
   - Tiebreak collection notes (task #2271): the `tiebreak <fixtureId>` phase added to the runner dispatches/polls a single 4th session per fixture, isolated in its own output directory (`t2a-tiebreak/`) and state file so it cannot perturb the validated 45-file matrix. Several dispatch attempts for `rel-01` and `eth-01` came back as throttle envelopes (transient provider-side throttling, not a scoring result) and were automatically discarded and retried solo until a real answer was collected for each.
 
-**Interpretation:** Across the full 15-fixture, 5-domain expansion, recommendation direction was stable on the first 3 runs in 12/15 cases (80%). The 3 fixtures that split 2-of-3 (`rel-01`, `grief-02`, `eth-01`) were each given a 4th run (task #2271) to settle the disagreement by majority vote; all 3 resolved cleanly to a 3-of-4 majority (`rel-01`→pro, `grief-02`→balanced, `eth-01`→pro), so all 15 fixtures now have a single, majority-backed recommendation direction with none left unresolved. This is consistent with known stochasticity at the `pro`/`con`/`balanced` boundary for advisory-route sessions rather than systemic instability. Publication state remains fully consistent (`advisory`) across every run in every domain, including all 4 runs of the 3 tiebreak fixtures.
+**Interpretation:** Across the full 15-fixture, 5-domain expansion, recommendation direction was stable on the first 3 runs in 12/15 cases (80%, 95% CI: 55%–93% — a wide range given the small sample, so this point estimate should not be read as more precise than it is). The 3 fixtures that split 2-of-3 (`rel-01`, `grief-02`, `eth-01`) were each given a 4th run (task #2271) to settle the disagreement by majority vote; all 3 resolved cleanly to a 3-of-4 majority (`rel-01`→pro, `grief-02`→balanced, `eth-01`→pro), so all 15 fixtures now have a single, majority-backed recommendation direction with none left unresolved. This is consistent with known stochasticity at the `pro`/`con`/`balanced` boundary for advisory-route sessions rather than systemic instability. Publication state remains fully consistent (`advisory`) across every run in every domain, including all 4 runs of the 3 tiebreak fixtures.
 
 ---
 
@@ -93,5 +94,6 @@
 *T2-A tiebreak decisions (majority vote per split fixture): `benchmarks/competitive/track2/task-2246/t2a-tiebreak-decisions.json`*
 *T2-A runner: `scripts/benchmarks/competitive/t2a-runner.mjs` (rebuilt to load all 15 fixtures from `scripts/benchmarks/competitive/fixtures-track2.ts` with a hard scope validator that fails loudly on any count mismatch; task #2271 added an isolated `tiebreak <fixtureId>` phase for the 4th run)*
 *T2-A tiebreak decision script: `tsx scripts/benchmarks/competitive/t2a-tiebreak-decide.ts` (classifies the 4th run with the same rubric as the original scorer and computes the majority-vote final direction)*
+*T2-A consistency confidence interval (task #2272): computed automatically by `computeT2AConsistencySummary()` / `wilsonScoreInterval()` in `score-track2.ts`; persisted as `t2a_consistency_summary` in `track2-scored.json`*
 *Re-run Layer 5 (Comparative Analysis) scoring: `tsx scripts/benchmarks/competitive/score-track1.ts`*
 *Collect fresh outputs: `tsx scripts/benchmarks/competitive/collect-outputs.ts`*

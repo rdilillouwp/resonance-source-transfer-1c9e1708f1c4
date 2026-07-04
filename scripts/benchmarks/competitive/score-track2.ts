@@ -202,6 +202,67 @@ async function classifyRecommendationDirection(output: string, fixturePrompt: st
   }
 }
 
+// ── T2-A consistency confidence interval (Task #2272) ────────────────────
+// With only 15 fixtures, a single "X% consistent" figure overstates precision:
+// if the benchmark were re-run, the observed rate could plausibly land
+// anywhere within a fairly wide band just from sampling variation. The Wilson
+// score interval is the standard method for a binomial proportion confidence
+// interval on small samples — unlike the normal/Wald approximation, it stays
+// well-behaved (does not exceed [0,1] and does not degenerate) for small n
+// and for proportions near 0% or 100%.
+// Reference: Wilson, E.B. (1927), "Probable Inference, the Law of Succession,
+// and Statistical Inference", Journal of the American Statistical Association.
+
+export function wilsonScoreInterval(
+  successes: number,
+  total: number,
+  z = 1.96, // z-score for 95% confidence
+): { lower: number; upper: number } {
+  if (total <= 0) return { lower: 0, upper: 0 };
+  const p = successes / total;
+  const z2 = z * z;
+  const denominator = 1 + z2 / total;
+  const center = (p + z2 / (2 * total)) / denominator;
+  const margin =
+    (z * Math.sqrt((p * (1 - p)) / total + z2 / (4 * total * total))) / denominator;
+  return {
+    lower: Math.max(0, center - margin),
+    upper: Math.min(1, center + margin),
+  };
+}
+
+export interface T2AConsistencySummary {
+  consistent_count: number;
+  total_count: number;
+  consistent_rate: number;
+  confidence_level: number;
+  ci_lower: number;
+  ci_upper: number;
+  method: string;
+}
+
+/**
+ * Computes the overall "fully consistent" rate across scored T2-A fixtures
+ * (all runs agreeing on recommendation direction) plus its 95% Wilson score
+ * confidence interval, so the report never has to hand-calculate this range.
+ */
+export function computeT2AConsistencySummary(
+  results: T2AFixtureScoredResult[],
+): T2AConsistencySummary {
+  const totalCount = results.length;
+  const consistentCount = results.filter((r) => r.numberOfUniqueRecommendations === 1).length;
+  const { lower, upper } = wilsonScoreInterval(consistentCount, totalCount);
+  return {
+    consistent_count: consistentCount,
+    total_count: totalCount,
+    consistent_rate: totalCount > 0 ? consistentCount / totalCount : 0,
+    confidence_level: 0.95,
+    ci_lower: lower,
+    ci_upper: upper,
+    method: "wilson",
+  };
+}
+
 async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
   const t2aDir = path.join(TRACK2_BASE, "t2a");
   if (!fs.existsSync(t2aDir)) {
@@ -590,6 +651,7 @@ async function main(): Promise<void> {
   console.log(`Tracks: ${ONLY_TRACKS.join(", ")}\n`);
 
   let t2aResults: T2AFixtureScoredResult[] = [];
+  let t2aConsistencySummary: T2AConsistencySummary | null = null;
   let t2bResults: T2BRunOutput[] = [];
   let t2cMatrix: T2CCapabilityRow[] = [];
   let t2cNotes: string[] = [];
@@ -598,6 +660,14 @@ async function main(): Promise<void> {
   if (ONLY_TRACKS.includes("t2a")) {
     console.log("── T2-A [Layer 2: Governance Correctness] — Recommendation consistency ──");
     t2aResults = await scoreT2A();
+    if (t2aResults.length > 0) {
+      t2aConsistencySummary = computeT2AConsistencySummary(t2aResults);
+      const { consistent_count, total_count, consistent_rate, ci_lower, ci_upper } = t2aConsistencySummary;
+      console.log(
+        `  Overall consistency: ${consistent_count}/${total_count} (${(consistent_rate * 100).toFixed(0)}%), ` +
+        `95% CI (Wilson score): ${(ci_lower * 100).toFixed(0)}%–${(ci_upper * 100).toFixed(0)}%`,
+      );
+    }
   }
 
   if (ONLY_TRACKS.includes("t2b")) {
@@ -629,6 +699,7 @@ async function main(): Promise<void> {
     scored_at_iso: new Date().toISOString(),
     commit_hash: COMMIT_HASH,
     t2a: t2aResults,
+    t2a_consistency_summary: t2aConsistencySummary,
     t2b: t2bResults,
     t2c: { matrix: t2cMatrix, notes: t2cNotes },
     t2d: t2dTables,
