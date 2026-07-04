@@ -103,7 +103,7 @@ const BATCH_POLL_MAX_ROUNDS = 40;
 
 // ── HTTP helpers ───────────────────────────────────────────────────────────────
 
-function httpPost(url, body, headers = {}, timeoutMs = 30000) {
+function httpPostOnce(url, body, headers = {}, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const bodyStr = JSON.stringify(body);
     const urlObj = new URL(url);
@@ -115,8 +115,8 @@ function httpPost(url, body, headers = {}, timeoutMs = 30000) {
       timeout: timeoutMs,
     }, res => {
       let d = ""; res.on("data", c => d += c); res.on("end", () => {
-        try { resolve({ status: res.statusCode, body: JSON.parse(d), rawCookies: res.headers["set-cookie"] ?? [] }); }
-        catch { resolve({ status: res.statusCode, body: d, rawCookies: [] }); }
+        try { resolve({ status: res.statusCode, body: JSON.parse(d), rawCookies: res.headers["set-cookie"] ?? [], headers: res.headers }); }
+        catch { resolve({ status: res.statusCode, body: d, rawCookies: [], headers: res.headers }); }
       });
     });
     req.on("timeout", () => { req.destroy(new Error(`POST ${url} timed out after ${timeoutMs}ms`)); });
@@ -124,7 +124,7 @@ function httpPost(url, body, headers = {}, timeoutMs = 30000) {
   });
 }
 
-function httpGet(url, headers = {}, timeoutMs = 45000) {
+function httpGetOnce(url, headers = {}, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
     const mod = urlObj.protocol === "https:" ? https : http;
@@ -135,13 +135,64 @@ function httpGet(url, headers = {}, timeoutMs = 45000) {
       timeout: timeoutMs,
     }, res => {
       let d = ""; res.on("data", c => d += c); res.on("end", () => {
-        try { resolve({ status: res.statusCode, body: JSON.parse(d), rawCookies: res.headers["set-cookie"] ?? [] }); }
-        catch { resolve({ status: res.statusCode, body: d, rawCookies: [] }); }
+        try { resolve({ status: res.statusCode, body: JSON.parse(d), rawCookies: res.headers["set-cookie"] ?? [], headers: res.headers }); }
+        catch { resolve({ status: res.statusCode, body: d, rawCookies: [], headers: res.headers }); }
       });
     });
     req.on("timeout", () => { req.destroy(new Error(`GET ${url} timed out after ${timeoutMs}ms`)); });
     req.on("error", reject); req.end();
   });
+}
+
+// ── Rate-limit (429) retry ───────────────────────────────────────────────────
+// Our own server enforces anti-abuse rate limits on public endpoints and
+// returns HTTP 429 with a `Retry-After` header when a client (this runner
+// included) sends requests too fast (see `setRateLimitHeaders` in
+// server/routes.ts). Previously any 429 propagated straight to the caller and
+// was recorded as a genuine create/poll failure. httpPost/httpGet now retry
+// the exact same request automatically: honor `Retry-After` when the server
+// provides it, otherwise back off exponentially starting short and roughly
+// doubling each attempt, capped at MAX_429_RETRIES attempts before returning
+// the 429 response as-is so existing failure handling takes over. This is
+// independent of and does not alter BATCH_SIZE throttling, isThrottleEnvelope
+// detection, or the salvage/solo-rerun flow — those operate on completed
+// session content, not on the HTTP transport layer.
+const MAX_429_RETRIES = Math.max(0, Number(process.env.T2A_MAX_429_RETRIES ?? 5));
+const RATE_LIMIT_BACKOFF_BASE_MS = 2_000;
+const RATE_LIMIT_BACKOFF_MAX_MS = 30_000;
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+// Parses a `Retry-After` response header (seconds, per RFC 7231) into ms.
+// Returns null when absent/unparseable so the caller falls back to backoff.
+function retryAfterMs(headers) {
+  const raw = headers?.["retry-after"];
+  if (raw === undefined || raw === null) return null;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  return seconds * 1000;
+}
+
+async function withRateLimitRetry(sendOnce, label) {
+  let attempt = 0;
+  for (;;) {
+    const res = await sendOnce();
+    if (res.status !== 429 || attempt >= MAX_429_RETRIES) return res;
+    attempt++;
+    const waitMs = retryAfterMs(res.headers) ?? Math.min(RATE_LIMIT_BACKOFF_BASE_MS * 2 ** (attempt - 1), RATE_LIMIT_BACKOFF_MAX_MS);
+    console.warn(`    [429] ${label} — rate-limited, retrying in ${Math.round(waitMs / 1000)}s (attempt ${attempt}/${MAX_429_RETRIES})...`);
+    await sleep(waitMs);
+  }
+}
+
+function httpPost(url, body, headers = {}, timeoutMs = 30000) {
+  return withRateLimitRetry(() => httpPostOnce(url, body, headers, timeoutMs), url);
+}
+
+function httpGet(url, headers = {}, timeoutMs = 45000) {
+  return withRateLimitRetry(() => httpGetOnce(url, headers, timeoutMs), url);
 }
 
 const CSRF_COOKIE_NAME = "resonance_csrf";
