@@ -1456,7 +1456,7 @@ export default function SessionRunner() {
                       <Button
                         data-testid="button-submit-notify-email"
                         size="sm"
-                        disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
+                        disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
                         onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
                         className="text-xs font-mono shrink-0"
                         style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
