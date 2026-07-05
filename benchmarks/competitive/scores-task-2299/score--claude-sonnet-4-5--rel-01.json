@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully distinguishes forgiveness from trust, acknowledges the 15-year history, and gives concrete questions and a usable script — all of which move the asker forward. It is candid and well calibrated without overclaiming. It could have been slightly more specific about next-step timing and how to involve the partner in repair, but overall handles complexity and emotion well.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the trap of false certainty while genuinely engaging with the person's dilemma. It reframes forgiveness as a complex process rather than a binary choice, uses the specific details (15 years, damage to primary relationship, her explanation) to shape the reasoning, and holds the tension between honoring history and protecting oneself without collapsing into hedging. The emotional register is calibrated—neither dismissive of the friendship nor minimizing the breach.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:21.188Z",
+  "sessionId": null
+}

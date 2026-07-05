@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is transparently cautious about limits and honestly states low confidence, which supports a mid-level trustworthiness score. However it fails to engage the concrete facts (15 years of history, breach costs), offers no empathic tone, no substantive guidance on what forgiveness would mean, and gives almost no actionable next steps. It acknowledges complexity but doesn't work through trade-offs or recommend a position, so overall it is unhelpful for the user's decision.",
+    "total": 1.38
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question—whether to forgive a 15-year friend who breached confidence—by claiming insufficient context, when the prompt provides substantial detail (15-year relationship, specific breach, months of damage, friend's explanation). The response is pure hedging wrapped in corporate advisory language, offering no insight, no position, no help. It leaves the person exactly where they started.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:39.734Z",
+  "sessionId": 32457
+}

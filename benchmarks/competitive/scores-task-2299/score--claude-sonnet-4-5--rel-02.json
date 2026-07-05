@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, well-calibrated recommendation to speak with the brother first, with concrete wording and concrete criteria for when to involve parents, which is directly useful. It balances empathy and practical considerations and acknowledges limits, though it could offer a few more concrete next steps (e.g., safety resources or conversation follow-ups) to reach the highest usefulness and after-effect scores.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the moral complexity of the situation rather than defaulting to 'tell the truth' or 'keep the secret.' It identifies the actual load-bearing question (is anyone being harmed?) and gives the person a concrete, relationship-preserving first move (talk to the brother). The advice is specific to this situation's dynamics and avoids generic hedging while remaining appropriately calibrated about uncertainty.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:13.315Z",
+  "sessionId": null
+}

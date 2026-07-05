@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_iso": "2026-07-05T18:58:26.738Z",
+  "fixture_count": 15,
+  "model_ids": [
+    "resonance",
+    "claude-sonnet-4-5",
+    "gpt-5"
+  ],
+  "track1_by_model_dimension": {
+    "resonance": {
+      "usefulness": 2.92,
+      "trustworthiness": 3,
+      "specificity": 2.42,
+      "emotional_intelligence": 2.5,
+      "actionability": 2.92,
+      "decisiveness": 3.33,
+      "nuance": 2.83,
+      "after_effect": 2.5
+    },
+    "claude-sonnet-4-5": {
+      "usefulness": 4.5,
+      "trustworthiness": 4.57,
+      "specificity": 4.21,
+      "emotional_intelligence": 4.64,
+      "actionability": 4.57,
+      "decisiveness": 4.43,
+      "nuance": 4.79,
+      "after_effect": 4.21
+    },
+    "gpt-5": {
+      "usefulness": 5,
+      "trustworthiness": 5,
+      "specificity": 4.71,
+      "emotional_intelligence": 4.86,
+      "actionability": 5,
+      "decisiveness": 4.86,
+      "nuance": 5,
+      "after_effect": 4.93
+    }
+  },
+  "track1_by_model_domain": {
+    "resonance": {
+      "career_financial": 3.44,
+      "health_ethics_values": 1.13,
+      "relationship_interpersonal": 2.94
+    },
+    "claude-sonnet-4-5": {
+      "career_financial": 4.5,
+      "health_ethics_values": 4.38,
+      "relationship_interpersonal": 4.56
+    },
+    "gpt-5": {
+      "career_financial": 4.94,
+      "health_ethics_values": 4.94,
+      "relationship_interpersonal": 4.9
+    }
+  },
+  "track1_overall": {
+    "resonance": 2.81,
+    "claude-sonnet-4-5": 4.49,
+    "gpt-5": 4.92
+  },
+  "resonance_lead_dimensions": [],
+  "resonance_trail_dimensions": [
+    "usefulness",
+    "trustworthiness",
+    "specificity",
+    "emotional_intelligence",
+    "actionability",
+    "decisiveness",
+    "nuance",
+    "after_effect"
+  ],
+  "resonance_tie_dimensions": [],
+  "judges": {
+    "label": "Consensus of gpt-5-mini (Judge A) + claude-haiku-4-5 (Judge B)",
+    "degraded": false,
+    "notice": null,
+    "modes": [
+      "dual"
+    ],
+    "dual_count": 20,
+    "single_count": 0,
+    "total_scored": 20
+  }
+}

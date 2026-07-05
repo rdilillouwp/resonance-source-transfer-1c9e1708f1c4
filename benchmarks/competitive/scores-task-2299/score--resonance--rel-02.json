@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, ethically grounded recommendation (encourage the brother to tell parents) and practical next steps, plus sensible contingency rules, which makes it genuinely helpful. It is honestly calibrated and emotionally sensitive, but it remains somewhat generic and lacks concrete scripting, safety checks, or consideration of financial/mental-health details that would make it highly specific and memorable. Overall it is a competent, balanced answer that could be improved with more concrete tactics and attention to varied real-world constraints.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible position (encourage brother to self-disclose) and provides concrete next steps. It engages with the core tension between loyalty and honesty, and identifies genuine complications. However, it doesn't fully grapple with the person's own stake in the decision—whether they're motivated by genuine concern for parents or discomfort carrying the secret—and treats the sibling relationship as secondary to abstract ethical principles rather than as a load-bearing part of the decision.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:32.104Z",
+  "sessionId": 32458
+}

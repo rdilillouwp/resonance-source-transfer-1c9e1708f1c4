@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the real trade-offs of forgiveness in a long (15-year) friendship, avoids platitudes, and gives concrete, situation-specific steps (questions, a script, repair markers, and options). It balances empathy with clear criteria for rebuilding trust and what forgiveness would cost, making it both practical and well-calibrated for the asker's situation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: forgiveness isn't binary, and the 15-year history must be weighed against the real breach and its impact. It avoids platitudes, provides concrete diagnostic questions and repair criteria, and gives the person specific language and paths forward. The response is calibrated—confident about what matters (impact, patterns, accountability) while appropriately uncertain about what the person should ultimately choose.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:30.969Z",
+  "sessionId": null
+}

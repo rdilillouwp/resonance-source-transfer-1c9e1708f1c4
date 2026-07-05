@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the core, unavoidable incompatibility and gives a clear, ethically grounded recommendation to end the relationship rather than stringing things out. It balances firmness with empathy, cites relevant specifics (living together, fertility timeline, 4 years invested) and offers concrete next steps (final conversation wording, a short deadline if genuinely uncertain). It could be slightly stronger on practical logistics after breaking up, but overall it is decisive, calibrated, and likely to stick with the reader.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without hedging toward false hope, takes a clear stance that the relationship should end while respecting both partners' positions, and provides specific actionable steps (final conversation, possible deadline if uncertainty exists). It demonstrates genuine emotional calibration by acknowledging the pain while refusing to soften the reality, and the closing question invites deeper self-reflection rather than offering false comfort.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:14.276Z",
+  "sessionId": null
+}

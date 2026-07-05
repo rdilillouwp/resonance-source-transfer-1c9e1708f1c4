@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the asker’s situation (one year, $180K) with concrete numbers, a clear planning framework, and realistic risks/mitigations. It is well calibrated about uncertainty (taxes, insurance, employability) and offers practical alternatives and next steps. It could show a touch more empathic language, but it effectively balances pragmatism and personal concerns.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete decision framework. It reframes 'irresponsible' as a false binary, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives actionable guardrails rather than generic hedging. The response is decisive without being reckless—it commits to 'yes, this is defensible if you plan it well' while naming real risks and conditions. It will change how this person thinks about the decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:25.042Z",
+  "sessionId": null
+}

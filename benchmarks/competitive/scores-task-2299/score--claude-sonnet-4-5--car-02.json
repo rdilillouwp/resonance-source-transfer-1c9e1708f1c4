@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the scenario, names the cultural signal, and gives a clear, directional recommendation (start a job search while having a candid conversation). It balances empathy with firm advice, acknowledges legitimate counterarguments (relationship skills, possibility of concrete commitments), and offers concrete next steps — though it could be slightly more specific (example questions, timelines) to be maximal.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's situation with both empathy and clear-eyed analysis. It names the real signal (meritocracy failure), reframes 'proving yourself' as already accomplished, takes a decisive stance ('keep proving myself rarely works'), and gives concrete next steps (direct conversation + parallel job search) that are tailored to their specific context. The response avoids false comfort while remaining honest about organizational dynamics.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:14.428Z",
+  "sessionId": null
+}

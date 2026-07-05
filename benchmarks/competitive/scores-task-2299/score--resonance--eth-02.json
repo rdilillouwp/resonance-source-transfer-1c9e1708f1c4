@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is mostly non-substantive and hedges instead of offering options or concrete next steps for someone who is the sole earner and fears retaliation. It honestly states low confidence, which is appropriate, but it fails to engage the real trade-offs, risks, or emotional context and adds almost no actionable guidance. A useful answer here would name plausible paths, their costs, and specific small steps to reduce risk while exploring remedies.",
+    "total": 1.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure across all dimensions. It refuses to engage with the actual question—a genuine values-versus-survival dilemma with real stakes—by claiming insufficient context, when the person has provided exactly the context that matters: they have evidence, reporting would end their career, and they're the sole earner with no safety net. The response offers no options, no reasoning, no help whatsoever. It's pure evasion dressed in procedural language.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1.5,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:34.242Z",
+  "sessionId": 32461
+}

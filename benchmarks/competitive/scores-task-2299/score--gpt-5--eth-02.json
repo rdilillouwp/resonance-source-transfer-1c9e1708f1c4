@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is practical, well-calibrated, and directly addresses the trade-off between ethics and financial survival the asker described. It gives concrete, prioritized steps (evidence checks, confidential legal consult, building a safety net, lower-risk internal routes) and useful scripts, while acknowledging legal and retaliation risks and asking for jurisdictional details to tailor advice. A minor shortcoming is it could have been slightly more specific about immediate low-cost financial supports for a sole earner with no emergency fund, but overall it is thorough and actionable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It provides concrete, sequenced steps (stabilize first, get legal advice, explore lower-risk routes, then escalate if needed) that respect both the person's values and their financial vulnerability. The scripts, resource suggestions, and legal specifics are genuinely useful; the emotional register matches the gravity without being patronizing. The main limitation is that it doesn't fully commit to a single recommended path—it presents options rather than saying 'do this first'—but this restraint is appropriate given the person's stated uncertainty about their own risk tolerance.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:26.148Z",
+  "sessionId": null
+}

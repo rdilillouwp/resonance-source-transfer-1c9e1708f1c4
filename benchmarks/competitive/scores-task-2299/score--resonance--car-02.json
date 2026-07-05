@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, actionable recommendation to leave and backs it with reasonable rationale, stated assumptions, counterarguments, and three concrete next steps — which is genuinely helpful. It errs toward certainty about systemic favoritism without deeply engaging alternative internal options (asking for feedback, escalation, internal moves) and lacks emotional calibration for someone feeling betrayed. Overall decisive and useful, but somewhat blunt and not fully tailored to the user's specific circumstances.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 2,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear, decisive stance ('leave') that directly answers the person's question and provides concrete next steps. However, it treats a genuinely complex career decision with insufficient nuance—it assumes systemic favoritism will persist without exploring whether this was an isolated incident, doesn't engage with the real costs of leaving (four years of tenure, institutional knowledge, relationships), and oversimplifies the 'proving yourself' trap without acknowledging legitimate reasons someone might stay. The emotional register is also mismatched: the person sounds hurt and uncertain, but the response reads as prescriptive and ideological rather than grounded in their actual situation.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3.5,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:37.830Z",
+  "sessionId": 32466
+}

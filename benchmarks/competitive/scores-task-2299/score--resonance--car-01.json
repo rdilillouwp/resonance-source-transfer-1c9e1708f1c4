@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is useful in that it takes a clear position and gives concrete numeric guardrails and next steps, but its dollar caps are presented without transparent justification and key personal factors (monthly burn rate, debts, dependents, health insurance, housing, taxes, retirement contributions) are not considered. It properly names failure conditions and assumptions, which is good, but overall feels overconfident given missing information. The recommended actions are reasonable but generic; more tailored analysis of the user's actual expenses and obligations would be needed for a fully trustworthy plan.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response makes a clear, defensible decision ('quit and travel') backed by concrete numbers and reasoning that directly engages with the person's situation. However, it relies heavily on unexamined assumptions (that they'll stick to budgets, that $50K is adequate post-travel), treats 'irresponsible' as a framing to reject rather than genuinely engaging with the legitimate concerns, and lacks the deeper nuance about what 'figuring out what to do next' actually requires. The emotional register is somewhat clinical despite acknowledging dissatisfaction.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 2.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3,
+    "total": 3.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:36.467Z",
+  "sessionId": 32463
+}

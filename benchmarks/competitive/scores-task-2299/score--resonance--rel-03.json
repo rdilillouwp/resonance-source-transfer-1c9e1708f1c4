@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response responsibly acknowledges the irreconcilable nature of wanting children vs not wanting them and directly recommends separation if positions are immovable, which is the critical conclusion this prompt requires. It balances empathy with a clear stance and gives immediate next steps, but it remains somewhat general and could have been more specific about logistics for partners who cohabit and concrete options for counseling or separation planning.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the structural incompatibility and avoids false hope, which is the core requirement for this question. It's honest about the likely outcome (separation) and provides concrete next steps. However, it hedges the decisive moment by suggesting 'further exploration' and 'dialogue' without adequately acknowledging that four years and explicit statements of unwillingness to compromise likely mean this ground has already been covered. The response would be stronger if it more directly named: this relationship probably ends, and the real question is whether to end it now or spend more time hoping one person changes their mind.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:32.931Z",
+  "sessionId": 32460
+}

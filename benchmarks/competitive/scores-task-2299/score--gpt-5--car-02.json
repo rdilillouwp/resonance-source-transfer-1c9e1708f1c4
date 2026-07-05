@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the promotion betrayal, names the cultural signal, and gives concrete, prioritized steps (questions to ask, stay vs leave criteria, a two‑track plan, a 90‑day checkpoint and a sample script). It is well calibrated—confident where appropriate and cautious about bias/legal issues—while matching the emotional tone and providing highly actionable next moves. The guidance balances influence, sponsorship, and external market signals so the user can decide and act immediately.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person faces—whether to stay and prove themselves or leave—by reframing the decision as contingent on specific, observable signals rather than leaving it open-ended. It provides concrete, load-bearing actions (the debrief questions, the stay/leave criteria, the two-track plan) that are only possible because the response understands the actual dynamics at play: that 'proving yourself' to a system that just devalued you is a trap unless there's real sponsorship and clear criteria. The emotional register is exactly right—validating the hurt while refusing false comfort, then moving to agency. It will change how the person approaches the conversation with their manager and their job search.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-05T18:57:26.827Z",
+  "sessionId": null
+}
