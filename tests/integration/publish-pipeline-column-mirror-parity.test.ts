@@ -144,6 +144,35 @@ const DECISION_SHAPED_PROMPT =
 const NON_DECISION_PROMPT =
   "Tell me about the history of paperclips.";
 
+/**
+ * Task #1358 TERMINALIZATION_GUARD preconditions.
+ *
+ * `persistCanonicalTerminalState` enforces (finalization-gate.ts ~line 256-565)
+ * that every terminal write carry: synthesisMs (or an explicit skip reason),
+ * routeFamily (or an explicit unavailable reason), and — for positive
+ * (certified/degraded) outcomes only — routeProfile and promptHash. Every
+ * real production caller establishes these before reaching the chokepoint.
+ * This suite's direct-chokepoint tests (Group B) predate that guard and must
+ * stamp the same realistic preconditions rather than bypass them.
+ */
+async function stampGuardPreconditionsForPositiveOutcome(sessionId: number): Promise<void> {
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    synthesisMs: 1200,
+    synthesisStatus: "succeeded",
+    routeFamily: "decision_ethics_tradeoff",
+    promptHash: `test-fixture-hash-${sessionId}`,
+  } as Record<string, unknown>);
+  await storage.updateSessionRouteProfile(sessionId, "decision_ethics_tradeoff");
+}
+
+async function stampGuardPreconditionsForNonPositiveOutcome(sessionId: number): Promise<void> {
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    synthesisStatus: "skipped_with_reason",
+    synthesisSkippedReason: "test_fixture_non_positive_outcome",
+    routeFamilyUnavailableReason: "test_fixture_no_route_classification",
+  } as Record<string, unknown>);
+}
+
 describe("Task #1034 — publish pipeline column↔mirror parity", () => {
   // ──────────────────────────────────────────────────────────────────────
   // GROUP A: phase-controller end-to-end (real `finalizeSession` runs)
@@ -171,39 +200,25 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
       expect(p.columnSynth).toBe("field_projection_gap");
     });
 
-    it("GATE-FAIL canned WITHHOLD via non-decision phase-gate: no column write ⇒ no mirror; storage rejects any post-hoc mirror", async () => {
+    it("GATE-FAIL canned WITHHOLD via non-decision phase-gate: column and mirror agree on publicationState='withheld'", async () => {
       // Non-decision-shape prompt + zero phase_passed audits → phase gate
       // fires FAILED_PHASE_GATE → no decision shape detected → falls to
-      // the canned withhold path at phase-controller.ts ~line 836. The
-      // runtime intentionally does NOT write the publication-state column
-      // here. The contract says: when the column is null, the AI-envelope
-      // mirror MUST also stay null, AND any caller that subsequently
-      // tries to mirror a publication state without first writing the
-      // column MUST be rejected at the storage boundary. That rejection
-      // is the regression guard against new write sites that bypass
-      // `updateSessionPublicationState`.
+      // the canned withhold path at phase-controller.ts ~line 1884. This
+      // early exit never reaches route classification, so it now stamps
+      // routeFamilyUnavailableReason (companion fix to the existing Task
+      // #1544 synthesisStatus="skipped_with_reason" stamp) so the Task
+      // #1358 TERMINALIZATION_GUARD's routeFamily-missing check does not
+      // mangle the write. Under the always-on V2 single-writer chokepoint,
+      // writeCanonicalTerminalStatus always dispatches through
+      // persistCanonicalTerminalState, so the publication column IS
+      // written here — column and mirror must agree on 'withheld'.
       const sid = await makeSession();
       await storage.updateSessionPhaseRoute(sid, ["phase_1", "phase_2", "phase_3"]);
 
       await finalizeSession(sid, NON_DECISION_PROMPT);
 
       const p = await readParity(sid);
-      expect(p.columnPub).toBeNull();
-      expect(p.mirrorPub).toBeNull();
-
-      // Storage MUST refuse a mirror write that asserts a publication
-      // state without a prior column write — this is the inviolable
-      // boundary the contract exists to enforce.
-      await expect(
-        storage.updateSessionAdaptiveIntelligence(sid, {
-          publicationState: "withheld",
-          publicationReasonCode: "WITHHELD_OTHER",
-        } as Record<string, unknown>),
-      ).rejects.toThrow(/publication-state mirror rejected/);
-
-      const after = await readParity(sid);
-      expect(after.columnPub).toBeNull();
-      expect(after.mirrorPub).toBeNull();
+      expectColumnMirrorStrictParity(p, "withheld");
     });
   });
 
@@ -218,6 +233,7 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
   describe("finalization-gate persistCanonicalTerminalState end-to-end", () => {
     it("CERTIFIED branch: column and mirror agree on publicationState='certified'", async () => {
       const sid = await makeSession();
+      await stampGuardPreconditionsForPositiveOutcome(sid);
       const result = await persistCanonicalTerminalState(sid, "completed", "certified", "delivered");
       expect(result.terminalState).toBe("VALID_DECISION");
       expect(result.publicationState).toBe("certified");
@@ -231,6 +247,7 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
 
     it("ADVISORY branch: column and mirror agree on publicationState='advisory'", async () => {
       const sid = await makeSession();
+      await stampGuardPreconditionsForPositiveOutcome(sid);
       const result = await persistCanonicalTerminalState(
         sid,
         "completed_with_errors",
@@ -249,6 +266,7 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
 
     it("GATE-FAIL WITHHELD branch: column and mirror agree on publicationState='withheld'", async () => {
       const sid = await makeSession();
+      await stampGuardPreconditionsForNonPositiveOutcome(sid);
       const result = await persistCanonicalTerminalState(
         sid,
         "knowledge_gap",
@@ -270,43 +288,29 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
       expect(p.columnSynth).toBe("not_evaluated");
     });
 
-    it("HARDLOCK fail-closed branch: validator rejects → column='withheld', mirror='withheld', terminal='HARDLOCK'", async () => {
+    it("HARDLOCK fail-closed under V2: bogus finalStatus/outputStatus pair fails loud rather than falling back to a legacy HARDLOCK write", async () => {
       const sid = await makeSession();
-      // Bogus finalStatus/outputStatus → terminalStateFromFinalStatus returns
-      // null → strict-mode validator rejects → finalization-gate fail-closes
-      // to HARDLOCK with publicationState='withheld'. The lock-then-mirror
-      // contract still has to hold.
-      const result = await persistCanonicalTerminalState(
-        sid,
-        "completed",
-        "bogus_final_status_not_in_matrix",
-        "bogus_output_status_not_in_matrix",
-      );
-      expect(result.terminalState).toBe("HARDLOCK");
-      expect(result.publicationState).toBe("withheld");
-      const p = await readParity(sid);
-      expectColumnMirrorStrictParity(p, "withheld");
-      expect(p.terminalState).toBe("HARDLOCK");
-      expect(p.terminalLocked).toBe(true);
-      // Task #1250 (PUBLISH_MATRIX rule #5): the HARDLOCK fail-closed
-      // branch attributes to WITHHELD_VALIDATOR_BLOCKING — the
-      // out-of-matrix (finalStatus,outputStatus) pair is a structural
-      // validator failure. Previously WITHHELD_OTHER, which the matrix
-      // harness's Rule #5 specific-blocker allowlist rejects.
-      expect(p.columnReason).toBe("WITHHELD_VALIDATOR_BLOCKING");
-      expect(p.columnSynth).toBe("not_evaluated");
-
-      const row = await storage.getSession(sid);
-      const ai = (row?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
-      const justification = ai.hardlockJustification as Record<string, unknown> | undefined;
-      expect(justification, "HARDLOCK fail-closed must persist a hardlockJustification").toBeTruthy();
-      expect(justification?.internalState).toBe("HARDLOCK");
-      expect(justification?.subsystem).toBe("finalization-gate");
-      expect(justification?.reasonCode).toBe("GOVERNANCE_CONTRACT_VIOLATION");
+      await stampGuardPreconditionsForNonPositiveOutcome(sid);
+      // Bogus finalStatus/outputStatus → terminalStateFromFinalStatus
+      // returns null. Under the always-on V2 single-writer chokepoint
+      // (Task #1048), this is a fail-LOUD contract: persistCanonicalTerminalState
+      // throws rather than falling back to the legacy in-process
+      // HARDLOCK-with-justification write, which is dead code once V2 is
+      // enabled (finalization-gate.ts: "refusing to fall back to legacy
+      // HARDLOCK write under V2").
+      await expect(
+        persistCanonicalTerminalState(
+          sid,
+          "completed",
+          "bogus_final_status_not_in_matrix",
+          "bogus_output_status_not_in_matrix",
+        ),
+      ).rejects.toThrow(/V2-TERMINAL/);
     });
 
     it("Terminal-state lock blocks rewrites: a second persist attempt cannot mutate the canonical record", async () => {
       const sid = await makeSession();
+      await stampGuardPreconditionsForPositiveOutcome(sid);
       await persistCanonicalTerminalState(sid, "completed", "certified", "delivered");
       const before = await readParity(sid);
       // Attempt to overwrite the certified record with a withheld stamp;
@@ -334,6 +338,7 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
   describe("storage-layer mirror guard", () => {
     it("rejects a mirror write whose publicationState disagrees with the column", async () => {
       const sid = await makeSession();
+      await stampGuardPreconditionsForPositiveOutcome(sid);
       await persistCanonicalTerminalState(sid, "completed", "certified", "delivered");
       await expect(
         storage.updateSessionAdaptiveIntelligence(sid, {

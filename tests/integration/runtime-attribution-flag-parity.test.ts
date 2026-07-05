@@ -234,7 +234,10 @@ describe("Task #1026 — runtime attribution flag-parity (E2E)", () => {
   });
 
   afterEach(() => {
-    delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
+    // Task #2235 flipped isRuntimeAttributionEnabled()'s default from
+    // OFF to ON, so an unset var no longer means OFF — it must be
+    // explicitly disabled with the documented kill-switch value "0".
+    process.env.RUNTIME_ATTRIBUTION_ENABLED = "0";
   });
 
   const scenarios: ScenarioId[] = ["phase-gate-advisory", "gate-fail-r6", "gate-fail-non-r6"];
@@ -242,7 +245,7 @@ describe("Task #1026 — runtime attribution flag-parity (E2E)", () => {
   for (const scenario of scenarios) {
     it(`${scenario}: every observable session column is byte-equal across flag states`, async () => {
       // Run with attribution OFF.
-      delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
+      process.env.RUNTIME_ATTRIBUTION_ENABLED = "0";
       const offSessionId = await setupScenario(scenario, protocolId);
       await finalizeSession(offSessionId, DECISION_PROMPT);
       const off = await snapshot(offSessionId);
@@ -305,7 +308,7 @@ describe("Task #1026 — runtime attribution flag-parity (E2E)", () => {
   for (const flag of [false, true] as const) {
     it(`failure path (missing session, flag=${flag ? "ON" : "OFF"}) does not throw and does not leak rows`, async () => {
       if (flag) process.env.RUNTIME_ATTRIBUTION_ENABLED = "1";
-      else delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
+      else process.env.RUNTIME_ATTRIBUTION_ENABLED = "0";
       const bogusSessionId = -987654; // guaranteed not to exist
       let threw = false;
       try {

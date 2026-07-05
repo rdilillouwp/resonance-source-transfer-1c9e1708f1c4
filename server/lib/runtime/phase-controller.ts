@@ -1897,6 +1897,18 @@ export async function finalizeSession(
         synthesisMs: 0,
         synthesisStatus: "skipped_with_reason",
         synthesisSkippedReason: `phase_gate_hard_withhold: ${phaseGateStrictCode} — synthesis section never reached`,
+        // Fix (companion to Task #1544 above): this early-exit fires before the
+        // execution governor ever runs route classification, so ai.routeFamily is
+        // legitimately null here. Without an explicit routeFamilyUnavailableReason,
+        // the Task #1358 TERMINALIZATION_GUARD's routeFamily-missing check
+        // (finalization-gate.ts) mangles this write from (hardlocked, withheld)
+        // into (failed, failed) on every hard-withhold session that never reached
+        // classification. Stamp the same convention already used at the
+        // unclassified-general-analysis exit (~line 2349) and the cognitive-timeout
+        // exit (~line 10347) so the guard's legitimate-early-exit exemption applies.
+        ...(!_finalizeAdaptive.lockedRouteFamily ? {
+          routeFamilyUnavailableReason: "phase_gate_hard_withhold_no_route_classification",
+        } : {}),
         ...(v2OwnsPhaseGateAI ? {} : {
           deliveryState: "withheld",
           finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
