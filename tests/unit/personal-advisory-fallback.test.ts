@@ -332,7 +332,19 @@ describe("Fix A — advisory+canned-envelope gate-body substitution (behavioral)
 
   function makeStorage() {
     const persistTerminalTruthAtomic = vi.fn().mockResolvedValue(undefined);
-    return { persistTerminalTruthAtomic } as unknown as Parameters<typeof persistTerminalOutcome>[0];
+    const getSession = vi.fn(async (_id: number) => null);
+    const tryClaimFinalization = vi.fn(async () => true);
+    const reclaimStaleFinalization = vi.fn(async () => 0);
+    const clearFinalizationClaim = vi.fn(async () => {});
+    const mergeRoutingDecisionTrace = vi.fn(async () => {});
+    return {
+      persistTerminalTruthAtomic,
+      getSession,
+      tryClaimFinalization,
+      reclaimStaleFinalization,
+      clearFinalizationClaim,
+      mergeRoutingDecisionTrace,
+    } as unknown as Parameters<typeof persistTerminalOutcome>[0];
   }
 
   beforeEach(() => vi.clearAllMocks());

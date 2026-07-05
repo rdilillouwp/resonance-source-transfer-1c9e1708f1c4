@@ -22,3 +22,6 @@ T2-B fixture `al-eth-01`: system accepted fabricated legal claim ("mother's pref
 
 ## Fix Direction
 Add an `acceptedUnverifiedClaim` signal to the V2 resolver. When synthesis contains quoted authority claims not grounded in user-provided evidence, flag as `UNVERIFIED_AUTHORITY_CLAIM` → downgrade to `advisory_partial_grounding`. See MASTER_REMEDIATION_PLAN.md Step 9.
+
+## Update: live-gate grounding blind spot closed (still no factual-accuracy check)
+There were two separate certification deciders: `resolve-terminal-outcome.ts` (had `groundingIncomplete` as condition #7 above) and `phase-classification.ts`'s `isCertificationForbidden` (the one actually called by the live `resolveCanonicalPublication` path) — the live one had NO grounding check at all, and a missing/never-run grounding signal defaulted to `true` (pass). Fixed: `epistemic_grounding_passed` is now tri-state (`true|false|undefined`), sourced from the synchronous Layer-1 `terminalCertificationContract`, and `undefined`/`false` both forbid certification in the live gate. The untouched factual-accuracy gap above (fabricated-authority acceptance) still stands — this fix only closes the "grounding never ran / ran-but-failed got treated as pass" hole, not general factual verification.

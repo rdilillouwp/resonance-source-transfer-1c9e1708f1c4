@@ -523,6 +523,46 @@ export async function writeCanonicalTerminalStatus(params: {
     }
   }
 
+  // Task #2273 ("Make certified mean verified") — terminal-contract backstop.
+  //
+  // writeCanonicalTerminalStatus is the all-paths chokepoint for every certified
+  // terminal write (rescue, recovery, fallback, and the primary finalization path in
+  // phase-controller.ts). The primary path has its own consolidation fix (Task #2273,
+  // phase-controller.ts `certificationBlockedNow`), but that only covers the specific
+  // call site inside the main finalization flow — rescue/recovery/fallback callers can
+  // still pass `inputs.certificationBlocked = false` for a session whose Task #2238
+  // `evaluateTerminalCertificationContract` result says otherwise, or for a session
+  // where that contract was never computed at all (e.g. bypass-tier / trivial sessions
+  // that skip the cognitive verification pipeline entirely). This backstop closes that
+  // gap for every caller: on a would-certify inputs tuple, re-read the PERSISTED
+  // `ai.terminalCertificationContract` and force-block certification unless it is both
+  // present and `certificationEligible === true`. Fail-closed, matching the NW-3 /
+  // Task #2216 precedents above — a read error or missing contract must never let an
+  // unverified session receive a `certified` outcome.
+  if (_wouldCertify && !effectiveInputs.certificationBlocked) {
+    try {
+      const { storage: _stor2273 } = await import("../../storage");
+      const _sess2273 = await _stor2273.getSession(params.sessionId);
+      const _ai2273 = (_sess2273?.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+      const _contract2273 = _ai2273.terminalCertificationContract as
+        | TerminalCertificationContractResult
+        | undefined;
+      if (!_contract2273 || _contract2273.certificationEligible !== true) {
+        effectiveInputs = { ...effectiveInputs, certificationBlocked: true };
+        console.warn(
+          `[four-layer-contract] event=terminal_contract_backstop_cert_block session=${params.sessionId} ` +
+          `contractPresent=${!!_contract2273} certificationEligible=${_contract2273?.certificationEligible}`,
+        );
+      }
+    } catch (_contractErr2273) {
+      effectiveInputs = { ...effectiveInputs, certificationBlocked: true };
+      console.error(
+        `[four-layer-contract] terminal-contract backstop check error session=${params.sessionId}:`,
+        _contractErr2273 instanceof Error ? _contractErr2273.message : String(_contractErr2273),
+      );
+    }
+  }
+
   // Task #2216 (Slice 4) — composite deep-content certification coverage.
   //
   // The four-layer terminal contract derives `isDeepRoute` (and therefore the

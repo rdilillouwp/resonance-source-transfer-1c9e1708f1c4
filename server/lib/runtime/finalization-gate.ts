@@ -2748,8 +2748,6 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
   const fourLayerAllPassed = fourLayerEnforcement?.allLayersPassed ?? true;
   const fourLayerRunFailed = (ai.fourLayerRunFailed as boolean | undefined) === true;
 
-  const { passed: epistemicGroundingPassed } = extractEpistemicGroundingFromAI(ai);
-
   // Task #1997 — Read ECPE false-authority signal from AI blob.
   // Written by phase-controller at phase_8 when runEcpeInterception detects a specific
   // unverifiable factual authority claim accepted as true and materially driving reasoning.
@@ -2840,7 +2838,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
       !isNonDecisionAdvisoryFamilyString((ai.lockedRouteFamily as string | null) ?? null),
     semanticValidationPassed,
     spineIntegrityPassed,
-    epistemicGroundingPassed: epistemicGroundingPassed ?? undefined,
+    epistemicGroundingPassed: deriveGroundingPassedFromTerminalContract(ai),
   });
 }
 
@@ -2851,6 +2849,35 @@ function extractEpistemicGroundingFromAI(ai: Record<string, unknown>): { passed:
   } | undefined;
   const passed = epistemicGrounding?.epistemicGroundingPassed ?? null;
   return { passed, grounding: epistemicGrounding as Record<string, unknown> | undefined };
+}
+
+/**
+ * Task #2273 ("Make certified mean verified") — single source of truth for the
+ * tri-state `TrustInputs.epistemic_grounding_passed` signal fed into
+ * `buildTrustInputs`/`isCertificationForbidden`.
+ *
+ * Deliberately does NOT read the raw `ai.epistemicGrounding.epistemicGroundingPassed`
+ * signal (see `extractEpistemicGroundingFromAI` above) — that signal is written by an
+ * async LLM-driven gate whose completion relative to `resolveCanonicalPublication` is not
+ * guaranteed, which is exactly the timing race documented in `isCertificationForbidden`'s
+ * prior AUDIT-APPROVED removal of this check. Instead this reads the PERSISTED
+ * `ai.terminalCertificationContract` (Task #2238's `evaluateTerminalCertificationContract`
+ * output, written synchronously in the same finalization pass, strictly before
+ * `resolveCanonicalPublication` runs) and looks at the `layer_1_grounding` evaluation:
+ *   - contract absent, or no `layer_1_grounding` entry -> undefined (never evaluated)
+ *   - `layer_1_grounding` status === "present" -> true (genuinely verified)
+ *   - otherwise (e.g. "missing_blocking") -> false (gate ran and failed, or credit rested
+ *     solely on unverified user-stated claims — see `deriveLayer1EvidenceVerified` in
+ *     phase-controller.ts)
+ */
+function deriveGroundingPassedFromTerminalContract(ai: Record<string, unknown>): boolean | undefined {
+  const contract = ai.terminalCertificationContract as
+    | { evaluations?: Array<{ layer: string; status: string }> }
+    | undefined;
+  if (!contract || !Array.isArray(contract.evaluations)) return undefined;
+  const layer1 = contract.evaluations.find(e => e.layer === "layer_1_grounding");
+  if (!layer1) return undefined;
+  return layer1.status === "present";
 }
 
 /**
@@ -3245,9 +3272,14 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     trustInputs.route_required_enforcement_skipped = true;
   }
 
-  if (trustInputs && epistemicGroundingPassed !== null) {
-    trustInputs.epistemic_grounding_passed = epistemicGroundingPassed;
-  }
+  // Task #2273 ("Make certified mean verified"): previously this block overwrote
+  // trustInputs.epistemic_grounding_passed with the RAW async epistemicGroundingPassed
+  // signal (declared above from extractEpistemicGroundingFromAI(ai)), clobbering the
+  // corrected, race-free value that extractTrustInputsFromAI(ai) already derived from the
+  // persisted terminalCertificationContract a few lines above. Removed: trustInputs must
+  // keep the SSOT-derived value. epistemicGroundingPassed/epistemicGrounding remain in
+  // scope and are still read below by the route-aware structuralDegraded block, which is
+  // an intentionally separate, additional degrade path and is untouched by this change.
 
   const certForbidden = trustInputs ? isCertificationForbidden(trustInputs, executionCoverage) : { forbidden: false, reasons: [] };
   const forceDegraded = trustInputs ? shouldForceDegraded(trustInputs) : { force: false, reasons: [] };

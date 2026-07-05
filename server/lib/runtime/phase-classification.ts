@@ -70,7 +70,7 @@ export interface TrustInputs {
   quality_gate_degraded: boolean;
   semantic_validation_passed: boolean;
   spine_integrity_passed: boolean;
-  epistemic_grounding_passed: boolean;
+  epistemic_grounding_passed: boolean | undefined;
   four_layer_enforcement_failed: boolean;
   /**
    * Task #1997 — False authority detection.
@@ -672,7 +672,7 @@ export function buildTrustInputs(params: {
     quality_gate_degraded: params.qualityGateDegraded,
     semantic_validation_passed: params.semanticValidationPassed,
     spine_integrity_passed: params.spineIntegrityPassed,
-    epistemic_grounding_passed: params.epistemicGroundingPassed ?? true,
+    epistemic_grounding_passed: params.epistemicGroundingPassed,
     four_layer_enforcement_failed: params.fourLayerEnforcementFailed ?? false,
     accepted_unverified_claim: params.acceptedUnverifiedClaim ?? false,
   };
@@ -724,14 +724,31 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   // timing-dependent. Preserved in trustInputs for observability only; must not drive the binary
   // certification gate. Keep — correct.
 
-  // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed !epistemic_grounding_passed from
-  // isCertificationForbidden. The epistemic grounding gate has the same timing-race problem:
-  // written async, and for non-empirical routes (personal advisory, career/financial decisions,
-  // business strategy) the gate is structurally inappropriate — claims are user-provided facts,
-  // not external evidence requiring verification. The gate is preserved in computeFinalizationGate's
-  // structuralDegraded block with route-aware scoping (empirical-only). Double-blocking here adds
-  // unreliable cert-forbidden firings for clean career/business sessions without adding correctness
-  // coverage. Keep — correct.
+  // SUPERSEDED (Task #2273, "Make certified mean verified"): the AUDIT-APPROVED removal above
+  // targeted the RAW epistemicGroundingPassed signal, which was written by an async LLM-driven
+  // grounding gate whose completion relative to resolveCanonicalPublication was not guaranteed —
+  // a genuine timing race. trustInputs.epistemic_grounding_passed is no longer sourced from that
+  // raw signal: extractTrustInputsFromAI now derives it from the PERSISTED
+  // ai.terminalCertificationContract (Task #2238), which is computed and written synchronously,
+  // in-process, as part of the same finalization pass, strictly before resolveCanonicalPublication
+  // runs. That removes the race this comment previously described, so the signal can safely
+  // re-enter the binary certification gate:
+  //   - false     (Layer 1 grounding evaluated to missing_blocking — gate ran and failed, or
+  //                credit rested solely on unverified user-stated claims) -> forbidden
+  //   - undefined (no terminalCertificationContract persisted for this session — the cognitive
+  //                terminal-contract pass never ran/completed) -> forbidden. Fail-closed: a
+  //                "certified" outcome must never be granted to a session whose grounding was
+  //                never actually evaluated.
+  //   - true      (Layer 1 evaluated to present — genuinely verified) -> not forbidden on this
+  //                signal.
+  // computeFinalizationGate's structuralDegraded block (route-aware, empirical-only) remains as
+  // an independent, additional degrade path for the same underlying grounding failure; it is not
+  // removed by this change.
+  if (trustInputs.epistemic_grounding_passed === false) {
+    reasons.push("grounding_failed");
+  } else if (trustInputs.epistemic_grounding_passed === undefined) {
+    reasons.push("grounding_not_verified");
+  }
 
   // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed quality_gate_degraded from
   // isCertificationForbidden. computeFinalizationGate already degrades sessions when the quality

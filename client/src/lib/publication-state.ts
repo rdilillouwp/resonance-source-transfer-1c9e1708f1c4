@@ -23,6 +23,12 @@ import {
   isTerminalOutcomePublicationState,
   type TerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
+// Task #2273: the certified label must be reconciled to the single
+// canonical badge string instead of re-deriving its own hardcoded copy,
+// so it stays in agreement with the hedged CERTIFIED_DEFINITION fine
+// print and every other surface (email, verify page, incident receipts)
+// that already sources this same constant.
+import { PUBLICATION_TRUST_COPY } from "@shared/publication-contract";
 
 export type PublicationStateView =
   | "certified"
@@ -175,7 +181,7 @@ function deriveLabel(
 ): string {
   switch (state) {
     case "certified":
-      return "Strongly Supported";
+      return PUBLICATION_TRUST_COPY.certified.badge;
     case "advisory":
       return "Decision Support";
     case "withheld":

@@ -98,6 +98,16 @@ export function cleanTrustAi(): Record<string, unknown> {
     semanticValidationResult: { passed: true, enforcement_verdict: "pass" },
     spineIntegrityResult: { passed: true, enforcement_verdict: "pass" },
     epistemicGrounding: { epistemicGroundingPassed: true },
+    // Task #2273 ("Make certified mean verified"): the tri-state grounding
+    // signal fed into isCertificationForbidden now sources from the
+    // persisted terminalCertificationContract (Task #2238's
+    // evaluateTerminalCertificationContract output), not the raw
+    // epistemicGrounding field above. A "clean" fixture must carry a
+    // genuinely-verified layer_1_grounding entry or grounding is treated as
+    // never-evaluated and certification fails closed.
+    terminalCertificationContract: {
+      evaluations: [{ layer: "layer_1_grounding", status: "present" }],
+    },
   };
 }
 

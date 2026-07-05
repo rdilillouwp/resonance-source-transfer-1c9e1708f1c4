@@ -86,6 +86,25 @@ describe("G2/P1 — deterministic trust signals causally gate certification", ()
       },
       expectedReason: "accepted_unverified_claim_as_fact",
     },
+    {
+      // Task #2273 ("Make certified mean verified"): epistemic grounding
+      // re-entered the certification binary. The prior removal targeted the
+      // RAW async-timing signal; the tri-state now sources from the
+      // synchronously-persisted terminalCertificationContract, so the race
+      // that justified pinning it out no longer applies.
+      name: "epistemic grounding explicitly failed (Task #2273)",
+      mutate: (p) => {
+        p.epistemicGroundingPassed = false;
+      },
+      expectedReason: "grounding_failed",
+    },
+    {
+      name: "epistemic grounding never verified — fail-closed (Task #2273)",
+      mutate: (p) => {
+        p.epistemicGroundingPassed = undefined;
+      },
+      expectedReason: "grounding_not_verified",
+    },
   ];
 
   for (const flip of FORBIDDING_FLIPS) {
@@ -169,11 +188,17 @@ describe("G2/P1 — deterministic trust signals causally gate certification", ()
 
 describe("G2/P2 — stochastic observability signals are pinned OUT of the certification binary", () => {
   // Jun 2026 audit-approved determinism fixes: LLM-based / async-timing
-  // signals (quality gate, semantic validation, spine integrity, epistemic
-  // grounding, four-layer enforcement) were removed from the certification
-  // binary because their non-deterministic timing caused advisory/certified
-  // splits for identical inputs. They remain observable in TrustInputs but
-  // must never flip the badge. This is the regression pin.
+  // signals (quality gate, semantic validation, spine integrity, four-layer
+  // enforcement) were removed from the certification binary because their
+  // non-deterministic timing caused advisory/certified splits for identical
+  // inputs. They remain observable in TrustInputs but must never flip the
+  // badge. This is the regression pin.
+  //
+  // Task #2273: epistemic grounding was removed from this list — it no
+  // longer belongs here. See the "epistemic grounding" cases in the P1
+  // FORBIDDING_FLIPS above: the tri-state signal now re-enters the binary
+  // because it sources from a synchronously-persisted contract, not the
+  // raw async signal whose timing race justified the original pin.
   const OBSERVABILITY_ONLY_FLIPS: Array<{
     name: string;
     mutate: (p: BuildParams) => void;
@@ -181,7 +206,6 @@ describe("G2/P2 — stochastic observability signals are pinned OUT of the certi
     { name: "quality gate degraded", mutate: (p) => { p.qualityGateDegraded = true; } },
     { name: "semantic validation failed", mutate: (p) => { p.semanticValidationPassed = false; } },
     { name: "spine integrity failed", mutate: (p) => { p.spineIntegrityPassed = false; } },
-    { name: "epistemic grounding failed", mutate: (p) => { p.epistemicGroundingPassed = false; } },
     { name: "four-layer enforcement failed", mutate: (p) => { p.fourLayerEnforcementFailed = true; } },
   ];
 

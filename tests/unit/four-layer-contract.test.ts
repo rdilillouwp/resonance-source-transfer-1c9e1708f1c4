@@ -10,6 +10,18 @@ import {
   __setTerminalOutcomeV2FlagForTests,
 } from "../../server/lib/runtime/terminal-outcome/feature-flag";
 
+// Task #2273 — writeCanonicalTerminalStatus's terminal-contract backstop (and
+// the pre-existing evidence-alignment-gate / composite-cert checks, both
+// default-ON) re-read the PERSISTED session via `storage.getSession` on any
+// would-certify inputs tuple. Mock storage so these tests exercise the
+// backstop deterministically instead of depending on real DB session rows.
+vi.mock("../../server/storage", () => ({
+  storage: {
+    getSession: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+import { storage as mockedStorage } from "../../server/storage";
+
 const allMissing: LayerPresence = {
   layer1Present: false,
   layer2Present: false,
@@ -173,7 +185,10 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
   // suppressed in favour of the V2 writer. Force the flag OFF here so the
   // legacy code path (the rollback safety net) keeps being exercised.
   beforeEach(() => { __setTerminalOutcomeV2FlagForTests(false); });
-  afterEach(() => { __setTerminalOutcomeV2FlagForTests(null); });
+  afterEach(() => {
+    __setTerminalOutcomeV2FlagForTests(null);
+    vi.mocked(mockedStorage.getSession).mockReset().mockResolvedValue(undefined);
+  });
 
   function makeStorage() {
     return { updateSessionStatus: vi.fn().mockResolvedValue(undefined) };
@@ -218,7 +233,16 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
     expect(out).toBe("completed_with_errors");
   });
 
-  it("clean_completion writes 'completed'", async () => {
+  // Task #2273 — a would-certify inputs tuple now only survives
+  // writeCanonicalTerminalStatus's terminal-contract backstop when the
+  // PERSISTED session carries an eligible `terminalCertificationContract`
+  // (Task #2238). Mock the session read accordingly for the "clean" case.
+  it("clean_completion writes 'completed' when the persisted session has an eligible certification contract", async () => {
+    vi.mocked(mockedStorage.getSession).mockResolvedValue({
+      adaptiveIntelligence: {
+        terminalCertificationContract: { certificationEligible: true, evaluations: [] },
+      },
+    } as never);
     const storage = makeStorage();
     const out = await writeCanonicalTerminalStatus({
       sessionId: 4,
@@ -228,6 +252,27 @@ describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
       logger: () => {},
     });
     expect(out).toBe("completed");
+  });
+
+  // Task #2273 backstop, fail-closed branch: a would-certify inputs tuple
+  // whose persisted session has NO certification contract (or an
+  // ineligible one) must NOT be allowed to certify, even though the raw
+  // `inputs.certificationBlocked` flag the caller passed in is false. This
+  // is exactly the gap the backstop closes for rescue/recovery/fallback
+  // callers of the legacy chokepoint.
+  it("clean_completion falls back to 'completed_with_errors' when no persisted certification contract exists (Task #2273 backstop)", async () => {
+    vi.mocked(mockedStorage.getSession).mockResolvedValue({
+      adaptiveIntelligence: {},
+    } as never);
+    const storage = makeStorage();
+    const out = await writeCanonicalTerminalStatus({
+      sessionId: 4,
+      reason: "clean_completion",
+      inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: false, infrastructureFailed: false },
+      storage,
+      logger: () => {},
+    });
+    expect(out).toBe("completed_with_errors");
   });
 });
 

@@ -178,6 +178,50 @@ import {
 } from "./tone-classifier";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
 
+// Task #2238: derive the LayerPresence.layer1EvidenceVerified flag consumed by
+// evaluateTerminalCertificationContract's Layer 1 fail-on-false guard (added by
+// Task #2229). `epistemicGroundingPassed` alone cannot carry this signal: per
+// evidence-grounding.ts's mapGroundingClassToType(), both a genuinely
+// externally-verified claim ("verified") and a merely auto-stamped user claim
+// ("user_stated") collapse into the same VERIFIED_FACT bucket, so a session
+// that passed the numeric grounding gate solely on user-stated claims looks
+// identical to one that passed via real evidence retrieval. This helper looks
+// past the collapsed boolean into the underlying GroundingCoverage counts
+// (still present on the persisted epistemicGrounding artifact) to catch that
+// specific case.
+//
+// Semantics: undefined = gate never ran (no grounding artifact) -> no
+// penalty; false = gate explicitly failed, OR gate passed but external
+// verification was required and zero claims were genuinely verified (pass
+// rested solely on unverified user-stated claims); true = gate passed with
+// no such gap detected.
+export function deriveLayer1EvidenceVerified(
+  terminalEpistemicGrounding: Record<string, unknown> | undefined,
+): boolean | undefined {
+  if (!terminalEpistemicGrounding) return undefined;
+  if (!terminalEpistemicGrounding.epistemicGroundingPassed) return false;
+
+  const externalEvidenceRequirement = terminalEpistemicGrounding.externalEvidenceRequirement as
+    | { required?: boolean }
+    | undefined;
+  const groundingCoverage = terminalEpistemicGrounding.groundingCoverage as
+    | {
+        total_decision_relevant_claims?: number;
+        verified_claims?: number;
+        user_stated_claims?: number;
+      }
+    | undefined;
+
+  const solelyUserStatedPass =
+    externalEvidenceRequirement?.required === true &&
+    !!groundingCoverage &&
+    (groundingCoverage.total_decision_relevant_claims ?? 0) > 0 &&
+    (groundingCoverage.verified_claims ?? 0) === 0 &&
+    (groundingCoverage.user_stated_claims ?? 0) > 0;
+
+  return !solelyUserStatedPass;
+}
+
 // ── Task #1403 — Parallel phase group dispatch ────────────────────────────────
 // Kill switch is read at dispatch time (inside runSessionToCompletionInner),
 // not at module load, so DISABLE_PARALLEL_PHASE_GROUPS can be toggled without
@@ -2258,6 +2302,11 @@ Return ONLY the question text, nothing else.`,
           presence: {
             layer1Present: !!terminalEpistemicGrounding?.epistemicGroundingPassed,
             layer1Detail: terminalEpistemicGrounding ? `passed=${terminalEpistemicGrounding.epistemicGroundingPassed}` : "no grounding artifact",
+            // Task #2238: see deriveLayer1EvidenceVerified doc comment above for full
+            // rationale — this looks past the collapsed epistemicGroundingPassed boolean
+            // to catch sessions whose grounding gate passed solely on user-stated
+            // (unverified) claims when real external verification was required.
+            layer1EvidenceVerified: deriveLayer1EvidenceVerified(terminalEpistemicGrounding),
             layer2Present: !!finalKnowledgeConfidence?.certification_eligible,
             layer2Detail: finalKnowledgeConfidence ? `certEligible=${finalKnowledgeConfidence.certification_eligible}` : "no knowledge confidence artifact",
             layer3Present: !!finalConsequenceSim && finalConsequenceSim.status === "complete",
@@ -7170,10 +7219,26 @@ Return ONLY the question text, nothing else.`,
     }
   }
 
-  const certificationBlockedNow = forceDegradedForDowngrade.force || certificationBlockedByEvidenceGate;
+  // Task #2273 ("Make certified mean verified"): certificationBlockedNow previously only
+  // reflected forceDegradedForDowngrade/certificationBlockedByEvidenceGate, independent of
+  // canonicalDecision (the canonical publication-state resolver already written above at
+  // lines 6905-7004). That allowed a genuine SSOT gap: canonicalDecision could resolve to
+  // "advisory"/"withheld" while this separate certificationBlockedNow computation stayed
+  // false, letting writeCanonicalTerminalStatus below independently certify a session whose
+  // canonical publication state was NOT certified. Folding canonicalDecision's state in here
+  // (as an additional OR, not a replacement — the pre-existing gates still apply) closes that
+  // gap: certification is blocked whenever ANY gate says so, including the canonical resolver.
+  const certificationBlockedNow = forceDegradedForDowngrade.force
+    || certificationBlockedByEvidenceGate
+    || !canonicalDecision
+    || canonicalDecision.decision.state !== "certified";
   // Task #995: advisory_recovery is a delivered output, never a hard withhold.
+  // Task #2273: folded in canonicalDecision's own withheld state so the same SSOT gap
+  // described above cannot silently produce a non-withheld TerminalState for a session the
+  // canonical resolver already withheld.
   const isHardWithheldNow = (resolverFiredIntegrityGate
-    || resolvedAnswer.finalPublicAnswerSource === "withhold_message")
+    || resolvedAnswer.finalPublicAnswerSource === "withhold_message"
+    || canonicalDecision?.decision.state === "withheld")
     && !advisoryRecoveryDelivered;
   const canonicalTerminalStatus = await writeCanonicalTerminalStatus({
     sessionId,

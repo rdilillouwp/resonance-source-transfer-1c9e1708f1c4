@@ -16,6 +16,9 @@ import {
   type StrengthLevel,
   type WithheldVariant,
 } from "@/lib/publication-state";
+// Task #2273: reconciled to the single canonical badge string instead of
+// a separately hardcoded duplicate (see client/src/lib/publication-state.ts).
+import { PUBLICATION_TRUST_COPY } from "@shared/publication-contract";
 
 /**
  * PublicationStateBanner (Task #1082 / Task #1736 / Task #1954)
@@ -210,7 +213,7 @@ function DetailRow({
 
 const COMPARISON_ROWS: Array<{ label: string; meaning: string }> = [
   {
-    label: "Strongly Supported",
+    label: PUBLICATION_TRUST_COPY.certified.badge,
     meaning: "Evidence strongly favors one conclusion",
   },
   {

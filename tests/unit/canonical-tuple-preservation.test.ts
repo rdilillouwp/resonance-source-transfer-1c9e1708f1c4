@@ -113,17 +113,23 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
     expect(tuple.source).toBe("preserved_existing_tuple");
   });
 
-  it("defaults to (certified, delivered) ONLY when both publication_state and the prior tuple are absent (clean first-write)", () => {
+  it("does NOT default to (certified, delivered) when both publication_state and the prior tuple are absent — falls back to the safe failing tuple instead (#2169 invariant, reaffirmed by #2273)", () => {
     const tuple = derivePreservedCanonicalTuple({
       finalStatus: null,
       outputStatus: null,
       publicationState: null,
       publicationReasonCode: null,
     });
-    expect(tuple.status).toBe("completed");
-    expect(tuple.finalStatus).toBe("certified");
-    expect(tuple.outputStatus).toBe("delivered");
-    expect(tuple.source).toBe("default_certified_delivered");
+    // NOTE: statusForFinalStatus() has no dedicated "failed" branch and falls
+    // through to "completed_with_errors" — this pins actual current runtime
+    // behavior (never certified/delivered), not an endorsement of that status
+    // value; the matrix-consistency of this specific combination is out of
+    // scope for #2273 (pre-existing #2169 invariant-breach path, untouched
+    // here).
+    expect(tuple.status).toBe("completed_with_errors");
+    expect(tuple.finalStatus).toBe("failed");
+    expect(tuple.outputStatus).toBe("withheld");
+    expect(tuple.source).toBe("invariant_breach_no_state");
   });
 
   it("treats empty-string publication_state as absent (does not match the advisory branch)", () => {
