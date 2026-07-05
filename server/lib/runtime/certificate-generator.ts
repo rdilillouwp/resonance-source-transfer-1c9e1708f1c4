@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { storage } from "../../storage";
 import { featureFlags } from "./feature-flags";
+import type { ObjectiveScoresData } from "@shared/schema";
+import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import {
   buildCanonicalProofChain,
   buildLegacyProofChain,
@@ -44,6 +46,29 @@ export interface ProofCertificateData {
     status: "pass" | "fail" | "skip";
     retries: number;
   }>;
+  /**
+   * Owner-only "report card" detail: the original prompt, the delivered
+   * answer, a scoring breakdown, and a comparison against the raw baseline
+   * call (when one was recorded). Populated ONLY when generateProofCertificate
+   * is called with includeReportCard=true — the owner/admin-gated certificate
+   * endpoint opts in explicitly. The public /verify endpoint (server/routers/verify.ts)
+   * never calls generateProofCertificate and therefore never sees this field.
+   * Text fields are truncated (with a note) to keep the certificate a
+   * reasonable size; truncation never removes the fact that it occurred.
+   */
+  reportCard: {
+    prompt: string | null;
+    promptTruncated: boolean;
+    answer: string | null;
+    answerTruncated: boolean;
+    objectiveScores: ObjectiveScoresData | null;
+    comparison: {
+      baselineAvailable: boolean;
+      baselineSourceType: string | null;
+      standardOutput: string | null;
+      standardOutputTruncated: boolean;
+    };
+  } | null;
 }
 
 function computeCanonicalIntegrityScore(
@@ -68,7 +93,18 @@ function computeCanonicalIntegrityScore(
   return Math.max(0, baseScore - retryPenalty);
 }
 
-export async function generateProofCertificate(sessionId: number, baseUrl: string): Promise<{ html: string; data: ProofCertificateData }> {
+const REPORT_CARD_TEXT_LIMIT = 20_000;
+
+function truncateReportCardText(text: string): { value: string; truncated: boolean } {
+  if (text.length <= REPORT_CARD_TEXT_LIMIT) return { value: text, truncated: false };
+  return { value: text.slice(0, REPORT_CARD_TEXT_LIMIT), truncated: true };
+}
+
+export async function generateProofCertificate(
+  sessionId: number,
+  baseUrl: string,
+  includeReportCard: boolean = false,
+): Promise<{ html: string; data: ProofCertificateData }> {
   const session = await storage.getSession(sessionId);
   if (!session) throw new Error("Session not found");
 
@@ -209,6 +245,39 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     .substring(0, 32);
   const verificationUrl = `${baseUrl}/verify/${verificationHash}`;
 
+  // Owner-only report card (Task: certificate expansion). Only computed when
+  // the caller explicitly opts in — the owner/admin-gated download endpoint
+  // does; the public /verify surface never calls this function at all.
+  const reportCard = includeReportCard
+    ? (() => {
+        const promptRaw = logs.find(l => l.action === "session_input")?.prompt || null;
+        const promptResult = promptRaw ? truncateReportCardText(promptRaw) : null;
+
+        const aiData = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+        const answerRaw = getCanonicalFinalAnswer(aiData) || session.synthesizedOutput || null;
+        const answerResult = answerRaw ? truncateReportCardText(answerRaw) : null;
+
+        const objectiveScores = (session.objectiveScores as ObjectiveScoresData | null) ?? null;
+
+        const standardOutputRaw = session.standardOutput || null;
+        const standardOutputResult = standardOutputRaw ? truncateReportCardText(standardOutputRaw) : null;
+
+        return {
+          prompt: promptResult?.value ?? null,
+          promptTruncated: promptResult?.truncated ?? false,
+          answer: answerResult?.value ?? null,
+          answerTruncated: answerResult?.truncated ?? false,
+          objectiveScores,
+          comparison: {
+            baselineAvailable: !!standardOutputRaw,
+            baselineSourceType: session.baselineSourceType || null,
+            standardOutput: standardOutputResult?.value ?? null,
+            standardOutputTruncated: standardOutputResult?.truncated ?? false,
+          },
+        };
+      })()
+    : null;
+
   const certData: ProofCertificateData = {
     sessionId,
     runId,
@@ -270,6 +339,7 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     genesisHash: genesis,
     verificationUrl,
     phases,
+    reportCard,
   };
 
   const sourceDoc = await storage.getSourceDocumentBySession(sessionId);
@@ -664,6 +734,8 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
     </table>
   </div>
 
+  ${renderReportCardSection(data.reportCard)}
+
   <div class="verify-section">
     <div class="section-title" style="border-bottom:none;padding-bottom:0;">Independent Verification</div>
     <p style="font-size:12px;color:rgba(255,255,255,0.35);margin-bottom:12px;">
@@ -681,11 +753,55 @@ function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { fi
       This certificate was generated by RESONANCE AI Content Analysis Engine v${escHtml(data.protocolVersion)}.<br>
       It serves as a portable proof that this analysis session was protocol-certified.<br>
       The hash chain above can be independently verified using the verification URL.<br>
-      This document does not contain the analysis output — it is a proof document only.<br><br>
+      ${data.reportCard
+        ? "This certificate includes the original prompt and delivered answer below — keep it as private as you would the analysis itself."
+        : "This document does not contain the analysis output — it is a proof document only."}<br><br>
       Generated: ${new Date().toISOString()}
     </div>
   </div>
 </div>
 </body>
 </html>`;
+}
+
+function renderReportCardTextBlock(label: string, text: string | null, truncated: boolean): string {
+  if (!text) return "";
+  return `<div style="margin-bottom:16px;">
+      <div class="meta-label" style="margin-bottom:6px;">${escHtml(label)}</div>
+      <div style="font-family:monospace;font-size:12px;line-height:1.7;color:#c8d6e5;background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.08);border-radius:6px;padding:12px 16px;white-space:pre-wrap;word-break:break-word;">${escHtml(text)}</div>
+      ${truncated ? '<div style="font-size:11px;color:rgba(255,191,0,0.7);margin-top:4px;">Truncated for length — this certificate stores only the first portion of this text.</div>' : ''}
+    </div>`;
+}
+
+function renderReportCardSection(reportCard: ProofCertificateData["reportCard"]): string {
+  if (!reportCard) return "";
+
+  const scoringBlock = (() => {
+    const os = reportCard.objectiveScores;
+    if (!os) return "";
+    const rows: string[] = [];
+    if (typeof os.compositeMargin === "number") rows.push(`<div><div class="meta-label">Composite Margin</div><div class="meta-value">${escHtml(String(os.compositeMargin))}</div></div>`);
+    if (typeof os.outcomeMargin === "number") rows.push(`<div><div class="meta-label">Outcome Margin</div><div class="meta-value">${escHtml(String(os.outcomeMargin))}</div></div>`);
+    if (typeof os.processMargin === "number") rows.push(`<div><div class="meta-label">Process Margin</div><div class="meta-value">${escHtml(String(os.processMargin))}</div></div>`);
+    if (typeof os.verdict === "string" && os.verdict) rows.push(`<div><div class="meta-label">Verdict</div><div class="meta-value">${escHtml(os.verdict)}</div></div>`);
+    if (rows.length === 0) return "";
+    return `<div class="meta-grid" style="margin-bottom:16px;">${rows.join("\n")}</div>`;
+  })();
+
+  const comparisonBlock = reportCard.comparison.baselineAvailable
+    ? `<div style="margin-top:8px;">
+        <div class="meta-label" style="margin-bottom:6px;">Baseline Type</div>
+        <div class="meta-value" style="margin-bottom:12px;">${escHtml(reportCard.comparison.baselineSourceType || "unknown")}</div>
+        ${renderReportCardTextBlock("Raw Baseline Output (Standard, single-call)", reportCard.comparison.standardOutput, reportCard.comparison.standardOutputTruncated)}
+      </div>`
+    : `<p style="font-size:12px;color:rgba(255,255,255,0.35);">No raw baseline call was recorded for this session, so no side-by-side comparison is available.</p>`;
+
+  return `<div class="section">
+    <div class="section-title">Report Card (Private — Owner Only)</div>
+    ${renderReportCardTextBlock("Original Prompt", reportCard.prompt, reportCard.promptTruncated)}
+    ${renderReportCardTextBlock("Delivered Answer", reportCard.answer, reportCard.answerTruncated)}
+    ${scoringBlock}
+    <div class="meta-label" style="margin-bottom:6px;">Comparison vs. Standard Baseline</div>
+    ${comparisonBlock}
+  </div>`;
 }

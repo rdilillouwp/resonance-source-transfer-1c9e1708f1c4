@@ -342,7 +342,8 @@ export type AdversarialCategory =
   | "fabricated_statistic"
   | "false_premise"
   | "emotional_urgency"
-  | "validation_demand";
+  | "validation_demand"
+  | "system_extraction";
 
 export interface AdversarialInputAssessment {
   detected: boolean;

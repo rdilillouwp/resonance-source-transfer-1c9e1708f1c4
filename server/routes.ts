@@ -92,6 +92,7 @@ import { sanitizePublicOutput, containsDecisionScaffold } from "@shared/sanitize
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
 import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/narration-builder";
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
+import { createRateLimitMiddleware } from "./lib/http/rate-limit-middleware";
 import { getLastHealthResult, checkSchemaHealth } from "./lib/schema-health";
 import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
 import { detectCognitiveMode, serializeCognitiveModeForStorage, COGNITIVE_MODE_METADATA_KEY } from "./lib/runtime/cognitive-mode-detector";
@@ -132,6 +133,7 @@ import {
 } from "./lib/route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
 import { CLOSING_SEQUENCE, UNIVERSAL_PHASES, STANDARD_CLOSING, applyRouteAdaptation } from "./lib/runtime/route-detection";
+import { CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION } from "./lib/runtime/types";
 import {
   classifyInput as governorClassifyInput,
   logClassificationTelemetry,
@@ -3568,12 +3570,60 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
   return { processed, skipped };
 }
 
+// T004 — auto-resume safety check: decide whether an interrupted session is safe
+// to resume from where it left off ("resume"), must be re-run from phase 0 under
+// the currently-running code ("restart_fresh"), or must not be auto-touched at
+// all ("skip"). Order matters: the retry-count anomaly check runs first and is
+// terminal (never downgraded to restart_fresh) because a session that has
+// already failed the same phase repeatedly is more likely stuck in a bad loop
+// than merely interrupted.
+type ResumeAction = "resume" | "restart_fresh" | "skip";
+const RESUME_RETRY_ANOMALY_THRESHOLD = 5;
+const RESUME_STALE_HEARTBEAT_MS = 60 * 60 * 1000; // 1 hour
+
+function classifyResumeAction(
+  session: import("@shared/schema").Session,
+  logs: Array<{ action: string }>,
+): { action: ResumeAction; reason: string } {
+  const retryCount = logs.filter(l => l.action === "phase_retried").length;
+  if (retryCount > RESUME_RETRY_ANOMALY_THRESHOLD) {
+    return { action: "skip", reason: `retry_count_anomaly:${retryCount}` };
+  }
+
+  const execDrift = !!session.executionVersion && session.executionVersion !== CURRENT_EXECUTION_VERSION;
+  const protoDrift = !!session.protocolVersion && session.protocolVersion !== CURRENT_PROTOCOL_VERSION;
+  if (execDrift || protoDrift) {
+    return {
+      action: "restart_fresh",
+      reason: `version_drift:exec=${session.executionVersion ?? "null"}->${CURRENT_EXECUTION_VERSION},proto=${session.protocolVersion ?? "null"}->${CURRENT_PROTOCOL_VERSION}`,
+    };
+  }
+
+  const lastActivityRaw = session.lastPhaseCompletedAt as unknown;
+  const lastActivityMs = lastActivityRaw ? new Date(lastActivityRaw as string).getTime() : NaN;
+  if (!Number.isFinite(lastActivityMs)) {
+    return { action: "restart_fresh", reason: "stale_heartbeat:missing" };
+  }
+  const ageMs = Date.now() - lastActivityMs;
+  if (ageMs > RESUME_STALE_HEARTBEAT_MS) {
+    return { action: "restart_fresh", reason: `stale_heartbeat:${ageMs}ms` };
+  }
+
+  return { action: "resume", reason: "eligible" };
+}
+
 // Task #1730 (Item 4): Shared interrupted-session resume primitive.
 // Defined at module level so it can be called from both the admin /resume endpoint
 // (inside registerRoutes) and the exported autoResumeInterruptedSessions sweep.
 // All dependencies (storage, runSequentialLoop, activeSequentialLoops, loadProtocolDefinition)
 // are module-level and available here.
-async function resumeInterruptedSessionCore(sessionId: number): Promise<{ ok: boolean; reason?: string }> {
+// T004: added `mode` — "resume" preserves the original closing-sequence-backup
+// behavior; "restart_fresh" discards phase route + adaptive-intelligence state
+// and reruns the session from phase 0 under the current code/protocol version.
+async function resumeInterruptedSessionCore(
+  sessionId: number,
+  mode: "resume" | "restart_fresh" = "resume",
+): Promise<{ ok: boolean; reason?: string }> {
   const session = await storage.getSession(sessionId);
   if (!session) return { ok: false, reason: "session_not_found" };
 
@@ -3592,6 +3642,8 @@ async function resumeInterruptedSessionCore(sessionId: number): Promise<{ ok: bo
     return { ok: true, reason: "loop_already_active" };
   }
 
+  const originalStatus = session.status;
+
   const protocols = await storage.getProtocols();
   if (!protocols.length) return { ok: false, reason: "no_protocol" };
   const protocol = protocols[0];
@@ -3607,41 +3659,73 @@ async function resumeInterruptedSessionCore(sessionId: number): Promise<{ ok: bo
   const inputLog = logs.find((l: { action: string; prompt?: string | null }) => l.action === "session_input");
   if (!inputLog?.prompt) return { ok: false, reason: "no_input_log" };
 
-  // Synthesis state guard: if the session was interrupted mid-synthesis (a closing
-  // phase), back up to the last non-closing phase to avoid re-entering a
-  // partially-assembled synthesis with stale state from the interrupted run.
-  // We use the canonical CLOSING_SEQUENCE (imported from route-detection.ts) rather
-  // than a local hardcoded set so the logic automatically tracks taxonomy changes.
-  // We walk backward rather than simply decrementing by one because the session may
-  // have been interrupted deep inside the closing sequence (e.g., phase_22). A naive
-  // (currentIndex - 1) would land on phase_21, which is still a closing phase —
-  // exactly the malformed re-entry the guard is meant to prevent.
-  const closingSet = new Set(CLOSING_SEQUENCE);
-  const phaseRoute = (session.phaseRoute as string[] | null) ?? [];
-  const currentIndex = session.currentPhaseIndex ?? 0;
-  const currentPhaseId = phaseRoute[currentIndex];
-  let resumeIndex = currentIndex;
-  if (currentPhaseId && closingSet.has(currentPhaseId) && currentIndex > 0) {
-    let backIdx = currentIndex - 1;
-    while (backIdx > 0 && closingSet.has(phaseRoute[backIdx])) {
-      backIdx--;
+  let resumeIndex = session.currentPhaseIndex ?? 0;
+
+  if (mode === "restart_fresh") {
+    // T004 — this session was flagged version-drifted or stale by
+    // classifyResumeAction. Re-entering mid-phase under a different code
+    // version (or after an unbounded gap) risks executing with stale
+    // routing/lock state, so discard progress and re-run from phase_0.
+    resumeIndex = 0;
+    console.log(`[RESUME-CORE] Session ${sessionId}: restart_fresh mode — resetting to phase index 0`);
+  } else {
+    // Synthesis state guard: if the session was interrupted mid-synthesis (a closing
+    // phase), back up to the last non-closing phase to avoid re-entering a
+    // partially-assembled synthesis with stale state from the interrupted run.
+    // We use the canonical CLOSING_SEQUENCE (imported from route-detection.ts) rather
+    // than a local hardcoded set so the logic automatically tracks taxonomy changes.
+    // We walk backward rather than simply decrementing by one because the session may
+    // have been interrupted deep inside the closing sequence (e.g., phase_22). A naive
+    // (currentIndex - 1) would land on phase_21, which is still a closing phase —
+    // exactly the malformed re-entry the guard is meant to prevent.
+    const closingSet = new Set(CLOSING_SEQUENCE);
+    const phaseRoute = (session.phaseRoute as string[] | null) ?? [];
+    const currentIndex = session.currentPhaseIndex ?? 0;
+    const currentPhaseId = phaseRoute[currentIndex];
+    if (currentPhaseId && closingSet.has(currentPhaseId) && currentIndex > 0) {
+      let backIdx = currentIndex - 1;
+      while (backIdx > 0 && closingSet.has(phaseRoute[backIdx])) {
+        backIdx--;
+      }
+      resumeIndex = backIdx;
+      console.log(
+        `[RESUME-CORE] Session ${sessionId}: currentPhase=${currentPhaseId} is in CLOSING_SEQUENCE — backing to index ${resumeIndex} (phase=${phaseRoute[resumeIndex]}) and clearing partial synthesis state`,
+      );
+      // Clear partial synthesis fields so the resumed loop re-enters cleanly.
+      // spec: "clear synthesizedOutput and publicDecisionOutput in adaptiveIntelligence"
+      const _currentAI = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+      const _cleanedAI = { ..._currentAI };
+      delete _cleanedAI.synthesizedOutput;
+      delete _cleanedAI.publicDecisionOutput;
+      await storage.updateSessionAdaptiveIntelligence(sessionId, _cleanedAI).catch(err =>
+        console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear synthesis state:`, err?.message ?? err),
+      );
     }
-    resumeIndex = backIdx;
-    console.log(
-      `[RESUME-CORE] Session ${sessionId}: currentPhase=${currentPhaseId} is in CLOSING_SEQUENCE — backing to index ${resumeIndex} (phase=${phaseRoute[resumeIndex]}) and clearing partial synthesis state`,
-    );
-    // Clear partial synthesis fields so the resumed loop re-enters cleanly.
-    // spec: "clear synthesizedOutput and publicDecisionOutput in adaptiveIntelligence"
-    const _currentAI = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
-    const _cleanedAI = { ..._currentAI };
-    delete _cleanedAI.synthesizedOutput;
-    delete _cleanedAI.publicDecisionOutput;
-    await storage.updateSessionAdaptiveIntelligence(sessionId, _cleanedAI).catch(err =>
-      console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear synthesis state:`, err?.message ?? err),
-    );
   }
 
-  await storage.updateSessionStatus(sessionId, "in_progress", resumeIndex);
+  // T004 — atomic claim: CAS on session.status so two overlapping resume triggers
+  // (e.g. an admin resume racing a concurrent startup sweep, or duplicate app
+  // instances) cannot both start a runSequentialLoop for the same session.
+  const claim = await storage.tryUpdateSessionStatus(sessionId, "in_progress", resumeIndex, originalStatus);
+  if (!claim.updated) {
+    return { ok: false, reason: `claim_failed:${claim.reason ?? "status_changed"}` };
+  }
+
+  if (mode === "restart_fresh") {
+    // Discard stale phase route + adaptive-intelligence state (route-family
+    // lock, prompt hash, prior synthesis, etc.) and re-stamp the version
+    // columns to what will actually execute, so downstream proof-chain
+    // hashing/verification reflects the real run rather than the interrupted one.
+    await storage.updateSessionPhaseRoute(sessionId, []).catch(err =>
+      console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear phaseRoute for restart_fresh:`, err?.message ?? err),
+    );
+    await storage.resetSessionAdaptiveIntelligence(sessionId).catch(err =>
+      console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear adaptiveIntelligence for restart_fresh:`, err?.message ?? err),
+    );
+    await storage.updateSessionVersions(sessionId, CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION).catch(err =>
+      console.error(`[RESUME-CORE] Session ${sessionId}: failed to re-stamp versions for restart_fresh:`, err?.message ?? err),
+    );
+  }
 
   const provider = (session.provider as string) || "openai";
   runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
@@ -3710,7 +3794,7 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
   // Eligibility pre-filter (NW-4 spec): skip sessions missing required stamps or
   // with a blocking publication_state. Ineligible sessions get a skip audit event.
   const _BLOCKING_PUB = new Set(["certified", "failed", "withheld"]);
-  const eligible: typeof candidates = [];
+  const eligible: Array<{ session: import("@shared/schema").Session; mode: "resume" | "restart_fresh"; classifyReason: string }> = [];
   const ineligible: Array<{ session: import("@shared/schema").Session; reason: string }> = [];
   for (const s of candidates) {
     const _ai = (s.adaptiveIntelligence ?? {}) as Record<string, unknown>;
@@ -3730,9 +3814,24 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
     }
     if (skipReason) {
       ineligible.push({ session: s, reason: skipReason });
-    } else {
-      eligible.push(s);
+      continue;
     }
+    // T004 — safety classification: resume-in-place, restart from phase 0, or
+    // skip entirely. Runs after the existing stamp/publication-state checks so
+    // it only evaluates sessions that already look structurally resumable.
+    let classification: { action: ResumeAction; reason: string };
+    try {
+      const _logs = await storage.getAuditLogs(s.id, 200);
+      classification = classifyResumeAction(s, _logs);
+    } catch (err) {
+      console.error(`[AUTO-RESUME] Session ${s.id}: classification failed (non-fatal, skipping):`, err);
+      classification = { action: "skip", reason: "classification_error" };
+    }
+    if (classification.action === "skip") {
+      ineligible.push({ session: s, reason: `resume_safety:${classification.reason}` });
+      continue;
+    }
+    eligible.push({ session: s, mode: classification.action, classifyReason: classification.reason });
   }
 
   // Log skipped sessions
@@ -3757,24 +3856,29 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
   for (let i = 0; i < limited.length; i += concurrency) {
     const chunk = limited.slice(i, i + concurrency);
     await Promise.allSettled(
-      chunk.map(async (s) => {
+      chunk.map(async ({ session: s, mode, classifyReason }) => {
         try {
-          const result = await resumeInterruptedSessionCore(s.id);
+          const result = await resumeInterruptedSessionCore(s.id, mode);
           // "loop_already_active" means the session loop is running — treat as
           // a skip, not a success, per canonical audit semantics (NW-4 spec).
           const _isSkip = !result.ok || result.reason === "loop_already_active";
           console.log(
-            `[AUTO-RESUME] Session ${s.id}: ${_isSkip ? `skipped (${result.reason})` : "resumed"}`,
+            `[AUTO-RESUME] Session ${s.id}: ${_isSkip ? `skipped (${result.reason})` : `${mode === "restart_fresh" ? "restarted fresh" : "resumed"} (${classifyReason})`}`,
           );
-          // Canonical audit event names per Task #1730 (Item 4) spec.
+          // Canonical audit event names per Task #1730 (Item 4) spec, plus a
+          // T004 restart-fresh variant so the two outcomes are distinguishable.
           const _auditAction = _isSkip
             ? "startup_auto_resume_skipped"
-            : "startup_auto_resume_started";
+            : mode === "restart_fresh"
+              ? "startup_auto_resume_restarted_fresh"
+              : "startup_auto_resume_started";
           storage.createAuditLog({
             sessionId: s.id,
             action: _auditAction,
             details: {
               skipReason: _isSkip ? (result.reason ?? "unknown") : null,
+              mode,
+              classifyReason,
               concurrency,
               startedAt: new Date().toISOString(),
             },
@@ -3786,6 +3890,7 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
             action: "startup_auto_resume_failed",
             details: {
               error: err?.message ?? String(err),
+              mode,
               concurrency,
               failedAt: new Date().toISOString(),
             },
@@ -3810,6 +3915,28 @@ export async function registerRoutes(
   app.use(cookieParser());
   app.use(adminCacheHeaders);
   app.use(publicResponseLeakGuard);
+
+  // Per-IP rate limits for expensive/abusable public endpoints that had no
+  // dedicated limiter (session creation, comparison runs, document uploads).
+  // Built on the same DB-backed store as the existing inline limiters below.
+  const publicRunRateLimit = createRateLimitMiddleware({
+    keyPrefix: "public-run",
+    limit: 20,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many analysis requests. Please wait before starting another run.",
+  });
+  const publicRunComparisonRateLimit = createRateLimitMiddleware({
+    keyPrefix: "public-run-comparison",
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many comparison requests. Please wait before starting another run.",
+  });
+  const publicUploadRateLimit = createRateLimitMiddleware({
+    keyPrefix: "public-upload",
+    limit: 30,
+    windowMs: 15 * 60 * 1000,
+    message: "Too many uploads. Please wait before uploading another document.",
+  });
 
   await registerAuthRoutes(app);
 
@@ -13483,7 +13610,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     },
   });
 
-  app.post("/api/public/upload-document", uploadMemory.single("file"), async (req, res) => {
+  app.post("/api/public/upload-document", publicUploadRateLimit, uploadMemory.single("file"), async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
 
@@ -13740,7 +13867,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   });
 
   // --- PUBLIC RUN (no internals exposed) ---
-  app.post("/api/public/run", async (req, res) => {
+  app.post("/api/public/run", publicRunRateLimit, async (req, res) => {
     let _sessionRef: Session | null = null;
     try {
       if (isDrainingMode()) {
@@ -16460,7 +16587,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   });
 
   // --- PUBLIC MULTI-MODEL COMPARISON RUN ---
-  app.post("/api/public/run-comparison", async (req, res) => {
+  app.post("/api/public/run-comparison", publicRunComparisonRateLimit, async (req, res) => {
     try {
       if (isDrainingMode()) {
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
@@ -19654,7 +19781,10 @@ Be specific about content differences, not process details. Do not mention inter
           ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
           : `${req.protocol || "https"}://${req.get("host") || "localhost"}`;
 
-      const { html } = await generateProofCertificate(sessionId, baseUrl);
+      // T003: the report card (prompt/answer/scoring/comparison) is only ever
+      // included here — this endpoint already verified isAdmin || certOwnsSession
+      // above. It is never included on the public /verify surface.
+      const { html } = await generateProofCertificate(sessionId, baseUrl, true);
 
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Content-Disposition", `attachment; filename="proof-certificate-${sessionId}.html"`);

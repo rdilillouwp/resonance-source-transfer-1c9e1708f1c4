@@ -1067,6 +1067,22 @@ export interface IStorage {
 
   updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
   /**
+   * T004 (auto-resume safety): re-stamp a session's execution/protocol version
+   * columns. Used only by the restart-fresh resume path, when a version-drifted
+   * interrupted session is being re-run under the currently-running code so the
+   * stored stamps (used by proof-chain hashing/verification) stay accurate.
+   */
+  updateSessionVersions(sessionId: number, executionVersion: string, protocolVersion: string): Promise<void>;
+  /**
+   * T004 (auto-resume safety): hard overwrite of adaptive_intelligence to `{}`.
+   * updateSessionAdaptiveIntelligence performs a JSONB *merge* (empty patch is a
+   * no-op by design), so it cannot be used to actually clear the blob. This is
+   * used only by the restart-fresh resume path, which discards a version-drifted
+   * or stale-heartbeat session's stale route-lock/classification state before
+   * re-running it from phase 0.
+   */
+  resetSessionAdaptiveIntelligence(sessionId: number): Promise<void>;
+  /**
    * Performance Sweep Phase 2 (Task #1187, Step 2) — atomic narrow-field
    * write to the `adaptive_intelligence` JSON blob via Postgres
    * `jsonb_set`. Eliminates the read-modify-write race for small fields
@@ -7138,6 +7154,24 @@ export class DatabaseStorage implements IStorage {
         );
       } catch (err: unknown) { console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
     }
+  }
+
+  // T004 — auto-resume safety: re-stamp a session's execution/protocol version
+  // columns. Only called by the restart-fresh resume path (server/routes.ts)
+  // when a version-drifted interrupted session is being re-run under the
+  // currently-running code, so proof-chain hashing/verification stays accurate.
+  async updateSessionVersions(sessionId: number, executionVersion: string, protocolVersion: string): Promise<void> {
+    await db.update(sessions)
+      .set({ executionVersion, protocolVersion })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  // T004 — auto-resume safety: hard overwrite (not merge) of adaptive_intelligence.
+  // Only called by the restart-fresh resume path (server/routes.ts).
+  async resetSessionAdaptiveIntelligence(sessionId: number): Promise<void> {
+    await db.update(sessions)
+      .set({ adaptiveIntelligence: {}, updatedAt: new Date() })
+      .where(eq(sessions.id, sessionId));
   }
 
   // ── Task #1376 Fix-C — TASK521 transactional withhold writer ────────────
