@@ -1178,6 +1178,7 @@ function applyRepairDriftFallback(
   primary: Candidate,
   viable: Candidate[],
   preRepair: NonNullable<TruthIntegrityInput["preRepair"]> | undefined,
+  validatorOptions: SubstantiveSafeBodyOptions | undefined,
 ): { candidate: Candidate | null; driftRejected: boolean } {
   // External preRepair takes precedence (test fixtures and callers
   // who already have explicit pre-repair snapshots use this path).
@@ -1213,8 +1214,8 @@ function applyRepairDriftFallback(
   // Step 2 — primary drifted. Walk the LOCKED Block E order
   // (synth → recovery), skipping the failing primary type
   // (it has already been rejected) and any type that also drifts. The
-  // first non-drifting viable candidate wins; if none survive, the
-  // gate proceeds to WITHHOLD.
+  // first non-drifting viable candidate wins; if none survive, fall
+  // through to Step 3.
   const fallbackOrder: CandidateType[] = ["synth", "recovery"];
   for (const t of fallbackOrder) {
     if (t === primary.type) continue;
@@ -1222,6 +1223,45 @@ function applyRepairDriftFallback(
     if (!c) continue;
     if (!driftOf(c)) {
       return { candidate: c, driftRejected: true };
+    }
+  }
+
+  // Step 3 (Task #2300) — last-known-good same-candidate fallback.
+  //
+  // Steps 1-2 only ever compare the ARBITRATION-CHOSEN candidate's
+  // POST-repair body against other candidate TYPES. When no alternate
+  // type survives (the common case — `recovery` is null outside
+  // symbolic/PAR routes), the ladder used to bottom out at WITHHOLD
+  // even though the primary candidate's own PRE-repair body — a
+  // substantive answer that was already produced and had already
+  // cleared stages 1-4 up to (not including) the meaning-mutating
+  // naked-estimate repair step — was sitting right there. That is an
+  // unjustified discard: the repair STEP failed to confirm its own
+  // rewrite (Jaccard/negation drift check), not the underlying answer
+  // being demonstrated unsafe or invalid.
+  //
+  // The fix: fall back to the primary candidate's own pre-repair
+  // snapshot, but ONLY when that snapshot independently clears the
+  // same policy predicates the full pipeline would have applied
+  // (banned language, unrepaired naked estimates, canned-envelope,
+  // length). This distinguishes "the repair step's rewrite drifted"
+  // (safe to fall back — Step 3 fires) from "the repair step was
+  // fixing a genuine policy violation in the raw text" (NOT safe to
+  // fall back — falls through to WITHHOLD as before, preserving the
+  // real safety gate). `nakedEstimateRepair` is deliberately omitted
+  // from the re-check options so the naked-estimate predicate is
+  // evaluated against the UN-repaired text itself, not a freshly
+  // re-repaired (and therefore potentially re-drifted) copy of it.
+  const primaryPreRepair = preFor(primary);
+  if (primaryPreRepair && primaryPreRepair.trim().length > 0) {
+    const { nakedEstimateRepair: _omit, ...safetyOnlyOpts } = validatorOptions ?? {};
+    const recheck = isSubstantiveSafeBody(primaryPreRepair, safetyOnlyOpts);
+    if (recheck.ok) {
+      const fallbackCandidate: Candidate = {
+        ...primary,
+        body: recheck.body,
+      };
+      return { candidate: fallbackCandidate, driftRejected: true };
     }
   }
 
@@ -1265,7 +1305,12 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
   }
 
   // Block E — repair-drift fallback (synth → baseline → recovery).
-  const driftResolved = applyRepairDriftFallback(dominantFromArb, viable, input.preRepair);
+  const driftResolved = applyRepairDriftFallback(
+    dominantFromArb,
+    viable,
+    input.preRepair,
+    input.validatorOptions,
+  );
   const dominant = driftResolved.candidate;
   if (dominant === null) {
     return withholdResult({
@@ -1378,15 +1423,39 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
   // Block D — rewrite confidence language. Pass the same banned-
   // language predicate the pre-filter used so we can detect (and
   // route around) any new violations the rewrite itself might
-  // introduce. If the rewrite produces banned language we WITHHOLD
-  // rather than publish — the gate is the sole authority for the
-  // body, so it cannot rely on a downstream filter to clean up.
+  // introduce.
   const rewritten = enforceConfidenceAlignment(
     chosenCandidate.body,
     decision.confidence,
     input.validatorOptions?.bannedLanguagePredicate,
   );
+  // Task #2300 (second instance of the discard-after-repair pattern,
+  // found during blast-radius audit — same disease as Block E, in a
+  // different organ). `chosenCandidate.body` already cleared the
+  // IDENTICAL `bannedLanguagePredicate` check during pre-filtering
+  // (`isSubstantiveSafeBody` in `collectCandidateSources`/Step 3 of
+  // `applyRepairDriftFallback`) — that is exactly what makes it a
+  // `viable` candidate in the first place. So if `bannedAfterRewrite`
+  // fires here, the banned phrase was introduced by the confidence-
+  // alignment REWRITE itself (a phrase substitution from
+  // REWRITE_TABLE), not by the underlying, already-vetted answer.
+  // Discarding the whole candidate for a problem the rewrite step
+  // manufactured — rather than falling back to the pre-rewrite body
+  // that was already proven safe — is the same unjustified discard
+  // this task exists to fix. Defensively re-verify the pre-rewrite
+  // body against the same predicate (rather than assuming the
+  // invariant above always holds) before publishing it unadjusted;
+  // only genuinely withhold if the pre-rewrite body is ALSO flagged.
+  let finalRewritten = rewritten;
   if (rewritten.bannedAfterRewrite) {
+    const preRewriteHit = input.validatorOptions?.bannedLanguagePredicate
+      ? Boolean(input.validatorOptions.bannedLanguagePredicate(chosenCandidate.body))
+      : false;
+    if (!preRewriteHit) {
+      finalRewritten = { body: chosenCandidate.body, adjusted: false, bannedAfterRewrite: false };
+    }
+  }
+  if (finalRewritten.bannedAfterRewrite) {
     return withholdResult({
       candidates,
       consensusScore: arbitration.consensusScore,
@@ -1407,7 +1476,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
     contradictionCount:
       arbitration.contradictionFlags.length +
       (chosenValidation.contradictionDetected ? 1 : 0),
-    confidenceAdjusted: rewritten.adjusted,
+    confidenceAdjusted: finalRewritten.adjusted,
     fallbackUsed: chosenCandidate.type !== "synth",
     withheld: false,
     repairDriftRejected: driftResolved.driftRejected,
@@ -1415,7 +1484,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
     publicFallback: buildPublicFallbackDiagnostics(
       candidates,
       chosenCandidate.type,
-      rewritten.body.length,
+      finalRewritten.body.length,
     ),
     // Task #1223 — non-withheld outcomes carry `null` here. The
     // 6-value enum is only meaningful when `withheld === true`.
@@ -1423,7 +1492,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
   };
 
   return {
-    body: rewritten.body,
+    body: finalRewritten.body,
     posture: decision.posture,
     confidence: decision.confidence,
     metadata,

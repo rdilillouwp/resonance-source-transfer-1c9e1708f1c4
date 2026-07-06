@@ -958,19 +958,26 @@ export async function persistCanonicalTerminalState(
                     _sharpenedRescueBody = _sharpenResult.output;
                   }
                 } catch (_rescueSharpenErr) {
-                  // BUG-012: "Unknown route family" is a hard enforcement failure —
-                  // it means a new route family was added to the synthesizer but was
-                  // never registered in the sharpening resolver. Publishing unsharpened
-                  // output for an unknown family violates quality enforcement.
-                  // Fail-CLOSED: clear the rescue body so the gate below rejects it.
+                  // Task #2300 (BUG-012 hardening): a sharpening failure — including an
+                  // "Unregistered route family" enforcement error — means the LATER
+                  // sharpening step could not confirm/process the body. It is not evidence
+                  // that the pre-sharpening `_rescued` body itself is unsafe: `_rescued` has
+                  // already independently passed the banned-language check and the
+                  // cop-out/refusal gate above. Discarding it here would be the same
+                  // discard-after-repair defect fixed in shared/truth-integrity.ts (Blocks
+                  // D/E): a later, unrelated verification step failing must never overwrite
+                  // an already-vetted candidate with canned withhold text. `_sharpenedRescueBody`
+                  // is already initialized to `_rescued` above and was never reassigned before
+                  // this throw, so leaving it untouched here falls back to the last-known-good
+                  // pre-sharpening body instead of forcing a rejection.
                   const _sharpenErrMsg = _rescueSharpenErr instanceof Error
                     ? _rescueSharpenErr.message : String(_rescueSharpenErr);
                   const _isUnknownRouteFamily = _sharpenErrMsg.includes("Unregistered route family");
                   if (_isUnknownRouteFamily) {
-                    _sharpenedRescueBody = ""; // force integrity gate rejection
                     console.error(
-                      `[BUG-012][RESCUE-SHARPEN-FAIL-CLOSED] Session ${sessionId}: ` +
-                      `rescue body REJECTED — route family not registered in sharpening resolver. ` +
+                      `[BUG-012][RESCUE-SHARPEN-FALLBACK] Session ${sessionId}: ` +
+                      `sharpening failed (route family not registered in sharpening resolver) — ` +
+                      `falling back to pre-sharpening rescue body instead of rejecting it. ` +
                       `error="${_sharpenErrMsg}"`,
                     );
                   } else {

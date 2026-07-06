@@ -113,6 +113,18 @@ vi.mock("../../server/lib/runtime/final-output-quality-gate", () => ({
   validateAndGateOutput: vi.fn().mockResolvedValue({ action: "pass", reason: "", failedChecks: [] }),
 }));
 
+// Task #2300 — partial mock of final-language-sharpening: defaults to the real
+// implementation for every test, but lets the BUG-012 regression test below
+// force applyFinalLanguageSharpening to throw so we can prove the rescue body
+// falls back to the pre-sharpening text instead of being discarded.
+vi.mock("../../server/lib/runtime/final-language-sharpening", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../server/lib/runtime/final-language-sharpening")>();
+  return {
+    ...actual,
+    applyFinalLanguageSharpening: vi.fn(actual.applyFinalLanguageSharpening),
+  };
+});
+
 beforeEach(() => {
   persistCaptures.length = 0;
   auditLogCaptures.length = 0;
@@ -534,6 +546,92 @@ describe("Task #1972 — rescue path WHY-logic observational check", () => {
     expect((breachEvent.details as Record<string, unknown>).breachReason).toBe("quality_gate_threw");
     expect((breachEvent.details as Record<string, unknown>).observationalOnly).toBe(true);
   });
+});
+
+// ─── Task #2300 — BUG-012 discard-after-repair hardening ─────────────────────
+//
+// The rescue body (`_rescued`) is sanitized and passes the protocol-leak and
+// cop-out/refusal checks BEFORE language sharpening ever runs. If sharpening
+// throws (e.g. "Unregistered route family" — a taxonomy-completeness gap
+// unrelated to whether this specific body is safe), the fix must fall back to
+// the pre-sharpening `_rescued` body rather than emptying it. Emptying it
+// would fail the downstream integrity gate purely on length, discarding an
+// already-vetted candidate for a later, unrelated step's failure — the same
+// defect class fixed in shared/truth-integrity.ts (Blocks D/E).
+describe("Task #2300 — audit-log rescue survives a sharpening-stage throw", () => {
+  it(
+    "sharpening throws 'Unregistered route family' → rescue still promotes to " +
+    "advisory using the pre-sharpening body (not discarded to empty)",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { applyFinalLanguageSharpening } = await import(
+        "../../server/lib/runtime/final-language-sharpening"
+      );
+
+      vi.mocked(applyFinalLanguageSharpening).mockImplementationOnce(() => {
+        throw new Error("Unregistered route family: some_new_synth_route");
+      });
+
+      const mockSession = baseSession(2300001);
+      const phaseLog = makePhasePassedLog(2300001, "decision-alignment-phase-1", p14PhasePassedBody());
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+      const result = await persistCanonicalTerminalState(2300001, "failed", "failed", "failed");
+
+      // KEY ASSERTION: the sharpening throw must NOT sink the rescue back to
+      // "failed". Before the fix, _sharpenedRescueBody was forced to "" on this
+      // throw, the integrity gate rejected the empty body, and v2Pub stayed failed.
+      expect(result.publicationState).toBe("advisory");
+
+      const rescueEvent = rescueEventIn(auditLogCaptures);
+      expect(rescueEvent).toBeDefined();
+
+      // The persisted synthesizedOutput must carry the substantive pre-sharpening
+      // content, not an empty/near-empty string.
+      const captures = persistCaptures.filter(
+        (c) => (c as Record<string, unknown>).sessionId === 2300001,
+      );
+      expect(captures).toHaveLength(1);
+      const finalAnswer = captures[0].finalAnswer as string | null;
+      expect(finalAnswer).not.toBeNull();
+      expect((finalAnswer ?? "").length).toBeGreaterThanOrEqual(500);
+      expect(finalAnswer).toContain("DECISION: Prioritize");
+    },
+  );
+
+  it(
+    "control: a non-route-family sharpening throw still falls back to the " +
+    "pre-sharpening body (existing else-branch behaviour, unchanged)",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+      const { applyFinalLanguageSharpening } = await import(
+        "../../server/lib/runtime/final-language-sharpening"
+      );
+
+      vi.mocked(applyFinalLanguageSharpening).mockImplementationOnce(() => {
+        throw new Error("some unrelated internal sharpening error");
+      });
+
+      const mockSession = baseSession(2300002);
+      const phaseLog = makePhasePassedLog(2300002, "decision-alignment-phase-1", p14PhasePassedBody());
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+      const result = await persistCanonicalTerminalState(2300002, "failed", "failed", "failed");
+
+      expect(result.publicationState).toBe("advisory");
+      expect(rescueEventIn(auditLogCaptures)).toBeDefined();
+    },
+  );
 });
 
 // ─── Task #1976 fixtures and helpers ─────────────────────────────────────────

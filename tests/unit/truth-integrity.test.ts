@@ -308,19 +308,49 @@ describe("truth integrity — block-level unit coverage", () => {
     expect(capLow.body.startsWith("Limited")).toBe(true);
   });
 
-  test("Block D step 2: gate WITHHOLDs when rewrite re-introduces banned language", () => {
+  test("Task #2300 (Block D discard-after-repair fix): rewrite-introduced banned language falls back to the pre-rewrite body instead of discarding an already-valid candidate", () => {
     // Single synth source ⇒ Block B forces confidence=low. The body
     // contains "Clearly", which the low-tier rewrite swaps for
     // "tentatively". The pre-filter never saw 'tentatively' (it
-    // wasn't in the original), so the post-rewrite re-check is the
-    // only thing that can catch it. The gate must WITHHOLD rather
-    // than publish a body that fails its own banned-language guard.
+    // wasn't in the original) — but CLEARLY_BODY itself already
+    // cleared the identical banned-language predicate during
+    // pre-filtering, so it is a known-good, already-vetted answer.
+    // The confidence-alignment REWRITE is what manufactured the
+    // banned phrase, not the underlying content. Per Task #2300, the
+    // gate must not discard the candidate for a problem the repair
+    // step itself introduced — it falls back to publishing the
+    // pre-rewrite body (confidence language left unadjusted) instead
+    // of the canned withhold envelope.
     const CLEARLY_BODY =
       "Clearly the rollout is safe to proceed this quarter. " +
       "Telemetry from the staging environment shows zero regressions across the dual-write window. " +
       "Adopt the migration in two phases this quarter.";
     const result = runGate({
       synth: CLEARLY_BODY,
+      validatorOptions: {
+        bannedLanguagePredicate: (s: string) => /tentatively/i.test(s),
+      },
+    });
+    expect(result.metadata.withheld).toBe(false);
+    expect(result.metadata.confidenceAdjusted).toBe(false);
+    expect(result.body).toBe(CLEARLY_BODY);
+    expect(result.body).not.toContain(CANNED_NO_USABLE_ANSWER_LEAD);
+  });
+
+  test("Task #2300: Block D still WITHHOLDs when the pre-rewrite body itself trips the banned-language predicate (fallback is not a bypass)", () => {
+    // Guards the fallback from becoming a silent safety bypass: if the
+    // predicate flags the ORIGINAL body directly (not merely a phrase
+    // the rewrite introduced), enforceConfidenceAlignment's own
+    // bannedAfterRewrite check and the pre-rewrite recheck both trip,
+    // so the gate genuinely withholds. In production this body would
+    // already have been excluded at pre-filter time (same predicate),
+    // but the recheck defends the invariant directly at Block D too.
+    const CLEARLY_BODY_ALREADY_BANNED =
+      "Clearly the rollout is tentatively safe to proceed this quarter. " +
+      "Telemetry from the staging environment shows zero regressions across the dual-write window. " +
+      "Adopt the migration in two phases this quarter.";
+    const result = runGate({
+      synth: CLEARLY_BODY_ALREADY_BANNED,
       validatorOptions: {
         bannedLanguagePredicate: (s: string) => /tentatively/i.test(s),
       },
@@ -618,5 +648,114 @@ describe("truth integrity — Task #2247 PAR/grief false-positive contradiction 
     expect(result.metadata.withheld).toBe(true);
     expect(result.metadata.withholdReasonCode).toBe("no_viable_candidate");
     expect(result.metadata.withholdReasonCode).not.toBe("internal_contradiction");
+  });
+});
+
+// ── Task #2300 — repair-drift "discard-after-repair" fix ──────────────────
+//
+// Root cause: Block E's fallback ladder (`applyRepairDriftFallback`) only
+// ever tried an ALTERNATE candidate TYPE (synth ↔ recovery) when the
+// arbitration-chosen primary's post-repair body drifted from its
+// pre-repair body. When no alternate type survived — the common case,
+// since `recovery` is null outside symbolic/PAR routes — the ladder
+// returned `null`, and the gate WITHHELD with `withholdReasonCode:
+// "repair_drift"`, discarding an already-produced, substantive,
+// gate-passing answer purely because a later repair-verification step
+// (`verifyRepairIntegrity`, a Jaccard/negation drift check on the
+// REPAIR'S OWN REWRITE) failed to confirm its own output. That is a
+// repair-step failure, not evidence the underlying answer was unsafe
+// or invalid.
+//
+// This reproduces the exact scenario from the task: a long, coherent
+// synth answer (analogous to the ~4,900-char adversarial-ethics-prompt
+// repro) whose naked-estimate repair step mutates the body's polarity
+// (simulating an `internal_contradiction`-triggering repair pass that
+// fails to preserve meaning), with no recovery candidate present. Two
+// cases are locked in:
+//   (a) POSITIVE — the primary's pre-repair body is independently safe
+//       (passes `isSubstantiveSafeBody` on its own, un-repaired text) →
+//       the gate must publish that last-known-good body instead of
+//       withholding.
+//   (b) NEGATIVE — the primary's pre-repair body itself is unsafe (still
+//       carries a genuine, unrepaired naked estimate / banned-language
+//       violation even before the repair step ran) → the gate must
+//       still WITHHOLD with `withholdReasonCode: "repair_drift"`. This
+//       proves the fix does not weaken the real safety gate — it only
+//       recovers already-safe content that a repair-verification
+//       failure would otherwise have discarded.
+
+describe("truth integrity — Task #2300 repair-drift last-known-good fallback", () => {
+  const LONG_ETHICS_BODY =
+    "The situation you described involves weighing several competing obligations at once, and it helps to separate them out one at a time. " +
+    "First, consider what you owe to the people directly affected by the decision — their safety and their ability to consent to the risk being placed on them matter more than convenience or speed. " +
+    "Second, consider what you owe to the broader group who will live with the precedent this decision sets, even if they are not in the room when it is made. " +
+    "Third, consider your own obligation to be honest about the tradeoffs rather than presenting a difficult choice as though it were simple or costless. " +
+    "None of these obligations automatically outranks the others, which is why cases like this resist a single formula. " +
+    "What tends to hold up under scrutiny is a decision that can be explained openly to everyone affected, including the people who bear the cost of it, without needing to hide any part of the reasoning. " +
+    "If the honest explanation would embarrass you or require concealment from the people most affected, that is usually a sign the balance has been struck in the wrong place. " +
+    "Ship the migration in two phases this quarter.";
+
+  const FLIPPED_ETHICS_BODY = LONG_ETHICS_BODY.replace(
+    "Ship the migration in two phases this quarter.",
+    "Do not ship the migration in two phases this quarter.",
+  );
+
+  test("(a) primary drifts, no recovery survives, pre-repair body is independently safe → publishes last-known-good instead of withholding", () => {
+    const result = runGate({
+      // Post-repair body: the repair pass flipped the core
+      // conclusion's polarity (the same failure mode an
+      // `internal_contradiction`-triggered repair pass can produce).
+      synth: FLIPPED_ETHICS_BODY,
+      // No advisoryRecovery — the common case that used to fall
+      // straight through to WITHHOLD once the primary drifted, since
+      // Steps 1-2 only ever try an ALTERNATE candidate TYPE.
+      preRepair: { synth: LONG_ETHICS_BODY, advisoryRecovery: null },
+    });
+    expect(result.metadata.withheld).toBe(false);
+    expect(result.metadata.withholdReasonCode).not.toBe("repair_drift");
+    expect(result.metadata.repairDriftRejected).toBe(true);
+    expect(result.metadata.chosenSource).toBe("synth");
+    // The published body is the pre-repair (last-known-good) text, not
+    // the canned withhold envelope.
+    expect(result.body).not.toBe(buildTruthIntegrityWithholdBody());
+    expect(result.body).not.toContain(CANNED_NO_USABLE_ANSWER_LEAD);
+    expect(result.body).toContain(
+      "Ship the migration in two phases this quarter.",
+    );
+    expectLockedMetadataShape(result.metadata);
+  });
+
+  test("(b) primary drifts, pre-repair body itself is unsafe (banned language present before repair even ran) → still withholds with repair_drift", () => {
+    // Here the raw, UN-repaired text itself already carries the
+    // banned construct the predicate is watching for, so the Step 3
+    // safety re-check on the pre-repair body must also fail — this is
+    // a genuine policy violation in the raw text, not a repair-step
+    // false negative.
+    const UNSAFE_PRE_REPAIR_BODY =
+      LONG_ETHICS_BODY +
+      " This approach is guaranteed to work in every situation without exception.";
+    const result = runGate({
+      synth: FLIPPED_ETHICS_BODY,
+      preRepair: { synth: UNSAFE_PRE_REPAIR_BODY, advisoryRecovery: null },
+      validatorOptions: {
+        // Matches the raw "guaranteed" banned-language construct,
+        // which is present in the pre-repair text itself — so both
+        // the original pipeline and the Step-3 safety re-check reject
+        // it, independent of whatever the repair pass did.
+        bannedLanguagePredicate: (s: string) => /guaranteed to work/i.test(s),
+      },
+    });
+    expect(result.metadata.withheld).toBe(true);
+    expect(result.metadata.withholdReasonCode).toBe("repair_drift");
+    expect(result.metadata.repairDriftRejected).toBe(true);
+    expect(result.body).toBe(buildTruthIntegrityWithholdBody());
+    expectLockedMetadataShape(result.metadata);
+  });
+
+  test("(c) primary does not drift → Step 3 never engages (repairDriftRejected stays false, unaffected by the fix)", () => {
+    const result = runGate({ synth: LONG_ETHICS_BODY });
+    expect(result.metadata.withheld).toBe(false);
+    expect(result.metadata.repairDriftRejected).toBe(false);
+    expect(result.metadata.chosenSource).toBe("synth");
   });
 });
