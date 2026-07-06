@@ -29,7 +29,7 @@ import { createHash } from "crypto";
 import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
 import { resolvePhaseFamily, PHASE_FAMILY_MARKERS as CANONICAL_PHASE_FAMILY_MARKERS, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
-import { TIER_ASSERTING_PHASE_IDS } from "./phase-classification";
+import { TIER_ASSERTING_PHASE_IDS, resolveCanonicalRouteAuthority } from "./phase-classification";
 import { featureFlags } from "./feature-flags";
 import { type InevitableDecisionModeState } from "./inevitable-decision-mode";
 
@@ -1575,8 +1575,37 @@ export async function buildSnapshotFromSession(
   // would refuse to issue with STRUCTURAL_VALIDATORS_FAILED.
   const decisionState = ai.decisionState as { sessionId?: number } | undefined;
   const terminalState = ai.terminalState as string | undefined;
+  // Task #2306: `decisionState`/`terminalState` can be stale leftovers written
+  // before the execution governor locked the session to a non-decision family
+  // (e.g. `personal_advisory_reflection`) — see the identical staleness note
+  // on `isDecisionSession` in phase-classification.ts. Without a route-lock
+  // check here, a stale decisionState + terminalState combination makes R6
+  // require DECISION-only certificate fields
+  // (decision/primary_risk/why/reversal_condition/next_action/confidence) on
+  // a session that was never a decision at all, wrongly withholding a real,
+  // non-contradictory personal-advisory answer as
+  // WITHHELD_CROSS_PHASE_CONTRADICTION.
+  //
+  // `lockedRouteFamily` is the post-governor, highest-authority signal (see
+  // `resolveCanonicalRouteAuthority`). When it is explicitly present and
+  // resolves to a non-decision family, that authoritatively overrides stale
+  // decisionState/terminalState for R6 applicability. When no
+  // `lockedRouteFamily` signal exists at all (legacy/decision sessions that
+  // never wrote one), applicability falls back to the original
+  // decisionState+terminalState predicate unchanged — this is a scoping fix,
+  // not a removal of R6 for genuine decision-route sessions.
+  const canonicalRouteAuthority = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: ai.lockedRouteFamily as string | null | undefined,
+    isDecisionSession: ai.isDecisionSession === true,
+    routeProfile: (input.routeProfile ?? (session?.routeProfile as string | null | undefined)) ?? null,
+    sessionId,
+    consumerName: "crossPhaseContradictionReferee.buildSnapshotFromSession",
+  });
+  const lockedToNonDecisionRoute = canonicalRouteAuthority.source === "lockedRouteFamily"
+    && !canonicalRouteAuthority.isDecisionRoute;
   const certificateApplicable = !!decisionState && !!decisionState.sessionId
-    && terminalState === "VALID_DECISION";
+    && terminalState === "VALID_DECISION"
+    && !lockedToNonDecisionRoute;
   const decisionValidationResults =
     ((ai.decisionValidation as { results?: Record<string, { valid: boolean; errorCount: number; warningCount: number }> } | undefined)?.results)
     ?? {};

@@ -106,3 +106,4 @@
 - [JSONB merge setters can't clear state](adaptive-intelligence-jsonb-merge-reset.md) — updateSessionAdaptiveIntelligence merges not overwrites; resetting state needs a separate hard-overwrite method
 - [Local build-info.json is not deploy evidence](local-build-info-not-deploy-evidence.md) — a stale gitignored build fingerprint in the dev workspace does NOT mean production is stale; deploy builds run isolated and never sync back
 - [Repair-verification failure vs content-invalidity](repair-verification-vs-content-invalidity.md) — the bug class isn't confined to files in the original report; trace the full delivery chain, not just the named file
+- [R6 certificateApplicable route-scoping](par-r6-certificate-applicable-fix.md) — exclude-only-on-explicit-non-decision-lock, not require-positive-decision-confirmation; the latter breaks legit decision sessions with no lockedRouteFamily signal
