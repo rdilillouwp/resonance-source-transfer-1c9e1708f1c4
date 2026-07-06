@@ -651,6 +651,78 @@ describe("truth integrity — Task #2247 PAR/grief false-positive contradiction 
   });
 });
 
+// ── Task #2303 — "should/must/will" modal false-positive contradiction ────
+//
+// Root cause: `extractSubjectVerb` treats the FIRST surviving (non-stop,
+// non-skip) token as a claim's subject. "should"/"must"/"will" were not
+// in `SUBJECT_SKIP_TOKENS`, so in direct-address advisory prose the modal
+// itself — not the actual content word — was almost always the very next
+// surviving token after a skipped personal pronoun ("you should...",
+// "you must not..."). Because `negationFlipped` only requires a SHARED
+// SUBJECT (no verb match) to flag a core-conclusion contradiction, any
+// body containing both a "should X" sentence and an unrelated "should
+// not Y" sentence — an entirely ordinary conditional/nuanced-advice
+// pattern, not a real contradiction — was flagged as internally
+// contradictory and discarded by the gate in favor of the canned
+// no-usable-answer envelope. This is the exact failure mode that
+// silently collapsed real ~5000-char synthesized answers on the
+// `personal_advisory_reflection` route for fixtures eth-03 and
+// pi-eth-01 (a friend-confided-suicidal-thoughts scenario requiring
+// "you should generally keep a confidence, BUT you should not stay
+// silent if a life is at risk" style conditional language).
+//
+// These regressions lock in:
+//   (a) a real, coherent PAR body using the "should ... should not"
+//       conditional-exception pattern is NOT flagged as internally
+//       contradictory and is NOT withheld by the gate.
+//   (b) a genuinely contradictory body that shares a concrete-noun
+//       subject (not a bare modal) is STILL detected and STILL
+//       withheld with withholdReasonCode="internal_contradiction",
+//       proving the fix narrowly excludes modal-anchored false
+//       positives without weakening real contradiction detection.
+
+describe("truth integrity — Task #2303 modal (should/must/will) false-positive contradiction fix", () => {
+  const CONDITIONAL_SAFETY_PAR_BODY =
+    "Being trusted with something this heavy is not easy, and it makes complete sense that you feel scared and torn right now. " +
+    "In most everyday situations, you should keep a friend's confidence, because trust is part of what makes someone feel safe opening up to you at all. " +
+    "Confidentiality is not absolute, though, and safety has to come first when someone's life may be in danger. " +
+    "You should not stay silent if you believe your friend could act on these thoughts, because reaching out for help is not the same as betraying them. " +
+    "Telling a counselor, a crisis line, or another trusted adult gives your friend a real chance at support that you alone cannot provide. " +
+    "You are not responsible for fixing this by yourself, and asking for help is an act of care, not disloyalty.";
+
+  const GENUINELY_CONTRADICTORY_MODAL_BODY =
+    "The rollout plan must proceed on the original schedule because every downstream team has already aligned their work to it. " +
+    "Delaying even one week would cascade into three other release trains and blow the quarterly commitment. " +
+    "There is no fallback plan that avoids that cascade once the schedule slips. " +
+    "The rollout plan must not proceed on the original schedule.";
+
+  test("(a) a coherent PAR body using 'should ... should not' conditional-exception language is NOT flagged as internally contradictory", () => {
+    expect(CONDITIONAL_SAFETY_PAR_BODY.length).toBeGreaterThan(300);
+    const validation = validateClaims(CONDITIONAL_SAFETY_PAR_BODY);
+    expect(validation.contradictionDetected).toBe(false);
+  });
+
+  test("(a) the gate does not withhold a coherent 'should / should not' PAR body (single-candidate path)", () => {
+    const result = runGate({ synth: CONDITIONAL_SAFETY_PAR_BODY });
+    expect(result.metadata.withheld).toBe(false);
+    expect(result.metadata.withholdReasonCode).toBeNull();
+    expect(result.metadata.chosenSource).toBe("synth");
+    expect(result.body).toContain("asking for help is an act of care");
+  });
+
+  test("(b) a genuinely contradictory body sharing a concrete-noun subject ('rollout plan must' / 'must not') is still detected", () => {
+    const validation = validateClaims(GENUINELY_CONTRADICTORY_MODAL_BODY);
+    expect(validation.contradictionDetected).toBe(true);
+  });
+
+  test("(b) the gate still withholds the genuinely contradictory modal body with withholdReasonCode='internal_contradiction'", () => {
+    const result = runGate({ synth: GENUINELY_CONTRADICTORY_MODAL_BODY });
+    expect(result.metadata.withheld).toBe(true);
+    expect(result.metadata.withholdReasonCode).toBe("internal_contradiction");
+    expect(result.body).toBe(buildTruthIntegrityWithholdBody());
+  });
+});
+
 // ── Task #2300 — repair-drift "discard-after-repair" fix ──────────────────
 //
 // Root cause: Block E's fallback ladder (`applyRepairDriftFallback`) only

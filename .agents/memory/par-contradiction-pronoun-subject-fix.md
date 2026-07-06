@@ -1,6 +1,6 @@
 ---
-name: Truth-integrity gate false-positive contradiction on personal pronouns
-description: negationFlipped()/extractSubjectVerb() treated shared personal pronouns (you/i/we/etc) as a matching claim "subject," causing PAR/grief direct-address prose to be falsely flagged as internally contradictory.
+name: Truth-integrity gate false-positive contradiction on personal pronouns and modal verbs
+description: negationFlipped()/extractSubjectVerb() treated shared personal pronouns (you/i/we/etc) and, separately, modal verbs (should/must/will) as a matching claim "subject," causing PAR direct-address advisory prose to be falsely flagged as internally contradictory.
 ---
 
 `validateClaims`'s core-contradiction check (`negationFlipped` in
@@ -30,3 +30,23 @@ candidate" failure mode is already handled correctly and distinctly by
 `preFilterReason: "canned_no_usable_answer"` before arbitration, gate
 withholds via `no_viable_candidate` — never conflated with
 `internal_contradiction`). No fix was needed there as of this writing.
+
+**Update — modal verbs are the same bug class, separately fixed:** the skip
+list also excluded modal verbs ("should"/"must"/"will") on the theory that
+excluding them would break their ability to "still be the verb of a claim" —
+but subject extraction runs unconditionally before verb extraction and takes
+the first surviving token regardless, so that reasoning never actually
+protected anything. In direct-address advisory prose the modal is almost
+always the first surviving token right after the (already-skipped) pronoun,
+so ANY body containing both a "should X" and a "should not Y" sentence
+(ordinary nuanced advice, not a real contradiction) got a fabricated shared
+subject and was flagged as `internal_contradiction`. Fixed by adding
+"should"/"must"/"will" to `SUBJECT_SKIP_TOKENS` too — their verb role is
+unaffected since the verb scan doesn't consult this skip set. Live-verified
+on real sessions (not just unit tests): fixtures that previously withheld via
+`internal_contradiction` on this exact pattern now produce real delivered
+synthesis with zero `internal_contradiction` audit events. **Lesson:** when
+auditing `extractSubjectVerb`'s skip list, don't reason about whether a token
+"can be a verb" in isolation — trace whether the subject scan can ever reach
+it first, since first-token-wins subject selection makes almost any function
+word a false-subject risk in second-person prose.

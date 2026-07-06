@@ -443,9 +443,32 @@ const NEGATION_TOKENS: ReadonlySet<string> = new Set([
  *  for subject extraction. We deliberately do NOT add these to the
  *  Jaccard stop-word set: doing so would inflate similarity between
  *  unrelated claims. They are only skipped for subject extraction.
- *  Note: "should/must/will" are the verb-list modals — they can BE
- *  the verb of a claim, so we never skip them as subject candidates
- *  either.
+ *
+ *  Task #2303: "should/must/will" were previously excluded from this
+ *  skip set on the theory that they "can BE the verb of a claim, so we
+ *  never skip them as subject candidates either" — but subject
+ *  extraction runs BEFORE verb extraction and takes the FIRST surviving
+ *  token unconditionally, so that reasoning never actually protected
+ *  their verb role: a modal is only ever reachable by the verb scan
+ *  (which starts at `subjectIdx + 1`) when some OTHER token was already
+ *  consumed as the subject first. In direct-address advisory prose
+ *  ("you should...", "you must not...", "they will...") the modal is
+ *  almost always the very next surviving token after a (skipped)
+ *  personal pronoun, so it was winning the subject slot outright on
+ *  nearly every sentence. Because {@link negationFlipped} only requires
+ *  a shared subject to flag a core-conclusion contradiction, ANY body
+ *  containing both a "should X" and a "should not Y" sentence (an
+ *  ordinary, non-contradictory conditional/nuanced-advice pattern —
+ *  e.g. "You should generally keep this confidential... but you should
+ *  not stay silent if someone's life is at risk") was flagged as
+ *  self-contradictory. Skipping these modals for subject extraction
+ *  lets the scan continue to the actual content word (e.g. "tell" vs
+ *  "confidential"), which differs per distinct claim — restoring real
+ *  signal instead of a near-universal false match. Their verb role is
+ *  unaffected: a concrete-noun subject appearing BEFORE the modal (e.g.
+ *  "The rollout should proceed.") still reaches the verb scan and
+ *  matches "should" there exactly as before, since the verb scan does
+ *  not consult this skip set at all.
  *
  *  Task #2247: generic personal pronouns ("you", "i", "we", etc.) are
  *  also skipped here. Direct-address advisory prose (personal_advisory_
@@ -474,6 +497,7 @@ const GENERIC_PERSONAL_PRONOUNS: ReadonlySet<string> = new Set([
 const SUBJECT_SKIP_TOKENS: ReadonlySet<string> = new Set([
   "do", "does", "did",
   "can", "could", "would", "may", "might", "shall", "ought",
+  "should", "must", "will",
   ...NEGATION_TOKENS,
   ...GENERIC_PERSONAL_PRONOUNS,
 ]);
