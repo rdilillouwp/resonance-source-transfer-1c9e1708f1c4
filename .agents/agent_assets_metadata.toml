@@ -4056,3 +4056,9 @@ id = "7pIs_eAAV_q5KK5KqyB2m"
 uri = "file://.local/downloads/task-2246-t2a-improvement-suggestions.md"
 type = "text"
 title = "T2-A Benchmark: Issues Found & Improvement Suggestions"
+
+[[outputs]]
+id = "5TDbAbbh5JCPAQhFTIV-b"
+uri = "file://.local/audits/task-2305-terminal-publication-bypass-forensic-audit.md"
+type = "text"
+title = "Task #2305 Forensic Audit — Terminal/Publication Bypass Lineage"
