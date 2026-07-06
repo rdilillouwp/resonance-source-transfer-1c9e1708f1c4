@@ -1,6 +1,6 @@
 // Stop-ship regression tests for BUG-002, BUG-004, BUG-006, BUG-012, BUG-014, BUG-017.
 // Covers the critical behavioral contracts that must hold in production.
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { coerceTerminalState } from "../../shared/terminal-state";
 import {
   tryLoadFromCache,
@@ -268,8 +268,21 @@ describe("BUG-002 verificationUrl XSS prevention (behavioral contract)", () => {
   });
 });
 
-// ── BUG-012: resolveRouteFamily fail-closed for unknown families ──────────
-describe("BUG-012 resolveRouteFamily throws for unregistered families (fail-closed)", () => {
+// ── BUG-012: resolveRouteFamily fail-open (warned) for unknown families ───
+// Decision (Task #2301): resolveRouteFamily is a synchronous, storage-free
+// utility invoked deep inside the synthesis/sharpening pipeline. Throwing
+// here would abort output production for any session whose route family
+// hasn't been registered in this resolver yet — a crash-on-typo failure
+// mode that is worse than degraded (but delivered) output. The resolver
+// therefore fails OPEN to "general" (all quality-enforcement rules for that
+// family are disabled) but is NOT silent about it: it emits a console.warn
+// naming the unregistered family so the gap is visible in logs and callers
+// can detect + fix the missing mapping. This supersedes the older
+// fail-closed (throw) contract these tests used to assert. The BUG-012
+// catch block in finalization-gate.ts that handles an "Unregistered route
+// family" throw is retained as defense-in-depth in case a future caller
+// reintroduces a throwing variant; it is not exercised by this behavior.
+describe("BUG-012 resolveRouteFamily falls back to 'general' for unregistered families (fail-open, warned)", () => {
   it("returns known families without throwing", () => {
     expect(() => resolveRouteFamily("decision")).not.toThrow();
     expect(() => resolveRouteFamily("ethics_tradeoff")).not.toThrow();
@@ -284,21 +297,31 @@ describe("BUG-012 resolveRouteFamily throws for unregistered families (fail-clos
     expect(resolveRouteFamily("")).toBe("general");
   });
 
-  it("throws for an unregistered route family name", () => {
-    expect(() => resolveRouteFamily("totally_new_unregistered_family")).toThrowError(
-      /Unregistered route family/,
-    );
-    expect(() => resolveRouteFamily("novel_synthesis_route_xyz")).toThrowError(
-      /Unregistered route family/,
-    );
+  it("falls back to 'general' for an unregistered route family name instead of throwing", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(() => resolveRouteFamily("totally_new_unregistered_family")).not.toThrow();
+      expect(resolveRouteFamily("totally_new_unregistered_family")).toBe("general");
+      expect(() => resolveRouteFamily("novel_synthesis_route_xyz")).not.toThrow();
+      expect(resolveRouteFamily("novel_synthesis_route_xyz")).toBe("general");
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
-  it("throw message includes the unrecognised family name for fast debuggability", () => {
+  it("warns with the unrecognised family name for fast debuggability", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      resolveRouteFamily("audit_forensic_route");
-      expect.fail("Expected throw did not occur");
-    } catch (err) {
-      expect((err as Error).message).toContain("audit_forensic_route");
+      const result = resolveRouteFamily("audit_forensic_route");
+      expect(result).toBe("general");
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("audit_forensic_route"),
+      );
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Unregistered route family"),
+      );
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 });

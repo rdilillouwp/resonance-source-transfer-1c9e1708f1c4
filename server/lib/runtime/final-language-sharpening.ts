@@ -264,12 +264,15 @@ export function resolveRouteFamily(routeProfile?: string | null): SharpeningRout
   if (lower.includes("comparative_analysis") || lower.includes("diagnostic_software")) return "decision";
   // Creative/symbolic routes map to philosophical — open-ended, requires strongest distinction.
   if (lower.includes("symbolic_creative") || lower.includes("creative_platform")) return "philosophical";
-  // L-3 FIX: An unrecognised route family must NOT silently fall through to
-  // "general" — doing so disables all quality-enforcement rules for the output.
-  // Any new route family added to the synthesizer MUST also be registered here.
-  // Warn loudly so the omission is visible in logs; return "general" as a safe
-  // non-crashing fallback (the warning makes this non-silent degradation).
+  // L-3 FIX (confirmed as the intentional contract by Task #2301): an
+  // unrecognised route family must NOT silently fall through to "general"
+  // with no visibility — doing so disables all quality-enforcement rules for
+  // the output. Any new route family added to the synthesizer MUST also be
+  // registered here. Warn loudly so the omission is visible in logs; return
+  // "general" as a safe non-crashing fallback (the warning makes this
+  // non-silent degradation, not invisible degradation).
   // DO NOT throw here — callers must continue to produce output, not crash.
+  // See tests/unit/stop-ship-regression.test.ts "BUG-012 ... (fail-open, warned)".
   console.warn(
     `[FINAL-LANGUAGE-SHARPENING] Unregistered route family: "${routeProfile}". ` +
     `Add a mapping in resolveRouteFamily() or this route family will receive ` +
