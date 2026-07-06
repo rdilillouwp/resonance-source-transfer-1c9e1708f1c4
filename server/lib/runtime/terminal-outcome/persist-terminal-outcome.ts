@@ -45,6 +45,7 @@ import {
   GATE_FAILURE_WITHHOLD_REASON,
   type PromptMeta,
 } from "@shared/output-contract-gate";
+import { authorizeAnswerDiscard } from "@shared/truth-integrity";
 import {
   emitRepairPassApplied,
   emitPublicationStateTransition,
@@ -1363,6 +1364,15 @@ export async function persistTerminalOutcome(
         bodyLenBefore: gateBody?.length ?? 0,
         bodyLenAfter: repairedBody?.length ?? 0,
       });
+      // Task #2304 — this force-withhold is an independent answer-discard
+      // decision (repair pass failed to satisfy the output contract), so it
+      // must be authorized through the single canonical contract rather than
+      // nulling finalPublicAnswer on this module's own authority.
+      authorizeAnswerDiscard(
+        "repair_drift",
+        "persist-terminal-outcome:output-contract-repair-failed",
+        `failedAssertions=${repairGateResult.failedAssertions.join("+") || "unknown"}`,
+      );
       const withholdMirror: typeof mirror = {
         ...mirror,
         publicationState: "withheld",

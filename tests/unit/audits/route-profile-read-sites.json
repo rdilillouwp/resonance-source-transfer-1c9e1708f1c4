@@ -1,0 +1,3946 @@
+[
+  {
+    "file": "server/routes.ts",
+    "line": 795,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = (session?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 795,
+    "column": 34,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = (session?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 797,
+    "column": 62,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 807,
+    "column": 80,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const SESSION_INACTIVITY_CAP_MS: number | null = EXTENDED_ROUTE_PROFILES.has(routeProfile)"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 869,
+    "column": 15,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 926,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 1411,
+    "column": 61,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const abortRouteProfile = (currentStatus?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 1433,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: abortRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 1523,
+    "column": 62,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 1542,
+    "column": 19,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: timeoutRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 1659,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 1994,
+    "column": 76,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "csState = createInitialDecisionState(sessionId, input, (csSession?.routeProfile as string) || \"standard\");"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2216,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: gateCheckSession.routeProfile as string | null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2216,
+    "column": 42,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: gateCheckSession.routeProfile as string | null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2376,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: proofSession.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2376,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: proofSession.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2428,
+    "column": 52,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const synthRouteProfile = (preSynthSession.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2465,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2776,
+    "column": 50,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const safetyRouteProfile = (freshSession.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 2812,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: safetyRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 3294,
+    "column": 50,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const synthRouteProfile = (errSession?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 3314,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 6453,
+    "column": 37,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (dialogDecisionRouteAuth.routeProfile) {"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 6454,
+    "column": 87,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "await storage.updateSessionRouteProfile(session.id, dialogDecisionRouteAuth.routeProfile);"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 6476,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: dialogDecisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 6476,
+    "column": 49,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: dialogDecisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 7725,
+    "column": 37,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "sql`CAST(${sessions.routeProfile} AS TEXT) ILIKE ${pattern}`,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8224,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8224,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8741,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "let routeProfile: string;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8747,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = \"test_mode_full\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8771,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = detected.profile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8774,
+    "column": 78,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "console.log(`[ADMIN-ROUTE] Session using adaptive routing: profile=${routeProfile}, tier=${routeComplexityTier}, phases=${phaseRoute.length} (${phaseRoute.join("
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8784,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (adminDecisionRouteAuth.routeProfile) {"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8785,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = adminDecisionRouteAuth.routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8785,
+    "column": 49,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile = adminDecisionRouteAuth.routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8825,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8843,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: adminDecisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8843,
+    "column": 48,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: adminDecisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8926,
+    "column": 55,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "overrideRouteProfile: adminOverrideResult.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8945,
+    "column": 17,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: adminOverrideResult.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8945,
+    "column": 51,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: adminOverrideResult.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 8966,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9050,
+    "column": 89,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "res.json({ runId: session.id, totalModules: phaseRoute.length, status: \"running\", routeProfile, routeComplexityTier, fullProtocolOverride: useFullProtocol });"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9589,
+    "column": 20,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (seqDRA.routeProfile) seqRouteProfile = seqDRA.routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9589,
+    "column": 59,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (seqDRA.routeProfile) seqRouteProfile = seqDRA.routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9597,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: seqRouteProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9611,
+    "column": 98,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "await storage.recordSessionInput(session.id, input, { inputLength: input.length, provider, routeProfile: seqRouteProfile, isDecisionSession: seqDRA.isDecisionSe"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9647,
+    "column": 15,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9647,
+    "column": 68,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9647,
+    "column": 88,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : \"standard\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9648,
+    "column": 124,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const session = await storage.createSession({ protocolId: protocol.id, provider: \"openai\", phaseRoute: finalRoute, routeProfile, clientIp: \"127.0.0.1\", accountI"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9649,
+    "column": 112,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "await storage.recordSessionInput(session.id, p.body, { inputLength: p.body.length, provider: \"openai\", routeProfile, isDecisionSession: dra.classification.isDec"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 9666,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (!session || session.routeProfile !== \"sequential_test\") {"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 10046,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (!session || session.routeProfile !== \"sequential_test\") {"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 10387,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (pdfAi.routeProfile as string | null) ?? (session.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 10387,
+    "column": 30,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (pdfAi.routeProfile as string | null) ?? (session.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 10387,
+    "column": 73,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (pdfAi.routeProfile as string | null) ?? (session.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 11753,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: s.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 11753,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: s.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 12748,
+    "column": 73,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "phaseId: po.phaseId ? sanitizePhaseId(po.phaseId, session.routeProfile as string | undefined) : po.phaseId,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 12766,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 12766,
+    "column": 47,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 12766,
+    "column": 91,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 12987,
+    "column": 72,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 13045,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 13045,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14459,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "let routeProfile = detected.profile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14476,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "if (decisionRouteAuth.routeProfile) {"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14477,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = decisionRouteAuth.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14477,
+    "column": 44,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile = decisionRouteAuth.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14477,
+    "column": 67,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile = decisionRouteAuth.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14499,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14499,
+    "column": 61,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14548,
+    "column": 34,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _isEthicsLocked = (routeProfile as string) === \"decision_ethics_tradeoff\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14551,
+    "column": 34,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _isExpressLocked = routeProfile === \"express\" || detected.profile === \"express\";"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14814,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14829,
+    "column": 82,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14833,
+    "column": 24,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "profile: routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 14843,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeFinal: routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 15238,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: decisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 15238,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: decisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 15343,
+    "column": 50,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "overrideRouteProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 15364,
+    "column": 17,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 15364,
+    "column": 46,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 15657,
+    "column": 49,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "details: { inputLength: input.length, routeProfile, provider, baselineSourceType: \"formatted\" },"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16751,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "let routeProfile = detected.profile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16764,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16764,
+    "column": 35,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16764,
+    "column": 58,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16764,
+    "column": 81,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16791,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16791,
+    "column": 61,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16888,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16918,
+    "column": 121,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "await storage.recordSessionInput(session.id, input, { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparison"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 16923,
+    "column": 22,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "details: { routeProfile, phaseCount: phaseRoute.length, rationale: compRouteRationale ?? [], provider: providerName },"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 17513,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? \"full\" : \"derived\");"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 17819,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof aiData.routeProfile === \"string\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 17819,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile: typeof aiData.routeProfile === \"string\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 17820,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "? (aiData.routeProfile as string)"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 17821,
+    "column": 26,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": ": (session.routeProfile as string | null) || null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 18719,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof viewAiData.routeProfile === \"string\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 18719,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile: typeof viewAiData.routeProfile === \"string\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 18720,
+    "column": 27,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "? (viewAiData.routeProfile as string)"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 18721,
+    "column": 24,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": ": (session.routeProfile as string | null) || null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 18769,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const sessionRouteProfile = session.routeProfile || (hasExplicitRoute2 ? \"full\" : \"derived\");"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19121,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: isAdminViewer ? (session.routeProfile || \"full\") : routeDepthLabel,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19121,
+    "column": 48,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: isAdminViewer ? (session.routeProfile || \"full\") : routeDepthLabel,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19397,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (session.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19397,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (session.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19550,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "session.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19908,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof aiData.routeProfile === \"string\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19908,
+    "column": 39,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile: typeof aiData.routeProfile === \"string\""
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19909,
+    "column": 23,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "? (aiData.routeProfile as string)"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 19910,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": ": (matchedSession.routeProfile as string | null) || null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20004,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: matchedSession.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20004,
+    "column": 38,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: matchedSession.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20075,
+    "column": 76,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" · \" + (sess.routeProfile || \"full\");"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20271,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20271,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20881,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = structured.header.routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20881,
+    "column": 46,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = structured.header.routeProfile;"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 20888,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 21263,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: structured.header.routeProfile,"
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 21263,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: structured.header.routeProfile,"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 411,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 787,
+    "column": 24,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "getSessionsByProfile(routeProfile: string): Promise<Session[]>;"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 2229,
+    "column": 47,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "async updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session> {"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 2231,
+    "column": 14,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": ".set({ routeProfile, updatedAt: new Date() })"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5030,
+    "column": 30,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "async getSessionsByProfile(routeProfile: string): Promise<Session[]> {"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5032,
+    "column": 26,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": ".where(eq(sessions.routeProfile, routeProfile))"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5032,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": ".where(eq(sessions.routeProfile, routeProfile))"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5039,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "eq(sessions.routeProfile, \"test_mode\"),"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5203,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "eq(sessions.routeProfile, profile),"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5236,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: sessions.routeProfile,"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5236,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: sessions.routeProfile,"
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5249,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const catId = at?.categoryId ?? row.routeProfile;"
+  },
+  {
+    "file": "server/v1-routes.ts",
+    "line": 1246,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: `api_${tier.slug}`,"
+  },
+  {
+    "file": "server/v1-routes.ts",
+    "line": 1262,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: `api_${tier.slug}`,"
+  },
+  {
+    "file": "server/routers/analytics.ts",
+    "line": 51,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: r.route_profile as string,"
+  },
+  {
+    "file": "server/routers/analytics.ts",
+    "line": 490,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: r.route_profile,"
+  },
+  {
+    "file": "server/routers/emergence.ts",
+    "line": 442,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: getAiField<string>(session.adaptiveIntelligence, \"routeProfile\") ?? (typeof session.routeProfile === \"string\" ? session.routeProfile : null),"
+  },
+  {
+    "file": "server/routers/emergence.ts",
+    "line": 442,
+    "column": 111,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile: getAiField<string>(session.adaptiveIntelligence, \"routeProfile\") ?? (typeof session.routeProfile === \"string\" ? session.routeProfile : null),"
+  },
+  {
+    "file": "server/routers/emergence.ts",
+    "line": 442,
+    "column": 147,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: getAiField<string>(session.adaptiveIntelligence, \"routeProfile\") ?? (typeof session.routeProfile === \"string\" ? session.routeProfile : null),"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 346,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 346,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 446,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: s.routeProfile,"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 446,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: s.routeProfile,"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 805,
+    "column": 19,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if ((sessionA.routeProfile || \"full\") !== (sessionB.routeProfile || \"full\")) {"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 805,
+    "column": 57,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if ((sessionA.routeProfile || \"full\") !== (sessionB.routeProfile || \"full\")) {"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 806,
+    "column": 73,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "environmentDifferences.push(`Different route profiles: ${sessionA.routeProfile || \"full\"} vs ${sessionB.routeProfile || \"full\"}`);"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 806,
+    "column": 111,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "environmentDifferences.push(`Different route profiles: ${sessionA.routeProfile || \"full\"} vs ${sessionB.routeProfile || \"full\"}`);"
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 825,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: sessionA.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 825,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: sessionA.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 844,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: sessionB.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routers/explain.ts",
+    "line": 844,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: sessionB.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routers/invites.ts",
+    "line": 194,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: s.routeProfile,"
+  },
+  {
+    "file": "server/routers/invites.ts",
+    "line": 194,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: s.routeProfile,"
+  },
+  {
+    "file": "server/routers/operations.ts",
+    "line": 199,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: rp,"
+  },
+  {
+    "file": "server/routers/operations.ts",
+    "line": 289,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: r.route_profile,"
+  },
+  {
+    "file": "server/routers/verify.ts",
+    "line": 190,
+    "column": 26,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "matchedSession.routeProfile,"
+  },
+  {
+    "file": "server/routers/verify.ts",
+    "line": 216,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: matchedSession.routeProfile || \"full\","
+  },
+  {
+    "file": "server/routers/verify.ts",
+    "line": 216,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: matchedSession.routeProfile || \"full\","
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 61,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string;"
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 196,
+    "column": 47,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "function getPhaseDisplayName(phaseId: string, routeProfile?: string): string {"
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 197,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (routeProfile === \"decision_override\" || routeProfile === \"decision\") {"
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 197,
+    "column": 47,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (routeProfile === \"decision_override\" || routeProfile === \"decision\") {"
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 233,
+    "column": 39,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const sessionRouteProfile = session.routeProfile ?? undefined;"
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 325,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile ?? \"full\","
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 325,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile ?? \"full\","
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 371,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "lines.push(`  Route Profile:   ${header.routeProfile}`);"
+  },
+  {
+    "file": "server/lib/full-report-generator.ts",
+    "line": 650,
+    "column": 114,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "<div class=\"meta-row\"><span class=\"meta-label\">Route Profile</span><span class=\"meta-value\">${esc(header.routeProfile)}</span></div>"
+  },
+  {
+    "file": "server/lib/memory-gate.ts",
+    "line": 98,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/lib/memory-gate.ts",
+    "line": 98,
+    "column": 33,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/lib/memory-gate.ts",
+    "line": 277,
+    "column": 75,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "sections.push(`- Prior run #${m.content.sessionId} (${m.content.routeProfile || \"standard\"}, ${m.content.status})`);"
+  },
+  {
+    "file": "server/lib/runtime/adaptive-memory-engine.ts",
+    "line": 417,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const currentRoute = currentSession.routeProfile || null;"
+  },
+  {
+    "file": "server/lib/runtime/adaptive-memory-engine.ts",
+    "line": 430,
+    "column": 39,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (currentRoute && pastSession.routeProfile === currentRoute) {"
+  },
+  {
+    "file": "server/lib/runtime/behavioral-event-emitter.ts",
+    "line": 82,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = session.routeProfile || \"unknown\";"
+  },
+  {
+    "file": "server/lib/runtime/behavioral-event-emitter.ts",
+    "line": 82,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = session.routeProfile || \"unknown\";"
+  },
+  {
+    "file": "server/lib/runtime/behavioral-event-emitter.ts",
+    "line": 87,
+    "column": 16,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "elementId: routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/behavioral-event-emitter.ts",
+    "line": 88,
+    "column": 17,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "metadata: { routeProfile, phaseDepth: passedPhases.length },"
+  },
+  {
+    "file": "server/lib/runtime/benchmark-harvester.ts",
+    "line": 80,
+    "column": 87,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "sharpeningFamily: str(ai.sharpeningFamily) ?? str(ai.lockedRouteFamily) ?? str(ai.routeProfile),"
+  },
+  {
+    "file": "server/lib/runtime/certificate-generator.ts",
+    "line": 19,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string;"
+  },
+  {
+    "file": "server/lib/runtime/certificate-generator.ts",
+    "line": 224,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = (session.routeProfile as string) || \"full\";"
+  },
+  {
+    "file": "server/lib/runtime/certificate-generator.ts",
+    "line": 224,
+    "column": 33,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = (session.routeProfile as string) || \"full\";"
+  },
+  {
+    "file": "server/lib/runtime/certificate-generator.ts",
+    "line": 286,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/certificate-generator.ts",
+    "line": 655,
+    "column": 83,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "<div class=\"meta-value\" style=\"text-transform:capitalize;\">${escHtml(data.routeProfile)}</div>"
+  },
+  {
+    "file": "server/lib/runtime/cognitive-mode.ts",
+    "line": 94,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null,"
+  },
+  {
+    "file": "server/lib/runtime/cognitive-mode.ts",
+    "line": 135,
+    "column": 18,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const route = (routeProfile ?? \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/cognitive-mode.ts",
+    "line": 160,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null,"
+  },
+  {
+    "file": "server/lib/runtime/cognitive-mode.ts",
+    "line": 169,
+    "column": 55,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const autoMode = autoDetectCognitiveMode(userInput, routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1007,
+    "column": 106,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeAuthoritySource: effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile || null),"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1121,
+    "column": 11,
+    "name": "_routeProfile",
+    "bucket": "construction",
+    "context": "const _routeProfile = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1121,
+    "column": 106,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _routeProfile = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1122,
+    "column": 9,
+    "name": "_routeProfile",
+    "bucket": "guarded",
+    "context": "if (_routeProfile === \"personal_advisory_reflection\" && userInput && userInput.trim().length >= 10) {"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1195,
+    "column": 11,
+    "name": "_routeProfileU",
+    "bucket": "construction",
+    "context": "const _routeProfileU = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1195,
+    "column": 107,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _routeProfileU = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1197,
+    "column": 7,
+    "name": "_routeProfileU",
+    "bucket": "guarded",
+    "context": "_routeProfileU === \"personal_advisory_reflection\" &&"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1393,
+    "column": 110,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeAuthoritySource: effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile || null),"
+  },
+  {
+    "file": "server/lib/runtime/constraint-selection-engine.ts",
+    "line": 1632,
+    "column": 106,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeAuthoritySource: effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile || null),"
+  },
+  {
+    "file": "server/lib/runtime/cross-phase-contradiction-referee.ts",
+    "line": 201,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/cross-phase-contradiction-referee.ts",
+    "line": 1502,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/cross-phase-contradiction-referee.ts",
+    "line": 1639,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: input.routeProfile ?? (session?.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/cross-phase-contradiction-referee.ts",
+    "line": 1639,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: input.routeProfile ?? (session?.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/cross-phase-contradiction-referee.ts",
+    "line": 1639,
+    "column": 51,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: input.routeProfile ?? (session?.routeProfile as string | null) ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/cross-phase-contradiction-referee.ts",
+    "line": 1688,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-certificate-generator.ts",
+    "line": 199,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-certificate-generator.ts",
+    "line": 199,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-certificate-generator.ts",
+    "line": 247,
+    "column": 15,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "session.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 337,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: \"decision\";"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 384,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: \"decision\","
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 399,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 422,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 437,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: enforcement.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 437,
+    "column": 31,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: enforcement.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 621,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: result.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 621,
+    "column": 26,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: result.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 630,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 642,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "let routeProfile: string | null = null;"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 646,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile = decisionRouteAuth.routeProfile ?? \"decision\";"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 646,
+    "column": 38,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile = decisionRouteAuth.routeProfile ?? \"decision\";"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 654,
+    "column": 60,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "return { isDecisionSession, phaseRoute: finalPhaseRoute, routeProfile, decisionRouteAuth };"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 668,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: result.decisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-route-authority.ts",
+    "line": 668,
+    "column": 46,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: result.decisionRouteAuth.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-state.ts",
+    "line": 387,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/decision-state.ts",
+    "line": 458,
+    "column": 82,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "export function createInitialDecisionState(sessionId: number, userInput: string, routeProfile: string): DecisionState {"
+  },
+  {
+    "file": "server/lib/runtime/decision-state.ts",
+    "line": 519,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/decision-state.ts",
+    "line": 981,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string,"
+  },
+  {
+    "file": "server/lib/runtime/decision-state.ts",
+    "line": 986,
+    "column": 66,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const state = createInitialDecisionState(sessionId, userInput, routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/decision-validators.ts",
+    "line": 23,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/decision-validators.ts",
+    "line": 35,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: ctx.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-validators.ts",
+    "line": 35,
+    "column": 23,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: ctx.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-validators.ts",
+    "line": 67,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: ai.overrideRouteProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/decision-validators.ts",
+    "line": 895,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (ctx.executionOverrideApplied && ctx.routeProfile !== DECISION_OVERRIDE_ROUTE_PROFILE) {"
+  },
+  {
+    "file": "server/lib/runtime/decision-validators.ts",
+    "line": 896,
+    "column": 75,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "errors.push(`executionOverrideApplied=true but routeProfile is \"${ctx.routeProfile}\" instead of \"${DECISION_OVERRIDE_ROUTE_PROFILE}\"`);"
+  },
+  {
+    "file": "server/lib/runtime/deep-shield.ts",
+    "line": 1047,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string,"
+  },
+  {
+    "file": "server/lib/runtime/deep-shield.ts",
+    "line": 1065,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": ": routeProfile === \"decision_override\";"
+  },
+  {
+    "file": "server/lib/runtime/deep-shield.ts",
+    "line": 1068,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": ": routeProfile === \"decision_ethics_tradeoff\" || domainFamily === \"decision_ethics_tradeoff\";"
+  },
+  {
+    "file": "server/lib/runtime/delivery-gate.ts",
+    "line": 334,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/delivery-gate.ts",
+    "line": 413,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: params.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/delivery-gate.ts",
+    "line": 413,
+    "column": 26,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: params.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/delivery-gate.ts",
+    "line": 472,
+    "column": 16,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": ": params.routeProfile === \"decision_ethics_tradeoff\";"
+  },
+  {
+    "file": "server/lib/runtime/delivery-gate.ts",
+    "line": 514,
+    "column": 16,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": ": params.routeProfile === \"decision_ethics_tradeoff\";"
+  },
+  {
+    "file": "server/lib/runtime/emergence-detector.ts",
+    "line": 25,
+    "column": 18,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "return session.routeProfile ?? null;"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 897,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1117,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: finalRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1312,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: decisionClass.isDecision ? \"decision\" : null,"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1456,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null,"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1459,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (routeProfile === \"express\") return { ...EXPRESS_BUDGET_OVERRIDE };"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1504,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1512,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: options?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1512,
+    "column": 28,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: options?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1699,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null,"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1705,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (routeProfile === \"express\") {"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1719,
+    "column": 52,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (progress && progress.completedPhases >= 3 && routeProfile !== \"express\") {"
+  },
+  {
+    "file": "server/lib/runtime/execution-governor.ts",
+    "line": 1726,
+    "column": 64,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const label = progress && progress.completedPhases >= 3 && routeProfile !== \"express\" ? \"ETA-based\" : \"fixed\";"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 305,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null | undefined,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 310,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (routeProfile === \"decision_ethics_tradeoff\") return false;"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 825,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1169,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null | undefined,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1175,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1175,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1197,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1298,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1350,
+    "column": 81,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "body = _applySharpeningWarnContinue(body, \"advisory_recovery\", sessionId, routeProfile, lockedRouteFamily);"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1358,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1459,
+    "column": 95,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "body = _applySharpeningWarnContinue(body, \"advisory_recovery_retry\", sessionId, routeProfile, lockedRouteFamily);"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1572,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "isNonDecisionAdvisoryFamilyString(routeProfile) ||"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1633,
+    "column": 92,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "body = _applySharpeningWarnContinue(body, \"non_decision_advisory_recovery\", sessionId, routeProfile, lockedRouteFamily);"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1642,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1700,
+    "column": 71,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeFamily: coerceRouteFamilyForValidator(lockedRouteFamily ?? routeProfile),"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1746,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1786,
+    "column": 67,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (!isBaselineEligibleForProvisionalFallback(standardOutput, routeProfile)) return null;"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1832,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1885,
+    "column": 45,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "isNonDecisionAdvisoryFamilyString(routeProfile) ||"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1916,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile === \"personal_advisory_reflection\" ||"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1923,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "lockedRouteFamily ?? routeProfile ?? undefined,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1931,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1971,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const isEthicsRoute = routeProfile === \"decision_ethics_tradeoff\" && lockedRouteFamily !== \"personal_advisory_reflection\";"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1994,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 2021,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 2340,
+    "column": 15,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 2447,
+    "column": 93,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const assembled = assembleCanonicalShellFromNormalized(co, lockedRouteFamily ?? routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 2604,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 2674,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "isNonDecisionAdvisoryFamilyString(routeProfile) ||"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 2707,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 104,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string;"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 3174,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "input.routeProfile !== \"decision_ethics_tradeoff\" &&"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 3246,
+    "column": 64,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || \"\")}"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 3266,
+    "column": 50,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "- Section headers from any fixed template${input.routeProfile === \"express\" ? `"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 3430,
+    "column": 48,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "export function buildRouteSpecificContractTail(routeProfile: string | null | undefined): string {"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 3437,
+    "column": 20,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeId = (routeProfile || \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4119,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4251,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4384,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "input.routeProfile !== \"decision_ethics_tradeoff\" &&"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4416,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildRouteSpecificContractTail(input.routeProfile)}"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4417,
+    "column": 64,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || \"\")}"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4474,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildRouteSpecificContractTail(input.routeProfile)}"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 4482,
+    "column": 64,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || \"\")}"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 5402,
+    "column": 63,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _preClassifyRoute = (input.lockedRouteFamily || input.routeProfile || \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8645,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8735,
+    "column": 163,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "recordMutationTrace({ fn: \"repairMissingIntentPostSynthesis\", phase: \"after\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeP"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8735,
+    "column": 177,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "recordMutationTrace({ fn: \"repairMissingIntentPostSynthesis\", phase: \"after\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteFamily ?? null, routeP"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8826,
+    "column": 35,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "(lockedRouteFamily == null && routeProfile === \"personal_advisory_reflection\");"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8827,
+    "column": 95,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== \"express\") {"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8850,
+    "column": 182,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "if (isMutationTraceEnabled()) { recordMutationTrace({ fn: \"applyHardOverrideLayer\", phase: \"gate\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteF"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8850,
+    "column": 196,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "if (isMutationTraceEnabled()) { recordMutationTrace({ fn: \"applyHardOverrideLayer\", phase: \"gate\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRouteF"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8853,
+    "column": 323,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "if (isMutationTraceEnabled()) { const _mtHardOverrideAfter = currentResult.synthesizedOutput; const _mtHDiff = diffSectionHeaders(_mtHardOverrideBefore, _mtHard"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8853,
+    "column": 337,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "if (isMutationTraceEnabled()) { const _mtHardOverrideAfter = currentResult.synthesizedOutput; const _mtHDiff = diffSectionHeaders(_mtHardOverrideBefore, _mtHard"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8862,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile !== \"express\" &&"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8863,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile !== \"decision_ethics_tradeoff\" &&"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8868,
+    "column": 182,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "if (isMutationTraceEnabled()) { recordMutationTrace({ fn: \"applyDecisionQualityGuards\", phase: \"gate\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRo"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8868,
+    "column": 196,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "if (isMutationTraceEnabled()) { recordMutationTrace({ fn: \"applyDecisionQualityGuards\", phase: \"gate\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRo"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8868,
+    "column": 395,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "if (isMutationTraceEnabled()) { recordMutationTrace({ fn: \"applyDecisionQualityGuards\", phase: \"gate\", sessionId: sessionId ?? null, lockedRouteFamily: lockedRo"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8895,
+    "column": 300,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "if (isMutationTraceEnabled()) { const _mtQGAfter = currentResult.synthesizedOutput; const _mtQGDiff = diffSectionHeaders(_mtQGBefore, _mtQGAfter); recordMutatio"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8895,
+    "column": 314,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "if (isMutationTraceEnabled()) { const _mtQGAfter = currentResult.synthesizedOutput; const _mtQGDiff = diffSectionHeaders(_mtQGBefore, _mtQGAfter); recordMutatio"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 8941,
+    "column": 67,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const routeLabels = getCoreFieldLabels(lockedRouteFamily ?? routeProfile ?? \"\");"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 9187,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 9188,
+    "column": 49,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "lockedRouteFamily: lockedRouteFamily ?? routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10086,
+    "column": 37,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10136,
+    "column": 52,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10245,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "mapRouteProfileToRouteFamily(input.routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10297,
+    "column": 39,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "function mapRouteProfileToRouteFamily(routeProfile: string | null | undefined): SynthesisRouteFamily | null {"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10298,
+    "column": 12,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "switch ((routeProfile || \"\").toLowerCase()) {"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10388,
+    "column": 14,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "(input.routeProfile?.toLowerCase() as \"express\" | \"standard\" | \"deep\") || \"standard\","
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10569,
+    "column": 77,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10612,
+    "column": 68,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _isEthicsSession = (input.lockedRouteFamily || input.routeProfile || \"\").toLowerCase() === \"decision_ethics_tradeoff\";"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10669,
+    "column": 63,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _effectiveRoute = (input.lockedRouteFamily ?? input.routeProfile ?? \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10786,
+    "column": 77,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10847,
+    "column": 64,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _effectiveRoute2 = (input.lockedRouteFamily ?? input.routeProfile ?? \"\").toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 10940,
+    "column": 77,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 11043,
+    "column": 77,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-synthesizer.ts",
+    "line": 11118,
+    "column": 77,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "}, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._d"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 290,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "export function resolveRouteFamily(routeProfile?: string | null): SharpeningRouteFamily {"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 291,
+    "column": 8,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (!routeProfile) return \"general\";"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 296,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 297,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "return mapCanonicalRouteFamily(routeProfile as SynthesisRouteFamily);"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 299,
+    "column": 17,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const lower = routeProfile.toLowerCase();"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 323,
+    "column": 64,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "`[FINAL-LANGUAGE-SHARPENING] Unregistered route family: \"${routeProfile}\". ` +"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 847,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 859,
+    "column": 19,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const { output, routeProfile, lockedRouteFamily, sessionId = null, isHighStakesPrompt, domainSubtype } = params;"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 865,
+    "column": 58,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const family = resolveRouteFamily(lockedRouteFamily ?? routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 436,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "`routeProfile=${_guardSession.routeProfile ?? \"?\"} phase=${_guardSession.currentPhaseIndex ?? \"?\"}`,"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 480,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "`routeProfile=${_guardSession.routeProfile ?? \"?\"} phase=${_guardSession.currentPhaseIndex ?? \"?\"}`,"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 504,
+    "column": 48,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (_positiveOutcome && !_guardSession.routeProfile) {"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 562,
+    "column": 45,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "`routeProfile=${_guardSession.routeProfile ?? \"absent\"} ` +"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 815,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": ": typeof ai.routeProfile === \"string\""
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 816,
+    "column": 19,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "? (ai.routeProfile as string)"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 961,
+    "column": 28,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "?? (ai.routeProfile as string | null)"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "line": 3716,
+    "column": 39,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const sessionRouteProfile = session.routeProfile as string | undefined;"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 49,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof DECISION_OVERRIDE_ROUTE_PROFILE | null;"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 67,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: null,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 87,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: null,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 103,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: null,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 117,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: DECISION_OVERRIDE_ROUTE_PROFILE,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 139,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 139,
+    "column": 34,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 347,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/inevitability-evaluator.ts",
+    "line": 347,
+    "column": 34,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: overrideResult.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/inevitable-decision-mode.ts",
+    "line": 140,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/inevitable-decision-mode.ts",
+    "line": 156,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: null,"
+  },
+  {
+    "file": "server/lib/runtime/inevitable-decision-mode.ts",
+    "line": 183,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (ai.overrideRouteProfile as string) ?? DECISION_OVERRIDE_ROUTE_PROFILE,"
+  },
+  {
+    "file": "server/lib/runtime/inevitable-decision-mode.ts",
+    "line": 259,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/inevitable-decision-mode.ts",
+    "line": 305,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: mode.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/inevitable-decision-mode.ts",
+    "line": 305,
+    "column": 24,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: mode.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/mutation-tracer.ts",
+    "line": 19,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/output-bundle-assembler.ts",
+    "line": 425,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = session.routeProfile ?? \"full\";"
+  },
+  {
+    "file": "server/lib/runtime/output-bundle-assembler.ts",
+    "line": 425,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = session.routeProfile ?? \"full\";"
+  },
+  {
+    "file": "server/lib/runtime/output-bundle-assembler.ts",
+    "line": 427,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": ": routeProfile === \"creative\" ? \"creative\" as const"
+  },
+  {
+    "file": "server/lib/runtime/output-bundle-assembler.ts",
+    "line": 428,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": ": routeProfile === \"analysis\" ? \"analysis\" as const"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 314,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 319,
+    "column": 49,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const { lockedRouteFamily, isDecisionSession, routeProfile, questionShape, sessionId, consumerName } = args;"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 321,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 321,
+    "column": 69,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 321,
+    "column": 96,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 660,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (session.routeProfile as string | undefined) ?? undefined,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 660,
+    "column": 28,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (session.routeProfile as string | undefined) ?? undefined,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 698,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 743,
+    "column": 12,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (args.routeProfile === \"decision_ethics_tradeoff\" && args.lockedRouteFamily !== \"personal_advisory_reflection\") {"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 973,
+    "column": 52,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 1010,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: finalizeRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 2889,
+    "column": 46,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const synthRouteProfile = (synthSession?.routeProfile as string) || \"standard\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 3821,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 3876,
+    "column": 17,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: synthRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4921,
+    "column": 52,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await getCachedSession(sessionId))?.routeProfile as string) || \"emergency\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 4921,
+    "column": 117,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await getCachedSession(sessionId))?.routeProfile as string) || \"emergency\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5031,
+    "column": 151,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "_rmtA({ fn: \"ADES_runAdesEnforcement\", phase: \"before\", sessionId, lockedRouteFamily: (preAdesAI.lockedRouteFamily as string | null) ?? null, routeProfile: (pre"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5031,
+    "column": 176,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "_rmtA({ fn: \"ADES_runAdesEnforcement\", phase: \"before\", sessionId, lockedRouteFamily: (preAdesAI.lockedRouteFamily as string | null) ?? null, routeProfile: (pre"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5074,
+    "column": 150,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "_rmtB({ fn: \"ADES_runAdesEnforcement\", phase: \"after\", sessionId, lockedRouteFamily: (preAdesAI.lockedRouteFamily as string | null) ?? null, routeProfile: (preA"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5074,
+    "column": 175,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "_rmtB({ fn: \"ADES_runAdesEnforcement\", phase: \"after\", sessionId, lockedRouteFamily: (preAdesAI.lockedRouteFamily as string | null) ?? null, routeProfile: (preA"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5275,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof preAdesAI.routeProfile === \"string\" ? preAdesAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5275,
+    "column": 42,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "routeProfile: typeof preAdesAI.routeProfile === \"string\" ? preAdesAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5275,
+    "column": 80,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: typeof preAdesAI.routeProfile === \"string\" ? preAdesAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5742,
+    "column": 15,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5742,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5742,
+    "column": 73,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5771,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5771,
+    "column": 38,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5771,
+    "column": 71,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5815,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "(deliveryAI.routeProfile as string | null) ||"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5816,
+    "column": 27,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "(deliverySession?.routeProfile as string | null) ||"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5909,
+    "column": 176,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "_rmtDG({ fn: \"runDeliveryGate\", phase: \"before\", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === \"string\" ? deliveryAI.lockedRouteFamily "
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5909,
+    "column": 202,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "_rmtDG({ fn: \"runDeliveryGate\", phase: \"before\", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === \"string\" ? deliveryAI.lockedRouteFamily "
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5909,
+    "column": 254,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "_rmtDG({ fn: \"runDeliveryGate\", phase: \"before\", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === \"string\" ? deliveryAI.lockedRouteFamily "
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5925,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile:"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5929,
+    "column": 19,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "(deliveryAI.routeProfile as string | null) ||"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5930,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "(deliverySession?.routeProfile as string | null) ||"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5937,
+    "column": 176,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "_rmtDG2({ fn: \"runDeliveryGate\", phase: \"after\", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === \"string\" ? deliveryAI.lockedRouteFamily "
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 5937,
+    "column": 202,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "_rmtDG2({ fn: \"runDeliveryGate\", phase: \"after\", sessionId, lockedRouteFamily: (typeof deliveryAI.lockedRouteFamily === \"string\" ? deliveryAI.lockedRouteFamily "
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6056,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile:"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6057,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "(deliverySession?.routeProfile as string | null)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6058,
+    "column": 26,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "?? (deliveryAI.routeProfile as string | null)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6084,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6084,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6084,
+    "column": 69,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: deliveryAI.routeProfile ?? deliverySession?.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6333,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6333,
+    "column": 37,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6333,
+    "column": 89,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6640,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile:"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6641,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "(deliverySession?.routeProfile as string | null)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6642,
+    "column": 22,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "?? (deliveryAI.routeProfile as string | null)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6658,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: (deliverySession?.routeProfile as string) || (deliveryAI.routeProfile as string) || null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6658,
+    "column": 37,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (deliverySession?.routeProfile as string) || (deliveryAI.routeProfile as string) || null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 6658,
+    "column": 76,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: (deliverySession?.routeProfile as string) || (deliveryAI.routeProfile as string) || null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 7619,
+    "column": 13,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: timingSession?.routeProfile || \"unknown\","
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 7619,
+    "column": 42,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: timingSession?.routeProfile || \"unknown\","
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 9501,
+    "column": 39,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const sessionRouteProfile = session.routeProfile as string | null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 9510,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: sessionRouteProfile,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 10899,
+    "column": 55,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const _retrievalRouteProfile = (_retrievalSnap?.routeProfile as string | null) ?? null;"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11050,
+    "column": 43,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const sessionRouteProfileStr = (session.routeProfile as string) || undefined;"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11154,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: sessionRouteProfileStr,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11623,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: sessionRouteProfileStr,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11671,
+    "column": 35,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const hitRouteType = session?.routeProfile || \"standard\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11777,
+    "column": 32,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const routeType = session?.routeProfile || \"standard\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11988,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof _emptyOutputAI.routeProfile === \"string\" ? _emptyOutputAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11988,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile: typeof _emptyOutputAI.routeProfile === \"string\" ? _emptyOutputAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 11988,
+    "column": 84,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: typeof _emptyOutputAI.routeProfile === \"string\" ? _emptyOutputAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12065,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof spineAI.routeProfile === \"string\" ? spineAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12065,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile: typeof spineAI.routeProfile === \"string\" ? spineAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12065,
+    "column": 76,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: typeof spineAI.routeProfile === \"string\" ? spineAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12472,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: typeof semAI.routeProfile === \"string\" ? semAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12472,
+    "column": 38,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "routeProfile: typeof semAI.routeProfile === \"string\" ? semAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12472,
+    "column": 72,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: typeof semAI.routeProfile === \"string\" ? semAI.routeProfile : null,"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12979,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile ="
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12980,
+    "column": 18,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "(currentAI.routeProfile as string) || session?.routeProfile || \"standard\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12980,
+    "column": 54,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "(currentAI.routeProfile as string) || session?.routeProfile || \"standard\";"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "line": 12983,
+    "column": 71,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "currentState = createInitialDecisionState(sessionId, userInput, routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/phase-reuse-cache.ts",
+    "line": 194,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string;"
+  },
+  {
+    "file": "server/lib/runtime/phase-reuse-cache.ts",
+    "line": 213,
+    "column": 19,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "route_type: p.routeProfile || \"standard\","
+  },
+  {
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 368,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: ctx.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 368,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: ctx.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 481,
+    "column": 116,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./dee"
+  },
+  {
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 783,
+    "column": 116,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./deep-shield\")"
+  },
+  {
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 1873,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: ctx.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 1873,
+    "column": 23,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: ctx.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/session-replay-engine.ts",
+    "line": 65,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/session-replay-engine.ts",
+    "line": 65,
+    "column": 29,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: session.routeProfile,"
+  },
+  {
+    "file": "server/lib/runtime/system-evolution-hook.ts",
+    "line": 34,
+    "column": 37,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeType = (session?.routeProfile as string | null) ?? null;"
+  },
+  {
+    "file": "server/lib/runtime/types.ts",
+    "line": 55,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string;"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "line": 50,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "line": 84,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "line": 259,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: input.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "line": 259,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: input.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "line": 354,
+    "column": 5,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: input.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "line": 354,
+    "column": 25,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "routeProfile: input.routeProfile ?? null,"
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 43,
+    "column": 28,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "function deriveRouteFamily(routeProfile: string | null): string {"
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 44,
+    "column": 11,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "switch (routeProfile) {"
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 53,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "display",
+    "context": "default: return routeProfile ?? \"decision\";"
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 129,
+    "column": 9,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "const routeProfile = asString(ai.routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 129,
+    "column": 36,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeProfile = asString(ai.routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/output/artifact-for-session.ts",
+    "line": 130,
+    "column": 41,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeFamily = deriveRouteFamily(routeProfile);"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 80,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string,"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 90,
+    "column": 89,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile, lockedRouteFamily);"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 308,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string,"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 314,
+    "column": 81,
+    "name": "routeProfile",
+    "bucket": "guarded",
+    "context": "const effectiveRouteProfile = lockedRouteFamily != null ? lockedRouteFamily : routeProfile;"
+  },
+  {
+    "file": "server/lib/runtime/executors/phase-executor.ts",
+    "line": 692,
+    "column": 40,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const routeTypeForTiming = (session?.routeProfile as string | undefined) ?? \"standard\";"
+  },
+  {
+    "file": "server/lib/intelligence/behavioral-aggregator.ts",
+    "line": 67,
+    "column": 23,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const profile = s.routeProfile || \"unknown\";"
+  },
+  {
+    "file": "server/lib/benchmark/decision-trace-completeness.ts",
+    "line": 113,
+    "column": 34,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "typeof adaptiveIntelligence?.routeProfile === \"string\" ||"
+  },
+  {
+    "file": "server/lib/benchmark/runtime-report-extractor.ts",
+    "line": 53,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string | null;"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 36,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: string | null;"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 246,
+    "column": 21,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "function routeLabel(routeProfile: string | null): string {"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 255,
+    "column": 10,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 255,
+    "column": 30,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 255,
+    "column": 47,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 297,
+    "column": 94,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,"
+  },
+  {
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 309,
+    "column": 60,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "{ label: \"ROUTE\",            value: routeLabel(ctx.routeProfile), color: C.textMed },"
+  },
+  {
+    "file": "shared/public-mappings.ts",
+    "line": 88,
+    "column": 50,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "export function sanitizePhaseId(phaseId: string, routeProfile?: string): string {"
+  },
+  {
+    "file": "shared/public-mappings.ts",
+    "line": 89,
+    "column": 7,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "if (routeProfile === \"decision_override\" && PHASE_PUBLIC_NAMES_DECISION[phaseId]) {"
+  },
+  {
+    "file": "shared/public-mappings.ts",
+    "line": 174,
+    "column": 15,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "sanitized.routeProfile = sanitizeRouteProfile(sanitized.routeProfile as string | null | undefined);"
+  },
+  {
+    "file": "shared/public-mappings.ts",
+    "line": 174,
+    "column": 61,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "sanitized.routeProfile = sanitizeRouteProfile(sanitized.routeProfile as string | null | undefined);"
+  },
+  {
+    "file": "shared/public-mappings.ts",
+    "line": 232,
+    "column": 68,
+    "name": "routeProfile",
+    "bucket": "unguarded",
+    "context": "const sessionRouteProfile = (session as Record<string, unknown>).routeProfile as string | undefined;"
+  },
+  {
+    "file": "shared/schema.ts",
+    "line": 35,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile?: string;"
+  },
+  {
+    "file": "shared/schema.ts",
+    "line": 57,
+    "column": 3,
+    "name": "routeProfile",
+    "bucket": "construction",
+    "context": "routeProfile: text(\"route_profile\"),"
+  }
+]

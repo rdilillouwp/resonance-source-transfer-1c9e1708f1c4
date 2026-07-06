@@ -505,16 +505,27 @@ export function buildWithholdArtifact(internalReason?: WithholdReason): TaggedAr
 // the finalization-gate's healing pass uses to pick the published body
 // from its candidate pair (`publicDecisionOutput`, `synthesizedOutput`).
 //
-// Body selection is ALWAYS delegated to `truthIntegrityGate`
+// Body selection AT THIS BOUNDARY is delegated to `truthIntegrityGate`
 // (`shared/truth-integrity.ts`) — the canonical, deterministic
-// arbitration layer (Tasks #1149 / #1153 / #1168 / #1215). This closes
-// the dual-authority hole flagged in Task #1218: prior to this
-// consolidation the finalization-gate ran its own
+// arbitration layer (Tasks #1149 / #1153 / #1168 / #1215). This closed
+// the dual-authority hole flagged in Task #1218 for THIS specific pair of
+// candidates: prior to this consolidation the finalization-gate ran its own
 // `runArtifactDeliveryGate` + `selectFinalAnswerBySourceHierarchy`
 // ladder that picked "first approved wins" between candidates,
 // independently of the truth-integrity gate's claim-overlap
-// arbitration. After this consolidation the gate is the only place
-// that decides which candidate body wins.
+// arbitration.
+//
+// Task #2304 correction: `truthIntegrityGate` is NOT the sole authority for
+// the candidate bodies it receives here — both inputs may already have been
+// discarded/nulled/replaced upstream before reaching this wrapper (e.g.
+// `finalization-gate.ts`'s CANNED-NULL nulling of `synthesizedOutput`, its
+// audit-log rescue filters, and `final-answer-synthesizer.ts`'s repair-loop
+// discards). Those upstream sites now route their discard decisions through
+// `authorizeAnswerDiscard` (`shared/truth-integrity.ts`) — the same typed
+// `WithholdReasonCode` contract this gate's own withhold path uses — so "who
+// is allowed to discard a candidate answer body" is answerable from one
+// contract across all of them, even though this wrapper is not literally the
+// only code that ever discards a body before publication.
 //
 // Class deliverability + ADES diagnostic-leak detection remain
 // orthogonal safety filters that run AFTER the gate has chosen a body.

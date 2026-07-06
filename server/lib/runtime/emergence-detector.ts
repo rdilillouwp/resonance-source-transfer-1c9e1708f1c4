@@ -1,6 +1,29 @@
 import { storage } from "../../storage";
 import { createHash } from "crypto";
 import type { Session, PhaseExecution, AuditLog, SymbolExtraction, EmergentFunction } from "@shared/schema";
+import { resolveEffectiveRouteFamily } from "./phase-classification";
+
+/**
+ * Task #2304 — precedence-safe legacy `routeProfile` reader for emergence
+ * detection. `session.routeProfile` here holds legacy execution-DEPTH
+ * vocabulary ("full" | "creative" | ...), a different axis than the 5-family
+ * `SynthesisRouteFamily` model carried by `adaptiveIntelligence.lockedRouteFamily`.
+ * The only depth value the two axes overlap on is "creative"
+ * (`lockedRouteFamily === "symbolic_creative_platform"`). When
+ * `lockedRouteFamily` has locked the session to the creative family,
+ * that is authoritative over a stale `routeProfile` and is mapped back to
+ * the legacy "creative" token so existing comparisons stay correct. Any
+ * other locked family carries no legacy-depth equivalent, so the raw
+ * `session.routeProfile` remains the fallback signal for those cases.
+ */
+function resolveEffectiveRouteProfile(session: Session): string | null {
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
+  const effectiveFamily = ai ? resolveEffectiveRouteFamily(ai) : null;
+  if (effectiveFamily === "symbolic_creative_platform") {
+    return "creative";
+  }
+  return session.routeProfile ?? null;
+}
 
 const PHASE_MODULE_MAP: Record<string, string> = {
   "phase_1": "M1",
@@ -120,12 +143,14 @@ export function autoClassify(data: SessionData, conditions: string[]): { detecti
   }
 
   // J3 Behavioral
-  if (session.phaseRoute && session.routeProfile !== "full") {
+  // Task #2304: use precedence-resolved routeProfile so a locked
+  // symbolic_creative_platform family takes precedence over a stale legacy value.
+  if (session.phaseRoute && resolveEffectiveRouteProfile(session) !== "full") {
     return { detectionClass: "E3", registryBucket: "J3" };
   }
 
   // J5 Market
-  if (session.phaseRoute && session.routeProfile === "creative") {
+  if (session.phaseRoute && resolveEffectiveRouteProfile(session) === "creative") {
     return { detectionClass: "E5", registryBucket: "J5" };
   }
 
@@ -177,7 +202,8 @@ export function computeConfidenceScore(data: SessionData, ef: Partial<EmergentFu
 
   let systemImpact = 0;
   if (data.session.status === "hardlocked") systemImpact += 8;
-  if (data.session.phaseRoute && data.session.routeProfile !== "full") systemImpact += 4;
+  // Task #2304: precedence-resolved routeProfile (see resolveEffectiveRouteProfile).
+  if (data.session.phaseRoute && resolveEffectiveRouteProfile(data.session) !== "full") systemImpact += 4;
   if (data.auditLogs.some(l => l.action === "security_violation")) systemImpact += 3;
   const passedPhaseCount = data.phaseExecutions.filter(p => p.status === "passed").length;
   if (passedPhaseCount >= 15) systemImpact += 2;
@@ -266,7 +292,8 @@ export async function detectDiagnosticEvents(data: SessionData, allEFs: Emergent
   }
   
   // D6: Archetype Resonance Expansion
-  if (data.session.phaseRoute && data.session.routeProfile === "creative") {
+  // Task #2304: precedence-resolved routeProfile (see resolveEffectiveRouteProfile).
+  if (data.session.phaseRoute && resolveEffectiveRouteProfile(data.session) === "creative") {
     const p7 = phaseExecutions.find(p => p.phaseId === "phase_7");
     if (p7?.status === "passed") {
       matched.push("M51-ArchetypeResonance");

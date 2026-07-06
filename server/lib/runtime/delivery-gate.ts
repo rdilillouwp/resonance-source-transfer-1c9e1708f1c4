@@ -463,8 +463,13 @@ export function runDeliveryGate(params: {
     // Task #614: Belt-and-suspenders ethics refusal check for decision sessions.
     // On decision_ethics_tradeoff routes, refusal-style output must not be delivered even
     // through the decision output path. The route's fallback policy is embed_uncertainty.
-    // Use lockedRouteFamily as authoritative source; fall back to routeProfile for legacy sessions.
-    const isEthicsRoute = params.lockedRouteFamily === "decision_ethics_tradeoff" || params.routeProfile === "decision_ethics_tradeoff";
+    // Task #2304: lockedRouteFamily is authoritative when present; only fall back to
+    // routeProfile when lockedRouteFamily is absent. Previously this was an OR, which
+    // meant a stale routeProfile could force ethics-route enforcement even when
+    // lockedRouteFamily had authoritatively locked the session to a different family.
+    const isEthicsRoute = params.lockedRouteFamily != null
+      ? params.lockedRouteFamily === "decision_ethics_tradeoff"
+      : params.routeProfile === "decision_ethics_tradeoff";
     if (isEthicsRoute) {
       const ethicsRefusalPattern = containsEthicsRefusal(params.publicDecisionOutput);
       if (ethicsRefusalPattern) {
@@ -502,8 +507,11 @@ export function runDeliveryGate(params: {
     // On decision_ethics_tradeoff routes, refusal-style output must not be delivered.
     // The route's fallback policy is embed_uncertainty — not suppress or refuse.
     // The final-answer-resolver also performs this check; this gate provides a second layer.
-    // Use lockedRouteFamily as authoritative source; fall back to routeProfile for legacy sessions.
-    const isEthicsRouteSynth = params.lockedRouteFamily === "decision_ethics_tradeoff" || params.routeProfile === "decision_ethics_tradeoff";
+    // Task #2304: lockedRouteFamily is authoritative when present; only fall back to
+    // routeProfile when lockedRouteFamily is absent (see matching comment above).
+    const isEthicsRouteSynth = params.lockedRouteFamily != null
+      ? params.lockedRouteFamily === "decision_ethics_tradeoff"
+      : params.routeProfile === "decision_ethics_tradeoff";
     if (isEthicsRouteSynth) {
       const ethicsRefusalPattern = containsEthicsRefusal(primaryOutput);
       if (ethicsRefusalPattern) {

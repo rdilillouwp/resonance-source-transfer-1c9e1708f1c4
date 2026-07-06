@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
+import type { SynthesisRouteFamily } from "../../../shared/synthesis-failure";
 
 export type SharpeningRouteFamily =
   | "decision"
@@ -248,8 +249,53 @@ const CONCRETE_NEXT_MOVE_PATTERNS: RegExp[] = [
 // ──────────────────────────────────────────────────────────────────────────
 // Route family resolution.
 // ──────────────────────────────────────────────────────────────────────────
+// Task #2304: exhaustive, compiler-checked mapping for the 5 canonical
+// `SynthesisRouteFamily` values (shared/synthesis-failure.ts — the single
+// source of truth for the post-lock route-family vocabulary). This switch has
+// no `default` fallthrough for known union members; if a 6th canonical family
+// is ever added to `SynthesisRouteFamily` without updating this switch,
+// `_exhaustiveCheck`'s `never` typing makes `npx tsc --noEmit` fail instead of
+// silently defaulting to "general" enforcement. This only covers the 5
+// canonical values — legacy, non-canonical `routeProfile` strings (e.g.
+// "deep", "standard", partial/synonym variants) are handled separately by
+// `resolveRouteFamily()` below via the pre-existing heuristic ladder, which is
+// preserved for backward compatibility with those non-canonical inputs.
+function mapCanonicalRouteFamily(family: SynthesisRouteFamily): SharpeningRouteFamily {
+  switch (family) {
+    case "decision_ethics_tradeoff":
+      return "ethics_tradeoff";
+    case "symbolic_creative_platform":
+      return "philosophical";
+    case "research_analysis_evidence":
+      return "structured_uncertainty";
+    case "diagnostic_software_architecture":
+      return "decision";
+    case "personal_advisory_reflection":
+      return "personal_advisory";
+    default: {
+      const _exhaustiveCheck: never = family;
+      return _exhaustiveCheck;
+    }
+  }
+}
+
+const CANONICAL_ROUTE_FAMILIES: ReadonlySet<string> = new Set<SynthesisRouteFamily>([
+  "symbolic_creative_platform",
+  "decision_ethics_tradeoff",
+  "diagnostic_software_architecture",
+  "research_analysis_evidence",
+  "personal_advisory_reflection",
+]);
+
 export function resolveRouteFamily(routeProfile?: string | null): SharpeningRouteFamily {
   if (!routeProfile) return "general";
+  // Task #2304: when the input is exactly one of the 5 canonical
+  // SynthesisRouteFamily values (the authoritative post-lock vocabulary),
+  // route it through the exhaustive, compiler-checked switch above instead of
+  // the manual substring ladder.
+  if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {
+    return mapCanonicalRouteFamily(routeProfile as SynthesisRouteFamily);
+  }
   const lower = routeProfile.toLowerCase();
   if (lower === "decision_ethics_tradeoff" || lower.includes("ethics")) return "ethics_tradeoff";
   if (lower.includes("philosophical") || lower.includes("philosophy")) return "philosophical";

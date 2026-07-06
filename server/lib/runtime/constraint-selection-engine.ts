@@ -1,9 +1,10 @@
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { getMinimumCandidateCount, createInactiveMode } from "./inevitable-decision-mode";
-import { parseAtomicConstraints, type AtomicConstraint } from "./phase-classification";
+import { parseAtomicConstraints, type AtomicConstraint, resolveEffectiveRouteFamily } from "./phase-classification";
 import type { AdversarialInputAssessment } from "./types";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { storage } from "../../storage";
 import {
   type ConstraintCategory,
   type ConstraintSelectionCandidate,
@@ -987,6 +988,13 @@ function buildHardFailTrace(
   mode: SelectionStrictMode,
   decisionState: DecisionState,
   reason: string,
+  // Task #2304: authoritative post-lock route-family signal, resolved once by
+  // the caller (runConstraintSelectionEngine) via resolveEffectiveRouteFamily().
+  // Takes precedence over the legacy `decisionState.metadata?.routeProfile`
+  // signal, which may be stale post-lock. Undefined/null preserves prior
+  // behavior (falls back to routeProfile) for any call site that has not yet
+  // been updated to pass it.
+  effectiveRouteFamily?: string | null,
 ): ConstraintSelectionTrace {
   return {
     normalizedCandidates: [],
@@ -996,7 +1004,7 @@ function buildHardFailTrace(
     selectionReason: reason,
     collapseRisk: false,
     stabilityResult: { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: 0 },
-    routeAuthoritySource: decisionState.metadata?.routeProfile || null,
+    routeAuthoritySource: effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile || null),
     selectionRunCount: 0,
     globalRecomputeCount: decisionState.constraintSelection?.selectionTrace?.globalRecomputeCount ?? 0,
     strictOrFallbackMode: mode,
@@ -1050,6 +1058,24 @@ export async function runConstraintSelectionEngine(
   mode: SelectionStrictMode = "strict",
   adversarialInputAssessment?: AdversarialInputAssessment,
 ): Promise<{ constraintSelection: ConstraintSelection; confidenceAdjustment: number | null }> {
+  // Task #2304: resolve the authoritative post-lock route-family signal once, up
+  // front, so every routeAuthoritySource/PAR-check site below uses the same
+  // lockedRouteFamily-first precedence instead of independently reading the
+  // legacy `decisionState.metadata?.routeProfile` field. Falls back to null
+  // (preserving prior routeProfile-only behavior) if the session cannot be
+  // loaded or has no adaptiveIntelligence blob.
+  let effectiveRouteFamily: string | null = null;
+  try {
+    const session = await storage.getSession(sessionId);
+    if (session?.adaptiveIntelligence) {
+      effectiveRouteFamily = resolveEffectiveRouteFamily(
+        session.adaptiveIntelligence as Record<string, unknown>,
+      );
+    }
+  } catch {
+    // Fail closed to the legacy per-call routeProfile fallback (effectiveRouteFamily stays null).
+  }
+
   const extractedCandidates = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState, adversarialInputAssessment);
 
   // Task #1905 — emit adversarial_constraint_downgraded for every flagged candidate
@@ -1090,7 +1116,9 @@ export async function runConstraintSelectionEngine(
     // extractable constraint candidates, generate a minimal low-confidence
     // fallback from the user's input rather than cascading to INSUFFICIENT.
     // The fallback only supports advisory publication (max confidence = Low).
-    const _routeProfile = decisionState.metadata?.routeProfile ?? null;
+    // Task #2304: lockedRouteFamily is authoritative; only fall back to the
+    // legacy decisionState.metadata?.routeProfile signal when it is absent.
+    const _routeProfile = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);
     if (_routeProfile === "personal_advisory_reflection" && userInput && userInput.trim().length >= 10) {
       const _fallbackCandidate = _buildPersonalAdvisoryFallbackCandidate(userInput);
       const _fallbackReason = "Zero-candidate advisory fallback: derived from prompt (personal_advisory_reflection route, Fix C)";
@@ -1114,7 +1142,7 @@ export async function runConstraintSelectionEngine(
         reselectionReason: null,
         originalDominant: null,
         newDominant: null,
-        selectionTrace: buildHardFailTrace(mode, decisionState, _fallbackReason),
+        selectionTrace: buildHardFailTrace(mode, decisionState, _fallbackReason, effectiveRouteFamily),
       };
       return { constraintSelection: _fallbackSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
     }
@@ -1132,7 +1160,7 @@ export async function runConstraintSelectionEngine(
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
-      selectionTrace: buildHardFailTrace(mode, decisionState, hardFailReason),
+      selectionTrace: buildHardFailTrace(mode, decisionState, hardFailReason, effectiveRouteFamily),
     };
     return { constraintSelection: hardFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
@@ -1162,7 +1190,9 @@ export async function runConstraintSelectionEngine(
     // Task #1436 Fix C — underflow fallback for personal_advisory_reflection.
     // When zero valid candidates survive filtering on the personal advisory route,
     // generate a minimal derived fallback rather than cascading to INSUFFICIENT.
-    const _routeProfileU = decisionState.metadata?.routeProfile ?? null;
+    // Task #2304: lockedRouteFamily is authoritative; only fall back to the
+    // legacy decisionState.metadata?.routeProfile signal when it is absent.
+    const _routeProfileU = effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile ?? null);
     if (
       _routeProfileU === "personal_advisory_reflection" &&
       validCandidates.length === 0 &&
@@ -1192,7 +1222,7 @@ export async function runConstraintSelectionEngine(
         reselectionReason: null,
         originalDominant: null,
         newDominant: null,
-        selectionTrace: buildHardFailTrace(mode, decisionState, _fallbackReasonU),
+        selectionTrace: buildHardFailTrace(mode, decisionState, _fallbackReasonU, effectiveRouteFamily),
       };
       return { constraintSelection: _fallbackSelectionU, confidenceAdjustment: confidenceLabelToScore("Low") };
     }
@@ -1210,7 +1240,7 @@ export async function runConstraintSelectionEngine(
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
-      selectionTrace: buildHardFailTrace(mode, decisionState, underflowReason),
+      selectionTrace: buildHardFailTrace(mode, decisionState, underflowReason, effectiveRouteFamily),
     };
     return { constraintSelection: failSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
@@ -1282,7 +1312,7 @@ export async function runConstraintSelectionEngine(
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
-      selectionTrace: buildHardFailTrace(mode, decisionState, collapseFailReason),
+      selectionTrace: buildHardFailTrace(mode, decisionState, collapseFailReason, effectiveRouteFamily),
     };
     return { constraintSelection: failSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
@@ -1324,7 +1354,7 @@ export async function runConstraintSelectionEngine(
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
-      selectionTrace: buildHardFailTrace(mode, decisionState, extractUnderflowReason),
+      selectionTrace: buildHardFailTrace(mode, decisionState, extractUnderflowReason, effectiveRouteFamily),
     };
     return { constraintSelection: hardFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
@@ -1360,7 +1390,7 @@ export async function runConstraintSelectionEngine(
         selectionReason: "sole_candidate",
         collapseRisk,
         stabilityResult: { passed: true, candidateSetIdentical: true, winnerIdentical: true, runs: 1 },
-        routeAuthoritySource: decisionState.metadata?.routeProfile || null,
+        routeAuthoritySource: effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile || null),
         selectionRunCount: 1,
         globalRecomputeCount: 0,
         strictOrFallbackMode: mode,
@@ -1527,7 +1557,7 @@ export async function runConstraintSelectionEngine(
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
-      selectionTrace: buildHardFailTrace(mode, decisionState, capFailReason),
+      selectionTrace: buildHardFailTrace(mode, decisionState, capFailReason, effectiveRouteFamily),
     };
     return { constraintSelection: capFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
@@ -1556,7 +1586,7 @@ export async function runConstraintSelectionEngine(
         reselectionReason: null,
         originalDominant: null,
         newDominant: null,
-        selectionTrace: buildHardFailTrace(mode, decisionState, stabilityFailReason),
+        selectionTrace: buildHardFailTrace(mode, decisionState, stabilityFailReason, effectiveRouteFamily),
       };
       return { constraintSelection: hardFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
     } else {
@@ -1599,7 +1629,7 @@ export async function runConstraintSelectionEngine(
     selectionReason,
     collapseRisk,
     stabilityResult,
-    routeAuthoritySource: decisionState.metadata?.routeProfile || null,
+    routeAuthoritySource: effectiveRouteFamily != null ? effectiveRouteFamily : (decisionState.metadata?.routeProfile || null),
     selectionRunCount: 1,
     globalRecomputeCount: 0,
     strictOrFallbackMode: mode,

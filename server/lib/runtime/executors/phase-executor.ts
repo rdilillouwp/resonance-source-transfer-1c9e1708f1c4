@@ -80,9 +80,14 @@ export function buildPhasePrompt(
   routeProfile?: string,
   hardeningContextBlock?: string,
   tonePackagingFamilyHint?: string | null,
+  // Task #2304: authoritative post-lock route-family signal. Takes precedence
+  // over `routeProfile` (legacy, may be stale post-lock) when present. Callers
+  // that do not yet thread this through leave it `undefined`, in which case
+  // behavior is unchanged (falls back to the pre-existing `routeProfile` check).
+  lockedRouteFamily?: string | null,
 ): ModelMessage[] {
   const ambiguityResult = detectAmbiguity(userInput);
-  let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile);
+  let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile, lockedRouteFamily);
 
   // TASK #582: Inject SLFL hardening context block into system prompt when active rules exist.
   // This is a live enforcement injection — not telemetry — and must appear before the main prompt body.
@@ -301,12 +306,17 @@ function buildSystemPrompt(
   ambiguityResult?: AmbiguityDetectionResult,
   userInput?: string,
   routeProfile?: string,
+  // Task #2304: authoritative post-lock route-family signal — see buildPhasePrompt.
+  lockedRouteFamily?: string | null,
 ): string {
-  if (routeProfile === "decision_override") {
+  // Task #2304: lockedRouteFamily is authoritative when present; only fall back
+  // to the legacy routeProfile signal when it is absent.
+  const effectiveRouteProfile = lockedRouteFamily != null ? lockedRouteFamily : routeProfile;
+  if (effectiveRouteProfile === "decision_override") {
     return buildDecisionOverrideSystemPrompt(phase) + "\n" + NON_DISCLOSURE_LAYER;
   }
 
-  if (routeProfile === "decision_ethics_tradeoff") {
+  if (effectiveRouteProfile === "decision_ethics_tradeoff") {
     const ethicsPrompt = buildEthicsSystemPrompt(phase);
     if (ambiguityResult?.detected) {
       return ethicsPrompt + "\n" + buildFrdrSystemConstraint(ambiguityResult) + "\n" + NON_DISCLOSURE_LAYER;

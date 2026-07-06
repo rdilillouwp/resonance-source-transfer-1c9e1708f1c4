@@ -33,6 +33,7 @@ import {
   assertTerminalOutcomeReasonCodeForWrite,
 } from "../../../shared/terminal-outcome";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
+import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
 import {
   type TrustInputs,
   type ExecutionCoverage,
@@ -691,6 +692,16 @@ export async function persistCanonicalTerminalState(
       // fall through to _stdSanitized (the correct published body) and allows the audit-log
       // rescue path to evaluate clean content channels.
       if (_synthSanitized && isCannedNoUsableAnswerEnvelope(_synthSanitized)) {
+        // Task #2304: route this discard through the canonical block-reason
+        // contract. The detection logic (isCannedNoUsableAnswerEnvelope) is
+        // unchanged and remains the input signal — this call only stamps the
+        // discard with a typed, attributable reason so it is no longer an
+        // out-of-band authority independent of shared/truth-integrity.ts.
+        authorizeAnswerDiscard(
+          "no_viable_candidate",
+          "finalization-gate:canned-null",
+          `session=${sessionId} bodyLen=${_synthSanitized.length}`,
+        );
         console.log(
           `[CANNED-NULL][P0] session=${sessionId}: synthesizedOutput is the canned "no usable answer" ` +
           `envelope (${_synthSanitized.length} chars) — nulling before downstream gates to prevent ` +
@@ -2512,6 +2523,14 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
   // isCannedNoUsableAnswerEnvelope (checked above) already filters out canned stubs regardless
   // of length; this floor only guards against trivially short non-canned phase outputs.
   if (rescued.length < 300 || containsNonDeliverableArtifact(rescued) !== null) {
+    // Task #2304: route this discard through the canonical block-reason
+    // contract. Detection logic (length floor / non-deliverable-artifact
+    // check) is unchanged and remains the input signal.
+    authorizeAnswerDiscard(
+      "no_viable_candidate",
+      "finalization-gate:audit-log-rescue",
+      `bodyLen=${rescued.length} nonDeliverable=${containsNonDeliverableArtifact(rescued) !== null}`,
+    );
     return { rescued, isSubstantive: false };
   }
   // Task #1895 — Rescue cop-out gate: reject AI refusal / cop-out bodies before
@@ -2520,6 +2539,14 @@ export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefin
   // answer. The session must fail cleanly rather than publishing a non-answer.
   const refusalResult = detectRefusal(rescued);
   if (refusalResult.isRefusal) {
+    // Task #2304: route this discard through the canonical block-reason
+    // contract. Detection logic (detectRefusal) is unchanged and remains the
+    // input signal.
+    authorizeAnswerDiscard(
+      "no_viable_candidate",
+      "finalization-gate:audit-log-rescue",
+      `refusal_language_detected: ${refusalResult.matchedPatterns[0] ?? "unknown"}`,
+    );
     return {
       rescued,
       isSubstantive: false,

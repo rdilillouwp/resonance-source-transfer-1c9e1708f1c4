@@ -158,6 +158,55 @@ export type WithholdReasonCode =
   | "agreement_decision_withhold"
   | "banned_after_rewrite";
 
+/**
+ * Task #2304 — canonical answer-delivery block-reason contract.
+ *
+ * Before Task #2304, three independent modules could each discard, null,
+ * replace, or downgrade a synthesized candidate answer body on their own
+ * criteria: `final-answer-synthesizer.ts`'s adversarial/repair-loop logic,
+ * this file's `truthIntegrityGate` withhold path, and
+ * `finalization-gate.ts`'s canned-envelope nulling ("CANNED-NULL") and
+ * audit-log rescue filters. `truthIntegrityGate` already claimed (in
+ * `ades-containment.ts` comments) to be the "sole authority", but that claim
+ * did not hold — the other two sites acted independently and upstream of it.
+ *
+ * `authorizeAnswerDiscard` is the single typed checkpoint every discard site
+ * must call before acting. It does not change *when* a site decides to
+ * discard/null/replace/downgrade a body — each site keeps its own detection
+ * logic (adversarial content, refusal language, canned-envelope match,
+ * length/artifact floors, etc.) as an *input* to this call. What it adds is
+ * a canonical, attributable record: a typed `WithholdReasonCode`, the calling
+ * site's identity, and (optionally) a free-text detail string for logs. This
+ * makes "who is allowed to discard a candidate answer, and why" answerable
+ * from one place instead of three independently-evolving ones, and gives the
+ * structural scanner (`scripts/audits/`) a single call-site pattern to grep
+ * for when proving exhaustive coverage of the answer-discard defect class.
+ *
+ * `site` should be a short, stable, human-readable identifier of the calling
+ * location (e.g. `"finalization-gate:canned-null"`,
+ * `"finalization-gate:audit-log-rescue"`, `"truth-integrity:gate-withhold"`)
+ * — stable across refactors so audit logs and the scanner's checked-in site
+ * list stay meaningful over time.
+ */
+export interface AnswerDiscardAuthorization {
+  authorized: true;
+  reasonCode: WithholdReasonCode;
+  site: string;
+  detail?: string;
+}
+
+export function authorizeAnswerDiscard(
+  reasonCode: WithholdReasonCode,
+  site: string,
+  detail?: string,
+): AnswerDiscardAuthorization {
+  console.log(
+    `[ANSWER-DISCARD-AUTHORITY] site=${site} reasonCode=${reasonCode}` +
+    (detail ? ` detail=${detail}` : ""),
+  );
+  return { authorized: true, reasonCode, site, detail };
+}
+
 /** Block A — agreement classes from claim-overlap arbitration. */
 export type AgreementType = "strong" | "partial" | "none";
 

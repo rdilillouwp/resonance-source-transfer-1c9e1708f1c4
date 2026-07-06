@@ -5,7 +5,7 @@ import { PROVIDER_DEFAULT_MODELS } from "./providers";
 import { OPENAI_MINI_MODEL, ANTHROPIC_DEFAULT_MODEL } from "./providers/model-defaults";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
-import { truthIntegrityGate } from "@shared/truth-integrity";
+import { truthIntegrityGate, authorizeAnswerDiscard } from "@shared/truth-integrity";
 import { isMutationTraceEnabled, recordMutationTrace, diffSectionHeaders } from "./mutation-tracer";
 
 // Task #856: AsyncLocalStorage-backed receipt aggregator. Every callSynthesis
@@ -5604,13 +5604,25 @@ async function attemptReducedSynthesis(
         if (onlySoftFailures && output.trim().length >= minLen) {
           console.log(`[SYNTHESIS] Reduced: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length}`);
         } else {
+          authorizeAnswerDiscard(
+            "repair_drift",
+            "final-answer-synthesizer:attemptReducedSynthesis",
+            `failureReasons=${quality.failureReasons.join(",")}`,
+          );
           return null;
         }
       }
     }
   }
 
-  if (output.trim().length < minLen) return null;
+  if (output.trim().length < minLen) {
+    authorizeAnswerDiscard(
+      "coherence_floor",
+      "final-answer-synthesizer:attemptReducedSynthesis",
+      `len=${output.trim().length} minLen=${minLen}`,
+    );
+    return null;
+  }
 
   return {
     output,
@@ -5662,13 +5674,25 @@ async function attemptFallbackSynthesis(
         if (onlySoftFailures && output.trim().length >= minLen) {
           console.log(`[SYNTHESIS] Fallback: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length}`);
         } else {
+          authorizeAnswerDiscard(
+            "repair_drift",
+            "final-answer-synthesizer:attemptFallbackSynthesis",
+            `failureReasons=${quality.failureReasons.join(",")}`,
+          );
           return null;
         }
       }
     }
   }
 
-  if (output.trim().length < minLen) return null;
+  if (output.trim().length < minLen) {
+    authorizeAnswerDiscard(
+      "coherence_floor",
+      "final-answer-synthesizer:attemptFallbackSynthesis",
+      `len=${output.trim().length} minLen=${minLen}`,
+    );
+    return null;
+  }
 
   return {
     output,
@@ -5715,17 +5739,34 @@ async function attemptFailsafeSynthesis(
   if (!quality.pass) {
     if (!quality.prohibitedContentPass || !quality.rawPhaseLeakPass) {
       console.log(`[SYNTHESIS] Failsafe: critical quality failure (${quality.failureReasons.join(", ")}), rejecting`);
+      authorizeAnswerDiscard(
+        "internal_contradiction",
+        "final-answer-synthesizer:attemptFailsafeSynthesis",
+        `failureReasons=${quality.failureReasons.join(",")}`,
+      );
       return null;
     }
     if (output.trim().length >= minLen) {
       console.log(`[SYNTHESIS] Failsafe: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length} — failsafe permissive mode`);
     } else {
       console.log(`[SYNTHESIS] Failsafe: quality failure + below min length (${quality.failureReasons.join(", ")}), len=${output.trim().length}, rejecting`);
+      authorizeAnswerDiscard(
+        "coherence_floor",
+        "final-answer-synthesizer:attemptFailsafeSynthesis",
+        `failureReasons=${quality.failureReasons.join(",")} len=${output.trim().length} minLen=${minLen}`,
+      );
       return null;
     }
   }
 
-  if (output.trim().length < minLen) return null;
+  if (output.trim().length < minLen) {
+    authorizeAnswerDiscard(
+      "coherence_floor",
+      "final-answer-synthesizer:attemptFailsafeSynthesis",
+      `len=${output.trim().length} minLen=${minLen}`,
+    );
+    return null;
+  }
 
   return {
     output,
@@ -10220,7 +10261,17 @@ export function applySynthesisCandidateContract(result: SynthesisResult, input: 
   // Boilerplate is the one class we actively block from being forwarded.
   // The resolver's existing fall-through to the canonical withhold envelope
   // then runs unchanged, with the attribution recorded here.
+  // Task #2304 — this is an independent answer-discard decision (a
+  // synthesized candidate is being blocked here on this module's own
+  // verdict, before the canonical resolver ever sees it), so it must be
+  // authorized through the single canonical contract rather than silently
+  // zeroing `synthesizedOutput` on this module's own authority.
   if (verdict.failureClass === "boilerplate_abstain_generated") {
+    authorizeAnswerDiscard(
+      "repair_drift",
+      "final-answer-synthesizer:applySynthesisCandidateContract",
+      `failureClass=${verdict.failureClass} detail=${verdict.failureDetail ?? ""}`,
+    );
     return {
       ...result,
       synthesizedOutput: "",

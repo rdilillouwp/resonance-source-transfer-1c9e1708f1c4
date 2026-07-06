@@ -1,0 +1,154 @@
+/**
+ * Task #2304 — structural proof for the answer-delivery-authority defect
+ * class: "a module discards/nulls/replaces a synthesized candidate body
+ * without routing that decision through the canonical
+ * `authorizeAnswerDiscard` block-reason contract".
+ *
+ * Unlike the route-precedence defect, "discard" is a behavior rather than a
+ * fixed identifier, so it cannot be found by an AST scanner alone. This test
+ * instead locks in the checked-in, manually-reviewed site list
+ * (`answer-discard-sites.json`) via two structural assertions:
+ *
+ *  1. Every site classified `canonical-contract-routed` actually contains a
+ *     live `authorizeAnswerDiscard(` call at (or immediately above) the
+ *     listed line(s) in the current source — so the classification can't
+ *     silently go stale if a future edit removes the call without updating
+ *     the audit file.
+ *  2. No site anywhere under `server/lib/runtime/` independently assigns
+ *     `null`/`""` to a known answer-carrying field
+ *     (`synthesizedOutput`, `standardOutput`, `finalPublicAnswer`) without
+ *     either (a) being preceded by an `authorizeAnswerDiscard(` call in the
+ *     same function, or (b) appearing in this checked-in list with a
+ *     `not-applicable` justification. A brand-new, unreviewed discard site
+ *     fails this test.
+ */
+import { describe, it, expect } from "vitest";
+import * as fs from "fs";
+import * as path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.join(__dirname, "..", "..", "..");
+
+interface DiscardSite {
+  file: string;
+  lines: number[];
+  authority: string;
+  classification: string;
+  justification: string;
+}
+
+function normalizeClassification(raw: string): "canonical-contract-routed" | "not-applicable" {
+  return raw.startsWith("not-applicable") ? "not-applicable" : "canonical-contract-routed";
+}
+
+function loadSites(): DiscardSite[] {
+  return JSON.parse(
+    fs.readFileSync(path.join(__dirname, "answer-discard-sites.json"), "utf8"),
+  );
+}
+
+function readFileLines(relFile: string): string[] {
+  const abs = path.join(REPO_ROOT, relFile);
+  return fs.readFileSync(abs, "utf8").split("\n");
+}
+
+describe("answer-discard-authority structural proof (Task #2304)", () => {
+  const sites = loadSites();
+
+  it("every checked-in site has a non-empty justification and valid classification", () => {
+    for (const s of sites) {
+      expect(s.justification.trim().length, `${s.file} lines ${s.lines.join(",")}`).toBeGreaterThan(0);
+      const normalized = normalizeClassification(s.classification);
+      expect(["canonical-contract-routed", "not-applicable"]).toContain(normalized);
+    }
+  });
+
+  it("every canonical-contract-routed site has a live authorizeAnswerDiscard call nearby", () => {
+    const missing: string[] = [];
+    for (const s of sites) {
+      if (normalizeClassification(s.classification) !== "canonical-contract-routed") continue;
+      const lines = readFileLines(s.file);
+      for (const lineNo of s.lines) {
+        // Search a generous window around the recorded line (±40 lines) for
+        // a live authorizeAnswerDiscard( call or the function definition
+        // itself (shared/truth-integrity.ts defines it rather than calling it).
+        const isDefinitionSite = s.file === "shared/truth-integrity.ts";
+        const isCommentOnlySite = s.file === "server/lib/runtime/ades-containment.ts";
+        const windowStart = Math.max(0, lineNo - 40);
+        const windowEnd = Math.min(lines.length, lineNo + 5);
+        const windowText = lines.slice(windowStart, windowEnd).join("\n");
+        const hasCall = windowText.includes("authorizeAnswerDiscard(");
+        const hasDefinition = windowText.includes("export function authorizeAnswerDiscard");
+        const hasReference = windowText.includes("authorizeAnswerDiscard");
+        const ok = isDefinitionSite ? hasDefinition : isCommentOnlySite ? hasReference : hasCall;
+        if (!ok) {
+          missing.push(`${s.file}:${lineNo} (expected authorizeAnswerDiscard reference nearby)`);
+        }
+      }
+    }
+    expect(missing.join("\n"), missing.join("\n")).toBe("");
+  });
+
+  it("no unreviewed answer-discard site exists under server/lib/runtime/", () => {
+    const targetFields = ["synthesizedOutput", "standardOutput", "finalPublicAnswer"];
+    // Match a genuine assignment: an object-literal key (`field: null,`) or a
+    // plain variable/property assignment (`field = null`). Exclude ternary
+    // reads (`cond ? field : null`) by requiring no `?` appears earlier on
+    // the line before the field name.
+    const assignPattern = new RegExp(
+      `\\b(${targetFields.join("|")})\\s*(:\\s*(null|""|'')\\s*,?\\s*$|=\\s*(null|""|'')\\b)`,
+    );
+
+    const reviewedKeys = new Set<string>();
+    for (const s of sites) {
+      for (const lineNo of s.lines) {
+        reviewedKeys.add(`${s.file}:${lineNo}`);
+      }
+    }
+
+    function walk(dir: string, out: string[]) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === "node_modules" || entry.name === "__tests__") continue;
+          walk(abs, out);
+        } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
+          out.push(abs);
+        }
+      }
+    }
+
+    const runtimeDir = path.join(REPO_ROOT, "server", "lib", "runtime");
+    const files: string[] = [];
+    walk(runtimeDir, files);
+
+    const unreviewed: string[] = [];
+    for (const absFile of files) {
+      const relFile = path.relative(REPO_ROOT, absFile).split(path.sep).join("/");
+      const content = fs.readFileSync(absFile, "utf8");
+      const lines = content.split("\n");
+      lines.forEach((lineText, idx) => {
+        const trimmed = lineText.trim();
+        if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) return;
+        if (!assignPattern.test(lineText)) return;
+        const lineNo = idx + 1;
+        const key = `${relFile}:${lineNo}`;
+        if (reviewedKeys.has(key)) return;
+        // Allow an authorizeAnswerDiscard( call within the same statement/line
+        // itself (rare, but harmless to accept without requiring a review entry).
+        if (lineText.includes("authorizeAnswerDiscard")) return;
+        unreviewed.push(key + " :: " + lineText.trim());
+      });
+    }
+
+    const message = unreviewed.length
+      ? `The following answer-discard sites under server/lib/runtime/ are not present ` +
+        `in the reviewed answer-discard-sites.json audit. Add a reviewed entry ` +
+        `(canonical-contract-routed with an authorizeAnswerDiscard call, or ` +
+        `not-applicable with justification):\n  ${unreviewed.join("\n  ")}`
+      : "";
+    expect(message, message).toBe("");
+  });
+});

@@ -1047,9 +1047,25 @@ export function buildDeepShieldPrompt(
   routeProfile?: string,
   domainFamily?: DomainRouteFamily | null,
   adversarialContext?: string,
+  // Task #2304: authoritative post-lock route-family signal. When present, this
+  // takes precedence over both `routeProfile` (legacy, may be stale post-lock)
+  // and `domainFamily` (a narrower ethics-only classifier signal). Callers that
+  // do not yet thread `lockedRouteFamily` through leave this `undefined`, in
+  // which case behavior is unchanged (falls back to the pre-existing
+  // `routeProfile`/`domainFamily` OR-check below).
+  lockedRouteFamily?: string | null,
 ): ModelMessage[] {
-  const isDecisionOverride = routeProfile === "decision_override";
-  const isEthicsTradeoff = routeProfile === "decision_ethics_tradeoff" || domainFamily === "decision_ethics_tradeoff";
+  // Task #2304: precedence order is lockedRouteFamily > routeProfile > domainFamily.
+  // Previously `routeProfile === X || domainFamily === X` meant a stale routeProfile
+  // or domainFamily could each independently force ethics/decision-override behavior
+  // even when the authoritative post-lock family disagreed. When lockedRouteFamily is
+  // present it is used exclusively; the OR-fallback only runs when it is absent.
+  const isDecisionOverride = lockedRouteFamily != null
+    ? lockedRouteFamily === "decision_override"
+    : routeProfile === "decision_override";
+  const isEthicsTradeoff = lockedRouteFamily != null
+    ? lockedRouteFamily === "decision_ethics_tradeoff"
+    : routeProfile === "decision_ethics_tradeoff" || domainFamily === "decision_ethics_tradeoff";
   const prompt = isEthicsTradeoff
     ? (ETHICS_TRADEOFF_PROMPTS[phase.id] ?? getPromptForPhase(phase.id, userInput))
     : getPromptForDomain(phase.id, domainFamily, userInput);
