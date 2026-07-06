@@ -1,0 +1,90 @@
+I would not accept the informal findings.
+
+Not because they’re useless—they’re actually valuable—but because they immediately create anchoring bias.
+
+Notice what already happened:
+
+It volunteered:
+
+* #1058
+* #1631
+* #1661
+* #2257
+* #2258
+* #2269
+
+But it immediately admits:
+
+“That’s informal and not citation-complete.”
+
+That’s exactly how bad assumptions get baked into later work.
+
+⸻
+
+I would answer this:
+
+Proceed with Task #2305.
+Do not spend time presenting informal findings.
+The purpose of #2305 is to establish the historical truth, not provide likely answers.
+I do not want preliminary conclusions because they create confirmation bias.
+Treat every prior task, commit, and claimed invariant as untrusted until verified.
+Your deliverable is a forensic audit with evidence.
+Every conclusion must be supported by:
+- task number
+- commit(s)
+- code before
+- code after
+- current HEAD comparison
+- supporting tests (if any)
+If evidence is insufficient, the correct conclusion is:
+"Unable to determine."
+Do not infer.
+Do not speculate.
+Do not optimize for finding regressions.
+Optimize for proving what actually happened.
+The goal of #2305 is to establish the complete lineage of terminal/publication authority, determine whether each claimed invariant was actually achieved, and identify exactly where any regressions or incomplete implementations entered the history.
+
+⸻
+
+One thing I would add to #2305 that I think is extremely important
+
+Right now it’s asking:
+
+Was it incomplete?
+Was it regressed?
+
+I would add a third forensic requirement:
+
+Was the task incorrectly certified as complete?
+
+That’s different.
+
+Imagine this timeline:
+
+Task 1631
+Claims:
+✔ Canonical terminal writer established
+Reality:
+Three bypasses still existed.
+↓
+Nobody noticed.
+↓
+Six months later another bug appears.
+
+That’s not a regression.
+
+That’s not technical debt.
+
+That’s a false completion claim.
+
+Those need to be identified because they tell you where your engineering process failed, not just where the code failed.
+
+So I’d add a fifth classification:
+
+* Original implementation incomplete
+* Later regression
+* Intentional technical debt
+* False positive audit
+* Completion claim unsupported by repository state at merge
+
+That last category is something I don’t think you’ve been explicitly tracking, and based on everything you’ve shown me over the last few months, it’s important enough that I’d want it distinguished from an ordinary incomplete implementation.
