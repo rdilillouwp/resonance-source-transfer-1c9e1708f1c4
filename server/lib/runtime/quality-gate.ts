@@ -10,12 +10,12 @@ import {
 /**
  * Task #2230 (WS4) — when the quality-gate evaluator itself cannot complete
  * (provider error after a bounded transient retry, or an unparseable response),
- * the gate does NOT silently return a clean pass. It returns `passed: true`
- * (the body is not hard-blocked — downstream canonical/Core-Read validators
- * remain authoritative) BUT carries this `degradedEvaluation` marker so the
- * caller records a `degradedSubsystems.qualityGate` entry. The finalization gate
- * treats any degraded subsystem as structurally degraded → the session is
- * delivered as advisory (downgrade), never certified. The quality gate could
+ * the gate does NOT silently return a clean pass. It returns `passed: false`
+ * (the evaluator failed, so quality is unmeasured — the session must not be
+ * certified) AND carries this `degradedEvaluation` marker so the caller can
+ * distinguish an evaluator failure from a content-based failure. The finalization
+ * gate treats `qualityGate.passed === false` as a structurally degraded signal
+ * and downgrades the session to advisory, never certified. The quality gate could
  * not measure quality, so certification is dishonest.
  */
 export interface QualityGateDegradedEvaluation {
@@ -34,6 +34,14 @@ export interface QualityGateResult {
   outputModified?: boolean;
   /** Set only when the evaluator could not complete (see type doc above). */
   degradedEvaluation?: QualityGateDegradedEvaluation;
+  /**
+   * Set when the evaluator itself failed (provider error or unparseable response).
+   * Callers use this to distinguish an evaluator failure from a content-based
+   * failure so they can apply the correct severity (required vs. functional).
+   * Value is always "evaluator_response_unparseable" for parse failures, or the
+   * transient-error-classifier reason string for provider errors.
+   */
+  failureReason?: string;
   checksRun: {
     contradictions: boolean;
     synthesisAlignment: boolean;
@@ -198,23 +206,24 @@ export async function runQualityGate(
     outputReuseResistance: false,
     ...emptyHardChecks,
   };
-  // Task #2230 (WS4): when the evaluator itself cannot complete, do NOT return a
-  // silent pass. Return passed:true (body not hard-blocked — downstream canonical
-  // validators remain authoritative) with a degradedEvaluation marker so the
-  // caller records a degraded subsystem → the finalization gate downgrades the
-  // session to advisory rather than certifying an unmeasured answer.
+  // Task #2230 (WS4) / Task #2312 fix: when the evaluator itself cannot complete,
+  // do NOT return a silent pass. Return passed:false (quality is unmeasured —
+  // the session must not be certified) with a degradedEvaluation marker AND a
+  // failureReason so the caller can apply "required" severity to distinguish
+  // evaluator failures from content-based failures.
   const makeDegraded = (
     reason: string,
     errorClass: CheckErrorClass,
     attempts: number,
   ): QualityGateResult => ({
-    passed: true,
+    passed: false,
     issues: [
       `Quality gate evaluator could not complete (${reason}) — recorded as degraded evaluation; certification blocked`,
     ],
     hardValidationFailures: [],
     checksRun: degradedChecksRun,
     degradedEvaluation: { errorClass, recommendedAction: "degrade", reason, attempts },
+    failureReason: reason,
   });
 
   const consequencesOn = featureFlags.failedChecksConsequencesV1;

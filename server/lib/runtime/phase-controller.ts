@@ -2091,7 +2091,7 @@ Return ONLY the question text, nothing else.`,
       await storage.createAuditLog({
         sessionId,
         action: "quality_gate_result",
-        details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, hardValidationFailures: preGateResult.hardValidationFailures, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
+        details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, hardValidationFailures: preGateResult.hardValidationFailures, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified, ...(preGateResult.failureReason ? { failureReason: preGateResult.failureReason } : {}) },
       });
       if (!preGateResult.passed && preGateResult.refinedOutput) {
         // BASELINE PROTECTION (non-negotiable — do NOT revert):
@@ -2108,6 +2108,24 @@ Return ONLY the question text, nothing else.`,
           reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
           timestamp: Date.now(),
         });
+      } else if (!preGateResult.passed && preGateResult.failureReason) {
+        // Task #2312 fix: evaluator could not complete (provider error after bounded
+        // transient retry, or unparseable response). Quality is unmeasured — the session
+        // must not be certified. Use "required" severity (stricter than a content failure)
+        // so the finalization gate definitively blocks certification on an unmeasured answer.
+        const de = preGateResult.degradedEvaluation;
+        const deDetail = de
+          ? ` after ${de.attempts} attempt(s)`
+          : "";
+        await patchAdaptiveIntelligence(sessionId, {
+          qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
+        });
+        await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "qualityGate", {
+          degraded: true,
+          severity: "required",
+          reason: `Quality gate evaluator degraded (${preGateResult.failureReason})${deDetail} — could not measure quality; certification blocked`,
+          timestamp: Date.now(),
+        });
       } else if (!preGateResult.passed) {
         await patchAdaptiveIntelligence(sessionId, {
           qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
@@ -2116,21 +2134,6 @@ Return ONLY the question text, nothing else.`,
           degraded: true,
           severity: "functional",
           reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
-          timestamp: Date.now(),
-        });
-      } else if (preGateResult.degradedEvaluation) {
-        // Task #2230 (WS4): the quality-gate evaluator could not complete
-        // (provider error after a bounded transient retry, or an unparseable
-        // response). The body is NOT hard-blocked (downstream canonical
-        // validators remain authoritative), but an answer whose quality could
-        // not be measured must not be certified. Record a degraded subsystem so
-        // the finalization gate treats the session as structurally degraded and
-        // downgrades it to advisory rather than certifying an unmeasured answer.
-        const de = preGateResult.degradedEvaluation;
-        await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "qualityGate", {
-          degraded: true,
-          severity: "required",
-          reason: `Quality gate evaluator degraded (${de.reason}) after ${de.attempts} attempt(s) — could not measure quality; certification blocked`,
           timestamp: Date.now(),
         });
       }
