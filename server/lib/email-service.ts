@@ -461,7 +461,7 @@ export async function sendCompletionNotification(
   }
   const isWithheldOutcome = publicationState === "withheld";
   const isFailedOutcome = publicationState === "failed";
-  const isCertifiedOutcome = publicationState === "certified" || publicationState === "grounded_certified";
+  const isCertifiedOutcome = publicationState === "certified";
   const isAdvisoryOutcome = publicationState === "advisory";
 
   const isSuccess = effectiveStatus === "completed" && !isWithheldOutcome && !isFailedOutcome;

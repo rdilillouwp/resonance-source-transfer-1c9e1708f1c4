@@ -156,7 +156,7 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "sessions", column: "publication_recovery_triggered" },
   // Shareable certified records org gate (migration 0080)
   { table: "organizations", column: "allow_share_certified_records" },
-  // Task #1926: Web evidence snapshot for grounded_certified promotion (migration 0083)
+  // migration 0083: web evidence snapshot column (retained in DB schema)
   { table: "sessions", column: "web_evidence_snapshot" },
   // Task #2029: Email OTP step-up gate for credential-escalation ops (migration 0084)
   { table: "accounts", column: "sensitive_op_challenge" },

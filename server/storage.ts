@@ -236,9 +236,6 @@ function assertCanonicalCombination(
  * only permitted publication-label changes are:
  *   - idempotent same-state re-writes;
  *   - strictly-pessimistic downgrades to `failed` / `withheld`;
- *   - the evidence-backed `certified` → `grounded_certified` promotion (only when
- *     the caller explicitly opts in via `allowGroundedPromotion` and the current
- *     committed state is `certified`).
  *
  * A currently-absent (null / unrecognized) publication state is faithful-
  * reconstruction territory: the repair scanner and legacy fallback derive the
@@ -255,7 +252,6 @@ function assertPublicationWriteAllowed(args: {
   currentStatus: string | null | undefined;
   currentPublicationState: string | null | undefined;
   targetPublicationState: string;
-  allowGroundedPromotion?: boolean;
 }): void {
   const {
     context,
@@ -263,7 +259,6 @@ function assertPublicationWriteAllowed(args: {
     currentStatus,
     currentPublicationState,
     targetPublicationState,
-    allowGroundedPromotion,
   } = args;
 
   const targetCanonical = mapColumnToCanonicalPublicationState(targetPublicationState);
@@ -300,15 +295,6 @@ function assertPublicationWriteAllowed(args: {
     return;
   }
 
-  // Evidence-backed certified → grounded_certified promotion (opt-in only).
-  if (
-    allowGroundedPromotion === true &&
-    currentCanonical === "certified" &&
-    targetCanonical === "grounded_certified"
-  ) {
-    return;
-  }
-
   // Strictly-pessimistic downgrade to a suppressed terminal state.
   if (targetCanonical === "failed" || targetCanonical === "withheld") {
     return;
@@ -317,8 +303,7 @@ function assertPublicationWriteAllowed(args: {
   throw new Error(
     `[PUBLICATION-WRITE-GUARD][${context}] session ${sessionId}: refusing to change committed ` +
       `terminal publication state '${currentCanonical}' → '${targetCanonical}' (status='${currentStatus}'). ` +
-      `Only an idempotent same-state re-write, a pessimistic downgrade to failed/withheld, or the ` +
-      `certified→grounded_certified promotion is permitted once a session is terminal.`,
+      `Only an idempotent same-state re-write or a pessimistic downgrade to failed/withheld is permitted once a session is terminal.`,
   );
 }
 
@@ -626,18 +611,6 @@ export interface IStorage {
      *  failed so the assertion at the storage boundary also enforces the invariant. */
     extractionFailed?: boolean;
   }): Promise<PublicationStateWriteReceipt>;
-  /**
-   * Task #1926 — web grounding promotion writer.
-   * Upgrades a "certified" session to "grounded_certified" and stores
-   * the web evidence snapshot. Called only from the finalization gate
-   * after a successful web grounding attempt. Bypasses the complex guards
-   * in updateSessionPublicationState intentionally — the promotion is a
-   * direct targeted upgrade of an already-certified session.
-   */
-  updateSessionWebGrounding(
-    sessionId: number,
-    evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }>,
-  ): Promise<void>;
   /**
    * Task #2215 — Additive capability composition. Persists the auditable
    * MergedCapabilityDocument to its dedicated `merged_capability_document`
@@ -4278,40 +4251,6 @@ export class DatabaseStorage implements IStorage {
       publicationReasonCode: fields.publicationReasonCode,
       synthValidationState: fields.synthValidationState,
     };
-  }
-
-  async updateSessionWebGrounding(
-    sessionId: number,
-    evidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }>,
-  ): Promise<void> {
-    // Task #2227 (Step 1) — terminal-lock guard for the grounded_certified
-    // promotion. This is the ONE side door allowed to advance a committed
-    // terminal state, and only in the narrow certified→grounded_certified
-    // direction with evidence (opt-in via allowGroundedPromotion). The guard
-    // rejects the promotion when the session is not currently certified, so a
-    // race that already downgraded the session to advisory/withheld/failed can
-    // never be re-labelled grounded_certified. (This is the intentional
-    // assertValidPublicationOutcome-bypass path — resonance-005 — so we add a
-    // narrow precondition here rather than the full outcome assertion.)
-    const [_wgRow] = await db
-      .select({ status: sessions.status, publicationState: sessions.publicationState })
-      .from(sessions)
-      .where(eq(sessions.id, sessionId));
-    assertPublicationWriteAllowed({
-      context: `updateSessionWebGrounding(${sessionId})`,
-      sessionId,
-      currentStatus: _wgRow?.status ?? null,
-      currentPublicationState: _wgRow?.publicationState ?? null,
-      targetPublicationState: "grounded_certified",
-      allowGroundedPromotion: true,
-    });
-    await db.update(sessions)
-      .set({
-        publicationState: "grounded_certified",
-        publicationReasonCode: "GROUNDED_CERTIFIED",
-        webEvidenceSnapshot: evidence as unknown as Record<string, unknown>,
-      })
-      .where(eq(sessions.id, sessionId));
   }
 
   // ── Task #2215 — Additive capability composition single-column writer ──

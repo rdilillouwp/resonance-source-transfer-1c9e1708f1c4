@@ -118,7 +118,7 @@ export interface OutputContractStateMeta {
   failureCause?: string | null;
 }
 
-export type PublicationState = "certified" | "grounded_certified" | "advisory" | "withheld" | "failed";
+export type PublicationState = "certified" | "advisory" | "withheld" | "failed";
 
 // ─── Internal helpers ──────────────────────────────────────────────────────
 
@@ -240,7 +240,7 @@ export function validateOutputContract(
   //       delivering a refusal body without prompt evidence is non-bypassable.
   //       This prevents bypassing A2 by omitting userInput at the callsite.
   const answerable = isAnswerableGate(promptMeta.userInput, promptMeta.safetyBlocked);
-  const isDeliveryState = publicationState === "advisory" || publicationState === "certified" || publicationState === "grounded_certified";
+  const isDeliveryState = publicationState === "advisory" || publicationState === "certified";
   const bodyHasRefusal = bodyStr.length > 0 && containsAny(bodyStr, REFUSAL_STRINGS);
   if (bodyHasRefusal) {
     if (isDeliveryState && answerable) {

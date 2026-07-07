@@ -1,7 +1,6 @@
 import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
-import { isWebGroundingEnabled, isSynthesisRecoveryProactive, featureFlags } from "./feature-flags";
-import { fetchWebEvidence } from "./web-grounding";
+import { isSynthesisRecoveryProactive, featureFlags } from "./feature-flags";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
 type _V2Env = { finalAnswer?: string | null; sourceAnswerType?: string | null; publicationState?: string | null } | null | undefined;
 const _readV2 = (ai: Record<string, unknown> | null | undefined, key: keyof Exclude<_V2Env, null | undefined>): string | null => {
@@ -114,27 +113,6 @@ import { hasAllRequiredSections } from "./synthesis-quality-utils";
 // before mirroring into the AI envelope. When the column already carries
 // a more specific reasonCode for the same publicationState, we preserve
 // it (no overwrite) — the column never regresses to a generic code.
-/**
- * Task #2216 (Slice 4) — pure decision for `grounded_certified` promotion.
- *
- * `grounded_certified` is a PROMOTION above `certified` that asserts the
- * delivered body is web-grounded. In a COMPOSITE session the composed body
- * weaves in SECONDARY capability sections whose empirical claims may NOT be
- * covered by the pre-synthesis evidence registry (which is collected against the
- * primary reasoning line). We cannot currently prove per-section grounding for
- * the composed body, so promoting it would over-promote ungrounded secondary
- * content. The safe behavior (Task #2216 step 6: "does not over-promote
- * ungrounded secondary sections") is to BLOCK the promotion for composite
- * sessions — they stay `certified`, never regressing. Pure/side-effect free so
- * it is unit-testable; returns false for `null` (non-composite) docs, so flag-ON
- * non-composite and flag-OFF sessions promote exactly as today.
- */
-export function compositeSessionBlocksGroundedPromotion(
-  doc: MergedCapabilityDocument | null,
-): boolean {
-  return !!(doc && doc.activeSet.isComposite);
-}
-
 export function defaultColumnFieldsFor(publicationState: string): {
   publicationReasonCode: string;
   synthValidationState: string;
@@ -145,13 +123,6 @@ export function defaultColumnFieldsFor(publicationState: string): {
     case "certified":
       return {
         publicationReasonCode: "CERTIFIED",
-        synthValidationState: "passed",
-        withholdReason: null,
-        advisoryReason: null,
-      };
-    case "grounded_certified":
-      return {
-        publicationReasonCode: "GROUNDED_CERTIFIED",
         synthValidationState: "passed",
         withholdReason: null,
         advisoryReason: null,
@@ -1948,7 +1919,7 @@ export async function persistCanonicalTerminalState(
       // Map actual persisted publicationState back to the legacy InternalTerminalState
       // so the function's legacy return contract remains unchanged.
       const v2Internal: InternalTerminalState =
-        _actualPersistedPub === "certified" || _actualPersistedPub === "grounded_certified" ? "VALID_DECISION" :
+        _actualPersistedPub === "certified" ? "VALID_DECISION" :
         _actualPersistedPub === "advisory" ? "DEGRADED_DECISION" :
         _actualPersistedPub === "withheld" ? "FAILED" : "HARDLOCK";
       // Governance fields (terminalState, terminalStateLocked,
@@ -1981,90 +1952,9 @@ export async function persistCanonicalTerminalState(
           },
         });
       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
-      // Task #1926 — web grounding promotion.
-      // Evidence was collected BEFORE synthesis in the phase-controller and
-      // registered in the in-process registry (web-grounding.ts). The finalization
-      // gate ALWAYS claims the registry entry here — regardless of publication
-      // state — to prevent indefinite memory leaks for advisory/withheld/failed
-      // sessions that never reach the certified promotion path. Promotion to
-      // grounded_certified only happens when the session is certified and the
-      // evidence count meets MIN_WEB_GROUNDING_THRESHOLD.
-      let _finalPublicationState = _actualPersistedPub;
-      if (isWebGroundingEnabled()) {
-        try {
-          // Task #1926 — web grounding promotion.
-          // BUG H19 FIX: Always re-fetch the session from DB before grounding promotion
-          // to ensure we aren't using stale in-memory adaptiveIntelligence data after
-          // the authoritative persistTerminalOutcome call.
-          const freshSession = await storage.getSession(sessionId);
-          if (!freshSession) throw new Error(`Session ${sessionId} not found during grounding promotion`);
-
-          const { MIN_WEB_GROUNDING_THRESHOLD: _minThreshold, claimPreSynthesisEvidence: _claimEvidence } = await import("./web-grounding");
-          // Always claim to guarantee registry cleanup regardless of outcome.
-          const _preCollected = _claimEvidence(sessionId);
-          // Task #2216 (Slice 4) — do NOT over-promote a composite session whose
-          // secondary sections may be ungrounded. Resolved from the already-fetched
-          // freshSession (no extra read); flag-OFF/non-composite → false, so the
-          // promotion condition stays byte-identical. Fail-closed on resolve error.
-          let _compositeBlocksGrounded2216 = false;
-          if (featureFlags.additiveCapabilityCompositionV1) {
-            try {
-              const _docG2216 = resolveMergedCapabilityDocumentForSynthesis(
-                {
-                  mergedCapabilityDocument: freshSession.mergedCapabilityDocument,
-                  adaptiveIntelligence: (freshSession.adaptiveIntelligence ?? {}) as Record<string, unknown>,
-                },
-                [],
-              );
-              _compositeBlocksGrounded2216 = compositeSessionBlocksGroundedPromotion(_docG2216);
-            } catch (_gErr2216: unknown) {
-              _compositeBlocksGrounded2216 = true;
-              console.warn(
-                `[WEB-GROUNDING] session=${sessionId}: composite grounding check error ` +
-                  `(non-fatal, blocking promotion): ${_gErr2216 instanceof Error ? _gErr2216.message : String(_gErr2216)}`,
-              );
-            }
-          }
-          if (_actualPersistedPub === "certified" && _preCollected.length >= _minThreshold && !_compositeBlocksGrounded2216) {
-            try {
-              await storage.updateSessionWebGrounding(sessionId, _preCollected);
-              _finalPublicationState = "grounded_certified";
-              console.info(
-                `[WEB-GROUNDING] session=${sessionId}: promoted certified→grounded_certified ` +
-                `(${_preCollected.length} evidence items, pre-collected at synthesis)`,
-              );
-              try {
-                await storage.createAuditLog({
-                  sessionId,
-                  action: "web_grounding_promoted",
-                  details: {
-                    evidenceCount: _preCollected.length,
-                    fromState: "certified",
-                    toState: "grounded_certified",
-                    via: "pre_synthesis_collection",
-                  },
-                });
-              } catch (_auditErr: unknown) {
-                console.warn("[WEB-GROUNDING] audit log failed (non-fatal):", (_auditErr as Error).message);
-              }
-            } catch (_dbErr: unknown) {
-              console.warn(
-                `[WEB-GROUNDING] session=${sessionId}: DB promotion write failed (non-fatal): ` +
-                `${(_dbErr as Error).message}`,
-              );
-            }
-          }
-        } catch (_groundErr: unknown) {
-          console.warn(
-            `[WEB-GROUNDING] session=${sessionId}: grounding promotion check failed (non-fatal): ` +
-            `${(_groundErr as Error).message}`,
-          );
-        }
-      }
-
       return {
         terminalState: v2Internal,
-        publicationState: _finalPublicationState,
+        publicationState: _actualPersistedPub,
       };
     } catch (e) {
       // V2 fail-loud: caller (watchdog/rescue) retries with proper envelope.
@@ -4127,7 +4017,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
         details: {
           skippedDueToPreLock: true,
           lockedTerminalState: (sessionAI.terminalState as string | null) ?? null,
-          lockedPublicationState: (sessionAI.publicationState as string | null) ?? null,
+          lockedPublicationState: ((sessionAI as Record<string, unknown>)["publicationState"] as string | null) ?? null,
           reason: "task2313_terminal_already_locked_by_writer_a",
           existingFinalStatus: existingFinalStatus ?? null,
           existingOutputStatus: existingOutputStatus ?? null,

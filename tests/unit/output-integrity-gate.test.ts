@@ -273,14 +273,13 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.gateBypassReason).toBe("publication_state_withheld");
   });
 
-  // ── synthesisStatus=not_reached: emergency assembly path bypass (Task #1364) ──
-  // "not_reached" IS a gate bypass with gateBypassReason="synthesis_not_reached".
-  // Synthesis was never started, so length and stub checks are not meaningful.
-  // In production the TERMINALIZATION_GUARD also fail-closes these sessions to
-  // failed/failed (triggering the publicationState bypass before this check),
-  // making this bypass belt-and-suspenders for direct invocation / legacy paths.
+  // ── synthesisStatus=not_reached: treated as BREACH_OUTPUT_COLLAPSE ─────────
+  // "not_reached" is NOT a gate bypass. Synthesis was never reached, so the
+  // session has no legitimate output. The gate now returns breach=true so the
+  // session is properly caught downstream (TERMINALIZATION_GUARD also
+  // fail-closes these to failed/failed, making this belt-and-suspenders).
 
-  it("(h1) not_reached + short output: BYPASSES gate (synthesis_not_reached)", () => {
+  it("(h1) not_reached + short output: BREACHES gate (synthesis never reached)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(371),
@@ -288,13 +287,13 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "not_reached",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.breachType).toBeNull();
-    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
-  it("(h2) not_reached + empty output: BYPASSES gate (synthesis_not_reached)", () => {
+  it("(h2) not_reached + empty output: BREACHES gate (synthesis never reached)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: null,
@@ -302,13 +301,13 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "not_reached",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.breachType).toBeNull();
-    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
-  it("(h3) not_reached + placeholder-stub: BYPASSES gate (synthesis_not_reached)", () => {
+  it("(h3) not_reached + placeholder-stub: BREACHES gate (synthesis never reached)", () => {
     const stub = "I'm sorry, I cannot provide this analysis. " + str(800);
     const result = checkOutputIntegrityGate({
       sessionId,
@@ -317,10 +316,10 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "not_reached",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.breachType).toBeNull();
-    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
   // ── synthesisStatus=completed: hardened absolute floor (Fix 1, Task #1358) ─

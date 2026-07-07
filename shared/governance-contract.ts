@@ -390,16 +390,9 @@ export function validateRunStateConsistency(
     );
   }
   if (t.publicationState && t.publicationState !== expectedPublic) {
-    // grounded_certified is a post-finalization promotion of certified — allowed
-    // where certified is expected (web grounding upgraded the session after the
-    // governance contract ran its internal VALID_DECISION → certified mapping).
-    const isGroundedPromotion =
-      t.publicationState === "grounded_certified" && expectedPublic === "certified";
-    if (!isGroundedPromotion) {
-      violations.push(
-        `internalTerminalState='${t.internalTerminalState}' translates to publicationState='${expectedPublic}', got '${String(t.publicationState)}'`,
-      );
-    }
+    violations.push(
+      `internalTerminalState='${t.internalTerminalState}' translates to publicationState='${expectedPublic}', got '${String(t.publicationState)}'`,
+    );
   }
 
   // 4. outputStatus → publicationState consistency (matrix-derived).

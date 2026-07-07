@@ -722,34 +722,10 @@ export const benchKillSwitches = {
   get retryBackoffDisabled(): boolean {
     return readBoolEnv("BENCH_DISABLE_RETRY_BACKOFF", false);
   },
-  /**
-   * WEB_GROUNDING_ENABLED — Task #1926.
-   *
-   * When ON, sessions that reach publicationState='certified' are promoted
-   * to 'grounded_certified' if the grounding layer can retrieve at least one
-   * web evidence item for the session query. Evidence is stored in the
-   * sessions.web_evidence_snapshot column. Default OFF.
-   *
-   * Supported providers: OpenAI (Responses API web_search_preview) and
-   * Anthropic (web search tool). Providers are tried in order; the first
-   * successful call wins. BYOK keys from the session are used when present.
-   *
-   * Task #2235 (WS7 flag triage) — default OFF confirmed: promotion-only
-   * enhancement with real provider cost; with it OFF no session is ever
-   * mislabeled — 'grounded_certified' is simply never awarded.
-   */
-  get webGroundingEnabled(): boolean {
-    return flag("WEB_GROUNDING_ENABLED", false);
-  },
 };
 
-/**
- * Task #1926 — standalone export for web grounding feature flag.
- * Named export avoids TypeScript inference edge-cases with getter
- * properties on a large object literal.
- */
 export function isWebGroundingEnabled(): boolean {
-  return flag("WEB_GROUNDING_ENABLED", false);
+  return false;
 }
 
 /**

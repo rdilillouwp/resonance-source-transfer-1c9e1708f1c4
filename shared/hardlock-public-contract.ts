@@ -69,7 +69,6 @@ export interface HardlockPublicContractRow {
 
 const BAND_BY_PUBLIC_STATE: Record<PublicationState, BandColor> = {
   certified: "cyan",
-  grounded_certified: "cyan",
   advisory: "amber",
   withheld: "red",
 };

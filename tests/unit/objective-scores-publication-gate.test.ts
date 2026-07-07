@@ -56,7 +56,6 @@ describe("gateObjectiveScoresForPublication", () => {
 
   it("passes published outcomes through untouched (same reference)", () => {
     expect(gateObjectiveScoresForPublication(baseScores, "certified")).toBe(baseScores);
-    expect(gateObjectiveScoresForPublication(baseScores, "grounded_certified")).toBe(baseScores);
     expect(gateObjectiveScoresForPublication(baseScores, "advisory")).toBe(baseScores);
   });
 

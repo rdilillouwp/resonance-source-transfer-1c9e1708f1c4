@@ -32,7 +32,7 @@ function isQualityGatePassed(
   publicState: string | null | undefined,
 ): boolean | null {
   if (qgp != null) return qgp;
-  if ((publicState === "certified" || publicState === "grounded_certified") && score == null) return true;
+  if (publicState === "certified" && score == null) return true;
   if (publicState === "advisory" && score == null) return null;
   if (score != null) return score >= 70;
   return null;
@@ -555,9 +555,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   // Note: isTerminal is declared below at its existing site (line 636).
   const publicState = status?.publicState ?? null;
   // Named boolean for the certified path. publicState has type
-  // "certified" | "advisory" | "withheld" | null — "grounded_certified" is not
-  // a publicState value; it surfaces through publicOutcome?.kind in the
-  // CertificationSeal/Badge components instead.
+  // "certified" | "advisory" | "withheld" | null.
   const isCertifiedLikeState = publicState === "certified";
   const hasUsableProtocolAnswer =
     !!status?.protocolOutput &&

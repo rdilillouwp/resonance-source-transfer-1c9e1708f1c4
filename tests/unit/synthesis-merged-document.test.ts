@@ -8,7 +8,6 @@ import {
   buildNonDecisionPersonalAdvisoryBody,
 } from "../../server/lib/runtime/final-answer-resolver";
 import { compositeDeepContentBlocksCertification } from "../../server/lib/runtime/four-layer-contract";
-import { compositeSessionBlocksGroundedPromotion } from "../../server/lib/runtime/finalization-gate";
 import {
   MERGED_CAPABILITY_DOCUMENT_VERSION,
   type MergedCapabilityDocument,
@@ -450,18 +449,3 @@ describe("compositeDeepContentBlocksCertification (T005)", () => {
   });
 });
 
-// ── T006: grounded_certified composite promotion block ───────────────────────
-
-describe("compositeSessionBlocksGroundedPromotion (T006)", () => {
-  it("null doc (non-composite session) ⇒ false (promotes exactly as today)", () => {
-    expect(compositeSessionBlocksGroundedPromotion(null)).toBe(false);
-  });
-
-  it("non-composite doc ⇒ false", () => {
-    expect(compositeSessionBlocksGroundedPromotion(makeNonCompositeDoc())).toBe(false);
-  });
-
-  it("composite doc ⇒ true (blocks over-promotion of ungrounded secondary sections)", () => {
-    expect(compositeSessionBlocksGroundedPromotion(makeCompositeDoc())).toBe(true);
-  });
-});

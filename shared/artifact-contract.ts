@@ -394,7 +394,6 @@ export const SECTION_TITLES: Record<SectionId, string> = {
  *  are the uppercase tokens rendered into PDFs and admin surfaces. */
 export const PUBLICATION_STATE_LABEL: Record<_PublicationState, string> = {
   certified: "CERTIFIED",
-  grounded_certified: "GROUNDED CERTIFIED",
   advisory: "ADVISORY",
   withheld: "WITHHELD",
 };

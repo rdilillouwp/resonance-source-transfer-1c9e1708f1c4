@@ -19417,7 +19417,6 @@ Be specific about content differences, not process details. Do not mention inter
             routePhaseCount,
             routeProfile: (session.routeProfile as string | null) ?? null,
             routeDepthLabel,
-            webEvidenceSnapshot: (session.webEvidenceSnapshot as Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null) ?? null,
           });
           // Override the terminal-truth fields with V2-derived values.
           responsePayload.publicationState = v2View.publicationState;
@@ -19426,7 +19425,6 @@ Be specific about content differences, not process details. Do not mention inter
           // certificationTier 1:1 from publicationState (no heuristics).
           responsePayload.certificationTier =
             v2View.publicationState === "certified" ? "certified" :
-            v2View.publicationState === "grounded_certified" ? "grounded_certified" :
             v2View.publicationState === "advisory" ? "advisory" :
             v2View.publicationState === "withheld" ? "withheld" :
             v2View.publicationState === "failed" ? "failed" :
@@ -19434,7 +19432,6 @@ Be specific about content differences, not process details. Do not mention inter
           // V2 publicOutcome (kind/title only — see master spec Part 7).
           responsePayload.publicOutcome = v2View.publicOutcome;
           // proof.validationResult derives from publicationState too.
-          // evidenceHash is included in the proof block for grounded_certified sessions.
           if (responsePayload.proof && typeof responsePayload.proof === "object") {
             (responsePayload.proof as Record<string, unknown>).validationResult = v2View.validationResult;
             (responsePayload.proof as Record<string, unknown>).evidenceHash = v2View.proof.evidenceHash ?? null;
@@ -19453,11 +19450,9 @@ Be specific about content differences, not process details. Do not mention inter
           responsePayload.advisoryCauses = v2View.advisoryCauses;
           responsePayload.withheldCauses = v2View.withheldCauses;
           responsePayload.failureCause = v2View.failureCause;
-          // Thread web evidence through for grounded_certified sessions.
           if (v2View.webEvidence && v2View.webEvidence.length > 0) {
             responsePayload.webEvidence = v2View.webEvidence;
           }
-          // Task #1926: surface groundedAt timestamp for grounded_certified sessions.
           if (v2View.groundedAt) {
             responsePayload.groundedAt = v2View.groundedAt;
           }

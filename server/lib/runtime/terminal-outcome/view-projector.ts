@@ -50,8 +50,6 @@ export interface TerminalOutcomeProjectionInput {
   routeProfile?: string | null;
   routeDepthLabel?: string | null;
   proofHash?: string | null;
-  /** Persisted web evidence snapshot for grounded_certified sessions. */
-  webEvidenceSnapshot?: Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null;
 }
 
 // ─── Output: the canonical /view payload (master spec Part 7) ────────────
@@ -77,8 +75,6 @@ export interface PublicViewPayload {
   proof: {
     validationResult: ValidationResult | "UNKNOWN";
     hash: string | null;
-    /** SHA-256 hex digest of the serialised web evidence snapshot.
-     *  Populated only for grounded_certified sessions; null otherwise. */
     evidenceHash: string | null;
   };
   routeProfile: string | null;
@@ -90,13 +86,7 @@ export interface PublicViewPayload {
   withheldCauses: string[];
   failureCause: string | null;
   debugTraceId: string | null;
-  /** Live web evidence items for grounded_certified sessions. */
   webEvidence: Array<{ url: string; title: string; snippet: string; retrievedAt: string }> | null;
-  /**
-   * Task #1926: ISO-8601 timestamp of when the first evidence item was
-   * retrieved. Derived from `evidence[0].retrievedAt`. Null when not a
-   * grounded_certified session or when no evidence was persisted.
-   */
   groundedAt: string | null;
 }
 
@@ -152,13 +142,12 @@ function decodeTerminalOutcomeFromEnvelope(
 /**
  * Task #2227 (Step 3) — canonical publication DECISION for the read layer.
  *
- * The decision of which state a row resolves to (certified / grounded_certified
- * / advisory / withheld) must come from the ONE canonical resolver,
+ * The decision of which state a row resolves to (certified / advisory /
+ * withheld) must come from the ONE canonical resolver,
  * `resolvePublicOutcome`, so this /view projector can never disagree with the
- * other read surfaces that consult the same helper (the deferred Server
- * Surfaces task wires /status to it). The resolver models only the states
- * where an answer was produced (certified / grounded_certified / advisory)
- * plus `withheld_refused`; it has no `failed` concept, so `failed` passes
+ * other read surfaces that consult the same helper. The resolver models only
+ * the states where an answer was produced (certified / advisory) plus
+ * `withheld_refused`; it has no `failed` concept, so `failed` passes
  * through unchanged here (the deferred surface/client tasks migrate the full
  * wire contract). The resolver's decision is mapped BACK into this projector's
  * publication-state vocabulary so every derived wire field (banner,
@@ -186,8 +175,6 @@ function canonicalPublicationDecision(
   switch (outcome.kind) {
     case "delivered_certified":
       return "certified";
-    case "delivered_grounded_certified":
-      return "grounded_certified";
     case "delivered_advisory":
       return "advisory";
     case "withheld_refused":
@@ -326,7 +313,7 @@ export function projectTerminalOutcomeForView(
       ? sanitizePublicOutput(input.protocolOutput)
       : null;
 
-  const evidence = input.webEvidenceSnapshot ?? null;
+  const evidence = null;
   const evidenceHash = hashWebEvidence(evidence);
 
   return {
@@ -358,7 +345,7 @@ export function projectTerminalOutcomeForView(
     withheldCauses: envelope.withheldCauses ?? [],
     failureCause: envelope.failureCause ?? null,
     debugTraceId: envelope.debugTraceId,
-    webEvidence: evidence,
-    groundedAt: evidence && evidence.length > 0 ? evidence[0].retrievedAt : null,
+    webEvidence: null,
+    groundedAt: null,
   };
 }

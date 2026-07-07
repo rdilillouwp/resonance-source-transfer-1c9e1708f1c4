@@ -289,7 +289,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   const [gateFilter, setGateFilter] = useState<GateFilter>("ALL");
 
   const tierBuckets = useMemo(() => {
-    const counts: Record<DeliveryTier, number> = { certified: 0, grounded_certified: 0, advisory: 0, withheld: 0 };
+    const counts: Record<DeliveryTier, number> = { certified: 0, advisory: 0, withheld: 0 };
     for (const a of Object.values(tierAssessments)) {
       counts[a.delivery_tier] = (counts[a.delivery_tier] ?? 0) + 1;
     }

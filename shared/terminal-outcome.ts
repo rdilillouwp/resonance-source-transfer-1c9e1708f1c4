@@ -28,7 +28,6 @@
 
 export const TERMINAL_OUTCOME_PUBLICATION_STATES = [
   "certified",
-  "grounded_certified",
   "advisory",
   "withheld",
   "failed",
@@ -77,7 +76,6 @@ export type ConfidencePosture = (typeof CONFIDENCE_POSTURES)[number];
 
 export const TERMINAL_OUTCOME_DELIVERY_STATES = [
   "delivered_certified",
-  "delivered_grounded_certified",
   "delivered_advisory",
   "withheld",
   "failed",
@@ -123,8 +121,6 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   // Task #1284 — Final Output Quality Gate: bounded repair pass failed on
   // delivery; content withheld rather than silently published.
   "WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE",
-  // grounded_certified — web-grounded certification
-  "GROUNDED_CERTIFIED",
   // failed — generic infrastructure failure
   "RUNTIME_FAILURE",
   // failed — Task #1358: structured failure taxonomy visible to audit consumers.
@@ -256,7 +252,6 @@ export function publicationStateToStatus(
 ): TerminalOutcomeStatus {
   switch (p) {
     case "certified":
-    case "grounded_certified":
       return "completed";
     case "advisory":
       return "completed_with_errors";
@@ -272,7 +267,6 @@ export function publicationStateToValidationResult(
 ): ValidationResult {
   switch (p) {
     case "certified":
-    case "grounded_certified":
       return "CERTIFIED";
     case "advisory":
       return "ADVISORY";
@@ -289,8 +283,6 @@ export function publicationStateToDeliveryState(
   switch (p) {
     case "certified":
       return "delivered_certified";
-    case "grounded_certified":
-      return "delivered_grounded_certified";
     case "advisory":
       return "delivered_advisory";
     case "withheld":
@@ -316,10 +308,6 @@ export const TERMINAL_OUTCOME_BANNERS: Record<
   certified: {
     title: "Verified analysis",
     summary: "This answer passed all release checks.",
-  },
-  grounded_certified: {
-    title: "Grounded verified analysis",
-    summary: "This answer passed all release checks and was confirmed against live web sources.",
   },
   advisory: {
     title: "Released as guidance",
@@ -467,8 +455,6 @@ export function assertTerminalOutcomeReasonCodeForWrite(
     switch (publicationState) {
       case "certified":
         return ["CERTIFIED"];
-      case "grounded_certified":
-        return ["GROUNDED_CERTIFIED"];
       case "advisory":
         return ADVISORY_REASON_CODES;
       case "withheld":

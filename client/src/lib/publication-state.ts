@@ -99,19 +99,15 @@ export interface PublicationStateBannerData {
 // ─── State derivation ─────────────────────────────────────────────────────
 
 /**
- * Collapse the canonical 5-state publication enum into the banner's 4 visual
- * states. `grounded_certified` is a certified subtype — the web-grounded
- * distinction is surfaced by the dedicated web-evidence panel, so the banner
- * renders it as `certified`. The exhaustive switch (with `assertNever` default)
- * guarantees any future canonical state must be mapped explicitly here at
- * compile time, instead of silently falling through to `advisory`.
+ * Collapse the canonical publication state into the banner's visual states.
+ * The exhaustive switch guarantees any future canonical state must be mapped
+ * explicitly here at compile time, instead of silently falling through.
  */
 function canonicalToView(
   state: TerminalOutcomePublicationState,
 ): PublicationStateView {
   switch (state) {
     case "certified":
-    case "grounded_certified":
       return "certified";
     case "advisory":
       return "advisory";

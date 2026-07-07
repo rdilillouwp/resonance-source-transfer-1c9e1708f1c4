@@ -313,7 +313,7 @@ export async function generateProofCertificate(
         // "certified" directly — do NOT re-derive from qualityGatePassed,
         // which is a local render-time signal that can disagree with the
         // persisted canonical publication decision.
-        if (ps === "certified" || ps === "grounded_certified") return "certified";
+        if (ps === "certified") return "certified";
         // ps is null or an unrecognised value: fall back to quality-gate score.
       }
       return qualityGatePassed ? "certified" : "needs_review";
