@@ -1,41 +1,78 @@
 ---
 name: Certification gate stochasticity
-description: Which trustInputs/coverage signals are stochastic and must NOT gate certification; which are safe to keep
+description: Which trustInputs/coverage signals are stochastic and must NOT gate certification with their original LLM-timed sources; removed gates need deterministic replacements, not permanent absence
 ---
 
 # Certification Gate Stochasticity
 
 ## Rule
-LLM-based quality signals that vary run-to-run for identical inputs must NOT be hard gates in `isCertificationForbidden` or `shouldForceDegraded`. They belong in trustInputs for observability only.
+LLM-based quality signals that vary run-to-run for identical inputs must NOT be hard gates in `isCertificationForbidden` or `shouldForceDegraded` using their original async-written form. Fix = find or create a deterministic synchronous source for the signal, then restore the gate.
 
-**Why:** Stochastic gates cause advisory/certified splits for identical inputs, failing T2-A (publication_state_consistent). The certification decision must be deterministic for a given input.
+**Stochastic → remove LLM-timed signal source and replace with deterministic source.**
+**Stochastic → permanently remove the gate** is always wrong.
 
-## Signals confirmed stochastic (removed from gates)
+**Why:** Stochastic gates cause advisory/certified splits for identical inputs, failing T2-A (`publication_state_consistent`). The certification decision must be deterministic for a given input.
 
-| Signal | Where removed | Why removed |
-|--------|--------------|-------------|
-| `executionCoverage.route_required_enforcement_skipped` | `isCertificationForbidden` line 591 | Race condition: coverage computed before skip-record writes; fires for correct runs |
-| `!semantic_validation_passed` | Both `isCertificationForbidden` and `shouldForceDegraded` | LLM inter-phase coherence check; threshold ~7-8/10; pass/fail varies for same input |
+---
 
-## Signals with non-deterministic TIMING (may cause stochasticity)
+## Current Gate State (verified 2026-07-07)
 
-These signals are sometimes written to the AI blob BEFORE `resolveCanonicalPublication` is called (causing advisory) and sometimes AFTER (certified). Not yet removed from gates:
+### Removed from gates and now observability-only (4 gates absent)
 
-- `!spine_integrity_passed` — cross-phase comparison using LLM; observed: grief-03 run-3 (advisory) vs run-1 (certified)
-- `four_layer_enforcement_failed` — set by multiple components at different phases; present in final AI blob of BOTH certified and advisory sessions
+| Signal | Original source (stochastic) | Default when absent | Fix needed |
+|--------|------------------------------|---------------------|------------|
+| `semantic_validation_passed` | LLM inter-phase coherence check; threshold ~7-8/10; varies for same input | `true` (optimistic) | Find synchronous deterministic source; restore gate with tri-state |
+| `four_layer_enforcement_failed` | Set by multiple components at different phases; DB write timing indeterminate | `false` (optimistic) | Find synchronous deterministic source; restore gate with tri-state |
+| `quality_gate_degraded` | Post-synthesis LLM quality evaluation; timing relative to resolveCanonicalPublication indeterminate | No gate (observability only) | Same approach |
+| `spine_integrity_passed` | Cross-phase LLM comparison; explicitly `observabilityOnlySignals` (finalization-gate.ts:4553) | `true` (optimistic) | Same approach |
 
-**How to identify:** A certified session with `four_layer_enforcement_failed=true` in the final DB AI blob means the signal was set AFTER `resolveCanonicalPublication`. An advisory session with the same signal means it was set BEFORE. This timing inconsistency is the root cause of residual stochasticity.
+### Fixed gate (reference pattern)
 
-## Signals safe to keep in gates (deterministic or semi-deterministic)
+| Signal | Fix applied | Source |
+|--------|------------|--------|
+| `epistemic_grounding_passed` | Task #2273: tri-state from `terminalCertificationContract.layer_1_grounding` (synchronous) | Deterministic, in-process |
 
-- `quality_gate_degraded=true` — keeps consistently-advisory fixtures (biz-02, car-02, etc.) advisory; removing it would regress those
-- `adversarial_failure_unrepaired` — adversarial checker for specific attack patterns
-- `unresolved_major_hypothesis_conflict` — fundamental decision conflict
+---
+
+## The Reference Pattern for Restoring a Removed Gate
+
+Task #2273 (`epistemic_grounding_passed`) is the model:
+1. Identify the timing race in the original signal source
+2. Replace with a synchronously-written artifact computed before `resolveCanonicalPublication` runs
+3. Use tri-state: `true` = ran+passed; `false` = ran+failed; `undefined` = never ran
+4. Treat both `false` and `undefined` as gate-firing (fail-closed)
+5. Wire the new deterministic signal back into `isCertificationForbidden`
+
+Source: `terminalCertificationContract` in AI blob — computed synchronously, written strictly before gate runs.
+
+---
+
+## Signals Active in Gate (already deterministic)
+
+- `adversarial_failure_unrepaired` — adversarial checker
+- `unresolved_major_hypothesis_conflict` — fundamental decision conflict (`multi_outcome_unresolved` only)
 - `selection_mode=multi_outcome_unresolved` or `selection_failed` — routing decision
-- `route_required_enforcement_skipped` (trustInputs axis only, not coverage) — routing enforcement
+- `critical_fragile_assumption_present` — assumption analysis
+- `route_required_enforcement_skipped` (trustInputs axis) — in gate, effectively inert (terminal state locked before gate runs)
+- `epistemic_grounding_passed` tri-state — now deterministic (Task #2273)
 
-## Safety check before removing a gate
-Query 3 runs of the currently-passing advisory fixtures (biz-02, car-02, car-03, grief-01, rel-02). If the signal you want to remove is NOT the SOLE advisory trigger for all 3 runs (i.e., `quality_gate_degraded=true` or another gate still fires), removal is safe.
+---
 
-## T2-A scored JSON field
-The consistency field is `publication_state_consistent` (not `consistent`).
+## Safety Check Before Removing Any Gate
+
+Before removing a gate signal from `isCertificationForbidden`:
+1. Verify the signal's write timing relative to `resolveCanonicalPublication` (stochastic = timing race exists)
+2. Query 3 runs of advisory fixtures (biz-02, car-02, car-03, grief-01, rel-02): is this signal the SOLE advisory trigger?
+3. If other gates also fire, removal does not regress those fixtures
+
+---
+
+## Conservative Defaults — Not Optional
+
+The `extractTrustInputsFromAI` function in `finalization-gate.ts` currently defaults absent signals to `true` (optimistic). Master plan round 19 mandates these become conservative: absent signal → counts as NOT-passed. This applies to `semanticValidationPassed`, `fourLayerAllPassed`, and `spineIntegrityPassed` defaults.
+
+---
+
+## T2-A Scored Field
+
+The publication consistency field is `publication_state_consistent` (not `consistent`).

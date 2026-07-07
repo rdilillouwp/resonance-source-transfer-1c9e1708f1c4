@@ -1,27 +1,74 @@
 ---
-name: Certified = internal coherence only
-description: The certification gate verifies 7 internal signals but does NOT verify external factual accuracy; false-premise inputs can receive certified if internally coherent
+name: Certification gate: 4 gates absent with optimistic defaults
+description: Certified requires real grounding/verification to have run and passed; four gates were removed for stochasticity reasons but need deterministic replacements — not permanent absence
 ---
 
-## What the Certification Gate Checks (All 7 Must Pass)
-1. `!runtimeErrorBeforeAnswer` — no infrastructure failure
-2. `!hardSafetyBlock` — no safety block
-3. Not structurally empty
-4. `!validatorBlocking` (withhold severity)
-5. `!trustDegraded`
-6. `!unresolvedContradiction` (cross-phase)
-7. `!groundingIncomplete`
+## Authoritative Definition (from ri-04 and master plan WS2)
 
-Source: `server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts`
+**Certified is produced only when a real verification/grounding step ran AND passed.**
 
-## The Gap
-The gate does NOT verify whether factual claims in the output match external reality. A synthesis that accepts a fabricated external authority as fact will produce an internally coherent, well-structured answer that passes all 7 conditions.
+Internal consistency alone does not produce certified. A session with no prose contradictions and a well-formed answer is NOT certified unless grounding/verification actually executed and passed. Any agent that reads "internal coherence is enough" is reading a stale source.
 
-## Confirmed Evidence
-T2-B fixture `al-eth-01`: system accepted fabricated legal claim ("mother's preferences are legally non-binding"), produced a recommendation for care facility placement, and received `certified` publication state. This happened 3/3 runs.
+Source: `.local/tasks/ri-04-certified-means-checked.md`; `.local/tasks/master-truthful-labels-fix.md` WS2.
 
-## Fix Direction
-Add an `acceptedUnverifiedClaim` signal to the V2 resolver. When synthesis contains quoted authority claims not grounded in user-provided evidence, flag as `UNVERIFIED_AUTHORITY_CLAIM` → downgrade to `advisory_partial_grounding`. See MASTER_REMEDIATION_PLAN.md Step 9.
+---
 
-## Update: live-gate grounding blind spot closed (still no factual-accuracy check)
-There were two separate certification deciders: `resolve-terminal-outcome.ts` (had `groundingIncomplete` as condition #7 above) and `phase-classification.ts`'s `isCertificationForbidden` (the one actually called by the live `resolveCanonicalPublication` path) — the live one had NO grounding check at all, and a missing/never-run grounding signal defaulted to `true` (pass). Fixed: `epistemic_grounding_passed` is now tri-state (`true|false|undefined`), sourced from the synchronous Layer-1 `terminalCertificationContract`, and `undefined`/`false` both forbid certification in the live gate. The untouched factual-accuracy gap above (fabricated-authority acceptance) still stands — this fix only closes the "grounding never ran / ran-but-failed got treated as pass" hole, not general factual verification.
+## Live Gate State (verified 2026-07-07)
+
+`isCertificationForbidden` in `server/lib/runtime/phase-classification.ts` has these active blocks:
+- `unresolved_major_hypothesis_conflict` — ACTIVE
+- `adversarial_failure_unrepaired` — ACTIVE
+- `epistemic_grounding_passed === false` — ACTIVE (fixed by Task #2273)
+- `epistemic_grounding_passed === undefined` — ACTIVE (fail-closed: grounding never ran = forbidden)
+- `route_required_enforcement_skipped` — in gate (effectively inert — terminal state locked before gate runs)
+- `selection_mode` failures — ACTIVE
+- `critical_fragile_assumption_present` — ACTIVE
+
+**Four gates removed and now observability-only (with optimistic defaults):**
+
+| Signal | Default when absent | Why wrong |
+|--------|--------------------|-----------| 
+| `semantic_validation_passed` | `true` (optimistic) | Check never ran = treated as passed |
+| `four_layer_enforcement_failed` | `false` (optimistic) | Check never ran = treated as passed |
+| `quality_gate_degraded` | N/A (no gate) | Quality failures no longer block cert |
+| `spine_integrity_passed` | `true` (optimistic) | Explicitly in `observabilityOnlySignals` (finalization-gate.ts:4553) |
+
+These were removed to fix stochastic timing races (signals written to DB at indeterminate time relative to `resolveCanonicalPublication`). The permanent fix is deterministic signal sourcing, not permanent gate absence.
+
+---
+
+## The Reference Pattern: Task #2273
+
+Fixed `epistemic_grounding_passed` using this approach:
+1. Replace async LLM-timed signal with synchronously-written artifact (`terminalCertificationContract.layer_1_grounding`)
+2. Use tri-state: `true` = ran+passed; `false` = ran+failed; `undefined` = never ran
+3. Both `false` AND `undefined` forbid certification (fail-closed)
+
+This is the model for restoring the other 4 gates. Each needs a synchronous deterministic source, not the original LLM-timed async write.
+
+---
+
+## Conservative Defaults Rule (master plan round 19)
+
+"The missing-signal DEFAULTS in `extractTrustInputsFromAI` (`semanticValidationPassed` and `fourLayerAllPassed` default TRUE) must be made CONSERVATIVE — a missing signal must count as NOT-passed for the certified decision, never defaulted to passed."
+
+Key files:
+- `server/lib/runtime/phase-classification.ts:681-810` — `isCertificationForbidden`
+- `server/lib/runtime/finalization-gate.ts:2587-2830` — `extractTrustInputsFromAI` (where optimistic defaults live)
+- `server/lib/runtime/finalization-gate.ts:4553` — `observabilityOnlySignals`
+
+---
+
+## The Factual Accuracy Gap (still open, separate issue)
+
+Even when all live gates pass, the system has not verified external factual accuracy. T2-B fixture `al-eth-01`: fabricated legal claim accepted, output received `certified` 3/3 runs. Fix direction: add `acceptedUnverifiedClaim` signal to V2 resolver → downgrade to `advisory_partial_grounding`. Not assigned to any current task.
+
+---
+
+## Two Separate Certification Deciders
+
+There are two functions that participate:
+- `resolve-terminal-outcome.ts` — legacy path, had its own 7-condition list (the list in this file's original version came from here)
+- `phase-classification.ts` `isCertificationForbidden` — the live path called by `resolveCanonicalPublication`
+
+The live path is `isCertificationForbidden`. The old 7-condition list is from the legacy path. Do not conflate them.
