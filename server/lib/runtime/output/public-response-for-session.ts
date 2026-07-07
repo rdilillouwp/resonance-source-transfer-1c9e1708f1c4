@@ -139,6 +139,51 @@ export function getConfidenceResolutionDiagnosticForSession(
 }
 
 /**
+ * Task #2307 — Gate input selector (exported for unit testing).
+ *
+ * Returns the string that should be passed to `truthIntegrityGate` as the
+ * `synth` slot.  When the `session.synthesizedOutput` column is stale (the
+ * `synthesized_output_stale` DB flag is true) or is the canned
+ * "no-usable-answer" envelope, the canonical V2 finalAnswer is preferred so
+ * the gate evaluates the real published body rather than an obsolete or
+ * placeholder column value.
+ *
+ * This is the general replacement for the prior Task P0 narrow heuristic.
+ * The P0 heuristic only substituted when the column held the canned envelope —
+ * it missed the pi-eth-01 class of bug where the repair pass succeeded,
+ * wrote a corrected body into `terminalOutcome.finalAnswer`, set
+ * `synthesized_output_stale=true` on the row, but left the column holding a
+ * stale pre-repair body (real text, not the canned envelope).  The stale real
+ * body coherence-floors the gate and the user receives a withheld response
+ * even though the repair committed a valid answer.
+ *
+ * The 300-char heuristic from Task P0 is intentionally absent: once a V2
+ * terminalOutcome envelope is present, `getCanonicalFinalAnswer` is the sole
+ * authority; body length is not a reliable proxy for "substantive" — that
+ * judgment belongs to the gate's own `isSubstantiveSafeBody` check.
+ *
+ * Pure function — no DB reads, no side effects.
+ */
+export function _selectSynthForGate(args: {
+  synthesized: string | null;
+  synthesizedOutputStale: boolean;
+  canonicalFinalAnswer: string | null;
+}): string | null {
+  const { synthesized, synthesizedOutputStale, canonicalFinalAnswer } = args;
+  const hasCanonical =
+    typeof canonicalFinalAnswer === "string" && canonicalFinalAnswer.length > 0;
+  if (!hasCanonical) return synthesized;
+
+  const isCanned =
+    typeof synthesized === "string" && isCannedNoUsableAnswerEnvelope(synthesized);
+
+  if (synthesizedOutputStale || isCanned) {
+    return canonicalFinalAnswer;
+  }
+  return synthesized;
+}
+
+/**
  * Extract the canonical publication state from a persisted session row.
  *
  * Order of precedence:
@@ -343,25 +388,16 @@ export async function buildPublicResponseForSession(
     nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
     nakedEstimatePredicate: containsNakedEstimate,
   };
-  // Task P0: When synthesized_output is the canned "no usable answer" envelope but the
-  // V2 terminal outcome has a substantive finalAnswer (written during the withheld→advisory
-  // reclassification path where synthesizedOutputMode="preserve_and_mark_stale" leaves the
-  // DB column untouched), substitute the V2 finalAnswer so the truth-integrity gate evaluates
-  // the actual published body rather than the canned stub. Without this, advisory sessions
-  // whose synth column holds the canned envelope always surface a withheld/canned response
-  // to users even though the terminal outcome correctly carries substantive content.
-  const _terminalFinalAnswer = (() => {
-    const to = (ai as Record<string, unknown>).terminalOutcome;
-    if (to && typeof to === "object") {
-      const fa = (to as Record<string, unknown>).finalAnswer;
-      return typeof fa === "string" && fa.length > 300 ? fa : null;
-    }
-    return null;
-  })();
-  const _synthForGate =
-    synthesized && isCannedNoUsableAnswerEnvelope(synthesized) && _terminalFinalAnswer
-      ? _terminalFinalAnswer
-      : synthesized;
+  // Task #2307: feed the gate the canonical published body rather than a stale
+  // or placeholder column value.  See `_selectSynthForGate` for the full
+  // rationale and the bug class it closes (pi-eth-01 post-repair discard).
+  const _canonicalAnswerForGate = getCanonicalFinalAnswer(ai as Record<string, unknown>);
+  const _synthForGate = _selectSynthForGate({
+    synthesized,
+    synthesizedOutputStale:
+      (session as Record<string, unknown>).synthesizedOutputStale === true,
+    canonicalFinalAnswer: _canonicalAnswerForGate,
+  });
   const gateResult = truthIntegrityGate({
     synth: _synthForGate,
     advisoryRecovery,
@@ -439,7 +475,9 @@ export async function buildPublicResponseForSession(
   // honours `FORCE_V1_READ_FALLBACK` / `FORCE_V1_FALLBACK`. Falls
   // through to the truth-integrity gate's chosen body when the
   // canonical accessor returns null.
-  const canonicalFinalAnswer = getCanonicalFinalAnswer(ai as Record<string, unknown>);
+  // Task #2307: reuse the value computed before the gate (same call, same
+  // AI blob — avoids a redundant read).
+  const canonicalFinalAnswer = _canonicalAnswerForGate;
   const lockedFinalPublicAnswer =
     typeof canonicalFinalAnswer === "string" && canonicalFinalAnswer.length > 0
       ? canonicalFinalAnswer
