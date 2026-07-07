@@ -19,7 +19,7 @@ Governs post-deployment validation: publication invariant checks, schema health 
 
 ## Required Reading Before Action
 - `resonance-engineering-os/09_RELEASE_AND_DEPLOYMENT_MANUAL.md`
-- `.local/runbooks/deployment-and-backfill-runbook.md`
+- `.agents/runbooks/deployment-and-backfill-runbook.md`
 
 ## Relevant Files To Inspect
 - `scripts/post-deploy-null-terminal-audit.ts` — publication invariant checker

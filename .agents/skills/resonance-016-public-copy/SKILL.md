@@ -19,8 +19,8 @@ Governs all changes to user-visible copy, ensuring accuracy about what RESONANCE
 - For admin-only panel changes
 
 ## Required Reading Before Action
-- `.local/specs/product-public-output-spec.md`
-- `.local/specs/ui-product-preferences.md`
+- `.agents/specs/product-public-output-spec.md`
+- `.agents/specs/ui-product-preferences.md`
 - `resonance-engineering-os/02_CANONICAL_SYSTEM_MANIFEST.md` — what certification means
 
 ## Relevant Files To Inspect

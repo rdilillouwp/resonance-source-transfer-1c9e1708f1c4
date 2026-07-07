@@ -4062,3 +4062,9 @@ id = "5TDbAbbh5JCPAQhFTIV-b"
 uri = "file://.local/audits/task-2305-terminal-publication-bypass-forensic-audit.md"
 type = "text"
 title = "Task #2305 Forensic Audit — Terminal/Publication Bypass Lineage"
+
+[[outputs]]
+id = "S7xOEYMe81cQCW6wyvTsI"
+uri = "file://.local/downloads/resonance-codebase.zip"
+type = "unspecified"
+title = "RESONANCE Codebase (resonance-codebase.zip)"

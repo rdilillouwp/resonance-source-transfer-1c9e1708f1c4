@@ -9,7 +9,7 @@ description: Load when updating governance documents, engineering standards, or 
 Governs how governance documents are updated: when they may be changed, what requires user confirmation, and how to keep them consistent.
 
 ## When To Invoke
-- Updating `.local/governance/01-engineering-standards.md`
+- Updating `.agents/governance/01-engineering-standards.md`
 - Updating `replit.md`
 - Updating any master document in `resonance-engineering-os/`
 - Updating skill files in `.agents/skills/`
@@ -24,7 +24,7 @@ Governs how governance documents are updated: when they may be changed, what req
 
 ## Relevant Files To Inspect
 - `replit.md` — operating constitution
-- `.local/governance/01-engineering-standards.md` — engineering standards
+- `.agents/governance/01-engineering-standards.md` — engineering standards
 - `resonance-engineering-os/` — all master documents
 - `.agents/skills/` — all skill files
 

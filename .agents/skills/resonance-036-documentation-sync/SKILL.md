@@ -22,8 +22,8 @@ Governs documentation synchronization: ensuring code changes update relevant doc
 ## Relevant Files To Inspect
 - `resonance-engineering-os/` — master documents
 - `.agents/skills/resonance-*/SKILL.md` — skill files
-- `.local/specs/architecture-reference.md`
-- `.local/governance/01-engineering-standards.md`
+- `.agents/specs/architecture-reference.md`
+- `.agents/governance/01-engineering-standards.md`
 
 ## File Ownership Classification
 

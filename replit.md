@@ -2,7 +2,7 @@
 
 This file is the operating constitution for AI engineering agents working on RESONANCE.
 
-It is intentionally short. Detailed references live under `.local/governance/`, `.local/tasks/`, `.local/specs/`, `.local/benchmarks/`, `.local/runbooks/`, and `.local/audits/`.
+It is intentionally short. Detailed references live under `.agents/governance/`, `.agents/tasks/`, `.agents/specs/`, `.agents/benchmarks/`, `.agents/runbooks/`, and `.local/audits/`.
 
 The agent must obey this file first. Reference documents are loaded only when relevant to the task.
 
@@ -54,7 +54,7 @@ After edits:
 5. Rerun tests after rebase.
 6. Run branch contamination check: `git diff --name-only main...HEAD`.
 7. Confirm every modified file is in the task ownership table.
-8. Produce completion report using `.local/tasks/task-completion-report-template.md`.
+8. Produce completion report using `.agents/tasks/task-completion-report-template.md`.
 9. Run post-completion QA (resonance-057) and confirm APPROVED or CONDITIONAL verdict before requesting merge.
 
 ---
@@ -152,15 +152,34 @@ A task is not complete until all are true:
 
 ---
 
+## DOWNSTREAM SWEEP RULE
+
+By default, agents may only modify files explicitly listed in the task ownership table. "Fix downstream issues" in prose is not a grant.
+
+To authorize an agent to fix all direct callers/consumers of a changed interface, the task ownership table must include:
+
+```
+DOWNSTREAM SWEEP: YES
+```
+
+When present, the agent may modify any file that directly imports from or calls into an owned file, provided:
+- the change is mechanically required (broken import, type mismatch, updated call site);
+- the agent does not fix unrelated bugs or refactor in swept files;
+- all swept files are listed in the completion report under Files Changed.
+
+When absent, the default applies: ownership table entries only. Prose intent does not override the table.
+
+---
+
 ## WHERE TO FIND DETAILS
 
-- Engineering standards: `.local/governance/01-engineering-standards.md`
-- Architecture reference: `.local/specs/architecture-reference.md`
-- Product/public-output rules: `.local/specs/product-public-output-spec.md`
-- UI preferences: `.local/specs/ui-product-preferences.md`
-- Benchmark rules: `.local/benchmarks/benchmark-governance.md`
-- Deployment and backfills: `.local/runbooks/deployment-and-backfill-runbook.md`
-- Task template: `.local/tasks/engineering-task-template.md`
-- Completion report template: `.local/tasks/task-completion-report-template.md`
+- Engineering standards: `.agents/governance/01-engineering-standards.md`
+- Architecture reference: `.agents/specs/architecture-reference.md`
+- Product/public-output rules: `.agents/specs/product-public-output-spec.md`
+- UI preferences: `.agents/specs/ui-product-preferences.md`
+- Benchmark rules: `.agents/benchmarks/benchmark-governance.md`
+- Deployment and backfills: `.agents/runbooks/deployment-and-backfill-runbook.md`
+- Task template: `.agents/tasks/engineering-task-template.md`
+- Completion report template: `.agents/tasks/task-completion-report-template.md`
 - Audit template: `.local/audits/independent-audit-template.md`
-- Golden cases: `.local/benchmarks/public-output-golden-cases.md`
+- Golden cases: `.agents/benchmarks/public-output-golden-cases.md`

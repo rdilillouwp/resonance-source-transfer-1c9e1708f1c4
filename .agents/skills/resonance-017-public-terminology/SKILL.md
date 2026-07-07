@@ -22,7 +22,7 @@ Establishes the canonical terminology for all RESONANCE-facing contexts. Prevent
 ## Relevant Files To Inspect
 - `shared/public-mappings.ts` — public state label mappings
 - `shared/terminal-state.ts` — `TERMINAL_STATE_BANNERS`
-- `.local/specs/product-public-output-spec.md`
+- `.agents/specs/product-public-output-spec.md`
 
 ## File Ownership Classification
 
