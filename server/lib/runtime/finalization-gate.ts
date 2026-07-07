@@ -1176,6 +1176,10 @@ export async function persistCanonicalTerminalState(
       // run. Without this, a sweeper rerun can see _breachCollapseNonPromotable=false
       // and incorrectly re-promote a collapsed session to advisory.
       let _breachCollapseNonPromotable = (ai.breachCollapseNonPromotable === true);
+      // Task #2310: tracks whether the recovery-path grounding guard demoted
+      // certified → advisory. Declared here so the reason-code write site
+      // (below, after legacyDefaults) can apply ADVISORY_TRUST_DEGRADED.
+      let _recoveryGroundingDemotedReasonCode: string | null = null;
       if (v2Pub === "certified" || v2Pub === "advisory") {
         const _synthBodyForGate = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
         const _integrityResult = checkOutputIntegrityGate({
@@ -1320,6 +1324,38 @@ export async function persistCanonicalTerminalState(
               `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: finalization_rescue_completed compat row write failed:`,
               e instanceof Error ? e.message : String(e),
             ));
+            // ── Task #2310: grounding guard on recovery success path ─────────
+            // The recovery ladder can succeed while v2Pub is still "certified".
+            // The normal finalization path gates certified through
+            // resolveCanonicalPublication → isCertificationForbidden, which
+            // checks epistemic grounding. The recovery path skips that gate.
+            // Guard: if grounding did not run or failed, cap certified → advisory.
+            // Only the publication state label is changed; the recovered body is
+            // kept intact so the user still receives a substantive response.
+            if (v2Pub === "certified") {
+              const _recovGroundingPassed = (ai.epistemicGrounding as { epistemicGroundingPassed?: boolean } | undefined)?.epistemicGroundingPassed;
+              if (_recovGroundingPassed !== true) {
+                console.info(
+                  `[RECOVERY-GROUNDING-GUARD] session=${sessionId} recovery succeeded but ` +
+                  `epistemicGroundingPassed=${_recovGroundingPassed} — demoting certified → advisory`,
+                );
+                v2Pub = "advisory";
+                _recoveryGroundingDemotedReasonCode = "ADVISORY_TRUST_DEGRADED";
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "recovery_path_cert_demoted_to_advisory",
+                  details: {
+                    reason: "grounding_not_passed",
+                    epistemicGroundingPassed: _recovGroundingPassed,
+                  },
+                }).catch((e: unknown) => console.warn(
+                  `[RECOVERY-GROUNDING-GUARD] session=${sessionId}: ` +
+                  `recovery_path_cert_demoted_to_advisory audit log write failed (non-blocking):`,
+                  e instanceof Error ? e.message : String(e),
+                ));
+              }
+            }
+            // ── END Task #2310 ───────────────────────────────────────────────
           } else {
             console.error(
               `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
@@ -1550,6 +1586,16 @@ export async function persistCanonicalTerminalState(
             ));
           }
         }
+      }
+      // Task #2310: apply recovery-path grounding demotion reason code.
+      // When the grounding guard above demoted certified → advisory, override
+      // the default advisory reason code (ADVISORY_R6_FIELD_PROJECTION_GAP)
+      // with ADVISORY_TRUST_DEGRADED so the canonical publication contract
+      // accurately reflects that grounding was the blocking signal.
+      // callerOverride takes precedence (it is an explicit external signal);
+      // this only fires when no caller override is present.
+      if (_recoveryGroundingDemotedReasonCode && v2Pub === "advisory" && !callerOverride) {
+        resolvedReasonCode = _recoveryGroundingDemotedReasonCode;
       }
       // Task #1274 — advisory_recovery → ADVISORY_WITHOUT_CAUSE fix.
       //
