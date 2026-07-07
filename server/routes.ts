@@ -89,6 +89,7 @@ import { injectRetrospectiveFailure, precomputeInjectionSignatures, type Failure
 import { createHash, createHmac, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { sanitizePublicOutput, containsDecisionScaffold } from "@shared/sanitize-public-output";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
 import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/narration-builder";
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
@@ -15791,6 +15792,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           });
           const hasStandardOutput = !!(currentSessSnap?.standardOutput);
           const hasSynthesizedOutput = !!(currentSessSnap?.synthesizedOutput);
+
+          // Check whether the session delivered the generic canned "no real answer"
+          // stub. Reuses the canonical detector from shared/source-precedence so the
+          // refund trigger and the delivery layer share a single definition — never
+          // re-implement inline. Test/benchmark sessions are excluded (mirrors the
+          // route_profile exclusion in the startup orphan-cleanup sweep at ~line 4201).
+          const isTestBenchmarkRun = ["sequential_test", "test_mode"].includes(
+            (currentSessSnap?.routeProfile as string) ?? "",
+          );
+          const deliveredCannedEnvelope =
+            !isTestBenchmarkRun &&
+            isCannedNoUsableAnswerEnvelope(currentSessSnap?.synthesizedOutput ?? null);
+
           let deliveryState: BillingDeliveryState;
           if (hasSynthesizedOutput) {
             deliveryState = passedCount === totalCount ? "full_complete" : "partial_fallback";
@@ -15802,8 +15816,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             deliveryState = "protocol_only";
           }
 
-          const refundEligible = passedCount === 0;
-          console.log(`[PUBLIC RUN] Session ${session.id}: tryRefundStandardRun — stage=${failedStage} deliveryState=${deliveryState} passedPhases=${passedCount}/${totalCount} refundEligible=${refundEligible}`);
+          // Refund is eligible when (a) no phases completed OR (b) the final delivered
+          // body is the canned envelope — in both cases the user received no usable
+          // answer. Both triggers use the same tryUnmarkSessionTokenUsed idempotency
+          // gate, so a session can never be refunded twice regardless of trigger.
+          const refundEligible = passedCount === 0 || deliveredCannedEnvelope;
+          const refundTrigger: string = deliveredCannedEnvelope
+            ? "no_real_answer_delivered"
+            : "no_phases_delivered";
+          console.log(`[PUBLIC RUN] Session ${session.id}: tryRefundStandardRun — stage=${failedStage} deliveryState=${deliveryState} passedPhases=${passedCount}/${totalCount} refundEligible=${refundEligible} refundTrigger=${refundTrigger}`);
 
           if (refundEligible) {
             const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => {
@@ -15848,16 +15869,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               // Emit a single authoritative outcome record — granted only if the
               // full chain (token unmark + quota restore) actually succeeded.
               if (quotaRestoreSucceeded) {
-                console.log(`[PUBLIC RUN] Session ${session.id}: credit_refund_granted (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome})`);
-                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_granted", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_granted):`, auditErr));
+                console.log(`[PUBLIC RUN] Session ${session.id}: credit_refund_granted (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome}, refundTrigger=${refundTrigger})`);
+                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_granted", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome, refundTrigger } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_granted):`, auditErr));
               } else {
-                console.error(`[SPINE] Session ${session.id}: credit_refund_partial — token unmarked but quota restore failed (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome})`);
-                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_partial", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_partial):`, auditErr));
+                console.error(`[SPINE] Session ${session.id}: credit_refund_partial — token unmarked but quota restore failed (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome}, refundTrigger=${refundTrigger})`);
+                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_partial", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome, refundTrigger } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_partial):`, auditErr));
               }
             }
           } else {
             console.log(`[PUBLIC RUN] Session ${session.id}: no refund — ${passedCount} phase(s) passed, deliveryState=${deliveryState} (stage=${failedStage})`);
-            await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_denied", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome: "no_refund_phases_delivered" } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_denied):`, auditErr));
+            await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_denied", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome: "no_refund_phases_delivered", refundTrigger: "ineligible" } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_denied):`, auditErr));
           }
         };
         let lastPhaseIndex = 0;
