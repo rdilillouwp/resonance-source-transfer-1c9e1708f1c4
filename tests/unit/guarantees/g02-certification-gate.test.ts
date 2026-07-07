@@ -103,7 +103,7 @@ describe("G2/P1 — deterministic trust signals causally gate certification", ()
       mutate: (p) => {
         p.epistemicGroundingPassed = undefined;
       },
-      expectedReason: "grounding_not_verified",
+      expectedReason: "grounding_signal_absent",
     },
   ];
 

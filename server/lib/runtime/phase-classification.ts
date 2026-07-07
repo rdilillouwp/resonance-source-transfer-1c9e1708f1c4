@@ -747,7 +747,7 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
   if (trustInputs.epistemic_grounding_passed === false) {
     reasons.push("grounding_failed");
   } else if (trustInputs.epistemic_grounding_passed === undefined) {
-    reasons.push("grounding_not_verified");
+    reasons.push("grounding_signal_absent");
   }
 
   // AUDIT-APPROVED (scope-creep remediation, Jun 2026): Removed quality_gate_degraded from
