@@ -3124,6 +3124,40 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     };
   }
 
+  // Task #2313: Single-writer terminal state enforcement (computeFinalizationGate entry).
+  //
+  // computeFinalizationGate is called from two sites:
+  //   1. gatedAtomicFinalize (routes.ts ~line 615) — pre-finalize snapshot, called AFTER
+  //      Writer A (phase-controller → persistTerminalOutcome) has already set
+  //      terminalStateLocked=true and written the authoritative terminal state.
+  //   2. applyFinalizationGate (finalization-gate.ts) — Writer B's terminal write path;
+  //      applyFinalizationGate has its own early-return guard but calling computeFinalizationGate
+  //      must also be safe if that guard is ever bypassed.
+  //
+  // This function contains internal persistCanonicalTerminalState call sites:
+  //   • hardlocked path (line 3132 below) — fires even for pre-locked sessions
+  //   • ADES delivery-gate withhold path (two call sites further below)
+  //
+  // When terminalStateLocked=true, every persistCanonicalTerminalState call would detect
+  // the lock and emit governance_contract_lock_violation. This guard prevents ALL of those
+  // calls by returning early with the existing locked values before any write path is reached.
+  const _cgAi = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  if (_cgAi.terminalStateLocked === true) {
+    console.info(
+      `[FINALIZATION-GATE][TASK2313] computeFinalizationGate session=${sessionId}: ` +
+      `terminalStateLocked=true — returning existing terminal values without any writes ` +
+      `(terminalState=${String(_cgAi.terminalState ?? "unknown")}).`,
+    );
+    const _cgFinalStatus = (typeof _cgAi.finalStatus === "string" ? _cgAi.finalStatus : null) as FinalStatus | null;
+    const _cgOutputStatus = (typeof _cgAi.outputStatus === "string" ? _cgAi.outputStatus : null) as OutputStatus | null;
+    return {
+      finalStatus: _cgFinalStatus ?? "failed",
+      outputStatus: _cgOutputStatus ?? "failed",
+      failureReason: null,
+      details: emptyDetails,
+    };
+  }
+
   if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
     const failureReason = `Session hardlocked: ${session.standardError || "integrity violation"}`;
     // Task #887 Step 8: synthesize a canonical HardlockJustification when
@@ -4058,6 +4092,77 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       );
       resolverForcedWithholdEffective = false;
     }
+  }
+
+  // Task #2313: Single-writer terminal state enforcement.
+  //
+  // Writer A (phase-controller → persistTerminalOutcome) sets terminalStateLocked=true
+  // when it writes the authoritative terminal state for the session.
+  //
+  // Writer B is this function (applyFinalizationGate), called from gatedAtomicFinalize
+  // in routes.ts after atomicFinalizeSession transitions the session to "completed".
+  // When Writer A has already locked, Writer B must NOT call computeFinalizationGate —
+  // because computeFinalizationGate itself contains persistCanonicalTerminalState calls
+  // (ADES delivery-gate withhold path at lines 3620/3643, hardlocked path at line 3132)
+  // that would each trigger governance_contract_lock_violation.
+  //
+  // Contract on the early-return path:
+  //   - ALL terminal writes (persistCanonicalTerminalState, legacyWriteFinalizationStatusColumns)
+  //     are skipped — Writer A owns the lock.
+  //   - finalization_gate_applied audit log IS written (observability preserved).
+  //   - The returned FinalizationResult uses the session's existing final/output status
+  //     (already set by Writer A) so the caller's log line is accurate.
+  //
+  // Note: sessionAI was read at line 4013 above — no extra DB round-trip needed.
+  if (sessionAI.terminalStateLocked === true) {
+    console.info(
+      `[FINALIZATION-GATE][TASK2313] session=${sessionId}: terminal state already locked by primary writer ` +
+      `(terminalState=${String(sessionAI.terminalState ?? "unknown")}) — ` +
+      `skipping computeFinalizationGate and all terminal writes; writing finalization_gate_applied for observability.`,
+    );
+    try {
+      await storage.createAuditLog({
+        sessionId,
+        action: "finalization_gate_applied",
+        details: {
+          skippedDueToPreLock: true,
+          lockedTerminalState: (sessionAI.terminalState as string | null) ?? null,
+          lockedPublicationState: (sessionAI.publicationState as string | null) ?? null,
+          reason: "task2313_terminal_already_locked_by_writer_a",
+          existingFinalStatus: existingFinalStatus ?? null,
+          existingOutputStatus: existingOutputStatus ?? null,
+        },
+      });
+    } catch (_t2313AuditErr: unknown) {
+      console.warn(
+        `[FINALIZATION-GATE][TASK2313] session=${sessionId}: finalization_gate_applied audit write failed (non-fatal): ` +
+        `${_t2313AuditErr instanceof Error ? _t2313AuditErr.message : String(_t2313AuditErr)}`,
+      );
+    }
+    const _t2313FinalStatus = (existingFinalStatus as FinalStatus | null | undefined) ?? "failed";
+    const _t2313OutputStatus = (existingOutputStatus as OutputStatus | null | undefined) ?? "failed";
+    return {
+      finalStatus: _t2313FinalStatus,
+      outputStatus: _t2313OutputStatus,
+      failureReason: null,
+      details: {
+        completedPhases: 0,
+        requiredPhases: 0,
+        hasPublicDecisionOutput: false,
+        hasSynthesizedOutput: !!session?.synthesizedOutput,
+        hasStandardOutput: !!session?.standardOutput,
+        validationPassed: null,
+        timedOutPhases: [],
+        stuckRunningPhases: [],
+        degradedSubsystems: [],
+        evidenceAlignmentPassed: null,
+        epistemicGroundingPassed: null,
+        trustInputs: null,
+        executionCoverage: null,
+        certificationForbiddenReasons: [],
+        forcedDegradedReasons: [],
+      },
+    };
   }
 
   const result = await computeFinalizationGate(sessionId);
