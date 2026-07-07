@@ -1743,6 +1743,12 @@ export async function persistCanonicalTerminalState(
           }
         }
         if (_rescueBodyForFoqgWithheld && userInput.trim().length > 0) {
+          // Task #2307 Step 3 verification: the truth-integrity gate already ran at
+          // persist time when resolveTerminalOutcome was called above. The gate-verified
+          // body is what is written to terminalOutcome.finalAnswer; synthesized_output_stale
+          // is set when the gate chose a non-synth source. The FOQG check below is an
+          // additional OBSERVATIONAL quality pass over the rescue body — NOT the gating
+          // step that determines what is persisted as finalAnswer.
           try {
             const { validateAndGateOutput: _foqgWithheldFn } = await import("./final-output-quality-gate");
             const _foqgWithheldResult = await _foqgWithheldFn({

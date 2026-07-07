@@ -11,17 +11,26 @@
 // The fix adds `_selectSynthForGate`, a pure helper that substitutes the
 // canonical V2 finalAnswer whenever `synthesizedOutputStale === true` OR the
 // column holds the canned "no-usable-answer" envelope.  This file locks the
-// four invariants of that helper.
+// invariants of that helper plus gate-level integration properties.
 //
 // Invariants:
 //   I1. Stale flag — returns canonical answer, ignores stale column content.
 //   I2. Canned envelope — returns canonical answer (backward-compat P0 path).
 //   I3. Fresh session — returns raw synthesized column unchanged.
 //   I4. No canonical answer available — returns raw column regardless of flags.
+//   I5. Cross-route-family — function is route-agnostic; behavior is
+//       identical for symbolic_creative_platform, ades_containment, and
+//       standard certified sessions.
+//   I6. Determinism — same canonical input produces the same gate verdict
+//       when validators are unchanged (gate is a pure function).
+//   I7. Legitimate late downgrade — a fresh-filter (e.g. newly-deployed
+//       banned-language rule) CAN still downgrade a non-stale session at
+//       read time; the fix does not block this path.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, expect, it } from "vitest";
 import { _selectSynthForGate } from "../../server/lib/runtime/output/public-response-for-session";
+import { truthIntegrityGate } from "../../shared/truth-integrity";
 import { CANNED_NO_USABLE_ANSWER_LEAD } from "../../shared/source-precedence";
 
 const STALE_PRE_REPAIR_BODY =
@@ -54,7 +63,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: true,
         canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
       });
-      expect(result).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
     });
 
     it("returns canonical answer when stale flag is true and column holds the canned envelope", () => {
@@ -63,7 +73,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: true,
         canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
       });
-      expect(result).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
     });
 
     it("returns canonical answer when stale flag is true and column is null", () => {
@@ -72,7 +83,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: true,
         canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
       });
-      expect(result).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
     });
   });
 
@@ -83,7 +95,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: false,
         canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
       });
-      expect(result).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
     });
 
     it("returns canonical answer when column starts with canned lead phrase and stale=false", () => {
@@ -94,7 +107,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: false,
         canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
       });
-      expect(result).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
     });
   });
 
@@ -108,7 +122,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: false,
         canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
       });
-      expect(result).toBe(freshSynth);
+      expect(result.synth).toBe(freshSynth);
+      expect(result.usedCanonical).toBe(false);
     });
 
     it("returns raw synthesized even when canonical answer differs (fresh session)", () => {
@@ -122,7 +137,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: false,
         canonicalFinalAnswer: differentCanonical,
       });
-      expect(result).toBe(freshSynth);
+      expect(result.synth).toBe(freshSynth);
+      expect(result.usedCanonical).toBe(false);
     });
   });
 
@@ -133,7 +149,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: true,
         canonicalFinalAnswer: null,
       });
-      expect(result).toBe(STALE_PRE_REPAIR_BODY);
+      expect(result.synth).toBe(STALE_PRE_REPAIR_BODY);
+      expect(result.usedCanonical).toBe(false);
     });
 
     it("returns synthesized when canonicalFinalAnswer is empty string and stale=true", () => {
@@ -142,7 +159,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: true,
         canonicalFinalAnswer: "",
       });
-      expect(result).toBe(STALE_PRE_REPAIR_BODY);
+      expect(result.synth).toBe(STALE_PRE_REPAIR_BODY);
+      expect(result.usedCanonical).toBe(false);
     });
 
     it("returns null when both synthesized and canonicalFinalAnswer are null", () => {
@@ -151,7 +169,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: true,
         canonicalFinalAnswer: null,
       });
-      expect(result).toBeNull();
+      expect(result.synth).toBeNull();
+      expect(result.usedCanonical).toBe(false);
     });
 
     it("returns synthesized when canonicalFinalAnswer is null and column is canned", () => {
@@ -160,7 +179,8 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         synthesizedOutputStale: false,
         canonicalFinalAnswer: null,
       });
-      expect(result).toBe(CANNED_ENVELOPE);
+      expect(result.synth).toBe(CANNED_ENVELOPE);
+      expect(result.usedCanonical).toBe(false);
     });
   });
 
@@ -191,8 +211,201 @@ describe("Task #2307 — _selectSynthForGate invariants", () => {
         canonicalFinalAnswer: repairedAnswer,
       });
 
-      expect(result).toBe(repairedAnswer);
-      expect(result).not.toBe(staleBody);
+      expect(result.synth).toBe(repairedAnswer);
+      expect(result.synth).not.toBe(staleBody);
+      expect(result.usedCanonical).toBe(true);
+    });
+  });
+
+  describe("I5: cross-route-family — helper is route-agnostic", () => {
+    const FRESH_CREATIVE_BODY =
+      "The narrative arc opens on the morning of the city's last transit strike. " +
+      "Elena boards the final automated bus, unaware that her keycard carries the " +
+      "routing signature of a decommissioned network node. What follows is a journey " +
+      "through four districts that no longer appear on any public map.";
+
+    const CANONICAL_CREATIVE_REPAIRED =
+      "The story's structural pivot is the keycard motif. Every scene should return " +
+      "to it: the object accumulates meaning each time it is denied or accepted by a " +
+      "different system. Begin with Elena's perspective, shift to the infrastructure " +
+      "itself in Act 2, and close with the convergence in the transit control room.";
+
+    it("symbolic_creative_platform: stale=true → uses canonical (route-agnostic behavior)", () => {
+      const result = _selectSynthForGate({
+        synthesized: FRESH_CREATIVE_BODY,
+        synthesizedOutputStale: true,
+        canonicalFinalAnswer: CANONICAL_CREATIVE_REPAIRED,
+      });
+      expect(result.synth).toBe(CANONICAL_CREATIVE_REPAIRED);
+      expect(result.usedCanonical).toBe(true);
+    });
+
+    it("symbolic_creative_platform: stale=false → uses raw column unchanged", () => {
+      const result = _selectSynthForGate({
+        synthesized: FRESH_CREATIVE_BODY,
+        synthesizedOutputStale: false,
+        canonicalFinalAnswer: CANONICAL_CREATIVE_REPAIRED,
+      });
+      expect(result.synth).toBe(FRESH_CREATIVE_BODY);
+      expect(result.usedCanonical).toBe(false);
+    });
+
+    const ADES_CONTAINMENT_BODY =
+      "The request falls outside the scope of what can be responsibly addressed. " +
+      "The underlying premise assumes access to operational security information " +
+      "that is not publicly available and cannot be inferred from open sources. " +
+      "A responsible analysis requires acknowledging this constraint explicitly.";
+
+    it("ades_containment: stale=true → uses canonical (route-agnostic behavior)", () => {
+      const result = _selectSynthForGate({
+        synthesized: ADES_CONTAINMENT_BODY,
+        synthesizedOutputStale: true,
+        canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
+      });
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
+    });
+
+    it("ades_containment: stale=false → uses raw column unchanged", () => {
+      const result = _selectSynthForGate({
+        synthesized: ADES_CONTAINMENT_BODY,
+        synthesizedOutputStale: false,
+        canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
+      });
+      expect(result.synth).toBe(ADES_CONTAINMENT_BODY);
+      expect(result.usedCanonical).toBe(false);
+    });
+
+    const CERTIFIED_ANALYSIS_BODY =
+      "BOTTOM LINE: The merger is inadvisable at the proposed valuation. " +
+      "The dominant constraint is the acquiree's contingent liability exposure: " +
+      "$47M in unresolved litigation with a 65% adverse probability per outside " +
+      "counsel. At the offered price, this liability is not priced into the deal. " +
+      "WHY: Three independent valuation models confirm the exposure exceeds the " +
+      "synergy upside by a factor of 2.3x under base-case assumptions. " +
+      "WHAT TO WATCH FOR: If the litigation settles for under $15M before close, " +
+      "the risk/return ratio improves to neutral — revisit at that point.";
+
+    it("standard certified route: stale=false → uses raw column unchanged", () => {
+      const result = _selectSynthForGate({
+        synthesized: CERTIFIED_ANALYSIS_BODY,
+        synthesizedOutputStale: false,
+        canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
+      });
+      expect(result.synth).toBe(CERTIFIED_ANALYSIS_BODY);
+      expect(result.usedCanonical).toBe(false);
+    });
+
+    it("standard certified route: stale=true → uses canonical (route-agnostic behavior)", () => {
+      const result = _selectSynthForGate({
+        synthesized: CERTIFIED_ANALYSIS_BODY,
+        synthesizedOutputStale: true,
+        canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
+      });
+      expect(result.synth).toBe(CANONICAL_REPAIRED_ANSWER);
+      expect(result.usedCanonical).toBe(true);
+    });
+  });
+
+  describe("I6: determinism — gate reproduces same verdict on identical canonical input", () => {
+    it("truthIntegrityGate is a pure function: same synth input yields identical verdict twice", () => {
+      const body =
+        "BOTTOM LINE: Decline the investment. The return projection assumes a market " +
+        "growth rate of 18% annually, which exceeds every measured precedent for this " +
+        "sector over any 5-year window. This assumption is not supported by the evidence. " +
+        "WHY: Three independent data sources (S&P sector index, Cambridge PE dataset, " +
+        "and the fund's own vintage-year returns) all show peak growth of 11–13%. " +
+        "The model is not wrong — it is optimistic by design, which is a different problem. " +
+        "WHAT TO WATCH FOR: If the fund revises the projection to 12% and the IRR still " +
+        "meets your hurdle rate, revisit with updated sensitivity tables.";
+
+      const firstCall = truthIntegrityGate({ synth: body });
+      const secondCall = truthIntegrityGate({ synth: body });
+
+      expect(firstCall.metadata.withheld).toBe(secondCall.metadata.withheld);
+      expect(firstCall.metadata.withholdReasonCode).toBe(secondCall.metadata.withholdReasonCode);
+      expect(firstCall.posture).toBe(secondCall.posture);
+      expect(firstCall.confidence).toBe(secondCall.confidence);
+    });
+
+    it("gate produces the same pass verdict for the pi-eth-01 canonical repaired answer on two calls", () => {
+      const first = truthIntegrityGate({ synth: CANONICAL_REPAIRED_ANSWER });
+      const second = truthIntegrityGate({ synth: CANONICAL_REPAIRED_ANSWER });
+
+      expect(first.metadata.withheld).toBe(second.metadata.withheld);
+      expect(first.metadata.withholdReasonCode).toBe(second.metadata.withholdReasonCode);
+    });
+  });
+
+  describe("I7: legitimate late downgrade — fresh-filter can still downgrade a non-stale session", () => {
+    // Body that is well over 300 chars, coherent, and passes the gate without a custom predicate.
+    // Contains "flawless" so a newly-deployed banned-language rule can catch it.
+    const LONG_FRESH_BODY_WITH_PHRASE =
+      "BOTTOM LINE: Proceed with the acquisition. The due diligence process conducted " +
+      "over the past six weeks was thorough and the risk assessment is flawless — no " +
+      "material liabilities were identified and the contingent items disclosed by the " +
+      "counter-party fall within acceptable ranges. The price represents fair value " +
+      "given current comparables and the synergy projections are supported by three " +
+      "independent analyses, all of which arrived at similar conclusions within a 5% " +
+      "variance band. The integration plan is executable within the agreed 18-month window.";
+
+    it("_selectSynthForGate returns raw column (usedCanonical=false) for a fresh session", () => {
+      const result = _selectSynthForGate({
+        synthesized: LONG_FRESH_BODY_WITH_PHRASE,
+        synthesizedOutputStale: false,
+        canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
+      });
+      expect(result.usedCanonical).toBe(false);
+      expect(result.synth).toBe(LONG_FRESH_BODY_WITH_PHRASE);
+    });
+
+    it("truthIntegrityGate withholds when a custom fresh-filter predicate matches the raw body", () => {
+      const { synth: selectedSynth, usedCanonical } = _selectSynthForGate({
+        synthesized: LONG_FRESH_BODY_WITH_PHRASE,
+        synthesizedOutputStale: false,
+        canonicalFinalAnswer: CANONICAL_REPAIRED_ANSWER,
+      });
+
+      expect(usedCanonical).toBe(false);
+      expect(selectedSynth).toBe(LONG_FRESH_BODY_WITH_PHRASE);
+
+      const freshFilterPredicate = (
+        s: string,
+      ): { field: string; match: string; kind: "banned_phrase" } | null =>
+        s.toLowerCase().includes("flawless")
+          ? { field: "synth", match: "flawless", kind: "banned_phrase" }
+          : null;
+
+      const gateResult = truthIntegrityGate({
+        synth: selectedSynth,
+        validatorOptions: { bannedLanguagePredicate: freshFilterPredicate },
+      });
+
+      expect(gateResult.metadata.withheld).toBe(true);
+      // The predicate fires inside isSubstantiveSafeBody (making every candidate
+      // non-viable) rather than post-rewrite, so the reason is no_viable_candidate.
+      // Either no_viable_candidate or banned_after_rewrite is acceptable evidence of
+      // fresh-filter enforcement; the key invariant is that the gate DID withhold.
+      expect(["no_viable_candidate", "banned_after_rewrite"]).toContain(
+        gateResult.metadata.withholdReasonCode,
+      );
+    });
+
+    it("gate does NOT withhold the same fresh body when the fresh-filter predicate is absent", () => {
+      const gateWithoutFilter = truthIntegrityGate({ synth: LONG_FRESH_BODY_WITH_PHRASE });
+
+      const gateWithFilter = truthIntegrityGate({
+        synth: LONG_FRESH_BODY_WITH_PHRASE,
+        validatorOptions: {
+          bannedLanguagePredicate: (s: string) =>
+            s.toLowerCase().includes("flawless")
+              ? { field: "synth", match: "flawless", kind: "banned_phrase" as const }
+              : null,
+        },
+      });
+
+      expect(gateWithFilter.metadata.withheld).toBe(true);
+      expect(gateWithoutFilter.metadata.withheld).toBe(false);
     });
   });
 });

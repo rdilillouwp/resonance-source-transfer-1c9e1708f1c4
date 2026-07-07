@@ -168,19 +168,19 @@ export function _selectSynthForGate(args: {
   synthesized: string | null;
   synthesizedOutputStale: boolean;
   canonicalFinalAnswer: string | null;
-}): string | null {
+}): { synth: string | null; usedCanonical: boolean } {
   const { synthesized, synthesizedOutputStale, canonicalFinalAnswer } = args;
   const hasCanonical =
     typeof canonicalFinalAnswer === "string" && canonicalFinalAnswer.length > 0;
-  if (!hasCanonical) return synthesized;
+  if (!hasCanonical) return { synth: synthesized, usedCanonical: false };
 
   const isCanned =
     typeof synthesized === "string" && isCannedNoUsableAnswerEnvelope(synthesized);
 
   if (synthesizedOutputStale || isCanned) {
-    return canonicalFinalAnswer;
+    return { synth: canonicalFinalAnswer, usedCanonical: true };
   }
-  return synthesized;
+  return { synth: synthesized, usedCanonical: false };
 }
 
 /**
@@ -392,7 +392,7 @@ export async function buildPublicResponseForSession(
   // or placeholder column value.  See `_selectSynthForGate` for the full
   // rationale and the bug class it closes (pi-eth-01 post-repair discard).
   const _canonicalAnswerForGate = getCanonicalFinalAnswer(ai as Record<string, unknown>);
-  const _synthForGate = _selectSynthForGate({
+  const { synth: _synthForGate, usedCanonical: _usedCanonical } = _selectSynthForGate({
     synthesized,
     synthesizedOutputStale:
       (session as Record<string, unknown>).synthesizedOutputStale === true,
@@ -434,6 +434,41 @@ export async function buildPublicResponseForSession(
   // schema is the single source of truth for field names and order;
   // any drift is caught at build time by the gate's unit tests.
   console.log(formatTruthIntegrityLogLine(String(sessionId), tiMeta));
+
+  // Task #2307 Step 4: governance_contract_late_inconsistency narrowing.
+  // When the canonical answer was fed to the gate (_usedCanonical=true) but the gate
+  // STILL withholds, emit a fire-and-forget diagnostic so operators can distinguish:
+  //   (a) arbitration-class divergence (coherence_floor / internal_contradiction)
+  //       — the canonical committed body itself failed coherence; this is a genuine
+  //       quality finding on the final answer, not a stale-input artefact.
+  //   (b) fresh-filter downgrade (banned_after_rewrite, etc.)
+  //       — a newly-deployed policy rule caught the committed body; this is
+  //       EXPECTED and must never be blocked.
+  //
+  // Governance rule: blocking a served response based on `governance_contract_late_inconsistency`
+  // is only acceptable for arbitration-class withholdReasonCode where the gate input
+  // matches the canonical answer — never as a general rule against any late disagreement.
+  // This event is DIAGNOSTIC ONLY and must never alter or block the served response.
+  if (_usedCanonical && tiMeta.withheld) {
+    const _arbitrationClass =
+      tiMeta.withholdReasonCode === "coherence_floor" ||
+      tiMeta.withholdReasonCode === "internal_contradiction";
+    storage.createAuditLog({
+      sessionId,
+      action: "read_time_canonical_gate_downgrade",
+      details: {
+        withholdReasonCode: tiMeta.withholdReasonCode,
+        arbitrationClass: _arbitrationClass,
+        synthesizedOutputStale:
+          (session as Record<string, unknown>).synthesizedOutputStale === true,
+      },
+    }).catch((e: unknown) =>
+      console.warn(
+        `[READ-TIME-GATE] read_time_canonical_gate_downgrade audit log write failed (session ${sessionId}):`,
+        e,
+      ),
+    );
+  }
 
   // ── Task #1140: canonical posture override ───────────────────────────────
   // BUG-004 hardening: authority.state is required and null is fail-closed
