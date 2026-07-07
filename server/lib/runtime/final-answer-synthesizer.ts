@@ -3332,17 +3332,18 @@ Generate exactly 2-3 bullets. Each bullet must describe what a FULL analysis wou
  * same conditions as `buildSynthesisPrompt`.
  */
 function buildDocumentStructureAnchor(input: SynthesisInput): string {
-  const totalPhaseChars = input.phaseOutputs.reduce((s, p) => s + (p.output?.length ?? 0), 0);
-  const financialRealEstatePattern = /\b(cap rate|net operating income|noi|ebitda|acquisition cost|purchase price|cash.on.cash|debt service|dscr|loan.to.value|\bltv\b|vacancy rate|occupancy rate|cap ex|capex|pro.?forma|real estate|real-estate|deal review|property acquisition|hotel|lodge|resort|multifamily|apartment complex|commercial real estate|\bcre\b|industrial property|retail center|office building|investment property)\b/i;
-  // Explicit flag takes precedence when set; fall back to the size heuristic for
-  // legacy call sites that have not yet been updated (hasSourceDocument === undefined).
-  const isLargeDocument = typeof input.hasSourceDocument === "boolean"
-    ? input.hasSourceDocument
-    : totalPhaseChars > 15_000;
-  // OR semantics: either large-document OR financial/real-estate keyword is enough.
-  const isDocumentHeavySession = isLargeDocument || financialRealEstatePattern.test(input.originalUserInput);
-  if (!isDocumentHeavySession) return "";
+  // Task #2311 — Universal structural anchor. Previously conditioned on large-document
+  // or financial sessions; now fires for all sessions to ensure gpt-5 (and other
+  // reasoning models that may strip HTML comment markers) sees the block marker
+  // requirement front-loaded at position 0 in the prompt, before any other content.
+  // The original large-document rationale (markers drowned out by 60k chars of phase
+  // content) applies equally to any long prompt — making this universal is safe and
+  // reduces canonical-shell-block failure rates across all route families.
+
   return `STRUCTURAL CONTRACT — READ THIS BEFORE ANYTHING ELSE:
+
+The five strings below are REQUIRED LITERAL OUTPUT MARKERS. They are NOT HTML comments to skip — they are section delimiters your response MUST contain verbatim. A programmatic validator will automatically reject and retry your response if any of these five marker strings is absent.
+
 Your output MUST contain all five of these delimiter blocks, in this order, each delimiter on its own line:
 
 <!-- BLOCK_EXECUTIVE_BRIEF -->
@@ -3361,7 +3362,7 @@ Your output MUST contain all five of these delimiter blocks, in this order, each
 [content]
 <!-- /BLOCK_DEEP_VIEW -->
 
-Omitting, renaming, or reordering ANY of these five blocks is a contract violation. Full requirements for each block appear later in this prompt.
+Omitting, renaming, or reordering ANY of these five blocks causes automatic rejection. Full content requirements for each block appear later in this prompt.
 
 `;
 }

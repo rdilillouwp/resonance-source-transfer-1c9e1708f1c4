@@ -137,6 +137,8 @@ export function buildRouteCanonicalShell(routeFamily: string | null | undefined)
     getCoreFieldLabels(routeFamily);
   return `OUTPUT STRUCTURE REQUIREMENT (MANDATORY \u2014 EVERY RESPONSE):
 
+IMPORTANT: The five marker strings shown below are REQUIRED LITERAL TEXT STRINGS. They are NOT HTML comments to skip or omit \u2014 they are structural output delimiters that MUST appear verbatim in your response exactly as written. Your response will be AUTOMATICALLY REJECTED and retried by a programmatic validator if any of these five marker strings is absent. Verify all five are present before submitting.
+
 Structure your final output using EXACTLY these five delimiter-marked blocks. All delimiters must appear on their own line. No exceptions.
 
 <!-- BLOCK_EXECUTIVE_BRIEF -->
@@ -188,6 +190,14 @@ ABSOLUTE REQUIREMENTS FOR CANONICAL SHELL:
 - BLOCK_FULL_ANALYSIS must not repeat or paraphrase BLOCK_CORE_READ \u2014 it extends and deepens
 - BLOCK_CONFIDENCE uses plain human language \u2014 no analytical jargon
 - BLOCK_DEEP_VIEW is for extended depth only \u2014 not a summary
+
+SELF-CHECK BEFORE SUBMITTING: Before returning your response, verify that all five of the following literal strings appear in your output (they are section delimiters, not HTML to omit):
+  <!-- BLOCK_EXECUTIVE_BRIEF -->
+  <!-- BLOCK_CORE_READ -->
+  <!-- BLOCK_FULL_ANALYSIS -->
+  <!-- BLOCK_CONFIDENCE -->
+  <!-- BLOCK_DEEP_VIEW -->
+If any are absent, add them now. A programmatic validator will reject the response without them.
 
 BANNED CHATBOT PHRASES (never use in any block):
 - "Based on the information provided"
