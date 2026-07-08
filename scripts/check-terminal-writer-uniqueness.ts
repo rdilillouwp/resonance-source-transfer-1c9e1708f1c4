@@ -9,10 +9,10 @@
 // `persistTerminalOutcome` and without being properly gated on
 // `legacyTerminalWriteShouldBypass()`.
 //
-// Method: AST-free grep approach with three layered filters:
-//   1. Strict ALLOWED_PREFIXES (6 entries) — the V2 writer, low-level
-//      storage, the legacy-bridge state machine, shared types, tests,
-//      and scripts. NEW runtime files are hard-blocked.
+// Method: AST-free grep approach with four layered filters:
+//   1. Strict ALLOWED_PREFIXES (5 entries) — the V2 writer, the
+//      legacy-bridge state machine, shared types, tests, and scripts.
+//      NEW runtime files are hard-blocked.
 //   2. Per-line allow markers — lines (or their immediate predecessor
 //      line) carrying `terminal-write-allow:<reason>` are skipped. Use
 //      this for V1-only or V2-gated writes that intentionally remain
@@ -22,6 +22,12 @@
 //      cannot otherwise distinguish a `field: TerminalState | null;`
 //      type fragment from a `field: 'value'` write). Only applies to
 //      the column-pattern scan; call-site patterns are not filtered.
+//   4. Task #2321 — server/storage.ts per-site ledger. storage.ts is NOT
+//      in ALLOWED_PREFIXES and does NOT honor allow markers (those are
+//      restricted to shared/tests/scripts). Every terminal-column write
+//      site inside storage.ts must instead be individually enumerated in
+//      STORAGE_TS_TERMINAL_WRITE_LEDGER below with a binding
+//      classification and test citation. An unlisted site is flagged.
 //
 // Run standalone:  npx tsx scripts/check-terminal-writer-uniqueness.ts
 // ═══════════════════════════════════════════════════════════════════════════
@@ -122,12 +128,233 @@ const TERMINAL_CALL_SITE_PATTERNS: string[] = [
 // must avoid matching the terminal-column patterns at all.
 const ALLOWED_PREFIXES: string[] = [
   "server/lib/runtime/terminal-outcome/",
-  "server/storage.ts",
   "server/lib/runtime/session-state-transitions.ts",
   "shared/",
   "tests/",
   "scripts/",
 ];
+
+// ─────────────────────────────────────────────────────────────────────────
+// Task #2321 — server/storage.ts per-site terminal-write ledger.
+//
+// server/storage.ts was previously blanket-exempted via ALLOWED_PREFIXES
+// as "low-level storage". That blanket exemption is removed: it hid the
+// possibility of a brand-new, unreviewed terminal-column write site being
+// added anywhere in an 8,900+ line file with zero enforcement.
+//
+// Every terminal-status / publication-state column write site that exists
+// in the file today has been individually reviewed and is enumerated below
+// with a binding classification:
+//
+//   - "canonical-writer-internal": the low-level implementation the V2
+//     chokepoint (persistTerminalOutcome) itself calls into to perform the
+//     physical column write. These methods ARE the writer, not a bypass
+//     of it — they have no life outside the chokepoint's call graph.
+//
+//   - "guarded-legacy-fallback": a pre-V2 / watchdog / repair-worker write
+//     path that remains reachable on some call graphs but is protected by
+//     an explicit in-code guard (CAS-on-status, preserve-don't-clobber,
+//     WHERE-column-IS-NULL, or a hard V2-enforcement throw/refuse) that
+//     prevents it from ever clobbering a canonical V2-authored terminal
+//     row. Each entry cites the behavioral test(s) that lock the guard.
+//
+// A write site that is NOT covered by an entry below receives NO special
+// treatment — it is scanned exactly like any other runtime file and will
+// be flagged if it matches the terminal-column / call-site patterns. This
+// is the enforcement teeth Task #2321 restores: a new, unclassified write
+// site added anywhere in storage.ts (including by a future edit widening
+// one of the ranges below) fails the build.
+// ─────────────────────────────────────────────────────────────────────────
+const STORAGE_TS_PATH = "server/storage.ts";
+
+interface StorageWriteLedgerEntry {
+  method: string;
+  startLine: number;
+  endLine: number;
+  classification: "canonical-writer-internal" | "guarded-legacy-fallback";
+  justification: string;
+  testRef: string;
+}
+
+const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
+  {
+    method: "updateSessionStatus",
+    startLine: 1574,
+    endLine: 1852,
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Task #1610 hard-enforcement gate: when TERMINAL_OUTCOME_V2 is on and " +
+      "adminOverride is not explicitly true, any attempt to write a terminal " +
+      "status is refused (prod) or thrown (dev/test) rather than persisted. " +
+      "Task #2319 hardens the refusal path further so the caller receives the " +
+      "session's real current row, never a fabricated object shaped like the " +
+      "rejected target status.",
+    testRef: "tests/integration/terminal-write-rejection-2319.test.ts",
+  },
+  {
+    method: "atomicFinalizeSession",
+    startLine: 1909,
+    endLine: 2138,
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Writer A of an intentional two-stage ordered write inside the single " +
+      "synchronous gatedAtomicFinalize() call (server/routes.ts): on success, " +
+      "applyFinalizationGate → persistCanonicalTerminalState → " +
+      "persistTerminalOutcome (Writer B, the V2 chokepoint) runs immediately " +
+      "after and is authoritative for the publication-truth columns. Guarded " +
+      "by (a) a CAS check that the row is still status='finalizing' before any " +
+      "write, and (b) derivePreservedCanonicalTuple, which preserves rather " +
+      "than clobbers a tuple already stamped by a prior canonical write (the " +
+      "Task #1018 / sessions 10931-10932 regression). The finalization-rescue " +
+      "watchdog's Bug-H fix independently confirms this architecture: calling " +
+      "atomicFinalizeSession WITHOUT a following persistTerminalOutcome call " +
+      "was treated and fixed as a genuine bug on that call graph.",
+    testRef:
+      "tests/unit/canonical-tuple-preservation.test.ts (Task #1018 preserve-" +
+      "don't-clobber semantics, incl. the Task #2273-pinned " +
+      "invariant_breach_no_state return value); " +
+      "tests/unit/regression-lock-ratchet.test.ts " +
+      "(REGRESSION-LOCK Bug-H, atomicFinalizeSession-alone-is-insufficient); " +
+      "tests/integration/terminal-state-transition-audit.test.ts (Path 6/7 " +
+      "normal-completion and failure audit coverage, 8/8 passing). NOTE " +
+      "(#2321): tests/integration/finalize-publish-confidence-seal.test.ts " +
+      "has 2 pre-existing, unrelated failing cases (\"rescue → publish lands " +
+      "in canonical published state\" and its downstream public-view " +
+      "assertion) — its fixture creates a session with no publication_state " +
+      "and no prior finalStatus/outputStatus, expecting the legacy " +
+      "default-to-(certified,delivered) behavior that Task #2169's " +
+      "finalization invariant deliberately removed (\"no fallback may " +
+      "manufacture terminal state\"). This is a genuine conflict between " +
+      "that test's expectation and #2169's already-shipped invariant, not a " +
+      "regression from this task; resolving it requires a product/policy " +
+      "decision (should a synthesized-output session with zero explicit " +
+      "publication signal auto-certify, or fail safe?) outside #2321's scope " +
+      "of storage.ts write-site classification, so it is left un-fixed and " +
+      "not cited as a passing reference here.",
+  },
+  {
+    method: "markSessionFailedWithRetry",
+    startLine: 2389,
+    endLine: 2523,
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Task #1073/#1648/#1675/#1842-Gap-B infrastructure-failure write path " +
+      "(watchdog / orchestration-cap failure closure), NOT the constructor-" +
+      "level `failureFields` object literal alone — the object is built at " +
+      "lines 2437-2458 but the actual DB write is the `.set(failureFields)` " +
+      "call at line 2472, which this ledger entry's range covers end-to-end. " +
+      "Guarded by three independent layers before any column is touched: " +
+      "(a) an early-return skip when the pre-read shows " +
+      "publication_state='certified' (Task #1842 Gap B — a certified session " +
+      "must never be downgraded to failed by an infrastructure-failure path); " +
+      "(b) a WHERE-clause downgrade-protection guard (Task #1675) that makes " +
+      "the UPDATE a no-op (0 rows, detected via .returning()) when the " +
+      "session is already in a successful terminal status with a non-null " +
+      "publication_state; (c) the write always sets publicationState='failed' " +
+      "unconditionally rather than COALESCE-preserving a stale value (Fix 4 — " +
+      "stale-certified prevention), so the only reachable outcome is the " +
+      "matrix-valid (failed, failed, failed, failed) tuple.",
+    testRef:
+      "tests/unit/canonical-publication-state-1842.test.ts (\"markSessionFailedWithRetry " +
+      "— certified guard (Task #1842 Gap B)\" — 2 passing tests: returns true " +
+      "without writing when publication_state is 'certified', and does not " +
+      "log the certified-guard message on the normal failure path) and " +
+      "\"repairNullPublicationStates — tuple validation guard (Task #1842 Gap " +
+      "C)\" suite in the same file, which exercises the shared " +
+      "isCanonicalCombination guard this method's resulting tuple must " +
+      "satisfy.",
+  },
+  {
+    method: "repairNullPublicationStates",
+    startLine: 2530,
+    endLine: 2627,
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Task #1611 background repair worker. Guarded by (a) a WHERE " +
+      "publication_state IS NULL clause on the UPDATE itself, so a row " +
+      "already carrying any canonical publication_state can never be " +
+      "touched, and (b) isCanonicalCombination + " +
+      "assertCanonicalPublicationStateTuple + assertPublicationWriteAllowed " +
+      "pre-write validation (Task #1842 / #2227) that rejects a repair target " +
+      "that would produce an illegal tuple.",
+    testRef: "tests/integration/runtime-invariant-enforcement-1627.test.ts",
+  },
+  {
+    method: "cleanupStaleSessions",
+    startLine: 3198,
+    endLine: 3318,
+    classification: "guarded-legacy-fallback",
+    justification:
+      "Watchdog stuck-session closure. The UPDATE's WHERE clause excludes " +
+      "any row already in a terminal status with a non-null publication_state " +
+      "(`NOT (status IN (...) AND publication_state IS NOT NULL)`), so an " +
+      "already-published canonical row can never be overwritten with " +
+      "status='failed'. Runs inside a db.transaction with the paired audit-log " +
+      "insert so the closure and its audit trail are atomic.",
+    testRef: "tests/unit/watchdog-publication-closure-1630.test.ts",
+  },
+  {
+    method: "updateSessionPublicationState",
+    startLine: 4237,
+    endLine: 4333,
+    classification: "canonical-writer-internal",
+    justification:
+      "Task #854/#1031/#1846 legacy-shape publication-state writer, gated by " +
+      "assertCanonicalPublicationStateTuple, assertPublicationWriteAllowed " +
+      "(Task #2227 terminal-lock guard on the legacy side-door), the strict " +
+      "4-code withhold whitelist, and an explicit throw on certified+failed. " +
+      "This is a covered second write path alongside persistTerminalTruthAtomic " +
+      "in the Fix-5 single-authoritative-writer invariant enforcement, not an " +
+      "uncontrolled bypass of it.",
+    testRef: "tests/unit/publication-authority-enforcement.test.ts",
+  },
+  {
+    method: "persistTerminalTruthAtomic",
+    startLine: 4365,
+    endLine: 4584,
+    classification: "canonical-writer-internal",
+    justification:
+      "Task #1048 V2 atomic terminal-truth writer — the low-level " +
+      "implementation persistTerminalOutcome (the V2 chokepoint) calls into " +
+      "to perform the physical column writes inside a single db.transaction. " +
+      "This method has no reachable caller outside the V2 chokepoint; it IS " +
+      "the writer the rest of this scanner exists to protect.",
+    testRef:
+      "tests/unit/canonical-publication-state-1842.test.ts (\"assertCanonicalCombination " +
+      "wiring — publicationState forwarding\" — persistTerminalTruthAtomic requires a " +
+      "live DB transaction, so the guard it calls before every write, " +
+      "assertCanonicalCombination → isCanonicalCombination, is exercised directly: " +
+      "certified+failed rejected, the certified happy path accepted). NOTE (#2321): " +
+      "the repo also has a root-level tests/canonical-state-machine.test.ts (Task " +
+      "#760) that exercises the same CANONICAL_TERMINAL_COMBINATIONS table, but it " +
+      "is not included by vitest.config.ts or vitest.integration.config.ts (neither " +
+      "include glob matches root-level tests/*.test.ts) and its live-DB-scan case " +
+      "currently fails against pre-existing dev-DB rows unrelated to this task, so " +
+      "it is not cited as passing evidence here.",
+  },
+  {
+    method: "updateSessionFinalizationStatus",
+    startLine: 4604,
+    endLine: 4666,
+    classification: "canonical-writer-internal",
+    justification:
+      "Task #760/#936 finalStatus/outputStatus writer used by the legacy " +
+      "(pre-V2) finalization path, gated by assertCanonicalCombination against " +
+      "the effective post-write status before the UPDATE executes.",
+    testRef:
+      "tests/unit/canonical-publication-state-1842.test.ts (same " +
+      "assertCanonicalCombination → isCanonicalCombination guard this method calls " +
+      "before its UPDATE is exercised directly by the suite above; see NOTE on the " +
+      "persistTerminalTruthAtomic entry regarding the orphaned root-level test file).",
+  },
+];
+
+function isStorageTsLedgerCovered(file: string, line: number): boolean {
+  if (normalizePath(file) !== STORAGE_TS_PATH) return false;
+  return STORAGE_TS_TERMINAL_WRITE_LEDGER.some(
+    (e) => line >= e.startLine && line <= e.endLine,
+  );
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // Task #2257 — entity-scoped terminal-status writers OUTSIDE the sessions
@@ -607,6 +834,10 @@ function main(): number {
     const hits = rgPattern(pat);
     for (const h of hits) {
       if (isAllowedPath(h.file)) continue;
+      // Task #2321 — server/storage.ts sites individually classified in
+      // STORAGE_TS_TERMINAL_WRITE_LEDGER are exempt; anything else in the
+      // file (including a new, unlisted site) is not.
+      if (isStorageTsLedgerCovered(h.file, h.line)) continue;
       // Only flag column-pattern matches that lie within an open
       // terminal-call payload — outside that scope, the property name
       // is referenced in a different context and is not a write.
@@ -633,6 +864,8 @@ function main(): number {
   // reason.
   for (const h of callSiteHitsAll) {
     if (isAllowedPath(h.file)) continue;
+    // Task #2321 — see rationale on the column-pattern loop above.
+    if (isStorageTsLedgerCovered(h.file, h.line)) continue;
     if (isInsideAllowBlock(h.file, h.line)) continue;
     if (hasAllowMarker(h.file, h.line)) continue;
     flagged.push(h);
@@ -800,12 +1033,16 @@ function main(): number {
   }
   console.error(
     "\nEvery terminal-column write must either live in the V2 path " +
-      "(server/lib/runtime/terminal-outcome/), in server/storage.ts, " +
+      "(server/lib/runtime/terminal-outcome/), " +
       "in server/lib/runtime/session-state-transitions.ts, in shared/, " +
       "tests/, or scripts/. If a documented runtime exception applies " +
       "(V1-only branch, gated write under !legacyTerminalWriteShouldBypass()), " +
       "annotate the line with `// terminal-write-allow: <reason>` on the " +
-      "same line or the line directly above.",
+      "same line or the line directly above. server/storage.ts is a special " +
+      "case (Task #2321): it has no blanket exemption and does not honor " +
+      "allow markers — a write site there must be individually enumerated " +
+      "in STORAGE_TS_TERMINAL_WRITE_LEDGER with a classification and test " +
+      "citation, or it is a genuine violation.",
   );
   return 2;
 }

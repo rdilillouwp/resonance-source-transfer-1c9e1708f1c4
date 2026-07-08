@@ -68,9 +68,19 @@ export interface PreservedTuple {
    * field, `assertCanonicalCombination` would throw on every preservation
    * write that isn't (certified, delivered).
    */
-  status: "completed" | "completed_with_errors" | "knowledge_gap";
+  status: "completed" | "completed_with_errors" | "knowledge_gap" | "failed";
   finalStatus: PreservedFinalStatus;
   outputStatus: PreservedOutputStatus;
+  /**
+   * Canonical publication_state that goes WITH `status`, per
+   * PUBLICATION_STATE_ALLOWED_FOR_STATUS in shared/session-state-machine.ts.
+   * The `sessions_terminal_publication_state_not_null` DB constraint (Task
+   * #1638) rejects any terminal-status write that leaves publication_state
+   * NULL, so callers writing a fresh row (no prior publication_state on the
+   * record) MUST include this field in their UPDATE — not just status/
+   * finalStatus/outputStatus.
+   */
+  publicationState: "certified" | "advisory" | "withheld" | "failed";
   /** Which rule produced the tuple — surfaced in logs for forensic clarity. */
   source:
     | "publication_state_advisory_trust_degraded"
@@ -89,23 +99,41 @@ export interface PreservedTuple {
  *   certified      → completed
  *   degraded       → completed_with_errors
  *   knowledge_gap  → knowledge_gap
+ *   failed         → failed
  *
- * Other finalStatus values (hardlocked, failed) are NOT produced by the
- * canonical publication-state resolver on the success/advisory/withheld
- * paths that atomicFinalizeSession serves, so they fall back to
- * completed_with_errors as a safe degraded landing. This will be caught
- * by `assertCanonicalCombination` if it ever happens.
+ * `hardlocked` is NOT produced by the canonical publication-state resolver
+ * on the success/advisory/withheld paths that atomicFinalizeSession serves,
+ * so it falls back to completed_with_errors as a safe degraded landing.
+ * This will be caught by `assertCanonicalCombination` if it ever happens.
  */
 function statusForFinalStatus(
   finalStatus: PreservedFinalStatus,
   outputStatus: PreservedOutputStatus,
-): "completed" | "completed_with_errors" | "knowledge_gap" {
+): "completed" | "completed_with_errors" | "knowledge_gap" | "failed" {
   if (finalStatus === "certified") return "completed";
   if (finalStatus === "degraded") return "completed_with_errors";
   if (finalStatus === "knowledge_gap" && outputStatus === "withheld") {
     return "knowledge_gap";
   }
+  if (finalStatus === "failed" && outputStatus === "failed") {
+    return "failed";
+  }
   return "completed_with_errors";
+}
+
+/**
+ * Map a preserved `status` to its canonical publication_state, per
+ * PUBLICATION_STATE_ALLOWED_FOR_STATUS in shared/session-state-machine.ts.
+ * Each of these four statuses has exactly one legal publication_state, so
+ * the mapping is total and unambiguous.
+ */
+function publicationStateForStatus(
+  status: "completed" | "completed_with_errors" | "knowledge_gap" | "failed",
+): "certified" | "advisory" | "withheld" | "failed" {
+  if (status === "completed") return "certified";
+  if (status === "completed_with_errors") return "advisory";
+  if (status === "knowledge_gap") return "withheld";
+  return "failed";
 }
 
 /**
@@ -123,12 +151,16 @@ export function derivePreservedCanonicalTuple(
     finalStatus: PreservedFinalStatus,
     outputStatus: PreservedOutputStatus,
     src: PreservedTuple["source"],
-  ): PreservedTuple => ({
-    status: statusForFinalStatus(finalStatus, outputStatus),
-    finalStatus,
-    outputStatus,
-    source: src,
-  });
+  ): PreservedTuple => {
+    const status = statusForFinalStatus(finalStatus, outputStatus);
+    return {
+      status,
+      finalStatus,
+      outputStatus,
+      publicationState: publicationStateForStatus(status),
+      source: src,
+    };
+  };
 
   if (pubState === "advisory") {
     if (pubReason === "ADVISORY_TRUST_DEGRADED") {
@@ -165,6 +197,22 @@ export function derivePreservedCanonicalTuple(
   // nor a prior (finalStatus, outputStatus) tuple. Defaulting to (certified, delivered)
   // would silently badge any indeterminate session as the highest trust level — a
   // data-integrity violation. Emit a structured error and return the safe failing tuple.
+  //
+  // NOTE (#2321): this specific (finalStatus="failed", outputStatus=
+  // "withheld") pairing is matrix-inconsistent — statusForFinalStatus()
+  // falls through to "completed_with_errors", but CANONICAL_TERMINAL_
+  // COMBINATIONS requires finalStatus="degraded" for that status. That
+  // mismatch is a pre-existing, explicitly-deferred gap: Task #2273 pinned
+  // this exact return value in tests/unit/canonical-tuple-preservation.test.ts
+  // ("the matrix-consistency of this specific combination is out of scope
+  // for #2273 ... untouched here") as a description of actual runtime
+  // behavior, not an endorsement. Changing the value returned here would
+  // violate that explicit, test-locked deferral, so it is intentionally
+  // left as-is. The one caller that turns this into a DB write
+  // (storage.atomicFinalizeSession) is responsible for detecting
+  // source === "invariant_breach_no_state" and substituting a
+  // matrix-valid (failed, failed, failed) tuple before calling
+  // assertCanonicalCombination — see storage.ts for that guard.
   console.error("[canonical-tuple] INVARIANT BREACH: no publication_state and no prior tuple", {
     event: "canonical_tuple_invariant_breach",
     finalStatus: source.finalStatus,

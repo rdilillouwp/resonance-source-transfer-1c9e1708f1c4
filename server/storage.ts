@@ -1926,6 +1926,12 @@ export class DatabaseStorage implements IStorage {
           status: "failed",
           outputStatus: "failed",
           finalStatus: "failed",
+          // publicationState must accompany every terminal-status write —
+          // the sessions_terminal_publication_state_not_null DB constraint
+          // (migration 0057) rejects a terminal row with a NULL
+          // publication_state, and "failed" is the only value the canonical
+          // matrix allows to pair with status="failed".
+          publicationState: "failed",
           failureReason: "synthesizedOutput is NULL or empty at finalization",
           updatedAt: new Date(),
         })
@@ -2035,20 +2041,39 @@ export class DatabaseStorage implements IStorage {
     // (certified, delivered) for a clean first-write with no prior canonical
     // decision.
     const { derivePreservedCanonicalTuple } = await import("./lib/runtime/canonical-tuple-preservation");
-    const preservedTuple = derivePreservedCanonicalTuple({
+    const rawPreservedTuple = derivePreservedCanonicalTuple({
       finalStatus: current.finalStatus ?? null,
       outputStatus: current.outputStatus ?? null,
       publicationState: (current as { publicationState?: string | null }).publicationState ?? null,
       publicationReasonCode: (current as { publicationReasonCode?: string | null }).publicationReasonCode ?? null,
     });
-    if (preservedTuple.source !== "default_certified_delivered") {
+    if (rawPreservedTuple.source !== "default_certified_delivered") {
       console.log(
         `[ATOMIC-FINALIZE][TASK1018] Session ${id}: preserved canonical tuple ` +
-          `status=${preservedTuple.status} finalStatus=${preservedTuple.finalStatus} outputStatus=${preservedTuple.outputStatus} ` +
-          `(rule=${preservedTuple.source}, prior=${current.status}/${current.finalStatus ?? "null"}/${current.outputStatus ?? "null"}, ` +
+          `status=${rawPreservedTuple.status} finalStatus=${rawPreservedTuple.finalStatus} outputStatus=${rawPreservedTuple.outputStatus} ` +
+          `(rule=${rawPreservedTuple.source}, prior=${current.status}/${current.finalStatus ?? "null"}/${current.outputStatus ?? "null"}, ` +
           `publication_state=${(current as { publicationState?: string | null }).publicationState ?? "null"})`,
       );
     }
+    // Task #2321: derivePreservedCanonicalTuple's "invariant_breach_no_state"
+    // rule returns (finalStatus="failed", outputStatus="withheld"), which is
+    // matrix-inconsistent with CANONICAL_TERMINAL_COMBINATIONS (that helper's
+    // own return value is pinned by a Task #2273 regression test and is
+    // intentionally left unchanged — see the comment at its call site).
+    // assertCanonicalCombination would throw on that combination and abort
+    // the finalize transaction with an unhandled exception instead of
+    // landing the session in a safe terminal state. Substitute the one
+    // matrix-valid tuple for finalStatus="failed" here, at the sole call
+    // site that turns this rule into a DB write.
+    const preservedTuple = rawPreservedTuple.source === "invariant_breach_no_state"
+      ? {
+          ...rawPreservedTuple,
+          status: "failed" as const,
+          finalStatus: "failed" as const,
+          outputStatus: "failed" as const,
+          publicationState: "failed" as const,
+        }
+      : rawPreservedTuple;
     assertCanonicalCombination(
       `atomicFinalizeSession(${id})`,
       preservedTuple.status,
@@ -2062,6 +2087,14 @@ export class DatabaseStorage implements IStorage {
         currentPhaseIndex: phaseIndex,
         outputStatus: preservedTuple.outputStatus,
         finalStatus: preservedTuple.finalStatus,
+        // Must accompany every terminal-status write (sessions_terminal_
+        // publication_state_not_null, migration 0057). preservedTuple's
+        // publicationState is derived from the same canonical matrix as
+        // `status`, so on rows that already carry a valid publication_state
+        // this is a no-op rewrite of the same value; on rows with a NULL
+        // publication_state (preserved_existing_tuple / invariant-breach
+        // fallback) this is the fix that satisfies the constraint.
+        publicationState: preservedTuple.publicationState,
         phaseRoute: finalPhaseRoute,
         updatedAt: new Date(),
       } : {
@@ -2069,6 +2102,7 @@ export class DatabaseStorage implements IStorage {
         currentPhaseIndex: phaseIndex,
         outputStatus: preservedTuple.outputStatus,
         finalStatus: preservedTuple.finalStatus,
+        publicationState: preservedTuple.publicationState,
         updatedAt: new Date(),
       })
       .where(and(
