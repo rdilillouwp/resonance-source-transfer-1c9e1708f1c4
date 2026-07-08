@@ -1,0 +1,229 @@
+I’m going to stop the loop and give you the actual consolidated diagnosis.
+
+I inspected the uploaded repo under /mnt/data/res_audit. This is a static forensic audit of the code artifact, not a full runtime execution with DB/provider calls. I did run repository searches and inspected the relevant files directly.
+
+The whole-system diagnosis
+
+The system is not being blocked by “one bug.” It is being blocked by a recurring architectural failure:
+
+The codebase repeatedly claims canonical authority, then weakens that authority with exception ledgers, file-level allowlists, fallback paths, legacy flags, and production “do not crash” behavior.
+
+That means fixes are landing as:
+
+Invariant → scanner → exceptions → test passes → unsafe path remains documented instead of eliminated
+
+That is why this has felt endless.
+
+Confirmed defect classes
+
+1. Route authority is still fragmented
+
+The #2304 route scanner is not proof. It is an exception ledger.
+
+Confirmed from live JSON:
+
+493 total routeProfile sites
+118 unguarded
+118 reviewed exceptions
+
+The test only requires each unguarded read to have a note. It does not require the unguarded count to go to zero.
+
+Worst confirmed area: server/routes.ts.
+
+server/routes.ts has raw routeProfile reads affecting:
+
+session runtime caps
+inactivity kill behavior
+timeout rescue synthesis
+safety-net synthesis / decision extraction
+
+Those are live execution behaviors, not display/reporting.
+
+Structural fix: post-lock execution must not read raw routeProfile. It must use one canonical effective-route authority. do-not-touch-file must be banned as a scanner exception category.
+
+⸻
+
+2. Legacy execution-mode exceptions are unresolved runtime risk
+
+The scanner permits legacy-execution-mode-value exceptions for comparisons against values like:
+
+express
+full
+creative
+
+But some are in live runtime files:
+
+execution-governor.ts
+phase-controller.ts
+phase-executor.ts
+
+Those files affect phase scheduling, budgets, timing, emergency synthesis, and execution flow.
+
+Structural fix: every legacy-mode exception in live runtime must prove behavior is independent of route authority. Otherwise it must use locked/effective route authority.
+
+⸻
+
+3. Manual scanner exceptions are not enforceable
+
+The precedence-pattern-not-regex-recognized exceptions are human attestations. The scanner itself cannot verify the guard.
+
+That means future refactors can break the guard while the exception still passes.
+
+Structural fix: replace human-attested exceptions with scanner-visible canonical helper calls.
+
+⸻
+
+4. Answer-discard authority is broader than the original audit
+
+The baseline found 13 sites and at least 5 authorities, not the original 3.
+
+Confirmed authorities include:
+
+final-answer-synthesizer repair loop
+truthIntegrityGate
+finalization-gate rescue filters
+output-contract-gate repair-failure force-withhold
+applySynthesisCandidateContract boilerplate-abstain discard
+
+This proves the original defect class was wider than known.
+
+Structural fix: no code may null, replace, withhold, downgrade, or envelope a candidate answer unless it goes through the typed canonical discard contract. The scanner must cover behavior across server/, not just known files.
+
+⸻
+
+5. Terminal/publication authority is still too broad
+
+The terminal writer scanner has this allowlist:
+
+server/lib/runtime/terminal-outcome/
+server/storage.ts
+server/lib/runtime/session-state-transitions.ts
+shared/
+tests/
+scripts/
+
+The problem is server/storage.ts is 8,926 lines and is trusted as a whole file. The scanner cannot distinguish canonical writes inside storage from incidental direct mutations inside storage.
+
+Structural fix: replace file-level allowlisting with mutation-level classification for terminal/publication fields.
+
+⸻
+
+6. Production terminal guard returns fake success
+
+In storage.ts, when a forbidden terminal write happens in production, it logs, refuses the DB write, then returns:
+
+return { id, status } as any;
+
+The comment admits it relies on a concurrent canonical closure to fix the session later.
+
+That is unsafe because the caller receives a success-shaped object while the DB was not updated.
+
+Structural fix: return a typed failure or immediately invoke canonical closure. Do not return fake success.
+
+⸻
+
+7. Passwordless admin seed is real
+
+auth-routes.ts creates an admin account with:
+
+passwordHash = null
+role = "admin"
+emailVerified = true
+
+when ADMIN_EMAIL exists but ADMIN_PASSWORD is absent.
+
+Structural fix: production must refuse boot unless both are set, or require an explicit passwordless-admin override.
+
+⸻
+
+8. Benchmark/API output parity is still suspect
+
+Benchmark code still reads outputs from multiple fields depending on path:
+
+session.synthesizedOutput
+finalPublicAnswer
+publicResponse
+publicationState
+diagnostics
+
+That does not prove mismatch by itself, but it is the same authority-fragmentation pattern: benchmarks may not always score the exact same body the user sees.
+
+Structural fix: benchmark collectors must consume the same public-response contract as production view/status output, not ad hoc fallback chains.
+
+⸻
+
+9. Feature flags preserve parallel runtimes
+
+Important output-affecting flags remain:
+
+TERMINAL_OUTCOME_V2
+FORCE_V1_FALLBACK
+PUBLIC_RESPONSE_V2
+ADAPTIVE_ROUTING_V2
+SYNTHESIS_NORMALIZATION_V1
+DELIVERY_TIERS_V1
+FAILED_CHECKS_CONSEQUENCES_V1
+ADDITIVE_CAPABILITY_COMPOSITION_V1
+
+A default-ON flag is still a second path if OFF remains live.
+
+Structural fix: guarantee-affecting flags need ON/OFF invariant tests or legacy path deletion.
+
+⸻
+
+10. Billing race remains a high-confidence suspect, not fully proven
+
+v1-routes.ts reads credit balance and inserts reservations inside a transaction. I did not verify a balance-row lock equivalent to FOR UPDATE on the credit balance authority before reservation.
+
+Structural fix to verify: lock the org/balance row before balance calculation and reservation, or use a DB constraint/advisory lock.
+
+⸻
+
+What is cleared/corrected
+
+The TypeScript finding should be struck as a code defect.
+
+Live repo typecheck reportedly passes with:
+
+npx tsc --noEmit
+
+The earlier failure was from the exported zip environment, not the checked-in source.
+
+The real fix strategy
+
+This should not be split into random bug patches. It should be fixed by defect class:
+
+1. Exception-ledger hardening
+2. Route authority collapse
+3. Answer preservation authority
+4. Terminal/publication mutation authority
+5. Production safety hardening
+6. Benchmark/public-output parity
+7. Feature-flag invariant matrix
+8. Billing concurrency verification
+
+The highest priority is:
+
+Stop allowing exception ledgers to count as proof.
+
+Because right now:
+
+do-not-touch-file = passes
+manual verified = passes
+display maybe = passes
+legacy token maybe = passes
+
+That is the root of why “fixed” has not meant fixed.
+
+The clean final rule
+
+Use this as the standard going forward:
+
+A defect class is not fixed because every violation is documented.
+A defect class is fixed only when recurrence is impossible by construction or fails loudly through compiler, scanner, DB constraint, or behavioral test.
+Administrative scope is not safety.
+A comment is not safety.
+A reviewed exception is not safety.
+A file allowlist is not safety.
+
+That is the actual system-level issue the code is showing.

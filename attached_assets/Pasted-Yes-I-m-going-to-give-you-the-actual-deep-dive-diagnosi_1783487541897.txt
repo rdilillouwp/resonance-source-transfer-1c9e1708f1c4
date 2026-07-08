@@ -1,0 +1,650 @@
+Yes. I’m going to give you the actual deep-dive diagnosis from the code I inspected, not another prompt.
+
+I cannot honestly say this is “every issue in the entire repo” yet. The repo has 1,020 TypeScript files across server/, shared/, scripts/, and tests. But I can say this is the first real architectural read from the zip, and it shows the system is not blocked by only two bugs.
+
+Executive diagnosis
+
+The main systemic failure is:
+
+The codebase keeps converting architectural invariants into exception ledgers.
+
+That means it says:
+
+“This must never happen.”
+
+Then the test actually says:
+
+“This may happen if someone wrote it down in JSON.”
+
+That is why bugs keep surviving.
+
+The recurring pattern is:
+
+Invariant claimed
+↓
+Scanner/test added
+↓
+Known violations moved into reviewed exceptions
+↓
+Test passes
+↓
+Runtime still has unsafe paths
+↓
+Next benchmark finds another manifestation
+
+That is the core disease.
+
+⸻
+
+1. Route authority is still not fixed
+
+Verified
+
+The routeProfile scanner claims to enforce route precedence. But its own test does not require zero unguarded reads.
+
+The test says every unguarded read only needs a reviewed exception:
+
+const unguarded = liveSites.filter((s) => s.bucket === "unguarded");
+...
+if (!ex || !ex.note || ex.note.trim().length === 0) {
+  unreviewed.push(...)
+}
+...
+expect(message, message).toBe("");
+
+That is in:
+
+tests/unit/audits/route-profile-precedence.test.ts:85-105
+
+The comment also admits this:
+
+unguarded read can pass if either:
+(a) fixed
+or
+(b) explicitly adding a reviewed justification
+
+That is not invariant enforcement.
+
+That is exception bookkeeping.
+
+Why this matters
+
+The invariant should be:
+
+After route lock, routeProfile cannot govern enforcement.
+
+The current test enforces:
+
+After route lock, routeProfile can govern enforcement if an exception file says so.
+
+Those are not the same thing.
+
+Blast radius
+
+The exception ledger confirms:
+
+493 routeProfile sites
+118 unguarded
+118 reviewed exceptions
+
+So the test passing does not mean the route authority defect class is gone.
+
+It means all known unguarded sites are recorded.
+
+⸻
+
+2. server/routes.ts is a major unresolved live-runtime authority surface
+
+This is not theoretical.
+
+server/routes.ts has live routeProfile decisions in runtime paths.
+
+Example 1:
+
+const routeProfile = (session?.routeProfile as string) || "standard";
+const EXTENDED_ROUTE_PROFILES = new Set(["test_mode", "test_mode_full", "sequential_test"]);
+const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)
+  ? 60 * 60 * 1000
+  : 30 * 60 * 1000;
+...
+const SESSION_INACTIVITY_CAP_MS: number | null = EXTENDED_ROUTE_PROFILES.has(routeProfile)
+  ? null
+  : ...
+
+File:
+
+server/routes.ts:796-809
+
+That means stale routeProfile can affect runtime caps and inactivity behavior.
+
+Example 2:
+
+const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || "standard";
+
+File:
+
+server/routes.ts:1523-1524
+
+That value feeds timeout rescue synthesis.
+
+Example 3:
+
+const safetyRouteProfile = (freshSession.routeProfile as string) || "standard";
+...
+extractDecisionStateFromSynthesis(... safetyRouteProfile ...)
+
+File:
+
+server/routes.ts:2777-2788
+
+That is not display. That is safety-net synthesis / decision-state extraction.
+
+Root cause
+
+#2304 could not touch server/routes.ts, so the scanner exception says:
+
+server/routes.ts is on task #2304's explicit do-not-touch list
+
+That is administrative scope management. It is not technical proof.
+
+Fix
+
+server/routes.ts needs its own authority-collapse pass.
+
+Not “clean up routeProfile.”
+
+Specifically:
+
+Every post-lock execution/rescue/synthesis/runtime-cap path in routes.ts must call one canonical effective-route resolver.
+Pre-lock classification can read routeProfile.
+Post-lock execution cannot use raw routeProfile.
+
+⸻
+
+3. “Legacy execution mode” exceptions are not automatically safe
+
+The scanner has 21 legacy-execution-mode-value exceptions.
+
+The highest-risk ones are in:
+
+server/lib/runtime/execution-governor.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/executors/phase-executor.ts
+
+Those files are not harmless report surfaces.
+
+They govern:
+
+phase scheduling
+budget caps
+execution loops
+prompt construction
+emergency synthesis
+timing behavior
+
+A comparison against "express" / "full" / "creative" may be fine in some display/export contexts.
+
+But inside a governor or phase loop, it can absolutely change behavior.
+
+Fix
+
+Every legacy-mode exception in live runtime files needs a behavioral test:
+
+lockedRouteFamily = A
+routeProfile = legacy token B
+A ≠ B
+assert runtime behavior follows A or prove B is not route-family enforcement
+
+Right now the ledger does not prove that.
+
+⸻
+
+4. Manual “precedence verified” exceptions are scanner blind spots
+
+There are 6 precedence-pattern-not-regex-recognized exceptions.
+
+Examples:
+
+final-answer-resolver.ts:1350
+final-answer-resolver.ts:1459
+final-answer-resolver.ts:1633
+phase-controller.ts:743
+phase-executor.ts:90
+benchmark-harvester.ts:80
+
+The note says humans manually verified that the surrounding function/block handles precedence.
+
+That is fragile.
+
+If the guard moves or the call changes, the scanner still sees the reviewed exception and passes.
+
+Fix
+
+The scanner must recognize the actual canonical pattern, or the code must be rewritten into a scanner-visible helper such as:
+
+const effectiveRouteFamily = requireLockedRouteFamilyOrFail(...)
+
+Then the scanner can verify that raw routeProfile is not the authority.
+
+Human attestation should not be a permanent safety mechanism.
+
+⸻
+
+5. Answer-discard authority is wider than originally scoped
+
+The answer-discard baseline found 13 sites and 5 authorities, not just the original 3.
+
+That matters because it proves the original audit was incomplete.
+
+Known authorities now include:
+
+final-answer-synthesizer repair loop
+truthIntegrityGate
+finalization-gate rescue filters
+output-contract-gate repair-failure force-withhold
+applySynthesisCandidateContract boilerplate abstain discard
+
+This confirms the defect class was broader than initially known.
+
+Structural problem
+
+The answer-discard audit is not AST-complete the way the route scanner is trying to be. It depends on searched patterns and manual classification.
+
+Also, “not applicable / display / non-enforcement” classifications do not prove whether a candidate answer was present at that point.
+
+Fix
+
+The actual invariant should be:
+
+No code may null, replace, downgrade, withhold, or envelope a candidate user-visible body unless it calls the canonical answer-discard authorizer with a typed reason.
+
+And the scanner needs to search for behavior, not just variable names:
+
+synthesizedOutput = ""
+synthesizedOutput = null
+finalPublicAnswer = null
+candidate = null
+return canned envelope
+return withhold envelope
+replace with fallback body
+replace with failure envelope
+
+Across server/, not just server/lib/runtime.
+
+⸻
+
+6. Production terminal-status guard returns fake success
+
+This is a real production correctness defect.
+
+In storage.updateSessionStatus, when V2 terminal persistence is on and a terminal write tries to bypass the canonical writer, production does this:
+
+return { id, status } as any;
+
+File:
+
+server/storage.ts:1581-1586
+
+The comment says:
+
+The write is NOT applied to the DB.
+If it does, a concurrent ensureCanonicalTerminalClosure call will close the session.
+
+That is a dangerous assumption.
+
+Why this is bad
+
+The caller receives a success-shaped object.
+
+The DB was not updated.
+
+The code assumes some other independently scheduled canonical closure will fix it.
+
+If that closure does not happen, the session can remain stuck in a pre-terminal state while the caller thinks terminal handling succeeded.
+
+Fix
+
+Do not return fake success in production.
+
+Use one of these:
+
+Option A:
+Immediately call ensureCanonicalTerminalClosure and return the real persisted result.
+Option B:
+Throw a typed TerminalWriteRejected error and require caller handling.
+Option C:
+Return a discriminated result:
+{ ok: false, reason: "canonical_terminal_writer_required" }
+
+But do not return { id, status } as any.
+
+That hides failure.
+
+⸻
+
+7. Passwordless admin seeding is real
+
+In auth-routes.ts:
+
+const passwordHash = adminPassword ? await bcrypt.hash(adminPassword, BCRYPT_ROUNDS) : null;
+await storage.createAccount({
+  email: adminEmail.toLowerCase(),
+  passwordHash,
+  displayName: "Admin",
+  role: "admin",
+  emailVerified: true,
+});
+
+File:
+
+server/auth-routes.ts:349-356
+
+If ADMIN_EMAIL is set and ADMIN_PASSWORD is absent, the app creates:
+
+role = admin
+emailVerified = true
+passwordHash = null
+
+Why this is bad
+
+Even if normal password login rejects null hashes, this creates an ambiguous admin account.
+
+It is a production footgun.
+
+Fix
+
+In production:
+
+ADMIN_EMAIL without ADMIN_PASSWORD must fail boot.
+
+If passwordless admin seeding is intentional, it must require an explicit override:
+
+ALLOW_PASSWORDLESS_ADMIN_SEED=1
+
+and log loudly.
+
+⸻
+
+8. Typecheck cannot run from the provided artifact
+
+I ran:
+
+npm run check -- --noEmit
+
+It failed immediately:
+
+Cannot find type definition file for 'node'
+Cannot find type definition file for 'vite/client'
+
+That means this uploaded artifact cannot prove its own type integrity in this environment.
+
+Why this matters
+
+The task system repeatedly requires:
+
+npx tsc --noEmit exits 0
+
+But the artifact as provided cannot run that check cleanly.
+
+That means either:
+
+the zip is incomplete
+node_modules/package lock state is broken
+or CI has environment assumptions not represented here
+
+Fix
+
+A clean checkout must be able to run:
+
+npm ci
+npm run check -- --noEmit
+npm test
+
+If not, engineering claims about typecheck-clean tasks are not reproducible from the repo artifact.
+
+⸻
+
+9. Terminal/publication authority is still too fragmented
+
+The codebase has many terminal/publication mutation surfaces:
+
+updateSessionStatus
+updateSessionFinalizationStatus
+updateSessionPublicationState
+persistTerminalTruthAtomic
+persistTerminalOutcome
+writeCanonicalTerminalStatus
+ensureCanonicalTerminalClosure
+legacy fallback writers
+startup recovery writers
+watchdog writers
+repair-null-publication-state scripts
+artifact-document update paths
+phase-15b synthesizedOutput write
+
+Some are guarded. Some are deliberate. But the architecture repeatedly claims “single writer” while actually having a network of writers, repairers, mirrors, recovery paths, and exception scanners.
+
+That is how these bugs keep surviving.
+
+Concrete evidence
+
+storage.ts itself states:
+
+updateSessionStatus must not be used for terminal writes
+
+but also contains:
+
+production fake-success return
+adminOverride bypass
+legacy fallback allowances
+terminal tuple preservation
+publication repair
+raw db.update(sessions) paths
+
+The writer uniqueness scanner has large allowlists:
+
+ALLOWED_PREFIXES = [
+  "server/lib/runtime/terminal-outcome/",
+  "server/storage.ts",
+  "server/lib/runtime/session-state-transitions.ts",
+  "shared/",
+  "tests/",
+  "scripts/",
+]
+
+This may catch some drift, but it also means the largest writer surface, server/storage.ts, is structurally trusted.
+
+Fix
+
+You need a terminal/publication writer scanner that classifies by field mutation, not by allowed file.
+
+It should find every write to:
+
+sessions.status
+sessions.finalStatus
+sessions.outputStatus
+sessions.publicationState
+sessions.publicationReasonCode
+sessions.synthesizedOutput
+adaptiveIntelligence.publicationState
+adaptiveIntelligence.finalPublicAnswer
+adaptiveIntelligence.publicDecisionOutput
+
+And classify:
+
+canonical terminal write
+canonical publication write
+pre-terminal progress write
+mirror-only write
+repair/backfill script
+test fixture
+unsafe runtime bypass
+
+No broad “allowed file” exemption for storage.ts.
+
+⸻
+
+10. Feature flags keep old runtimes alive
+
+The repo still has output-affecting kill switches:
+
+TERMINAL_OUTCOME_V2
+FORCE_V1_FALLBACK
+PUBLIC_RESPONSE_V2
+ADAPTIVE_ROUTING_V2
+SYNTHESIS_NORMALIZATION_V1
+DELIVERY_TIERS_V1
+ADDITIVE_CAPABILITY_COMPOSITION_V1
+
+The comments often say default ON and “kill switch.”
+
+That is fine during rollout.
+
+But long-term, every kill switch means:
+
+There are at least two execution paths.
+
+And every two execution paths means:
+
+The invariant must be tested twice or one path must be deleted.
+
+Fix
+
+For each guarantee-affecting flag:
+
+Either:
+- delete the legacy path after soak,
+or
+- require invariant tests with flag ON and OFF.
+
+No more “default ON means safe.”
+
+⸻
+
+11. Billing/concurrency race still looks real
+
+I have not fully traced every billing function yet, so I am marking this as high-confidence suspect, not fully proven.
+
+But v1-routes.ts and billing paths appear to read balance/concurrency and reserve inside transactions without an obvious organization/balance row lock. If two requests hit at the same time, both may see available credits before either reservation commits.
+
+Fix to verify
+
+The correct pattern is:
+
+SELECT ... FROM organization_credit_balance WHERE org_id = ? FOR UPDATE;
+
+or equivalent DB-level lock/advisory lock.
+
+Then insert reservation.
+
+If the code does not lock the balance authority row, the race is real.
+
+⸻
+
+12. The repo has too many “canonical” comments to trust comments anymore
+
+I searched for claims like:
+
+single source
+only place
+canonical
+chokepoint
+
+There are hundreds.
+
+The problem is not that comments exist.
+
+The problem is that comments are repeatedly used as if they prove architecture.
+
+They do not.
+
+The only thing that proves architecture here is:
+
+scanner
+compiler exhaustiveness
+single exported function
+DB constraint
+transaction boundary
+behavioral test
+
+If a comment says “single writer” and there is no scanner or DB constraint proving it, treat it as untrusted.
+
+⸻
+
+Priority order I would actually execute
+
+P0 — Stop accepting exception ledgers as proof
+
+Fix the scanner standard first.
+
+No do-not-touch-file exceptions.
+No manual-attestation permanent exceptions.
+No legacy-mode exception in live runtime without behavioral proof.
+No display exception without proof it cannot affect execution/output.
+
+P1 — server/routes.ts authority collapse
+
+This is the biggest unresolved live path.
+
+Every post-lock route decision in routes.ts must use canonical effective authority.
+
+P2 — Production terminal fake-success fix
+
+Replace { id, status } as any with real canonical closure or typed failure.
+
+P3 — Passwordless admin seed hardening
+
+Fail boot or require explicit override.
+
+P4 — Terminal/publication writer scanner v2
+
+Classify actual field writes repo-wide.
+
+No broad storage.ts exemption.
+
+P5 — Answer preservation scanner v2
+
+Search for all candidate-answer null/replacement/withhold/canned-envelope behavior across server/.
+
+P6 — Feature flag invariant matrix
+
+Every guarantee-affecting flag gets ON/OFF tests or deletion.
+
+P7 — Billing race verification/fix
+
+Trace transaction locks. Add row lock/advisory lock if missing.
+
+P8 — Reproducible CI/typecheck
+
+Clean checkout must run typecheck and scanners.
+
+⸻
+
+The actual answer to “what is stopping us?”
+
+Not one bug.
+
+Not two bugs.
+
+This:
+
+The system has no hard distinction between:
+- fixed,
+- documented exception,
+- deferred because file ownership blocked it,
+- manually believed safe,
+- and actually impossible by construction.
+
+Those are currently blurred together.
+
+That is why you keep getting told “fixed” while the same class survives elsewhere.
+
+The new rule has to be:
+
+A defect class is not fixed until the scanner/compiler/DB/test makes recurrence impossible or loudly failing.
+A JSON exception is not proof.
+A comment is not proof.
+A do-not-touch file is not proof.
+A task boundary is not proof.
+
+That is the clearest diagnosis from the codebase.

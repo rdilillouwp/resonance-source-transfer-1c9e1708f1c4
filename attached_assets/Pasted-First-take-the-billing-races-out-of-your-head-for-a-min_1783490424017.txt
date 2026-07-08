@@ -1,0 +1,231 @@
+First: take the billing races out of your head for a minute. Those are separate.
+
+You asked about the feature flags, and I think the explanation you got mixed together three different kinds of flags. That’s why it was confusing.
+
+There are three categories of feature flags in your system.
+
+⸻
+
+Category 1 — Rollout flags (these are normal)
+
+These exist because someone wrote new code but wasn’t ready to trust it yet.
+
+Think of them like this:
+
+“We built a new engine. Keep the old engine in the car until we’re sure the new one works.”
+
+Example:
+
+PUBLIC_RESPONSE_V2
+
+Old path:
+
+Answer A
+
+New path:
+
+Answer B
+
+The flag simply chooses which one runs.
+
+Eventually…
+
+Delete old path.
+Delete flag.
+
+These are perfectly normal.
+
+⸻
+
+Category 2 — Kill switches
+
+These exist in case production explodes.
+
+Example:
+
+FAILED_CHECKS_CONSEQUENCES_V1
+
+Normally:
+
+new behavior
+
+Emergency:
+
+flip switch
+old behavior
+
+These are insurance.
+
+You almost never want to touch them.
+
+⸻
+
+Category 3 — Experimental capabilities
+
+These are things someone started building…
+
+…but never finished enough to trust.
+
+Example:
+
+ADDITIVE_CAPABILITY_COMPOSITION_V1
+
+That isn’t “better routing.”
+
+It’s an unfinished architecture change.
+
+Leaving it OFF is correct until everything around it understands it.
+
+⸻
+
+Now let’s talk about YOUR flags.
+
+The audit only found two where I think, “Wait… why?”
+
+⸻
+
+AUTHORITY_CLAIM_VERIFICATION_V2
+
+The code literally says
+
+Default: ON
+
+But the implementation defaults OFF.
+
+That’s weird.
+
+That means one of two things happened.
+
+Either
+
+The comment is wrong.
+
+or
+
+The implementation is wrong.
+
+Both cannot be true simultaneously.
+
+That’s why it deserves investigation.
+
+⸻
+
+DECISION_COMPRESSION_V1
+
+This is just
+
+Make answer shorter.
+
+Nothing magical.
+
+No new reasoning.
+
+No new safety.
+
+Just
+
+same answer
+↓
+smaller answer
+
+Leaving it OFF is completely reasonable.
+
+⸻
+
+REASONING_ESCALATION_ENABLED
+
+This is
+
+If question is really hard...
+pay more money
+↓
+use stronger model
+
+That’s literally it.
+
+This is a business decision.
+
+Not an engineering defect.
+
+⸻
+
+Now…
+
+Here’s the thing I think you’re actually asking.
+
+You’re asking
+
+“Why the fuck do these even exist?”
+
+Because the codebase has lived through years of development.
+
+Instead of doing
+
+old
+↓
+replace
+↓
+delete
+
+it did
+
+old
+↓
+new
+↓
+flag
+↓
+keep both forever
+
+Again.
+
+Again.
+
+Again.
+
+Again.
+
+Eventually you end up with
+
+if(flagA){
+}else if(flagB){
+}else if(flagC){
+}
+
+everywhere.
+
+⸻
+
+This is actually why I wanted the audit.
+
+Not because flags are bad.
+
+Because I wanted to know
+
+Which flags are
+temporary
+vs
+permanent?
+
+Those are completely different.
+
+⸻
+
+What I would add to the audit
+
+This is actually missing.
+
+Every flag should be classified.
+
+Like this.
+
+Flag	Why does it exist?	Keep?	Delete?
+PUBLIC_RESPONSE_V2	rollout	Delete old path after soak	✅
+FAILED_CHECKS_CONSEQUENCES_V1	emergency kill switch	Keep	❌
+ADDITIVE_CAPABILITY_COMPOSITION_V1	unfinished architecture	Keep OFF until complete	❌
+DECISION_COMPRESSION_V1	optional quality improvement	Product decision	Depends
+REASONING_ESCALATION_ENABLED	cost optimization	Product decision	Depends
+
+That is the document I think is still missing.
+
+Because right now they’re all just “feature flags,” when in reality they’re serving very different purposes. Until you classify them, you can’t know which ones should disappear, which ones should stay forever as emergency switches, and which ones are incomplete work waiting to be finished. That classification is much more valuable than simply knowing whether a flag is ON or OFF.

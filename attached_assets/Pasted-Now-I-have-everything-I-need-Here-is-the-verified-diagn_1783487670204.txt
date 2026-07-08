@@ -1,0 +1,87 @@
+Now I have everything I need. Here is the verified diagnosis, claim by claim, with exact numbers.
+
+Verified findings
+1. The scanner baseline is an exception ledger, not a proof — CONFIRMED
+Exact numbers from the live JSON:
+
+493 total routeProfile sites
+118 unguarded
+ 55 guarded
+110 display (bucket)
+210 construction (bucket)
+118 reviewed exceptions  ←  matches unguarded exactly
+Exception category breakdown:
+
+"do-not-touch-file"                      40  ← pure scope deferral
+"display-report-or-non-enforcement"      51  ← plausibly valid, unverified
+"legacy-execution-mode-value"            21  ← reads against "express"/"full"/"creative" tokens
+"precedence-pattern-not-regex-recognized" 6  ← scanner gap, not a human safety decision
+Every unguarded site has exactly one exception. The test passes because of 1:1 coverage of the ledger, not because unguarded sites were eliminated.
+
+2. The 40 "do-not-touch-file" exceptions are entirely in routes.ts — CONFIRMED
+routes.ts has 127 total routeProfile sites, bucketed as:
+
+57 construction
+34 unguarded ← all 34 carry the "do-not-touch-file" note
+30 display
+6 guarded
+The exception note for every one of those 34 is verbatim: "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited." That is administrative scope management written into a structural correctness scanner. It is not a safety classification.
+
+3. The "legacy-execution-mode-value" exceptions in live enforcement files are the second-highest concern
+Not displayed in your report, but confirmed from the data: these 21 exceptions appear in files that make live runtime decisions:
+
+phase-controller.ts lines 2889, 4921 (×2), 12980 (×2): 5 exceptions — all inside the phase execution loop
+execution-governor.ts lines 1459, 1705, 1719, 1726: 4 exceptions — execution governor gates phase budgets
+The exception note says these are "comparison targets against legacy execution-tier tokens ('express'/'full'/'creative')." That may be true for some — but execution-governor.ts uses routeProfile comparisons to determine DG budget caps and phase scheduling. If lockedRouteFamily overrides the actual route family but routeProfile still says "full," those governor comparisons will compute wrong budgets. This cannot be closed with a display-exception. Each of these 9 sites needs individual enforcement-path tracing.
+
+4. The "precedence-pattern-not-regex-recognized" exceptions expose a scanner blind spot
+The 6 sites in this category:
+
+benchmark-harvester.ts:80
+final-answer-resolver.ts:1350, 1459, 1633
+phase-controller.ts:743
+phase-executor.ts:90
+All carry the note "manually verified: enclosing function/block already reads lockedRouteFamily with precedence." The scanner accepted this on human attestation, but the scanner's own AST analysis cannot confirm it — which means if a future refactor breaks that enclosing guard, the scanner will still see an exception and pass. The guard is invisible to the enforcement mechanism. phase-executor.ts:90 specifically is the buildSystemPrompt call passing raw routeProfile alongside lockedRouteFamily; the guard lives in the callee, not the scanner-visible call site.
+
+5. Answer-discard authority is confirmed larger than three modules
+13 sites in the baseline, 5 distinct authorities:
+
+adversarial-content / repair-loop (original audit module #1)
+truthIntegrityGate (original audit module #2)
+canned-envelope nulling / audit-log rescue (original audit module #3)
+output-contract-gate repair-failure force-withhold (newly identified #4)
+applySynthesisCandidateContract — boilerplate_abstain_generated (newly identified #5)
+Plus 6 additional sites under 6 other named authorities (hard-stuck rescue sweep, invariant-reroute finalPublicAnswer=null, buildFailureEnvelopeOutcome, recovery ladder construction, content-substitution rung, buildNonDecisionPersonalAdvisoryBody consumer).
+
+The 7 non-applicable sites in final-answer-synthesizer.ts are all classified "display-report-or-non-enforcement." Whether that's accurate at each line requires reading them — but the structural problem is that the test allows not-applicable classification without requiring any proof that no candidate body is present at that site.
+
+6. Fake success return in production — CONFIRMED, exactly as described
+storage.ts:1581–1586:
+
+if (process.env.NODE_ENV === "production") {
+  // Refuse write: return a minimal session-like object so callers that ignore
+  // the result don't crash. The write is NOT applied to the DB.
+  // MONITORING: this path should never fire in a healthy production deployment.
+  // If it does, a concurrent ensureCanonicalTerminalClosure call will close the session.
+  return { id, status } as any;
+}
+The comment names the assumption explicitly: "a concurrent ensureCanonicalTerminalClosure call will close the session." That is a correctness dependency across two independently-scheduled codepaths, documented in a comment and verified nowhere. If the sweeper doesn't fire, the session sits permanently in its pre-terminal state.
+
+7. Passwordless admin seed — CONFIRMED
+auth-routes.ts:349:
+
+const passwordHash = adminPassword ? await bcrypt.hash(adminPassword, BCRYPT_ROUNDS) : null;
+If ADMIN_EMAIL is set and ADMIN_PASSWORD is absent, the function creates a role=admin, emailVerified=true account with passwordHash=null. No guard, no log warning that password was absent, no production check. Whoever can set ADMIN_EMAIL in the environment can create a permanently unauthenticated admin account on first boot.
+
+What the exception ledger structure actually reveals
+The 118-exception baseline is a structural record of where #2304 ran out of scope. That is a legitimate engineering constraint — a task cannot own every file. The problem is that the scanner now conflates two different things:
+
+Legitimate non-enforcement reads (display, logging, report generation) — the 51 "display" exceptions might mostly be fine
+Deferred enforcement reads (routes.ts 34, execution-governor 4, phase-controller 5) — these are the defect class waiting for Task B
+The scanner's test enforcement model only checks "does every unguarded site have a reviewed exception." It does not check "is the exception's claimed safety category actually true." That's the gap. "do-not-touch-file" passes the check by construction, but it doesn't satisfy the check's intent.
+
+A corrected test contract needs two things the current one lacks:
+
+do-not-touch-file must not be a valid exception category — it is a task-management label, not a safety classification
+legacy-execution-mode-value exceptions in files with live enforcement paths must include a proof that the comparison cannot affect routing output, not just that it compares against a legacy token
+Your task sequence A–H is sound. The triage order I'd push is: A before B (tighten the scanner contract so that Task B's work is actually captured by the enforcement mechanism when it lands), then B (routes.ts), then D and G in parallel (both are single-file, no cross-file dependencies, and both are production safety defects that can fire today), then F (billing race), then C and E (C requires a new scanner, E requires dual-path test coverage work).
