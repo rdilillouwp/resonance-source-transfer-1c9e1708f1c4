@@ -9,6 +9,7 @@ import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-det
 import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
 import { createHash } from "crypto";
 import { NON_DISCLOSURE_LAYER } from "../non-disclosure-layer";
+import { resolveRouteProfilePrecedence } from "../phase-classification";
 
 const EXPLICIT_MUSIC_SIGNALS: RegExp[] = [
   /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|verse|verses?|chorus|choruses?|beat|beats?|melody|melodies|instrumentation|singer|singers?|band|bands?|playlist|playlists?|music\s*video|discography)\b/i,
@@ -311,7 +312,10 @@ function buildSystemPrompt(
 ): string {
   // Task #2304: lockedRouteFamily is authoritative when present; only fall back
   // to the legacy routeProfile signal when it is absent.
-  const effectiveRouteProfile = lockedRouteFamily != null ? lockedRouteFamily : routeProfile;
+  // Task #2318: routed through the canonical, scanner-visible precedence
+  // resolver instead of an inline ternary so this guard is structurally
+  // verifiable rather than resting on a human-attested exception note.
+  const effectiveRouteProfile = resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile);
   if (effectiveRouteProfile === "decision_override") {
     return buildDecisionOverrideSystemPrompt(phase) + "\n" + NON_DISCLOSURE_LAYER;
   }

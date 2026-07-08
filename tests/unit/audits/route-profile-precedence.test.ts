@@ -49,6 +49,24 @@ function siteKey(s: { file: string; line: number; column: number; name: string }
   return `${s.file}:${s.line}:${s.column}:${s.name}`;
 }
 
+/**
+ * Closed set of categories a reviewed exception is allowed to declare.
+ *
+ * "do-not-touch-file" is intentionally excluded: a bare do-not-touch-file
+ * justification only records that a file was off-limits to a *different*
+ * task — it says nothing about why the specific site is safe to leave
+ * unguarded, and it does not survive the file later becoming editable.
+ * Every exception must instead state the concrete reason the site is not
+ * a genuine precedence defect (e.g. it's a display/report/telemetry read,
+ * or it's a literal legacy-mode token comparison unrelated to route-family
+ * routing).
+ */
+const VALID_EXCEPTION_CATEGORIES = new Set([
+  "display-report-or-non-enforcement",
+  "legacy-execution-mode-value",
+  "precedence-pattern-not-regex-recognized",
+]);
+
 describe("route-profile precedence structural proof (Task #2304)", () => {
   const liveSites: ScanSite[] = scan();
   const baselineSites: ScanSite[] = loadJson("route-profile-read-sites.json");
@@ -102,6 +120,22 @@ describe("route-profile precedence structural proof (Task #2304)", () => {
         `reviewed entry explaining why:\n  ${unreviewed.join("\n  ")}`
       : "";
 
+    expect(message, message).toBe("");
+  });
+
+  it("every reviewed exception declares a category from the closed, non-'do-not-touch-file' set", () => {
+    const invalid: string[] = [];
+    for (const e of exceptions) {
+      if (!VALID_EXCEPTION_CATEGORIES.has(e.category)) {
+        invalid.push(`${e.file}:${e.line}:${e.column} — category "${e.category}"`);
+      }
+    }
+    const message = invalid.length
+      ? `The following reviewed exceptions declare an invalid or disallowed category. ` +
+        `A bare "do-not-touch-file" category is no longer accepted — every exception must state ` +
+        `a concrete, site-specific reason it is not a genuine precedence defect ` +
+        `(one of: ${Array.from(VALID_EXCEPTION_CATEGORIES).join(", ")}):\n  ${invalid.join("\n  ")}`
+      : "";
     expect(message, message).toBe("");
   });
 

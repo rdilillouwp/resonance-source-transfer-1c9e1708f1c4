@@ -233,6 +233,55 @@ export function resolveEffectiveRouteFamily(
   return locked || legacy;
 }
 
+/**
+ * Task #2318 — canonical, scanner-visible precedence resolver for the
+ * common "locked route family wins, routeProfile is only a fallback"
+ * idiom. Call sites that previously implemented this inline via
+ * differently-prefixed local variables (e.g. `synthLockedRouteFamily ??
+ * synthRouteProfile`) were invisible to the static route-profile-precedence
+ * scanner because it can only regex-match the literal identifiers
+ * `lockedRouteFamily` / `routeProfile`. Routing the resolution through this
+ * named helper makes the precedence structurally verifiable (a call to
+ * `resolveRouteProfilePrecedence` is itself the proof) instead of resting on
+ * a human-attested exception note.
+ *
+ * Empty strings are treated as absent (same as null/undefined) so a
+ * defensively-initialized `""` on `lockedRouteFamily` can never mask a
+ * legitimate `routeProfile` fallback.
+ */
+export function resolveRouteProfilePrecedence(
+  lockedRouteFamily: unknown,
+  routeProfile: unknown,
+): string | undefined {
+  if (typeof lockedRouteFamily === "string" && lockedRouteFamily.length > 0) {
+    return lockedRouteFamily;
+  }
+  if (typeof routeProfile === "string" && routeProfile.length > 0) {
+    return routeProfile;
+  }
+  return undefined;
+}
+
+/**
+ * Task #2318 — canonical, scanner-visible extraction of the compound guard
+ * previously inlined at the rescue-rung gate in `phase-controller.ts`:
+ * the rescue rung must stay blocked for legacy sessions whose `routeProfile`
+ * still carries the retired `"decision_ethics_tradeoff"` execution-tier
+ * value UNLESS the governor has since locked the session to
+ * `personal_advisory_reflection` (in which case the ethics-route rescue
+ * block must not apply). This is intentionally NOT a simple
+ * `resolveRouteProfilePrecedence` substitution — the check is a compound
+ * boolean over both fields, not a single-value fallback, so folding it into
+ * the precedence resolver would silently change behavior for any
+ * `lockedRouteFamily` value other than `personal_advisory_reflection`.
+ */
+export function isStaleEthicsRouteProfileOverride(
+  routeProfile: unknown,
+  lockedRouteFamily: unknown,
+): boolean {
+  return routeProfile === "decision_ethics_tradeoff" && lockedRouteFamily !== "personal_advisory_reflection";
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // CANONICAL ROUTE AUTHORITY RESOLVER (Task #1957)
 //

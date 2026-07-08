@@ -71,10 +71,50 @@ const DECISION_FUNCTION_NAMES = new Set([
   "resolveRouteFamily",
   "mapRouteProfileToRouteFamily",
   "deriveRouteFamily",
-  "sanitizePhaseId",
   "getSynthesisBudget",
   "getPhaseDisplayName", // conditionally branches phase-name mapping; treated conservatively as enforcement-adjacent
 ]);
+
+// Task #2318 — pure public-label mapper functions from
+// `shared/public-mappings.ts`. Both take a `routeProfile` argument but only
+// ever use it to select which STRING LABEL MAP to read from (a lookup-table
+// choice for public-facing display copy); neither has any side effect, any
+// gating behavior, or any influence on which content is delivered, stored,
+// or authorized. A read passed as an argument to one of these is display
+// passthrough, not an enforcement decision.
+const SAFE_DISPLAY_FUNCTION_NAMES = new Set([
+  "sanitizePhaseId",
+  "sanitizeRouteProfile",
+]);
+
+// Task #2318 — the canonical, scanner-visible precedence helpers exported
+// from `phase-classification.ts`. A `routeProfile` (or alias) passed as an
+// argument to one of these IS the precedence resolution — the call itself
+// is the structural proof, so the site is guarded by construction rather
+// than by a regex match over the enclosing scope text.
+const PRECEDENCE_HELPER_FUNCTION_NAMES = new Set([
+  "resolveRouteProfilePrecedence",
+  "isStaleEthicsRouteProfileOverride",
+]);
+
+// Task #2318 — local variables that are themselves the direct return value
+// of the canonical Decision Route Authority engine (`applyDecisionRouteAuthority`
+// / `applyDRA*` wrappers). A `.routeProfile` read off one of these is reading
+// the authoritative resolved signal at its point of construction, not a
+// stale, possibly-superseded session column — no locked-vs-profile
+// precedence conflict is structurally possible at this site.
+const DRA_RESULT_VARIABLE_NAMES = new Set([
+  "dra",
+  "seqDRA",
+  "compDRA",
+  "adminDecisionRouteAuth",
+  "dialogDecisionRouteAuth",
+  "decisionRouteAuth",
+]);
+
+function isLockedRouteFamilyName(text: string): boolean {
+  return text === "lockedRouteFamily" || /[a-z0-9]LockedRouteFamily$/.test(text);
+}
 
 export interface ScanSite {
   file: string;
@@ -204,6 +244,8 @@ function isDisplayPassthrough(node: ts.Node): boolean {
   if (ts.isCallExpression(parent)) {
     const callee = parent.expression.getText();
     if (/console\.(log|warn|error|info)/.test(callee) || /logSessionEvent/.test(callee)) return true;
+    const calleeName = callee.split(".").pop() ?? "";
+    if (SAFE_DISPLAY_FUNCTION_NAMES.has(calleeName)) return true;
   }
   if (ts.isArrowFunction(parent) || ts.isReturnStatement(parent)) {
     // Bare passthrough return of the value itself, e.g. `return routeProfile;`
@@ -313,6 +355,380 @@ function isGuardedRead(scopeText: string): boolean {
   return false;
 }
 
+/**
+ * True when the identifier occupies a type-space position (e.g. the
+ * `routeProfile` inside `as typeof routeProfile`). These are compile-time
+ * type annotations, not runtime value reads — including them as "unguarded"
+ * enforcement candidates was a scanner false-positive, not a real defect.
+ */
+function isTypeSpacePosition(node: ts.Node): boolean {
+  const parent = node.parent;
+  if (!parent) return false;
+  if (ts.isTypeQueryNode(parent) && parent.exprName === node) return true;
+  if (ts.isQualifiedName(parent) && ts.isTypeQueryNode(parent.parent) && parent.left === node) return true;
+  return false;
+}
+
+/**
+ * Task #2318 — true when the identifier is the operand of a runtime
+ * `typeof x === "string"` (or `!==`) guard. This is a shape check used to
+ * decide whether the value is safe to read as a string before a *separate*
+ * read of the same property elsewhere consumes it (e.g. a ternary's
+ * `whenTrue`/`whenFalse` branch) — the guard itself makes no routing
+ * decision and carries no route-family value anywhere. Not a value sink;
+ * skip it so it cannot register as a spurious unguarded enforcement read.
+ */
+function isRuntimeTypeofStringGuard(node: ts.Node): boolean {
+  const parent = node.parent;
+  if (!parent) return false;
+  const isPropAccessName = ts.isPropertyAccessExpression(parent) && parent.name === node;
+  const typeOfExpr = isPropAccessName ? parent.parent : undefined;
+  if (!typeOfExpr || !ts.isTypeOfExpression(typeOfExpr) || typeOfExpr.expression !== parent) return false;
+  const comparison = typeOfExpr.parent;
+  if (!comparison || !ts.isBinaryExpression(comparison)) return false;
+  const isEqualityOp =
+    comparison.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+    comparison.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
+    comparison.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+    comparison.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken;
+  if (!isEqualityOp) return false;
+  const other = comparison.left === typeOfExpr ? comparison.right : comparison.left;
+  return ts.isStringLiteral(other);
+}
+
+/**
+ * True when the identifier is a `.routeProfile` property read off a local
+ * variable that is itself the direct output of the canonical Decision Route
+ * Authority engine (see `DRA_RESULT_VARIABLE_NAMES`). Reading the resolved
+ * signal off the authority's own return value cannot disagree with
+ * `lockedRouteFamily` by definition — it IS the post-lock authoritative
+ * value being constructed/consulted, not a stale session column.
+ */
+function isDRAAuthoritativeSourceRead(node: ts.Node): boolean {
+  const parent = node.parent;
+  if (!parent || !ts.isPropertyAccessExpression(parent) || parent.name !== node) return false;
+  return ts.isIdentifier(parent.expression) && DRA_RESULT_VARIABLE_NAMES.has(parent.expression.text);
+}
+
+/**
+ * Walks up through property-access / optional-chain / `??`+`||` default /
+ * as-expression / parenthesized wrappers to find the nearest "value sink"
+ * for this identifier reference: a call argument or an object-literal
+ * property value. Returns that sink alongside the argument/property node
+ * actually being climbed, or `undefined` if none is found.
+ */
+function climbToValueSink(node: ts.Node): { call: ts.CallExpression; arg: ts.Expression } | { obj: ts.ObjectLiteralExpression; prop: ts.PropertyAssignment } | undefined {
+  let cur: ts.Node = node;
+  let parent: ts.Node | undefined = node.parent;
+  if (parent && ts.isPropertyAccessExpression(parent) && parent.name === cur) {
+    cur = parent;
+    parent = parent.parent;
+  }
+  while (parent) {
+    if (ts.isAsExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (
+      ts.isBinaryExpression(parent) &&
+      (parent.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        parent.operatorToken.kind === ts.SyntaxKind.BarBarToken) &&
+      parent.left === cur
+    ) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (
+      ts.isConditionalExpression(parent) &&
+      (parent.whenTrue === cur || parent.whenFalse === cur)
+    ) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (ts.isCallExpression(parent) && parent.arguments.includes(cur as ts.Expression)) {
+      return { call: parent, arg: cur as ts.Expression };
+    }
+    if (ts.isPropertyAssignment(parent) && parent.initializer === cur && ts.isObjectLiteralExpression(parent.parent)) {
+      return { obj: parent.parent, prop: parent };
+    }
+    break;
+  }
+  return undefined;
+}
+
+/** True when the identifier flows directly into a call to a canonical Task #2318 precedence helper. */
+function isCanonicalHelperArgument(node: ts.Node): boolean {
+  const sink = climbToValueSink(node);
+  if (!sink || !("call" in sink)) return false;
+  const calleeName = sink.call.expression.getText().split(".").pop() ?? "";
+  return PRECEDENCE_HELPER_FUNCTION_NAMES.has(calleeName);
+}
+
+/**
+ * True when the identifier is passed as one argument in a call that also
+ * passes a `lockedRouteFamily`-named argument, or is one property in an
+ * object literal that also has a `lockedRouteFamily`-named property. This
+ * covers the widespread "pass both signals down, let the callee resolve
+ * precedence internally" idiom (e.g. `synthesizeFinalAnswer({ routeProfile,
+ * lockedRouteFamily, ... })`), which `final-answer-synthesizer.ts` resolves
+ * uniformly via `lockedRouteFamily ?? routeProfile` / `lockedRouteFamily ||
+ * routeProfile` at every consumption point.
+ */
+function hasSiblingLockedRouteFamilyArgument(node: ts.Node): boolean {
+  const sink = climbToValueSink(node);
+  if (!sink) return false;
+  if ("call" in sink) {
+    return sink.call.arguments.some((a) => ts.isIdentifier(a) && isLockedRouteFamilyName(a.text));
+  }
+  return sink.obj.properties.some((p) => {
+    if (ts.isShorthandPropertyAssignment(p)) return isLockedRouteFamilyName(p.name.getText());
+    if (ts.isPropertyAssignment(p)) return isLockedRouteFamilyName(p.name.getText());
+    return false;
+  });
+}
+
+/**
+ * Bounded-window (not whole-function) check for the "raw fallback value is
+ * constructed here, then fed into the canonical precedence resolver a few
+ * statements later" idiom (see `phase-controller.ts`'s progressive
+ * DecisionState path). Whole-enclosing-function text matching is unsafe for
+ * this pattern: `server/routes.ts` route handlers can span thousands of
+ * lines, so a resolver call anywhere in the same handler would otherwise
+ * mark every unrelated `routeProfile` read in that handler "guarded". This
+ * instead searches only a fixed character window immediately around the
+ * read for a canonical helper call that also receives `lockedRouteFamily`.
+ */
+const NEARBY_RESOLVER_WINDOW_CHARS = 650;
+
+function isNearCanonicalResolverCall(node: ts.Node): boolean {
+  const sourceFile = node.getSourceFile();
+  const fullText = sourceFile.getFullText();
+  const pos = node.getStart(sourceFile);
+  const windowStart = Math.max(0, pos - NEARBY_RESOLVER_WINDOW_CHARS);
+  const windowEnd = Math.min(fullText.length, pos + NEARBY_RESOLVER_WINDOW_CHARS);
+  const window = fullText.slice(windowStart, windowEnd);
+
+  return (
+    /resolveRouteProfilePrecedence\([^)]*lockedRouteFamily[^)]*\)/.test(window) ||
+    /isStaleEthicsRouteProfileOverride\([^)]*lockedRouteFamily[^)]*\)/.test(window)
+  );
+}
+
+/**
+ * Task #2318 — closed set of literal `routeProfile` values that are
+ * structurally guaranteed NOT to be a member of `SynthesisRouteFamily`
+ * (see `shared/synthesis-failure.ts` — the single source of truth for the
+ * five real route-family strings: `personal_advisory_reflection`,
+ * `decision_ethics_tradeoff`, `research_analysis_evidence`,
+ * `symbolic_creative_platform`, `diagnostic_software_architecture`). A
+ * comparison or default-fallback against one of these legacy/execution-tier
+ * tokens cannot be confused with a real route-family value — the value
+ * spaces are disjoint by construction — so a mismatch between a stale
+ * `routeProfile` and `lockedRouteFamily` cannot manifest as this specific
+ * defect class at that site. This is a STATIC proof that the compared
+ * token isn't a route family; it does NOT prove the surrounding function
+ * honors `lockedRouteFamily` precedence when both are present — that
+ * requires a behavioral test (see `execution-governor.ts`,
+ * `phase-controller.ts`, and `executors/phase-executor.ts`, which carry
+ * dedicated tests in `tests/unit/legacy-execution-mode-value.test.ts`
+ * precisely because they are live enforcement, not just comparison/
+ * reporting/labeling code).
+ */
+const LEGACY_EXECUTION_MODE_LITERALS = new Set([
+  "express",
+  "decision",
+  "decision_override",
+  "full",
+  "standard",
+  "creative",
+  "analysis",
+  "unknown",
+  "derived",
+  "test_mode",
+  "test_mode_full",
+  "sequential_test",
+]);
+
+/**
+ * Task #2318 — named constants (not inline string literals) whose declared
+ * value is a closed-set legacy execution-mode token (see
+ * `LEGACY_EXECUTION_MODE_LITERALS`). `DECISION_OVERRIDE_ROUTE_PROFILE` is
+ * `"decision_override" as const` from `inevitability-evaluator.ts` — an
+ * execution-mode/override-tier marker, not a `SynthesisRouteFamily` value.
+ * A comparison against the named constant is exactly as safe as a
+ * comparison against the raw literal; the indirection through a constant
+ * name (for readability/DRY at the call site) must not make the scanner
+ * blind to an already-safe pattern.
+ */
+const LEGACY_EXECUTION_MODE_CONSTANT_NAMES = new Set([
+  "DECISION_OVERRIDE_ROUTE_PROFILE",
+]);
+
+function isLegacyLiteral(expr: ts.Expression): boolean {
+  if (ts.isStringLiteral(expr)) return LEGACY_EXECUTION_MODE_LITERALS.has(expr.text);
+  if (ts.isIdentifier(expr)) return LEGACY_EXECUTION_MODE_CONSTANT_NAMES.has(expr.text);
+  return false;
+}
+
+/**
+ * True when the identifier's enclosing binary expression is a direct
+ * equality/inequality comparison, or a `??`/`||` default, against a string
+ * literal drawn from the closed `LEGACY_EXECUTION_MODE_LITERALS` set (in
+ * either operand order).
+ */
+function isLegacyLiteralComparisonOrDefault(node: ts.Node): boolean {
+  let cur: ts.Node = node;
+  let parent: ts.Node | undefined = node.parent;
+
+  while (parent) {
+    if (ts.isPropertyAccessExpression(parent) && parent.name === cur) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (ts.isAsExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    break;
+  }
+
+  if (!parent || !ts.isBinaryExpression(parent)) return false;
+  const op = parent.operatorToken.kind;
+  const isEquality =
+    op === ts.SyntaxKind.EqualsEqualsToken ||
+    op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+    op === ts.SyntaxKind.ExclamationEqualsToken ||
+    op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+  const isDefault =
+    op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.BarBarToken;
+  if (!isEquality && !isDefault) return false;
+  const other = parent.left === cur ? parent.right : parent.left;
+  return isLegacyLiteral(other);
+}
+
+/** True when `[...].includes(node)` and every array element is a closed-set legacy literal. */
+function isLegacyLiteralArrayIncludes(node: ts.Node): boolean {
+  const sink = climbToValueSink(node);
+  if (!sink || !("call" in sink)) return false;
+  const call = sink.call;
+  if (!ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "includes") return false;
+  const arr = call.expression.expression;
+  if (!ts.isArrayLiteralExpression(arr)) return false;
+  return arr.elements.length > 0 && arr.elements.every((e) => isLegacyLiteral(e));
+}
+
+/**
+ * True when `SET_VAR.has(node)` where `SET_VAR` is declared in the same
+ * file as `new Set([...])` and every element of that array literal is a
+ * closed-set legacy literal.
+ */
+function isLegacyLiteralSetHas(node: ts.Node): boolean {
+  const sink = climbToValueSink(node);
+  if (!sink || !("call" in sink)) return false;
+  const call = sink.call;
+  if (!ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "has") return false;
+  if (!ts.isIdentifier(call.expression.expression)) return false;
+  const setName = call.expression.expression.text;
+
+  const sourceFile = node.getSourceFile();
+  let found: ts.ArrayLiteralExpression | undefined;
+  const visitDecl = (n: ts.Node) => {
+    if (found) return;
+    if (
+      ts.isVariableDeclaration(n) &&
+      ts.isIdentifier(n.name) &&
+      n.name.text === setName &&
+      n.initializer &&
+      ts.isNewExpression(n.initializer) &&
+      ts.isIdentifier(n.initializer.expression) &&
+      n.initializer.expression.text === "Set" &&
+      n.initializer.arguments &&
+      n.initializer.arguments.length > 0 &&
+      ts.isArrayLiteralExpression(n.initializer.arguments[0])
+    ) {
+      found = n.initializer.arguments[0] as ts.ArrayLiteralExpression;
+      return;
+    }
+    ts.forEachChild(n, visitDecl);
+  };
+  visitDecl(sourceFile);
+  if (!found) return false;
+  return found.elements.length > 0 && found.elements.every((e) => isLegacyLiteral(e));
+}
+
+/**
+ * Task #2318 — bounded-window check for "the read is stored into a local
+ * variable, and *that variable* (by name) is later compared against a
+ * closed-set legacy execution-mode literal/constant" (see
+ * `phase-controller.ts`'s `finalizeRouteProfile === DECISION_OVERRIDE_ROUTE_PROFILE`
+ * check, ~1100 chars after the declaration). Unlike the generic resolver-call
+ * window (`isNearCanonicalResolverCall`), this searches for the *exact*
+ * declared variable name in the comparison, so a much larger window is safe:
+ * a false match would require another binding of the identical identifier
+ * name compared against the identical closed-set token nearby, which does
+ * not happen in this codebase.
+ */
+const LEGACY_VARIABLE_LOOKAHEAD_WINDOW_CHARS = 2000;
+
+function isVariableNearLegacyLiteralComparison(node: ts.Node): boolean {
+  let cur: ts.Node = node;
+  let parent: ts.Node | undefined = node.parent;
+  while (parent) {
+    if (ts.isPropertyAccessExpression(parent) && parent.name === cur) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (ts.isAsExpression(parent) || ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent)) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (
+      ts.isBinaryExpression(parent) &&
+      (parent.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        parent.operatorToken.kind === ts.SyntaxKind.BarBarToken) &&
+      parent.left === cur
+    ) {
+      cur = parent;
+      parent = parent.parent;
+      continue;
+    }
+    break;
+  }
+  if (!parent || !ts.isVariableDeclaration(parent) || parent.initializer !== cur || !ts.isIdentifier(parent.name)) {
+    return false;
+  }
+  const varName = parent.name.text;
+
+  const sourceFile = node.getSourceFile();
+  const fullText = sourceFile.getFullText();
+  const pos = parent.getEnd();
+  const windowEnd = Math.min(fullText.length, pos + LEGACY_VARIABLE_LOOKAHEAD_WINDOW_CHARS);
+  const window = fullText.slice(pos, windowEnd);
+
+  const literalAlternation = [...LEGACY_EXECUTION_MODE_LITERALS].map((l) => `"${l}"`).join("|");
+  const constantAlternation = [...LEGACY_EXECUTION_MODE_CONSTANT_NAMES].join("|");
+  const pattern = new RegExp(
+    `\\b${varName}\\b\\s*(===|!==|==|!=)\\s*(${literalAlternation}|${constantAlternation})`,
+  );
+  return pattern.test(window);
+}
+
+function isLegacyExecutionModeLiteralPattern(node: ts.Node): boolean {
+  return (
+    isLegacyLiteralComparisonOrDefault(node) ||
+    isLegacyLiteralArrayIncludes(node) ||
+    isLegacyLiteralSetHas(node) ||
+    isVariableNearLegacyLiteralComparison(node)
+  );
+}
+
 export function scan(): ScanSite[] {
   const files = SCAN_DIRS.flatMap(listTsFiles);
   const sites: ScanSite[] = [];
@@ -343,6 +759,65 @@ export function scan(): ScanSite[] {
           }
         } else if (isWritePosition(node)) {
           sites.push(makeSite(rel, sourceFile, node, "construction"));
+          handled = true;
+        }
+
+        // Task #2318 — compile-time-only type positions (`as typeof
+        // routeProfile`) are not value reads at all; skip entirely so they
+        // never spuriously flip between guarded/unguarded across edits that
+        // shift line numbers elsewhere in the file.
+        if (!handled && isTypeSpacePosition(node)) {
+          handled = true;
+        }
+
+        // Task #2318 — a `typeof x === "string"` runtime shape-guard
+        // operand is not a value read at all (see
+        // `isRuntimeTypeofStringGuard`'s doc comment); skip entirely.
+        if (!handled && isRuntimeTypeofStringGuard(node)) {
+          handled = true;
+        }
+
+        // Task #2318 — reads of `.routeProfile` off a Decision Route
+        // Authority result variable are reads of the authoritative signal
+        // itself, not the stale session column; no precedence conflict is
+        // structurally possible.
+        if (!handled && isDRAAuthoritativeSourceRead(node)) {
+          sites.push(makeSite(rel, sourceFile, node, "guarded"));
+          handled = true;
+        }
+
+        // Task #2318 — a `routeProfile` value flowing into a canonical
+        // precedence helper call, or passed alongside a sibling
+        // `lockedRouteFamily`-named argument/property (the callee resolves
+        // precedence internally — see `final-answer-synthesizer.ts`), is
+        // guarded by construction.
+        if (!handled && (isCanonicalHelperArgument(node) || hasSiblingLockedRouteFamilyArgument(node))) {
+          sites.push(makeSite(rel, sourceFile, node, "guarded"));
+          handled = true;
+        }
+
+        // Task #2318 — the read constructs a raw fallback value that is fed
+        // into a canonical precedence resolver call within the same small
+        // window of source (not merely "somewhere in the same function" —
+        // see `isNearCanonicalResolverCall`'s doc comment for why the
+        // window is bounded).
+        if (!handled && isNearCanonicalResolverCall(node)) {
+          sites.push(makeSite(rel, sourceFile, node, "guarded"));
+          handled = true;
+        }
+
+        // Task #2318 — the read is compared (or defaulted) against a
+        // closed-set literal that is structurally guaranteed not to be a
+        // `SynthesisRouteFamily` value (see `isLegacyExecutionModeLiteralPattern`
+        // doc comment). This is a static proof the site can't confuse a
+        // legacy execution-tier/test-mode token with a real route family —
+        // it does not by itself prove enforcement honors `lockedRouteFamily`
+        // precedence, which is why the three live-enforcement files
+        // (`execution-governor.ts`, `phase-controller.ts`,
+        // `executors/phase-executor.ts`) are additionally covered by
+        // `tests/unit/legacy-execution-mode-value.test.ts`.
+        if (!handled && isLegacyExecutionModeLiteralPattern(node)) {
+          sites.push(makeSite(rel, sourceFile, node, "guarded"));
           handled = true;
         }
 

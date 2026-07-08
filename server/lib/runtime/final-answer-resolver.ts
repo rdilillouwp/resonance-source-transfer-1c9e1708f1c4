@@ -78,7 +78,7 @@ import {
 } from "../../../shared/synthesis-failure";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
-import { isNonDecisionAdvisoryFamilyString } from "./phase-classification";
+import { isNonDecisionAdvisoryFamilyString, isStaleEthicsRouteProfileOverride, resolveRouteProfilePrecedence } from "./phase-classification";
 import type {
   MergedCapabilityDocument,
   MergedCapabilityTension,
@@ -303,11 +303,16 @@ function coerceRouteFamilyForValidator(
 function isBaselineEligibleForProvisionalFallback(
   standardOutput: string | null | undefined,
   routeProfile: string | null | undefined,
+  lockedRouteFamily: string | null | undefined,
 ): boolean {
   if (!standardOutput || typeof standardOutput !== "string") return false;
   const trimmed = standardOutput.trim();
   if (trimmed.length < PROVISIONAL_MIN_LENGTH) return false;
-  if (routeProfile === "decision_ethics_tradeoff") return false;
+  // Task #2318: routed through the canonical, scanner-visible compound-guard
+  // helper instead of a bare `routeProfile === "decision_ethics_tradeoff"`
+  // comparison. A session reclassified (locked) to personal_advisory_reflection
+  // must not be blocked here on the strength of a stale routeProfile value.
+  if (isStaleEthicsRouteProfileOverride(routeProfile, lockedRouteFamily)) return false;
   // Reject if baseline is itself a known non-deliverable sentinel
   if (containsNonDeliverableArtifact(trimmed) !== null) return false;
   // Reject if baseline is itself the canned withhold
@@ -1561,16 +1566,21 @@ function _resolveFinalPublicAnswerImpl(
   function tryNonDecisionPersonalAdvisoryRecovery(
     triggerReason: string,
   ): FinalAnswerResolverResult | null {
-    // Accept routeProfile, lockedRouteFamily, or any non-decision advisory family:
-    // when the governor reclassified the session, routeProfile still carries the
-    // legacy value while lockedRouteFamily holds the authoritative effective family.
     // Task #2192 broadens from PAR-only to all non-decision advisory families
     // (grief_support, relationship_guidance, personal_advisory_reflection, etc.)
     // so grief, relationship, and other non-decision sessions get the same
     // deterministic recovery body as PAR rather than the canned withhold.
-    const isPersonalAdvisory =
-      isNonDecisionAdvisoryFamilyString(routeProfile) ||
-      isNonDecisionAdvisoryFamilyString(lockedRouteFamily);
+    // Task #2318: when the governor reclassified the session, routeProfile can
+    // still carry a stale legacy value while lockedRouteFamily holds the
+    // authoritative effective family. The prior `A || B` form let a stale
+    // non-decision-advisory-looking routeProfile mark a session eligible for
+    // advisory recovery even when the locked family is a real decision route.
+    // Resolve through the canonical, scanner-visible precedence helper first
+    // (lockedRouteFamily wins when present; routeProfile is only consulted as
+    // a fallback for legacy sessions that never locked) and classify once.
+    const isPersonalAdvisory = isNonDecisionAdvisoryFamilyString(
+      resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile),
+    );
     if (
       !isPersonalAdvisory ||
       safetyBlocked ||
@@ -1783,7 +1793,7 @@ function _resolveFinalPublicAnswerImpl(
   // safety-blocked; the call site falls through to the end-of-resolver
   // advisory interceptor instead.
   function tryProvisionalFallback(reason: string): FinalAnswerResolverResult | null {
-    if (!isBaselineEligibleForProvisionalFallback(standardOutput, routeProfile)) return null;
+    if (!isBaselineEligibleForProvisionalFallback(standardOutput, routeProfile, lockedRouteFamily)) return null;
     if (detectDecisionShape(userInput || "") && !safetyBlocked) {
       return null;
     }

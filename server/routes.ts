@@ -1410,6 +1410,7 @@ async function runSequentialLoop(
                   const abortInputLog = abortSynthLogs.find(l => l.action === "session_input");
                   const abortOriginalInput = abortInputLog?.prompt || input;
                   const abortRouteProfile = (currentStatus?.routeProfile as string) || "standard";
+                  const abortLockedRouteFamily = ((currentStatus?.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null;
 
                   // Task #2215 (Slice 3/4): carrier for the abort rescue path.
                   // Prefer the persisted column; if absent (the main seam never
@@ -1432,6 +1433,7 @@ async function runSequentialLoop(
                     phaseOutputs: abortPhaseOutputs,
                     standardOutput: currentStatus?.standardOutput || "",
                     routeProfile: abortRouteProfile,
+                    lockedRouteFamily: abortLockedRouteFamily,
                     mergedCapabilityDocument: _mcdAbort2215 ?? undefined,
                     integrityScore: 0,
                     totalRetries: 0,
@@ -1522,6 +1524,7 @@ async function runSequentialLoop(
                 const timeoutOriginalInput = timeoutInputLog?.prompt || input;
                 const timeoutSession = await storage.getSession(sessionId);
                 const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || "standard";
+                const timeoutLockedRouteFamily = ((timeoutSession?.adaptiveIntelligence as Record<string, unknown> | null)?.lockedRouteFamily as string | null) || null;
 
                 // Task #2215 (Slice 3/4): carrier for the timeout rescue path.
                 let _mcdTimeout2215: import("./lib/runtime/merged-capability-document").MergedCapabilityDocument | null = null;
@@ -1541,6 +1544,7 @@ async function runSequentialLoop(
                   phaseOutputs: timeoutPhaseOutputs,
                   standardOutput: timeoutSession?.standardOutput || "",
                   routeProfile: timeoutRouteProfile,
+                  lockedRouteFamily: timeoutLockedRouteFamily,
                   mergedCapabilityDocument: _mcdTimeout2215 ?? undefined,
                   integrityScore: 0,
                   totalRetries: 0,
@@ -1992,7 +1996,13 @@ async function runSequentialLoop(
 
       if (!csState || !csState.sessionId) {
         const { createInitialDecisionState } = await import("./lib/runtime/decision-state");
-        csState = createInitialDecisionState(sessionId, input, (csSession?.routeProfile as string) || "standard");
+        const { resolveRouteProfilePrecedence } = await import("./lib/runtime/phase-classification");
+        // Task #2318: `createInitialDecisionState` accepts a single route-token
+        // string. Resolve it via the canonical, scanner-visible precedence
+        // helper — `lockedRouteFamily` is the authoritative post-lock signal
+        // and `routeProfile` is only a fallback for sessions that never locked.
+        const csEffectiveRouteProfile = resolveRouteProfilePrecedence(csAI.lockedRouteFamily, csSession?.routeProfile) || "standard";
+        csState = createInitialDecisionState(sessionId, input, csEffectiveRouteProfile);
         console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Created initial DecisionState for constraint selection (no progressive DS found)`);
       }
 
@@ -2425,8 +2435,10 @@ async function runSequentialLoop(
           .filter(l => l.action === "phase_passed" && l.output)
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
           .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
+        const { resolveRouteProfilePrecedence } = await import("./lib/runtime/phase-classification");
         const synthStandard = preSynthSession.standardOutput || "";
-        const synthRouteProfile = (preSynthSession.routeProfile as string) || "standard";
+        const _preSynthAI = (preSynthSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+        const synthRouteProfile = resolveRouteProfilePrecedence(_preSynthAI.lockedRouteFamily, preSynthSession.routeProfile) || "standard";
         const synthPhaseRoute = preSynthSession.phaseRoute || [];
         const interactionSignal = getInteractionSignal(sessionId);
 
@@ -2773,8 +2785,10 @@ async function runSequentialLoop(
           .filter(l => l.action === "phase_passed" && l.output)
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
           .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
+        const { resolveRouteProfilePrecedence } = await import("./lib/runtime/phase-classification");
         const safetyStandard = freshSession.standardOutput || "";
-        const safetyRouteProfile = (freshSession.routeProfile as string) || "standard";
+        const _freshSessionAI = (freshSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+        const safetyRouteProfile = resolveRouteProfilePrecedence(_freshSessionAI.lockedRouteFamily, freshSession.routeProfile) || "standard";
         const interactionSignal = getInteractionSignal(sessionId);
 
         if (safetyPhaseOutputs.length > 0 || safetyStandard.length > 0) {
@@ -17840,6 +17854,11 @@ Be specific about content differences, not process details. Do not mention inter
             routeProfile: typeof aiData.routeProfile === "string"
               ? (aiData.routeProfile as string)
               : (session.routeProfile as string | null) || null,
+            // Task #2318 — thread the authoritative post-lock route family so the
+            // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
+            // (Task #1775) actually has the locked signal available instead of
+            // silently degrading to the stale routeProfile-only path.
+            lockedRouteFamily: (aiData.lockedRouteFamily as string | null) ?? null,
             isLegacyContext: true,
           });
           resolvedFinalPublicAnswerSource = legacyResolved.finalPublicAnswerSource;
@@ -18740,6 +18759,11 @@ Be specific about content differences, not process details. Do not mention inter
           routeProfile: typeof viewAiData.routeProfile === "string"
             ? (viewAiData.routeProfile as string)
             : (session.routeProfile as string | null) || null,
+          // Task #2318 — thread the authoritative post-lock route family so the
+          // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
+          // (Task #1775) actually has the locked signal available instead of
+          // silently degrading to the stale routeProfile-only path.
+          lockedRouteFamily: (viewAiData.lockedRouteFamily as string | null) ?? null,
           isLegacyContext: true,
         });
         viewFinalPublicAnswer = legacyViewResolved.finalPublicAnswer;
@@ -19924,6 +19948,11 @@ Be specific about content differences, not process details. Do not mention inter
           routeProfile: typeof aiData.routeProfile === "string"
             ? (aiData.routeProfile as string)
             : (matchedSession.routeProfile as string | null) || null,
+          // Task #2318 — thread the authoritative post-lock route family so the
+          // resolver's internal `lockedRouteFamily ?? routeProfile` precedence
+          // (Task #1775) actually has the locked signal available instead of
+          // silently degrading to the stale routeProfile-only path.
+          lockedRouteFamily: (aiData.lockedRouteFamily as string | null) ?? null,
           isLegacyContext: true,
         });
         protocolOutput = legacyResolved.finalPublicAnswer || null;

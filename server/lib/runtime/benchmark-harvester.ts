@@ -19,6 +19,7 @@ import { storage } from "../../storage";
 import type { TerminalTruthSnapshot } from "./terminal-truth-snapshot";
 import { TerminalClass } from "./terminal-truth-snapshot";
 import type { BenchmarkDiagnosticPayload } from "@shared/schema";
+import { resolveRouteProfilePrecedence } from "./phase-classification";
 
 const CLEAN_TERMINAL_CLASSES = new Set<string>([
   TerminalClass.HEALTHY_COMPLETED,
@@ -77,7 +78,11 @@ export function extractDiagnosticPayload(
     routeFallbackUsed: bool(ai.routeFallbackUsed) ?? bool(ai.usedFallbackClassification),
 
     // Language sharpening
-    sharpeningFamily: str(ai.sharpeningFamily) ?? str(ai.lockedRouteFamily) ?? str(ai.routeProfile),
+    // Task #2318: the lockedRouteFamily/routeProfile fallback is routed through
+    // the canonical, scanner-visible precedence resolver instead of a raw `??`
+    // chain (which the static scanner cannot regex-match through the `str()`
+    // wrapper calls) so the precedence is structurally verifiable.
+    sharpeningFamily: str(ai.sharpeningFamily) ?? str(resolveRouteProfilePrecedence(ai.lockedRouteFamily, ai.routeProfile)),
 
     // Constraint selection
     dominantConstraint: str(ai.dominantConstraint),

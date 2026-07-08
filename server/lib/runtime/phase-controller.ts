@@ -45,7 +45,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -740,7 +740,10 @@ async function predictVerifiedPhaseRescue(args: {
   // Block the rescue rung for pure ethics-route sessions. Sessions reclassified to
   // personal_advisory_reflection (lockedRouteFamily) must not be blocked here even
   // when routeProfile still carries the legacy "decision_ethics_tradeoff" value.
-  if (args.routeProfile === "decision_ethics_tradeoff" && args.lockedRouteFamily !== "personal_advisory_reflection") {
+  // Task #2318: routed through the canonical, scanner-visible compound-guard
+  // helper instead of an inline comparison so this precedence rule is
+  // structurally verifiable rather than resting on a human-attested note.
+  if (isStaleEthicsRouteProfileOverride(args.routeProfile, args.lockedRouteFamily)) {
     return { willFire: false, body: null };
   }
   let logs;
@@ -3106,7 +3109,18 @@ Return ONLY the question text, nothing else.`,
     if (synthIsDecisionSession && (!synthProgressiveState || !synthProgressiveState.sessionId)) {
       console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Progressive state missing/corrupt — creating initial state for synthesis`);
       const { createInitialDecisionState } = await import("./decision-state");
-      synthProgressiveState = createInitialDecisionState(sessionId, synthOriginalInput, synthRouteProfile);
+      // Task #2318: lockedRouteFamily (post-lock authority) must take
+      // precedence over the raw routeProfile fallback here, same as the
+      // resolution already applied later in this function (see
+      // synthLockedRouteFamily usage below) — this earlier fallback-creation
+      // path was reading synthRouteProfile directly with no precedence.
+      // Routed through the canonical, scanner-visible precedence resolver
+      // instead of an inline comparison.
+      synthProgressiveState = createInitialDecisionState(
+        sessionId,
+        synthOriginalInput,
+        resolveRouteProfilePrecedence(synthCurrentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,
+      );
       await logSessionEvent(sessionId, "decision_state_created_fallback", {
         reason: "Progressive decision state missing or corrupt — created initial state to allow synthesis",
         trackedPhasesBeforeFallback: (synthCurrentAI.progressiveStatePhases as string[] | undefined)?.length ?? 0,
@@ -4254,12 +4268,18 @@ Return ONLY the question text, nothing else.`,
         const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = currentAI.decisionState as DecisionState | undefined;
-
+        // Task #2318: extractDecisionStateFromSynthesis passes this value
+        // straight into createInitialDecisionState with no internal
+        // lockedRouteFamily resolution — precedence must be applied here.
+        // (synthLockedRouteFamily from the outer synthesis try-block is out
+        // of scope by this point; refreshedSynthSession's currentAI is also
+        // the freshest read of adaptiveIntelligence available here.) Routed
+        // through the canonical, scanner-visible precedence resolver.
         const synthesisState = extractDecisionStateFromSynthesis(
           synthResult.synthesizedOutput,
           sessionId,
           synthOriginalInput,
-          synthRouteProfile,
+          resolveRouteProfilePrecedence(currentAI.lockedRouteFamily, synthRouteProfile) ?? synthRouteProfile,
           synthPhaseOutputs.length,
           confidenceLevel,
           currentAI
@@ -4867,11 +4887,15 @@ Return ONLY the question text, nothing else.`,
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = emergencyAI.decisionState as DecisionState | undefined;
         const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await getCachedSession(sessionId))?.routeProfile as string) || "emergency";
+        // Task #2318: same precedence gap as the synthesis-path call above —
+        // extractDecisionStateFromSynthesis does not itself read
+        // adaptiveIntelligence.lockedRouteFamily for route resolution.
+        // Routed through the canonical, scanner-visible precedence resolver.
         const emergencyDecisionState = extractEmergencyDS(
           emergencyOutput,
           sessionId,
           userInput || "",
-          emergencyRouteProfile,
+          resolveRouteProfilePrecedence(emergencyAI.lockedRouteFamily, emergencyRouteProfile) ?? emergencyRouteProfile,
           phasesCompleted,
           emergencyConfidence,
           emergencyAI
@@ -12928,7 +12952,15 @@ async function progressiveDecisionStateMerge(
       (currentAI.routeProfile as string) || session?.routeProfile || "standard";
 
     if (!currentState || !currentState.sessionId) {
-      currentState = createInitialDecisionState(sessionId, userInput, routeProfile);
+      // Task #2318: lockedRouteFamily (post-lock authority) must take
+      // precedence over the raw routeProfile fallback fed into
+      // createInitialDecisionState here. Routed through the canonical,
+      // scanner-visible precedence resolver.
+      currentState = createInitialDecisionState(
+        sessionId,
+        userInput,
+        resolveRouteProfilePrecedence(currentAI.lockedRouteFamily, routeProfile) ?? routeProfile,
+      );
       console.log(`[PROGRESSIVE-DS] Session ${sessionId}: Created initial DecisionState at phase ${phaseId}`);
     }
 

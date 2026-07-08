@@ -1,381 +1,66 @@
 [
   {
     "file": "server/routes.ts",
-    "line": 795,
-    "column": 34,
-    "name": "routeProfile",
-    "context": "const routeProfile = (session?.routeProfile as string) || \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 797,
-    "column": 62,
-    "name": "routeProfile",
-    "context": "const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 807,
-    "column": 80,
-    "name": "routeProfile",
-    "context": "const SESSION_INACTIVITY_CAP_MS: number | null = EXTENDED_ROUTE_PROFILES.has(routeProfile)",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 1411,
-    "column": 61,
-    "name": "routeProfile",
-    "context": "const abortRouteProfile = (currentStatus?.routeProfile as string) || \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 1523,
-    "column": 62,
-    "name": "routeProfile",
-    "context": "const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 1994,
-    "column": 76,
-    "name": "routeProfile",
-    "context": "csState = createInitialDecisionState(sessionId, input, (csSession?.routeProfile as string) || \"standard\");",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 2428,
-    "column": 52,
-    "name": "routeProfile",
-    "context": "const synthRouteProfile = (preSynthSession.routeProfile as string) || \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 2776,
-    "column": 50,
-    "name": "routeProfile",
-    "context": "const safetyRouteProfile = (freshSession.routeProfile as string) || \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 3294,
-    "column": 50,
-    "name": "routeProfile",
-    "context": "const synthRouteProfile = (errSession?.routeProfile as string) || \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 6453,
-    "column": 37,
-    "name": "routeProfile",
-    "context": "if (dialogDecisionRouteAuth.routeProfile) {",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 6454,
-    "column": 87,
-    "name": "routeProfile",
-    "context": "await storage.updateSessionRouteProfile(session.id, dialogDecisionRouteAuth.routeProfile);",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 8784,
-    "column": 36,
-    "name": "routeProfile",
-    "context": "if (adminDecisionRouteAuth.routeProfile) {",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 8785,
-    "column": 49,
-    "name": "routeProfile",
-    "context": "routeProfile = adminDecisionRouteAuth.routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 9589,
-    "column": 20,
-    "name": "routeProfile",
-    "context": "if (seqDRA.routeProfile) seqRouteProfile = seqDRA.routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 9589,
-    "column": 59,
-    "name": "routeProfile",
-    "context": "if (seqDRA.routeProfile) seqRouteProfile = seqDRA.routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 9647,
-    "column": 68,
-    "name": "routeProfile",
-    "context": "const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 9647,
-    "column": 88,
-    "name": "routeProfile",
-    "context": "const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : \"standard\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 9666,
-    "column": 31,
-    "name": "routeProfile",
-    "context": "if (!session || session.routeProfile !== \"sequential_test\") {",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 10046,
-    "column": 31,
-    "name": "routeProfile",
-    "context": "if (!session || session.routeProfile !== \"sequential_test\") {",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 12748,
-    "column": 73,
-    "name": "routeProfile",
-    "context": "phaseId: po.phaseId ? sanitizePhaseId(po.phaseId, session.routeProfile as string | undefined) : po.phaseId,",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 12766,
-    "column": 91,
-    "name": "routeProfile",
-    "context": "routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 12987,
+    "line": 13002,
     "column": 72,
     "name": "routeProfile",
     "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/routes.ts",
-    "line": 16764,
-    "column": 21,
-    "name": "routeProfile",
-    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 16764,
-    "column": 58,
-    "name": "routeProfile",
-    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 16764,
-    "column": 81,
-    "name": "routeProfile",
-    "context": "if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 16791,
-    "column": 61,
-    "name": "routeProfile",
-    "context": "routeProfile = \"decision_ethics_tradeoff\" as typeof routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 17513,
-    "column": 43,
-    "name": "routeProfile",
-    "context": "const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? \"full\" : \"derived\");",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 17819,
-    "column": 41,
-    "name": "routeProfile",
-    "context": "routeProfile: typeof aiData.routeProfile === \"string\"",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 18719,
-    "column": 43,
-    "name": "routeProfile",
-    "context": "routeProfile: typeof viewAiData.routeProfile === \"string\"",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 18769,
-    "column": 43,
-    "name": "routeProfile",
-    "context": "const sessionRouteProfile = session.routeProfile || (hasExplicitRoute2 ? \"full\" : \"derived\");",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 19550,
-    "column": 21,
-    "name": "routeProfile",
-    "context": "session.routeProfile,",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 19908,
-    "column": 39,
-    "name": "routeProfile",
-    "context": "routeProfile: typeof aiData.routeProfile === \"string\"",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 20075,
-    "column": 76,
-    "name": "routeProfile",
-    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" \u00b7 \" + (sess.routeProfile || \"full\");",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routes.ts",
-    "line": 20881,
+    "line": 20926,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/routes.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/storage.ts",
-    "line": 5032,
+    "line": 4971,
     "column": 26,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
-    "category": "do-not-touch-file",
-    "note": "server/storage.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/storage.ts",
-    "line": 5032,
+    "line": 4971,
     "column": 40,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
-    "category": "do-not-touch-file",
-    "note": "server/storage.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/storage.ts",
-    "line": 5039,
+    "line": 4978,
     "column": 21,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, \"test_mode\"),",
-    "category": "do-not-touch-file",
-    "note": "server/storage.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "category": "legacy-execution-mode-value",
+    "note": "Comparison target is a legacy execution-tier/mode token (\"test_mode\"), not one of the 5 canonical SynthesisRouteFamily values, so lockedRouteFamily precedence does not apply here: this is a literal legacy-mode equality check (session.routeProfile === \"test_mode\"), which is orthogonal to route-family routing and cannot be expressed via lockedRouteFamily."
   },
   {
     "file": "server/storage.ts",
-    "line": 5203,
+    "line": 5142,
     "column": 25,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, profile),",
-    "category": "do-not-touch-file",
-    "note": "server/storage.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/storage.ts",
-    "line": 5249,
+    "line": 5188,
     "column": 43,
     "name": "routeProfile",
     "context": "const catId = at?.categoryId ?? row.routeProfile;",
-    "category": "do-not-touch-file",
-    "note": "server/storage.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
-  },
-  {
-    "file": "server/routers/emergence.ts",
-    "line": 442,
-    "column": 111,
-    "name": "routeProfile",
-    "context": "routeProfile: getAiField<string>(session.adaptiveIntelligence, \"routeProfile\") ?? (typeof session.routeProfile === \"string\" ? session.routeProfile : null),",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/routers/explain.ts",
-    "line": 805,
-    "column": 19,
-    "name": "routeProfile",
-    "context": "if ((sessionA.routeProfile || \"full\") !== (sessionB.routeProfile || \"full\")) {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/routers/explain.ts",
-    "line": 805,
-    "column": 57,
-    "name": "routeProfile",
-    "context": "if ((sessionA.routeProfile || \"full\") !== (sessionB.routeProfile || \"full\")) {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/routers/verify.ts",
@@ -384,25 +69,7 @@
     "name": "routeProfile",
     "context": "matchedSession.routeProfile,",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/full-report-generator.ts",
-    "line": 197,
-    "column": 7,
-    "name": "routeProfile",
-    "context": "if (routeProfile === \"decision_override\" || routeProfile === \"decision\") {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/full-report-generator.ts",
-    "line": 197,
-    "column": 47,
-    "name": "routeProfile",
-    "context": "if (routeProfile === \"decision_override\" || routeProfile === \"decision\") {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/full-report-generator.ts",
@@ -411,7 +78,7 @@
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile ?? undefined;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/full-report-generator.ts",
@@ -420,7 +87,7 @@
     "name": "routeProfile",
     "context": "<div class=\"meta-row\"><span class=\"meta-label\">Route Profile</span><span class=\"meta-value\">${esc(header.routeProfile)}</span></div>",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/adaptive-memory-engine.ts",
@@ -429,7 +96,7 @@
     "name": "routeProfile",
     "context": "const currentRoute = currentSession.routeProfile || null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/adaptive-memory-engine.ts",
@@ -438,34 +105,7 @@
     "name": "routeProfile",
     "context": "if (currentRoute && pastSession.routeProfile === currentRoute) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/behavioral-event-emitter.ts",
-    "line": 82,
-    "column": 32,
-    "name": "routeProfile",
-    "context": "const routeProfile = session.routeProfile || \"unknown\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/benchmark-harvester.ts",
-    "line": 80,
-    "column": 87,
-    "name": "routeProfile",
-    "context": "sharpeningFamily: str(ai.sharpeningFamily) ?? str(ai.lockedRouteFamily) ?? str(ai.routeProfile),",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Manually verified: enclosing function/block already reads lockedRouteFamily with precedence over routeProfile using a shape (e.g. `lockedId === X || (lockedId === \"\" && routeProfileId === X)`, or a two-argument passthrough into a resolver that itself prefers lockedRouteFamily) that the scanner\u2019s regex-based guard detector does not textually match. Confirmed safe by direct code reading."
-  },
-  {
-    "file": "server/lib/runtime/certificate-generator.ts",
-    "line": 224,
-    "column": 33,
-    "name": "routeProfile",
-    "context": "const routeProfile = (session.routeProfile as string) || \"full\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/certificate-generator.ts",
@@ -474,7 +114,7 @@
     "name": "routeProfile",
     "context": "<div class=\"meta-value\" style=\"text-transform:capitalize;\">${escHtml(data.routeProfile)}</div>",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/cognitive-mode.ts",
@@ -483,7 +123,7 @@
     "name": "routeProfile",
     "context": "const route = (routeProfile ?? \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/cognitive-mode.ts",
@@ -492,7 +132,7 @@
     "name": "routeProfile",
     "context": "const autoMode = autoDetectCognitiveMode(userInput, routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/decision-certificate-generator.ts",
@@ -501,16 +141,7 @@
     "name": "routeProfile",
     "context": "session.routeProfile,",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/decision-route-authority.ts",
-    "line": 646,
-    "column": 38,
-    "name": "routeProfile",
-    "context": "routeProfile = decisionRouteAuth.routeProfile ?? \"decision\";",
-    "category": "do-not-touch-file",
-    "note": "server/lib/runtime/decision-route-authority.ts is on task #2304's explicit do-not-touch list; this site was reviewed and, if it were a genuine defect, would need to be reported as a deferred cross-file dependency rather than edited."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/decision-state.ts",
@@ -519,169 +150,70 @@
     "name": "routeProfile",
     "context": "const state = createInitialDecisionState(sessionId, userInput, routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/decision-validators.ts",
-    "line": 895,
-    "column": 43,
-    "name": "routeProfile",
-    "context": "if (ctx.executionOverrideApplied && ctx.routeProfile !== DECISION_OVERRIDE_ROUTE_PROFILE) {",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/execution-governor.ts",
-    "line": 1459,
-    "column": 7,
-    "name": "routeProfile",
-    "context": "if (routeProfile === \"express\") return { ...EXPRESS_BUDGET_OVERRIDE };",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/execution-governor.ts",
-    "line": 1705,
-    "column": 7,
-    "name": "routeProfile",
-    "context": "if (routeProfile === \"express\") {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/execution-governor.ts",
-    "line": 1719,
-    "column": 52,
-    "name": "routeProfile",
-    "context": "if (progress && progress.completedPhases >= 3 && routeProfile !== \"express\") {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/execution-governor.ts",
-    "line": 1726,
-    "column": 64,
-    "name": "routeProfile",
-    "context": "const label = progress && progress.completedPhases >= 3 && routeProfile !== \"express\" ? \"ETA-based\" : \"fixed\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 310,
-    "column": 7,
-    "name": "routeProfile",
-    "context": "if (routeProfile === \"decision_ethics_tradeoff\") return false;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1350,
-    "column": 81,
-    "name": "routeProfile",
-    "context": "body = _applySharpeningWarnContinue(body, \"advisory_recovery\", sessionId, routeProfile, lockedRouteFamily);",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Manually verified: enclosing function/block already reads lockedRouteFamily with precedence over routeProfile using a shape (e.g. `lockedId === X || (lockedId === \"\" && routeProfileId === X)`, or a two-argument passthrough into a resolver that itself prefers lockedRouteFamily) that the scanner\u2019s regex-based guard detector does not textually match. Confirmed safe by direct code reading."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1459,
-    "column": 95,
-    "name": "routeProfile",
-    "context": "body = _applySharpeningWarnContinue(body, \"advisory_recovery_retry\", sessionId, routeProfile, lockedRouteFamily);",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Manually verified: enclosing function/block already reads lockedRouteFamily with precedence over routeProfile using a shape (e.g. `lockedId === X || (lockedId === \"\" && routeProfileId === X)`, or a two-argument passthrough into a resolver that itself prefers lockedRouteFamily) that the scanner\u2019s regex-based guard detector does not textually match. Confirmed safe by direct code reading."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1572,
-    "column": 41,
-    "name": "routeProfile",
-    "context": "isNonDecisionAdvisoryFamilyString(routeProfile) ||",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1633,
-    "column": 92,
-    "name": "routeProfile",
-    "context": "body = _applySharpeningWarnContinue(body, \"non_decision_advisory_recovery\", sessionId, routeProfile, lockedRouteFamily);",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Manually verified: enclosing function/block already reads lockedRouteFamily with precedence over routeProfile using a shape (e.g. `lockedId === X || (lockedId === \"\" && routeProfileId === X)`, or a two-argument passthrough into a resolver that itself prefers lockedRouteFamily) that the scanner\u2019s regex-based guard detector does not textually match. Confirmed safe by direct code reading."
-  },
-  {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1786,
-    "column": 67,
-    "name": "routeProfile",
-    "context": "if (!isBaselineEligibleForProvisionalFallback(standardOutput, routeProfile)) return null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3437,
+    "line": 3438,
     "column": 20,
     "name": "routeProfile",
     "context": "const routeId = (routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4119,
+    "line": 4120,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4251,
+    "line": 4252,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10086,
+    "line": 10087,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10136,
+    "line": 10137,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10245,
+    "line": 10246,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10298,
+    "line": 10299,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
@@ -690,7 +222,7 @@
     "name": "routeProfile",
     "context": "if (!routeProfile) return \"general\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
@@ -699,7 +231,7 @@
     "name": "routeProfile",
     "context": "if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
@@ -708,7 +240,7 @@
     "name": "routeProfile",
     "context": "return mapCanonicalRouteFamily(routeProfile as SynthesisRouteFamily);",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",
@@ -717,187 +249,70 @@
     "name": "routeProfile",
     "context": "const lower = routeProfile.toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 504,
+    "line": 475,
     "column": 48,
     "name": "routeProfile",
     "context": "if (_positiveOutcome && !_guardSession.routeProfile) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 815,
-    "column": 25,
-    "name": "routeProfile",
-    "context": ": typeof ai.routeProfile === \"string\"",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 816,
+    "line": 787,
     "column": 19,
     "name": "routeProfile",
     "context": "? (ai.routeProfile as string)",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 961,
+    "line": 932,
     "column": 28,
     "name": "routeProfile",
     "context": "?? (ai.routeProfile as string | null)",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 3716,
+    "line": 3692,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/output-bundle-assembler.ts",
-    "line": 425,
-    "column": 32,
-    "name": "routeProfile",
-    "context": "const routeProfile = session.routeProfile ?? \"full\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/output-bundle-assembler.ts",
-    "line": 427,
-    "column": 7,
-    "name": "routeProfile",
-    "context": ": routeProfile === \"creative\" ? \"creative\" as const",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/output-bundle-assembler.ts",
-    "line": 428,
-    "column": 7,
-    "name": "routeProfile",
-    "context": ": routeProfile === \"analysis\" ? \"analysis\" as const",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 321,
+    "line": 370,
     "column": 40,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 321,
+    "line": 370,
     "column": 69,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/phase-classification.ts",
-    "line": 321,
+    "line": 370,
     "column": 96,
     "name": "routeProfile",
     "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 743,
-    "column": 12,
-    "name": "routeProfile",
-    "context": "if (args.routeProfile === \"decision_ethics_tradeoff\" && args.lockedRouteFamily !== \"personal_advisory_reflection\") {",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Manually verified: enclosing function/block already reads lockedRouteFamily with precedence over routeProfile using a shape (e.g. `lockedId === X || (lockedId === \"\" && routeProfileId === X)`, or a two-argument passthrough into a resolver that itself prefers lockedRouteFamily) that the scanner\u2019s regex-based guard detector does not textually match. Confirmed safe by direct code reading."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 973,
-    "column": 52,
-    "name": "routeProfile",
-    "context": "const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 2889,
-    "column": 46,
-    "name": "routeProfile",
-    "context": "const synthRouteProfile = (synthSession?.routeProfile as string) || \"standard\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 4921,
-    "column": 52,
-    "name": "routeProfile",
-    "context": "const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await getCachedSession(sessionId))?.routeProfile as string) || \"emergency\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 4921,
-    "column": 117,
-    "name": "routeProfile",
-    "context": "const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await getCachedSession(sessionId))?.routeProfile as string) || \"emergency\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 5275,
-    "column": 42,
-    "name": "routeProfile",
-    "context": "routeProfile: typeof preAdesAI.routeProfile === \"string\" ? preAdesAI.routeProfile : null,",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 12980,
-    "column": 18,
-    "name": "routeProfile",
-    "context": "(currentAI.routeProfile as string) || session?.routeProfile || \"standard\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 12980,
-    "column": 54,
-    "name": "routeProfile",
-    "context": "(currentAI.routeProfile as string) || session?.routeProfile || \"standard\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/runtime/phase-controller.ts",
-    "line": 12983,
-    "column": 71,
-    "name": "routeProfile",
-    "context": "currentState = createInitialDecisionState(sessionId, userInput, routeProfile);",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
@@ -906,7 +321,7 @@
     "name": "routeProfile",
     "context": "let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./dee",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
@@ -915,7 +330,7 @@
     "name": "routeProfile",
     "context": "currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./deep-shield\")",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/system-evolution-hook.ts",
@@ -924,7 +339,7 @@
     "name": "routeProfile",
     "context": "const routeType = (session?.routeProfile as string | null) ?? null;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
@@ -933,7 +348,7 @@
     "name": "routeProfile",
     "context": "switch (routeProfile) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
@@ -942,7 +357,7 @@
     "name": "routeProfile",
     "context": "const routeProfile = asString(ai.routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
@@ -951,43 +366,7 @@
     "name": "routeProfile",
     "context": "const routeFamily = deriveRouteFamily(routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "server/lib/runtime/executors/phase-executor.ts",
-    "line": 90,
-    "column": 89,
-    "name": "routeProfile",
-    "context": "let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile, lockedRouteFamily);",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Manually verified: enclosing function/block already reads lockedRouteFamily with precedence over routeProfile using a shape (e.g. `lockedId === X || (lockedId === \"\" && routeProfileId === X)`, or a two-argument passthrough into a resolver that itself prefers lockedRouteFamily) that the scanner\u2019s regex-based guard detector does not textually match. Confirmed safe by direct code reading."
-  },
-  {
-    "file": "server/lib/runtime/executors/phase-executor.ts",
-    "line": 692,
-    "column": 40,
-    "name": "routeProfile",
-    "context": "const routeTypeForTiming = (session?.routeProfile as string | undefined) ?? \"standard\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/intelligence/behavioral-aggregator.ts",
-    "line": 67,
-    "column": 23,
-    "name": "routeProfile",
-    "context": "const profile = s.routeProfile || \"unknown\";",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "server/lib/benchmark/decision-trace-completeness.ts",
-    "line": 113,
-    "column": 34,
-    "name": "routeProfile",
-    "context": "typeof adaptiveIntelligence?.routeProfile === \"string\" ||",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
@@ -996,7 +375,7 @@
     "name": "routeProfile",
     "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
@@ -1005,7 +384,7 @@
     "name": "routeProfile",
     "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
@@ -1014,7 +393,7 @@
     "name": "routeProfile",
     "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
@@ -1023,7 +402,7 @@
     "name": "routeProfile",
     "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
@@ -1032,25 +411,7 @@
     "name": "routeProfile",
     "context": "{ label: \"ROUTE\",            value: routeLabel(ctx.routeProfile), color: C.textMed },",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
-  },
-  {
-    "file": "shared/public-mappings.ts",
-    "line": 89,
-    "column": 7,
-    "name": "routeProfile",
-    "context": "if (routeProfile === \"decision_override\" && PHASE_PUBLIC_NAMES_DECISION[phaseId]) {",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"express\"/\"full\"/\"creative\"/\"analysis\"/\"standard\"/\"decision_override\"/etc), not one of the 5 canonical SynthesisRouteFamily values \u2014 this axis is orthogonal to the lockedRouteFamily precedence question."
-  },
-  {
-    "file": "shared/public-mappings.ts",
-    "line": 174,
-    "column": 61,
-    "name": "routeProfile",
-    "context": "sanitized.routeProfile = sanitizeRouteProfile(sanitized.routeProfile as string | null | undefined);",
-    "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
     "file": "shared/public-mappings.ts",
@@ -1059,6 +420,6 @@
     "name": "routeProfile",
     "context": "const sessionRouteProfile = (session as Record<string, unknown>).routeProfile as string | undefined;",
     "category": "display-report-or-non-enforcement",
-    "note": "Value flows into a display/report/log/PDF/admin-view field, a validator message, or a pure string-normalizing helper (e.g. mapRouteProfileToRouteFamily/resolveRouteFamily itself) and does not independently gate route-family-based enforcement behavior; the scanner\u2019s syntactic classifier could not conclusively prove this so it is recorded here after manual read."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   }
 ]
