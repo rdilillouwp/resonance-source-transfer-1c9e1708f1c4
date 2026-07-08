@@ -142,9 +142,17 @@ const ALLOWED_PREFIXES: string[] = [
 // possibility of a brand-new, unreviewed terminal-column write site being
 // added anywhere in an 8,900+ line file with zero enforcement.
 //
-// Every terminal-status / publication-state column write site that exists
+// Every terminal-status / publication-state column write SITE that exists
 // in the file today has been individually reviewed and is enumerated below
-// with a binding classification:
+// with a binding classification. Task #2321 rev2 (post-architect-review):
+// entries are keyed at the precise per-`.set(...)`-call SITE level, not the
+// enclosing method's full line span. A method with three separate terminal
+// writes has three separate `sites` entries with tight, bracket-matched
+// line ranges around each actual mutation. This closes the exact gap the
+// prior (method-range) design had: a brand-new, unreviewed `.set(...)` call
+// added anywhere else inside an already-ledgered method's body — but
+// outside its enumerated sites — is NOT covered and will be flagged like
+// any other runtime file.
 //
 //   - "canonical-writer-internal": the low-level implementation the V2
 //     chokepoint (persistTerminalOutcome) itself calls into to perform the
@@ -158,29 +166,66 @@ const ALLOWED_PREFIXES: string[] = [
 //     prevents it from ever clobbering a canonical V2-authored terminal
 //     row. Each entry cites the behavioral test(s) that lock the guard.
 //
-// A write site that is NOT covered by an entry below receives NO special
+// A write SITE that is NOT covered by an entry below receives NO special
 // treatment — it is scanned exactly like any other runtime file and will
 // be flagged if it matches the terminal-column / call-site patterns. This
 // is the enforcement teeth Task #2321 restores: a new, unclassified write
-// site added anywhere in storage.ts (including by a future edit widening
-// one of the ranges below) fails the build.
+// site added anywhere in storage.ts — including one added inside the body
+// of an already-ledgered method but outside its enumerated site ranges —
+// fails the build. See tests/unit/storage-ledger-site-precision-2321.test.ts
+// for a regression test that pins this exact guarantee.
+//
+// Two entries (`updateSessionStatus`, `markSessionFailedWithRetry`) include
+// a documentation-only site over the BY-REFERENCE object-literal that feeds
+// their `.set(<variableName>)` call (e.g. `.set(setFields)`,
+// `.set(failureFields)`). The current regex/bracket-matching scanner cannot
+// see terminal-column field names through a variable indirection — the
+// `.set(<identifier>)` payload range is just the bare identifier token, so
+// literal field names declared earlier (e.g. `outputStatus: "failed"`
+// inside a `const setFields = {...}`) never fall inside any computed
+// payload range and are not evaluated against this ledger at all today.
+// This is a known, tracked scanner blind spot (see follow-up task #2327),
+// NOT something this ledger's site ranges can close — they are recorded
+// here for human-reviewer completeness/citation only and do not change
+// scanner behavior.
 // ─────────────────────────────────────────────────────────────────────────
 const STORAGE_TS_PATH = "server/storage.ts";
 
+interface StorageWriteSite {
+  /** First line of this specific write's bracket-matched extent (inclusive). */
+  startLine: number;
+  /** Last line of this specific write's bracket-matched extent (inclusive). */
+  endLine: number;
+  /** Short human description of what this one site does. */
+  note: string;
+}
+
 interface StorageWriteLedgerEntry {
   method: string;
-  startLine: number;
-  endLine: number;
+  sites: StorageWriteSite[];
   classification: "canonical-writer-internal" | "guarded-legacy-fallback";
   justification: string;
   testRef: string;
 }
 
-const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
+export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   {
     method: "updateSessionStatus",
-    startLine: 1574,
-    endLine: 1852,
+    sites: [
+      {
+        startLine: 1652,
+        endLine: 1712,
+        note:
+          "documentation-only — by-reference blind spot: builds the " +
+          "`terminalFields` object (outputStatus/finalStatus/failureReason) " +
+          "later spread into `setFields` and passed to `.set(setFields)` " +
+          "below. See ledger header note.",
+      },
+      { startLine: 1774, endLine: 1774, note: ".set(setFields) — CAS (expectedStatus) path" },
+      { startLine: 1794, endLine: 1794, note: ".set(setFields) — non-terminal-target atomic-guard path" },
+      { startLine: 1821, endLine: 1821, note: ".set(setFields) — status='failed' terminal-guard path" },
+      { startLine: 1840, endLine: 1840, note: ".set(setFields) — unconditional fallback path" },
+    ],
     classification: "guarded-legacy-fallback",
     justification:
       "Task #1610 hard-enforcement gate: when TERMINAL_OUTCOME_V2 is on and " +
@@ -188,13 +233,34 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
       "status is refused (prod) or thrown (dev/test) rather than persisted. " +
       "Task #2319 hardens the refusal path further so the caller receives the " +
       "session's real current row, never a fabricated object shaped like the " +
-      "rejected target status.",
+      "rejected target status. All four `.set(setFields)` calls share the " +
+      "same upstream guard and the same by-reference `terminalFields` " +
+      "construction; each call site is individually anchored above so a new " +
+      "write added anywhere else in this method (~1574-1852) is NOT silently " +
+      "exempted.",
     testRef: "tests/integration/terminal-write-rejection-2319.test.ts",
   },
   {
     method: "atomicFinalizeSession",
-    startLine: 1909,
-    endLine: 2138,
+    sites: [
+      {
+        startLine: 1925,
+        endLine: 1937,
+        note: "synthesizedOutput-missing → force status/outputStatus/finalStatus/publicationState='failed'",
+      },
+      {
+        startLine: 1968,
+        endLine: 1976,
+        note: "standardOutput-missing (non-hardlocked) → downgrade to 'degraded' tuple",
+      },
+      {
+        startLine: 2085,
+        endLine: 2107,
+        note:
+          "final atomic write of the preserved canonical tuple (both ternary " +
+          "branches: with/without a finalPhaseRoute update)",
+      },
+    ],
     classification: "guarded-legacy-fallback",
     justification:
       "Writer A of an intentional two-stage ordered write inside the single " +
@@ -208,7 +274,11 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
       "Task #1018 / sessions 10931-10932 regression). The finalization-rescue " +
       "watchdog's Bug-H fix independently confirms this architecture: calling " +
       "atomicFinalizeSession WITHOUT a following persistTerminalOutcome call " +
-      "was treated and fixed as a genuine bug on that call graph.",
+      "was treated and fixed as a genuine bug on that call graph. The three " +
+      "sites above are the method's only terminal-column writes (verified by " +
+      "an empty-ledger scan of the live file); any additional write later " +
+      "introduced between them (e.g. around the passedExecCount invariant-log " +
+      "block, lines ~2000-2083) is NOT covered and will be flagged.",
     testRef:
       "tests/unit/canonical-tuple-preservation.test.ts (Task #1018 preserve-" +
       "don't-clobber semantics, incl. the Task #2273-pinned " +
@@ -234,16 +304,30 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   },
   {
     method: "markSessionFailedWithRetry",
-    startLine: 2389,
-    endLine: 2523,
+    sites: [
+      {
+        startLine: 2437,
+        endLine: 2458,
+        note:
+          "documentation-only — by-reference blind spot: the `failureFields` " +
+          "object literal (outputStatus/finalStatus/failureReason/" +
+          "publicationState) later passed by reference to `.set(failureFields)` " +
+          "below. See ledger header note.",
+      },
+      {
+        startLine: 2471,
+        endLine: 2480,
+        note: ".set(failureFields) — the actual DB write, plus its downgrade-protection WHERE clause",
+      },
+    ],
     classification: "guarded-legacy-fallback",
     justification:
       "Task #1073/#1648/#1675/#1842-Gap-B infrastructure-failure write path " +
       "(watchdog / orchestration-cap failure closure), NOT the constructor-" +
       "level `failureFields` object literal alone — the object is built at " +
       "lines 2437-2458 but the actual DB write is the `.set(failureFields)` " +
-      "call at line 2472, which this ledger entry's range covers end-to-end. " +
-      "Guarded by three independent layers before any column is touched: " +
+      "call at line 2472, both individually anchored above. Guarded by three " +
+      "independent layers before any column is touched: " +
       "(a) an early-return skip when the pre-read shows " +
       "publication_state='certified' (Task #1842 Gap B — a certified session " +
       "must never be downgraded to failed by an infrastructure-failure path); " +
@@ -266,8 +350,13 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   },
   {
     method: "repairNullPublicationStates",
-    startLine: 2530,
-    endLine: 2627,
+    sites: [
+      {
+        startLine: 2593,
+        endLine: 2597,
+        note: "db.update(sessions).set({ publicationState, updatedAt }).where(isNull(publicationState))",
+      },
+    ],
     classification: "guarded-legacy-fallback",
     justification:
       "Task #1611 background repair worker. Guarded by (a) a WHERE " +
@@ -276,13 +365,23 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
       "touched, and (b) isCanonicalCombination + " +
       "assertCanonicalPublicationStateTuple + assertPublicationWriteAllowed " +
       "pre-write validation (Task #1842 / #2227) that rejects a repair target " +
-      "that would produce an illegal tuple.",
+      "that would produce an illegal tuple. This is the method's only " +
+      "terminal-column write (verified by an empty-ledger scan of the live " +
+      "file); any additional write introduced elsewhere in the surrounding " +
+      "loop is NOT covered and will be flagged.",
     testRef: "tests/integration/runtime-invariant-enforcement-1627.test.ts",
   },
   {
     method: "cleanupStaleSessions",
-    startLine: 3198,
-    endLine: 3318,
+    sites: [
+      {
+        startLine: 3258,
+        endLine: 3271,
+        note:
+          "tx.update(sessions).set({ status:'failed', standardError, " +
+          "publicationState: COALESCE(...) }).where(NOT already-terminal-with-publication_state)",
+      },
+    ],
     classification: "guarded-legacy-fallback",
     justification:
       "Watchdog stuck-session closure. The UPDATE's WHERE clause excludes " +
@@ -290,13 +389,25 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
       "(`NOT (status IN (...) AND publication_state IS NOT NULL)`), so an " +
       "already-published canonical row can never be overwritten with " +
       "status='failed'. Runs inside a db.transaction with the paired audit-log " +
-      "insert so the closure and its audit trail are atomic.",
+      "insert so the closure and its audit trail are atomic. This is the " +
+      "method's only sessions-table terminal-column write (the two other " +
+      "`.set(...)` calls in this method target `phaseExecutions.status`, " +
+      "which is not a tracked terminal-column pattern); any additional " +
+      "sessions-table write introduced elsewhere in this method is NOT " +
+      "covered and will be flagged.",
     testRef: "tests/unit/watchdog-publication-closure-1630.test.ts",
   },
   {
     method: "updateSessionPublicationState",
-    startLine: 4237,
-    endLine: 4333,
+    sites: [
+      {
+        startLine: 4313,
+        endLine: 4321,
+        note:
+          "db.update(sessions).set({ publicationState, publicationReasonCode, " +
+          "r6OutcomeReason, synthValidationState, advisoryReason?, withholdReason? })",
+      },
+    ],
     classification: "canonical-writer-internal",
     justification:
       "Task #854/#1031/#1846 legacy-shape publication-state writer, gated by " +
@@ -305,20 +416,41 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
       "4-code withhold whitelist, and an explicit throw on certified+failed. " +
       "This is a covered second write path alongside persistTerminalTruthAtomic " +
       "in the Fix-5 single-authoritative-writer invariant enforcement, not an " +
-      "uncontrolled bypass of it.",
+      "uncontrolled bypass of it. This is the method's only terminal-column " +
+      "write; any additional write introduced elsewhere in this method " +
+      "(e.g. bypassing the pre-write assertions above) is NOT covered and " +
+      "will be flagged.",
     testRef: "tests/unit/publication-authority-enforcement.test.ts",
   },
   {
     method: "persistTerminalTruthAtomic",
-    startLine: 4365,
-    endLine: 4584,
+    sites: [
+      {
+        startLine: 4458,
+        endLine: 4476,
+        note:
+          "Step 1 (in-tx): publicationState, publicationReasonCode, r6OutcomeReason, " +
+          "synthValidationState, advisoryReason, withholdReason + the 6 BUG-008 " +
+          "provenance fields",
+      },
+      {
+        startLine: 4526,
+        endLine: 4533,
+        note: "Step 3 (in-tx): finalStatus, outputStatus, failureReason",
+      },
+    ],
     classification: "canonical-writer-internal",
     justification:
       "Task #1048 V2 atomic terminal-truth writer — the low-level " +
       "implementation persistTerminalOutcome (the V2 chokepoint) calls into " +
       "to perform the physical column writes inside a single db.transaction. " +
       "This method has no reachable caller outside the V2 chokepoint; it IS " +
-      "the writer the rest of this scanner exists to protect.",
+      "the writer the rest of this scanner exists to protect. Steps 2 " +
+      "(synthesizedOutput), 4 (status), and 5 (adaptiveIntelligence mirror) " +
+      "in the same transaction do not touch any tracked terminal-column " +
+      "pattern and are intentionally NOT enumerated as sites — a future edit " +
+      "that adds a tracked terminal-column field to any of those other " +
+      "`.set(...)` calls is NOT covered and will be flagged.",
     testRef:
       "tests/unit/canonical-publication-state-1842.test.ts (\"assertCanonicalCombination " +
       "wiring — publicationState forwarding\" — persistTerminalTruthAtomic requires a " +
@@ -334,13 +466,23 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   },
   {
     method: "updateSessionFinalizationStatus",
-    startLine: 4604,
-    endLine: 4666,
+    sites: [
+      {
+        startLine: 4656,
+        endLine: 4665,
+        note:
+          "db.update(sessions).set({ finalStatus, outputStatus, failureReason, " +
+          "updatedAt, status?, terminalAssessment? })",
+      },
+    ],
     classification: "canonical-writer-internal",
     justification:
       "Task #760/#936 finalStatus/outputStatus writer used by the legacy " +
       "(pre-V2) finalization path, gated by assertCanonicalCombination against " +
-      "the effective post-write status before the UPDATE executes.",
+      "the effective post-write status before the UPDATE executes. This is " +
+      "the method's only terminal-column write; any additional write " +
+      "introduced elsewhere in this method is NOT covered and will be " +
+      "flagged.",
     testRef:
       "tests/unit/canonical-publication-state-1842.test.ts (same " +
       "assertCanonicalCombination → isCanonicalCombination guard this method calls " +
@@ -349,10 +491,10 @@ const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
   },
 ];
 
-function isStorageTsLedgerCovered(file: string, line: number): boolean {
+export function isStorageTsLedgerCovered(file: string, line: number): boolean {
   if (normalizePath(file) !== STORAGE_TS_PATH) return false;
-  return STORAGE_TS_TERMINAL_WRITE_LEDGER.some(
-    (e) => line >= e.startLine && line <= e.endLine,
+  return STORAGE_TS_TERMINAL_WRITE_LEDGER.some((entry) =>
+    entry.sites.some((s) => line >= s.startLine && line <= s.endLine),
   );
 }
 

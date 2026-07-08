@@ -12,7 +12,7 @@ bracket-tracking never sees the field names, so a real terminal-status /
 publicationState write can go completely undetected — no ledger entry
 required, no flag raised, even for a brand-new future write of this shape.
 
-**Why:** Found when an independent QA pass on Task #2321 manually located
+**Why:** Found when an independent QA pass manually located
 `markSessionFailedWithRetry` in `server/storage.ts` writing terminal columns
 via exactly this by-reference pattern, while the scanner reported a clean
 `ALLOWED_PREFIXES`-free pass with that site completely unlisted.
