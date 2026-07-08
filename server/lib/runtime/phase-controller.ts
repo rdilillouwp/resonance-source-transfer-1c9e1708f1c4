@@ -26,6 +26,7 @@ import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisory
 import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
+import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
@@ -5263,6 +5264,17 @@ Return ONLY the question text, nothing else.`,
             | undefined) ?? null,
           synthesisFailureDetail: (preAdesAI.synthesisFailureDetail as string | null | undefined) ?? null,
         });
+        // Task #2322 — route this discard through the canonical block-reason
+        // contract. ADES enforcement already decided (above) that
+        // currentPublicDecisionOutput failed validity checks past the hard-fail
+        // cap; this call only stamps the resulting wipe with a typed,
+        // attributable reason so ADES is no longer an out-of-band discard
+        // authority independent of shared/truth-integrity.ts.
+        authorizeAnswerDiscard(
+          "no_viable_candidate",
+          "phase-controller:ades-public-hard-fail",
+          `session=${sessionId} failedChecks=${publicEnforcement.failedChecks.join(",") || "unknown"}`,
+        );
         await patchAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: "",
           adesHardFailBlockedPublicDecisionAt: Date.now(),

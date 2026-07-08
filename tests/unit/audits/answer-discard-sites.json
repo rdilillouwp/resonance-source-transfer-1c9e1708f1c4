@@ -17,31 +17,51 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      10277
+      10278
     ],
     "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite."
+    "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite. (Line drifted by +1 from 10277 to 10278 due to unrelated intervening edits; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      10359
+      10360
     ],
     "authority": "synthesizeFinalAnswer \u2014 Task #672 defensive hard-withhold guard at function entry",
     "classification": "not-applicable (pre-invocation rejection, no candidate body exists yet)",
-    "justification": "This guard runs at the very top of synthesizeFinalAnswer, before any provider call or candidate body has been produced, and short-circuits with an empty result when the session already carries a hard-withhold signal (outputStatus==='withheld' or a FAILED_*_GATE terminal class) set by an upstream gate (finalizeSession / resolveFinalPublicAnswer). There is no existing good candidate here to discard \u2014 this is a defensive no-op guard against ever starting synthesis for an already-withheld session, not an independent discard decision over produced content."
+    "justification": "This guard runs at the very top of synthesizeFinalAnswer, before any provider call or candidate body has been produced, and short-circuits with an empty result when the session already carries a hard-withhold signal (outputStatus==='withheld' or a FAILED_*_GATE terminal class) set by an upstream gate (finalizeSession / resolveFinalPublicAnswer). There is no existing good candidate here to discard \u2014 this is a defensive no-op guard against ever starting synthesis for an already-withheld session, not an independent discard decision over produced content. (Line drifted by +1 from 10359 to 10360; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      700,
-      2529,
-      2545
+      671,
+      2471,
+      2487
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
-    "justification": "The canned-envelope null-out and the audit-log rescue path's own independent length/refusal-language filters now call authorizeAnswerDiscard before discarding a candidate. This closes the gap where finalization-gate.ts could veto a body that final-answer-synthesizer.ts and truth-integrity.ts both already accepted."
+    "justification": "The canned-envelope null-out and the audit-log rescue path's own independent length/refusal-language filters now call authorizeAnswerDiscard before discarding a candidate. This closes the gap where finalization-gate.ts could veto a body that final-answer-synthesizer.ts and truth-integrity.ts both already accepted. (Lines drifted from the originally recorded 700/2529/2545 to 671/2471/2487 due to unrelated intervening edits; re-verified against current source \u2014 each line is a live authorizeAnswerDiscard( call.)"
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "lines": [
+      1100,
+      1773
+    ],
+    "authority": "FOQG (fold-out question-gate) rescue-input construction \u2014 publicDecisionOutput: null passed into a recovery/rescue candidate object",
+    "classification": "not-applicable (honest absence, not a discard)",
+    "justification": "Task #2322 sweep addition. Both sites build a rescue/candidate input object for the FOQG recovery path and set publicDecisionOutput: null because no decision-route output was ever produced upstream on this branch \u2014 there is no existing publicDecisionOutput value being wiped. This mirrors the already-accepted phase-controller.ts 'resolver inputs, not discard decisions' pattern for the same field."
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "lines": [
+      3554,
+      3642
+    ],
+    "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
+    "classification": "not-applicable (mirrors an already-authorized decision)",
+    "justification": "Task #2322 sweep addition. Both sites assign publicDecisionOutput: null onto a result/mirror object *after* selectPublishableBodyViaTruthIntegrityGate (shared/truth-integrity.ts) has already run and authorized the underlying withhold/selection via authorizeAnswerDiscard. These lines do not make an independent discard decision \u2014 they propagate the already-authorized outcome into a differently-shaped object, the same non-independent-discard pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror (line 1794 below)."
   },
   {
     "file": "shared/truth-integrity.ts",
@@ -64,42 +84,52 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1374,
-      1380
+      1378
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum."
+    "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum. (Recorded lines reduced from [1374,1380] to [1378] \u2014 only the finalPublicAnswer:null literal at 1378 matches the scanner's assignment pattern; the neighboring withholdReason line assigns a named constant, not a null/\"\" literal, so it was never a second match.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1796
+      1794
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
-    "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer \u2014 it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required."
+    "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer \u2014 it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required. (Line drifted from 1796 to 1794; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts",
     "lines": [
-      1517,
-      1518
+      1516,
+      1517
     ],
     "authority": "buildFailureEnvelopeOutcome \u2014 synthesizes a TerminalOutcome from a caught runtime error",
     "classification": "not-applicable (no candidate body exists to discard)",
-    "justification": "This is an error-path constructor invoked when persistTerminalOutcome itself throws; there is no synthesized/standard output in scope to discard because the error occurred before any candidate body existed. Not an instance of the named defect class."
+    "justification": "This is an error-path constructor invoked when persistTerminalOutcome itself throws; there is no synthesized/standard output in scope to discard because the error occurred before any candidate body existed. Not an instance of the named defect class. (Lines drifted from [1517,1518] to [1516,1517]; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      4691,
-      5272,
-      6330
+      4660,
+      5245,
+      5246,
+      6314,
+      6315
     ],
-    "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null",
+    "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
-    "justification": "Each site passes synthesizedOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here \u2014 these are resolver *inputs*, not discard *decisions*."
+    "justification": "Each site passes synthesizedOutput: null and/or publicDecisionOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here \u2014 these are resolver *inputs*, not discard *decisions*. (Lines drifted from [4691,5272,6330] to [4660,5245,6314]; the adjacent publicDecisionOutput:null literals at 5246 and 6315, in the same input-construction call as the synthesizedOutput:null at 5245/6314 respectively, are folded into this entry under Task #2322's expanded 5-field scan \u2014 same honest-absence input-construction pattern, not a new discard authority.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      5279
+    ],
+    "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
+    "classification": "canonical-contract-routed",
+    "justification": "Fixed in this task. Unlike the honest-absence sites folded into the entry above, this branch discards a candidate that DID exist (currentPublicDecisionOutput, read earlier in the same block) by force-setting publicDecisionOutput: '' so the delivery gate fails naturally. Before this fix that wipe was unilateral, out-of-band from shared/truth-integrity.ts. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is now called immediately before the patchAdaptiveIntelligence(...) that performs the wipe, so ADES is no longer an independent discard authority."
   },
   {
     "file": "server/lib/runtime/finalization-rescue.ts",
@@ -120,12 +150,91 @@
     "justification": "Builds a list of alternative bodies to *try* (standard_output, public_decision_output, a re-sanitized synthesizedOutput) for the caller to test in turn; it does not itself decide any candidate is unusable or null out a body that was already selected for delivery."
   },
   {
+    "file": "server/lib/runtime/output/synthesis-recovery-ladder.ts",
+    "lines": [
+      239
+    ],
+    "authority": "rung candidate object construction \u2014 publicDecisionOutput: null default field",
+    "classification": "not-applicable (honest absence, not a discard)",
+    "justification": "Task #2322 sweep addition. This sets publicDecisionOutput: null as the initial/default value on a rung candidate object being assembled for the ladder to evaluate, not a wipe of an already-populated field. Same honest-absence input-construction pattern already accepted for the phase-controller.ts resolver-input sites."
+  },
+  {
+    "file": "server/lib/runtime/output/public-response-for-session.ts",
+    "lines": [
+      603
+    ],
+    "authority": "diagnostic/telemetry response field \u2014 protocolOutput: null",
+    "classification": "not-applicable (diagnostic telemetry, inert to delivered content)",
+    "justification": "Task #2322 sweep addition. This protocolOutput: null is part of an internal diagnostic/telemetry response shape, not the delivery path. Verified the only downstream consumer that reads a `protocolOutput` field from this module's output (confidence-resolution-layer.ts, line ~483) does so inside a baseline-tracer assertion, not the public delivery pipeline \u2014 nulling this field cannot suppress or replace a candidate body a user would otherwise receive."
+  },
+  {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1586
+      1596
     ],
     "authority": "buildNonDecisionPersonalAdvisoryBody() consumer",
     "classification": "not-applicable (passthrough of an already-typed value)",
-    "justification": "Passes the already-computed synthesizedOutput value (cast to string|null) into a fallback-body builder; the builder does not discard the original candidate, it constructs a distinct advisory body only after upstream guards (safetyBlocked, structurallyIncoherent, subjectMissingBeyondRecovery, strictWithholdReasonCode) have already determined the primary path is not viable."
+    "justification": "Passes the already-computed synthesizedOutput value (cast to string|null) into a fallback-body builder; the builder does not discard the original candidate, it constructs a distinct advisory body only after upstream guards (safetyBlocked, structurallyIncoherent, subjectMissingBeyondRecovery, strictWithholdReasonCode) have already determined the primary path is not viable. (Line drifted from 1586 to 1596; re-verified against current source.)"
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      17315,
+      17327,
+      17332
+    ],
+    "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
+    "classification": "not-applicable (ephemeral per-response value, never persisted)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). All three branches compute protocolOutput = null as part of building the JSON response for a single status-poll request: 17315 is the non-admin branch when neither a public decision nor a safe-to-display synthesized output exists; 17327 rejects an admin phase_passed fallback candidate that still contains decision scaffold post-sanitize; 17332 rejects an admin phase_passed fallback candidate flagged as a refusal while the session is still running. None of these write to session storage or any persisted field \u2014 protocolOutput here is a local variable scoped to this single request/response cycle, confirmed via explore-agent trace of the enclosing handler. This is an honest 'nothing safe to show yet' computation, not a discard of a stored candidate."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      17750,
+      18922
+    ],
+    "authority": "BASELINE-QUARANTINE(-STATUS) guard \u2014 console.warn/console.log diagnostic text",
+    "classification": "not-applicable (log text, not an assignment)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). Both lines are console.warn(...) calls whose template-literal message text happens to contain the substring \"standardOutput=null\" describing *why* the quarantine guard fired; there is no `standardOutput` variable or field being assigned null on this line. False positive of the scanner's line-level substring match against log message content, not a code-level discard."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      17838,
+      19929
+    ],
+    "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when the V2 terminal outcome already declined to publish",
+    "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). Both sites (status-poll finalPublicAnswer resolution at 17838, verify-share resolution at 19929) set protocolOutput = null only after determining the session's V2 terminal outcome (finalPublicAnswer envelope) is already null/empty \u2014 i.e. the canonical V2 finalization path (finalization-gate.ts / shared/truth-integrity.ts) already authorized the withhold upstream. These lines propagate that already-authorized decision into the route's local response variable; they do not independently decide to discard a viable candidate, matching the pattern already accepted for persist-terminal-outcome.ts's invariant-reroute mirror."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18065,
+      18077,
+      19096
+    ],
+    "authority": "quality-source ternary reads \u2014 `typeof protocolOutput === \"string\" ? protocolOutput : null`",
+    "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). All three lines read the already-resolved protocolOutput value through a type-narrowing ternary to feed derivePublicAnswerQuality(); they do not assign null to protocolOutput itself, they only pass a null default into a quality-scoring function when protocolOutput is not currently a string. This is the same typed-passthrough shape already accepted for final-answer-resolver.ts line 1596, not a discard decision."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      19946
+    ],
+    "authority": "verify-share legacy resolver input \u2014 standardOutput: null passed into resolveFinalPublicAnswerV2",
+    "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). Per the #1193 contract (see inline comment), this call deliberately never passes the raw baseline/standardOutput into the legacy resolver here, to avoid re-introducing a prior public-share P0 where an unvalidated baseline could be promoted to a public answer on rows whose synthesized output never persisted. This is a fixed policy input, not a decision to discard an already-selected candidate body."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      3713,
+      3714
+    ],
+    "authority": "resume-path adaptiveIntelligence reset \u2014 `delete _cleanedAI.synthesizedOutput;` / `delete _cleanedAI.publicDecisionOutput;`",
+    "classification": "not-applicable (resume-path state reset, outside the scanner's assignment-expression form)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). These are `delete` statements clearing prior synthesis/decision state before a session resume/rerun, not `field: null` or `field = null` assignments \u2014 they fall outside the scanner's assignPattern regex entirely (a property-delete has no trailing `: null`/`= null` token) and so are not detected by, nor required to be detected by, the automated scan. Recorded here manually for completeness per the exhaustive sweep: this is an intentional state-reset so a rerun starts clean, not a discard of a candidate that would otherwise have been delivered to a user in this request."
   }
 ]

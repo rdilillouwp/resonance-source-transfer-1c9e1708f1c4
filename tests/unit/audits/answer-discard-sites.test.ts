@@ -14,13 +14,21 @@
  *     listed line(s) in the current source — so the classification can't
  *     silently go stale if a future edit removes the call without updating
  *     the audit file.
- *  2. No site anywhere under `server/lib/runtime/` independently assigns
- *     `null`/`""` to a known answer-carrying field
- *     (`synthesizedOutput`, `standardOutput`, `finalPublicAnswer`) without
+ *  2. No site anywhere under `server/lib/runtime/`, `server/routers/`, or
+ *     `server/routes.ts` independently assigns `null`/`""` to a known
+ *     answer-carrying field (`synthesizedOutput`, `standardOutput`,
+ *     `finalPublicAnswer`, `publicDecisionOutput`, `protocolOutput`) without
  *     either (a) being preceded by an `authorizeAnswerDiscard(` call in the
  *     same function, or (b) appearing in this checked-in list with a
  *     `not-applicable` justification. A brand-new, unreviewed discard site
  *     fails this test.
+ *
+ * Task #2322 broadened scope (2): the field list grew from 3 to 5 fields
+ * (added `publicDecisionOutput` and `protocolOutput`, the decision-route and
+ * live-delivery answer carriers) and the scanned roots grew from just
+ * `server/lib/runtime/` to also cover `server/routes.ts` and
+ * `server/routers/`, so the structural proof now spans every place a
+ * candidate answer can be discarded, not only the runtime pipeline.
  */
 import { describe, it, expect } from "vitest";
 import * as fs from "fs";
@@ -91,8 +99,14 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
     expect(missing.join("\n"), missing.join("\n")).toBe("");
   });
 
-  it("no unreviewed answer-discard site exists under server/lib/runtime/", () => {
-    const targetFields = ["synthesizedOutput", "standardOutput", "finalPublicAnswer"];
+  it("no unreviewed answer-discard site exists under server/lib/runtime/, server/routers/, or server/routes.ts", () => {
+    const targetFields = [
+      "synthesizedOutput",
+      "standardOutput",
+      "finalPublicAnswer",
+      "publicDecisionOutput",
+      "protocolOutput",
+    ];
     // Match a genuine assignment: an object-literal key (`field: null,`) or a
     // plain variable/property assignment (`field = null`). Exclude ternary
     // reads (`cond ? field : null`) by requiring no `?` appears earlier on
@@ -120,9 +134,18 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
       }
     }
 
-    const runtimeDir = path.join(REPO_ROOT, "server", "lib", "runtime");
+    const scanRootDirs = [
+      path.join(REPO_ROOT, "server", "lib", "runtime"),
+      path.join(REPO_ROOT, "server", "routers"),
+    ];
     const files: string[] = [];
-    walk(runtimeDir, files);
+    for (const rootDir of scanRootDirs) {
+      walk(rootDir, files);
+    }
+    // server/routes.ts is a single file, not a directory `walk()` can
+    // descend into — add it explicitly so the third answer-discard surface
+    // (route handlers) is covered by the same structural scan.
+    files.push(path.join(REPO_ROOT, "server", "routes.ts"));
 
     const unreviewed: string[] = [];
     for (const absFile of files) {
@@ -144,8 +167,8 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
     }
 
     const message = unreviewed.length
-      ? `The following answer-discard sites under server/lib/runtime/ are not present ` +
-        `in the reviewed answer-discard-sites.json audit. Add a reviewed entry ` +
+      ? `The following answer-discard sites under server/lib/runtime/, server/routers/, ` +
+        `or server/routes.ts are not present in the reviewed answer-discard-sites.json audit. Add a reviewed entry ` +
         `(canonical-contract-routed with an authorizeAnswerDiscard call, or ` +
         `not-applicable with justification):\n  ${unreviewed.join("\n  ")}`
       : "";
