@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response refuses to engage with the user's clear dilemma and provides only meta-level hedging about needing more context, so it gives no practical guidance or options. It lacks empathy for the user's financial vulnerability, offers no concrete steps, and fails to weigh trade-offs, making it essentially unhelpful.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. The person presented a concrete, high-stakes dilemma with specific constraints (sole earner, no emergency fund, career risk) and the AI refuses to engage with it at all, instead asking for 'more context' that the person has already provided. It offers no options, no reasoning, no help whatsoever—just procedural hedging that treats a genuine values-versus-survival conflict as insufficiently specified. This is evasion masquerading as caution.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:48.119Z",
+  "sessionId": 33046
+}

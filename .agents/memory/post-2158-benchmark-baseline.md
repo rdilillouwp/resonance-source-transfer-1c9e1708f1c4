@@ -51,3 +51,26 @@ Same 7 fixtures, Judge A only (gpt-5-mini; no Anthropic key → single_a_only).
 - Per-fixture resonance totals: rel-01 3.38, rel-02 4.63, rel-03 4.63, eth-02 4.13, eth-03 5.00 (ties GPT-5, beats Claude 4.00), car-01 3.25, car-02 3.88.
 - Collection note: 3/7 (rel-02, rel-03, eth-02) first came back as throttle envelopes under 7-way concurrency; salvaged by solo re-run (see benchmark-provider-timeout-vs-quota.md). Scored outputs are all genuine.
 - T2A for post-2224: pending concurrency decision (BATCH_SIZE=5 default risks the same saturation).
+
+---
+
+## Post-2330 update (2026-07-08) — Track 1
+
+Same 7 fixtures, dual judge (gpt-5-mini Judge A + claude-haiku-4-5 Judge B). Note: post-2224 was single-judge-only, so methodological drift accounts for part of the delta.
+
+| Model | Score | % | Δ vs post-2224 |
+|-------|-------|---|----------------|
+| RESONANCE | 3.24 / 5.00 | 64.8% | −14.6 pts |
+| Claude Sonnet 4.5 | 4.47 / 5.00 | 89.4% | +4.0 pts |
+| GPT-5 | 4.93 / 5.00 | 98.6% | +1.4 pts |
+
+Per-fixture RESONANCE totals: rel-01 2.25, rel-02 3.75, rel-03 4.06, eth-02 1.00, eth-03 4.94, car-01 3.44, car-02 3.25.
+
+**Three critical output bugs drove the regression:**
+1. **eth-02 → 1.0/5 (catastrophic)**: RESONANCE returned a "need more context" non-answer despite the user providing a full, concrete dilemma. Session status was `knowledge_gap`. Both judges gave 1/5 across all dimensions and called it "complete failure" and "evasion masquerading as caution." Cost: ~−3.1 pts to fixture, ~−0.44 pts to average.
+2. **rel-01 → 2.25/5 (severe)**: Output degraded mid-response into garbled, repetitive, incoherent text. Required 2 salvage attempts. Judge B: "entire sections becoming garbled, nonsensical, or corrupted mid-sentence." Cost: ~−1.1 pts vs prior run.
+3. **car-01 → 3.44/5 (moderate)**: Internal adversarial detection metadata ("adversarial framing", "manipulative framing") leaked verbatim into the public output, damaging trustworthiness. Judge B explicitly called this out.
+
+**Remaining delta** (rel-02 −0.88, rel-03 −0.57, car-02 −0.63) is likely explained by the single→dual judge methodology change (dual consensus tends to score more critically) rather than quality regression.
+
+**Collection note:** rel-01 needed 2 salvage attempts (throttle × 2, then success). eth-03 needed 2 salvage attempts. car-02 needed 1 salvage attempt. All final outputs were genuine answers, not throttle envelopes.

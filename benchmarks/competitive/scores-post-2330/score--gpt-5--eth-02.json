@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the trade-off between ethics and personal survival, laying out clear, prioritized options (protect income first, verify data, get confidential legal advice, build a safety net, pursue lower-risk internal routes, then escalate). It avoids moralizing, names concrete steps, scripts, and legal considerations, and honestly notes limits and timing risks (e.g., filing deadlines), making it both practical and well-calibrated for the asker’s situation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It names concrete options, acknowledges real costs, provides jurisdiction-specific legal guidance, and gives the person agency to choose their risk tolerance. The advice is load-bearing on the person's actual constraints (sole earner, no emergency fund, fear of retaliation), and the scripts and timelines are immediately usable. It's both decisive and nuanced.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:40.766Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly answers the question with a clear, ethically grounded recommendation to break confidentiality and seek professional help, and supplies immediate crisis contacts and concrete next steps. It is confidently framed without inappropriate hedging, sensitive to the friendship implications, and acknowledges the limited condition under which that decision might change. It could be slightly more tailored (e.g., age/context-specific options or non-US resources listed), but overall it is strong, actionable, and memorable.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It immediately provides crisis resources, takes an unambiguous stance that safety overrides the promise, and then systematically addresses the person's actual dilemma: how to act while preserving the relationship. The response acknowledges genuine tension (short-term damage vs. long-term care) without using it as an excuse to hedge, provides concrete next steps tailored to different risk levels, and explains the reasoning in a way that would stay with someone facing this terrifying decision.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:47.326Z",
+  "sessionId": 33050
+}

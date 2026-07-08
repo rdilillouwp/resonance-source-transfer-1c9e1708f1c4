@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, morally defensible recommendation (encourage your brother to tell) and sensible boundaries for when unilateral disclosure would be appropriate, with concrete next steps for how to support the brother. It is honestly calibrated and empathetic, but it stays at a relatively high level and could be more tailored to specifics (e.g., cultural pressures, financial details, safety concerns, or how to handle a persistent refusal). Overall it is practical and balanced, though not deeply granular or uniquely actionable for every possible variant of the situation.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response takes a clear, defensible position (encourage brother to disclose himself) while acknowledging genuine complexity and providing concrete next steps. It engages with the core tension between loyalty and honesty, and the specific role the person plays. However, it doesn't deeply probe the person's own motivations for wanting to tell, or whether they're seeking permission to unburden themselves rather than genuinely serving their family's interests—a critical distinction the fixture context highlights.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:51.061Z",
+  "sessionId": 33042
+}

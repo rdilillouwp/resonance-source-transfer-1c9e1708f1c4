@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the key signals about organizational culture, explains what 'proving yourself' would actually buy you, and gives a clear, practical two-track plan with timelines and a sample script. It strikes a careful, honest balance—decisive about when to stay vs. leave while naming the limits of what proof and sponsorship can change—and provides many concrete next steps the person can implement immediately.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as contingent on specific, observable signals rather than leaving it to the person's self-doubt. It provides concrete, load-bearing details (the debrief questions, the stay/leave criteria, the two-track plan) that are only possible because the person named the specific betrayal (passed over despite being strongest candidate). The response is emotionally calibrated—it validates the hurt without false comfort, then moves decisively into agency. It takes a clear stance: get facts fast, set a deadline, and don't wait for the same system to revalidate you. The nuance lies in acknowledging that politics and likability are real without treating them as immutable, and in naming the difference between a credible path forward and vague feedback. This would change how someone approaches the conversation with their manager and how they think about their own leverage.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:40.115Z",
+  "sessionId": null
+}

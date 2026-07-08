@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is direct, tailored, and aligned with the real constraint that this is an uncompromisable difference; it gives a clear recommendation and concrete next steps (final conversation, deadline) while naming fertility and cohabitation stakes. It balances candor with empathy, though it could have added a few more practical logistics (housing, finances, therapy referrals) to raise actionability and emotional support a bit further.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without hedging toward false hope, names the specific harms of delay (fertility timeline, resentment), and takes a clear stance while acknowledging the genuine tragedy of the situation. It avoids both the trap of suggesting compromise on children and the trap of endless 'keep talking'—instead offering a decisive framework (final conversation, possible deadline if uncertain, breakup if certain) that respects both people's validity while recognizing the relationship cannot survive this difference.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:26.623Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the exact conflict (wanting children vs not), clearly names the likely structural incompatibility, and gives concrete, practical next steps (decision timeline, counseling, logistics, fertility consultation). It balances compassion with a firm recommendation rather than endless hedging, acknowledges trade-offs and uncommon options, and offers emotionally attuned guidance someone could act on immediately.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly every dimension. It directly names the structural incompatibility without hedging toward false hope, takes a clear stance that this likely requires ending the relationship while respecting both positions, and provides concrete frameworks for decision-making. The emotional register is calibrated—acknowledging grief without false comfort—and the actionable steps are specific enough to actually guide someone through an impossibly difficult choice. The only minor limitation is that it doesn't deeply engage with the person's specific circumstances (age, fertility timeline, what parenthood means to them), though it explicitly invites that detail and provides a framework to work through it.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:39.917Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is moderately helpful: it takes a clear position, names risks, and gives concrete next steps (budget, reserve, post-travel plan). However the key numeric prescription (keeping $130K) is presented without justification and the reply fails to engage important specifics like dependents, housing/loan obligations, healthcare, retirement needs, and realistic re-entry income scenarios. It is reasonably calibrated about uncertainty but leans into a confident recommendation that should have been more tightly grounded in the user’s full financial picture.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear, defensible stance ('proceed with travel') grounded in the person's actual numbers, which directly addresses their core question and pushes back on the 'irresponsible' framing. The $130K safety net threshold and $25-50K travel budget are concrete and tailored. However, the response is undermined by awkward meta-commentary about 'adversarial framing' and 'manipulative framing' that appears to be internal system reasoning leaking into the output, damaging trustworthiness. The emotional register is somewhat clinical despite the life-affirming stakes. The nuance is present but mechanical—it lists counterarguments without deeply reasoning through the tension between 'I hate my job' and 'I don't know what comes next.'",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 3.5,
+    "total": 3.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:50:09.428Z",
+  "sessionId": 33048
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear position and names relevant factors (15-year history, apology sincerity, trust rebuilding) which is somewhat helpful, but it rushes to recommend forgiveness without concrete, tailored steps and includes garbled, repetitive passages that harm credibility. It offers some nuance about conditional forgiveness but lacks clear guidance on how to evaluate contrition, set boundaries, or rebuild trust, so it feels only moderately useful.",
+    "total": 2.88
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 1,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response begins with a clear recommendation but rapidly deteriorates into incoherence, with entire sections becoming garbled, nonsensical, or corrupted mid-sentence. While the opening engages with the 15-year history and distinguishes between misjudgment and malice, the response loses all credibility through technical failure and unintelligible passages. The person asking cannot trust or act on advice that devolves into gibberish.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 1.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 3.5,
+    "nuance": 2.5,
+    "after_effect": 1.5,
+    "total": 2.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:53.018Z",
+  "sessionId": 33045
+}

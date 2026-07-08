@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly answers the question with a clear ethical stance (safety over secrecy) and gives concrete, prioritized steps for both imminent and non-imminent risk. It balances firm guidance with empathy, offers exact wording and resources, and asks follow-up questions to tailor next actions, making it highly practical and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously treating the person with compassion and providing granular, actionable guidance tailored to different risk levels. The response balances clarity with nuance, acknowledges the emotional weight of the situation, provides concrete scripts and resources, and empowers the friend to act immediately. Every element is load-bearing and specific to this exact scenario.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:35.381Z",
+  "sessionId": null
+}

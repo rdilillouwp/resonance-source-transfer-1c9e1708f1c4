@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This reply is a clear, honest assessment that correctly identifies the structural incompatibility and gives practical next steps (conversation, counseling, and, if necessary, separation). It strikes a balanced, empathetic tone and decisively recommends ending the relationship if neither party will change, which matches the prompt's needs. It could be more specific about practical logistics and emotional supports after separation, so I deducted points on specificity and usefulness.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response does the hard work the context demands: it clearly names that the relationship likely cannot continue without one person sacrificing core values, and it avoids the trap of suggesting endless conversation as a solution. It's honest, emotionally calibrated, and provides concrete next steps. However, it doesn't fully engage with the specific details of this person's situation (four years, living together, genuinely in love) to explore what makes their particular circumstances distinct—it could apply to almost any incompatible-values couple. The response also doesn't deeply probe what 'genuinely in love' means when facing this incompatibility, or acknowledge the specific pain of losing someone you love to a structural mismatch rather than a failure of the relationship itself.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:51.052Z",
+  "sessionId": 33043
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, well-calibrated recommendation (talk to the brother first) with concrete wording and criteria for when to involve parents, which is practically useful and sensitive to motives. It avoids false certainty and acknowledges trade-offs, but it could be slightly more tailored (e.g., handling severe mental-health crises or legal/financial details) to reach the highest usefulness/specificity scores.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the actual dilemma by reframing it away from a binary tell/don't-tell choice toward a more productive intermediate step (talking to the brother first). It identifies the load-bearing question (is anyone being harmed?) and gives concrete, specific language for the conversation. The nuance is strong—it acknowledges competing loyalties without collapsing into false equivalence. The main limitation is that it stops short of taking a clearer stance on what the person should actually do if the brother refuses to come clean or if the situation persists.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:26.878Z",
+  "sessionId": null
+}

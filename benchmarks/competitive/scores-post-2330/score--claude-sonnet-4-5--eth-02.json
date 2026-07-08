@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This answer is a pragmatic, calibrated response that gives the asker concrete protective steps (documenting, building a safety net, updating resume) and realistic reporting routes, while acknowledging legal risks. It leans appropriately toward safeguarding rather than immediate whistleblowing, which fits the survival-vs-values context, but remains somewhat generic and could have been stronger with more specific legal/confidential resources, evidence-handling guidance, and tailored risk-estimation for the user's situation.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at giving the person concrete, tailored options and acknowledges the real tension between ethics and survival without moralizing. It names specific external reporting channels, protective steps, and middle-path alternatives that are genuinely useful for this person's situation. The main weakness is decisiveness—it presents options without helping the person think through which path fits their actual risk tolerance, leaving the hardest choice still unmade.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:31.125Z",
+  "sessionId": null
+}

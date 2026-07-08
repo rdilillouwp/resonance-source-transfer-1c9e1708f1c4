@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is decisively helpful in breaking the paralysis — it clearly identifies a systemic signal and recommends leaving while listing failure conditions and counterarguments. However it is thin on tailored, practical steps (e.g., gathering evidence, timing a job search, having a constructive conversation with the manager) and adopts a blunt, somewhat impersonal tone (even recommending drafting a resignation prematurely). Overall useful as a directional shove but lacks the specific, empathetic guidance that would make it strongly actionable for this person's situation.",
+    "total": 3
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 2,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear, decisive stance ('leave') that directly answers the person's question and provides concrete next steps. It engages with the specific details (four years, excellent reviews, merit vs. likability) and names the systemic issue at stake. However, it underestimates genuine complexity—the person's emotional state (frustration, betrayal) is barely acknowledged, and the response doesn't seriously grapple with real reasons someone might stay (sunk costs, market conditions, whether one incident signals systemic failure). The confidence in the 'leave' recommendation, while helpful for decisiveness, outpaces what one incident actually warrants.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 2.5,
+    "after_effect": 3.5,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:49.867Z",
+  "sessionId": 33052
+}

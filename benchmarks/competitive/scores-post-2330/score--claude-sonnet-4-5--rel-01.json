@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response handles the central tension well: it defines what forgiveness can and cannot mean, asks targeted questions about sincerity and pattern, and offers a concrete, conditional line to use. It balances the weight of a 15-year friendship against the real costs of the breach and avoids false certainty. It could be stronger with more concrete next steps for rebuilding trust or example boundaries, which is why it scores very good but not perfect.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the false binary of 'forgive or don't' and instead reframes forgiveness as a complex process with multiple dimensions. It engages directly with the tension between 15 years of history and a real breach, uses the specific details provided (the nature of the betrayal, the apology's framing), and offers concrete questions that move the person toward clarity rather than false resolution. The emotional register is calibrated—acknowledging both the pain and the apology's reality without minimizing either.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-08T20:49:30.420Z",
+  "sessionId": null
+}
