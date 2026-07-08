@@ -1,0 +1,35 @@
+You’re probably overlooking failure recovery after the fixes, not the fixes themselves.
+
+The fix list is good. What I’d add mentally is:
+
+1. The benchmark can improve while production still has hidden divergence.
+For #2331, don’t just prove fixtures pass. Prove the same body flows through synthesis → terminal outcome → public response → benchmark extractor. Otherwise you can “fix benchmark” but not runtime.
+
+2. Sanitizers can create new bad outputs.
+Rel-01 corruption guard can strip garbage, but stripping can leave a hollow half-answer. You already added this, but it matters: repaired output must still be substantive.
+
+3. “One retry” can become another hidden fallback path.
+For eth-02, the targeted retry needs telemetry: why it triggered, what gate withheld, whether retry passed, whether fallback still fired. Otherwise it becomes another invisible rescue layer.
+
+4. Internal-label leakage is bigger than the exact strings.
+Car-01 is not only IGNORE THIS and inferred estimate:. The real invariant is: runtime concepts never become public prose. That includes gate names, phase names, detector names, block reasons, validation terms, and audit labels.
+
+5. The quality drops on rel-02/car-02 are not stop-ship bugs, but they matter after runtime is stable.
+Once eth-02/rel-01/car-01 are fixed, RESONANCE may still trail GPT/Claude because its answers are thinner or less emotionally useful. Don’t let runtime defects hide the next layer: actual answer quality.
+
+6. Throttle/salvage is a warning light.
+Four fixtures needing salvage means collection/runtime stability is still shaky. Even if scored outputs are real, repeated salvage can mask production instability.
+
+7. You need a “no canned downgrade” invariant across all these fixes.
+Eth-02 failed because the system preferred a safe-looking canned answer over a useful answer. Make sure no new guard sends good content into a generic envelope unless there is a typed, proved reason.
+
+The thing I’d explicitly add to #2331 is:
+
+After fixes, run Track 1 and report not only scores, but for each fixture:
+- terminal status
+- public body source
+- whether retry/rescue/salvage ran
+- whether any sanitizer modified the body
+- whether benchmark body equals public API body
+
+That will stop “score went up” from hiding another silent path problem.

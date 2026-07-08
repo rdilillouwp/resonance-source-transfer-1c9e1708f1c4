@@ -1,0 +1,148 @@
+You’re right. I checked the code paths instead of relying on the summary, and I would tighten the fix in two important ways.
+
+What the code actually shows
+
+Bug 1 — eth-02 is probably not just routing
+
+The fallback comes from:
+
+server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+
+Specifically buildAnswerabilityFallbackAdvisory() and the shouldApplyTask1282Fallback() branches.
+
+The key predicate is:
+
+shouldApplyTask1282Fallback(input)
+
+which only checks:
+
+if (input.safety?.isHardWithheld) return false;
+if (!isAnswerable(input.userInput)) return false;
+return true;
+
+And shared/answerability.ts is already very permissive. A concrete dilemma should pass it.
+
+So if eth-02 still ended as knowledge_gap, the likely failure is not simply “isAnswerable is too strict.” It is more likely one of these:
+
+1. early retry-manager.ts phase-1 knowledge-gap short-circuit fired before terminal resolver could recover;
+2. safety/hard-withheld metadata incorrectly blocked the answerability fallback;
+3. the resolver got a bad/empty userInput or wrong route metadata;
+4. terminal status was already set to knowledge_gap before final outcome arbitration.
+
+So the fix should say:
+
+Do not patch shared/answerability.ts blindly. It is already permissive.
+Trace where knowledge_gap is set before resolveTerminalOutcome can apply Task #1282 fallback.
+
+Bug 2 — rel-01 is not just “strip invalid characters”
+
+You were right to challenge that. Encoding cleanup alone is too shallow.
+
+The code has multiple assembly/recovery layers, so the guard needs to catch:
+
+non-printable garbage
+mixed-script garbage
+repeated phrase loops
+duplicated stitched sections
+salvage concatenation artifacts
+
+The fix must be post-assembly / pre-publication, not only inside the model output stream.
+
+Bug 3 — car-01 leak is directly visible in code
+
+This is the strongest confirmed code path.
+
+In final-answer-synthesizer.ts, the system literally builds public-text-looking strings:
+
+IGNORE THIS:
+[Adversarial framing detected — no direct quote extractable from input]
+Manipulative framing. Normalization pressure disguised as pragmatism. Rejected.
+
+Then later it tries to dedupe/clean some of it from depthLayer.
+
+That is backwards.
+
+Those adversarial verdict strings should never be inserted into public synthesis text in the first place.
+
+Also, the code already has a sanitizer for:
+
+inferred estimate:
+
+in splitDecisionStackOutput(), but the benchmark shows the marker still reached public output. That means either:
+
+splitDecisionStackOutput() is not on the car-01 public path
+
+or
+
+another later stage reintroduced the marker
+
+So the fix must not be “add another regex somewhere.” It must prove the sanitizer runs on the actual public-output path used by car-01.
+
+The corrected fix scope
+
+Send this:
+
+Switch to Build mode, but implement this as code-path fixes, not prompt tuning.
+Bug 1 — eth-02 false knowledge_gap
+Do not patch shared/answerability.ts blindly. It is already permissive enough for concrete dilemmas.
+Trace the actual path that sets knowledge_gap before final answer recovery:
+- retry-manager.ts phase_1 knowledge-gap short-circuit
+- knowledge-gap-detector.ts
+- terminal-outcome/resolve-terminal-outcome.ts
+- storage terminal status persistence
+- finalization-gate
+- public-response-for-session
+Required fix:
+A concrete decision/ethics dilemma must not terminalize as knowledge_gap before resolveTerminalOutcome has a chance to apply Task #1282 answerability fallback.
+Required tests:
+- eth-02 does not become knowledge_gap
+- eth-02 produces substantive guidance
+- true unknown/named-entity no-data prompt can still knowledge_gap
+Bug 2 — rel-01 corrupted output
+Do not only strip invalid characters.
+Add a post-assembly, pre-publication corruption guard that detects:
+- invalid/non-printable Unicode
+- mixed-script garbage outside expected English output
+- repeated fragment loops
+- duplicated stitched sections
+- salvage concatenation artifacts
+Trace which phase/rescue path produced the corrupted fragment.
+If corruption is detected:
+- use best prior coherent candidate if available
+- else regenerate once
+- else return typed degraded failure, not corrupted text
+Required tests:
+- rel-01 corrupted shape is blocked
+- coherent long relationship answer passes
+- benchmark salvage cannot stitch corrupted fragments into scored output
+Bug 3 — car-01 internal annotation leak
+Fix at source and at boundary.
+Source fix:
+Adversarial/firewall verdicts must not be inserted into public synthesis strings as "IGNORE THIS" blocks. They belong in audit metadata only.
+Boundary fix:
+The final public-output sanitizer must remove any remaining:
+- IGNORE THIS blocks
+- Adversarial framing detected
+- Manipulative framing
+- inferred estimate:
+- detector/gate/phase/runtime labels
+Important:
+final-answer-synthesizer.ts already strips "inferred estimate:" in splitDecisionStackOutput(), but car-01 proves that function is not sufficient for the actual public path. Trace and fix the actual delivery path.
+Required tests:
+- car-01 contains no adversarial annotation block
+- car-01 contains no inferred estimate markers
+- public output still explains pressure/manipulation in normal user-facing language
+- sanitizer runs on the same body benchmark/public response sees
+
+And add this final boundary:
+
+Do not do global prompt tuning.
+Do not redesign routing.
+Do not touch additive capability composition.
+Do not treat this as model quality.
+These are runtime defects:
+1. premature knowledge_gap terminalization
+2. corrupted output publication
+3. internal annotation leakage
+
+That is the code-grounded version.
