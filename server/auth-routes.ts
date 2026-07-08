@@ -332,10 +332,21 @@ export async function ensureAccountTables(): Promise<void> {
   `).catch(err => console.error("[auth] Failed to create referrals table:", err));
 }
 
-async function seedAdminAccount(): Promise<void> {
+// Task #2320 — named override that lets an operator explicitly accept the
+// risk of booting production with a passwordless admin account. Truthy value
+// is the literal string "true"; anything else (including unset) is treated
+// as "not overridden". Gated purely on NODE_ENV === "production" so
+// development/test environments are unaffected unless they explicitly set
+// NODE_ENV to "production" themselves (i.e. opt into production-like
+// enforcement).
+export const ADMIN_ALLOW_PASSWORDLESS_BOOT_ENV = "ADMIN_ALLOW_PASSWORDLESS_BOOT";
+
+export async function seedAdminAccount(): Promise<void> {
   const adminEmail = process.env.ADMIN_EMAIL;
   const adminPassword = process.env.ADMIN_PASSWORD;
   if (!adminEmail) return;
+
+  const isProduction = process.env.NODE_ENV === "production";
 
   const existing = await storage.getAccountByEmail(adminEmail);
   if (existing) {
@@ -343,7 +354,37 @@ async function seedAdminAccount(): Promise<void> {
       await storage.updateAccount(existing.id, { role: "admin" });
       console.log(`[auth] Updated existing account ${adminEmail} to admin role.`);
     }
+    // Step 3: an admin account created before this fix (or created via the
+    // passwordless override) may already carry a null password hash. Detect
+    // and warn loudly rather than silently leaving a passwordless admin in
+    // place. This does not block boot — it is informational only.
+    if (isProduction && !existing.passwordHash) {
+      console.error(
+        `[SECURITY] WARNING: passwordless_admin_account_detected — existing admin account (${adminEmail}) ` +
+        `has NO password hash set. This account cannot authenticate via password login until ADMIN_PASSWORD ` +
+        `is set and the account is updated (or another auth mechanism is configured). This is a security risk.`,
+      );
+    }
     return;
+  }
+
+  if (isProduction && !adminPassword) {
+    if (process.env[ADMIN_ALLOW_PASSWORDLESS_BOOT_ENV] !== "true") {
+      console.error(
+        `[SECURITY] FATAL: admin_boot_refused_passwordless — ADMIN_EMAIL is configured (${adminEmail}) but ` +
+        `ADMIN_PASSWORD is not set. Refusing to boot in production and create a passwordless admin account. ` +
+        `Set ADMIN_PASSWORD, or set ${ADMIN_ALLOW_PASSWORDLESS_BOOT_ENV}=true to explicitly override this ` +
+        `check (NOT recommended — this creates an administrative account with no password).`,
+      );
+      process.exit(1);
+      return;
+    }
+    console.error(
+      `[SECURITY] WARNING: admin_boot_passwordless_override_used — ${ADMIN_ALLOW_PASSWORDLESS_BOOT_ENV} is ` +
+      `set. Booting in PRODUCTION and creating a PASSWORDLESS admin account (${adminEmail}, role=admin, ` +
+      `email-verified). This is a significant security risk and should be resolved immediately by setting ` +
+      `ADMIN_PASSWORD.`,
+    );
   }
 
   const passwordHash = adminPassword ? await bcrypt.hash(adminPassword, BCRYPT_ROUNDS) : null;
