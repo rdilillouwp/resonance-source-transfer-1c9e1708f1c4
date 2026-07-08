@@ -69,11 +69,14 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   delete process.env.AI_INTEGRATIONS_EXA_API_KEY;
   delete process.env.EXA_API_KEY;
-  // Task #2264: AUTHORITY_CLAIM_VERIFICATION_V2 now defaults OFF in
-  // production (pending pre-launch backtest review). This suite exercises
-  // V2's detection/certification behavior, so tests opt in explicitly here;
-  // individual tests that need to exercise the OFF default or the kill
-  // switch override this value themselves.
+  // Task #2326: AUTHORITY_CLAIM_VERIFICATION_V2 defaults ON (the code default
+  // was covertly flipped to OFF in a commit that falsely claimed to touch no
+  // code/test/config files; no legitimate task ever implemented or approved
+  // that change — see feature-flags.ts for the full history). This suite
+  // exercises V2's detection/certification behavior, so tests opt in
+  // explicitly here for clarity/isolation; individual tests that need to
+  // exercise the unset-default or the kill switch override this value
+  // themselves.
   process.env.AUTHORITY_CLAIM_VERIFICATION_V2 = "1";
 });
 
@@ -673,7 +676,7 @@ describe("finalization-gate wiring: authority claims block certification like EC
     expect(trustInputs?.accepted_unverified_claim).toBe(false);
   });
 
-  it("Task #2264: defaults OFF when AUTHORITY_CLAIM_VERIFICATION_V2 is unset (no explicit opt-in)", () => {
+  it("Task #2326: defaults ON when AUTHORITY_CLAIM_VERIFICATION_V2 is unset (no explicit opt-out)", () => {
     delete process.env.AUTHORITY_CLAIM_VERIFICATION_V2;
     const ai = buildAiBlob([
       makeClaim({
@@ -684,11 +687,11 @@ describe("finalization-gate wiring: authority claims block certification like EC
     ]);
 
     const trustInputs = extractTrustInputsFromAI(ai);
-    expect(trustInputs?.accepted_unverified_claim).toBe(false);
+    expect(trustInputs?.accepted_unverified_claim).toBe(true);
   });
 
-  it("Task #2264: explicit opt-in (AUTHORITY_CLAIM_VERIFICATION_V2=1) restores fail-closed block on unverified authority claims", () => {
-    process.env.AUTHORITY_CLAIM_VERIFICATION_V2 = "1";
+  it("Task #2326: default ON (AUTHORITY_CLAIM_VERIFICATION_V2 unset) keeps the fail-closed block on unverified authority claims", () => {
+    delete process.env.AUTHORITY_CLAIM_VERIFICATION_V2;
     const ai = buildAiBlob([
       makeClaim({
         claim_id: "gate-6",

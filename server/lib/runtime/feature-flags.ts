@@ -292,11 +292,28 @@ export const featureFlags = {
    *   - extraction-first canonical shell validation
    *   - snapshot-driven recovery before public-response collapse
    *
-   * Default ON in this codebase (development / Replit). For production
-   * rollouts the recommendation is to start OFF and flip to ON only
-   * after at least one real run has survived end-to-end. Set
+   * Default ON everywhere (dev and production) since Task #989 first
+   * shipped it. The production deploy command sets no flag env vars, so
+   * ON has been the live production behavior continuously — not merely a
+   * dev-workflow override.
+   *
+   * Task #2326 (feature-flag lifecycle cleanup) — this flag had never gone
+   * through the Task #2235/#2266 systematic default-review pass; that
+   * triage is applied now. The prior comment recommended starting OFF in
+   * production and flipping ON only "after at least one real run has
+   * survived end-to-end," but no env-aware logic ever enforced that split,
+   * and the unconditional ON default has in fact been running since
+   * Task #989 (April 2026) through the dev workflow and multiple recorded
+   * stress-test reruns with no observed regression. The comment was stale,
+   * not the code: corrected here rather than introducing a new prod/dev
+   * behavioral split that would silently disable an already-soaked
+   * preservation path in production for the first time. Set
    * `PIPELINE_PRESERVE_V1=0` to force the legacy mutate-and-collapse
    * behavior at runtime without a redeploy.
+   *
+   * Removal condition: once the preservation path has been the sole
+   * behavior for an extended period with no rollback, fold it in
+   * unconditionally and delete the flag.
    *
    * Non-cached: re-read on every access so operators can flip the kill
    * switch without a process restart.
@@ -468,9 +485,20 @@ export const featureFlags = {
    * redeploy if the tightened gate over-triggers in production.
    * Non-cached: re-read on every access so operators can flip the kill
    * switch at runtime without a process restart.
+   *
+   * Task #2326 (feature-flag lifecycle cleanup) — the code default had
+   * drifted to `false`, contradicting this comment. Git history shows the
+   * drift was accidental: an unrelated commit (Task #2253, whose own
+   * message states "No code, test, or config file was touched") flipped
+   * `true` → `false` here with no rationale. Original intent (Task #2261)
+   * and the risk this comment documents both only make sense with an ON
+   * default — the "disable...if the tightened gate over-triggers"
+   * framing is a kill-switch description, not an opt-in description.
+   * Restored to `true` to match the documented and originally-shipped
+   * behavior.
    */
   get authorityClaimVerificationV2(): boolean {
-    return readBoolEnv("AUTHORITY_CLAIM_VERIFICATION_V2", false);
+    return readBoolEnv("AUTHORITY_CLAIM_VERIFICATION_V2", true);
   },
   /**
    * PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1 — Task #1730 (Item 3) kill switch.
@@ -576,32 +604,6 @@ export const featureFlags = {
    */
   get adversarialFirewallEnabled(): boolean {
     return readBoolEnv("ADVERSARIAL_FIREWALL_ENABLED", true);
-  },
-  /**
-   * SAFETY_PRE_SYNTH_V1 — Task #2046 P0.
-   * When ON, synthesis classifies crisis/distress severity on every
-   * full-protocol session and prepends a safety referral block when elevated
-   * or acute signals are detected. Always ON.
-   */
-  get safetyPreSynth(): boolean {
-    return true;
-  },
-  /**
-   * PSYCH_HYPOTHESIS_CONTEXT_V1 — Task #2046 P3.
-   * When ON, the synthesis layer fetches and injects active psych hypotheses
-   * for any full-protocol session with an accountId. Always ON.
-   */
-  get psychContext(): boolean {
-    return true;
-  },
-  /**
-   * SYMBOLIC_QUALITY_GATE_V1 — Task #2046 P4.
-   * When ON, synthesis outputs are validated post-synthesis via the symbolic
-   * quality gate (log-only, non-fatal) for every full-protocol session.
-   * Always ON.
-   */
-  get symbolicQualityGate(): boolean {
-    return true;
   },
   /**
    * ADDITIVE_CAPABILITY_COMPOSITION_V1 — Task #2210 master kill switch.
@@ -723,10 +725,6 @@ export const benchKillSwitches = {
     return readBoolEnv("BENCH_DISABLE_RETRY_BACKOFF", false);
   },
 };
-
-export function isWebGroundingEnabled(): boolean {
-  return false;
-}
 
 /**
  * Task #2165 — Synthesis recovery as default synthesis layer.

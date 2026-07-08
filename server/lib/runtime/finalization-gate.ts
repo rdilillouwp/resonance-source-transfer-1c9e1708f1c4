@@ -778,8 +778,9 @@ export async function persistCanonicalTerminalState(
 
       // P0: Safety advisory fallback — when synthesis is null and this is a PAR session
       // with crisis/distress signals, build a minimum-safe advisory so the session
-      // publishes as "advisory" rather than knowledge_gap. Gate: SAFETY_PRE_SYNTH_V1 ON.
-      if (!_synthSanitized && featureFlags.safetyPreSynth) {
+      // publishes as "advisory" rather than knowledge_gap. Always active (Task #2046 P0
+      // permanent behavior; the SAFETY_PRE_SYNTH_V1 flag was removed in Task #2326).
+      if (!_synthSanitized) {
         const _aiLockedFamily2046 =
           typeof ai.lockedRouteFamily === "string"
             ? (ai.lockedRouteFamily as string)

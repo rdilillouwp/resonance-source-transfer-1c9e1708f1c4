@@ -3760,23 +3760,23 @@ Return ONLY the question text, nothing else.`,
           );
         }
 
-        // P3 — fetch psych hypothesis context for PAR sessions (non-fatal, gated).
+        // P3 — fetch psych hypothesis context for PAR sessions (non-fatal). Always
+        // active (Task #2046 P3 permanent behavior; the PSYCH_HYPOTHESIS_CONTEXT_V1
+        // flag was removed in Task #2326).
         let _psychHypCtx2046: string | null = null;
-        if (featureFlags.psychContext) {
-          const _synthAccId2046 = synthSession?.accountId as number | null | undefined;
-          if (_synthAccId2046 != null) {
-            try {
-              const { assemblePsychHypothesisContext: _assembleHyp2046 } = await import("./psych-hypothesis-engine");
-              const _hyps2046 = await storage.getPsychHypothesesForAccount(_synthAccId2046);
-              if (_hyps2046.length > 0) {
-                _psychHypCtx2046 = _assembleHyp2046(_hyps2046, [], new Date()) ?? null;
-              }
-            } catch (_hypErr2046: unknown) {
-              console.warn(
-                `[PSYCH-CONTEXT] session=${sessionId}: hypothesis fetch failed (non-fatal): `,
-                _hypErr2046 instanceof Error ? _hypErr2046.message : String(_hypErr2046),
-              );
+        const _synthAccId2046 = synthSession?.accountId as number | null | undefined;
+        if (_synthAccId2046 != null) {
+          try {
+            const { assemblePsychHypothesisContext: _assembleHyp2046 } = await import("./psych-hypothesis-engine");
+            const _hyps2046 = await storage.getPsychHypothesesForAccount(_synthAccId2046);
+            if (_hyps2046.length > 0) {
+              _psychHypCtx2046 = _assembleHyp2046(_hyps2046, [], new Date()) ?? null;
             }
+          } catch (_hypErr2046: unknown) {
+            console.warn(
+              `[PSYCH-CONTEXT] session=${sessionId}: hypothesis fetch failed (non-fatal): `,
+              _hypErr2046 instanceof Error ? _hypErr2046.message : String(_hypErr2046),
+            );
           }
         }
 

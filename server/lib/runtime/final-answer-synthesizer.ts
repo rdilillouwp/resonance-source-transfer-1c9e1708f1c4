@@ -5406,11 +5406,10 @@ async function attemptPrimarySynthesis(
       input.originalUserInput,
     );
   }
-  // P0: classify safety/crisis severity for all full-protocol sessions (non-fatal, runs once).
-  if (
-    featureFlags.safetyPreSynth &&
-    !input._safetyReferralSeverity
-  ) {
+  // P0: classify safety/crisis severity for all full-protocol sessions (non-fatal, runs
+  // once). Always active (Task #2046 P0 permanent behavior; the SAFETY_PRE_SYNTH_V1 flag
+  // was removed in Task #2326).
+  if (!input._safetyReferralSeverity) {
     const _sev2046 = classifySafetyReferralSeverity(input.originalUserInput);
     if (_sev2046 !== "none") {
       input._safetyReferralSeverity = _sev2046;
@@ -9204,8 +9203,9 @@ async function applyFinalIntentGuard(
   // P0: Safety referral prepend — adds crisis/distress resource block before the
   // synthesis body for PAR sessions where severity was classified pre-synthesis.
   // Runs after sharpening so the referral block is never modified by the sharpener.
+  // Always active (Task #2046 P0 permanent behavior; the SAFETY_PRE_SYNTH_V1 flag was
+  // removed in Task #2326).
   if (
-    featureFlags.safetyPreSynth &&
     safetyReferralSeverity &&
     safetyReferralSeverity !== "none" &&
     currentResult.synthesizedOutput
@@ -9223,11 +9223,10 @@ async function applyFinalIntentGuard(
     }));
   }
 
-  // P4: Symbolic quality gate — log only; never modifies or blocks output.
-  if (
-    featureFlags.symbolicQualityGate &&
-    currentResult.synthesizedOutput
-  ) {
+  // P4: Symbolic quality gate — log only; never modifies or blocks output. Always
+  // active (Task #2046 P4 permanent behavior; the SYMBOLIC_QUALITY_GATE_V1 flag was
+  // removed in Task #2326).
+  if (currentResult.synthesizedOutput) {
     try {
       const _sqgResult = runSymbolicQualityGate(currentResult.synthesizedOutput);
       console.log(JSON.stringify({
