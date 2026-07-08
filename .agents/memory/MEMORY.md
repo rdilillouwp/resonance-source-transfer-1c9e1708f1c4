@@ -110,4 +110,5 @@
 - [Local build-info.json is not deploy evidence](local-build-info-not-deploy-evidence.md) — a stale gitignored build fingerprint in the dev workspace does NOT mean production is stale; deploy builds run isolated and never sync back
 - [Repair-verification failure vs content-invalidity](repair-verification-vs-content-invalidity.md) — the bug class isn't confined to files in the original report; trace the full delivery chain, not just the named file
 - [R6 certificateApplicable route-scoping](par-r6-certificate-applicable-fix.md) — exclude-only-on-explicit-non-decision-lock, not require-positive-decision-confirmation; the latter breaks legit decision sessions with no lockedRouteFamily signal
+- [vi.mock cannot intercept a raw require() call](vitest-raw-require-mock-gap.md) — lazy require() of a relative .ts path is invisible to vi.mock under vitest; extract the guarded logic into a private method and test that directly instead
 - [OR-widening routeProfile/lockedRouteFamily precedence bug](route-profile-or-widening-precedence-bug.md) — `isX(routeProfile) || isX(lockedRouteFamily)` looks safe but isn't; resolve to one value via precedence first, then classify once

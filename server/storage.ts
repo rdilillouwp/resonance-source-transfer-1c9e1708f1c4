@@ -1529,6 +1529,48 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
+  // Task #2319: extracted from updateSessionStatus()'s production terminal-write
+  // refusal branch so the fix (no fabricated success object; real row + durable
+  // audit record) can be exercised directly by tests. Not part of IStorage;
+  // callers must go through updateSessionStatus().
+  private async handleRejectedTerminalWrite(id: number, status: string): Promise<Session> {
+    // The write is refused, but the caller must see the session's REAL
+    // current row — not a fabricated object shaped like the rejected target
+    // status. Previously this returned `{ id, status } as any`, which made
+    // any caller that trusts the returned status believe the session
+    // actually reached `status` even though nothing was written to the DB.
+    // Also persist a durable, queryable audit record (distinct from the
+    // console.error in the caller) so this should-never-fire path is
+    // actually monitorable in production, not just visible in transient logs.
+    try {
+      await this.createAuditLog({
+        sessionId: id,
+        action: "terminal_write_rejected",
+        details: {
+          task: 2319,
+          attemptedStatus: status,
+          reason:
+            "updateSessionStatus() called with a terminal status outside the canonical V2 terminal writer " +
+            "(writeCanonicalTerminalStatus → persistTerminalTruthAtomic). Write refused; DB unchanged.",
+        },
+      });
+    } catch (err: unknown) {
+      console.warn(
+        `[STORAGE-GUARD] Failed to persist terminal_write_rejected audit log for session ${id}:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+    // MONITORING: this path should never fire in a healthy production deployment.
+    // If it does, a concurrent ensureCanonicalTerminalClosure call will close the session.
+    const [realCurrent] = await db.select().from(sessions).where(eq(sessions.id, id));
+    if (!realCurrent) {
+      throw new Error(
+        `[STORAGE-GUARD] Session ${id} not found while refusing rejected terminal write (attempted status '${status}')`,
+      );
+    }
+    return realCurrent;
+  }
+
   async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
     // Task #1610 — Terminal write guard (HARD enforcement).
     // When V2 terminal persistence is active, no live runtime path should call
@@ -1579,11 +1621,14 @@ export class DatabaseStorage implements IStorage {
         //     avoid cascading failures from unexpected runtime callers while still surfacing the bug.
         //   - In development/test: throw hard so the bypass surfaces immediately in CI.
         if (process.env.NODE_ENV === "production") {
-          // Refuse write: return a minimal session-like object so callers that ignore
-          // the result don't crash. The write is NOT applied to the DB.
-          // MONITORING: this path should never fire in a healthy production deployment.
-          // If it does, a concurrent ensureCanonicalTerminalClosure call will close the session.
-          return { id, status } as any;
+          // Task #2319: the write is refused, but the caller must see the
+          // session's REAL current row — not a fabricated object shaped like
+          // the rejected target status. See handleRejectedTerminalWrite() for
+          // the audit-log + real-row-refetch logic (extracted so it can be
+          // exercised directly by tests independent of the V2-flag
+          // detection above, which requires a lazy `require()` that does not
+          // resolve reliably under the test runner's module loader).
+          return this.handleRejectedTerminalWrite(id, status);
         }
         throw new Error(_guardMsg);
       }
