@@ -29,6 +29,29 @@
  * `server/lib/runtime/` to also cover `server/routes.ts` and
  * `server/routers/`, so the structural proof now spans every place a
  * candidate answer can be discarded, not only the runtime pipeline.
+ *
+ * Task #2322 broadened scope (3): the detection pattern itself grew beyond
+ * literal `null`/`""`/`''` assignment to also catch a discard "however
+ * expressed" —
+ *   (a) a SCREAMING_SNAKE_CASE canned-replacement-constant assignment
+ *       (e.g. `finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,` or
+ *       `publicDecisionOutput: LOCKED_FAILURE_RESPONSE,`) — a body swapped
+ *       for a fixed withhold string is exactly as much a discard as nulling
+ *       it out;
+ *   (b) a conditional/ternary overwrite of the field, bounded to the same
+ *       statement (stops at the next comma/semicolon) and requiring a
+ *       spaced ` ? ` token so optional-chaining (`?.`) reads are not
+ *       mistaken for a ternary; and
+ *   (c) a non-assignment mutation — `delete obj.field` / `delete
+ *       obj["field"]` — which removes a candidate body without ever writing
+ *       to it.
+ * Every new match surfaced by these three patterns has been triaged into
+ * this file's checked-in ledger exactly like the original null/""
+ * assignment sites: fixed with a canonical `authorizeAnswerDiscard` call
+ * where the discard was genuinely unauthorized, or recorded
+ * `not-applicable` with a concrete justification where it is not an
+ * independent discard decision (resolver-input construction, type-guard
+ * normalization, read-side projection, etc).
  */
 import { describe, it, expect } from "vitest";
 import * as fs from "fs";
@@ -107,13 +130,44 @@ describe("answer-discard-authority structural proof (Task #2304)", () => {
       "publicDecisionOutput",
       "protocolOutput",
     ];
-    // Match a genuine assignment: an object-literal key (`field: null,`) or a
-    // plain variable/property assignment (`field = null`). Exclude ternary
-    // reads (`cond ? field : null`) by requiring no `?` appears earlier on
-    // the line before the field name.
-    const assignPattern = new RegExp(
-      `\\b(${targetFields.join("|")})\\s*(:\\s*(null|""|'')\\s*,?\\s*$|=\\s*(null|""|'')\\b)`,
+    // A discard can be expressed several ways, not only `field: null`. Four
+    // independent patterns are combined so the sweep below fires on any of
+    // them (Task #2322 broadened-scope (3)):
+    //
+    //  1. nullPattern — the original literal-empty assignment: an
+    //     object-literal key (`field: null,`) or plain variable/property
+    //     assignment (`field = null`).
+    //  2. cannedConstPattern — the field assigned a SCREAMING_SNAKE_CASE
+    //     constant (e.g. `finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,`)
+    //     — a canned withhold string substituted for the real candidate is
+    //     just as much a discard as nulling it.
+    //  3. ternaryPattern — a conditional overwrite of the field, bounded to
+    //     the same statement (stops at the next comma/semicolon) and
+    //     requiring a *spaced* `?` (` ? `) so optional-chaining reads
+    //     (`x?.field`) are never mistaken for a ternary discard.
+    //  4. deletePattern — a non-assignment mutation, `delete obj.field` /
+    //     `delete obj["field"]`, which removes a candidate body without a
+    //     `field: value` token the other three patterns could ever match.
+    const fieldAlt = targetFields.join("|");
+    const nullPattern = new RegExp(
+      `\\b(${fieldAlt})\\s*(:\\s*(null|""|'')\\s*,?\\s*$|=\\s*(null|""|'')\\b)`,
     );
+    const cannedConstPattern = new RegExp(
+      `\\b(${fieldAlt})\\s*(:\\s*[A-Z][A-Z0-9_]{2,}\\s*,?\\s*$|=\\s*[A-Z][A-Z0-9_]{2,}\\b)`,
+    );
+    const ternaryPattern = new RegExp(
+      `\\b(${fieldAlt})\\s*[:=]\\s*[^,;\\n]*\\s\\?\\s[^,;\\n]*:[^,;\\n]*[,;]`,
+    );
+    const deletePattern = new RegExp(
+      `delete\\s+[\\w.\\[\\]"']*\\.(${fieldAlt})\\b`,
+    );
+    const assignPattern = {
+      test: (line: string) =>
+        nullPattern.test(line) ||
+        cannedConstPattern.test(line) ||
+        ternaryPattern.test(line) ||
+        deletePattern.test(line),
+    };
 
     const reviewedKeys = new Set<string>();
     for (const s of sites) {

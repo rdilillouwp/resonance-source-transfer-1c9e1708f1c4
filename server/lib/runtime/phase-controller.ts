@@ -1885,6 +1885,17 @@ export async function finalizeSession(
       );
       // V2 owns terminal-truth fields; lifecycle/audit fields still flow.
       const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();
+      // Task #2322: this write persists a candidate-answer discard (finalPublicAnswer
+      // overwritten with PLAIN_LANGUAGE_WITHHOLD_MESSAGE below when v2 does not own the
+      // legacy AI fields). Detection/decision logic (phase-gate completion ratio) is
+      // unchanged — this call only stamps the resulting discard with a typed,
+      // attributable reason so it is not an out-of-band authority independent of
+      // `shared/truth-integrity.ts`.
+      authorizeAnswerDiscard(
+        "no_viable_candidate",
+        "phase-controller:phase-gate-hard-withhold",
+        `session=${sessionId} strictCode=${phaseGateStrictCode}`,
+      );
       await patchAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",
@@ -2818,6 +2829,17 @@ Return ONLY the question text, nothing else.`,
         const _allRejectedAreTimeouts = _rejectedRequiredArtifacts.length > 0 &&
           _rejectedRequiredArtifacts.every(r => r.rejectionCode === "TIMED_OUT_ARTIFACT");
         const v2OwnsArtifactGateAI = legacyTerminalWriteShouldBypass();
+        // Task #2322: this write persists a candidate-answer discard (finalPublicAnswer
+        // overwritten with PLAIN_LANGUAGE_WITHHOLD_MESSAGE below when v2 does not own the
+        // legacy AI fields). Detection/decision logic (artifact validity gate) is
+        // unchanged — this call only stamps the resulting discard with a typed,
+        // attributable reason so it is not an out-of-band authority independent of
+        // `shared/truth-integrity.ts`.
+        authorizeAnswerDiscard(
+          "no_viable_candidate",
+          "phase-controller:synthesis-artifact-gate-withhold",
+          `session=${sessionId} withholdCode=${_artifactGateWithholdCode}`,
+        );
         await patchAdaptiveIntelligence(sessionId, {
           outputStatus: "withheld",
           terminalClass: "SYNTHESIS_ARTIFACT_GATE_WITHHOLD",
@@ -8149,6 +8171,16 @@ async function runTerminalConvergence(
   } else if (integrity.unrecoverableCorruption) {
     if (!opts.postDelivery) {
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      // Task #2322: this write persists a candidate-answer discard (publicDecisionOutput
+      // overwritten with LOCKED_FAILURE_RESPONSE). Detection/decision logic (unrecoverable
+      // run-integrity corruption) is unchanged — this call only stamps the resulting
+      // discard with a typed, attributable reason so it is not an out-of-band authority
+      // independent of `shared/truth-integrity.ts`.
+      authorizeAnswerDiscard(
+        "no_viable_candidate",
+        "phase-controller:terminal-convergence-unrecoverable-corruption",
+        `session=${sessionId} reason=${integrity.terminalFailureReason ?? "unknown"}`,
+      );
       await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
         terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
@@ -8242,6 +8274,16 @@ async function runTerminalConvergence(
     if (!opts.postDelivery) {
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed) — persisting LOCKED_FAILURE_RESPONSE`);
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      // Task #2322: this write persists a candidate-answer discard (publicDecisionOutput
+      // overwritten with LOCKED_FAILURE_RESPONSE). Detection/decision logic (no public
+      // output survived synthesis + strict serializer) is unchanged — this call only
+      // stamps the resulting discard with a typed, attributable reason so it is not an
+      // out-of-band authority independent of `shared/truth-integrity.ts`.
+      authorizeAnswerDiscard(
+        "no_viable_candidate",
+        "phase-controller:terminal-convergence-no-public-output",
+        `session=${sessionId}`,
+      );
       await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
       });
@@ -8254,6 +8296,16 @@ async function runTerminalConvergence(
     if (!opts.postDelivery) {
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — persisting LOCKED_FAILURE_RESPONSE`);
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      // Task #2322: this write persists a candidate-answer discard (publicDecisionOutput
+      // overwritten with LOCKED_FAILURE_RESPONSE). Detection/decision logic (strict
+      // serializer unavailable — no decisionState) is unchanged — this call only stamps
+      // the resulting discard with a typed, attributable reason so it is not an
+      // out-of-band authority independent of `shared/truth-integrity.ts`.
+      authorizeAnswerDiscard(
+        "no_viable_candidate",
+        "phase-controller:terminal-convergence-strict-serializer-unavailable",
+        `session=${sessionId}`,
+      );
       await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
         decisionCompletionTruthPassed: false,
@@ -8281,6 +8333,16 @@ async function runTerminalConvergence(
     if (!opts.postDelivery) {
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason} — persisting LOCKED_FAILURE_RESPONSE`);
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      // Task #2322: this write persists a candidate-answer discard (publicDecisionOutput
+      // overwritten with LOCKED_FAILURE_RESPONSE). Detection/decision logic (strict
+      // serializer ran but failed) is unchanged — this call only stamps the resulting
+      // discard with a typed, attributable reason so it is not an out-of-band authority
+      // independent of `shared/truth-integrity.ts`.
+      authorizeAnswerDiscard(
+        "no_viable_candidate",
+        "phase-controller:terminal-convergence-strict-serializer-failed",
+        `session=${sessionId} failureReason=${strictResult.failureReason ?? "unknown"}`,
+      );
       await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
         decisionCompletionTruthPassed: false,

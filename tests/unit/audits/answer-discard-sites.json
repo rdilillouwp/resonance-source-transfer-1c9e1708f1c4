@@ -112,24 +112,60 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      4660,
-      5245,
-      5246,
-      6314,
-      6315
+      4682,
+      5267,
+      5268,
+      6336,
+      6337
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
-    "justification": "Each site passes synthesizedOutput: null and/or publicDecisionOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here \u2014 these are resolver *inputs*, not discard *decisions*. (Lines drifted from [4691,5272,6330] to [4660,5245,6314]; the adjacent publicDecisionOutput:null literals at 5246 and 6315, in the same input-construction call as the synthesizedOutput:null at 5245/6314 respectively, are folded into this entry under Task #2322's expanded 5-field scan \u2014 same honest-absence input-construction pattern, not a new discard authority.)"
+    "justification": "Each site passes synthesizedOutput: null and/or publicDecisionOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here \u2014 these are resolver *inputs*, not discard *decisions*. (Lines drifted from [4691,5272,6330] then [4660,5245,6314] to [4682,5267,6336] due to the six authorizeAnswerDiscard insertions this task added earlier in the file; the adjacent publicDecisionOutput:null literals at 5268 and 6337, in the same input-construction call as the synthesizedOutput:null at 5267/6336 respectively, remain folded into this entry \u2014 same honest-absence input-construction pattern, not a new discard authority.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5279
+      5301
     ],
     "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. Unlike the honest-absence sites folded into the entry above, this branch discards a candidate that DID exist (currentPublicDecisionOutput, read earlier in the same block) by force-setting publicDecisionOutput: '' so the delivery gate fails naturally. Before this fix that wipe was unilateral, out-of-band from shared/truth-integrity.ts. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is now called immediately before the patchAdaptiveIntelligence(...) that performs the wipe, so ADES is no longer an independent discard authority."
+    "justification": "Fixed in this task. Unlike the honest-absence sites folded into the entry above, this branch discards a candidate that DID exist (currentPublicDecisionOutput, read earlier in the same block) by force-setting publicDecisionOutput: '' so the delivery gate fails naturally. Before this fix that wipe was unilateral, out-of-band from shared/truth-integrity.ts. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:ades-public-hard-fail', detail) is now called immediately before the patchAdaptiveIntelligence(...) that performs the wipe, so ADES is no longer an independent discard authority. (Line drifted from 5279 to 5301 due to the six authorizeAnswerDiscard insertions this task added earlier in the file.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      1929
+    ],
+    "authority": "phase-gate-hard-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
+    "classification": "canonical-contract-routed",
+    "justification": "Task #2322 broadened-detection sweep: this SCREAMING_SNAKE_CASE canned-constant assignment (finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE) was previously invisible to the scanner's null/\"\" -only pattern. It is authorized \u2014 authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:phase-gate-hard-withhold', detail) is called a few lines above, immediately before the enclosing patchAdaptiveIntelligence(...) write."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      2858
+    ],
+    "authority": "synthesis-artifact-gate-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
+    "classification": "canonical-contract-routed",
+    "justification": "Task #2322 broadened-detection sweep: same SCREAMING_SNAKE_CASE canned-constant pattern as the phase-gate-hard-withhold site above. It is authorized \u2014 authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:synthesis-artifact-gate-withhold', detail) is called a few lines above, immediately before the enclosing patchAdaptiveIntelligence(...) write."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      497
+    ],
+    "authority": "resolveCanonicalFinalPublicAnswer() withhold-message return branch",
+    "classification": "not-applicable (dead code, zero production callers)",
+    "justification": "Task #2322 broadened-detection sweep. resolveCanonicalFinalPublicAnswer is exported but has no callers anywhere in server/ outside its own definition \u2014 confirmed via a repo-wide grep restricted to server/. Its only references are in tests/unit/canonical-final-answer.test.ts (a unit-test-only exercise of the function's own withhold-message contract). Since no production code path currently calls it, this canned-constant return cannot discard a live candidate answer in any request. Left as dead code rather than modified: touching an unreferenced legacy function is out of scope for this discard-authority sweep."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      4795
+    ],
+    "authority": "emergency synthesis-contract floor guard \u2014 local type-guard for the pre-existing synthesizedOutput value",
+    "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `_emergencyContractExistingSynthOut = typeof postSynthSession?.synthesizedOutput === \"string\" ? postSynthSession.synthesizedOutput : \"\"` only narrows an already-read session field into a local string variable so shouldEnforceEmergencySynthesisContract() can inspect its length; it does not write back to session.synthesizedOutput or any persisted field. Same typed-passthrough shape already accepted for final-answer-resolver.ts:1596 and server/routes.ts:18065/18077/19096."
   },
   {
     "file": "server/lib/runtime/finalization-rescue.ts",
@@ -234,7 +270,160 @@
       3714
     ],
     "authority": "resume-path adaptiveIntelligence reset \u2014 `delete _cleanedAI.synthesizedOutput;` / `delete _cleanedAI.publicDecisionOutput;`",
-    "classification": "not-applicable (resume-path state reset, outside the scanner's assignment-expression form)",
-    "justification": "Task #2322 sweep addition (routes.ts scan). These are `delete` statements clearing prior synthesis/decision state before a session resume/rerun, not `field: null` or `field = null` assignments \u2014 they fall outside the scanner's assignPattern regex entirely (a property-delete has no trailing `: null`/`= null` token) and so are not detected by, nor required to be detected by, the automated scan. Recorded here manually for completeness per the exhaustive sweep: this is an intentional state-reset so a rerun starts clean, not a discard of a candidate that would otherwise have been delivered to a user in this request."
+    "classification": "not-applicable (resume-path state reset, not a candidate-answer discard)",
+    "justification": "Task #2322 sweep addition (routes.ts scan). These are `delete` statements clearing prior synthesis/decision state before a session resume/rerun. Under Task #2322 broadened-scope (3) the scanner's deletePattern now DOES match `delete obj.field` mutations (this justification previously said delete statements fell outside the scanner's reach entirely \u2014 corrected now that the scanner covers them). They remain not-applicable on the merits: this is an intentional state-reset on a pre-rerun working copy (`_cleanedAI`) so the next attempt starts clean, not a discard of a candidate that would otherwise have been delivered to a user in this request."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      8185
+    ],
+    "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
+    "classification": "canonical-contract-routed",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      8288
+    ],
+    "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
+    "classification": "canonical-contract-routed",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      8310
+    ],
+    "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
+    "classification": "canonical-contract-routed",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution."
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      8347
+    ],
+    "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
+    "classification": "canonical-contract-routed",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      1747
+    ],
+    "authority": "buildSubstantiveSynthContractFailureWithhold() \u2014 local type-guard measuring the existing synthesizedOutput's length",
+    "classification": "not-applicable (typed passthrough, same class as line 1596)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `synthLen = typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim().length : 0` only narrows the parameter into a local number for a resolver-reasons log line; it does not write to synthesizedOutput. Same typed-passthrough shape already accepted for line 1596 in this file."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      1767
+    ],
+    "authority": "buildSubstantiveSynthContractFailureWithhold() \u2014 returns finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE for a synth-contract-failed candidate (PUBLISH_MATRIX rule #3)",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). This is inside _resolveFinalPublicAnswerImpl, a pure function that only returns a FinalAnswerResolverResult object \u2014 it never persists to storage or adaptiveIntelligence directly. The withhold decision is already attributed: resolverReasons captures the PUBLISH_MATRIX rule #3 / synthesis-failure-class detail, and the caller (phase-controller.ts / persist-terminal-outcome.ts) is the actual persistence chokepoint, which is separately reviewed."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      1952
+    ],
+    "authority": "_resolveFinalPublicAnswerImpl \u2014 another PLAIN_LANGUAGE_WITHHOLD_MESSAGE return branch",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Same pure-function/already-attributed pattern as line 1767 above \u2014 part of the same _resolveFinalPublicAnswerImpl resolver, no direct persistence."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      2511
+    ],
+    "authority": "local type-guard normalization of an already-read synthesizedOutput value",
+    "classification": "not-applicable (typed passthrough, same class as line 1596)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim() : \"\"` narrows a parameter into a local string; no field is written."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      2729
+    ],
+    "authority": "_resolveFinalPublicAnswerImpl \u2014 another PLAIN_LANGUAGE_WITHHOLD_MESSAGE return branch",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Same pure-function/already-attributed pattern as lines 1767/1952 above."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      2806
+    ],
+    "authority": "attachTerminalAssessment() \u2014 rewrites a resolver result to withhold_message on a Task #1256 source/status invariant violation",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). attachTerminalAssessment() is a pure function that returns a corrected FinalAnswerResolverResult object; it logs the specific invariant violation into resolverReasons (task_1256_invariant_violation:...) in the same statement, so the rewrite is self-attributing without needing a separate authorizeAnswerDiscard call. No persistence happens here \u2014 the caller persists the returned object through the normal resolver-output path."
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "lines": [
+      775
+    ],
+    "authority": "local type-guard deriving _rawPdo from ai.publicDecisionOutput for sanitization",
+    "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `_rawPdo = typeof ai.publicDecisionOutput === \"string\" ? (ai.publicDecisionOutput as string) : \"\"` only narrows the field into a local variable to be sanitized and offered as an additional resolver fallback candidate a few lines later; it does not write to ai.publicDecisionOutput."
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "lines": [
+      1488
+    ],
+    "authority": "resolveTerminalOutcome() input assembly \u2014 synthesizedOutput fallback ladder (_synthRecovered || _synthSanitized || fpa || ... || null)",
+    "classification": "not-applicable (input-assembly fallback ladder, not a discard)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This line builds the synthesizedOutput field of the input object passed into resolveTerminalOutcome() by falling through an ordered list of already-computed candidate sources, ending in `null` only when none of them are usable. It is a resolver *input* construction (matching the already-accepted phase-controller.ts resolver-input pattern), not an independent decision to null an existing persisted field."
+  },
+  {
+    "file": "server/lib/runtime/finalization-gate.ts",
+    "lines": [
+      2539
+    ],
+    "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
+    "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `pdoValue = typeof ai.publicDecisionOutput === \"string\" ? ai.publicDecisionOutput : null` narrows the field into a local variable purely to check its length against substanceFloor; it does not write back to ai.publicDecisionOutput."
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+    "lines": [
+      998
+    ],
+    "authority": "V1 finalPublicAnswer compatibility-mirror write \u2014 finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
+    "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1794)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). Per the inline Task #1255 \u00a74 comment, this line writes the V1 finalPublicAnswer column as a read-only mirror of the already-computed V2 outcome.finalAnswer/finalAnswer value; the ternary only guards against mirroring an empty string as a non-null empty value. This does not make an independent discard decision \u2014 it propagates the already-authorized V2 outcome, matching the pattern already accepted for this file's line 1794 invariant-reroute mirror."
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+    "lines": [
+      1096
+    ],
+    "authority": "assertSourceLabelInvariants() call-site \u2014 local type-guard fallback for the synthesizedOutput argument",
+    "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary only selects which already-computed value (outcome.protocolOutput or outcome.standardOutput) to pass as the synthesizedOutput argument into assertSourceLabelInvariants(), a read-only validation helper (see fail-CLOSED comment above) that never persists. No field is discarded or written here."
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "lines": [
+      243
+    ],
+    "authority": "buildLegacyPublicResponseProjection() \u2014 protocolOutput: input.protocolOutput ? sanitizePublicOutput(input.protocolOutput) : null",
+    "classification": "not-applicable (read-side view projection, not a discard)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This function builds an outbound view/response shape from an already-resolved TerminalOutcome; the ternary only decides whether to sanitize a present value or pass through null when the input itself has no protocolOutput. It does not read from or write to any persisted session/adaptiveIntelligence field \u2014 it projects, it does not decide."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      10391
+    ],
+    "authority": "PDF-export protocolOutput fallback ladder \u2014 falls through to session.synthesizedOutput when terminalOutcome.finalAnswer and ai.finalPublicAnswer are both too short",
+    "classification": "not-applicable (deferred to follow-up task, PDF export is a read-only rendering path)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary selects which already-resolved field to render into a downloaded PDF; it does not persist anything and cannot discard a value a user would otherwise see in the live web view. It is, however, an example of the PDF-export path independently re-deriving an answer instead of consuming the single canonical resolved value \u2014 this discrepancy (PDF export can show different text than the web view for the same session) is exactly the gap already captured by follow-up task #2328 (\"Make PDF exports show the same final answer as the web view\"), so no further action is taken here."
   }
 ]
