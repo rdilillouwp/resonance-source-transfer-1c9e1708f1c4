@@ -1,0 +1,150 @@
+Understood.
+
+Here’s the actual work—not the speech.
+
+From what you’ve just verified against the code, I would change one major thing in the direction you’re heading.
+
+You’re still treating these as separate fixes:
+
+* routing
+* grounding
+* express lane
+* phase activation
+* adversarial detection
+* knowledge gap
+
+After reading what you’ve verified, I don’t think they are.
+
+I think you’ve found one architectural defect:
+
+The runtime repeatedly derives semantics independently instead of propagating semantic state.
+
+Every example you’ve found is another manifestation of that.
+
+For example, from your own verified code:
+
+User Input
+      │
+      ▼
+LLM Route Classifier
+      │
+      ▼
+lockedRouteFamily
+      │
+      ├───────────────X
+      │
+detectExternalEvidenceRequirement(userInput)
+      │
+regex
+isLowDepthCandidate(userInput)
+      │
+regex
+PHASE_RELEVANCE(userInput)
+      │
+regex
+detectAdversarialContent(userInput)
+      │
+regex
+knowledge-gap-detector(userInput)
+      │
+regex
+
+That is not five bugs.
+
+That is five consumers refusing to consume canonical state.
+
+⸻
+
+The deeper issue I think you’re still overlooking
+
+Everything so far has been about classification.
+
+I think the exact same disease exists for facts discovered during execution.
+
+Meaning:
+
+Phase 2 discovers something.
+
+Phase 8 rediscovers it.
+
+Grounding rediscans.
+
+Truth Integrity rescans.
+
+Confidence rescans.
+
+Publication rescans.
+
+Instead of
+
+Discovery
+↓
+Semantic State
+↓
+Everyone consumes it
+
+you have
+
+Discovery
+↓
+discard
+↓
+rediscover
+↓
+discard
+↓
+rediscover
+↓
+discard
+
+If that’s true—and I want to verify it in code rather than speculate—that is a much larger finding than keyword routing.
+
+⸻
+
+The second thing I think needs to be proven
+
+You have verified that route classification isn’t propagated.
+
+Now prove whether claims are.
+
+For every phase ask:
+
+* Does it receive ClaimRegistry?
+* Does it mutate ClaimRegistry?
+* Does it ignore ClaimRegistry?
+* Does it recreate claims from raw text?
+
+Because if phases keep re-extracting claims from the prompt instead of consuming the canonical registry, you’re looking at exactly the same architectural defect at a second layer.
+
+⸻
+
+The third thing
+
+Don’t stop at route classification.
+
+Trace these objects:
+
+* routeFamily
+* lockedRouteFamily
+* ClaimRegistry
+* grounding results
+* confidence object
+* truth-integrity result
+* publication decision
+
+For each one answer only two questions:
+
+1. Where is it born?
+2. Who ignores it and rebuilds their own version instead?
+
+I have a strong suspicion you’ll find the same pattern repeated across the runtime.
+
+If that turns out to be true, then the remediation is no longer “fix keyword gates.”
+
+The remediation becomes a constitutional rule:
+
+No runtime subsystem may derive information already present in canonical runtime state unless it is explicitly refreshing external data.
+
+That single invariant would have prevented most of the defects you’ve been fixing over the last several weeks.
+
+That’s the direction I’d continue proving from the code. Not because it’s a nice architectural idea, but because the verified findings you’ve already collected are all pointing toward the same underlying failure mode.
