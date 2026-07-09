@@ -367,6 +367,8 @@ describe("Fix 3c — delivery-boundary strip: adversarial annotation labels remo
       .replace(/^truth_integrity_gate\b[^\n]*/gim, "")
       .replace(/^coherence_floor\b[^\n]*/gim, "")
       .replace(/^SYNTHESIS STATUS:[^\n]*/gim, "")
+      // Catch-all: underscored ALL_CAPS_LABEL patterns (internal runtime codes)
+      .replace(/^[A-Z][A-Z_]*_[A-Z][A-Z_]*:[^\n]*/gm, "")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
 
@@ -507,6 +509,35 @@ describe("Fix 3c — delivery-boundary strip: adversarial annotation labels remo
     const result = STRIP_ADVERSARIAL_LABELS(clean);
     expect(result).toContain("knowledge gap");
     expect(result).toBe(clean);
+  });
+
+  it("catch-all strips underscored INTERNAL_LABEL: runtime codes at line start", () => {
+    const raw =
+      "PHASE_STATUS: still running.\nNormal body here.\nTRUTH_INTEGRITY_GATE: failed.\n\nFinal content.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toMatch(/^PHASE_STATUS:/m);
+    expect(result).not.toMatch(/^TRUTH_INTEGRITY_GATE:/m);
+    expect(result).toContain("Normal body here.");
+    expect(result).toContain("Final content.");
+  });
+
+  it("catch-all PRESERVES legitimate DECISION: and PRIMARY RISK: output labels (no false positives)", () => {
+    // Legitimate output uses plain uppercase without underscores.
+    // Only underscored_labels are caught as internal runtime codes.
+    const clean =
+      "DECISION: Remain in the current role for 12 more months.\n\n" +
+      "PRIMARY RISK: Liquidity gap during transition.\n\n" +
+      "The recommendation is based on your stated financial obligations.";
+    const result = STRIP_ADVERSARIAL_LABELS(clean);
+    expect(result).toContain("DECISION:");
+    expect(result).toContain("PRIMARY RISK:");
+  });
+
+  it("catch-all strips RUNTIME_METRIC: underscored runtime codes not individually listed", () => {
+    const raw = "RUNTIME_METRIC: 0.42\n\nThe recommendation stands.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toMatch(/^RUNTIME_METRIC:/m);
+    expect(result).toContain("recommendation stands");
   });
 });
 

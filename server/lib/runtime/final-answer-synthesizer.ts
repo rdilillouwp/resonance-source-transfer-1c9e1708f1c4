@@ -9461,6 +9461,13 @@ export function splitDecisionStackOutput(synthesizedOutput: string): {
     .replace(/^truth_integrity_gate\b[^\n]*/gim, "")
     .replace(/^coherence_floor\b[^\n]*/gim, "")
     .replace(/^SYNTHESIS STATUS:[^\n]*/gim, "")
+    // Defense-in-depth catch-all: strip any remaining line that begins with an
+    // UNDERSCORED_ALL_CAPS_LABEL followed by colon. Legitimate headers in
+    // RESONANCE output use plain uppercase words without underscores (DECISION:,
+    // PRIMARY RISK:) — internal runtime labels always use underscores
+    // (PHASE_STATUS:, TRUTH_INTEGRITY_GATE:, ADVERSARIAL_REJECTION:, etc.).
+    // Requiring at least one underscore keeps this conservatively scoped.
+    .replace(/^[A-Z][A-Z_]*_[A-Z][A-Z_]*:[^\n]*/gm, "")
     // Collapse any blank lines created by the removals above.
     .replace(/\n{3,}/g, "\n\n")
     .trim();
