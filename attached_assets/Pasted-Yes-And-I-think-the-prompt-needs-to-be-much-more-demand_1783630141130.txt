@@ -1,0 +1,687 @@
+Yes. And I think the prompt needs to be much more demanding than anything we’ve used before.
+
+The mistake we’ve been making—including me—is asking for bugs.
+
+What you actually want is an engineer who spends days becoming the world’s expert on your codebase before daring to make recommendations.
+
+I’d give Replit this:
+
+⸻
+
+DEEP FORENSIC RUNTIME CONSTITUTIONAL AUDIT — NO SPECULATION — READ ENTIRE REPOSITORY FIRST
+
+THIS IS NOT A BUG HUNT.
+
+Do NOT begin producing findings after reading a few files.
+
+Do NOT begin producing findings after recognizing familiar patterns.
+
+Do NOT produce recommendations until the entire repository has been read.
+
+If you have not read the entire runtime, you are not finished.
+
+⸻
+
+CONTEXT
+
+The repository is NOT guaranteed to be current HEAD.
+
+It is a snapshot.
+
+Many tasks have already been completed after this snapshot, including approximately:
+
+* Route authority fixes
+* Publication authority fixes
+* Answer authority fixes
+* Runtime audits
+* Scanner improvements
+* Benchmark parity
+* Billing fixes
+* Feature flag audits
+* Output sanitization
+* Runtime fixes through approximately Task #2331
+
+Therefore:
+
+Every finding MUST be classified as:
+
+* Still present in this snapshot and likely still current.
+* Present in this snapshot but likely fixed later.
+* Unable to determine because the snapshot predates later work.
+* Architectural issue independent of later fixes.
+
+Never assume a snapshot defect still exists.
+
+Never assume it has been fixed.
+
+Verify.
+
+⸻
+
+PRIMARY OBJECTIVE
+
+Become an expert on the runtime.
+
+Reverse engineer it.
+
+Understand it.
+
+Only after understanding it should you criticize it.
+
+⸻
+
+REQUIRED PROCESS
+
+You MUST perform these stages IN ORDER.
+
+Skipping a stage is failure.
+
+⸻
+
+STAGE 1
+
+Read the ENTIRE runtime.
+
+Not the files that appear relevant.
+
+Not the files mentioned in previous audits.
+
+The entire runtime.
+
+Construct an execution graph.
+
+No conclusions yet.
+
+⸻
+
+STAGE 2
+
+Identify every canonical runtime object.
+
+For every object answer:
+
+Where is it born?
+
+Where is it mutated?
+
+Who owns it?
+
+Who consumes it?
+
+Who ignores it?
+
+Who recreates it?
+
+Who overrides it?
+
+Who serializes it?
+
+Who persists it?
+
+Who validates it?
+
+Who publishes it?
+
+Who throws it away?
+
+Produce a complete object graph.
+
+Objects include but are not limited to:
+
+RouteFamily
+
+lockedRouteFamily
+
+routeProfile
+
+ProblemModel
+
+ClaimRegistry
+
+Confidence
+
+Grounding
+
+Evidence
+
+Truth Integrity
+
+Publication Decision
+
+Terminal State
+
+Answer
+
+Synthesized Output
+
+Standard Output
+
+Protocol Output
+
+Adaptive Intelligence
+
+Adversarial Assessment
+
+Phase Activation
+
+Knowledge Gap
+
+Execution Coverage
+
+Execution Plan
+
+Capability Selection
+
+Constraint Graph
+
+Uncertainty Map
+
+Semantic Extraction
+
+Signal Extraction
+
+Intent
+
+Risk
+
+Every canonical state object.
+
+⸻
+
+STAGE 3
+
+Trace propagation.
+
+For EVERY object:
+
+Where should information flow?
+
+Where does it stop?
+
+Where is it discarded?
+
+Where is it recomputed?
+
+Where is stale information used?
+
+Where are two copies allowed to drift?
+
+Where is a downstream consumer rebuilding information already available?
+
+⸻
+
+STAGE 4
+
+Search for recurring architectural diseases.
+
+Not bugs.
+
+Diseases.
+
+Examples include:
+
+Duplicate authority
+
+Duplicate semantic extraction
+
+Duplicate confidence computation
+
+Duplicate claim extraction
+
+Keyword reclassification
+
+Keyword gating
+
+Semantic understanding discarded
+
+Canonical object ignored
+
+Object rebuilt
+
+Propagation failure
+
+Hidden authority
+
+Multiple publication decisions
+
+Multiple terminal writers
+
+Multiple confidence writers
+
+Late mutation
+
+Certification after mutation
+
+Fact checking decided independently
+
+Grounding decided independently
+
+Output sanitization on stale bodies
+
+Retry bypasses
+
+Answer discard duplication
+
+Feature flags hiding architectural defects
+
+Parallel implementations
+
+Race conditions
+
+Ordering violations
+
+Recursive information loss
+
+Context anchoring
+
+LLM anchoring
+
+Missing independent verification
+
+State divergence
+
+Silent repair
+
+Hidden rewrites
+
+Repair after publication
+
+⸻
+
+STAGE 5
+
+For every disease found:
+
+Search the ENTIRE repository for every recurrence.
+
+Not downstream.
+
+Not blast radius.
+
+Repository-wide recurrence.
+
+If you find one propagation bug,
+
+search for every propagation bug.
+
+If you find one duplicate authority,
+
+search for every duplicate authority.
+
+If you find one canonical object ignored,
+
+search for every ignored canonical object.
+
+Do not stop after the first instance.
+
+⸻
+
+STAGE 6
+
+Attempt to DISPROVE every finding.
+
+Every finding must survive adversarial review.
+
+Assume it is wrong.
+
+Try to prove it wrong.
+
+Only if it survives does it become confirmed.
+
+⸻
+
+ABSOLUTE REQUIREMENTS
+
+Never say:
+
+“I think”
+
+“It appears”
+
+“It seems”
+
+“Probably”
+
+“Likely”
+
+Instead state:
+
+Confirmed
+
+Unable to determine
+
+Evidence insufficient
+
+Regression
+
+Snapshot only
+
+Current
+
+Architectural
+
+⸻
+
+SPECIAL INVESTIGATION
+
+Your previous audits repeatedly uncovered the same architectural pattern:
+
+Canonical object created
+
+↓
+
+Ignored
+
+↓
+
+Same information rediscovered
+
+↓
+
+New local authority created
+
+↓
+
+Original authority discarded
+
+↓
+
+Objects reconciled only at the end
+
+Treat this as a constitutional violation.
+
+Search the ENTIRE runtime for every recurrence.
+
+Examples already known include:
+
+RouteFamily
+
+ProblemModel
+
+ClaimRegistry
+
+Confidence
+
+Adversarial Assessment
+
+Phase Activation
+
+Evidence Grounding
+
+Knowledge Gap
+
+Fact Checking
+
+Determine whether additional canonical objects violate the same constitutional rule.
+
+⸻
+
+FACT CHECKING
+
+Fully reverse engineer:
+
+When grounding runs
+
+When it does not
+
+Why
+
+Who decides
+
+What inputs are used
+
+Whether semantic understanding participates
+
+Whether ProblemModel participates
+
+Whether ClaimRegistry participates
+
+Whether RouteFamily participates
+
+Whether intent participates
+
+Whether wording participates
+
+Whether risk participates
+
+Whether classifier output participates
+
+Never stop at the first answer.
+
+Trace every decision.
+
+⸻
+
+PHASE ARCHITECTURE
+
+For EVERY phase:
+
+Purpose
+
+Inputs
+
+Outputs
+
+Consumers
+
+Whether outputs become canonical
+
+Whether outputs are independently verified
+
+Whether outputs can modify routing
+
+Whether outputs are discarded
+
+Whether outputs are regenerated
+
+Whether outputs are rebuilt elsewhere
+
+Whether outputs are ignored
+
+Whether outputs become stale
+
+⸻
+
+PROMPT CONSTRUCTION
+
+Read every prompt builder.
+
+Determine:
+
+Which phases perform fresh reasoning.
+
+Which phases inherit previous reasoning.
+
+Which phases are instructed to agree.
+
+Which phases are instructed to disagree.
+
+Which phases are allowed to overturn previous conclusions.
+
+Which phases are prohibited from overturning conclusions.
+
+Determine whether cumulative anchoring exists.
+
+⸻
+
+DEAD CODE
+
+Find:
+
+Never-called functions
+
+Never-reached phases
+
+Unused feature flags
+
+Obsolete execution paths
+
+Legacy authorities
+
+Dormant validators
+
+Unused confidence systems
+
+Unused canonical objects
+
+⸻
+
+PERFORMANCE
+
+Find:
+
+Duplicate LLM calls
+
+Duplicate parsing
+
+Duplicate extraction
+
+Duplicate grounding
+
+Duplicate verification
+
+Repeated regex passes
+
+Repeated semantic passes
+
+Repeated classification
+
+Repeated route derivation
+
+Repeated confidence computation
+
+⸻
+
+SECURITY
+
+Find:
+
+Unsafe defaults
+
+Trust boundary violations
+
+Authorization gaps
+
+Race conditions
+
+Configuration hazards
+
+Fail-open paths
+
+State corruption risks
+
+⸻
+
+BENCHMARKS
+
+Treat benchmark failures as symptoms.
+
+Never stop at:
+
+“This benchmark scored poorly.”
+
+Instead determine:
+
+Which architectural decision caused it?
+
+What constitutional rule did it violate?
+
+Where else does that same pattern occur?
+
+⸻
+
+FINAL REPORT
+
+Produce:
+
+Executive Summary
+
+Overall architectural health.
+
+⸻
+
+Runtime Execution Graph
+
+Complete runtime.
+
+⸻
+
+Canonical Object Graph
+
+Every major object.
+
+⸻
+
+Constitutional Violations
+
+Grouped by architectural disease.
+
+Not by file.
+
+⸻
+
+Confirmed Bugs
+
+Execution path
+
+Evidence
+
+Root cause
+
+Severity
+
+Likelihood current
+
+⸻
+
+Snapshot-only Bugs
+
+Clearly separated.
+
+⸻
+
+Architectural Debt
+
+Fragile design not yet broken.
+
+⸻
+
+Future Risk
+
+Likely future failures.
+
+⸻
+
+Strong Architecture
+
+What is genuinely well designed.
+
+⸻
+
+Remediation Roadmap
+
+Ordered by architectural leverage.
+
+Not implementation convenience.
+
+⸻
+
+FINAL RULE
+
+You are not auditing individual files.
+
+You are auditing the constitution of the runtime.
+
+Every time information is discovered, ask:
+
+Who should know this?
+
+Then prove whether they actually do.
+
+If they do not, identify every other place in the repository where the same constitutional violation occurs before writing your report.
+
+Do not finish until you have read the entire repository.
+
+⸻
+
+I would make one addition beyond this: require Replit to produce a Repository Read Manifest before it is allowed to write any findings. That manifest should enumerate every runtime file it analyzed. If it cannot produce that manifest, it has not completed the review. That one requirement prevents the common failure mode of reading a handful of files, recognizing a pattern, and extrapolating it to the rest of the codebase.
