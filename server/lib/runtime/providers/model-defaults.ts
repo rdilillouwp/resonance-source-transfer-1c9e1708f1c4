@@ -40,6 +40,12 @@ export const GEMINI_DEFAULT_MODEL: string =
 export const ANTHROPIC_BUDGET_FAILOVER_MODEL: string =
   process.env.ANTHROPIC_BUDGET_FAILOVER_MODEL ?? "claude-haiku-4-5-20251001";
 
+// Stable GPT-4o generation constants — not env-var-overridable because they are
+// fixed fallback tier names, not operational model choices. Used by the route
+// classifier waterfall and benchmark judge priority list.
+export const OPENAI_4O_MODEL = "gpt-4o" as const;
+export const OPENAI_4O_MINI_MODEL = "gpt-4o-mini" as const;
+
 // Judge-model fallback cascade for the benchmark scorers (Track 1 + Track 2).
 //
 // This mirrors the runtime OpenAI model-adoption ORDER so benchmark judging
@@ -52,11 +58,11 @@ export const ANTHROPIC_BUDGET_FAILOVER_MODEL: string =
 // It is intentionally SEPARATE from the runtime adoption list in
 // provider-health.ts: benchmark judging additionally applies a bias rule (it
 // defers the model under evaluation to last) that the runtime adoption path
-// must never have. model-defaults.ts is the approved home for model-string
-// literals, so the gpt-4o entries live here rather than in the scorer scripts.
+// must never have. All model strings are composed from named constants above
+// so this list can never drift from the constants callers import directly.
 export const OPENAI_JUDGE_MODEL_PRIORITY: readonly string[] = [
-  OPENAI_DEFAULT_MODEL, // gpt-5
-  OPENAI_MINI_MODEL, // gpt-5-mini (preferred judge)
-  "gpt-4o",
-  "gpt-4o-mini",
+  OPENAI_DEFAULT_MODEL,  // gpt-5
+  OPENAI_MINI_MODEL,     // gpt-5-mini (preferred judge)
+  OPENAI_4O_MODEL,       // gpt-4o
+  OPENAI_4O_MINI_MODEL,  // gpt-4o-mini
 ];

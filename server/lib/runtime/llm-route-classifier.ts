@@ -1,5 +1,9 @@
 import { callModel } from "./providers";
-import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import {
+  OPENAI_MINI_MODEL,
+  OPENAI_4O_MINI_MODEL,
+  OPENAI_4O_MODEL,
+} from "./providers/model-defaults";
 import type { RouteFamilyId } from "./route-families";
 import { SYNTHESIS_ROUTE_FAMILIES } from "@shared/synthesis-failure";
 
@@ -10,6 +14,19 @@ import { SYNTHESIS_ROUTE_FAMILIES } from "@shared/synthesis-failure";
  * canonical union can never leave this accepted-output set stale.
  */
 export const VALID_FAMILIES = new Set<RouteFamilyId>(SYNTHESIS_ROUTE_FAMILIES);
+
+/**
+ * Ordered model fallback candidates for route classification.
+ * Mini-first (fast/cheap), then progressively more capable models.
+ * Derived from constants in model-defaults.ts to stay consistent with
+ * OPENAI_JUDGE_MODEL_PRIORITY. The total 12 s timeout budget is shared
+ * across all attempts (not per-attempt).
+ */
+const CLASSIFIER_MODEL_CANDIDATES: readonly string[] = [
+  OPENAI_MINI_MODEL,     // gpt-5-mini — preferred (fast/cheap)
+  OPENAI_4O_MINI_MODEL,  // gpt-4o-mini — first fallback
+  OPENAI_4O_MODEL,       // gpt-4o     — final fallback
+];
 
 const SYSTEM_PROMPT = `You are a routing classifier. Given a user's prompt, pick exactly ONE of these five route families that best fits the user's intent.
 
@@ -43,34 +60,41 @@ export async function classifyRouteFamilyWithLLM(
   );
 
   const classifyCall = (async (): Promise<RouteFamilyId | null> => {
-    try {
-      const result = await callModel({
-        provider: "openai",
-        model: OPENAI_MINI_MODEL,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: truncated },
-        ],
-        maxTokens: 30,
-        skipInspection: true,
-      });
+    for (const model of CLASSIFIER_MODEL_CANDIDATES) {
+      try {
+        const result = await callModel({
+          provider: "openai",
+          model,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: truncated },
+          ],
+          maxTokens: 30,
+          skipInspection: true,
+        });
 
-      const raw = result.output.trim().toLowerCase().replace(/[^a-z_]/g, "");
+        const raw = result.output.trim().toLowerCase().replace(/[^a-z_]/g, "");
 
-      if (VALID_FAMILIES.has(raw as RouteFamilyId)) {
-        return raw as RouteFamilyId;
+        if (VALID_FAMILIES.has(raw as RouteFamilyId)) {
+          console.info(`[LLM-ROUTE-CLASSIFIER] cascade_winner model=${model} family="${raw}"`);
+          return raw as RouteFamilyId;
+        }
+
+        for (const family of VALID_FAMILIES) {
+          if (raw.includes(family)) {
+            console.info(`[LLM-ROUTE-CLASSIFIER] cascade_winner model=${model} family="${family}" (partial_match)`);
+            return family;
+          }
+        }
+
+        console.warn(`[LLM-ROUTE-CLASSIFIER] model=${model} unexpected_output="${result.output.trim().slice(0, 80)}" trying_next=true`);
+      } catch (err) {
+        console.warn(`[LLM-ROUTE-CLASSIFIER] model=${model} failed="${err instanceof Error ? err.message : String(err)}" trying_next=true`);
       }
-
-      for (const family of VALID_FAMILIES) {
-        if (raw.includes(family)) return family;
-      }
-
-      console.warn(`[LLM-ROUTE-CLASSIFIER] Unexpected output: "${result.output.trim().slice(0, 80)}"`);
-      return null;
-    } catch (err) {
-      console.warn("[LLM-ROUTE-CLASSIFIER] Call failed:", err instanceof Error ? err.message : String(err));
-      return null;
     }
+
+    console.warn("[LLM-ROUTE-CLASSIFIER] cascade_outcome=all_candidates_failed returning null");
+    return null;
   })();
 
   return Promise.race([classifyCall, raceTimeout]);
