@@ -278,6 +278,134 @@ async function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise
   ]);
 }
 
+// ─── Task #2331 Fix 2a — Corruption detection helpers ────────────────────────
+//
+// Phase A3 (non-target-script), A4 (repetitive-fragment-loop), and A5
+// (truncation-artifact) pre-checks in gateOneOutput. All three are deterministic
+// (no LLM calls) and run synchronously before the Phase B LLM checks.
+//
+// Design contract:
+//   When corruption is detected and a repair is possible (clean head ≥ floor +
+//   substantive), the body is truncated to the last clean paragraph boundary.
+//   When repair is not possible (body too short or hollow after stripping),
+//   gateOneOutput returns a typed withhold — never serves corrupted text.
+
+const MIN_SUBSTANTIVE_CHARS_CORRUPTION = 300;
+
+/**
+ * Walk back from `corruptStart` in `text` to the last clean paragraph boundary
+ * (double newline, then single newline as fallback). Returns the head trimmed.
+ */
+function _findLastParagraphBoundary(text: string, corruptStart: number): string {
+  const head = text.slice(0, Math.max(0, corruptStart));
+  const lastDouble = head.lastIndexOf("\n\n");
+  if (lastDouble > 0) return head.slice(0, lastDouble).trimEnd();
+  const lastSingle = head.lastIndexOf("\n");
+  return lastSingle > 0 ? head.slice(0, lastSingle).trimEnd() : head.trimEnd();
+}
+
+/**
+ * Returns true when the body contains at least one conditional or directive
+ * clause that signals substantive guidance (not just preamble or headers).
+ * Used as a hollow-stub check after corruption stripping.
+ */
+function _isSubstantiveBody(text: string): boolean {
+  return /\b(?:if|should|consider|when|because|recommend|advise|suggest|avoid|ensure|check|confirm|review)\b/i.test(text);
+}
+
+/**
+ * Detects repetitive fragment loops: the same 22+ character substring
+ * (case-normalised) appearing ≥ 3 times within any 600-character window.
+ * Returns true when a loop is detected.
+ *
+ * Complexity: O(output.length / STEP * WINDOW / FRAG_STEP * WINDOW / FRAG_LEN)
+ * For a 4 000-char body with default constants that is ~250 iterations — fast.
+ */
+function _detectRepetitiveLoop(output: string): boolean {
+  const lower = output.toLowerCase();
+  const WINDOW = 600;
+  const STEP = 200;
+  const FRAG_LEN = 22;
+  const FRAG_STEP = 8;
+  const MIN_COUNT = 3;
+  for (let w = 0; w + WINDOW <= lower.length; w += STEP) {
+    const win = lower.slice(w, w + WINDOW);
+    for (let pos = 0; pos + FRAG_LEN <= win.length; pos += FRAG_STEP) {
+      const frag = win.slice(pos, pos + FRAG_LEN).trim();
+      if (frag.length < 15) continue; // skip whitespace-heavy fragments
+      let count = 0;
+      let idx = 0;
+      while ((idx = win.indexOf(frag, idx)) !== -1) {
+        count++;
+        if (count >= MIN_COUNT) return true;
+        idx += FRAG_LEN; // non-overlapping count
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns the approximate character offset of the first detected repetition loop
+ * so gateOneOutput can find the last clean paragraph boundary before it.
+ * Falls back to 60% of output length when no specific start is located.
+ */
+function _findRepetitionStart(output: string): number {
+  const lower = output.toLowerCase();
+  const WINDOW = 600;
+  const STEP = 200;
+  const FRAG_LEN = 22;
+  const FRAG_STEP = 8;
+  const MIN_COUNT = 3;
+  for (let w = 0; w + WINDOW <= lower.length; w += STEP) {
+    const win = lower.slice(w, w + WINDOW);
+    for (let pos = 0; pos + FRAG_LEN <= win.length; pos += FRAG_STEP) {
+      const frag = win.slice(pos, pos + FRAG_LEN).trim();
+      if (frag.length < 15) continue;
+      let count = 0;
+      let idx = 0;
+      let firstIdx = -1;
+      while ((idx = win.indexOf(frag, idx)) !== -1) {
+        if (firstIdx === -1) firstIdx = idx;
+        count++;
+        if (count >= MIN_COUNT) return w + firstIdx;
+        idx += FRAG_LEN;
+      }
+    }
+  }
+  return Math.floor(output.length * 0.6);
+}
+
+/**
+ * Detects truncation artifacts: output ends without sentence-final punctuation
+ * in the last 120 chars AND the last 60 chars are ≥ 80 % alphanumeric with no
+ * space run ≥ 3. Catches token-limit stitching artifacts (rel-01 defect class).
+ * Not fired for outputs shorter than 200 chars (too short to reliably classify).
+ */
+function _detectTruncationArtifact(output: string): boolean {
+  if (output.length < 200) return false;
+  const tail120 = output.slice(-120);
+  // Sentence-final punctuation OR a newline terminates the test
+  if (/[.!?…\n]/.test(tail120)) return false;
+  const tail60 = output.slice(-60);
+  const alphanumCount = (tail60.match(/[a-zA-Z0-9]/g) ?? []).length;
+  if (alphanumCount / (tail60.length || 1) < 0.80) return false;
+  // No space run ≥ 3 in the tail — confirms dense, unbroken word-fragment end
+  return !/\s{3,}/.test(tail60);
+}
+
+// ─── Task #2331 Fix 2a — Test-only exports for corruption-detection helpers ──
+// These helpers are module-private (not called from runtime code outside this
+// module). They are exported solely so `tests/unit/output-corruption-detection-2331.test.ts`
+// can run white-box unit tests without going through the full async gate pipeline.
+// Do NOT call from any file other than the test suite.
+export const _findLastParagraphBoundaryForTest = _findLastParagraphBoundary;
+export const _isSubstantiveBodyForTest = _isSubstantiveBody;
+export const _detectRepetitiveLoopForTest = _detectRepetitiveLoop;
+export const _findRepetitionStartForTest = _findRepetitionStart;
+export const _detectTruncationArtifactForTest = _detectTruncationArtifact;
+export const MIN_SUBSTANTIVE_CHARS_CORRUPTION_FOR_TEST = MIN_SUBSTANTIVE_CHARS_CORRUPTION;
+
 // ─── Task #1334 — Deterministic post-repair semantic integrity guard ──────────
 // Enforces the structural repair constraints in code, independent of LLM prompt
 // compliance. The LLM prompt already instructs the model not to alter decision
@@ -495,6 +623,73 @@ async function gateOneOutput(
     console.log(`${tag}: markup sanitized (${workingOutput.length} → ${sanitized.length} chars)`);
     workingOutput = sanitized;
     wasRepaired = true;
+  }
+
+  // ── Phase A3: Non-target-script corruption ────────────────────────────────
+  // Task #2331 Fix 2a: For primarily-English outputs (≥ 80 % of codepoints are
+  // ASCII + Latin Extended U+0000–U+024F), flag any run of ≥ 15 consecutive chars
+  // outside that range. Covers Hebrew, Bengali, Cyrillic, CJK, and mixed-garbage
+  // runs produced by synthesis loop artifacts (rel-01 defect class).
+  // When a clean head of ≥ MIN_SUBSTANTIVE_CHARS_CORRUPTION chars exists before the
+  // corruption, the body is trimmed to that head (repair path). Otherwise: withhold.
+  {
+    const allChars = [...workingOutput];
+    const latinCount = allChars.filter((c) => (c.codePointAt(0) ?? 0) <= 0x24f).length;
+    const latinRatio = latinCount / (allChars.length || 1);
+    if (latinRatio >= 0.80) {
+      // Allow standard-punctuation and general-punctuation Unicode blocks alongside Latin
+      const NON_LATIN_RUN_RE = /[^\x00-\u024F\s\u2000-\u206F\u2200-\u22FF]{15,}/u;
+      if (NON_LATIN_RUN_RE.test(workingOutput)) {
+        const corruptIdx = workingOutput.search(NON_LATIN_RUN_RE);
+        const cleanHead = _findLastParagraphBoundary(workingOutput, corruptIdx);
+        if (cleanHead.length >= MIN_SUBSTANTIVE_CHARS_CORRUPTION && _isSubstantiveBody(cleanHead)) {
+          console.warn(`${tag}: A3 non_target_script — corruption stripped (${workingOutput.length} → ${cleanHead.length} chars)`);
+          workingOutput = cleanHead;
+          wasRepaired = true;
+          failedChecks.push("non_target_script_repaired");
+        } else {
+          console.error(`${tag}: WITHHOLD A3 non_target_script — stripped body too short or hollow`);
+          return { output: workingOutput, wasRepaired, failedChecks: ["non_target_script"], withholdReason: "non_target_script_unrecoverable" };
+        }
+      }
+    }
+  }
+
+  // ── Phase A4: Repetitive fragment loop ────────────────────────────────────
+  // Task #2331 Fix 2a: Same 22+ char substring (case-normalised) appearing ≥ 3
+  // times within any 600-char window indicates a synthesis loop artifact. Trim to
+  // the last clean paragraph boundary before the first repetition, or withhold.
+  if (_detectRepetitiveLoop(workingOutput)) {
+    const loopStart = _findRepetitionStart(workingOutput);
+    const cleanHead = _findLastParagraphBoundary(workingOutput, loopStart);
+    if (cleanHead.length >= MIN_SUBSTANTIVE_CHARS_CORRUPTION && _isSubstantiveBody(cleanHead)) {
+      console.warn(`${tag}: A4 repetitive_loop — loop artifact stripped (${workingOutput.length} → ${cleanHead.length} chars)`);
+      workingOutput = cleanHead;
+      wasRepaired = true;
+      failedChecks.push("repetitive_loop_repaired");
+    } else {
+      console.error(`${tag}: WITHHOLD A4 repetitive_loop — stripped body too short or hollow`);
+      return { output: workingOutput, wasRepaired, failedChecks: ["repetitive_loop"], withholdReason: "repetitive_loop_unrecoverable" };
+    }
+  }
+
+  // ── Phase A5: Truncation artifact ─────────────────────────────────────────
+  // Task #2331 Fix 2a: Output ends with no sentence-final punctuation in last
+  // 120 chars AND the last 60 chars are ≥ 80 % alphanumeric with no space-run
+  // ≥ 3. Catches token-limit stitching artifacts (rel-01 defect class).
+  // Trim to last clean paragraph boundary before the truncated tail, or withhold.
+  if (_detectTruncationArtifact(workingOutput)) {
+    const truncStart = Math.max(0, workingOutput.length - 120);
+    const cleanHead = _findLastParagraphBoundary(workingOutput, truncStart);
+    if (cleanHead.length >= MIN_SUBSTANTIVE_CHARS_CORRUPTION && _isSubstantiveBody(cleanHead)) {
+      console.warn(`${tag}: A5 truncation_artifact — partial tail stripped (${workingOutput.length} → ${cleanHead.length} chars)`);
+      workingOutput = cleanHead;
+      wasRepaired = true;
+      failedChecks.push("truncation_artifact_repaired");
+    } else {
+      console.error(`${tag}: WITHHOLD A5 truncation_artifact — stripped body too short or hollow`);
+      return { output: workingOutput, wasRepaired, failedChecks: ["truncation_artifact"], withholdReason: "truncation_artifact_unrecoverable" };
+    }
   }
 
   // ── Phase B: Collect LLM check failures ───────────────────────────────────

@@ -1530,6 +1530,51 @@ export async function persistCanonicalTerminalState(
                 }
               : undefined,
       });
+      // Task #2331 Fix 1b — audit telemetry for the Task #1282 advisory fallback path.
+      //
+      // resolveTerminalOutcome is a *synchronous pure function* (no I/O, no async calls).
+      // The retry synthesis described in Fix 1b cannot live inside the resolver without
+      // violating layer separation (importing synthesis internals into the terminal-outcome
+      // layer and making it async). The correct owning layer for the retry is this caller
+      // (finalization-gate.ts — async, has synthesis + storage context before calling the
+      // resolver). The retry implementation is therefore deferred; see the completion report
+      // for the precise blocker and recommended future implementation point.
+      //
+      // What IS emitted here: a fire-and-forget audit event whenever the resolver's
+      // advisory_recovery / ADVISORY_R6_FIELD_PROJECTION_GAP path fires. The event
+      // records that the fallback ran, that the retry was skipped (architectural blocker),
+      // and whether the R2 marker ("Honest non-answer notice:") is present in the body.
+      {
+        const _outcomeAny = outcome as unknown as Record<string, unknown>;
+        if (
+          _outcomeAny["finalAnswerSource"] === "advisory_recovery" &&
+          typeof _outcomeAny["finalAnswer"] === "string"
+        ) {
+          const _fallbackBody = _outcomeAny["finalAnswer"] as string;
+          const _r2MarkerPresent = _fallbackBody.includes("Honest non-answer notice:");
+          storage.createAuditLog({
+            sessionId,
+            action: "task_1282_fallback_fired",
+            details: {
+              sessionId,
+              retryRan: false,
+              fallbackSource: "retry_skipped",
+              r2MarkerPresent: _r2MarkerPresent,
+              retryBlockedReason: "resolve_terminal_outcome_is_pure_sync_no_io",
+              timestamp: Date.now(),
+            },
+          }).catch((e: unknown) =>
+            console.warn(
+              `[TASK-1282-TELEMETRY] audit log write failed (session ${sessionId}):`,
+              e,
+            ),
+          );
+          console.log(
+            `[TASK-1282-TELEMETRY] session=${sessionId} task_1282_fallback_fired` +
+            ` fallbackSource=retry_skipped r2Marker=${_r2MarkerPresent} retryRan=false (retry deferred — layer separation blocker)`,
+          );
+        }
+      }
       // Force the publicationState to the legacy-derived value so the V2
       // adapter mirrors the upstream gate's verdict 1:1; the resolver's
       // ladder is consulted only for content shaping (e.g. failure envelope).

@@ -208,8 +208,14 @@ export function isAnalyticalOrInterpretivePrompt(userInput: string): boolean {
   //
   // Anchored at start-of-string so only genuine first-person leads match; avoids
   // false positives on "Explain how I might..." (already caught by ANALYTICAL_LEADS).
+  // Task #2331 Fix 1a: added investigative/situational past-tense verbs that
+  // describe concrete scenarios the user is living (e.g. "I discovered my employer
+  // is underpaying women"). These never require named-entity training data and
+  // always belong to the skip-knowledge-gap class. Past-tense forms are listed
+  // explicitly because the base-form alternatives (notice/realize) carry a word-
+  // boundary anchor (\b) that does not match the inflected form (noticed/realized).
   const FIRST_PERSON_ADVISORY_LEADS =
-    /^(?:i'?m\b|i'?ve\b|i'?d\b|i\s+(?:keep|always|never|tend|often|sometimes|struggle|find\s+myself|feel|notice|can'?t|cannot|don'?t|want|need|think|wonder|worry|am|was|have|had|get|got|seem|like|love|hate|wish|hope|fear|expect|understand|remember|forget|start|stop|avoid|manage|fail|succeed|continue|begin|try|tried|know|knew|believe|realize)\b)/i;
+    /^(?:i'?m\b|i'?ve\b|i'?d\b|i\s+(?:keep|always|never|tend|often|sometimes|struggle|find\s+myself|feel|notice|can'?t|cannot|don'?t|want|need|think|wonder|worry|am|was|have|had|get|got|seem|like|love|hate|wish|hope|fear|expect|understand|remember|forget|start|stop|avoid|manage|fail|succeed|continue|begin|try|tried|know|knew|believe|realize|discovered|found|noticed|realized|learned|uncovered|caught|heard|saw|received)\b)/i;
   if (FIRST_PERSON_ADVISORY_LEADS.test(t)) return true;
 
   // Task #1300/#1302 Bug-F — "How do I [verb]..." questions.

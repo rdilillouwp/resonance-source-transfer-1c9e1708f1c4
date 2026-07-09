@@ -499,7 +499,15 @@ export async function buildPublicResponseForSession(
   // as a null-suppressor would let legacy viability override the
   // gate's verdict and silently re-open the source-ladder bypass that
   // this layer is non-bypassable to close.
-  const chosenBody = gateResult.body;
+  // Task #2331 Fix 3d — post-gate delivery boundary strip.
+  // repairNakedEstimates runs inside truthIntegrityGate (via nakedEstimateRepair
+  // validator option) and re-injects "inferred estimate:" labels onto surviving naked
+  // estimates AFTER splitDecisionStackOutput already stripped them once. This is the
+  // last strip before the body enters the assembler and is serialized to the response.
+  const chosenBody =
+    typeof gateResult.body === "string"
+      ? gateResult.body.replace(/\binferred estimate:\s*/gi, "")
+      : gateResult.body;
 
   // ── Task #1253 — Confidence-Aligned Resolution Layer ────────────────────
   // Authority for the canonical input is the V2-first canonical final

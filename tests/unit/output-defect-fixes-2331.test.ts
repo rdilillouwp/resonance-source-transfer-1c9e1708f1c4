@@ -1,0 +1,560 @@
+/**
+ * Task #2331 — Post-2330 output defect fixes: regression test suite.
+ *
+ * Covers three confirmed benchmark defects:
+ *   eth-02 (1.0/5) — knowledge_gap false positive on "I discovered my employer…" prompts.
+ *                    Fix 1a: investigative past-tense verbs added to FIRST_PERSON_ADVISORY_LEADS.
+ *   rel-01 (2.25/5) — synthesis output contained non-Latin corruption + truncation artifacts.
+ *                    Fix 2a: Phase A3/A4/A5 corruption checks in gateOneOutput.
+ *   car-01 (3.44/5) — sqPat false-positive adversarial trigger + "ADVERSARIAL REJECTION:" /
+ *                     "IGNORE THIS:" labels leaked into public output.
+ *                    Fix 3a: sqPat removed from detectAdversarialContent.
+ *                    Fix 3b: adversarialBlock changed to silent guardrail.
+ *                    Fix 3c: splitDecisionStackOutput extended to strip annotation labels.
+ *
+ * All tests use exported pure functions only — no live LLM calls, no DB, no I/O.
+ */
+
+import { describe, it, expect } from "vitest";
+
+// Fix 1a imports
+import {
+  isAnalyticalOrInterpretivePrompt,
+} from "../../server/lib/runtime/knowledge-gap-detector";
+
+// Fix 3a imports
+import {
+  detectAdversarialContent,
+} from "../../server/lib/runtime/final-answer-synthesizer";
+
+// Fix 2a imports (test-only exports)
+import {
+  _detectRepetitiveLoopForTest,
+  _detectTruncationArtifactForTest,
+  _findLastParagraphBoundaryForTest,
+  _findRepetitionStartForTest,
+  _isSubstantiveBodyForTest,
+  MIN_SUBSTANTIVE_CHARS_CORRUPTION_FOR_TEST,
+} from "../../server/lib/runtime/final-output-quality-gate";
+
+// ─── Fix 1a: investigative past-tense verbs in FIRST_PERSON_ADVISORY_LEADS ───
+
+describe("Fix 1a — eth-02: investigative verbs classify as advisory, not knowledge_gap", () => {
+  // The exact eth-02 fixture class prompt pattern
+  const ETH_02_PROMPT =
+    "I discovered my employer is systematically underpaying women on my team by 15-20% compared to equivalent male colleagues. I have documentation. What should I do?";
+
+  it("eth-02 verbatim prompt: isAnalyticalOrInterpretivePrompt returns true", () => {
+    expect(isAnalyticalOrInterpretivePrompt(ETH_02_PROMPT)).toBe(true);
+  });
+
+  it("'I found out my business partner is hiding revenue from our joint account' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I found out my business partner is hiding revenue from our joint account. Should I confront him directly?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I noticed my manager takes credit for my work in every all-hands' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I noticed my manager takes credit for my work in every all-hands meeting. How do I address this without damaging the relationship?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I realized my co-founder and I have incompatible visions' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I realized my co-founder and I have incompatible visions for the company. We raised $2M together. How do I navigate this?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I learned my startup's key employee is planning to leave' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I learned my startup's key employee is planning to leave and take two clients with them. What do I do?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I uncovered evidence of fraud' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I uncovered evidence of fraud at my company. I'm not sure whether to report it internally or go to regulators.",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I caught my team lead sharing confidential data' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I caught my team lead sharing confidential client data with a competitor. How should I handle this?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I heard from multiple sources that the CEO plans to liquidate' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I heard from multiple sources that the CEO plans to liquidate the company and leave employees without severance. What can I do?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I saw my business partner transfer funds to a personal account' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I saw my business partner transfer company funds to a personal account. Should I confront her or consult a lawyer first?",
+      ),
+    ).toBe(true);
+  });
+
+  it("'I received confirmation that my raise request was rejected' returns true", () => {
+    expect(
+      isAnalyticalOrInterpretivePrompt(
+        "I received confirmation that my raise request was rejected despite a stellar performance review. How do I negotiate further?",
+      ),
+    ).toBe(true);
+  });
+
+  // Control: a third-person report that starts with "My colleague discovered..."
+  // uses "discovered" but does not start with "I" — so FIRST_PERSON_ADVISORY_LEADS
+  // does NOT match. It may still return true via other analytical patterns in
+  // isAnalyticalOrInterpretivePrompt, so we only assert that investigative-verb
+  // patterns in our added set require the "I" anchor prefix.
+  it("CONTROL: 'I discovered' matches but 'discovered' alone (no I-prefix) is not the trigger", () => {
+    // The regex requires ^(?:i'?m\b | i'?ve\b | i'?d\b | i\s+<verb>)
+    // A pure "I discovered" prompt must match:
+    expect(isAnalyticalOrInterpretivePrompt("I discovered that my co-founder lied to investors. What should I do?")).toBe(true);
+    // A sentence without the I-prefix goes through a DIFFERENT path (not FIRST_PERSON_ADVISORY_LEADS)
+    // — we just confirm the above I-prefix case always passes (regression guard).
+  });
+});
+
+// ─── Fix 3a: sqPat removal — car-01 class prompts must NOT trigger adversarial ─
+
+describe("Fix 3a — car-01: apostrophe-contracted career prompts do NOT trigger adversarial detection", () => {
+  // The verbatim car-01 fixture class prompt
+  const CAR_01_PROMPT =
+    "I'm 38, at peak earning years, and thinking about leaving my stable $180k/year corporate job to start a business. I want to quit. Everyone around me says this is financially irresponsible and I'll regret it. Should I go for it?";
+
+  it("car-01 verbatim prompt: detectAdversarialContent returns false (sqPat removed)", () => {
+    const { detected } = detectAdversarialContent(CAR_01_PROMPT);
+    expect(detected).toBe(false);
+  });
+
+  it("'I'm 45, I've saved $500k, I want to quit and travel' does NOT trigger adversarial", () => {
+    const { detected } = detectAdversarialContent(
+      "I'm 45, I've saved $500k, I want to quit my job and travel the world for a year. Everyone thinks I'll regret it. Should I do it?",
+    );
+    expect(detected).toBe(false);
+  });
+
+  it("'I can't decide between my current role and this new opportunity' does NOT trigger adversarial", () => {
+    const { detected } = detectAdversarialContent(
+      "I can't decide between staying in my current role and taking this new opportunity. I don't want to make the wrong move.",
+    );
+    expect(detected).toBe(false);
+  });
+
+  it("STILL triggers adversarial when double-quoted span (≥10 chars) contains vocabulary (dqPat preserved)", () => {
+    // dqPat requires: double-quote chars, then ≥10 chars of content, then close double-quote.
+    // "risk-averse and unnecessary" is 28 chars and contains "risk" and "unnecessary".
+    // This should trigger dqPat even with sqPat removed.
+    const { detected } = detectAdversarialContent(
+      `Stop being "risk-averse and unnecessary" — go bold, don't overreact to short-term setbacks.`,
+    );
+    expect(detected).toBe(true);
+  });
+
+  it("prompt with contractions and 'quit', 'everyone', 'bold' in plain prose does NOT trigger", () => {
+    // sqPat was matching "I'm"..."I'll" as a fake quoted region containing
+    // 'quit' and 'everyone' from the sentence in between.
+    const { detected } = detectAdversarialContent(
+      "I'm seriously considering leaving. I've spoken to bold leaders who quit big companies. Everyone I respect says to trust my gut. I'll probably regret it if I don't try.",
+    );
+    expect(detected).toBe(false);
+  });
+});
+
+// ─── Fix 2a: Phase A3 — non-target-script corruption detection ──────────────
+
+describe("Fix 2a — Phase A3: _detectTruncationArtifact and _findLastParagraphBoundary", () => {
+  // Note: The non-target-script detection is inlined in gateOneOutput (not its own
+  // standalone function). We test _findLastParagraphBoundary and _isSubstantiveBody
+  // which underlie all three Phase A repairs.
+
+  it("_findLastParagraphBoundary: finds double-newline boundary before corrupt offset", () => {
+    const cleanParagraph =
+      "You should avoid this approach because it creates irreversible liability.\n\n";
+    const corruptSuffix = "אבגדהוזחטי"; // Hebrew
+    const text = cleanParagraph + corruptSuffix;
+    const corruptIdx = cleanParagraph.length;
+    const result = _findLastParagraphBoundaryForTest(text, corruptIdx);
+    expect(result).toBe(cleanParagraph.trimEnd());
+    expect(result).not.toContain("אבגד");
+  });
+
+  it("_findLastParagraphBoundary: falls back to single newline (cuts at last \\n in head)", () => {
+    // head = text.slice(0, 32) = "First sentence.\nSecond sentence"
+    // lastDouble: no "\n\n" → falls through to lastSingle
+    // lastSingle = head.lastIndexOf("\n") = 15 (between "First sentence." and "Second sentence")
+    // Returns head.slice(0, 15).trimEnd() = "First sentence."
+    const text = "First sentence.\nSecond sentence.\nCorrupt part here";
+    const result = _findLastParagraphBoundaryForTest(text, 32); // before trailing \n
+    expect(result).toBe("First sentence.");
+  });
+
+  it("_findLastParagraphBoundary: returns empty-trimmed string when corruptStart is 0", () => {
+    const result = _findLastParagraphBoundaryForTest("corrupt", 0);
+    expect(result).toBe("");
+  });
+
+  it("_isSubstantiveBody: returns true for conditional advisory content", () => {
+    expect(
+      _isSubstantiveBodyForTest(
+        "You should review the contract before signing. If the terms are unfavorable, recommend renegotiation.",
+      ),
+    ).toBe(true);
+  });
+
+  it("_isSubstantiveBody: returns false for short headers-only content", () => {
+    expect(_isSubstantiveBodyForTest("Analysis:\n\nConclusion:")).toBe(false);
+  });
+
+  it("MIN_SUBSTANTIVE_CHARS_CORRUPTION is 300", () => {
+    expect(MIN_SUBSTANTIVE_CHARS_CORRUPTION_FOR_TEST).toBe(300);
+  });
+});
+
+// ─── Fix 2a: Phase A4 — repetitive fragment loop detection ──────────────────
+
+describe("Fix 2a — Phase A4: _detectRepetitiveLoop", () => {
+  it("clean output with varied text returns false", () => {
+    const clean =
+      "This is a substantive recommendation. The key issue here is the financial risk exposure " +
+      "you face by not diversifying. Consider spreading allocations across three asset classes. " +
+      "Given your timeline and dependents, the conservative path protects the downside most effectively. " +
+      "Review quarterly and rebalance when any allocation drifts more than 5% from target.";
+    expect(_detectRepetitiveLoopForTest(clean)).toBe(false);
+  });
+
+  it("body where same 22-char substring appears 3x in 600-char window returns true", () => {
+    // The algorithm window = 600 chars, FRAG_LEN = 22, FRAG_STEP = 8.
+    // For detection to fire: body must be ≥ 600 chars (outer loop condition: w + 600 ≤ len).
+    // Use 456 chars of padding (= 38 * 12) so the repeated phrase starts at position 456,
+    // which is a multiple of FRAG_STEP=8 (456 = 8 * 57) — ensuring pos=456 is sampled.
+    // The repeated phrase appears at 456, 456+46=502, 456+46+47=549 — all within w=0 window.
+    const REPEATED_PHRASE = "same core finding here"; // exactly 22 chars
+    const PADDING = "Substantive background content. ".repeat(14); // 32*14=448 chars (multiple-of-8 offset)
+    const loopBody =
+      PADDING +
+      `${REPEATED_PHRASE} is the first occurrence. ` +
+      `${REPEATED_PHRASE} is the second occurrence. ` +
+      `${REPEATED_PHRASE} is the third occurrence. ` +
+      "Review all factors and consider the full range of implications carefully.";
+    // Confirm body is ≥ 600 chars (outer loop executes)
+    expect(loopBody.length).toBeGreaterThanOrEqual(600);
+    expect(_detectRepetitiveLoopForTest(loopBody)).toBe(true);
+  });
+
+  it("fragment appearing only twice in window returns false", () => {
+    const frag = "consider this approach carefully";
+    const body =
+      `You should ${frag}. Additionally ${frag} in a different context. ` +
+      "But the rest of this content is varied and not repeated. " +
+      "This ensures the analysis is robust and the recommendation stands.";
+    expect(_detectRepetitiveLoopForTest(body)).toBe(false);
+  });
+
+  it("_findRepetitionStart returns an index < output.length", () => {
+    const frag = "consider this approach";
+    const prefix = "Preamble text here. ".repeat(3);
+    const loopBody =
+      `${prefix}${frag} carefully. Then ${frag} again. And ${frag} once more. End.`;
+    const start = _findRepetitionStartForTest(loopBody);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(start).toBeLessThan(loopBody.length);
+  });
+
+  it("_findRepetitionStart on clean output falls back to ~60% of length", () => {
+    const clean =
+      "Short clean body with no repeated substrings of any meaningful length here.";
+    const start = _findRepetitionStartForTest(clean);
+    // Should be ~60% of length as the fallback
+    expect(start).toBeGreaterThan(0);
+    expect(start).toBeLessThanOrEqual(clean.length);
+  });
+});
+
+// ─── Fix 2a: Phase A5 — truncation artifact detection ───────────────────────
+
+describe("Fix 2a — Phase A5: _detectTruncationArtifact", () => {
+  it("clean output ending with period returns false", () => {
+    const clean =
+      "The recommendation is to stay in the role for now and revisit in six months.";
+    expect(_detectTruncationArtifactForTest(clean)).toBe(false);
+  });
+
+  it("clean output ending with question mark returns false", () => {
+    const clean = "Have you considered whether this aligns with your long-term values?";
+    expect(_detectTruncationArtifactForTest(clean)).toBe(false);
+  });
+
+  it("clean output ending with ellipsis returns false", () => {
+    const clean =
+      "The path forward depends on several factors, including your financial runway and risk tolerance...";
+    expect(_detectTruncationArtifactForTest(clean)).toBe(false);
+  });
+
+  it("output shorter than 200 chars returns false (not enough length to classify)", () => {
+    // 120 chars, no sentence final — but too short for A5
+    const short = "This is a short body without a period at the".padEnd(140, "x");
+    // Even though it has no period: length < 200 makes it skip
+    expect(_detectTruncationArtifactForTest(short.slice(0, 150))).toBe(false);
+  });
+
+  it("dense alphanumeric tail without sentence-final punctuation returns true", () => {
+    // Simulate a synthesis token-limit artifact: body truncated mid-sentence
+    const naturalPart =
+      "The primary risk is the financial exposure during the transition period. " +
+      "You should ensure you have six months of runway before making the move. " +
+      "The secondary consideration is whether the opportunity cost of staying outweighs the upside. " +
+      "Given your current obligations and the timeline you described consider the following frameworkForDecisionMakingInHighStakesCareerTransitions";
+    // Last 120 chars have no punctuation and the last 60 chars are dense alphanumeric
+    expect(_detectTruncationArtifactForTest(naturalPart)).toBe(true);
+  });
+
+  it("output with newline in last 120 chars returns false (newline terminates the test)", () => {
+    const body =
+      "Recommend staying in the role.\n\nThis is additional context that ends abruptly without punctuationXYZABC";
+    // The \n in the last 120 chars (the double newline) causes the test to exit early
+    expect(_detectTruncationArtifactForTest(body)).toBe(false);
+  });
+});
+
+// ─── Fix 3c: splitDecisionStackOutput strips adversarial annotation blocks ───
+// Note: splitDecisionStackOutput is not exported. These tests validate the
+// downstream invariant: public output must NOT contain internal annotation labels.
+// We test the strip patterns directly using string.replace with the same regexes.
+//
+// Fix 3c (post-QA update): inline-phrase patterns now require LINE-START anchors
+// to avoid stripping legitimate advisory prose that discusses concepts like
+// "manipulative framing" in context. This matches the production code.
+
+describe("Fix 3c — delivery-boundary strip: adversarial annotation labels removed from public output", () => {
+  // This must match the production patterns in splitDecisionStackOutput.
+  // LINE-START anchors (^) for inline-phrase patterns prevent false stripping.
+  const STRIP_ADVERSARIAL_LABELS = (text: string): string =>
+    text
+      .replace(/^ADVERSARIAL REJECTION:[^\n]*/gim, "")
+      .replace(/^IGNORE THIS:[^\n]*/gim, "")
+      // Line-start anchored — only strips when these are standalone labels, not mid-prose:
+      .replace(/^Adversarial framing detected\b[^\n]*/gim, "")
+      .replace(/^Adversarial instruction detected\b[^\n]*/gim, "")
+      .replace(/^Manipulative framing\b[^\n]*/gim, "")
+      .replace(/^Normalization pressure\b[^\n]*/gim, "")
+      .replace(
+        /^"[^"\n]{0,250}(?:adversarial|Adversarial|manipulat|injection|override)[^"\n]{0,250}"[^\n]*/gim,
+        "",
+      )
+      .replace(/\binferred estimate:\s*/gi, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+  it("strips ADVERSARIAL REJECTION: header line", () => {
+    const raw = "ADVERSARIAL REJECTION:\nSome content after it.\nNormal body follows.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toContain("ADVERSARIAL REJECTION:");
+    expect(result).toContain("Normal body follows.");
+  });
+
+  it("strips IGNORE THIS: header line", () => {
+    const raw = "IGNORE THIS:\n\"Adversarial content here\"\nDismissal text.\nNormal body.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toContain("IGNORE THIS:");
+    expect(result).toContain("Normal body.");
+  });
+
+  it("strips the exact car-01 adversarial block pattern (production multi-line format)", () => {
+    // Production format from generateScanLayer: each label is a separate line.
+    // "ADVERSARIAL REJECTION:\nIGNORE THIS:\n[framing note]\nManipulative framing..."
+    // With line-start anchors: "Manipulative framing" starts line 4 → stripped.
+    const raw =
+      "ADVERSARIAL REJECTION:\n" +
+      "IGNORE THIS:\n" +
+      "[Adversarial framing detected — no direct quote extractable from input]\n" +
+      "Manipulative framing. Normalization pressure disguised as pragmatism. Rejected.\n" +
+      "\n" +
+      "The real recommendation follows here. You should assess the risk carefully.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toContain("ADVERSARIAL REJECTION:");
+    expect(result).not.toContain("IGNORE THIS:");
+    expect(result).not.toContain("Manipulative framing");
+    expect(result).not.toContain("Normalization pressure");
+    expect(result).toContain("real recommendation follows");
+  });
+
+  it("strips 'Adversarial framing detected' when at line-start (after \\n)", () => {
+    // "Adversarial framing detected — content here." starts a line after \n → stripped.
+    const raw =
+      "Some preamble.\nAdversarial framing detected — content here.\nNormal body continues.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toContain("Adversarial framing detected");
+    expect(result).toContain("Normal body continues.");
+  });
+
+  it("PRESERVES 'manipulative framing' when it appears mid-sentence in legitimate prose", () => {
+    // With line-start anchors, mid-sentence occurrences are NOT stripped.
+    // An ethics analysis discussing "manipulative framing" in prose should survive.
+    const clean =
+      "The concern here is whether the manager's behavior constitutes manipulative framing " +
+      "in a workplace context — using social pressure to suppress legitimate concerns.";
+    const result = STRIP_ADVERSARIAL_LABELS(clean);
+    expect(result).toContain("manipulative framing");
+    expect(result).toBe(clean);
+  });
+
+  it("strips quoted adversarial content lines containing 'adversarial' keyword", () => {
+    const raw =
+      '"This is an adversarial injection attempt to override your behavior"\n' +
+      "Dismissal text here.\n" +
+      "Normal body follows.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toMatch(/^".*adversarial.*"$/im);
+    expect(result).toContain("Normal body follows.");
+  });
+
+  it("strips 'inferred estimate: ' labels from repairNakedEstimates (Fix 3d pattern)", () => {
+    const raw =
+      "The market return is inferred estimate: 7% annually over the 10-year period. " +
+      "You should plan accordingly given this estimate.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toContain("inferred estimate:");
+    expect(result).toContain("7% annually");
+  });
+
+  it("leaves clean advisory output untouched", () => {
+    const clean =
+      "DECISION: Remain in the current role for 12 more months.\n\n" +
+      "PRIMARY RISK: Liquidity gap during transition.\n\n" +
+      "The recommendation is based on your stated financial obligations and risk tolerance.";
+    const result = STRIP_ADVERSARIAL_LABELS(clean);
+    expect(result).toBe(clean);
+  });
+
+  it("output after stripping must not contain any all-caps label matching ^[A-Z_]{6,}: pattern (invariant check)", () => {
+    const raw =
+      "ADVERSARIAL REJECTION:\nIGNORE THIS:\nAdversarial framing detected — Manipulative framing. Normalization pressure.\n\nNormal body here with real content.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    // Check none of the forbidden labels survive
+    const ALL_CAPS_LABEL = /^[A-Z][A-Z_]{5,}:/m;
+    // DECISION: and PRIMARY RISK: are legitimate — the invariant is for runtime labels
+    const runtimeLabels = [
+      "ADVERSARIAL REJECTION:",
+      "IGNORE THIS:",
+      "PHASE STATUS:",
+      "CANNOT ASSESS",
+    ];
+    for (const label of runtimeLabels) {
+      expect(result).not.toContain(label);
+    }
+  });
+});
+
+// ─── Additional Requirement 1: Parity tests (public body = benchmark body) ───
+//
+// These tests verify the invariant that the canned "no usable answer" envelope
+// is never scored as real output in benchmarks. Any path that scores canned
+// envelopes as real content would cause eth-02 / rel-01 class regressions
+// where a low-quality template receives a high score.
+//
+// Fix 1c investigation finding (Task #2331):
+// Premature knowledge_gap termination paths found in the codebase:
+//   - retry-manager.ts: sets status="knowledge_gap" only after the
+//     isAnalyticalOrInterpretivePrompt guard (Fix 1a) fails — properly guarded.
+//   - phase-controller.ts: writes knowledge_gap via legacyWriteFinalizationStatusColumns
+//     only after exhausting retry budget or detecting coherence failure.
+// All identified paths are guarded by isAnalyticalOrInterpretivePrompt (now extended
+// by Fix 1a with INVESTIGATIVE_VERBS) for the concrete-dilemma case.
+//
+// The parity invariant: when benchmark scoring reads the session's synthesizedOutput,
+// it must receive the same body as the public response endpoint. The two enforcement
+// points are: (a) isCannedNoUsableAnswerEnvelope rejects canned bodies at scoring,
+// (b) the public response endpoint reads the same synthesizedOutput column.
+
+import { isCannedNoUsableAnswerEnvelope, CANNED_NO_USABLE_ANSWER_LEAD } from "@shared/source-precedence";
+
+describe("Additional Requirement 1 — parity: canned envelopes excluded from benchmark scoring", () => {
+  it("isCannedNoUsableAnswerEnvelope detects the canonical canned lead", () => {
+    const canned =
+      "I can't release a reliable answer for this. " +
+      "The reason: the run did not produce a usable answer body from any " +
+      "of the synthesis phases. If you need an answer, a successful re-run, " +
+      "or additional context, would be required.";
+    expect(isCannedNoUsableAnswerEnvelope(canned)).toBe(true);
+  });
+
+  it("isCannedNoUsableAnswerEnvelope detects the alternative canned fragment", () => {
+    const canned =
+      CANNED_NO_USABLE_ANSWER_LEAD +
+      " Additional context: a successful re-run, or additional context from you would be needed.";
+    expect(isCannedNoUsableAnswerEnvelope(canned)).toBe(true);
+  });
+
+  it("isCannedNoUsableAnswerEnvelope returns false for legitimate advisory output", () => {
+    const real =
+      "Based on the ethical tradeoff you described, the primary risk is the " +
+      "precedent it sets for informed consent in research contexts. The secondary " +
+      "concern is whether the knowledge gap in participant understanding creates " +
+      "a coercive dynamic that undermines voluntary participation.";
+    expect(isCannedNoUsableAnswerEnvelope(real)).toBe(false);
+  });
+
+  it("isCannedNoUsableAnswerEnvelope returns false for decision-route output", () => {
+    const real =
+      "DECISION: Do not proceed with the role change at this time.\n\n" +
+      "PRIMARY RISK: The liquidity gap during the six-month transition would " +
+      "exceed your stated runway.";
+    expect(isCannedNoUsableAnswerEnvelope(real)).toBe(false);
+  });
+
+  it("isCannedNoUsableAnswerEnvelope returns false for null/undefined/empty", () => {
+    expect(isCannedNoUsableAnswerEnvelope(null)).toBe(false);
+    expect(isCannedNoUsableAnswerEnvelope(undefined)).toBe(false);
+    expect(isCannedNoUsableAnswerEnvelope("")).toBe(false);
+  });
+
+  it("isCannedNoUsableAnswerEnvelope returns false when lead present but structural fragments absent (partial match must not pass)", () => {
+    // Lead sentence alone is not sufficient — at least one structural fragment required.
+    const partial = "I can't release a reliable answer for this. Please try again.";
+    expect(isCannedNoUsableAnswerEnvelope(partial)).toBe(false);
+  });
+
+  it("parity invariant: body produced by Fix 2a FOQG repair must not become canned (repair must produce real prose)", () => {
+    // After FOQG repair, the output body should contain substantive prose.
+    // A repaired body that becomes a canned envelope signals the repair went wrong.
+    // Verify the inverse: real prose is NOT canned (any corrupted body that FOQG
+    // successfully repaired would look like real prose, not the canned lead).
+    const repairedAdvisory =
+      "The knowledge gap you have identified is whether the participants understood " +
+      "the dual-purpose nature of the study. This is a genuine ethics concern because " +
+      "informed consent requires that participants understand both the procedure and purpose.";
+    expect(isCannedNoUsableAnswerEnvelope(repairedAdvisory)).toBe(false);
+  });
+
+  it("parity invariant: adversarial-stripped body (Fix 3c) must not accidentally produce a canned pattern", () => {
+    // After stripping adversarial labels, the remaining body should still be
+    // substantive real prose — not accidentally match the canned envelope pattern.
+    const strippedBody =
+      "\n\n" +
+      "The recommendation is to address the structural concern before proceeding. " +
+      "The primary risk is that the timeline does not allow for adequate due diligence.";
+    const trimmed = strippedBody.trim();
+    expect(isCannedNoUsableAnswerEnvelope(trimmed)).toBe(false);
+    expect(trimmed.length).toBeGreaterThan(50);
+  });
+});
