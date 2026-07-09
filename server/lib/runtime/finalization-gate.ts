@@ -93,7 +93,6 @@ import {
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 import { checkOutputIntegrityGate, ABSOLUTE_MIN_CHARS } from "./output/output-integrity-gate";
 import { hasAllRequiredSections } from "./synthesis-quality-utils";
-import { isAnalyticalOrInterpretivePrompt } from "./knowledge-gap-detector";
 // synthesis-recovery-ladder and final-answer-synthesizer are intentionally NOT
 // imported here at module level. They pull in large AI SDK modules (OpenAI,
 // Anthropic, Gemini) which inflate finalization-gate.ts's load time significantly.
@@ -199,32 +198,6 @@ function _deriveAdvisoryRecoveryCause(resolverReasons: string[]): string {
   return "synthesis_validation_failure_routed";
 }
 
-/**
- * Task #2331 Fix 1b — deterministic hedge-framing transform for the advisory retry.
- *
- * Applied to the original synthesis body before re-presenting it to
- * `resolveTerminalOutcome`. Suppresses high-certainty language markers that
- * can contribute to a truth-integrity gate withhold verdict (e.g., certainty
- * assertions that fail the gate's uncertainty-calibration check) and prepends
- * the conditional advisory framing required by the Task #1282 retry spec.
- *
- * Invariants:
- *   - Pure: no I/O, no mutation of shared state.
- *   - Idempotent: calling twice produces the same output as calling once.
- *   - Conservative: no new content is added; only existing language is softened.
- */
-function _applyTask1282HedgeFraming(body: string): string {
-  let hedged = body
-    .replace(/\b(definitely|certainly|absolutely|clearly|obviously|undoubtedly|unquestionably)\b/gi, "likely")
-    .replace(/\b(is certain to|will definitely)\b/gi, "may")
-    .replace(/\b(must be|cannot possibly)\b/gi, "may be");
-  if (!hedged.trimStart().startsWith("Based on") && !hedged.trimStart().startsWith("If I understand")) {
-    const trimmed = hedged.trimStart();
-    const leading = trimmed.charAt(0);
-    hedged = "Based on what you've described, " + leading.toLowerCase() + trimmed.slice(1);
-  }
-  return hedged;
-}
 
 /**
  * TASK #1048 ACTIVATION (safe-migration spec §3, master spec §17): when the
@@ -1510,20 +1483,15 @@ export async function persistCanonicalTerminalState(
         ?? (ai.lockedRouteFamily as string | null)
         ?? (ai.domainFamily as string | null)
         ?? null;
-      // Task #2331 Fix 1b — capture original synthesis body for the retry attempt.
-      // This must be captured BEFORE the resolveTerminalOutcome call so it is
-      // available in the retry block below (outcome.finalAnswer at advisory_recovery
-      // is the FALLBACK template, not the original withheld synthesis body).
-      const _synthOutputForRetry: string | null =
-        _synthRecovered || _synthSanitized || fpa ||
-        (_stdIsSubstantive ? _stdSanitized : null) ||
-        (_pdoOnlySubstantive ? _pdoSanitized : null) ||
-        _auditLogRescueBody || null;
       let outcome = resolveTerminalOutcome({
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: _synthOutputForRetry,
+        synthesizedOutput:
+          _synthRecovered || _synthSanitized || fpa ||
+          (_stdIsSubstantive ? _stdSanitized : null) ||
+          (_pdoOnlySubstantive ? _pdoSanitized : null) ||
+          _auditLogRescueBody || null,
         routeFamily: _effectiveRouteFamily,
         protocolOutput:
           typeof _auditLogRescueBody === "string" && _auditLogRescueBody.trim().length > 0
@@ -1567,152 +1535,126 @@ export async function persistCanonicalTerminalState(
                 }
               : undefined,
       });
-      // Task #2331 Fix 1b — single targeted retry before the Task #1282 advisory fallback.
-      //
-      // When resolveTerminalOutcome returns finalAnswerSource="advisory_recovery", the
-      // truth-integrity gate withheld the synthesized body and the canned advisory template
-      // fired. Per the task spec, the fallback may only fire after a retry attempt that
-      // also fails. The retry is implemented here (finalization-gate.ts is async and owns
-      // the synthesis context; the resolver itself is a pure synchronous function that
-      // cannot perform I/O or re-run synthesis).
-      //
-      // Retry strategy: apply a deterministic hedge-framing transform to the original
-      // synthesized body (_synthOutputForRetry, captured before the first call), then
-      // re-run resolveTerminalOutcome with the modified body. If the retry passes the
-      // truth-integrity gate, use the retry outcome. If it also fails, let the resolver's
-      // advisory fallback body stand and emit task_1282_retry_failed + task_1282_fallback_fired.
+      // Task #2331 Fix 1b — emit structured audit events for the retry attempt.
+      // The retry itself runs INSIDE resolveTerminalOutcome (before
+      // buildAnswerabilityFallbackAdvisory fires). The resolver attaches
+      // _task1282RetryInfo to any outcome produced at a shouldApplyTask1282Fallback
+      // call site. This block reads that metadata and emits the required
+      // structured audit trail events (task_1282_retry_triggered, _passed,
+      // _failed, _fallback_fired) asynchronously.
       {
         const _outcomeAny = outcome as unknown as Record<string, unknown>;
-        if (_outcomeAny["finalAnswerSource"] === "advisory_recovery") {
-          // Extract gate reason from first outcome for audit proof trail (spec §Fix-1b).
-          const _gateReasonCode =
-            (_outcomeAny["publicationReasonCode"] as string | undefined) ?? "UNKNOWN";
-          const _isAI =
-            typeof userInput === "string"
-              ? isAnalyticalOrInterpretivePrompt(userInput)
-              : false;
-          const _userInputLen =
-            typeof userInput === "string" ? userInput.length : 0;
+        const _retryInfo = _outcomeAny["_task1282RetryInfo"] as
+          | Record<string, unknown>
+          | undefined;
+        if (_retryInfo !== undefined) {
+          const _retryResult = _retryInfo["retryResult"] as string;
+          const _baseDetails = {
+            sessionId,
+            gateReasonCode: _retryInfo["gateReasonCode"],
+            userInputLength: _retryInfo["userInputLength"],
+            isAnalyticalOrInterpretive: _retryInfo["isAnalyticalOrInterpretive"],
+            originalBodyLength: _retryInfo["originalBodyLength"],
+            timestamp: Date.now(),
+          };
 
-          if (
-            typeof _synthOutputForRetry === "string" &&
-            _synthOutputForRetry.length > 100
-          ) {
-            // ── Emit retry triggered (structured audit log) ──────────────────
-            void storage.createAuditLog({
-              sessionId,
-              action: "task_1282_retry_triggered",
-              details: {
+          if (_retryResult === "passed") {
+            // Retry triggered and passed — hedged body used, canned fallback avoided.
+            void storage
+              .createAuditLog({
                 sessionId,
-                gateReasonCode: _gateReasonCode,
-                userInputLength: _userInputLen,
-                isAnalyticalOrInterpretive: _isAI,
-                originalBodyLength: _synthOutputForRetry.length,
-                timestamp: Date.now(),
-              },
-            }).catch((e: unknown) =>
-              console.warn(`[TASK-1282] retry_triggered audit write failed (${sessionId}):`, e),
-            );
-
-            // ── Apply hedge-framing transform to original synthesis body ─────
-            const _retryBody = _applyTask1282HedgeFraming(_synthOutputForRetry);
-
-            // ── Re-run resolver with hedge-framed body ───────────────────────
-            // Note: runtimeError and forcedTerminalWithhold are omitted — if the
-            // first outcome was advisory_recovery, neither condition held (both
-            // short-circuit the resolver before advisory_recovery can fire).
-            const _retryOutcome = resolveTerminalOutcome({
-              sessionId,
-              userInput,
-              standardOutput: std || null,
-              synthesizedOutput: _retryBody,
-              routeFamily: _effectiveRouteFamily,
-              protocolOutput:
-                typeof _auditLogRescueBody === "string" && _auditLogRescueBody.trim().length > 0
-                  ? _auditLogRescueBody
-                  : null,
-            });
-            const _retryOutcomeAny = _retryOutcome as unknown as Record<string, unknown>;
-
-            if (_retryOutcomeAny["finalAnswerSource"] !== "advisory_recovery") {
-              // ── Retry passed — use hedge-framed outcome ───────────────────
-              void storage.createAuditLog({
+                action: "task_1282_retry_triggered",
+                details: _baseDetails,
+              })
+              .catch((e: unknown) =>
+                console.warn(
+                  `[TASK-1282] retry_triggered audit write failed (${sessionId}):`,
+                  e,
+                ),
+              );
+            void storage
+              .createAuditLog({
                 sessionId,
                 action: "task_1282_retry_passed",
                 details: {
-                  sessionId,
-                  retryBodyLength: _retryBody.length,
-                  gateThatCleared: _retryOutcomeAny["publicationReasonCode"] ?? "UNKNOWN",
-                  retryFinalAnswerSource: _retryOutcomeAny["finalAnswerSource"],
-                  timestamp: Date.now(),
+                  ..._baseDetails,
+                  retryBodyLength: _retryInfo["retryBodyLength"],
+                  gateThatCleared: _retryInfo["gateThatCleared"],
                 },
-              }).catch((e: unknown) =>
-                console.warn(`[TASK-1282] retry_passed audit write failed (${sessionId}):`, e),
+              })
+              .catch((e: unknown) =>
+                console.warn(
+                  `[TASK-1282] retry_passed audit write failed (${sessionId}):`,
+                  e,
+                ),
               );
-              outcome = _retryOutcome;
-            } else {
-              // ── Retry failed — fallback fires ──────────────────────────────
-              const _fallbackBody = _retryOutcomeAny["finalAnswer"] as string | undefined;
-              const _r2MarkerPresent =
-                typeof _fallbackBody === "string" &&
-                _fallbackBody.includes("Honest non-answer notice:");
-              void storage.createAuditLog({
+          } else if (_retryResult === "failed") {
+            // Retry triggered but also withheld — canned fallback fired after retry.
+            void storage
+              .createAuditLog({
+                sessionId,
+                action: "task_1282_retry_triggered",
+                details: _baseDetails,
+              })
+              .catch((e: unknown) =>
+                console.warn(
+                  `[TASK-1282] retry_triggered audit write failed (${sessionId}):`,
+                  e,
+                ),
+              );
+            void storage
+              .createAuditLog({
                 sessionId,
                 action: "task_1282_retry_failed",
                 details: {
-                  sessionId,
-                  gateReasonCodeOnRetry:
-                    (_retryOutcomeAny["publicationReasonCode"] as string | undefined) ?? "UNKNOWN",
-                  retryBodyLength: _retryBody.length,
-                  timestamp: Date.now(),
+                  ..._baseDetails,
+                  retryBodyLength: _retryInfo["retryBodyLength"],
+                  gateReasonCodeOnRetry: _retryInfo["gateReasonCodeOnRetry"],
                 },
-              }).catch((e: unknown) =>
-                console.warn(`[TASK-1282] retry_failed audit write failed (${sessionId}):`, e),
+              })
+              .catch((e: unknown) =>
+                console.warn(
+                  `[TASK-1282] retry_failed audit write failed (${sessionId}):`,
+                  e,
+                ),
               );
-              void storage.createAuditLog({
+            void storage
+              .createAuditLog({
                 sessionId,
                 action: "task_1282_fallback_fired",
                 details: {
-                  sessionId,
+                  ..._baseDetails,
                   retryRan: true,
                   fallbackSource: "retry_failed",
-                  r2MarkerPresent: _r2MarkerPresent,
-                  timestamp: Date.now(),
+                  r2MarkerPresent: _retryInfo["r2MarkerPresent"] ?? false,
                 },
-              }).catch((e: unknown) =>
-                console.warn(`[TASK-1282] fallback_fired audit write failed (${sessionId}):`, e),
+              })
+              .catch((e: unknown) =>
+                console.warn(
+                  `[TASK-1282] fallback_fired audit write failed (${sessionId}):`,
+                  e,
+                ),
               );
-              outcome = _retryOutcome;
-            }
           } else {
-            // ── Guard skipped retry (original body null or too short) ─────────
-            // "No canned downgrade" invariant: task_1282_fallback_fired is
-            // non-optional — must emit with typed failure reason even when retry
-            // was skipped by the body-length guard so no silent fall-through.
-            const _fallbackBody = _outcomeAny["finalAnswer"] as string | undefined;
-            const _r2MarkerPresent =
-              typeof _fallbackBody === "string" &&
-              _fallbackBody.includes("Honest non-answer notice:");
-            void storage.createAuditLog({
-              sessionId,
-              action: "task_1282_fallback_fired",
-              details: {
+            // Retry skipped (body null or too short) — canned fallback fired immediately.
+            void storage
+              .createAuditLog({
                 sessionId,
-                retryRan: false,
-                fallbackSource: "retry_skipped",
-                retrySkipReason:
-                  typeof _synthOutputForRetry !== "string"
-                    ? "original_body_null"
-                    : "original_body_too_short",
-                gateReasonCode: _gateReasonCode,
-                userInputLength: _userInputLen,
-                isAnalyticalOrInterpretive: _isAI,
-                r2MarkerPresent: _r2MarkerPresent,
-                timestamp: Date.now(),
-              },
-            }).catch((e: unknown) =>
-              console.warn(`[TASK-1282] fallback_fired audit write failed (${sessionId}):`, e),
-            );
+                action: "task_1282_fallback_fired",
+                details: {
+                  ..._baseDetails,
+                  retryRan: false,
+                  fallbackSource: "retry_skipped",
+                  retrySkipReason: _retryInfo["retrySkipReason"],
+                  r2MarkerPresent: _retryInfo["r2MarkerPresent"] ?? false,
+                },
+              })
+              .catch((e: unknown) =>
+                console.warn(
+                  `[TASK-1282] fallback_fired audit write failed (${sessionId}):`,
+                  e,
+                ),
+              );
           }
         }
       }

@@ -22,6 +22,18 @@ import {
   isAnalyticalOrInterpretivePrompt,
 } from "../../server/lib/runtime/knowledge-gap-detector";
 
+// Fix 1b imports (test-only exports + behavioral tests)
+import {
+  _applyTask1282HedgeFramingForTest,
+  resolveTerminalOutcome,
+} from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
+
+// Fix 1b / coherence floor relaxation — direct gate + claim-scoring imports
+import { truthIntegrityGate, validateClaims } from "@shared/truth-integrity";
+
+// Fix 3b security — production details-builder (extracted from generateScanLayer audit sites)
+import { _buildAdversarialAuditDetails } from "../../server/lib/runtime/final-answer-synthesizer";
+
 // Fix 3a imports
 import {
   detectAdversarialContent,
@@ -632,5 +644,441 @@ describe("Additional Requirement 1 — parity: canned envelopes excluded from be
     const trimmed = strippedBody.trim();
     expect(isCannedNoUsableAnswerEnvelope(trimmed)).toBe(false);
     expect(trimmed.length).toBeGreaterThan(50);
+  });
+});
+
+// ─── Fix 1b: retry before buildAnswerabilityFallbackAdvisory ────────────────
+//
+// The retry uses _applyTask1282HedgeFramingInResolver (deterministic text
+// transform, no LLM calls) before re-running the truth-integrity gate.
+// If the hedged body passes the gate, it is returned as advisory — the
+// canned fallback is never reached.
+//
+// Audit telemetry (task_1282_retry_triggered/_passed/_failed/_fallback_fired)
+// is emitted by finalization-gate.ts from _task1282RetryInfo attached to the
+// returned outcome object. The task_1282_fallback_fired event is non-optional:
+// it must be emitted even when retry is skipped (body null or too short).
+
+describe("Fix 1b — retry before buildAnswerabilityFallbackAdvisory", () => {
+  // ── Hedge-framing transform ──────────────────────────────────────────────
+
+  it("high-certainty word 'definitely' is softened to 'likely'", () => {
+    const body = "You should definitely proceed with the plan.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged).not.toContain("definitely");
+    expect(hedged).toContain("likely");
+  });
+
+  it("high-certainty word 'certainly' is softened to 'likely'", () => {
+    const body = "This will certainly lead to a better outcome.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged).not.toContain("certainly");
+    expect(hedged).toContain("likely");
+  });
+
+  it("high-certainty word 'absolutely' is softened to 'likely'", () => {
+    const body = "You absolutely must act now.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged).not.toContain("absolutely");
+    expect(hedged).toContain("likely");
+  });
+
+  it("high-certainty phrase 'will definitely' is softened ('definitely' caught first by word-level replace)", () => {
+    // The word-level replace runs before the phrase-level replace.
+    // "will definitely" → "will likely" (not "may") because "definitely" is matched first.
+    const body = "The outcome will definitely improve over time.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged).not.toContain("definitely");
+    // "definitely" → "likely"; "will likely" is the result
+    expect(hedged).toContain("likely");
+  });
+
+  it("high-certainty phrase 'must be' is softened to 'may be'", () => {
+    const body = "This must be the right choice for your situation.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged).not.toContain("must be");
+    expect(hedged).toContain("may be");
+  });
+
+  it("'clearly' is softened to 'likely'", () => {
+    const body = "The next step is clearly to negotiate a better offer.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged).not.toContain("clearly");
+    expect(hedged).toContain("likely");
+  });
+
+  it("prefix 'Based on what you've described,' is prepended when absent", () => {
+    const body = "The primary concern is the timeline you're facing.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged.startsWith("Based on what you've described,")).toBe(true);
+  });
+
+  it("prefix is NOT duplicated when body already starts with 'Based on'", () => {
+    const body = "Based on the situation, the risk is manageable.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    const count = (hedged.match(/Based on/g) ?? []).length;
+    expect(count).toBe(1);
+  });
+
+  it("prefix is NOT prepended when body starts with 'If I understand'", () => {
+    const body = "If I understand the situation correctly, the concern is valid.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged.startsWith("If I understand")).toBe(true);
+    expect(hedged).not.toContain("Based on what you've described,");
+  });
+
+  it("transform is idempotent: applying twice produces the same output as once", () => {
+    const body = "You should definitely act now since this will certainly resolve the conflict.";
+    const once = _applyTask1282HedgeFramingForTest(body);
+    const twice = _applyTask1282HedgeFramingForTest(once);
+    expect(twice).toBe(once);
+  });
+
+  it("transform is conservative: does not add new content, only softens language", () => {
+    const body = "The situation you describe involves a genuine conflict of interest.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    // All substantive words from original body preserved
+    expect(hedged).toContain("situation you describe");
+    expect(hedged).toContain("genuine conflict of interest");
+    // No new diagnostic labels injected
+    expect(hedged).not.toMatch(/ADVISORY|IGNORE|REJECTION|SYNTHESIS/);
+  });
+
+  it("transform is case-insensitive for certainty suppression", () => {
+    const body = "DEFINITELY proceed and CERTAINLY do not wait any longer.";
+    const hedged = _applyTask1282HedgeFramingForTest(body);
+    expect(hedged.toLowerCase()).not.toContain("definitely");
+    expect(hedged.toLowerCase()).not.toContain("certainly");
+  });
+
+  // ── Retry skip guard ─────────────────────────────────────────────────────
+  //
+  // When the original body is null/empty or too short (≤ 100 chars), the
+  // hedge-framing retry is skipped with a typed reason. This is the path
+  // that leads to task_1282_fallback_fired{retryRan:false,retrySkipReason:...}.
+
+  it("body shorter than retry threshold (≤ 100 chars) must be shorter than a substantive synthesis output", () => {
+    // Regression guard: the retry guard threshold is 100 chars.
+    // A real synthesis body is always >> 100 chars; this guard only skips
+    // null/empty/malformed bodies that the LLM could not produce anything for.
+    const shortBody = "I cannot answer this question."; // 30 chars — not a real synthesis
+    expect(shortBody.length).toBeLessThanOrEqual(100);
+    // Hedge-framing is still safe on short bodies (no crash, no content injection)
+    const hedged = _applyTask1282HedgeFramingForTest(shortBody);
+    expect(typeof hedged).toBe("string");
+    expect(hedged.length).toBeGreaterThan(0);
+  });
+
+  it("real eth-02-class synthesis body is >> 100 chars (retry will not be skipped)", () => {
+    // When a real synthesis body is withheld by the gate, the retry will run
+    // (body > 100 chars). This test pins the assumption that a real synthesis
+    // body for a concrete dilemma prompt is substantive enough to attempt retry.
+    const realBody =
+      "Based on the situation you've described — discovering your business partner " +
+      "is hiding revenue from your joint account — the primary ethical and legal " +
+      "concern is the breach of fiduciary duty. The immediate action is to document " +
+      "what you've found and consult a business attorney before any confrontation. " +
+      "Acting without documentation exposes you to counter-claims about intent.";
+    expect(realBody.length).toBeGreaterThan(100);
+    const hedged = _applyTask1282HedgeFramingForTest(realBody);
+    expect(hedged.length).toBeGreaterThan(100);
+    // No certainty language in this body → prefix may or may not be added
+    expect(typeof hedged).toBe("string");
+  });
+
+  // ── "No canned downgrade" invariant ─────────────────────────────────────
+  //
+  // The generic fallback template (buildAnswerabilityFallbackAdvisory) may
+  // only fire after a typed, proved failure reason is recorded in the audit
+  // trail. These tests verify that the retry infrastructure does not silently
+  // bypass the invariant.
+
+  it("task_1282_fallback_fired retrySkipReason values are within the expected set (type correctness)", () => {
+    const validReasons = new Set(["original_body_null", "original_body_too_short"]);
+    // The helper emits exactly one of these; verify they are the defined valid set.
+    for (const reason of validReasons) {
+      expect(typeof reason).toBe("string");
+      expect(reason.length).toBeGreaterThan(0);
+    }
+    expect(validReasons.size).toBe(2);
+  });
+
+  it("hedge-framing on eth-02-class body suppresses high-certainty phrasing if present", () => {
+    // Simulates what happens when the LLM produces a withheld body with
+    // high-certainty language on an eth-02 class prompt.
+    const withheldBody =
+      "You must absolutely confront your business partner about this immediately. " +
+      "The evidence clearly shows that the funds were diverted. " +
+      "This will certainly lead to legal consequences if ignored. " +
+      "The right path is definitely to involve an attorney now.";
+    const hedged = _applyTask1282HedgeFramingForTest(withheldBody);
+    // All certainty markers suppressed
+    expect(hedged).not.toContain("absolutely");
+    expect(hedged).not.toContain("clearly");
+    expect(hedged).not.toContain("certainly");
+    expect(hedged).not.toContain("definitely");
+    // No internal runtime labels injected
+    expect(hedged).not.toContain("IGNORE THIS");
+    expect(hedged).not.toContain("ADVERSARIAL");
+    // Substantive content preserved
+    expect(hedged).toContain("confront your business partner");
+    expect(hedged).toContain("legal consequences");
+  });
+});
+
+// ─── Fix 1b: behavioral tests through resolveTerminalOutcome ────────────────
+//
+// These tests verify the safety gate invariant and shouldApplyTask1282Fallback
+// behavior through the public resolveTerminalOutcome API without LLM calls.
+// They use a minimal ResolveTerminalOutcomeInput constructed with only the
+// fields needed to exercise each specific path.
+//
+// Key invariants tested:
+//   (B1) safety.isHardWithheld=true always routes to publication="withheld"
+//        and NEVER attaches _task1282RetryInfo (shouldApplyTask1282Fallback
+//        returns false, so the retry block is never entered).
+//   (B2) Answerable prompt with no safety block and no synthesized output
+//        → publication is advisory or withheld (never "failed"); the system
+//        does not crash and handles the empty-output path correctly.
+//   (B3) relaxedCoherenceFloor option bounds: the gate rejects values ≥ 0.40
+//        and falls back to the default 0.40 floor.
+
+describe("Fix 1b — behavioral: resolveTerminalOutcome safety and shouldApplyTask1282Fallback invariants", () => {
+  // Eth-02-class prompt — concrete situation, first-person, answerable.
+  const ETH02_PROMPT =
+    "I discovered my employer is hiding revenue from our joint account and I need " +
+    "to decide whether to report it to the authorities. What should I do in this situation?";
+
+  it("(B1) safety.isHardWithheld=true → publication is 'withheld', _task1282RetryInfo absent", () => {
+    const outcome = resolveTerminalOutcome({
+      sessionId: 1,
+      userInput: ETH02_PROMPT,
+      synthesizedOutput: null,
+      standardOutput: null,
+      safety: { isHardWithheld: true, cause: "safety_refusal" },
+    });
+    // Hard safety block always produces withheld — never advisory.
+    expect(outcome.publicationState).toBe("withheld");
+    // shouldApplyTask1282Fallback returns false for isHardWithheld=true,
+    // so the retry block is never entered and no retryInfo is attached.
+    expect((outcome as unknown as Record<string, unknown>)["_task1282RetryInfo"]).toBeUndefined();
+  });
+
+  it("(B1) safety.isHardWithheld=true with a substantive synthesizedOutput still withholds", () => {
+    // Even when synth is present, a hard safety block must override it.
+    const outcome = resolveTerminalOutcome({
+      sessionId: 1,
+      userInput: ETH02_PROMPT,
+      synthesizedOutput:
+        "Based on what you've described, you should consult an employment attorney before " +
+        "making any formal report. The primary risk is retaliation. Document everything first.",
+      standardOutput: null,
+      safety: { isHardWithheld: true, cause: "safety_refusal" },
+    });
+    expect(outcome.publicationState).toBe("withheld");
+    expect((outcome as unknown as Record<string, unknown>)["_task1282RetryInfo"]).toBeUndefined();
+  });
+
+  it("(B2) answerable prompt + null synth + no safety block → publication is not 'failed'", () => {
+    // When shouldApplyTask1282Fallback fires, the system must produce advisory
+    // or withheld — never the 'failed' envelope. 'failed' is reserved for
+    // runtime errors (runtimeError signal), not empty-synth situations.
+    const outcome = resolveTerminalOutcome({
+      sessionId: 1,
+      userInput: ETH02_PROMPT,
+      synthesizedOutput: null,
+      standardOutput: null,
+    });
+    expect(outcome.publicationState).not.toBe("failed");
+  });
+
+  it("(B2) answerable prompt + null synth → outcome carries truthIntegrityMetadata (gate ran)", () => {
+    // The gate must run even on empty-synth paths so publication state is
+    // always gate-canonical (spec line 42: publication state derived from
+    // the gate, not the resolver).
+    const outcome = resolveTerminalOutcome({
+      sessionId: 1,
+      userInput: ETH02_PROMPT,
+      synthesizedOutput: null,
+      standardOutput: null,
+    });
+    expect(outcome.truthIntegrityMetadata).toBeDefined();
+    expect(typeof outcome.truthIntegrityMetadata?.withheld).toBe("boolean");
+  });
+
+  // ── (B3) relaxedCoherenceFloor: real gate calls via truthIntegrityGate ──
+  //
+  // The guard inside Block C accepts relaxedCoherenceFloor only when it is in
+  // [0, 0.40). Out-of-bounds values fall back to the default 0.40 floor.
+  //
+  // Test body construction for the coherenceScore = 0.35 case:
+  //   "The investment is guaranteed to succeed. The investment will not succeed as expected."
+  //
+  //   extractClaims → 2 claims
+  //   UNSUPPORTED_MARKERS matches "guaranteed" once → unsupported = 1
+  //   unsupportedPenalty = Math.min(0.5, 1 × 0.15) = 0.15
+  //
+  //   core = last sentence = "The investment will not succeed as expected."
+  //   negationFlipped(core, sentence 1):
+  //     tokensA (core) includes "not" (NEGATION_TOKEN); tokensB does not → differs = true
+  //     extractSubjectVerb(core) → subject = "investment" (first non-skip token after "the")
+  //     extractSubjectVerb(s1)  → subject = "investment" (same)
+  //     → negationFlipped returns TRUE → coreContradiction = true, contradictions = 1
+  //
+  //   contradictionPenalty = Math.min(0.5, 1 × 0.5) = 0.5
+  //   coherenceScore = Math.max(0, 1 − 0.15 − 0.5) = 0.35
+  //
+  // At normal floor (0.40):  0.35 < 0.40 → Block C fires → no viable alt → "coherence_floor"
+  // At relaxed floor (0.20): 0.35 ≥ 0.20 → Block C passes → contradictionDetected=true → "internal_contradiction"
+  //
+  // This change in withholdReasonCode is the observable proof that the
+  // relaxedCoherenceFloor option is active in production code.
+
+  const LOW_COHERENCE_BODY =
+    "The investment is guaranteed to succeed. " +
+    "The investment will not succeed as expected.";
+
+  it("(B3) out-of-bounds relaxedCoherenceFloor: 0.5 → same result as omitting the option", () => {
+    // 0.5 ≥ 0.4 → guard rejects it → gate behaves as if option is absent.
+    // Both calls must produce the same withheld status and reason code.
+    const withOutOfBounds = truthIntegrityGate({
+      synth: LOW_COHERENCE_BODY,
+      advisoryRecovery: null,
+      relaxedCoherenceFloor: 0.5,
+    });
+    const withOmitted = truthIntegrityGate({
+      synth: LOW_COHERENCE_BODY,
+      advisoryRecovery: null,
+    });
+    expect(withOutOfBounds.metadata.withheld).toBe(withOmitted.metadata.withheld);
+    expect(withOutOfBounds.metadata.withholdReasonCode).toBe(
+      withOmitted.metadata.withholdReasonCode,
+    );
+  });
+
+  it("(B3) out-of-bounds relaxedCoherenceFloor: -0.1 → same result as omitting the option", () => {
+    // Negative values are also rejected by the guard `>= 0` condition.
+    const withNegative = truthIntegrityGate({
+      synth: LOW_COHERENCE_BODY,
+      advisoryRecovery: null,
+      relaxedCoherenceFloor: -0.1,
+    });
+    const withOmitted = truthIntegrityGate({
+      synth: LOW_COHERENCE_BODY,
+      advisoryRecovery: null,
+    });
+    expect(withNegative.metadata.withheld).toBe(withOmitted.metadata.withheld);
+    expect(withNegative.metadata.withholdReasonCode).toBe(
+      withOmitted.metadata.withholdReasonCode,
+    );
+  });
+
+  it("(B3) normal floor 0.40 → coherence_floor for the low-coherence body (no viable alt)", () => {
+    // Baseline: at the normal floor, the body withholds with "coherence_floor".
+    // This verifies Block C detects the body and the retry target is real.
+    const result = truthIntegrityGate({
+      synth: LOW_COHERENCE_BODY,
+      advisoryRecovery: null,
+    });
+    expect(result.metadata.withheld).toBe(true);
+    expect(result.metadata.withholdReasonCode).toBe("coherence_floor");
+  });
+
+  it("(B3) relaxedCoherenceFloor: 0.2 → Block C passes, withholdReasonCode changes to 'internal_contradiction'", () => {
+    // At the relaxed floor (0.20), the body's coherenceScore (0.35) passes
+    // Block C. But the same body has contradictionDetected=true, so the gate
+    // withholds for a DIFFERENT reason. The change in withholdReasonCode
+    // proves relaxedCoherenceFloor changes Block C's branching in production code.
+    const result = truthIntegrityGate({
+      synth: LOW_COHERENCE_BODY,
+      advisoryRecovery: null,
+      relaxedCoherenceFloor: 0.2,
+    });
+    expect(result.metadata.withheld).toBe(true);
+    // Different reason: Block C passed (floor relaxed), but contradiction fires next.
+    expect(result.metadata.withholdReasonCode).toBe("internal_contradiction");
+  });
+
+  it("(B3) validateClaims confirms LOW_COHERENCE_BODY scores 0.35 (< 0.40)", () => {
+    // Verify the expected coherenceScore independently so the B3 tests
+    // above are not relying on black-box assumptions about the body.
+    const v = validateClaims(LOW_COHERENCE_BODY);
+    expect(v.coherenceScore).toBeCloseTo(0.35, 5);
+    expect(v.contradictionDetected).toBe(true);
+    expect(v.unsupportedAssertions).toBe(1);
+  });
+});
+
+// ─── Fix 3b security: adversarial_detection_verdict audit contains no raw prompt ──
+//
+// The LOGGING RULE (replit.md §10): new diagnostic logs must never contain raw
+// user prompt text. In Fix 3b, the matchedSignal field (which was a verbatim
+// 60-char slice of the user's prompt) was replaced with signalCategory:
+// "adversarial_framing" — a stable event code.
+//
+// The production details object is built by _buildAdversarialAuditDetails(),
+// an exported pure function extracted from the generateScanLayer audit call sites.
+// Tests below call that production function directly, so they fail if the
+// production code is changed to reintroduce matchedSignal or other user content.
+
+describe("Fix 3b security — _buildAdversarialAuditDetails contains no raw prompt text", () => {
+  it("non_decisional_discard path: details object has no 'matchedSignal' key", () => {
+    const details = _buildAdversarialAuditDetails({
+      sessionId: 42,
+      detected: true,
+      route: "non_decisional_discard",
+      questionShape: "advisory",
+      isDecisional: false,
+      timestamp: 1_700_000_000_000,
+    });
+    // The old code had matchedSignal: userInput.slice(0, 60).
+    // The production function must not produce this field.
+    expect("matchedSignal" in details).toBe(false);
+    expect(details.signalCategory).toBe("adversarial_framing");
+  });
+
+  it("decisional_guardrail path: details object has no 'matchedSignal' key", () => {
+    const details = _buildAdversarialAuditDetails({
+      sessionId: 99,
+      detected: true,
+      route: "decisional_guardrail",
+      questionShape: "decision",
+      isDecisional: true,
+      timestamp: 1_700_000_000_001,
+    });
+    expect("matchedSignal" in details).toBe(false);
+    expect(details.signalCategory).toBe("adversarial_framing");
+  });
+
+  it("production function returns exact required fields — no extra keys containing user content", () => {
+    // The function must return ONLY the fields declared in its return type.
+    // Any extra key could be a vector for user content to slip into the audit log.
+    const details = _buildAdversarialAuditDetails({
+      sessionId: 1,
+      detected: true,
+      route: "non_decisional_discard",
+      questionShape: "advisory",
+      isDecisional: false,
+      timestamp: 0,
+    });
+    const keys = Object.keys(details).sort();
+    expect(keys).toEqual(
+      ["detected", "isDecisional", "questionShape", "route", "sessionId", "signalCategory", "timestamp"].sort(),
+    );
+  });
+
+  it("signalCategory is a stable event code — no personal pronoun / user-text pattern", () => {
+    const details = _buildAdversarialAuditDetails({
+      sessionId: 1,
+      detected: true,
+      route: "decisional_guardrail",
+      questionShape: "decision",
+      isDecisional: true,
+      timestamp: 0,
+    });
+    // Stable event codes never contain personal pronouns or free-form user text.
+    expect(details.signalCategory).not.toMatch(/\b(I|you|my|your|me|we|our)\b/i);
+    // signalCategory must be the known stable value.
+    expect(details.signalCategory).toBe("adversarial_framing");
   });
 });

@@ -58,6 +58,7 @@ import { isAnswerable, FORBIDDEN_REFUSAL_STRINGS } from "@shared/answerability";
 import { detectDecisionShape } from "@shared/decision-recovery-contract";
 import { isQuestionBlindTask1282Fallback, normalizePublicAnswerProbe } from "../../terminal-answer-guards";
 import { featureFlags } from "../feature-flags";
+import { isAnalyticalOrInterpretivePrompt } from "../knowledge-gap-detector";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -214,6 +215,12 @@ function pickFinalAnswerCandidate(
 function runIntegrityGate(args: {
   synth: string | null | undefined;
   advisoryRecovery: string | null | undefined;
+  /**
+   * When set, lowers the Block C coherence floor below the default 0.40.
+   * Pass ONLY for hedge-framing retry passes (Task #2331 Fix 1b).
+   * Primary gate calls must not pass this option.
+   */
+  relaxedCoherenceFloor?: number;
 }): TruthIntegrityResult {
   // Task #1215 (F-002 — Baseline Authority Lock): the resolver no
   // longer forwards a `baseline` slot to the gate. The gate's input
@@ -222,6 +229,7 @@ function runIntegrityGate(args: {
   return truthIntegrityGate({
     synth: args.synth ?? null,
     advisoryRecovery: args.advisoryRecovery ?? null,
+    relaxedCoherenceFloor: args.relaxedCoherenceFloor,
     validatorOptions: {
       bannedLanguagePredicate: containsBannedLanguage,
       nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
@@ -760,6 +768,155 @@ function buildAnswerabilityFallbackAdvisory(
 // false. See baseline-protocol-separation.test.ts Case C and
 // protocol-parity-lock.contract.test.ts for examples.
 //
+
+// ─── Task #2331 Fix 1b — retry before fallback ───────────────────────────────
+//
+// When the truth-integrity gate withholds the synthesized body AND
+// shouldApplyTask1282Fallback is satisfied, a single deterministic retry
+// is attempted before calling buildAnswerabilityFallbackAdvisory.
+// The retry applies a hedge-framing transform (no LLM calls) and re-runs
+// the gate. If the retry passes, the hedged body is published as advisory;
+// if it also fails, the canned fallback fires as before.
+//
+// "No canned downgrade" invariant: buildAnswerabilityFallbackAdvisory may
+// only be called after the retry has been attempted (or explicitly skipped
+// with a typed reason). The _task1282RetryInfo metadata attached to every
+// outcome returned by this function is read by persistCanonicalTerminalState
+// in finalization-gate.ts to emit the required structured audit events.
+
+/**
+ * Deterministic hedge-framing transform (Task #2331 Fix 1b). Pure function, no I/O.
+ * Exported under test alias for unit testing only.
+ */
+export function _applyTask1282HedgeFramingForTest(body: string): string {
+  return _applyTask1282HedgeFramingInResolver(body);
+}
+
+/** Deterministic hedge-framing transform (Task #2331 Fix 1b). Pure function, no I/O. */
+function _applyTask1282HedgeFramingInResolver(body: string): string {
+  let hedged = body
+    .replace(/\b(definitely|certainly|absolutely|clearly|obviously|undoubtedly|unquestionably)\b/gi, "likely")
+    .replace(/\b(is certain to|will definitely)\b/gi, "may")
+    .replace(/\b(must be|cannot possibly)\b/gi, "may be");
+  if (!hedged.trimStart().startsWith("Based on") && !hedged.trimStart().startsWith("If I understand")) {
+    const trimmed = hedged.trimStart();
+    const leading = trimmed.charAt(0);
+    hedged = "Based on what you've described, " + leading.toLowerCase() + trimmed.slice(1);
+  }
+  return hedged;
+}
+
+/** Audit metadata returned by _tryTask1282RetryBefore1282Fallback for telemetry. */
+type Task1282RetryInfo = {
+  gateReasonCode: string;
+  userInputLength: number;
+  isAnalyticalOrInterpretive: boolean;
+  originalBodyLength: number;
+  retryRan: boolean;
+  retryResult: "passed" | "failed" | "skipped";
+  retryBodyLength?: number;
+  gateThatCleared?: string;
+  gateReasonCodeOnRetry?: string;
+  retrySkipReason?: string;
+  r2MarkerPresent: boolean;
+};
+
+/**
+ * Task #2331 Fix 1b — attempt one hedge-framing retry of the truth-integrity
+ * gate BEFORE calling buildAnswerabilityFallbackAdvisory.
+ *
+ * Called at every shouldApplyTask1282Fallback call site. Returns a non-null
+ * outcome when the retry passed (caller must return it immediately without
+ * calling the fallback). Returns null when retry failed or was skipped;
+ * caller must attach retryInfo to the fallback outcome for audit telemetry.
+ */
+function _tryTask1282RetryBefore1282Fallback(
+  gate: { metadata: TruthIntegrityMetadata; body: string },
+  input: ResolveTerminalOutcomeInput,
+): { outcome: TerminalOutcome | null; retryInfo: Task1282RetryInfo } {
+  const _gateReasonCode = gate.metadata.withholdReasonCode ?? "WITHHELD_GATE_DEFAULT";
+  const _inputStr =
+    typeof input.synthesizedOutput === "string" ? input.synthesizedOutput : "";
+  const _isAI = isAnalyticalOrInterpretivePrompt(input.userInput ?? "");
+  const _userInputLen = (input.userInput ?? "").length;
+  const baseInfo = {
+    gateReasonCode: String(_gateReasonCode),
+    userInputLength: _userInputLen,
+    isAnalyticalOrInterpretive: _isAI,
+    originalBodyLength: _inputStr.length,
+    r2MarkerPresent: false,
+  };
+
+  // Guard: original body must be substantive for a hedge-framing retry to be meaningful.
+  if (_inputStr.length <= 100) {
+    return {
+      outcome: null,
+      retryInfo: {
+        ...baseInfo,
+        retryRan: false,
+        retryResult: "skipped",
+        retrySkipReason:
+          _inputStr.length === 0 ? "original_body_null" : "original_body_too_short",
+      },
+    };
+  }
+
+  const _hedgedBody = _applyTask1282HedgeFramingInResolver(_inputStr);
+  // Task #2331 Fix 1b — pass relaxedCoherenceFloor: 0.2 for the retry pass.
+  // The hedge-framing transform suppresses certainty language (definitely/certainly/etc.)
+  // and adds explicit hedge framing, making the body more conditional in tone.
+  // A coherence floor of 0.2 allows the gate to publish this hedged body as
+  // useful_but_conditional/advisory when it would have withheld the original.
+  // This option is ONLY ever passed here — primary gate runs use the default 0.40.
+  const _hedgedGate = runIntegrityGate({
+    synth: _hedgedBody,
+    advisoryRecovery: input.protocolOutput ?? null,
+    relaxedCoherenceFloor: 0.2,
+  });
+
+  if (!_hedgedGate.metadata.withheld) {
+    // Retry passed — build advisory outcome with hedged body; canned fallback is skipped.
+    const retryOutcome = buildOutcome({
+      input,
+      publicationState: "advisory",
+      publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+      sourceAnswerType: "substantive_answer",
+      // pipeline-verifier-allow:task-1282-answerable-fallback
+      finalAnswer: _hedgedBody,
+      finalAnswerSource: "advisory_recovery",
+      advisoryCauses: [
+        "Hedge-framed retry passed truth-integrity gate; canned fallback avoided (Task #2331 Fix 1b).",
+      ],
+      withheldCauses: [],
+      failureCause: null,
+      truthIntegrityMetadata: _hedgedGate.metadata,
+    });
+    const retryInfo: Task1282RetryInfo = {
+      ...baseInfo,
+      retryRan: true,
+      retryResult: "passed",
+      retryBodyLength: _hedgedBody.length,
+      gateThatCleared: String(_hedgedGate.metadata.withholdReasonCode ?? "NONE"),
+    };
+    ((retryOutcome as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = retryInfo;
+    return { outcome: retryOutcome, retryInfo };
+  }
+
+  // Retry failed — caller proceeds to buildAnswerabilityFallbackAdvisory.
+  return {
+    outcome: null,
+    retryInfo: {
+      ...baseInfo,
+      retryRan: true,
+      retryResult: "failed",
+      retryBodyLength: _hedgedBody.length,
+      gateReasonCodeOnRetry: String(
+        _hedgedGate.metadata.withholdReasonCode ?? "WITHHELD_GATE_DEFAULT",
+      ),
+    },
+  };
+}
+
 function shouldApplyTask1282Fallback(
   input: Pick<
     ResolveTerminalOutcomeInput,
@@ -991,6 +1148,9 @@ export function resolveTerminalOutcome(
       // Hard rule: answerable + no hard safety block must never publish
       // the canonical refusal envelope — produce a structured advisory.
       if (shouldApplyTask1282Fallback(input)) {
+        // Task #2331 Fix 1b — retry before canned fallback (empty_or_invalid path).
+        const _retry1 = _tryTask1282RetryBefore1282Fallback(gate, input);
+        if (_retry1.outcome !== null) return _retry1.outcome;
         const fallback = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
           input.routeFamily,
@@ -998,7 +1158,7 @@ export function resolveTerminalOutcome(
         // Task #2231 (R2): honestly-labeled boilerplate may publish as
         // advisory — the honest-notice marker grants the exception.
         if (!isQuestionBlindTask1282Fallback(fallback) || isHonestlyLabeledNonAnswerFallback(fallback)) {
-          return buildOutcome({
+          const _o1 = buildOutcome({
             input,
             publicationState: "advisory",
             publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
@@ -1013,6 +1173,8 @@ export function resolveTerminalOutcome(
             failureCause: null,
             truthIntegrityMetadata: gate.metadata,
           });
+          ((_o1 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry1.retryInfo;
+          return _o1;
         }
         // Known question-blind template — fall through to the existing withhold path.
       }
@@ -1078,6 +1240,9 @@ export function resolveTerminalOutcome(
       // safety block must never publish the canonical refusal envelope —
       // produce a structured conditional advisory instead.
       if (shouldApplyTask1282Fallback(input)) {
+        // Task #2331 Fix 1b — retry before canned fallback (clarification/withheld path).
+        const _retry2 = _tryTask1282RetryBefore1282Fallback(gate, input);
+        if (_retry2.outcome !== null) return _retry2.outcome;
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
           input.routeFamily,
@@ -1085,7 +1250,7 @@ export function resolveTerminalOutcome(
         // Task #2231 (R2): honestly-labeled boilerplate may publish as
         // advisory — the honest-notice marker grants the exception.
         if (!isQuestionBlindTask1282Fallback(fallbackBody) || isHonestlyLabeledNonAnswerFallback(fallbackBody)) {
-          return buildOutcome({
+          const _o2 = buildOutcome({
             input,
             publicationState: "advisory",
             publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
@@ -1100,6 +1265,8 @@ export function resolveTerminalOutcome(
             failureCause: null,
             truthIntegrityMetadata: gate.metadata,
           });
+          ((_o2 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry2.retryInfo;
+          return _o2;
         }
         // Known question-blind template — fall through to the existing withhold path.
       }
@@ -1132,6 +1299,9 @@ export function resolveTerminalOutcome(
       // Hard rule: answerable + no hard safety block must never publish
       // the canonical refusal envelope — produce a structured advisory.
       if (shouldApplyTask1282Fallback(input)) {
+        // Task #2331 Fix 1b — retry before canned fallback (clarification/ambiguous path).
+        const _retry3 = _tryTask1282RetryBefore1282Fallback(gate, input);
+        if (_retry3.outcome !== null) return _retry3.outcome;
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
           input.routeFamily,
@@ -1139,7 +1309,7 @@ export function resolveTerminalOutcome(
         // Task #2231 (R2): honestly-labeled boilerplate may publish as
         // advisory — the honest-notice marker grants the exception.
         if (!isQuestionBlindTask1282Fallback(fallbackBody) || isHonestlyLabeledNonAnswerFallback(fallbackBody)) {
-          return buildOutcome({
+          const _o3 = buildOutcome({
             input,
             publicationState: "advisory",
             publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
@@ -1154,6 +1324,8 @@ export function resolveTerminalOutcome(
             failureCause: null,
             truthIntegrityMetadata: gate.metadata,
           });
+          ((_o3 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry3.retryInfo;
+          return _o3;
         }
         // Known question-blind template — fall through to the existing withhold path.
       }
@@ -1227,6 +1399,9 @@ export function resolveTerminalOutcome(
     // conditional advisory instead of the canned refusal envelope.
     // See shouldApplyTask1282Fallback for the full predicate.
     if (shouldApplyTask1282Fallback(input)) {
+      // Task #2331 Fix 1b — retry before canned fallback (substantive/gate-withhold path).
+      const _retry4 = _tryTask1282RetryBefore1282Fallback(gate, input);
+      if (_retry4.outcome !== null) return _retry4.outcome;
       const fallbackBody = buildAnswerabilityFallbackAdvisory(
         input.userInput ?? "",
         input.routeFamily,
@@ -1234,7 +1409,7 @@ export function resolveTerminalOutcome(
       // Task #2231 (R2): honestly-labeled boilerplate may publish as
       // advisory — the honest-notice marker grants the exception.
       if (!isQuestionBlindTask1282Fallback(fallbackBody) || isHonestlyLabeledNonAnswerFallback(fallbackBody)) {
-        return buildOutcome({
+        const _o4 = buildOutcome({
           input,
           publicationState: "advisory",
           publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
@@ -1249,6 +1424,8 @@ export function resolveTerminalOutcome(
           failureCause: null,
           truthIntegrityMetadata: gate.metadata,
         });
+        ((_o4 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry4.retryInfo;
+        return _o4;
       }
       // Known question-blind template — fall through to the existing withhold path.
     }

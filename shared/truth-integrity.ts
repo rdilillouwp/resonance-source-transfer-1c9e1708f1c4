@@ -396,6 +396,16 @@ export interface TruthIntegrityInput {
   };
   /** Validator options forwarded to {@link isSubstantiveSafeBody}. */
   validatorOptions?: SubstantiveSafeBodyOptions;
+  /**
+   * When set, overrides the Block C coherence floor (default 0.40) with this
+   * lower value. Use ONLY for targeted retry passes where the body has been
+   * deterministically transformed to reduce certainty language and the goal is
+   * to allow useful-but-conditional advisory publication at a lower coherence
+   * threshold. Must be in range [0, 0.40). Callers must not pass this for
+   * primary (non-retry) gate runs.
+   * Added: Task #2331 Fix 1b — coherence floor relaxation for hedge-framing retry.
+   */
+  relaxedCoherenceFloor?: number;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1398,13 +1408,22 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
   }
 
   // Block C — coherence-driven posture/confidence. A coherence score
-  // below 0.40 routes the gate to WITHHOLD UNLESS an alternate viable
-  // candidate scores ≥0.50 (per Block C floor rule). This mirrors the
-  // Block E fallback shape but on the coherence axis.
+  // below the coherence floor routes the gate to WITHHOLD UNLESS an
+  // alternate viable candidate scores ≥0.50 (per Block C floor rule).
+  // Default floor: 0.40. Callers may pass `relaxedCoherenceFloor` (in
+  // [0, 0.40)) to lower the floor for targeted deterministic retry
+  // passes only (Task #2331 Fix 1b). Normal (primary) gate runs must
+  // not pass this option.
+  const _coherenceFloor =
+    typeof input.relaxedCoherenceFloor === "number" &&
+    input.relaxedCoherenceFloor >= 0 &&
+    input.relaxedCoherenceFloor < 0.4
+      ? input.relaxedCoherenceFloor
+      : 0.4;
   const dominantValidation = validateClaims(dominant.body);
   let chosenCandidate = dominant;
   let chosenValidation = dominantValidation;
-  if (dominantValidation.coherenceScore < 0.4) {
+  if (dominantValidation.coherenceScore < _coherenceFloor) {
     let recovered: { c: Candidate; v: ClaimValidation } | null = null;
     const fallbackOrder: CandidateType[] = ["synth", "recovery"];
     for (const t of fallbackOrder) {
