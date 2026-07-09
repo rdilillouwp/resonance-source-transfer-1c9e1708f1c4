@@ -175,6 +175,14 @@ describe("buildAuthoritativeGoverningBlock — governing-state projection (#1576
     expect(block).not.toContain("[PRIMARY RISK]:");
     expect(block).toContain("[GAPS]");
   });
+
+  it("does not throw when ass.evidence is missing (malformed/partial ASS object)", () => {
+    const ass = makeAss({ evidence: undefined as unknown as AuthoritativeSynthesisState["evidence"] });
+    expect(() => buildAuthoritativeGoverningBlock(ass)).not.toThrow();
+    const block = buildAuthoritativeGoverningBlock(ass);
+    expect(block).toContain("[FINAL DECISION]: Proceed with signing");
+    expect(block).not.toContain("[CROSS-ANGLE TENSIONS");
+  });
 });
 
 // ── Protocol leakage — governing block ───────────────────────────────────────

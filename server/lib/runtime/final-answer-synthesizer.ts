@@ -2815,7 +2815,7 @@ export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisStat
   // Task #2216 (Slice 4) — append mandatory cross-angle tension disclosure list.
   // Flag-gated AND requires populated composition tensions (only set for composite,
   // flag-ON sessions). Flag OFF or non-composite ⇒ empty string ⇒ block byte-identical.
-  const _compTensions2216 = ass.evidence.compositionHighTensions;
+  const _compTensions2216 = ass.evidence?.compositionHighTensions;
   const _compTensionStr2216 =
     featureFlags.additiveCapabilityCompositionV1 && _compTensions2216 && _compTensions2216.length > 0
       ? `\n[CROSS-ANGLE TENSIONS — MUST DISCLOSE]: ${_compTensions2216
