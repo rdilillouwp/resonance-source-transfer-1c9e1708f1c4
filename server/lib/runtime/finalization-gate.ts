@@ -1627,6 +1627,7 @@ export async function persistCanonicalTerminalState(
                   retryRan: true,
                   fallbackSource: "retry_failed",
                   r2MarkerPresent: _retryInfo["r2MarkerPresent"] ?? false,
+                  gateReasonCodeOnRetry: _retryInfo["gateReasonCodeOnRetry"],
                 },
               })
               .catch((e: unknown) =>

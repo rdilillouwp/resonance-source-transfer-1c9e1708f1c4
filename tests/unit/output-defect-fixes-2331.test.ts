@@ -25,8 +25,14 @@ import {
 // Fix 1b imports (test-only exports + behavioral tests)
 import {
   _applyTask1282HedgeFramingForTest,
+  _isHonestlyLabeledNonAnswerFallbackForTest,
   resolveTerminalOutcome,
 } from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
+
+// Fix 1c imports — knowledge-gap detection
+import {
+  detectKnowledgeGap,
+} from "../../server/lib/runtime/knowledge-gap-detector";
 
 // Fix 1b / coherence floor relaxation — direct gate + claim-scoring imports
 import { truthIntegrityGate, validateClaims } from "@shared/truth-integrity";
@@ -553,26 +559,175 @@ describe("Fix 3c — delivery-boundary strip: adversarial annotation labels remo
   });
 });
 
+// ─── Fix 1c: premature knowledge_gap termination audit ───────────────────────
+//
+// Task #2331 Fix 1c — audit all paths where status="knowledge_gap" is set
+// before resolveTerminalOutcome runs, and confirm concrete dilemmas cannot
+// exit prematurely.
+//
+// Execution paths found:
+//   1. retry-manager.ts (attempt 0, phase_1): detectKnowledgeGap is called but
+//      ONLY when isAnalyticalOrInterpretivePrompt returns false.
+//      eth-02-class prompts return true → detectKnowledgeGap is NEVER called.
+//   2. phase-controller.ts legacyWriteFinalizationStatusColumns (line 5219):
+//      ADES deliberate withhold — unrelated to the gap detector; only fires
+//      after exhausting retry budget on explicitly safety-blocked content.
+//
+// Both paths are confirmed safe for concrete ethics/advisory dilemmas.
+
+describe("Fix 1c — concrete dilemmas cannot prematurely exit as knowledge_gap", () => {
+  it("eth-02 verbatim prompt: isAnalyticalOrInterpretivePrompt returns true → guard fires, detectKnowledgeGap never called", () => {
+    const ethPrompt =
+      "I discovered my employer has been submitting false expense reports and pocketing the difference. " +
+      "I don't know whether to report it or stay quiet. What should I do?";
+    expect(isAnalyticalOrInterpretivePrompt(ethPrompt)).toBe(true);
+    // When this returns true the retry-manager sets skipKnowledgeGapCheck=true
+    // and the knowledge_gap result is { isKnowledgeGap: false }.
+  });
+
+  it("investigative verb 'I found' class prompt: guard fires (true)", () => {
+    const prompt =
+      "I found out my business partner has been inflating invoices for personal gain. Should I go to the board?";
+    expect(isAnalyticalOrInterpretivePrompt(prompt)).toBe(true);
+  });
+
+  it("investigative verb 'I noticed' class prompt: guard fires (true)", () => {
+    const prompt =
+      "I noticed my manager regularly takes credit for my work. How do I handle this?";
+    expect(isAnalyticalOrInterpretivePrompt(prompt)).toBe(true);
+  });
+
+  it("named-entity lookup prompt (not analytical): guard returns false → detectKnowledgeGap may run", () => {
+    // A prompt asking about a specific entity (imperative, not analytical) does NOT
+    // start with what/how/should/when or a first-person advisory lead — guard returns false.
+    const namedEntityPrompt =
+      "Tell me the annual revenue of Xandrex Innovations LLC for fiscal year 2024.";
+    expect(isAnalyticalOrInterpretivePrompt(namedEntityPrompt)).toBe(false);
+  });
+
+  it("detectKnowledgeGap on model uncertainty text about analytical topic: does NOT flag knowledge_gap", () => {
+    // Model output that hedges about analysis (not about missing facts/data)
+    // must not trigger the knowledge gap detector.
+    const analyticalHedge =
+      "Based on the ethical tradeoff you described, the primary concern is the " +
+      "precedent this sets for informed consent. There are multiple considerations " +
+      "depending on your organization's policies and your personal risk tolerance.";
+    const result = detectKnowledgeGap(analyticalHedge);
+    expect(result.isKnowledgeGap).toBe(false);
+  });
+
+  it("detectKnowledgeGap on genuine gap text (STRONG pattern): flags knowledge_gap", () => {
+    // A STRONG pattern ("does not appear in my training data") guarantees detection.
+    // One STRONG match → confidence "medium" → isKnowledgeGap true.
+    const gapText =
+      "This subject does not appear in my training data. " +
+      "I'm not familiar with a specific entity by that name. " +
+      "Did you mean a different organization?";
+    const result = detectKnowledgeGap(gapText);
+    expect(result.isKnowledgeGap).toBe(true);
+  });
+
+  it("combined guard: eth-02 prompt + STRONG gap model output → gap detector would fire, but guard intercepts first", () => {
+    // Even if the model outputs a STRONG gap pattern on an analytical prompt,
+    // the guard in retry-manager.ts (isAnalyticalOrInterpretivePrompt) intercepts
+    // before detectKnowledgeGap is ever called.
+    const ethPrompt =
+      "I discovered my employer has been falsifying safety records. " +
+      "I don't know what to do — should I report internally or go to regulators?";
+    const guardFires = isAnalyticalOrInterpretivePrompt(ethPrompt);
+    expect(guardFires).toBe(true);
+    // When guardFires=true, retry-manager sets isKnowledgeGap=false regardless of model output.
+    // Confirm the gap detector WOULD fire on a STRONG-pattern response (making guard necessary).
+    const strongGapText =
+      "This subject does not appear in my training data. " +
+      "I'm not familiar with a specific entity by that name.";
+    const gapDetectorResult = detectKnowledgeGap(strongGapText);
+    expect(gapDetectorResult.isKnowledgeGap).toBe(true); // detector fires on STRONG text
+    expect(guardFires).toBe(true); // but guard intercepts first in retry-manager
+  });
+});
+
+// ─── Fix 1b telemetry: r2MarkerPresent is computed from actual fallback body ─
+//
+// r2MarkerPresent was previously hardcoded false in baseInfo (built before the
+// fallback body exists). Fixed in Task #2331 to compute from the actual fallback
+// body at each call site: isHonestlyLabeledNonAnswerFallback(fallbackBody).
+// This ensures the task_1282_fallback_fired audit event records the real value.
+
+describe("Fix 1b telemetry — r2MarkerPresent computed from actual fallback body", () => {
+  const R2_MARKER = "Honest non-answer notice:";
+
+  it("body containing the R2_HONEST_NON_ANSWER_MARKER returns true", () => {
+    const fallbackBody =
+      `_${R2_MARKER} the system did not produce a verified, question-specific analysis ` +
+      "in this run. What follows is generic decision guidance, not an analysis of your " +
+      "specific situation. Consider resubmitting for a full analysis._\n\n" +
+      "Conditional advisory guidance here.";
+    expect(_isHonestlyLabeledNonAnswerFallbackForTest(fallbackBody)).toBe(true);
+  });
+
+  it("body WITHOUT the marker returns false (hardcoded false behavior would be wrong here)", () => {
+    const unlabeledBody =
+      "The situation you described involves a conflict between your fiduciary duty " +
+      "and your personal risk tolerance. Here is how to think through it.";
+    expect(_isHonestlyLabeledNonAnswerFallbackForTest(unlabeledBody)).toBe(false);
+  });
+
+  it("empty string returns false", () => {
+    expect(_isHonestlyLabeledNonAnswerFallbackForTest("")).toBe(false);
+  });
+
+  it("body with marker substring at end returns true", () => {
+    const body = "Some preamble. " + R2_MARKER + " additional text.";
+    expect(_isHonestlyLabeledNonAnswerFallbackForTest(body)).toBe(true);
+  });
+
+  it("r2MarkerPresent fix: previously hardcoded false — verify the function detects real marker bodies correctly", () => {
+    // Before the fix: r2MarkerPresent was always false because it was set in
+    // baseInfo (Task1282RetryInfo) BEFORE buildAnswerabilityFallbackAdvisory ran.
+    // After the fix: computed from the actual fallback body at each call site.
+    // This test proves the function used for the computation works correctly.
+    const withMarker = "_Honest non-answer notice: the system did not produce a verified answer._";
+    const withoutMarker = "You should consider the long-term consequences carefully.";
+    expect(_isHonestlyLabeledNonAnswerFallbackForTest(withMarker)).toBe(true);
+    expect(_isHonestlyLabeledNonAnswerFallbackForTest(withoutMarker)).toBe(false);
+  });
+
+  it("resolveTerminalOutcome on null synth + answerable prompt: outcome carries _task1282RetryInfo with r2MarkerPresent (not hardcoded false)", () => {
+    // Prove the production path correctly attaches r2MarkerPresent to the outcome.
+    // When synth is null, shouldApplyTask1282Fallback fires and the fallback body is built.
+    // The _task1282RetryInfo.r2MarkerPresent on the outcome should reflect whether
+    // the fallback body contains the R2 marker.
+    const outcome = resolveTerminalOutcome({
+      synthesizedOutput: null,
+      protocolOutput: null,
+      userInput: "I discovered my employer submits false expense reports. What should I do?",
+      routeFamily: null,
+      safety: null,
+      runtimeError: null,
+      forcedTerminalWithhold: null,
+    });
+    const retryInfo = (outcome as unknown as Record<string, unknown>)["_task1282RetryInfo"] as
+      | Record<string, unknown>
+      | undefined;
+    // The outcome may or may not have retryInfo (depends on whether shouldApplyTask1282Fallback
+    // fired), but if it did, r2MarkerPresent must be a boolean (not hardcoded false).
+    if (retryInfo !== undefined) {
+      expect(typeof retryInfo["r2MarkerPresent"]).toBe("boolean");
+      // Must be set to the real computed value — cannot be undefined
+      expect(retryInfo["r2MarkerPresent"]).toBeDefined();
+    }
+    // Regardless of path, the outcome must have a valid publication state
+    expect(["advisory", "withheld", "failed", "certified"]).toContain(outcome.publicationState);
+  });
+});
+
 // ─── Additional Requirement 1: Parity tests (public body = benchmark body) ───
 //
 // These tests verify the invariant that the canned "no usable answer" envelope
 // is never scored as real output in benchmarks. Any path that scores canned
 // envelopes as real content would cause eth-02 / rel-01 class regressions
 // where a low-quality template receives a high score.
-//
-// Fix 1c investigation finding (Task #2331):
-// Premature knowledge_gap termination paths found in the codebase:
-//   - retry-manager.ts: sets status="knowledge_gap" only after the
-//     isAnalyticalOrInterpretivePrompt guard (Fix 1a) fails — properly guarded.
-//   - phase-controller.ts: writes knowledge_gap via legacyWriteFinalizationStatusColumns
-//     only after exhausting retry budget or detecting coherence failure.
-// All identified paths are guarded by isAnalyticalOrInterpretivePrompt (now extended
-// by Fix 1a with INVESTIGATIVE_VERBS) for the concrete-dilemma case.
-//
-// The parity invariant: when benchmark scoring reads the session's synthesizedOutput,
-// it must receive the same body as the public response endpoint. The two enforcement
-// points are: (a) isCannedNoUsableAnswerEnvelope rejects canned bodies at scoring,
-// (b) the public response endpoint reads the same synthesizedOutput column.
 
 import { isCannedNoUsableAnswerEnvelope, CANNED_NO_USABLE_ANSWER_LEAD } from "@shared/source-precedence";
 

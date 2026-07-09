@@ -788,6 +788,11 @@ function buildAnswerabilityFallbackAdvisory(
  * Deterministic hedge-framing transform (Task #2331 Fix 1b). Pure function, no I/O.
  * Exported under test alias for unit testing only.
  */
+/** Test-only: expose r2-marker detection for unit test verification. */
+export function _isHonestlyLabeledNonAnswerFallbackForTest(body: string): boolean {
+  return isHonestlyLabeledNonAnswerFallback(body);
+}
+
 export function _applyTask1282HedgeFramingForTest(body: string): string {
   return _applyTask1282HedgeFramingInResolver(body);
 }
@@ -1173,7 +1178,10 @@ export function resolveTerminalOutcome(
             failureCause: null,
             truthIntegrityMetadata: gate.metadata,
           });
-          ((_o1 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry1.retryInfo;
+          ((_o1 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = {
+            ..._retry1.retryInfo,
+            r2MarkerPresent: isHonestlyLabeledNonAnswerFallback(fallback),
+          };
           return _o1;
         }
         // Known question-blind template — fall through to the existing withhold path.
@@ -1265,7 +1273,10 @@ export function resolveTerminalOutcome(
             failureCause: null,
             truthIntegrityMetadata: gate.metadata,
           });
-          ((_o2 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry2.retryInfo;
+          ((_o2 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = {
+            ..._retry2.retryInfo,
+            r2MarkerPresent: isHonestlyLabeledNonAnswerFallback(fallbackBody),
+          };
           return _o2;
         }
         // Known question-blind template — fall through to the existing withhold path.
@@ -1324,7 +1335,10 @@ export function resolveTerminalOutcome(
             failureCause: null,
             truthIntegrityMetadata: gate.metadata,
           });
-          ((_o3 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry3.retryInfo;
+          ((_o3 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = {
+            ..._retry3.retryInfo,
+            r2MarkerPresent: isHonestlyLabeledNonAnswerFallback(fallbackBody),
+          };
           return _o3;
         }
         // Known question-blind template — fall through to the existing withhold path.
@@ -1424,7 +1438,10 @@ export function resolveTerminalOutcome(
           failureCause: null,
           truthIntegrityMetadata: gate.metadata,
         });
-        ((_o4 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = _retry4.retryInfo;
+        ((_o4 as unknown) as Record<string, unknown>)["_task1282RetryInfo"] = {
+          ..._retry4.retryInfo,
+          r2MarkerPresent: isHonestlyLabeledNonAnswerFallback(fallbackBody),
+        };
         return _o4;
       }
       // Known question-blind template — fall through to the existing withhold path.

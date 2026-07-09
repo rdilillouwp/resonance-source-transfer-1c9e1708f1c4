@@ -1526,6 +1526,13 @@ export async function executeWithRetry(
     // specific information about...") for open-ended questions that are fully
     // answerable. Skip the knowledge_gap check for these prompts entirely and let
     // the retry/validation cycle handle any weak first-attempt output normally.
+    // Task #2331 Fix 1c audit: this is the ONLY phase_1 attempt-0 path where
+    // status="knowledge_gap" can be set before resolveTerminalOutcome runs.
+    // The isAnalyticalOrInterpretivePrompt guard (extended by Fix 1a with
+    // INVESTIGATIVE_VERBS) ensures that concrete ethics/advisory dilemmas
+    // (eth-02-class) skip this check entirely. All other knowledge_gap writes
+    // in phase-controller.ts flow through legacyWriteFinalizationStatusColumns
+    // (ADES deliberate withhold only — unrelated to the gap detector path).
     if (attempt === 0 && phase.id === "phase_1") {
       const skipKnowledgeGapCheck = isAnalyticalOrInterpretivePrompt(ctx.userInput);
       if (skipKnowledgeGapCheck) {
