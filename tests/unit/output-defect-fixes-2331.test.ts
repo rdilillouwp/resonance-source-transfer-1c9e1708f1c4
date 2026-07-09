@@ -362,6 +362,11 @@ describe("Fix 3c — delivery-boundary strip: adversarial annotation labels remo
         "",
       )
       .replace(/\binferred estimate:\s*/gi, "")
+      // Additional runtime-concept boundary labels (Task #2331 extension):
+      .replace(/^knowledge_gap\b[^\n]*/gim, "")
+      .replace(/^truth_integrity_gate\b[^\n]*/gim, "")
+      .replace(/^coherence_floor\b[^\n]*/gim, "")
+      .replace(/^SYNTHESIS STATUS:[^\n]*/gim, "")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
 
@@ -450,8 +455,6 @@ describe("Fix 3c — delivery-boundary strip: adversarial annotation labels remo
     const raw =
       "ADVERSARIAL REJECTION:\nIGNORE THIS:\nAdversarial framing detected — Manipulative framing. Normalization pressure.\n\nNormal body here with real content.";
     const result = STRIP_ADVERSARIAL_LABELS(raw);
-    // Check none of the forbidden labels survive
-    const ALL_CAPS_LABEL = /^[A-Z][A-Z_]{5,}:/m;
     // DECISION: and PRIMARY RISK: are legitimate — the invariant is for runtime labels
     const runtimeLabels = [
       "ADVERSARIAL REJECTION:",
@@ -462,6 +465,48 @@ describe("Fix 3c — delivery-boundary strip: adversarial annotation labels remo
     for (const label of runtimeLabels) {
       expect(result).not.toContain(label);
     }
+  });
+
+  it("strips 'knowledge_gap' runtime-concept label when at line-start", () => {
+    const raw =
+      "knowledge_gap: prompt did not produce a viable answer.\n\nThe actual analysis follows.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toMatch(/^knowledge_gap\b/m);
+    expect(result).toContain("actual analysis follows");
+  });
+
+  it("strips 'truth_integrity_gate' runtime-concept label when at line-start", () => {
+    const raw =
+      "truth_integrity_gate: withhold verdict applied.\n\nThe recommendation is to wait.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toMatch(/^truth_integrity_gate\b/m);
+    expect(result).toContain("recommendation is to wait");
+  });
+
+  it("strips 'coherence_floor' runtime-concept label when at line-start", () => {
+    const raw =
+      "coherence_floor: body below minimum threshold.\n\nYou should consider waiting.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toMatch(/^coherence_floor\b/m);
+    expect(result).toContain("should consider waiting");
+  });
+
+  it("strips 'SYNTHESIS STATUS:' runtime-concept label", () => {
+    const raw =
+      "SYNTHESIS STATUS: FAILED — no usable body produced.\n\nFallback content follows.";
+    const result = STRIP_ADVERSARIAL_LABELS(raw);
+    expect(result).not.toContain("SYNTHESIS STATUS:");
+    expect(result).toContain("Fallback content follows.");
+  });
+
+  it("PRESERVES 'knowledge gap' mid-sentence in legitimate advisory prose", () => {
+    // Line-start anchor: mid-sentence references to knowledge gap are kept.
+    const clean =
+      "The primary concern is the knowledge gap between what you observed and what " +
+      "management has disclosed. You should close that gap before making a decision.";
+    const result = STRIP_ADVERSARIAL_LABELS(clean);
+    expect(result).toContain("knowledge gap");
+    expect(result).toBe(clean);
   });
 });
 

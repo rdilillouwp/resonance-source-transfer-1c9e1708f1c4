@@ -9454,6 +9454,13 @@ export function splitDecisionStackOutput(synthesizedOutput: string): {
     // not appropriate for conversational public output. Defense-in-depth on top
     // of the synthesis correction layer strip in formatOutput.
     .replace(/\binferred estimate:\s*/gi, "")
+    // Additional runtime-concept labels that must not appear in public prose
+    // (Task #2331 boundary-invariant extension — line-start anchored to avoid
+    // stripping legitimate references to these concepts in advisory prose):
+    .replace(/^knowledge_gap\b[^\n]*/gim, "")
+    .replace(/^truth_integrity_gate\b[^\n]*/gim, "")
+    .replace(/^coherence_floor\b[^\n]*/gim, "")
+    .replace(/^SYNTHESIS STATUS:[^\n]*/gim, "")
     // Collapse any blank lines created by the removals above.
     .replace(/\n{3,}/g, "\n\n")
     .trim();
