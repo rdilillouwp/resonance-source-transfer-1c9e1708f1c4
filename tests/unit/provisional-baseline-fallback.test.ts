@@ -7,10 +7,22 @@ const SUBSTANTIVE_BASELINE = "MEMORANDUM\n\n" + "X".repeat(1500);
 describe("resolveFinalPublicAnswer — Task #825 provisional baseline fallback", () => {
   // ── Hard-withhold precedence ─────────────────────────────────────────────
   // The provisional fallback MUST NOT fire when the hard-withhold gate trips.
-  // When the system has decided to withhold (FAILED_PHASE_GATE /
-  // FAILED_INTEGRITY_GATE) the canonical 371-char Plain Language Withhold is
-  // returned regardless of whether a substantive baseline exists.
-  test("hard-withhold ALWAYS wins over provisional fallback (even with substantive baseline)", () => {
+  // Historically (pre-Task #995) the hard-withhold gate always emitted the
+  // canonical 371-char Plain Language Withhold with no recovery attempt.
+  // Task #995 / #1929 (BUG-S3) / #2192 intentionally superseded that: on a
+  // FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE trip, the resolver now always
+  // attempts advisory recovery before emitting any canned withhold. For a
+  // non-decision-family route (e.g. "research_analysis_evidence") with no
+  // decision-shaped prompt, that recovery resolves through the deterministic
+  // non-decision-advisory body builder (`tryNonDecisionPersonalAdvisoryRecovery`)
+  // and delivers "advisory_recovery" instead of withholding. The canned
+  // withhold is now only reachable when recovery is genuinely exhausted
+  // (e.g. safetyBlocked / structurallyIncoherent / subjectMissingBeyondRecovery,
+  // or a decision-family route whose recovery attempt itself fails).
+  // What remains invariant — and is still asserted below — is that the raw
+  // SUBSTANTIVE_BASELINE standardOutput must never leak through as
+  // "provisional_baseline_fallback" at this gate; advisory recovery wins first.
+  test("hard-withhold gate routes through advisory recovery, not the canned withhold or provisional fallback", () => {
     const result = resolveFinalPublicAnswer({
       synthesizedOutput: null,
       publicDecisionOutput: null,
@@ -20,11 +32,13 @@ describe("resolveFinalPublicAnswer — Task #825 provisional baseline fallback",
       passedPhaseCount: 0,
       totalRoutePhases: 6,
     });
-    expect(result.finalPublicAnswerSource).toBe("withhold_message");
-    expect(result.finalPublicAnswer).toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswer).not.toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+    expect(result.finalPublicAnswerSource).not.toBe("provisional_baseline_fallback");
   });
 
-  test("hard-withhold wins on integrity-only failure (some phases passed but integrity below floor)", () => {
+  test("hard-withhold gate routes through advisory recovery on integrity-only failure too (some phases passed but integrity below floor)", () => {
     const result = resolveFinalPublicAnswer({
       synthesizedOutput: null,
       publicDecisionOutput: null,
@@ -34,7 +48,10 @@ describe("resolveFinalPublicAnswer — Task #825 provisional baseline fallback",
       passedPhaseCount: 3,
       totalRoutePhases: 6,
     });
-    expect(result.finalPublicAnswerSource).toBe("withhold_message");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswer).not.toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+    expect(result.finalPublicAnswerSource).not.toBe("provisional_baseline_fallback");
   });
 
   test("does NOT fall back on decision_ethics_tradeoff route (refusal contract preserved)", () => {

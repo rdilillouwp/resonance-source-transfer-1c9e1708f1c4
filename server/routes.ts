@@ -10384,11 +10384,40 @@ Rules:
       const pdfLogs = await storage.getAuditLogs(loaded.sessionId);
       const pdfPhaseExecs = await storage.getPhaseExecutions(loaded.sessionId);
       const pdfAi = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const pdfTo = pdfAi.terminalOutcome as Record<string, any> | undefined;
-      const protocolOutput: string =
-        (typeof pdfTo?.finalAnswer === "string" && pdfTo.finalAnswer.length > 30 ? pdfTo.finalAnswer
-          : typeof pdfAi.finalPublicAnswer === "string" && pdfAi.finalPublicAnswer.length > 30 ? pdfAi.finalPublicAnswer
-          : typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : "") || "";
+      // Task #960 follow-up — PDF export must resolve protocolOutput through the
+      // same canonical accessor stack as the session-status handler and /view
+      // (getCanonicalFinalAnswer → V2-authoritative-withhold check →
+      // resolveFinalPublicAnswerV2 backfill for legacy sessions), not the legacy
+      // naked `.length > 30` heuristic. That heuristic could disagree with the
+      // canonical resolution and let a downloaded PDF diverge from the web view
+      // for the same session.
+      const nativePdfFinalAnswer = getCanonicalFinalAnswer(pdfAi);
+      let protocolOutput: string;
+      if (nativePdfFinalAnswer) {
+        protocolOutput = nativePdfFinalAnswer;
+      } else if (hasV2TerminalOutcome(pdfAi)) {
+        // V2 envelope present with a null/empty finalAnswer is a V2-authoritative
+        // withhold — do not resurrect synth/baseline content the V2 path declined
+        // to publish.
+        protocolOutput = "";
+      } else {
+        const pdfResolverUserInput = (pdfLogs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
+        const legacyPdfResolved = resolveFinalPublicAnswerV2({
+          sessionId: loaded.sessionId,
+          synthesizedOutput: session.synthesizedOutput || null,
+          publicDecisionOutput: typeof pdfAi.publicDecisionOutput === "string"
+            ? (pdfAi.publicDecisionOutput as string)
+            : null,
+          standardOutput: (session.standardOutput as string | null) || null,
+          userInput: pdfResolverUserInput,
+          routeProfile: typeof pdfAi.routeProfile === "string"
+            ? (pdfAi.routeProfile as string)
+            : (session.routeProfile as string | null) || null,
+          lockedRouteFamily: (pdfAi.lockedRouteFamily as string | null) ?? null,
+          isLegacyContext: true,
+        });
+        protocolOutput = sanitizeProtocolOutput(legacyPdfResolved.finalPublicAnswer) ?? "";
+      }
       const lastPdfExec = pdfPhaseExecs.length
         ? pdfPhaseExecs.reduce((a, b) => new Date(a.updatedAt) > new Date(b.updatedAt) ? a : b)
         : null;

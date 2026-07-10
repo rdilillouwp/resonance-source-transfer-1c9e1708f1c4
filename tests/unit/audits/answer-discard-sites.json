@@ -215,9 +215,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17315,
-      17327,
-      17332
+      17344,
+      17356,
+      17361
     ],
     "authority": "GET session status-poll endpoint — live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -226,8 +226,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17750,
-      18922
+      17779,
+      18951
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard — console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -236,8 +236,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17838,
-      19929
+      17867,
+      19958
     ],
     "authority": "V2-authoritative withhold mirror — protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -246,9 +246,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18065,
-      18077,
-      19096
+      18094,
+      18106,
+      19125
     ],
     "authority": "quality-source ternary reads — `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -257,7 +257,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      19946
+      19975
     ],
     "authority": "verify-share legacy resolver input — standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -416,15 +416,6 @@
     "authority": "buildLegacyPublicResponseProjection() — protocolOutput: input.protocolOutput ? sanitizePublicOutput(input.protocolOutput) : null",
     "classification": "not-applicable (read-side view projection, not a discard)",
     "justification": "Task #2322 broadened-detection sweep (ternary pattern). This function builds an outbound view/response shape from an already-resolved TerminalOutcome; the ternary only decides whether to sanitize a present value or pass through null when the input itself has no protocolOutput. It does not read from or write to any persisted session/adaptiveIntelligence field — it projects, it does not decide."
-  },
-  {
-    "file": "server/routes.ts",
-    "lines": [
-      10391
-    ],
-    "authority": "PDF-export protocolOutput fallback ladder — falls through to session.synthesizedOutput when terminalOutcome.finalAnswer and ai.finalPublicAnswer are both too short",
-    "classification": "not-applicable (deferred to follow-up task, PDF export is a read-only rendering path)",
-    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary selects which already-resolved field to render into a downloaded PDF; it does not persist anything and cannot discard a value a user would otherwise see in the live web view. It is, however, an example of the PDF-export path independently re-deriving an answer instead of consuming the single canonical resolved value — this discrepancy (PDF export can show different text than the web view for the same session) is exactly the gap already captured by follow-up task #2328 (\"Make PDF exports show the same final answer as the web view\"), so no further action is taken here."
   },
   {
     "file": "server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts",
