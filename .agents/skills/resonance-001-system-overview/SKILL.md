@@ -73,7 +73,7 @@ grep -rn "tryClaimFinalization" server/lib/runtime/finalization-gate.ts | head -
 ```
 
 ## Implementation Rules
-- Never assert that RESONANCE "generates" analysis — it governs and certifies it
+- RESONANCE reasons through, executes, and repairs its own analytical work; certification is a subordinate assurance layer applied to that work, not the definition of what RESONANCE does.
 - Never describe certified as a truth guarantee — it is an internal governance outcome
 - Never describe advisory as a failure — it is a valid publication state
 - `withheld` is not an error state — it means no safe publishable output exists
@@ -115,7 +115,7 @@ It is null for advisory/general sessions. Always use `adaptiveIntelligence.locke
 - Do not skip reading the Canonical System Manifest before any task
 
 ## Completion Checklist
-- [ ] System purpose understood: governance/certification, not generation
+- [ ] System purpose understood: adaptive reasoning/execution/repair architecture, with certification as a subordinate assurance layer (see canonical manifest)
 - [ ] Three publication states memorized: certified / advisory / withheld
 - [ ] Non-negotiable invariants loaded
 - [ ] Trust boundaries understood

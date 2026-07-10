@@ -6,16 +6,18 @@ This document defines what RESONANCE is, what it solves, its non-negotiable inva
 
 ## What RESONANCE Is
 
-RESONANCE is a governed analytical runtime and post-model enforcement architecture deployed as a publicly accessible full-stack web application.
+RESONANCE is an adaptive reasoning, execution, and integrity architecture that transforms a user's request into the most useful, contextually appropriate, and defensible answer or action the available system can produce. It identifies the real problem, constructs a working model of that problem, selects and executes the necessary capabilities, evaluates the resulting work for factual, logical, evidentiary, procedural, and communicative defects, repairs those defects when possible, and honestly reports what it did, could not do, and why.
 
-RESONANCE separates four distinct operations that most AI systems conflate:
+Certification, approvability, evidence validation, provenance tracking, publication state, audit records, and cryptographic integrity mechanisms are subordinate assurance controls. They exist to inspect, constrain, document, and accurately characterize the system's work. They are not the purpose of RESONANCE, they do not define the product, and they must never be used as shorthand for the complete system.
+
+RESONANCE is deployed as a publicly accessible full-stack web application, and separates four distinct operations that most AI systems conflate:
 
 1. **Initial model generation** — first-pass analysis by the AI provider
-2. **Post-generation validation** — multi-phase governance of that output
+2. **Post-generation validation** — multi-phase evaluation and repair of that output
 3. **Publication eligibility** — determination of whether output may be published
 4. **Delivery state enforcement** — binding of the public result to a certified/advisory/withheld state
 
-RESONANCE does **not** perform first-pass generation of the primary analytical artifact. It governs, validates, repairs, and certifies that artifact.
+RESONANCE does **not** perform first-pass generation of the primary analytical artifact in isolation. It reasons across the problem, selects and executes the necessary capabilities, evaluates and repairs the resulting work, and applies the subordinate assurance layer described above to that artifact.
 
 ---
 
