@@ -99,7 +99,7 @@ FAQ: https://[domain]/faq`,
 
 There is a growing gap in the AI market: organizations in regulated industries and high-stakes enterprise contexts need AI-assisted analysis that comes with structured audit records, explicit evidence grading, and typed outcome states. General-purpose AI tools are not designed to produce this.
 
-RESONANCE is a post-model enforcement layer built to address that gap. It forces ordered analytical steps, selects and enforces governing constraints, grades evidence before certifying output, and produces a cryptographic proof chain per run.
+RESONANCE is a reasoning and execution architecture built to address that gap. It builds a working model of the problem, selects and executes the analytical steps the request actually requires, and evaluates its own output for factual, logical, and evidentiary defects before delivering it. Certification, evidence grading, and a cryptographic proof chain per run are the assurance layer attached to that work — they document and characterize what the system did, they don't replace the reasoning itself.
 
 Why the architecture warrants attention:
 — Patent-pending pipeline (U.S. Application No. 19/675,458, nonprovisional, May 2026) covering the structured reasoning, constraint enforcement, and proof chain construction.
@@ -122,7 +122,7 @@ FAQ: https://[domain]/faq`,
 
 Most AI coverage focuses on model capability — what AI can produce. The regulatory and enterprise story is increasingly about what happens to AI output after it's generated: how it's reviewed, how conclusions are documented, and how organizations demonstrate appropriate oversight.
 
-RESONANCE addresses that second question. It's a post-model enforcement layer that applies structured reasoning governance before an AI-assisted conclusion is delivered. It issues typed output states — certified, advisory, or withheld — with tamper-evident proof records attached. When evidence is insufficient, it withholds output rather than issuing a low-confidence answer.
+RESONANCE addresses that second question. It's a reasoning and execution architecture that models the actual problem, selects and runs the necessary analytical capabilities, and evaluates and repairs its own work before an AI-assisted conclusion is delivered. That work is then governed by typed output states — certified, advisory, or withheld — with tamper-evident proof records attached. When evidence is insufficient, it withholds output rather than issuing a low-confidence answer.
 
 Angles that may be relevant to your coverage:
 — EU AI Act and SEC AI guidance are creating accountability obligations for organizations using AI in consequential decisions.

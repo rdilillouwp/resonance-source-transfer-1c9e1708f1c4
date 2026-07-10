@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-RESONANCE Runtime Engine is a public internet-reachable full-stack application for multi-phase AI analysis, evidence generation, and certificate/report delivery. The production stack is a React/Vite frontend with an Express/TypeScript backend in `server/` and PostgreSQL via Drizzle. Users can create sessions, upload content, receive analysis artifacts, manage accounts with email/password or OAuth plus optional TOTP 2FA, and view public verification pages; admins have separate operational and audit surfaces.
+RESONANCE Runtime Engine is a public internet-reachable full-stack application for multi-phase AI reasoning and execution, with evidence generation and certificate/report delivery as its assurance layer. The production stack is a React/Vite frontend with an Express/TypeScript backend in `server/` and PostgreSQL via Drizzle. Users can create sessions, upload content, receive analysis artifacts, manage accounts with email/password or OAuth plus optional TOTP 2FA, and view public verification pages; admins have separate operational and audit surfaces.
 
 Production deployment assumptions for this scan:
 - The deployed app is publicly reachable at `https://urbanwolfprotocol.com`.

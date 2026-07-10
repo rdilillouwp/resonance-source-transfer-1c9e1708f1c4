@@ -41,7 +41,7 @@ export default function AIDisclosurePage() {
         <div className="space-y-8 text-sm font-mono text-white/65 leading-relaxed">
           <section>
             <p>
-              RESONANCE is an analytical system built on top of AI language models. This disclosure explains how the system works, what it can and cannot do, and your responsibilities when using it.
+              RESONANCE is an analytical system built on top of AI language models that reasons through, executes, and verifies its own analysis before delivering a result. This disclosure explains how the system works, what it can and cannot do, and your responsibilities when using it.
             </p>
           </section>
 
