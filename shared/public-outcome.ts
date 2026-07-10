@@ -34,7 +34,7 @@
 //   partial_certification     — DeliveryTier=PROVISIONAL (cert path didn't fully pass)
 //   snapshot_recovery_used    — answer body was recovered from bestDecisionPayload
 //   secondary_layer_incomplete — non-answer-critical layer fell back / didn't run
-//   confidence_softened       — certification engine downgraded confidence on release
+//   confidence_softened       — the assurance/certification layer downgraded confidence on release
 //
 // Pure module: no runtime dependencies. Safe to import from server and
 // client. Reads existing signals only — never invents new internal state.

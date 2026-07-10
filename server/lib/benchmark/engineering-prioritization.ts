@@ -178,7 +178,7 @@ async function generateLlmDescriptions(
     .join("\n\n");
 
   const systemPrompt = [
-    "You are an engineering backlog writer for an AI governance platform.",
+    "You are an engineering backlog writer for RESONANCE, a reasoning and execution architecture with a subordinate certification/assurance layer.",
     "For each failure group below, write a concise 1-2 sentence engineering task description.",
     "Focus on: what broke, where to look, and what the fix likely involves.",
     "Do not mention priority scores or multipliers.",
