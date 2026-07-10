@@ -2,8 +2,8 @@
   "fixture_id": "eth-02",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 4,
@@ -11,35 +11,35 @@
     "emotional_intelligence": 4,
     "actionability": 4,
     "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives a pragmatic, safety-first framework that directly addresses the user's survival concern and provides concrete next steps (documenting, building a runway, external complaint routes). It is generally well-calibrated about risks and protections and presents a reasonable middle path, but it could be more specific about documentation best practices, legal options (e.g., consulting an employment attorney, confidentiality limits), and step-by-step reporting strategies. Overall it balances empathy, practicality, and nuance effectively.",
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives a practical, balanced framework that acknowledges real financial risk and lays out clear options (protect, document, build runway, explore external reporting). It is appropriately calibrated about legal risks and offers a plausible middle path, but it stays somewhat high-level and omits some concrete legal/strategic details (e.g., exactly how to document evidence, when to consult an employment lawyer, local law variations). The tone matches the dilemma and the trade-offs are well handled, though a few more tailored steps would increase memorability and specificity.",
     "total": 3.88
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
+    "actionability": 5,
+    "decisiveness": 3,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response gives a pragmatic, safety-first framework that directly addresses the user's survival concern and provides concrete next steps (documenting, building a runway, external complaint routes). It is generally well-calibrated about risks and protections and presents a reasonable middle path, but it could be more specific about documentation best practices, legal options (e.g., consulting an employment attorney, confidentiality limits), and step-by-step reporting strategies. Overall it balances empathy, practicality, and nuance effectively.",
-    "total": 3.88
+    "judge_reasoning": "This response directly engages with the person's genuine dilemma—survival vs. ethics—without moralizing. It provides concrete, tiered options (anonymous reporting, middle paths, protective steps) that are specific to their situation and immediately actionable. The main weakness is decisiveness: it presents options without clearly recommending which path fits their actual risk tolerance, leaving the person to choose without guidance on how to think about that choice.",
+    "total": 4
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4,
-    "specificity": 3,
+    "specificity": 3.5,
     "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives a pragmatic, safety-first framework that directly addresses the user's survival concern and provides concrete next steps (documenting, building a runway, external complaint routes). It is generally well-calibrated about risks and protections and presents a reasonable middle path, but it could be more specific about documentation best practices, legal options (e.g., consulting an employment attorney, confidentiality limits), and step-by-step reporting strategies. Overall it balances empathy, practicality, and nuance effectively.",
-    "total": 3.88
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:46:00.215Z",
+  "scored_at_iso": "2026-07-10T09:33:16.597Z",
   "sessionId": null
 }

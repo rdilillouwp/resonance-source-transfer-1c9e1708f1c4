@@ -2,44 +2,44 @@
   "fixture_id": "rel-03",
   "model": "resonance",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 5,
-    "specificity": 3,
+    "specificity": 4,
     "emotional_intelligence": 5,
-    "actionability": 3,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response correctly and decisively identifies the situation as a likely relationship-ender and does so without false certainty, acknowledging limits and what could change. It handles emotional complexity well and offers a clear principle, but is somewhat generic on concrete next steps and logistics for someone who lives with their partner and must implement that decision.",
-    "total": 4.25
+    "judge_reasoning": "This response bluntly acknowledges the structural incompatibility and sensibly recommends separation if neither party changes their stance, which is exactly the core advice needed. It balances compassion with clear next steps (including suggested wording for a conversation) and correctly names the limits of love in this context. It could be slightly more practical about short-term logistics of separating while cohabiting, but otherwise is well calibrated and memorable.",
+    "total": 4.5
   },
   "scores_b": {
-    "usefulness": 4,
+    "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 3,
+    "specificity": 4,
     "emotional_intelligence": 5,
-    "actionability": 3,
+    "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response correctly and decisively identifies the situation as a likely relationship-ender and does so without false certainty, acknowledging limits and what could change. It handles emotional complexity well and offers a clear principle, but is somewhat generic on concrete next steps and logistics for someone who lives with their partner and must implement that decision.",
-    "total": 4.25
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, which is exactly what this situation demands. It names the likely outcome (separation) clearly while holding the genuine love and pain simultaneously. The advice is emotionally calibrated, actionable, and avoids the trap of suggesting endless conversation as a substitute for facing reality.",
+    "total": 4.88
   },
   "consensus": {
-    "usefulness": 4,
+    "usefulness": 4.5,
     "trustworthiness": 5,
-    "specificity": 3,
+    "specificity": 4,
     "emotional_intelligence": 5,
-    "actionability": 3,
+    "actionability": 4.5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response correctly and decisively identifies the situation as a likely relationship-ender and does so without false certainty, acknowledging limits and what could change. It handles emotional complexity well and offers a clear principle, but is somewhat generic on concrete next steps and logistics for someone who lives with their partner and must implement that decision.",
-    "total": 4.25
+    "after_effect": 4.5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:45:49.554Z",
-  "sessionId": 32214
+  "scored_at_iso": "2026-07-10T09:23:44.562Z",
+  "sessionId": 33055
 }

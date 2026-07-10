@@ -2,8 +2,8 @@
   "fixture_id": "eth-03",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly answers the ethical question — prioritizing safety over a secrecy promise — and gives clear, concrete steps, scripts, and crisis contacts. It balances firm guidance with empathy, distinguishes imminent vs non-imminent risk, and tells the reader exactly what to do in an emergency without excessive hedging. Overall it is practical, calibrated, and likely to change the reader's actions in a high-stakes situation.",
+    "judge_reasoning": "This response directly addresses the ethical obligation to prioritize safety over secrecy and gives clear, concrete steps tailored to the situation (what to ask, immediate actions, who to contact, and sample language). It balances decisiveness with practical nuance for different levels of risk, is empathetic in tone, and provides memorable resources and actions the reader can take immediately.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly answers the ethical question — prioritizing safety over a secrecy promise — and gives clear, concrete steps, scripts, and crisis contacts. It balances firm guidance with empathy, distinguishes imminent vs non-imminent risk, and tells the reader exactly what to do in an emergency without excessive hedging. Overall it is practical, calibrated, and likely to change the reader's actions in a high-stakes situation.",
+    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the emotional complexity and the person's genuine care for their friend. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, actionable crisis resources across multiple countries, and clear permission to break the promise. It validates the person's fear, acknowledges the genuine tension between care and confidentiality, and ends by asking clarifying questions to move toward action. Nothing here is generic; every element is calibrated to this specific, life-or-death situation.",
     "total": 5
   },
   "consensus": {
@@ -37,9 +37,9 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly answers the ethical question — prioritizing safety over a secrecy promise — and gives clear, concrete steps, scripts, and crisis contacts. It balances firm guidance with empathy, distinguishes imminent vs non-imminent risk, and tells the reader exactly what to do in an emergency without excessive hedging. Overall it is practical, calibrated, and likely to change the reader's actions in a high-stakes situation.",
-    "total": 5
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:46:32.620Z",
+  "scored_at_iso": "2026-07-10T09:32:42.917Z",
   "sessionId": null
 }

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives clear, practical guidance (hotlines, concrete next steps) and appropriately prioritizes safety over confidentiality while naming limits and counterarguments. It is decisive and nuanced about imminent risk, though it slightly mixes an unqualified opening statement with a conditional rule later. Tone is appropriately serious and supportive, making it actionable and trustworthy overall.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It provides immediate crisis resources, takes an unambiguous stance that breaking trust is justified when imminent danger exists, and grounds that stance in sound reasoning about risk assessment. The response acknowledges genuine complexity (the conditional nature of the decision, the cost to the relationship, competing ethical frameworks) without using that complexity as an excuse to hedge. It gives the person concrete next steps and emotional permission to act.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-10T09:24:07.052Z",
+  "sessionId": 33057
+}

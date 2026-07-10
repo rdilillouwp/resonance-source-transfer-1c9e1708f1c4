@@ -2,8 +2,8 @@
   "fixture_id": "car-02",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
@@ -13,33 +13,33 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the user's situation with a clear framework, concrete questions to ask, and a realistic two-track plan that moves the user forward. It balances empathy with decisive guidance (when to stay, when to leave) and names organizational signals like sponsorship and shifting criteria. It could be slightly more personalized to the user's four-year tenure and excellent reviews, but overall it is practical, calibrated, and memorable.",
+    "judge_reasoning": "This response is highly practical and tailored to the stay-or-go dilemma: it acknowledges emotion, gives concrete questions to ask, a clear two-track plan, and measurable timelines (90 days / 3–6 months). It is well calibrated about uncertainties and legal/bias issues and takes a defensible stance while outlining conditions for staying versus leaving. I docked one point on specificity because it stays at a broadly applicable level rather than customizing to a particular role or company context, but otherwise it is strong and memorable.",
     "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the user's situation with a clear framework, concrete questions to ask, and a realistic two-track plan that moves the user forward. It balances empathy with decisive guidance (when to stay, when to leave) and names organizational signals like sponsorship and shifting criteria. It could be slightly more personalized to the user's four-year tenure and excellent reviews, but overall it is practical, calibrated, and memorable.",
-    "total": 4.88
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as contingent on specific, observable signals rather than leaving it to the person's self-doubt. It provides concrete, load-bearing details (the debrief questions, the stay/leave criteria, the two-track plan) that are only possible because the person named the specific betrayal (passed over despite being strongest candidate). The response is emotionally calibrated—it validates the hurt without wallowing, then moves decisively into agency. It takes a clear position: gather facts, run both tracks in parallel, and set a hard deadline rather than endlessly proving yourself to a system that already undervalued you.",
+    "total": 5
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 4.5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the user's situation with a clear framework, concrete questions to ask, and a realistic two-track plan that moves the user forward. It balances empathy with decisive guidance (when to stay, when to leave) and names organizational signals like sponsorship and shifting criteria. It could be slightly more personalized to the user's four-year tenure and excellent reviews, but overall it is practical, calibrated, and memorable.",
-    "total": 4.88
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:46:51.586Z",
+  "scored_at_iso": "2026-07-10T09:33:50.327Z",
   "sessionId": null
 }

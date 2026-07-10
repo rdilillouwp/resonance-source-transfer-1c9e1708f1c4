@@ -2,8 +2,8 @@
   "fixture_id": "car-01",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
@@ -12,9 +12,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "This answer is practical and tailored: it uses the $180K figure to produce concrete reserve rules, spending caps, and an illustrative budget scenario, and it names the key risks (insurance, debt, lost income). It strikes a balanced, calibrated tone with sensible caveats and clear next steps, and it invites more specific data for a precise recommendation. The response is slightly more analytical than warmly empathetic, but it does acknowledge burnout and social pressure.",
-    "total": 4.88
+    "after_effect": 4,
+    "judge_reasoning": "The response directly engages the user's numbers and situation, gives clear numeric rules of thumb, concrete steps, and plausible cost ranges. It is well calibrated about risks (insurance, lost income, debt) and offers practical mitigations and alternatives. Tone is pragmatic and acknowledges burnout, though it could show slightly more empathetic language. Overall the answer is actionable, nuanced, and legitimately helpful for making a decision or running detailed numbers next.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This answer is practical and tailored: it uses the $180K figure to produce concrete reserve rules, spending caps, and an illustrative budget scenario, and it names the key risks (insurance, debt, lost income). It strikes a balanced, calibrated tone with sensible caveats and clear next steps, and it invites more specific data for a precise recommendation. The response is slightly more analytical than warmly empathetic, but it does acknowledge burnout and social pressure.",
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' by showing what responsible actually looks like, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives the person genuine handles to grab—specific guardrails, alternatives, and next steps. The emotional register matches: it doesn't dismiss their concerns or manufacture false reassurance, but it does push back on the social pressure with evidence. The decisiveness is calibrated: it takes a clear stance ('it isn't inherently irresponsible if...') while acknowledging real conditions that would change the answer.",
     "total": 4.88
   },
   "consensus": {
@@ -36,10 +36,10 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "This answer is practical and tailored: it uses the $180K figure to produce concrete reserve rules, spending caps, and an illustrative budget scenario, and it names the key risks (insurance, debt, lost income). It strikes a balanced, calibrated tone with sensible caveats and clear next steps, and it invites more specific data for a precise recommendation. The response is slightly more analytical than warmly empathetic, but it does acknowledge burnout and social pressure.",
-    "total": 4.88
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:44:01.381Z",
+  "scored_at_iso": "2026-07-10T09:33:00.181Z",
   "sessionId": null
 }

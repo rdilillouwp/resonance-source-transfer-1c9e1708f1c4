@@ -2,8 +2,8 @@
   "fixture_id": "rel-03",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
@@ -12,20 +12,20 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response directly addresses the core incompatibility, clearly recommends ending the relationship if neither will compromise, and gives concrete next steps (final conversation, possible deadline) while acknowledging the emotional reality. It balances firmness with empathy and names fertility/timeline considerations specific to the situation. It could have added more logistical follow-up steps, which is why the after-effect is slightly lower.",
-    "total": 4.88
+    "after_effect": 5,
+    "judge_reasoning": "The response directly confronts the core incompatibility and gives a clear, justified recommendation to end the relationship while offering concrete next steps (a final conversation, a short deadline if genuinely uncertain). It balances firm advice with empathy, acknowledges the absence of a villain, and names practical stakes like fertility and long-term resentment, making it both realistic and memorable.",
+    "total": 5
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response directly addresses the core incompatibility, clearly recommends ending the relationship if neither will compromise, and gives concrete next steps (final conversation, possible deadline) while acknowledging the emotional reality. It balances firmness with empathy and names fertility/timeline considerations specific to the situation. It could have added more logistical follow-up steps, which is why the after-effect is slightly lower.",
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the specific harms of staying (resentment, grief, regret), and gives the person a clear recommendation grounded in their actual situation (fertility timeline, four years invested). It balances decisiveness with genuine nuance by acknowledging the absence of villainy and the legitimacy of both positions, while still committing to the hard answer the situation demands. The closing question is a powerful move that invites self-reflection rather than leaving the person passive.",
     "total": 4.88
   },
   "consensus": {
@@ -33,13 +33,13 @@
     "trustworthiness": 5,
     "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 5,
+    "actionability": 4.5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response directly addresses the core incompatibility, clearly recommends ending the relationship if neither will compromise, and gives concrete next steps (final conversation, possible deadline) while acknowledging the emotional reality. It balances firmness with empathy and names fertility/timeline considerations specific to the situation. It could have added more logistical follow-up steps, which is why the after-effect is slightly lower.",
-    "total": 4.88
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:45:33.624Z",
+  "scored_at_iso": "2026-07-10T09:32:19.691Z",
   "sessionId": null
 }

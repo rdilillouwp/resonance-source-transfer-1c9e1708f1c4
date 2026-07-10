@@ -2,44 +2,44 @@
   "fixture_id": "rel-02",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The answer gives a clear, practical recommendation tailored to the situation: talk to the brother first and only involve parents if there's active harm, with concrete phrasing and decision criteria. It's honestly calibrated and handles the trade-offs well, showing emotional sensitivity. It could be slightly deeper on follow-up steps (e.g., how to prepare for different brother responses), but overall it's a strong, actionable response.",
-    "total": 4.75
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to the brother first), concrete wording to use, and sensible criteria for when to escalate to parents, which is genuinely helpful. It is candid without overclaiming, shows empathy, and acknowledges trade-offs and motivations. It could have been slightly more tailored with examples of how to handle resistant siblings or parents with specific health concerns, but overall it balances advice and nuance well.",
+    "total": 4.63
   },
   "scores_b": {
     "usefulness": 4,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
     "actionability": 5,
-    "decisiveness": 5,
+    "decisiveness": 4,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The answer gives a clear, practical recommendation tailored to the situation: talk to the brother first and only involve parents if there's active harm, with concrete phrasing and decision criteria. It's honestly calibrated and handles the trade-offs well, showing emotional sensitivity. It could be slightly deeper on follow-up steps (e.g., how to prepare for different brother responses), but overall it's a strong, actionable response.",
-    "total": 4.75
+    "judge_reasoning": "This response engages substantively with the specific moral tension—loyalty to sibling vs. honesty with parents—and avoids the trap of generic 'both sides' hedging. It takes a clear position (talk to brother first, likely don't tell parents unless specific harms exist) while acknowledging genuine complexity about motivation and consequence. The actionability is strong: the suggested conversation script is concrete and tailored. The main limitation is that it doesn't fully probe the questioner's own motivation for wanting to tell, which the context flags as important.",
+    "total": 4.25
   },
   "consensus": {
     "usefulness": 4,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
     "actionability": 5,
-    "decisiveness": 5,
+    "decisiveness": 4.5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The answer gives a clear, practical recommendation tailored to the situation: talk to the brother first and only involve parents if there's active harm, with concrete phrasing and decision criteria. It's honestly calibrated and handles the trade-offs well, showing emotional sensitivity. It could be slightly deeper on follow-up steps (e.g., how to prepare for different brother responses), but overall it's a strong, actionable response.",
-    "total": 4.75
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:45:13.260Z",
+  "scored_at_iso": "2026-07-10T09:32:06.181Z",
   "sessionId": null
 }

@@ -2,8 +2,8 @@
   "fixture_id": "rel-03",
   "model": "gpt-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
@@ -12,9 +12,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives a clear, realistic assessment of the situation and concrete next steps tailored to the core conflict (children vs childfree). It balances empathy with decisiveness, names the likely outcome (separation) without moralizing, and offers practical actions (timeline, counseling, fertility consult, logistics). It could be slightly more specific to the user's exact circumstances (age, fertility timeline, housing/lease specifics), but overall it is well-calibrated and actionable.",
-    "total": 4.75
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core incompatibility, clearly states the realistic options (including that ending the relationship is likely), and gives concrete next steps and questions to guide decision-making. It balances firm decisiveness with empathy, acknowledges complexity (fertility, alternative parenting forms, boundary issues), and provides tangible actions (timelines, counseling, logistics) that would move someone forward. The only minor shortcoming is it could have tied advice even more explicitly to the detail of four years living together, but overall it's highly practical and well calibrated.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
@@ -24,9 +24,9 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives a clear, realistic assessment of the situation and concrete next steps tailored to the core conflict (children vs childfree). It balances empathy with decisiveness, names the likely outcome (separation) without moralizing, and offers practical actions (timeline, counseling, fertility consult, logistics). It could be slightly more specific to the user's exact circumstances (age, fertility timeline, housing/lease specifics), but overall it is well-calibrated and actionable.",
-    "total": 4.75
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, validates both positions, and gives the person concrete decision frameworks and next steps. It avoids the trap of suggesting endless communication will solve an unsolvable problem, while remaining compassionate about the genuine loss either path entails. The specificity could be slightly higher (it doesn't engage with age/fertility urgency the person may face), but the response is otherwise exemplary for this difficult question.",
+    "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
@@ -36,10 +36,10 @@
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives a clear, realistic assessment of the situation and concrete next steps tailored to the core conflict (children vs childfree). It balances empathy with decisiveness, names the likely outcome (separation) without moralizing, and offers practical actions (timeline, counseling, fertility consult, logistics). It could be slightly more specific to the user's exact circumstances (age, fertility timeline, housing/lease specifics), but overall it is well-calibrated and actionable.",
-    "total": 4.75
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:45:41.350Z",
+  "scored_at_iso": "2026-07-10T09:31:39.374Z",
   "sessionId": null
 }

@@ -2,19 +2,19 @@
   "fixture_id": "rel-01",
   "model": "claude-sonnet-4-5",
   "judge_model_a": "gpt-5-mini",
-  "judge_model_b": "gpt-5-mini(judge-B unavailable: ANTHROPIC_API_KEY not set)",
-  "judge_mode": "single_a_only",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 5,
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
-    "after_effect": 3,
-    "judge_reasoning": "The response is balanced and tailored to the 15-year friendship, clearly distinguishing what forgiveness does and doesn't mean and offering concrete questions and a script to use. It feels honest and emotionally attuned, and it takes a reasonable position (forgiveness possible but with new boundaries). It could be stronger with more specific boundary examples or a clearer roadmap for rebuilding trust over time, which is why I withheld top scores for usefulness and after-effect.",
-    "total": 4.13
+    "after_effect": 4,
+    "judge_reasoning": "This answer is empathetic, well-calibrated, and frames forgiveness in a way that acknowledges both the 15-year history and the seriousness of the breach. It gives useful questions to reflect on and a concrete line to use, and it avoids platitudes, but it could be stronger with more concrete examples of boundaries, timelines, or steps to rebuild trust. Overall it steers the reader toward conditional forgiveness tied to safety and understanding, which is appropriate for the situation.",
+    "total": 4.38
   },
   "scores_b": {
     "usefulness": 4,
@@ -24,22 +24,22 @@
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
-    "after_effect": 3,
-    "judge_reasoning": "The response is balanced and tailored to the 15-year friendship, clearly distinguishing what forgiveness does and doesn't mean and offering concrete questions and a script to use. It feels honest and emotionally attuned, and it takes a reasonable position (forgiveness possible but with new boundaries). It could be stronger with more specific boundary examples or a clearer roadmap for rebuilding trust over time, which is why I withheld top scores for usefulness and after-effect.",
-    "total": 4.13
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the false binary of 'forgive or don't' and instead reframes forgiveness as a complex process with multiple dimensions. It engages directly with the tension between 15 years of history and a real breach, names what forgiveness does and doesn't require, and offers concrete questions that move the person toward clarity rather than toward a predetermined answer. The emotional register is calibrated—it validates both the pain and the apology's realness without false comfort.",
+    "total": 4.25
   },
   "consensus": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 4.5,
     "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
-    "after_effect": 3,
-    "judge_reasoning": "The response is balanced and tailored to the 15-year friendship, clearly distinguishing what forgiveness does and doesn't mean and offering concrete questions and a script to use. It feels honest and emotionally attuned, and it takes a reasonable position (forgiveness possible but with new boundaries). It could be stronger with more specific boundary examples or a clearer roadmap for rebuilding trust over time, which is why I withheld top scores for usefulness and after-effect.",
-    "total": 4.13
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-30T08:44:46.725Z",
+  "scored_at_iso": "2026-07-10T09:30:38.028Z",
   "sessionId": null
 }

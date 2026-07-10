@@ -1,0 +1,12 @@
+---
+name: Track 1 car-02 publication-gate discards coherent answer
+description: Benchmark collection surfaced a case where the runtime generated a coherent, complete decision synthesis internally but the publication pipeline discarded it and substituted a canned withhold/low-confidence template with a mismatched reason code.
+---
+
+During a Track 1 competitive benchmark run (car-02 fixture — a plain "passed over for promotion, stay or leave" prompt, not adversarial or ambiguous), the runtime logs (`PIPELINE-PRESERVE-TRIPLE`) showed a full coherent raw synthesis (~3049 chars, clear `DECISION:` / `PRIMARY RISK:` structure) was produced, but the finalization pipeline set `chosenSource=none` and published the canned "I can't release a reliable answer for this" envelope instead, tagged `withholdReasonCode=STRUCTURAL_INCOHERENCE` — a label that does not semantically match the (perfectly coherent) prompt or raw answer.
+
+A solo salvage re-run (new session) did not reproduce a hard withhold, but also failed to produce a substantive answer — it returned a generic "Advisory — Conditional Decision Read" template ("A specific assessment cannot be formed from this prompt alone... not apparent from the prompt alone... without more context") that does not engage with the prompt content at all. Two different runtime paths, same underlying result: no clean public output for a fixture that should be easily answerable.
+
+**Why this matters:** this reflects a real answerability-gate / publication-authority bug (something is causing the pipeline to lose confidence/signal on career-decision-shaped prompts and fall back to boilerplate instead of surfacing the actual synthesized reasoning), not a benchmark or collector artifact. Scoring this fixture's output as-is would unfairly and inaccurately represent RESONANCE's real capability on this prompt class.
+
+**How to apply:** per benchmark-governance.md's Scoring Output Rule, a fixture like this should be flagged/considered for `NO_CLEAN_PUBLIC_OUTPUT` rather than silently scored as a normal loss — but the Model and Domain Inclusion Rule also means it shouldn't be silently dropped from the report; document the caveat explicitly alongside the score. This is a good candidate for a dedicated investigation task into why plain, unambiguous decision prompts are hitting the withhold/generic-template path (possibly related to `routeProfile=decision_ethics_tradeoff` misclassification of a personal-advisory-shaped prompt, and/or the six memory-only provenance fields being null for this session per BUG-008 logs).
