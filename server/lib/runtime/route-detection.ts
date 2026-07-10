@@ -29,6 +29,7 @@ import {
   createInitialMutationLog,
 } from "../route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "../depth-calibration";
+import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 
 // ─── Route profile constants ───────────────────────────────────────────────
 
@@ -833,8 +834,17 @@ export function evaluateRouteAdaptation(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string },
+  options?: { lowDepthEntry?: boolean; originalInput?: string; lockedRouteFamily?: string | null },
 ): RouteAdaptation {
+  // Task #2334 (canonical runtime state propagation): when a route family has
+  // already been locked for this session (`lockedRouteFamily`), the PHASE_RELEVANCE
+  // content-signal reactivation loop below must not re-add phases the locked
+  // family hard-excludes — it should read the existing family decision instead
+  // of re-deriving contamination risk from raw text alone. When no family is
+  // locked yet, this set is empty and behavior is unchanged (regex-only).
+  const _lockedFamilyExclusions: ReadonlySet<string> = options?.lockedRouteFamily && DOMAIN_HARD_EXCLUSIONS[options.lockedRouteFamily]
+    ? new Set(DOMAIN_HARD_EXCLUSIONS[options.lockedRouteFamily])
+    : new Set();
   const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
   const remaining = new Set(currentRoute.filter(id => !completedPhaseIds.has(id)));
   const lowerOutput = spineOutput.toLowerCase();
@@ -940,6 +950,13 @@ export function evaluateRouteAdaptation(
 
         for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
           if (remaining.has(phaseId) || completedPhaseIds.has(phaseId) || addedSet.has(phaseId)) continue;
+          // Task #2334: consult the already-locked route family before re-scoring
+          // this phase from raw content signals alone — a locked family's hard
+          // exclusions are canonical and must not be overridden by a regex match.
+          if (_lockedFamilyExclusions.has(phaseId)) {
+            result.reasons.push(`phase_1 deep escalation: ${phaseId} suppressed — hard-excluded by locked route family "${options?.lockedRouteFamily}"`);
+            continue;
+          }
           if (criteria.signals.some(rx => rx.test(spineOutput))) {
             result.added.push(phaseId);
             addedSet.add(phaseId);

@@ -83,7 +83,25 @@ const INTERPRETATION_SIGNALS: RegExp[] = [
   /\b(what\s+is\s+(love|justice|truth|freedom|beauty|good|evil|morality|ethics|happiness|success|wisdom|power|knowledge|philosophy|art|culture|society|democracy|capitalism|religion|spirituality|existence|reality|time|space|infinity|nature|humanity|civilization|progress|evolution|revolution))\b/i,
 ];
 
-export function isLowDepthCandidate(input: string): boolean {
+/**
+ * Task #2334 (canonical runtime state propagation): `lockedRouteFamily` is the
+ * already-resolved, canonical route family for this session (when one exists).
+ * When present, a session locked into a non-trivial family (decision/ethics/
+ * psychology/etc.) must never be re-classified as a low-depth express
+ * candidate purely from a fresh regex read of the raw input — the family lock
+ * is the authoritative signal and short-circuits to `false` before any
+ * pattern matching runs. When absent (most callers, since this classifier
+ * typically runs before any family is locked), behavior is unchanged.
+ */
+const LOW_DEPTH_INELIGIBLE_FAMILIES = new Set<string>([
+  "decision",
+  "decision_ethics_tradeoff",
+]);
+
+export function isLowDepthCandidate(input: string, lockedRouteFamily?: string | null): boolean {
+  if (lockedRouteFamily && LOW_DEPTH_INELIGIBLE_FAMILIES.has(lockedRouteFamily)) {
+    return false;
+  }
   const trimmed = input.trim();
   if (!trimmed) return false;
 

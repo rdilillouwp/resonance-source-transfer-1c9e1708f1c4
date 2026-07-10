@@ -27,14 +27,15 @@ export interface EcpeInterceptionResult {
 export async function runEcpeInterception(
   sessionId: number,
   phaseOutput: string,
-  phaseId: string
+  phaseId: string,
+  canonicalClaimRegistry?: { claims: Array<{ claim_text: string; claim_type: string }> } | null,
 ): Promise<EcpeInterceptionResult> {
   const runId = `RUN-${sessionId.toString().padStart(5, "0")}`;
 
   const sourceType: EcpeSourceType = "SystemGenerated";
   const evidenceType: EcpeEvidenceType = "ComputationalResult";
 
-  const claims = extractClaimsFromOutput(phaseOutput);
+  const claims = extractClaimsFromOutput(phaseOutput, canonicalClaimRegistry);
 
   const evidence = await intakeEvidence({
     sessionId,
@@ -301,7 +302,20 @@ export function detectFalseAuthorityInPhaseOutput(phaseOutput: string): boolean 
   return materialityFound && authorityClaimFound;
 }
 
-function extractClaimsFromOutput(output: string): Array<{
+/**
+ * Task #2334 (canonical runtime state propagation): `canonicalClaimRegistry`
+ * is the session's already-built `ClaimRegistry` (evidence-grounding.ts),
+ * when one exists at the point ECPE intercepts this phase output. Claims
+ * already tracked there are read directly instead of re-extracted from raw
+ * text; only genuinely new claim text (not already present in the registry)
+ * falls through to the independent section-heuristic extraction below. When
+ * no registry is supplied (registry not yet built for this session/phase),
+ * behavior is unchanged — full independent extraction.
+ */
+function extractClaimsFromOutput(
+  output: string,
+  canonicalClaimRegistry?: { claims: Array<{ claim_text: string; claim_type: string }> } | null,
+): Array<{
   claimText: string;
   claimType: string;
   sourceAttribution?: string;
@@ -311,6 +325,38 @@ function extractClaimsFromOutput(output: string): Array<{
     claimType: string;
     sourceAttribution?: string;
   }> = [];
+
+  if (canonicalClaimRegistry && canonicalClaimRegistry.claims.length > 0) {
+    const registeredTexts = new Set(canonicalClaimRegistry.claims.map(c => c.claim_text.slice(0, 200)));
+    for (const entry of canonicalClaimRegistry.claims) {
+      claims.push({
+        claimText: entry.claim_text.slice(0, 2000),
+        claimType: entry.claim_type,
+        sourceAttribution: "canonical_claim_registry",
+      });
+    }
+    // Only extract NEW claims from raw output not already covered by the registry —
+    // avoids independently rediscovering claims already tracked canonically.
+    const sections = output.split(/^#{1,3}\s+/m).filter(s => s.trim().length > 50);
+    for (const section of sections) {
+      const lines = section.split("\n").filter(l => l.trim().length > 0);
+      const content = lines.slice(1).join(" ").trim();
+      if (content.length < 30) continue;
+      const excerpt = content.slice(0, 200);
+      if (registeredTexts.has(excerpt)) continue;
+      let claimType = "descriptive";
+      if (/\b(cause|because|result|leads?\s+to|due\s+to)\b/i.test(content)) claimType = "causal";
+      else if (/\b(correlat|associat|relat)\b/i.test(content)) claimType = "correlational";
+      else if (/\b(predict|forecast|will\s+be|expect)\b/i.test(content)) claimType = "predictive";
+      else if (/\b(better|worse|superior|inferior|compare|versus)\b/i.test(content)) claimType = "comparative";
+      claims.push({
+        claimText: content.slice(0, 2000),
+        claimType,
+        sourceAttribution: "new_claim_not_in_registry",
+      });
+    }
+    return claims;
+  }
 
   const sections = output.split(/^#{1,3}\s+/m).filter(s => s.trim().length > 50);
 

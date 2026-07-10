@@ -396,15 +396,32 @@ export function computeGroundingCoverage(registry: ClaimRegistry): GroundingCove
   };
 }
 
+/**
+ * Task #2334: route families whose canonical scope is internal/reflective
+ * reasoning and structurally never depends on external real-world fact
+ * verification. When the session already has one of these families locked,
+ * that fact is folded in as a corroborating reason rather than re-derived
+ * from scratch via regex every time this classifier runs.
+ */
+const EXTERNAL_EVIDENCE_EXEMPT_FAMILIES = new Set<string>([
+  "personal_advisory_reflection",
+  "psychology",
+]);
+
 export function detectExternalEvidenceRequirement(
   userInput: string,
   problemModel: ProblemModel | null,
+  lockedRouteFamily?: string | null,
 ): ExternalEvidenceRequirement {
   const realWorldSignals = REAL_WORLD_FACT_PATTERNS.filter(p => p.test(userInput)).length;
   const internalSignals = INTERNAL_HYPOTHETICAL_PATTERNS.filter(p => p.test(userInput)).length;
 
   const missingDomains: string[] = [];
   const reasons: string[] = [];
+
+  if (lockedRouteFamily && EXTERNAL_EVIDENCE_EXEMPT_FAMILIES.has(lockedRouteFamily)) {
+    reasons.push(`locked route family "${lockedRouteFamily}" is internal/reflective — external evidence requirement de-weighted`);
+  }
 
   if (problemModel) {
     for (const unknown of problemModel.unknowns) {
@@ -703,6 +720,7 @@ export function runFullEvidenceGrounding(
   adversarialResult: AdversarialChallengeResult | null,
   uncertaintyMap: UncertaintyMap | null,
   preBuiltRegistry?: ClaimRegistry,
+  lockedRouteFamily?: string | null,
 ): {
   claimRegistry: ClaimRegistry;
   groundingCoverage: GroundingCoverage;
@@ -721,7 +739,7 @@ export function runFullEvidenceGrounding(
 
   const groundingCoverage = computeGroundingCoverage(claimRegistry);
 
-  const externalEvidenceRequirement = detectExternalEvidenceRequirement(userInput, problemModel);
+  const externalEvidenceRequirement = detectExternalEvidenceRequirement(userInput, problemModel, lockedRouteFamily);
 
   const groundingGateResult = evaluateEvidenceGroundingGate(
     claimRegistry,

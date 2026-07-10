@@ -1136,7 +1136,13 @@ export function governorAdaptRoute(
   initialTier?: ComplexityTier,
   options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null; activePhaseFamilies?: Set<PhaseFamily>; isComposite?: boolean },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>; midRunEscalation: { fired: true; triggerPhase: string; reason: string; escalatedRouteLabel: string } | null } {
-  const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
+  // Task #2334: thread the already-resolved domain/route family into the
+  // PHASE_RELEVANCE reactivation loop so it consults the canonical lock
+  // instead of re-deriving contamination risk from raw spine output alone.
+  const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, {
+    ...options,
+    lockedRouteFamily: options?.domainFamily ?? null,
+  });
 
   // --- TASK T002: Adaptive Routing Enhancement ---
   // Extend route dynamically based on signals in spineOutput
