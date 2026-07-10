@@ -10950,7 +10950,14 @@ async function advanceSessionInner(
       // Always call detectExternalEvidenceRequirement fresh — cogAI is
       // declared inside a prior try block and is NOT in scope here. The
       // classify call is synchronous and cheap (regex pattern matching only).
-      const _promptClass = detectExternalEvidenceRequirement(userInput, null).prompt_class;
+      // Task #2335: re-fetch the already-built problemModel (mirrors the
+      // cogResult.problemModel read at line ~10835) instead of discarding it
+      // as null — passing null here degrades evidence-requirement
+      // classification for every session that reaches this trigger.
+      const _retrievalCogAI = (_retrievalSnap?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const _retrievalCogResult = _retrievalCogAI.cognitiveModelingResult as Record<string, unknown> | undefined;
+      const _retrievalProblemModel = (_retrievalCogResult?.problemModel as ProblemModel | undefined) ?? null;
+      const _promptClass = detectExternalEvidenceRequirement(userInput, _retrievalProblemModel).prompt_class;
 
       if (_promptClass === "empirical" || _promptClass === "mixed") {
         const _t0Retrieval = Date.now();

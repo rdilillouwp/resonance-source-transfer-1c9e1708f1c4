@@ -33,6 +33,10 @@ args = "Start application"
 task = "workflow.run"
 args = "typecheck"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "structural-proof-audits"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -49,9 +53,20 @@ waitForPort = 5000
 name = "typecheck"
 author = "agent"
 
+[workflows.workflow.metadata]
+isValidation = true
+
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx tsc --noEmit"
+
+[[workflows.workflow]]
+name = "structural-proof-audits"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run tests/unit/audits/route-profile-precedence.test.ts tests/unit/audits/answer-discard-sites.test.ts"
 
 [workflows.workflow.metadata]
 isValidation = true

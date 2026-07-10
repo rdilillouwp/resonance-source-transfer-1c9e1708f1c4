@@ -19,7 +19,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 4971,
+    "line": 5050,
     "column": 26,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
@@ -28,7 +28,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 4971,
+    "line": 5050,
     "column": 40,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
@@ -37,7 +37,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 4978,
+    "line": 5057,
     "column": 21,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, \"test_mode\"),",
@@ -46,7 +46,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5142,
+    "line": 5221,
     "column": 25,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, profile),",
@@ -55,7 +55,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5188,
+    "line": 5267,
     "column": 43,
     "name": "routeProfile",
     "context": "const catId = at?.categoryId ?? row.routeProfile;",
@@ -154,7 +154,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3438,
+    "line": 3442,
     "column": 20,
     "name": "routeProfile",
     "context": "const routeId = (routeProfile || \"\").toLowerCase();",
@@ -163,7 +163,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4120,
+    "line": 4124,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -172,7 +172,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4252,
+    "line": 4256,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -181,7 +181,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10087,
+    "line": 10236,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
@@ -190,7 +190,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10137,
+    "line": 10286,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
@@ -199,7 +199,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10246,
+    "line": 10395,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -208,7 +208,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10299,
+    "line": 10448,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
@@ -253,7 +253,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 475,
+    "line": 476,
     "column": 48,
     "name": "routeProfile",
     "context": "if (_positiveOutcome && !_guardSession.routeProfile) {",
@@ -262,7 +262,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 787,
+    "line": 789,
     "column": 19,
     "name": "routeProfile",
     "context": "? (ai.routeProfile as string)",
@@ -271,7 +271,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 932,
+    "line": 934,
     "column": 28,
     "name": "routeProfile",
     "context": "?? (ai.routeProfile as string | null)",
@@ -280,7 +280,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 3692,
+    "line": 3822,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
@@ -400,7 +400,7 @@
     "line": 297,
     "column": 94,
     "name": "routeProfile",
-    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,",
+    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
