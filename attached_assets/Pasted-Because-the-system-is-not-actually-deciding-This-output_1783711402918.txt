@@ -1,0 +1,183 @@
+Because the system is not actually deciding, “This output is good, so keep it.”
+
+It is deciding:
+
+“Did this output pass the candidate contract?”
+
+And in the current code, failing that contract is treated as proof that the answer must not be published, even when the answer is long, coherent, and useful.
+
+Here is the exact chain.
+
+What judges the answer
+
+The function is:
+
+validateSynthesisCandidate(...)
+
+It checks the generated answer against four signals:
+
+1. Did it repeat at least two keywords from the prompt?
+2. Did it contain one of the recognized reasoning phrases?
+3. Did it contain one of the recognized uncertainty phrases?
+4. Did it contain one of the recognized actionable-payoff phrases?
+
+The answer must pass at least three of those four.
+
+const passingStructural = structuralChecks.filter(c => c.pass).length;
+if (passingStructural < 3) {
+  return {
+    pass: false,
+    failureClass: "structural_candidate_invalid",
+  };
+}
+
+So imagine the answer is thoughtful, coherent, and directly recommends what the user should do—but it:
+
+* uses synonyms instead of repeating two prompt words;
+* explains its logic without one of the regex-recognized linking phrases;
+* is appropriately confident, so it does not include an uncertainty phrase.
+
+It passes only one of the four checks.
+
+The validator says:
+
+structural_candidate_invalid
+
+That is the first bad decision.
+
+What throws the answer away
+
+The final resolver then calls that validator on the synthesized answer.
+
+The resolver contains this explicit policy:
+
+When a substantive synthesized body fails the candidate contract for any reason, it must not publish the synthesized answer or fall back to the normal answer.
+
+The relevant helper is:
+
+function substantiveSynthCandidateContractVerdict() {
+  if (typeof synthesizedOutput !== "string") return null;
+  const trimmed = synthesizedOutput.trim();
+  if (trimmed.length < 200) return null;
+  const verdict = validateSynthesisCandidate(...);
+  if (verdict.pass) return null;
+  return verdict;
+}
+
+Then the resolver has a dedicated function named:
+
+buildSubstantiveSynthContractFailureWithhold(...)
+
+That function does this:
+
+finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+finalPublicAnswerSource: "withhold_message",
+resolvedOutputStatus: "withheld",
+withholdReasonCode: "STRUCTURAL_INCOHERENCE",
+
+That is the actual kill switch.
+
+It takes the substantive answer that already exists and deliberately replaces it with the canned withhold message.
+
+Why anybody designed it this way
+
+The comments explain the intended rationale.
+
+The code was written to prevent two real problems:
+
+* publishing contaminated output from the wrong route;
+* silently substituting some other baseline answer and hiding the fact that synthesis failed validation.
+
+That concern was legitimate.
+
+For example, if a personal relationship response suddenly contains commerce, legal-compliance, or symbolic-art section headers, the system should not publish that contaminated answer.
+
+The mistake was this:
+
+The code grouped actual contamination together with ordinary quality weaknesses under the same failure class.
+
+Both of these produce:
+
+structural_candidate_invalid
+
+But they are not remotely the same.
+
+Genuine reason to reject
+
+Relationship answer contains unrelated marketplace-compliance sections.
+
+Not a genuine reason to reject
+
+Answer did not contain a recognized uncertainty phrase.
+
+The resolver does not meaningfully distinguish them. It says a substantive answer that fails the candidate contract “for any reason” should become a strict withhold.
+
+That is why good output gets killed.
+
+Why STRUCTURAL_INCOHERENCE does not match the answer
+
+The answer itself may be perfectly coherent.
+
+The code is calling it structurally incoherent because the validator contract failed, not because anybody inspected the actual reasoning and found it incoherent.
+
+The resolver comments openly say it maps validator rejection to:
+
+STRUCTURAL_INCOHERENCE
+
+because that is one of the available strict withhold codes and supposedly “semantically matches” rejected structural validity.
+
+But that is a false equivalence:
+
+missed regex signals
+≠
+structurally incoherent answer
+
+That is exactly what happened to car-02.
+
+The system generated the answer.
+
+Then the validator likely decided it lacked enough of its expected textual signals.
+
+Then the resolver interpreted that as a blocking structural failure.
+
+Then this line became the user-visible result:
+
+finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE
+
+The answer was not accidentally lost. The resolver intentionally replaced it because an earlier task encoded “any candidate-contract failure” as grounds for withholding.
+
+The plain-English answer
+
+The system has a quality inspector that is allowed to act like a demolition crew.
+
+It was supposed to catch things like:
+
+* garbage;
+* refusal templates;
+* wrong-route contamination;
+* unusable output.
+
+But it also checks stylistic traits like:
+
+* certain connecting language;
+* uncertainty language;
+* action language;
+* keyword reuse.
+
+And the publication resolver treats failure of those stylistic checks the same way it treats genuinely broken output.
+
+So:
+
+Good answer
+→ fails crude pattern test
+→ labeled structurally invalid
+→ resolver forbids publishing it
+→ canned withhold replaces it
+
+That is the bug.
+
+The immediate fix is not to remove validation. It is to remove withholding authority from ordinary quality failures.
+
+Actual contamination, boilerplate, empty output, and safety failures can still block publication.
+
+Missing a regex-recognized phrase should trigger improvement at most. It should never be allowed to erase the answer.

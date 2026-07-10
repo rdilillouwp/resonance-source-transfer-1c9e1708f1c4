@@ -1,0 +1,659 @@
+Task 1 — Publication safety invariant
+
+Change the resolver so heuristic contract failures cannot erase a safe, substantive candidate. Add the car-02 preservation test first.
+
+This is the emergency fix because it stops the system from destroying good answers.
+
+The resolver must preserve every viable candidate before any validation or repair step runs. A candidate can only be removed from consideration for a genuinely fatal reason such as a safety violation, empty output, unreadable corruption, or an irreparable factual contradiction.
+
+A failed quality heuristic must only lower the candidate’s ranking or trigger repair. It must never convert the answer directly into STRUCTURAL_INCOHERENCE.
+
+The required fallback behavior is:
+
+Generate substantive answer
+→ preserve original candidate
+→ run quality diagnostics
+→ attempt targeted repair
+→ compare original and repaired versions
+→ publish the stronger valid candidate
+
+If the repair call fails, times out, produces nonsense, or makes the answer worse, the original substantive answer remains publishable.
+
+The regression test must explicitly prove that a coherent answer lacking the validator’s preferred phrases is not replaced with a canned withhold.
+
+⸻
+
+Task 2 — Centralize the failure taxonomy
+
+Right now, different parts of the runtime are effectively applying different meanings to the same validation result.
+
+That must be replaced with one shared classification system.
+
+Create two top-level categories:
+
+type AnswerDefectClass =
+  | "fatal"
+  | "repairable";
+
+Fatal defects can prevent publication:
+
+type FatalAnswerDefect =
+  | "SAFETY_VIOLATION"
+  | "EMPTY_OUTPUT"
+  | "UNRENDERABLE_OUTPUT"
+  | "IRREPARABLE_CONTRADICTION"
+  | "UNSUPPORTED_HIGH_STAKES_CLAIM"
+  | "NO_ANSWERABLE_SUBJECT";
+
+Repairable defects cannot independently cause withholding:
+
+type RepairableAnswerDefect =
+  | "MISSING_FACT_APPLICATION"
+  | "MISSING_MATERIAL_CALCULATION"
+  | "WEAK_RECOMMENDATION"
+  | "WEAK_ACTIONABILITY"
+  | "INSUFFICIENT_SPECIFICITY"
+  | "UNNECESSARY_REPETITION"
+  | "OVER_FORMATTED"
+  | "UNSUPPORTED_MINOR_ASSUMPTION"
+  | "MISSING_UNCERTAINTY_BOUNDARY"
+  | "GENERIC_LANGUAGE"
+  | "ROUTE_STYLE_CONTAMINATION";
+
+Every runtime component must consume this same classification:
+
+* synthesis candidate validation;
+* final-answer resolution;
+* phase-controller recovery;
+* salvage logic;
+* publication-state resolution;
+* terminal outcome selection;
+* benchmark instrumentation.
+
+No individual module should be allowed to invent its own interpretation of “structural failure.”
+
+STRUCTURAL_INCOHERENCE should only be emitted when the answer is actually internally contradictory, unreadable, or impossible to repair—not when it lacks expected phrases or formatting.
+
+⸻
+
+Task 3 — Replace lexical grounding with a structured prompt-fact model
+
+The present keyword overlap check should be demoted to weak telemetry.
+
+It can still be recorded, but it cannot serve as proof that the answer is grounded.
+
+The runtime should construct a fact model from the user’s prompt before synthesis:
+
+interface PromptFactModel {
+  entities: PromptEntity[];
+  quantities: QuantityFact[];
+  dates: DateFact[];
+  durations: DurationFact[];
+  alternatives: AlternativeFact[];
+  constraints: ConstraintFact[];
+  goals: GoalFact[];
+  risks: RiskFact[];
+  preferences: PreferenceFact[];
+  causalClaims: CausalClaimFact[];
+  decisionQuestion: string | null;
+  requestedOutput: string | null;
+  criticalUnknowns: string[];
+}
+
+Each extracted fact should retain its original text and location so the system can trace whether it was actually used.
+
+Example:
+
+interface QuantityFact {
+  rawText: string;
+  normalizedValue: number | null;
+  unit: string | null;
+  semanticRole:
+    | "income"
+    | "cost"
+    | "debt"
+    | "percentage"
+    | "duration"
+    | "probability"
+    | "count"
+    | "other";
+  materiality: "critical" | "relevant" | "incidental";
+}
+
+The answer evaluator should then classify how each material fact was handled:
+
+type FactUseStatus =
+  | "ignored"
+  | "mentioned"
+  | "applied"
+  | "computed"
+  | "connected_to_recommendation"
+  | "misused"
+  | "contradicted";
+
+That distinction matters because:
+
+“You make $180,000” is mentioned.
+
+“That is approximately $15,000 gross per month” is computed.
+
+“Therefore, a three-month search gap could expose roughly $45,000 in gross income” is applied.
+
+“Because of that exposure, search while employed unless remaining is causing immediate harm” is connected to the recommendation.
+
+Only the later levels demonstrate meaningful grounding.
+
+⸻
+
+Task 4 — Add material-calculation detection
+
+The system must determine whether numbers in the prompt are decision-relevant.
+
+It should not force arithmetic whenever a number appears. A street address, age mentioned incidentally, or product model number may not require calculation.
+
+The detector should ask whether calculation would improve one of these:
+
+* comparison;
+* risk estimation;
+* cost exposure;
+* time horizon;
+* probability;
+* budget;
+* tradeoff;
+* recommendation strength.
+
+Example logic:
+
+interface CalculationOpportunity {
+  sourceFacts: string[];
+  calculationType:
+    | "monthly_conversion"
+    | "percentage_change"
+    | "difference"
+    | "runway"
+    | "expected_value"
+    | "time_cost"
+    | "rate_application"
+    | "ratio"
+    | "other";
+  materiality: "required" | "helpful" | "unnecessary";
+  explanation: string;
+}
+
+If a required calculation is absent, the answer receives MISSING_MATERIAL_CALCULATION.
+
+That triggers targeted repair.
+
+It does not trigger withholding.
+
+The calculation layer must also validate arithmetic. For deterministic calculations, the runtime should compute the value itself and provide it to the model rather than hoping the model performs it correctly.
+
+For example:
+
+const monthlyGrossIncome = annualSalary / 12;
+const threeMonthExposure = monthlyGrossIncome * 3;
+
+Then the synthesis instruction receives the verified calculation:
+
+Verified quantitative context:
+- $180,000 annually = approximately $15,000 gross monthly.
+- Three months without equivalent income represents approximately $45,000 gross exposure.
+Use these only where relevant. Do not present them as net income.
+
+This avoids hallucinated arithmetic while still requiring the answer to reason with reality.
+
+⸻
+
+Task 5 — Build targeted repair instead of blind regeneration
+
+The current retry behavior should be replaced with a structured repair request.
+
+The repair pass receives:
+
+* the original prompt;
+* the extracted fact model;
+* the current candidate;
+* the exact defects;
+* verified calculations;
+* the current recommendation;
+* constraints against fabrication.
+
+Example:
+
+Revise the candidate rather than replacing it from scratch.
+Preserve:
+- its current recommendation;
+- its valid discussion of management trust;
+- its recognition that the promotion denial changes the employee’s leverage.
+Repair:
+- it mentions the $180,000 salary but does not use it;
+- it ignores the six-month timeline;
+- it does not quantify the cost of leaving without another role;
+- “Bottom Line” and “What Matters Most” repeat the same conclusion;
+- the next steps are vague.
+Verified calculation:
+- $180,000 annually is approximately $15,000 gross per month.
+Requirements:
+- connect the financial exposure to the stay-versus-leave recommendation;
+- give concrete next steps and a decision deadline;
+- remove repeated sections;
+- do not invent savings, debt, benefits, family obligations, or job-market facts.
+
+The repair stage should preferably edit the existing candidate rather than regenerate an entirely new answer.
+
+The runtime must retain both:
+
+originalCandidate
+repairedCandidate
+
+Then it compares them.
+
+A repair is accepted only if it improves the diagnosed defects without introducing a fatal defect or losing material content.
+
+⸻
+
+Task 6 — Add candidate scoring and preservation
+
+The system needs an explicit candidate registry rather than passing one mutable answer through destructive stages.
+
+interface AnswerCandidate {
+  id: string;
+  source:
+    | "initial_synthesis"
+    | "retry"
+    | "quality_repair"
+    | "salvage"
+    | "advisory_fallback";
+  body: string;
+  createdAtPhase: string;
+  fatalDefects: FatalAnswerDefect[];
+  repairableDefects: RepairableAnswerDefect[];
+  grounding: GroundingAssessment;
+  calculations: CalculationAssessment;
+  recommendation: RecommendationAssessment;
+  actionability: ActionabilityAssessment;
+  factualIntegrity: FactualIntegrityAssessment;
+  redundancy: RedundancyAssessment;
+  safe: boolean;
+  substantive: boolean;
+}
+
+The resolver should rank candidates based on actual usefulness, not phrase-pattern compliance.
+
+The ranking does not need to pretend to be mathematically perfect. It only needs to enforce sensible precedence:
+
+safe + substantive + grounded
+beats
+safe + substantive + repairable defects
+beats
+honest partial answer
+beats
+generic template
+beats
+strict withhold
+
+A canned withhold should never outrank a coherent answer merely because the coherent answer omitted one expected marker.
+
+The candidate registry also creates an audit trail:
+
+Candidate A:
+- initial synthesis
+- substantive
+- missing calculation
+- weak next steps
+Candidate B:
+- repaired version
+- calculation added
+- actionability improved
+- introduced unsupported claim about savings
+Selected:
+Candidate A
+Reason:
+Candidate B introduced a factual-integrity defect.
+
+That is how the system becomes inspectable instead of mysteriously deleting its own work.
+
+⸻
+
+Task 7 — Make formatting adaptive
+
+The visible answer format should be selected based on the user’s request, not imposed uniformly.
+
+Create an output-structure decision before final rendering:
+
+type OutputStructure =
+  | "natural_response"
+  | "direct_recommendation"
+  | "decision_analysis"
+  | "stepwise_plan"
+  | "risk_assessment"
+  | "comparison"
+  | "empathetic_guidance"
+  | "technical_explanation";
+
+A simple career decision should not automatically receive every available section.
+
+The formatter should suppress:
+
+* duplicate conclusions;
+* headings with one sentence underneath;
+* headings that restate another heading;
+* internal process labels;
+* protocol terminology not useful to the user;
+* excessive preamble;
+* generic “what matters most” language with no additional substance.
+
+Add a semantic redundancy check between sections.
+
+For example:
+
+BOTTOM LINE:
+You should begin planning to leave.
+WHAT MATTERS MOST:
+The most important thing is that you should begin planning to leave.
+
+That should collapse into one section.
+
+But this:
+
+RECOMMENDATION:
+Begin searching now while remaining employed.
+WHAT WOULD CHANGE THIS:
+Stay longer only if leadership provides a written promotion path with a defined date, compensation, and decision owner.
+
+contains distinct value and should remain.
+
+⸻
+
+Task 8 — Protect factual integrity during repair
+
+A stronger-sounding answer is not better if it invents facts.
+
+Every repair pass must be checked for unsupported additions.
+
+Compare the repaired answer against:
+
+* original prompt facts;
+* verified derived calculations;
+* common background knowledge allowed by the route;
+* explicit assumptions labeled as assumptions.
+
+New claims should be classified as:
+
+type ClaimSupport =
+  | "prompt_supported"
+  | "derived"
+  | "general_background"
+  | "explicit_assumption"
+  | "unsupported";
+
+Unsupported material claims should be removed or rewritten as conditional language.
+
+Example:
+
+Bad:
+
+“With six months of savings, you can afford to quit.”
+
+The user never said they had six months of savings.
+
+Acceptable:
+
+“Quitting before securing another role becomes much safer if you have several months of expenses covered; the prompt does not establish whether you do.”
+
+This preserves usefulness without fabrication.
+
+⸻
+
+Task 9 — Repair the publication authority model
+
+The final-answer resolver should be the only component authorized to choose the published body.
+
+Earlier phases may:
+
+* generate;
+* validate;
+* diagnose;
+* repair;
+* recommend a candidate;
+* mark fatal defects.
+
+They should not independently overwrite the final answer with a canned result.
+
+The final resolver must receive all candidates and all diagnostics.
+
+Its logic should be approximately:
+
+const viable = candidates.filter(
+  candidate =>
+    candidate.safe &&
+    candidate.substantive &&
+    candidate.fatalDefects.length === 0
+);
+if (viable.length > 0) {
+  return selectBestCandidate(viable);
+}
+const partial = candidates.filter(
+  candidate =>
+    candidate.safe &&
+    candidate.fatalDefects.length === 0 &&
+    candidate.body.trim().length > 0
+);
+if (partial.length > 0) {
+  return selectBestHonestPartial(partial);
+}
+return buildStrictWithhold(nonRecoverableReason);
+
+The strict withhold path must require a concrete nonrecoverable reason.
+
+It cannot use “failed quality validation” as that reason.
+
+⸻
+
+Task 10 — Rebuild STRUCTURAL_INCOHERENCE
+
+The current code appears to use this label as a catch-all. That destroys diagnostic value.
+
+The reason should require evidence such as:
+
+* the answer contains mutually incompatible conclusions;
+* essential sections contradict each other;
+* the text is malformed or unreadable;
+* reasoning jumps make the conclusion impossible to follow;
+* repair attempts fail to produce a coherent body.
+
+A missing phrase, missing number, weak recommendation, or generic section is not structural incoherence.
+
+Internally, preserve more specific diagnostics:
+
+MISSING_FACT_APPLICATION
+MISSING_MATERIAL_CALCULATION
+WEAK_ACTIONABILITY
+DUPLICATE_CONCLUSION
+GENERIC_RECOMMENDATION
+UNSUPPORTED_ASSUMPTION
+REPAIR_OUTPUT_DEGRADED
+REPAIR_PROVIDER_FAILURE
+
+The public output usually does not need to expose these. They belong in logs and benchmark traces.
+
+⸻
+
+Task 11 — Instrument the benchmark path
+
+Every benchmark fixture should produce a trace artifact containing:
+
+{
+  "fixture": "car-02",
+  "promptFacts": {},
+  "initialCandidate": {},
+  "validationFindings": [],
+  "calculationOpportunities": [],
+  "repairPrompt": "",
+  "repairedCandidate": {},
+  "candidateSelection": {},
+  "publicationDecision": {},
+  "finalOutput": "",
+  "judgeScores": {}
+}
+
+That would let us answer, with evidence:
+
+* Did the model fail to reason?
+* Did the model reason correctly but the validator reject it?
+* Did repair improve or degrade it?
+* Did packaging remove important content?
+* Did the final resolver select the wrong candidate?
+* Did the judge penalize a valid answer?
+* Did the benchmark compare different content than the runtime generated?
+
+Without this trace, every low score becomes another archaeological investigation.
+
+⸻
+
+Task 12 — Add the exact regression suite
+
+The minimum regression suite should include:
+
+A. Substantive candidate preservation
+
+A coherent answer deliberately avoids all recognized heuristic phrases.
+
+Expected:
+
+* remains publishable;
+* receives repairable diagnostics;
+* repair may run;
+* original remains available;
+* no strict withhold;
+* no STRUCTURAL_INCOHERENCE.
+
+B. Repair failure fallback
+
+The initial answer is valid but incomplete. The repair provider throws an error.
+
+Expected:
+
+* original answer is published;
+* repair failure is logged;
+* no canned fallback replaces it.
+
+C. Repair degradation
+
+The repair adds specificity but invents a fact.
+
+Expected:
+
+* repaired candidate is rejected;
+* original candidate is selected;
+* unsupported claim is logged.
+
+D. Relevant math
+
+Prompt includes salary and a three-month job-search gap.
+
+Expected:
+
+* monthly exposure is calculated correctly;
+* result is connected to the recommendation;
+* arithmetic tolerance is tested;
+* gross-versus-net distinction is maintained.
+
+E. Irrelevant number
+
+Prompt includes a person’s age but no age-dependent reasoning is needed.
+
+Expected:
+
+* no forced arithmetic;
+* no meaningless calculation;
+* absence of calculation is not a defect.
+
+F. Formatting duplication
+
+Candidate contains two headings with semantically identical conclusions.
+
+Expected:
+
+* one is removed or merged;
+* no substantive information is lost.
+
+G. True structural incoherence
+
+Candidate recommends both leaving immediately and definitely staying without resolving the contradiction.
+
+Expected:
+
+* structural defect is correctly detected;
+* bounded repair is attempted;
+* strict withholding is possible only if repair fails and no coherent candidate survives.
+
+H. car-02
+
+Expected:
+
+* real answer reaches publication;
+* stay-versus-leave decision is addressed;
+* concrete next steps are present;
+* original synthesis survives all later stages;
+* no canned template is selected over substantive content.
+
+⸻
+
+What I would not approve
+
+I would not approve a task that only says:
+
+Add numeric tokens to the specificity regex.
+
+That would leave the architecture broken.
+
+I would not approve:
+
+Add “perform calculations” to the prompt.
+
+That may improve some outputs but would not stop valid answers from being destroyed.
+
+I would not approve:
+
+Lower the validator threshold from three signals to two.
+
+That still treats stylistic phrase matching as structural truth.
+
+I would not approve:
+
+Add another salvage fallback after withholding.
+
+That leaves the wrongful destruction in place and adds another layer of patchwork.
+
+I would not approve:
+
+Make all answers longer or add more required sections.
+
+The system already risks packaging overhead. More structure is not the same as more substance.
+
+⸻
+
+The actual repair sequence
+
+The correct order is:
+
+1. Stop destroying substantive candidates.
+2. Centralize fatal versus repairable failures.
+3. Preserve all answer candidates through publication.
+4. Replace fake grounding with structured fact-use analysis.
+5. Add verified quantitative reasoning where materially relevant.
+6. Use targeted repair instead of blind regeneration.
+7. Make formatting adaptive and remove redundancy.
+8. Instrument the complete benchmark execution path.
+9. Run Track 1 again and inspect remaining losses fixture by fixture.
+
+That sequence matters.
+
+If we start with better prompts before fixing candidate preservation, the runtime may simply generate a better answer and then destroy that one too.
+
+The first non-negotiable invariant remains:
+
+Once RESONANCE has produced a safe, coherent, substantive answer, no later quality heuristic may replace it with a less useful generic response.
+
+That should be the first code change, the first regression test, and the rule every later repair is built around.

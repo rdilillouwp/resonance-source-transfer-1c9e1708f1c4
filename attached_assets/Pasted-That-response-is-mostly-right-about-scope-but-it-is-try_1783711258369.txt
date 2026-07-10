@@ -1,0 +1,182 @@
+That response is mostly right about scope, but it is trying to narrow the work a little too far in one crucial place.
+
+It is correct that my nine-part proposal was a larger architectural repair program, not something that should be shoved into one coding pass. Rebuilding fact extraction, deterministic calculations, candidate ranking, formatting, claim verification, and publication authority together would be irresponsible on this codebase.
+
+But the immediate fix cannot be reduced to only:
+
+* change fatal-versus-style classification;
+* add a sentence telling the model to calculate;
+* improve the retry prompt.
+
+That still leaves one essential requirement unstated:
+
+The original substantive synthesis must be preserved and remain selectable if repair fails or produces a worse answer.
+
+That is not the full multi-candidate registry I proposed. It is a narrow preservation invariant inside the existing resolver. Without it, Replit could correctly reclassify the defect as repairable, attempt a retry, get a provider failure or worse output, and still lose the good original answer through another fallback path.
+
+So the responsible immediate scope is three connected fixes, not two:
+
+1. Separate fatal candidate failures from repairable quality failures.
+2. Preserve the original safe, substantive candidate through retry and final resolution.
+3. Make the retry universal and defect-specific, including numerical reasoning when materially relevant.
+
+Everything else can be deferred.
+
+Here is the exact response I would give Replit:
+
+⸻
+
+Your scope objection is valid. Do not build the nine-part architecture as one task. I agree that the structured fact model, deterministic calculation engine, scored candidate registry, adaptive formatter, and claim-support checker should be separate initiatives with their own design and regression work.
+
+However, the immediate implementation needs one additional requirement beyond the two items you proposed:
+
+Immediate scope
+
+1. Centralize fatal versus repairable candidate failures
+
+Audit every current use of validateSynthesisCandidate() and the resulting structural_candidate_invalid classification.
+
+A candidate may be treated as fatal only for narrowly defined conditions already supported by the current system, including:
+
+* empty or effectively empty output;
+* known refusal/withhold boilerplate;
+* confirmed route contamination;
+* malformed or unusable output;
+* existing safety-critical rejection conditions.
+
+The following must be repairable and must not independently authorize a strict withhold:
+
+* insufficient prompt keyword overlap;
+* missing reasoning-link wording;
+* missing uncertainty wording;
+* missing actionability wording;
+* missing calculation;
+* generic phrasing;
+* weak specificity;
+* formatting or section-shape failure.
+
+Do not create a broad new failure framework. Implement the smallest shared helper or classification change needed so the resolver and rescue paths apply the same rule.
+
+2. Preserve the original substantive candidate through repair
+
+This is mandatory and is not the proposed full candidate-registry rebuild.
+
+When a candidate:
+
+* has a substantive body;
+* is not refusal boilerplate;
+* has no confirmed contamination;
+* has no fatal safety or corruption condition;
+
+store and preserve that body before retry or repair begins.
+
+Then:
+
+* attempt the targeted retry;
+* use the repaired answer if it is valid and better;
+* if retry fails, times out, returns empty output, returns boilerplate, remains invalid, or introduces contamination, fall back to the preserved original substantive candidate;
+* do not replace the preserved original with a canned withhold merely because it failed the current 3-of-4 candidate contract.
+
+This preservation rule must be implemented in the existing resolver flow without redesigning every downstream consumer.
+
+3. Make specificity repair universal and defect-specific
+
+The retry must apply on every relevant route, not only decision_ethics_tradeoff.
+
+Pass the actual failed checks into the retry prompt. Do not blindly repeat the original generation request.
+
+The retry guidance should distinguish at least:
+
+* missing prompt-specific engagement;
+* missing actionable recommendation;
+* missing explanation connecting facts to conclusion;
+* missing uncertainty boundary;
+* relevant quantities merely repeated rather than used.
+
+For quantities, instruct:
+
+When the user supplies quantities that materially affect the question, perform the relevant arithmetic or comparison and connect the result to the conclusion. Do not perform meaningless calculations merely because a number appears. Do not invent missing financial or personal facts.
+
+Do not build the deterministic calculation engine in this task.
+
+Required regression coverage
+
+Add tests before or alongside implementation that prove:
+
+Coherent candidate preservation
+
+A substantive candidate longer than 200 characters that fails only the current 3-of-4 quality contract:
+
+* is not classified as fatally unusable;
+* triggers repair;
+* remains preserved;
+* is published if repair fails;
+* does not become a canned STRUCTURAL_INCOHERENCE withhold.
+
+Actual contamination remains blocked
+
+A long answer containing confirmed cross-route headers or known contamination markers:
+
+* remains fatally rejected;
+* is not published through the preservation fallback.
+
+This ensures the fix does not recreate the prior fail-open bug.
+
+Boilerplate remains blocked
+
+Refusal and withhold boilerplate:
+
+* is not considered substantive;
+* cannot be preserved as the fallback answer.
+
+Universal targeted retry
+
+At least one non-decision route and one decision route must prove that the retry receives the detected quality defect.
+
+Numeric reasoning
+
+A fixture containing a materially relevant amount or percentage must prove that the repair instruction asks the model to compute and apply it, not merely repeat it.
+
+A fixture containing an incidental number must prove that meaningless arithmetic is not forced.
+
+car-02 regression
+
+Use the real car-02 prompt or the closest checked-in fixture.
+
+Assert that a coherent career synthesis cannot be discarded solely for failing prompt-grounding, reasoning-link, uncertainty, or actionable-payoff pattern matching.
+
+The terminal output must be a substantive answer, not the generic inability template and not STRUCTURAL_INCOHERENCE.
+
+Explicitly deferred
+
+Document these as separate follow-up initiatives, but do not implement them now:
+
+1. Structured prompt-fact extraction and fact-use classification.
+2. Deterministic verified-calculation service.
+3. Full multi-candidate registry and multidimensional ranking.
+4. Adaptive formatting and semantic redundancy collapse.
+5. Repair-stage factual claim verification.
+6. Broader publication-authority redesign.
+
+Completion report requirements
+
+When finished, report:
+
+* every file changed;
+* every use site of validateSynthesisCandidate() reviewed;
+* the exact new fatal-versus-repairable rule;
+* where the original candidate is preserved;
+* the exact fallback precedence after retry;
+* which routes now receive targeted correction;
+* tests added and their results;
+* whether the real car-02 fixture was run;
+* the final car-02 output and publication state;
+* any remaining path that can still map a nonfatal quality defect to STRUCTURAL_INCOHERENCE.
+
+Do not describe this as complete merely because typecheck passes. The task is complete only when the regression tests prove that substantive output survives while contamination and boilerplate remain blocked.
+
+Proceed with this scoped implementation.
+
+⸻
+
+That gives Replit a responsible scope without allowing it to turn the fix into “add one math sentence and hope.” The larger systems should absolutely be deferred, but the preservation invariant cannot be deferred, because that is the mechanism that actually stops another car-02.

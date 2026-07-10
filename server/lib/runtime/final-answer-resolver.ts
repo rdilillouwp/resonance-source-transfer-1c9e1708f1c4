@@ -74,6 +74,7 @@ import type { SynthesisFailureClass } from "../../../shared/synthesis-failure";
 // baseline.
 import {
   validateSynthesisCandidate,
+  isFatalCandidateContractFailure,
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
@@ -1679,14 +1680,16 @@ function _resolveFinalPublicAnswerImpl(
   // provisional-baseline fallback and the Task #911 usable-answer
   // rescue. When the synthesizer produced a substantive body
   // (≥CANDIDATE_CONTRACT_MIN_LEN chars — same threshold the contract
-  // validator itself enforces internally) that fails the candidate
-  // contract for any reason (e.g. structural_candidate_invalid for a
-  // personal_advisory_reflection body that contaminated other-route
-  // headers, or route_prompt_mismatch on a miscategorized lock), the
+  // validator itself enforces internally) that FATALLY fails the
+  // candidate contract (empty output, boilerplate refusal, or confirmed
+  // route contamination — see `isFatalCandidateContractFailure`), the
   // resolver MUST NOT silently substitute the certified standard
   // baseline OR surface the broken synth as PROVISIONAL. Both paths
   // would mask a specific WITHHELD_* attribution behind a delivered
-  // body, violating PUBLISH_MATRIX rule #3.
+  // body, violating PUBLISH_MATRIX rule #3. A merely repairable failure
+  // (a missed heuristic phrase, a route/prompt shape mismatch) is NOT a
+  // fatal failure — this predicate returns null for those so the
+  // substantive body is delivered normally rather than withheld.
   //
   // Returns the failing verdict (preserving `failureClass` +
   // `failureDetail` so admin telemetry / `synthesisFailureClass` can
@@ -1696,6 +1699,16 @@ function _resolveFinalPublicAnswerImpl(
   // sourced from the `routeProfile` resolver input via
   // `coerceRouteFamilyForValidator`, which mirrors the public
   // `coerceRouteFamily` in `scripts/qa/run-publish-matrix.ts`.
+  //
+  // Task #1256/#2217 follow-up — fatal-only gating. `validateSynthesisCandidate`
+  // returns a failing verdict for BOTH genuine blockers (empty output,
+  // boilerplate refusal, confirmed route contamination) AND repairable
+  // style/completeness misses (a missed heuristic phrase, a route/prompt
+  // shape mismatch). Only the former may withhold an otherwise-substantive
+  // answer — the latter must fall through as if the candidate passed, so a
+  // coherent answer is never discarded for failing to contain a
+  // regex-recognized phrase (the car-02 class of failure). See
+  // `isFatalCandidateContractFailure` in shared/synthesis-failure.ts.
   function substantiveSynthCandidateContractVerdict():
     | import("../../../shared/synthesis-failure").CandidateContractResult
     | null {
@@ -1710,6 +1723,7 @@ function _resolveFinalPublicAnswerImpl(
       routeFamily: coerceRouteFamilyForValidator(lockedRouteFamily ?? routeProfile),
     });
     if (verdict.pass) return null;
+    if (!isFatalCandidateContractFailure(verdict)) return null;
     return verdict;
   }
   // Thin boolean alias preserved for the existing in-line short-circuit
@@ -2239,8 +2253,11 @@ function _resolveFinalPublicAnswerImpl(
   //       example of this failure.
   //   (b) `lastVerifiedPhaseOutput` trims to ≥ 200 chars
   //   (c) `containsNonDeliverableArtifact` returns null (no ADES marker)
-  //   (d) `validateSynthesisCandidate` does NOT return
-  //       `boilerplate_abstain_generated`
+  //   (d) `validateSynthesisCandidate` does NOT return a FATAL failure
+  //       per `isFatalCandidateContractFailure` (empty output,
+  //       boilerplate refusal, or confirmed route contamination — a
+  //       repairable failure such as a missed heuristic phrase does
+  //       NOT block this rescue rung)
   //   (e) `routeProfile` is not `"decision_ethics_tradeoff"` (refusal
   //       contract preserved — ethics routes must embed-uncertainty, not
   //       have a verified-phase body silently substituted)
@@ -2297,16 +2314,23 @@ function _resolveFinalPublicAnswerImpl(
           originalUserInput: userInput || "",
           candidate: phaseBody,
           // routeFamily=null is conservative: the validator only uses
-          // routeFamily for the optional `route_prompt_mismatch` check, NOT
-          // for `boilerplate_abstain_generated` which is the failure class
-          // the rescue rung filters on. The synthesizer's own mapping helper
-          // is private and importing it would add a circular dependency.
+          // routeFamily for the optional `route_prompt_mismatch` check and
+          // the personal_advisory_reflection contamination guard, neither
+          // of which can fire with a null route anyway. The synthesizer's
+          // own mapping helper is private and importing it would add a
+          // circular dependency.
           routeFamily: null,
         });
-        if (verdict.failureClass === "boilerplate_abstain_generated") {
+        // Task #1256/#2217 follow-up — reject only on a FATAL contract
+        // failure (empty/boilerplate/confirmed contamination), not on a
+        // repairable style/completeness miss. Mirrors
+        // `substantiveSynthCandidateContractVerdict` above and the
+        // phase-controller rescue-eligibility check for one-policy
+        // consistency (see `isFatalCandidateContractFailure`).
+        if (!verdict.pass && isFatalCandidateContractFailure(verdict)) {
           rejectCandidate(
             "verifiedPhaseOutput",
-            `candidate-contract: boilerplate_abstain_generated — ${verdict.failureDetail ?? "no detail"}`,
+            `candidate-contract: ${verdict.failureClass} — ${verdict.failureDetail ?? "no detail"}`,
           );
         } else {
           // Task #2120 — Strip internal assembly scaffold headers before

@@ -23,7 +23,7 @@ import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisory
 // rescue rung BEFORE calling `decidePublicationState`, so the publication
 // state matches what the resolver actually delivers. The validator is
 // pure; importing it does not pull in any server-only deps.
-import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
+import { validateSynthesisCandidate, isFatalCandidateContractFailure } from "../../../shared/synthesis-failure";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
@@ -806,7 +806,12 @@ async function predictVerifiedPhaseRescue(args: {
     candidate: trimmed,
     routeFamily: null,
   });
-  if (verdict.failureClass === "boilerplate_abstain_generated") {
+  // Task #1256/#2217 follow-up — reject only on a FATAL contract failure
+  // (empty output, boilerplate refusal, or confirmed route contamination),
+  // not on a repairable style/completeness miss. Mirrors
+  // `final-answer-resolver.ts`'s rescue-rung check for one-policy
+  // consistency (see `isFatalCandidateContractFailure`).
+  if (!verdict.pass && isFatalCandidateContractFailure(verdict)) {
     return { willFire: false, body: null };
   }
   return { willFire: true, body: trimmed };

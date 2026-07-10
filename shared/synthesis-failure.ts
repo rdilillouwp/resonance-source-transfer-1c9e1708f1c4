@@ -330,6 +330,69 @@ export interface CandidateContractResult {
   /** Human-readable detail (sanitized; no raw user content) for
    *  audit logs. Null on pass. */
   failureDetail: string | null;
+  /**
+   * Set to true only for the confirmed route-contamination branch of
+   * `structural_candidate_invalid` (cross-route section-header bleed —
+   * e.g. commerce/compliance headers inside a personal-advisory answer).
+   * Distinguishes genuine contamination from an ordinary missed-heuristic-
+   * phrase failure that happens to share the same `failureClass` string.
+   * The string value is intentionally left unchanged (not split into a
+   * new failure class) to avoid widening the blast radius across the
+   * other places in the codebase that switch on
+   * `"structural_candidate_invalid"`. See `isFatalCandidateContractFailure`,
+   * which is the single source of truth for consuming this flag.
+   */
+  routeContamination?: boolean;
+}
+
+/**
+ * Fatal vs. repairable candidate-contract failure classification.
+ *
+ * `validateSynthesisCandidate` conflates two very different situations
+ * under `structural_candidate_invalid`: (a) genuine route contamination
+ * (e.g. a personal-advisory answer bleeding commerce/compliance section
+ * headers from another route) and (b) an otherwise coherent, substantive
+ * answer that simply doesn't happen to contain one of the heuristic
+ * regex-recognized reasoning/uncertainty/payoff phrases. Only (a) — plus
+ * empty output and boilerplate refusal — represents output that must
+ * never reach the user. (b) is a style/completeness weakness that should
+ * trigger repair (retry / advisory recovery), never outright withholding
+ * of an otherwise-usable answer (the car-02 class of failure).
+ *
+ * This predicate is the SINGLE SOURCE OF TRUTH for "is this failure fatal
+ * enough to block publication." Every consumer that branches on
+ * `verdict.failureClass` for a withhold/reject/rescue-eligibility decision
+ * (`final-answer-resolver.ts`, `phase-controller.ts`) MUST use this
+ * function instead of hand-rolling a parallel failureClass check, or the
+ * fatal/repairable line will drift out of sync between call sites again.
+ *
+ * Fatal (must block / withhold):
+ *   - missing_core_input            — no usable prompt to ground synthesis
+ *   - candidate_generation_empty    — model returned empty/trivially short
+ *   - boilerplate_abstain_generated — refusal / banned-phrase hedge body
+ *   - structural_candidate_invalid  WITH routeContamination === true
+ *     — confirmed cross-route section-header contamination
+ *
+ * Repairable (must NOT block; attempt repair, else publish the original
+ * substantive candidate):
+ *   - structural_candidate_invalid  WITHOUT routeContamination
+ *     — missed heuristic phrase(s) only
+ *   - route_prompt_mismatch         — route/prompt shape mismatch heuristic
+ *   - sentence_count_advisory_degradation — explicit non-hard-fail marker
+ */
+export function isFatalCandidateContractFailure(
+  verdict: Pick<CandidateContractResult, "failureClass" | "routeContamination">,
+): boolean {
+  switch (verdict.failureClass) {
+    case "missing_core_input":
+    case "candidate_generation_empty":
+    case "boilerplate_abstain_generated":
+      return true;
+    case "structural_candidate_invalid":
+      return verdict.routeContamination === true;
+    default:
+      return false;
+  }
 }
 
 const STOPWORDS = new Set([
@@ -572,6 +635,7 @@ export function validateSynthesisCandidate(input: CandidateContractInput): Candi
         pass: false,
         failureClass: "structural_candidate_invalid",
         failureDetail: `route_contamination: personal_advisory_reflection candidate contains banned section markers from contaminating routes — hits=[${contaminationHits.slice(0, 5).join(", ")}]`,
+        routeContamination: true,
       };
     }
   }

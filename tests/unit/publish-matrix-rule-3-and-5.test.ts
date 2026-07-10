@@ -512,18 +512,27 @@ describe("Task #1250 — in-process matrix-shape regression across grounded prom
     ).toEqual([]);
   });
 
-  it("non-personal-advisory grounded prompts: contaminated body still produces a strict-coded withhold (no advisory route is allowed to silently swap baseline)", async () => {
+  it("non-personal-advisory grounded prompts: a contamination-look-alike body that only misses generic heuristic-phrase checks is delivered normally, never silently swapped for baseline", async () => {
     const { resolveFinalPublicAnswer } = await import(
       "../../server/lib/runtime/final-answer-resolver"
     );
 
     // Verify the rule #3 invariant holds for at least one prompt from
     // each non-personal-advisory route family in the fixture set.
-    // We use the same contamination body — for non-personal-advisory
-    // routes the route_contamination guard does NOT fire (it is
-    // scoped to personal_advisory_reflection only), so attribution
-    // comes from the structural_candidate_invalid 3-of-4 contract
-    // check. The shape invariant is identical.
+    // We reuse the same fixture body used by the personal_advisory_reflection
+    // contamination test above, but for non-personal-advisory routes the
+    // route_contamination guard does NOT fire (it is scoped to
+    // personal_advisory_reflection only) — so this body only ever exercises
+    // the generic structural_candidate_invalid "3-of-4 heuristic contract"
+    // check, WITHOUT `routeContamination: true`.
+    //
+    // Task #1256/#2217 follow-up (car-02 fix): a `structural_candidate_invalid`
+    // failure without confirmed route contamination is a REPAIRABLE
+    // style/completeness miss (missing heuristic phrase), not a fatal
+    // failure — see `isFatalCandidateContractFailure`. The resolver must
+    // deliver the substantive candidate normally (`canonical_synthesized_output`)
+    // rather than forcing a withhold. Only Rule #3 (never silently swap in
+    // the baseline) remains a hard invariant here.
     const families: ReadonlyArray<
       "decision_ethics_tradeoff" | "research_analysis_evidence"
     > = ["decision_ethics_tradeoff", "research_analysis_evidence"];
@@ -556,27 +565,18 @@ describe("Task #1250 — in-process matrix-shape regression across grounded prom
       ).not.toBe("provisional_baseline_fallback");
       expect(r.finalPublicAnswer ?? "").not.toContain("BASELINE:");
 
-      // Task #1256 attribution: contract failure routes through either
-      // advisory_recovery (decision-shaped prompt) or withhold_message +
-      // STRUCTURAL_INCOHERENCE (no decision shape, recovery cannot
-      // deliver). Both paths preserve a strict candidate-contract
-      // failure class on the resolver result so admin telemetry can
-      // attribute the outcome to the synthesizer-side failure.
-      expect(["advisory_recovery", "withhold_message"]).toContain(
-        r.finalPublicAnswerSource,
-      );
-      if (r.finalPublicAnswerSource === "withhold_message") {
-        expect(r.resolvedOutputStatus).toBe("withheld");
-        expect(r.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
-      } else {
-        expect(r.resolvedOutputStatus).toBe("delivered");
-      }
-      expect([
-        "structural_candidate_invalid",
-        "route_prompt_mismatch",
-        "boilerplate_abstain_generated",
-      ]).toContain(r.synthesisFailureClass);
-      expect((r.synthesisFailureDetail ?? "").length).toBeGreaterThan(0);
+      // Task #1256/#2217 follow-up (car-02 fix): the generic (non-
+      // contamination) structural_candidate_invalid failure is repairable,
+      // so the resolver must never force a strict-coded
+      // STRUCTURAL_INCOHERENCE withhold on this body just because it
+      // missed a heuristic regex phrase. Note: some prompts in this
+      // fixture set independently trigger the unrelated decision-shape
+      // "canonical shell" gate (Task #1487, SYNTHESIS_NORMALIZATION_V1),
+      // which may legitimately route to `advisory_recovery` for its own
+      // reasons — that gate is out of scope here, so we only assert the
+      // car-02 invariant: content is delivered, not withheld.
+      expect(r.resolvedOutputStatus).toBe("delivered");
+      expect(r.finalPublicAnswerSource).not.toBe("withhold_message");
     }
   });
 });

@@ -1,0 +1,149 @@
+This is exactly the right question, because “candidate contract” is not your protocol. It’s an implementation detail somebody added to the runtime.
+
+From the code, here’s what it really is:
+
+When the model generates an answer, that answer is called a candidate because it is a candidate for publication.
+
+Before publishing it, the runtime runs:
+
+validateSynthesisCandidate(...)
+
+That validator asks something roughly equivalent to:
+
+“Does this answer look like the kind of answer we expect?”
+
+Not:
+
+“Is this answer correct?”
+
+Those are very different questions.
+
+Right now, it’s checking things like:
+
+* Did it reuse enough prompt keywords?
+* Did it contain recognizable reasoning language?
+* Did it contain recognizable uncertainty language?
+* Did it contain recognizable action language?
+
+If enough of those pass, the answer satisfies what the developers called the candidate contract.
+
+If not:
+
+candidate contract failed
+
+Then later code says:
+
+don't publish this candidate
+
+⸻
+
+Here’s why I think it’s a poor design
+
+Imagine two answers.
+
+Answer A
+
+Leave the company.
+
+You were denied promotion twice despite exceeding expectations.
+
+At $180,000 annually, remaining unemployed for three months would expose roughly $45,000 of gross income, so search while employed unless the environment has become intolerable.
+
+Start interviewing immediately.
+
+Reevaluate after three external offers.
+
+Suppose it doesn’t use one of the validator’s expected reasoning phrases.
+
+The validator says:
+
+❌ Candidate contract failed.
+
+⸻
+
+Answer B
+
+This is a difficult decision.
+
+You should consider your values.
+
+There are pros and cons.
+
+Ultimately only you can decide.
+
+Suppose it happens to contain enough recognized phrases.
+
+The validator says:
+
+✅ Candidate contract passed.
+
+⸻
+
+See the problem?
+
+The validator isn’t actually judging quality.
+
+It’s judging whether the answer matches a predefined pattern.
+
+Those are not the same thing.
+
+⸻
+
+Why it exists at all
+
+To be fair to whoever built it…
+
+They had a real problem.
+
+Earlier versions of the runtime occasionally produced things like:
+
+Decision Analysis
+Platform Risk Assessment
+SEO Tags
+Marketing Copy
+
+…inside a relationship answer.
+
+That happened because responses from different routes contaminated each other.
+
+They needed something to detect obviously broken synthesis.
+
+So they built this validator.
+
+The mistake wasn’t building it.
+
+The mistake was giving it too much authority.
+
+Instead of saying:
+
+“This answer is missing some expected qualities. Try improving it.”
+
+the resolver says:
+
+“This answer failed the contract. Destroy it.”
+
+That’s the leap that causes car-02.
+
+⸻
+
+I actually want to verify one thing before we change it
+
+Now that I have the codebase, there’s one thing I want to inspect carefully before I tell you to rip this out.
+
+I want to see every place validateSynthesisCandidate() is called.
+
+Because if it’s only used in one publication path, the fix is straightforward.
+
+If it’s also used for:
+
+* certification,
+* benchmark instrumentation,
+* routing,
+* publication state,
+* advisory generation,
+
+then changing it affects much more than we initially thought.
+
+I don’t want to guess. I want to trace every call site and tell you exactly which ones are legitimate quality checks and which one is the one that’s incorrectly acting as the executioner.
+
+My suspicion is that the validator itself isn’t the villain. It’s the publication resolver treating a validator failure as “throw the answer away.” That distinction matters because it determines whether we need to redesign the validator or simply change what happens after it returns “fail.”

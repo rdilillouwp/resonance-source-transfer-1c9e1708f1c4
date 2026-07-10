@@ -65,6 +65,7 @@ import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
 import {
   validateSynthesisCandidate,
+  isFatalCandidateContractFailure,
   ROUTE_CANDIDATE_REQUIREMENTS,
   SYNTHESIS_BANNED_PHRASES,
   type SynthesisFailureClass,
@@ -3095,6 +3096,41 @@ function _checkOutputSpecificity(output: string, userInput: string): boolean {
   return overlap >= 2;
 }
 
+// Task #1256/#2217 follow-up (A2) — retry preservation invariant.
+// The specificity-gate retry (below) previously always overwrote the primary
+// output with whatever the retry produced (subject only to the B-3
+// LLM-expansion-vs-fallback guard). That let a retry that came back empty,
+// boilerplate, or route-contaminated silently destroy a coherent primary
+// candidate. This predicate is the single gate a retry must clear before it
+// is allowed to replace the pre-retry snapshot; on any failure the caller
+// keeps the original and still records lowSpecificity/substitutionSuspected
+// telemetry (Task #1597 semantics preserved).
+export function _shouldAdoptRetryCandidate(
+  primary: SynthesisResult,
+  retry: SynthesisResult,
+  input: SynthesisInput,
+): boolean {
+  const retryTrimmed = (retry.synthesizedOutput ?? "").trim();
+  if (retryTrimmed.length < 150) return false;
+
+  const routeFamily =
+    mapRouteProfileToRouteFamily(input.lockedRouteFamily) ??
+    mapRouteProfileToRouteFamily(input.routeProfile);
+  const retryVerdict = validateSynthesisCandidate({
+    originalUserInput: input.originalUserInput,
+    candidate: retryTrimmed,
+    routeFamily,
+  });
+  if (!retryVerdict.pass && isFatalCandidateContractFailure(retryVerdict)) return false;
+
+  if (!_checkOutputSpecificity(retryTrimmed, input.originalUserInput)) return false;
+
+  const primaryTrimmed = (primary.synthesizedOutput ?? "").trim();
+  if (primaryTrimmed.length > 0 && retryTrimmed.length < primaryTrimmed.length * 0.5) return false;
+
+  return true;
+}
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     // Task #2157 (P1 / BUG-02/03/08/10) — strip scaffold field labels before
@@ -5393,7 +5429,7 @@ async function attemptPrimarySynthesis(
   temperature?: number,
   _telemetry?: SynthesisTelemetry,
   gateFailureHint?: string | null,
-): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
+): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean }; qualityFailureReasons?: string[] } | null> {
   // Task #1227 — route-aware prompt dispatch. Routes with a registered
   // builder (personal_advisory_reflection / decision_ethics_tradeoff /
   // research_analysis_evidence) get their per-route prompt; everything
@@ -5428,9 +5464,10 @@ async function attemptPrimarySynthesis(
   const _basePrompt = selectAndBuildSynthesisPrompt(input);
   // Task #2105 — gate-aware retry: when the previous attempt failed a specific
   // synthesis quality gate and a correction hint was built, prepend it to the
-  // prompt so the model knows exactly what to fix. Only provided on retry calls
-  // for the ethics route; all other calls receive gateFailureHint=undefined so
-  // the base prompt is used unchanged.
+  // prompt so the model knows exactly what to fix. Provided on retry calls for
+  // any route (Task #2108 follow-up, universal gate-failure hint); calls with
+  // no hint built receive gateFailureHint=undefined so the base prompt is used
+  // unchanged.
   const userPrompt = gateFailureHint ? `${gateFailureHint}\n\n${_basePrompt}` : _basePrompt;
   const result = await callSynthesis(userPrompt, systemPrompt, 4000, 120_000, undefined, useStructuredOutput, temperature);
 
@@ -5534,6 +5571,11 @@ async function attemptPrimarySynthesis(
       intentCoveragePass: quality.intentCoveragePass,
       intentRepairTriggered,
     } : undefined,
+    // Task #2108 follow-up (Task B) — carry the authoritative post-resynthesis
+    // failure category list up to the governor-ladder scope so the universal
+    // gate-failure hint builder can target the actual defect instead of
+    // guessing from a generic outputLen/minRequired string.
+    qualityFailureReasons: quality.failureReasons.length > 0 ? quality.failureReasons : undefined,
   };
 }
 
@@ -10176,6 +10218,124 @@ function _buildEthicsGateFailureHint(failureReason: string): string | null {
   );
 }
 
+// Task #2108 follow-up (Task B) — universal gate-failure hint. Unlike
+// `_buildEthicsGateFailureHint` (which is tuned to the 5-block ethics
+// canonical shell and is intentionally left untouched), this builds a
+// defect-specific correction hint for every OTHER route, using the real
+// `quality.failureReasons` category (threaded up via
+// `attemptPrimarySynthesis`'s `qualityFailureReasons` field) rather than
+// pattern-matching a generic "outputLen=..." string. Falls back to the
+// candidate-contract structural dimensions (reasoning links / uncertainty
+// boundary) when no quality.failureReasons category is available, and to a
+// generic reminder only as a last resort.
+export function _buildUniversalGateFailureHint(
+  candidateOutput: string | null,
+  qualityFailureReasons: string[] | null | undefined,
+  routeFamily: SynthesisRouteFamily | null,
+  originalUserInput: string,
+): string | null {
+  if (!candidateOutput || !candidateOutput.trim()) {
+    return (
+      "Your previous response was too short or empty. Produce a complete, substantive " +
+      "answer that directly addresses the question — do not truncate the response or " +
+      "return only a brief acknowledgment."
+    );
+  }
+  const reasons = qualityFailureReasons ?? [];
+  if (reasons.includes("directness_fail")) {
+    return (
+      "Your previous response hedged or listed options without committing to a clear " +
+      "recommendation or conclusion. You MUST commit to one specific position or course of " +
+      "action as your primary answer, and explain why it is the right one — do not leave " +
+      "the decision unresolved for the reader."
+    );
+  }
+  if (reasons.includes("relevance_fail")) {
+    return (
+      "Your previous response did not sufficiently engage with the specific details of this " +
+      "prompt. Reference the concrete facts, numbers, constraints, and circumstances actually " +
+      "described in the question rather than giving a general-purpose answer that could apply " +
+      "to a different situation."
+    );
+  }
+  if (reasons.includes("generic_fail")) {
+    return (
+      "Your previous response was too generic — it relied on language that could apply to " +
+      "almost any situation rather than this one. Be specific to the actual details, entities, " +
+      "and circumstances in this prompt; avoid boilerplate advisory phrasing."
+    );
+  }
+  if (reasons.includes("missing_required_intents")) {
+    return (
+      "Your previous response did not address one or more things the user actually asked. " +
+      "Re-read the prompt carefully and make sure every distinct question or requirement in " +
+      "it is answered."
+    );
+  }
+  if (reasons.includes("below_min_length") || reasons.includes("relative_length_fail")) {
+    return (
+      "Your previous response was too short given the complexity of this question. Provide a " +
+      "fuller, more complete answer with real substantive reasoning rather than a brief summary."
+    );
+  }
+  // No quality.failureReasons category matched (e.g. a downstream structural gate
+  // failed instead) — fall back to the candidate-contract structural dimensions.
+  const dimCheck = validateSynthesisCandidate({
+    originalUserInput,
+    candidate: candidateOutput,
+    routeFamily,
+  });
+  if (!dimCheck.pass && dimCheck.failureDetail) {
+    const missingMatch = dimCheck.failureDetail.match(/missing=\[([^\]]*)\]/);
+    const missingDims = missingMatch
+      ? missingMatch[1].split(",").map(s => s.trim()).filter(Boolean)
+      : [];
+    if (missingDims.includes("reasoning_links")) {
+      return (
+        "Your previous response stated conclusions without showing the reasoning that connects " +
+        "the specific facts in this prompt to those conclusions. Explicitly connect facts to " +
+        "your conclusion (e.g. 'because X, therefore Y') rather than asserting the conclusion " +
+        "on its own."
+      );
+    }
+    if (missingDims.includes("uncertainty_boundary")) {
+      return (
+        "Your previous response did not acknowledge the limits or uncertainty of its own " +
+        "recommendation. State the key assumptions you are making and the conditions under " +
+        "which your recommendation would change."
+      );
+    }
+  }
+  return (
+    "Your previous response failed quality validation. Make sure the answer directly engages " +
+    "with the specific prompt, commits to a clear recommendation or conclusion, explicitly " +
+    "connects facts to that conclusion, and acknowledges relevant uncertainty."
+  );
+}
+
+// Task #2108 follow-up (Task B) — quantitative-reasoning directive. Fires only
+// when the user's prompt supplies at least 2 distinct quantity signals
+// (currency, percentage, or number+unit) so the directive is added when
+// quantities are plausibly material to the decision, not for every retry.
+// Deliberately conservative: it instructs the model to compute/apply figures
+// that are actually decision-relevant, never to force arithmetic on
+// incidental numbers, and never to invent facts that were not provided.
+const NUMERIC_MATERIALITY_PATTERN =
+  /(\$\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s?%|\d+(?:\.\d+)?\s?(?:years?|months?|weeks?|days?|hours?|dollars?|k\b|thousand|million|billion))/gi;
+
+export function _buildQuantitativeReasoningDirective(originalUserInput: string): string | null {
+  const text = originalUserInput || "";
+  const matches = text.match(NUMERIC_MATERIALITY_PATTERN) || [];
+  if (matches.length < 2) return null;
+  return (
+    "This prompt provides specific quantities that appear materially relevant to the " +
+    "decision or analysis. Where a quantity is actually relevant to the answer, compute or " +
+    "apply it (e.g. totals, differences, rates, comparisons, projections) instead of merely " +
+    "restating it. Do not perform arithmetic on numbers that are incidental to the decision, " +
+    "and do not invent numbers or facts that were not provided in the prompt."
+  );
+}
+
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
   // BUG-15: Sanitize user-supplied text before it enters any LLM prompt builder.
   input = { ...input, originalUserInput: _sanitizeForSynthesisPrompt(input.originalUserInput) };
@@ -10273,6 +10433,11 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         _dispatchInput.originalUserInput,
       );
       if (!hasSpecificity && synthElapsedMs < 90_000) {
+        // Task #1256/#2217 follow-up (A2) — snapshot the pre-retry candidate so
+        // a retry that fails `_shouldAdoptRetryCandidate` (empty, boilerplate,
+        // route-contaminated, or materially shorter) never silently overwrites
+        // an already-coherent primary output.
+        const _preRetrySnapshot = gatedResult;
         try {
           const retryResult = await _synthesizeFinalAnswerImpl(_dispatchInput);
           // Task #1576 CR3 — Re-apply personal-advisory structural post-pass on the retry
@@ -10305,11 +10470,21 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           }
           // B-3: Quality selection invariant — never replace a primary LLM expansion with a
           // deterministic fallback. If primary used real LLM and retry fell to fallback, keep primary.
+          // Task #1256/#2217 follow-up (A2) — retry preservation invariant: a retry that is
+          // empty, boilerplate, route-contaminated, non-specific, or materially shorter than
+          // the primary must NOT replace it. This is a rejection condition in ADDITION to the
+          // existing B-3 guard, not a replacement for it.
           if (primaryGateUsedLLMExpansion && _retryUsedFallback) {
             console.log(
               `[ASS] session ${_dispatchInput.sessionId ?? "?"}: specificity_retry_kept_primary_llm_expansion`,
             );
             // gatedResult stays as primary LLM expansion — do not overwrite with retry fallback
+          } else if (!_shouldAdoptRetryCandidate(_preRetrySnapshot, _retryGated, _dispatchInput)) {
+            console.log(
+              `[ASS] session ${_dispatchInput.sessionId ?? "?"}: specificity_retry_rejected_kept_primary`,
+            );
+            // gatedResult stays as the pre-retry snapshot — the retry candidate failed the
+            // adoption gate (empty/boilerplate/contaminated/non-specific/too-short).
           } else {
             gatedResult = _retryGated;
             if (_retryExpansionAttempted && !_retryUsedFallback) {
@@ -10330,7 +10505,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           }
         } catch {
           // Non-fatal — retry threw; set lowSpecificity so the observability
-          // signal is consistent with the budget-exceeded path above.
+          // signal is consistent with the budget-exceeded path above. gatedResult is
+          // already the pre-retry snapshot (the throw happened before any reassignment).
           console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — retry threw, delivering original output`);
           gatedResult = { ...gatedResult, lowSpecificity: true };
         }
@@ -10581,6 +10757,10 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   // attemptPrimarySynthesis call so the model knows exactly what to correct.
   // Cleared after Step 2 consumes it to avoid double-prepend on later rungs.
   let lastGateFailureHint: string | null = null;
+  // Task #2108 follow-up (Task B) — capture of Step 1's `primary` result for the
+  // universal gate-failure hint builder below, since `primary` itself is scoped
+  // to the try block and is not visible after it.
+  let _primaryForHint: { output: string; qualityFailureReasons?: string[] } | null = null;
 
   try {
     attemptCount++;
@@ -10603,6 +10783,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       return res;
     });
     if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
+    if (primary) _primaryForHint = { output: primary.output, qualityFailureReasons: primary.qualityFailureReasons };
     // Bounded symbolic advisory recovery — computed before the canonical gate call.
     // Reads input.authoritativeSynthesisState directly (bypasses _resolveAssState's
     // governing-field gate which rejects ASS objects lacking decision-state fields —
@@ -10815,6 +10996,11 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   // Task #2108 — Gate-aware retry instrumentation + hint injection for ethics route.
   // Emit a structured event so failures are traceable in log aggregation, then compute
   // the corrective hint for attempt 2 so buildDecisionEthicsTradeoffPrompt can inject it.
+  // Task #2108 follow-up (Task B) — the same targeted-feedback treatment is extended to
+  // every other route via lastGateFailureHint (mechanism (i), consumed by
+  // attemptPrimarySynthesis's route-agnostic prompt prepend), so a car-02-style heuristic
+  // style-quality failure gets a defect-specific correction on retry instead of a repeat
+  // of the identical prompt.
   {
     const _effectiveRoute = (input.lockedRouteFamily ?? input.routeProfile ?? "").toLowerCase();
     const _isEthicsStep1 = _effectiveRoute === "decision_ethics_tradeoff" && !!lastFailureReason;
@@ -10829,6 +11015,39 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       const _hint1 = _buildEthicsGateFailureHint(lastFailureReason);
       if (_hint1) {
         input = { ...input, gateFailureHint: _hint1 };
+      }
+    } else if (lastFailureReason && !lastGateFailureHint && !lastFailureReason.startsWith("Primary synthesis exception:")) {
+      // Non-ethics route (or unclassified). Only build a hint when the ethics-only
+      // FIG-downgrade path above has not already populated lastGateFailureHint —
+      // that mechanism stays byte-identical/ethics-only and out of scope here.
+      // Excludes provider-exception failures (e.g. 429s) — those are not a
+      // quality-gate defect and the retry should just re-attempt cleanly rather
+      // than receive a misleading "too short or empty" hint.
+      console.log(JSON.stringify({
+        event: "synthesis_attempt_failed",
+        sessionId: input.sessionId ?? null,
+        attemptNumber: 1,
+        route: _effectiveRoute || "unclassified",
+        failureReason: lastFailureReason.slice(0, 300),
+      }));
+      const _routeFamilyForDims = mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile) ?? null;
+      const _universalHint1 = _buildUniversalGateFailureHint(
+        _primaryForHint?.output ?? null,
+        _primaryForHint?.qualityFailureReasons ?? null,
+        _routeFamilyForDims,
+        input.originalUserInput,
+      );
+      const _quantHint1 = _buildQuantitativeReasoningDirective(input.originalUserInput);
+      const _combinedHint1 = [_universalHint1, _quantHint1].filter(Boolean).join("\n\n");
+      if (_combinedHint1) {
+        lastGateFailureHint = _combinedHint1;
+        console.log(JSON.stringify({
+          event: "synthesis_gate_failure_hint_built",
+          sessionId: input.sessionId ?? null,
+          attempt: attemptCount,
+          gate: "universal_quality_hint",
+          hintLength: _combinedHint1.length,
+        }));
       }
     }
   }
