@@ -13,17 +13,28 @@ This skill is the operational complement to resonance-027 (code review). resonan
 
 ---
 
-## When To Invoke
+## When To Invoke — MANDATORY, NOT DISCRETIONARY
 
-- Any task that has reached IMPLEMENTED state (implementing agent has called `mark_task_complete`) and is queued for merge.
-- Any time a second opinion is needed on whether a task's implementation matches its requirements.
-- When the implementing agent's completion report is missing required sections or confidence is rated LOW.
+This is a **required, blocking gate for every task**, not a step invoked only "when needed" or when confidence is rated LOW. No task may be considered mergeable without a completed pass of this skill producing an explicit verdict. A task that has not gone through this gate is NOT mergeable regardless of what the implementing agent's own completion report claims.
+
+- Every task that has reached IMPLEMENTED state (implementing agent has called `mark_task_complete`) must go through this gate before merge — unconditionally.
+- The reviewer running this skill must be independent of the implementing agent (a separate agent/session with no stake in the outcome) — the implementing agent grading its own work is not a valid QA pass.
+- A missing QA pass is equivalent to a BLOCKED verdict for merge purposes: absence of QA is not treated as implicit approval.
 
 ## When Not To Invoke
 
 - During active implementation (this is a post-implementation gate, not a planning tool).
 - For broad codebase audits (use resonance-028 instead).
 - For benchmark review (use resonance-020/022 instead).
+
+## Pessimistic-Critic Posture — Required Before Any APPROVED Verdict
+
+The reviewer must not start from a presumption of correctness. Before issuing APPROVED, the reviewer must actively try to prove the implementation is incomplete or wrong:
+
+- For each "Done looks like" requirement, first ask "what evidence would show this is NOT actually satisfied?" and go look for it, rather than confirming the happy path only.
+- Treat every claim in the implementing agent's completion report ("I read file X," "tests passed," "task complete") as unverified until the reviewer independently reproduces the evidence (line-cited quote from the file, or actual re-run command output and exit code). A claim without attached evidence is false for QA purposes, not assumed true.
+- Actively search for: silently narrowed scope, requirements satisfied only for the fixture/example in the task but not the general case, error paths that swallow failures, and claims of "ran X" that are not accompanied by the actual output.
+- Only after this adversarial search comes up empty may APPROVED be issued.
 
 ---
 
@@ -97,7 +108,7 @@ Record each item's result (PASS / FAIL / N/A) in the QA report. Any Security or 
 npx tsc --noEmit 2>&1 | tail -20
 ```
 
-A non-zero exit is a BLOCKED finding unless the implementing agent's completion report already documents why the error is pre-existing and unrelated to the change.
+A non-zero exit is a BLOCKED finding unless the implementing agent's completion report already documents why the error is pre-existing and unrelated to the change. The reviewer must independently re-run this command — the completion report's prose description of the result is never sufficient evidence on its own.
 
 ### Step 7 — Run tests
 
@@ -105,7 +116,7 @@ A non-zero exit is a BLOCKED finding unless the implementing agent's completion 
 npx vitest run --config vitest.unit.config.ts 2>&1 | tail -20
 ```
 
-Any test failure introduced by the diff is a BLOCKED finding.
+Any test failure introduced by the diff is a BLOCKED finding. Prefer named checks from the `validation` skill where they exist for the affected area — its independently re-runnable, named CI-style checks (real exit codes, real logs) are the canonical evidence source for test/typecheck claims. The reviewer must attach the actual command output and exit code to the QA report, not a paraphrase.
 
 ### Step 8 — Verify the completion report
 

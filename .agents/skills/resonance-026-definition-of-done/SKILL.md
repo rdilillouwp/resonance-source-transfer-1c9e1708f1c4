@@ -88,6 +88,9 @@ The authoritative checklist for task completion. A task is not done until every 
 - If ANY post-implementation item fails, fix it before claiming completion
 - PARTIAL is an acceptable verdict — but it requires documenting exactly what was not completed and why
 - Low confidence on ANY dimension means the task is at most PARTIAL
+- Every claim of the form "I read file X," "I ran check Y," "tests passed," or "task complete" must carry attached evidence: a line-cited quote from the file being claimed as read, or the actual raw command output and exit code for a check being claimed as run. A claim made without attached evidence is treated as unverified — not assumed true — by anyone reviewing this checklist, including the QA reviewer in resonance-057.
+- No task may be marked COMPLETE, or considered mergeable, without a freshly-executed, independent verification pass performed via resonance-057 (Post-Completion QA). This is a mandatory, blocking gate, not an optional or discretionary step — see resonance-057 for the required procedure.
+- The `validation` skill's independently re-runnable, named CI-style checks (real exit codes, real logs) are the canonical source of truth for test/typecheck evidence. A prose description of "it passed" is never sufficient on its own — attach the real output.
 
 ## Verification Hierarchy
 ```

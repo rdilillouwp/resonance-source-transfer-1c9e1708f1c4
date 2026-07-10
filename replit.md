@@ -24,7 +24,7 @@ Violation of these rules invalidates the task completion.
 10. Do not claim verification unless the required files were read and required commands were run.
 11. Do not add `@ts-ignore`, `@ts-expect-error`, broad `any`, disabled tests, or compiler suppressions to force success.
 12. Do not special-case fixtures, benchmark inputs, user prompts, or known test strings in runtime logic.
-13. Do not fabricate user text, evidence, benchmark results, database results, or verification status.
+13. Do not fabricate user text, evidence, benchmark results, database results, or verification status. This includes claiming "I read file X," "I ran check Y," "tests passed," or "task complete" without attached evidence (a line-cited quote, or actual command output and exit code) — an unevidenced claim of this kind is a rule violation on the same footing as fabricating results outright. No task is mergeable without passing the mandatory, blocking independent QA gate (resonance-057), which is required for every task, not invoked only when convenient.
 14. Do not invoke LLMs from sweeper, retry, migration, backfill, or background maintenance paths unless the task explicitly authorizes it.
 15. Do not leave a task partially implemented. If part of the scope cannot be completed, document the blocker precisely and keep the branch buildable.
 16. Follow-up task proposals must meet a high bar. Before calling `proposeFollowUpTasks`, ask: "Does something break, degrade, or remain incomplete for users if this follow-up is never done?" If the answer is no, do not propose it. Specifically prohibited: additional tests beyond what the task already required, dashboard or UI wrappers for internal tooling, extended fixture coverage, benchmark runs, and any task whose description starts with "Add", "Extend", "Wire", "Show", or "Run" unless it closes a concrete user-facing gap. Propose at most 1–2 follow-ups per task, and only for genuinely deferred work that leaves the system in an incomplete or degraded state.
@@ -54,8 +54,8 @@ After edits:
 5. Rerun tests after rebase.
 6. Run branch contamination check: `git diff --name-only main...HEAD`.
 7. Confirm every modified file is in the task ownership table.
-8. Produce completion report using `.agents/tasks/task-completion-report-template.md`.
-9. Run post-completion QA (resonance-057) and confirm APPROVED or CONDITIONAL verdict before requesting merge.
+8. Produce completion report using `.agents/tasks/task-completion-report-template.md`, with attached evidence (line-cited quotes / raw command output and exit codes) for every "read X" / "ran Y" / "tests passed" claim — unevidenced claims are treated as unverified, not true.
+9. Run post-completion QA (resonance-057) — mandatory and blocking for every task, not discretionary — and confirm APPROVED or CONDITIONAL verdict before requesting merge. A task is not mergeable without this.
 
 ---
 

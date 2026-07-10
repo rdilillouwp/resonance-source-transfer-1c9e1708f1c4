@@ -35,6 +35,9 @@ Governs the production of completion reports: required sections, how to document
 4. PARTIAL requires documenting exactly what was completed and what was not
 5. Future Task Discoveries must list newly found bugs NOT fixed in this task
 6. Branch contamination check must show every file in the ownership table
+7. Every claim of "I read file X," "I ran check Y," "tests passed," or "task complete" must be paired with attached evidence — a line-cited quote from the file, or the actual raw command output and exit code. A claim without attached evidence is treated as unverified/false, not trusted, by any downstream reviewer.
+8. The report alone does not make a task mergeable. Mandatory, blocking, independent QA via resonance-057 (Post-Completion QA) must also produce an APPROVED or CONDITIONAL verdict before merge — this is not discretionary.
+9. Test/typecheck claims must cite the `validation` skill's independently re-runnable, named CI-style checks (real exit codes, real logs) as their evidence source. A prose claim of "it passed" without attached output is not acceptable.
 
 ## Required Sections (from template)
 1. **Verdict** — COMPLETE / PARTIAL / FAILED
