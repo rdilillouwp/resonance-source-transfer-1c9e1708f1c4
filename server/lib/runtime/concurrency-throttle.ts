@@ -60,7 +60,8 @@ export class QueueTimeoutError extends Error {
 // #2345. #2345 established the abort-settlement timing guarantee; this interface
 // is the slot-accounting companion to that behavioral guarantee.
 export interface ConcurrencyLease {
-  readonly sessionId: number | "anonymous" | undefined;
+  /** The session that holds this slot, or undefined for anonymous calls. */
+  readonly sessionId: number | undefined;
   readonly workloadClass: WorkloadClass;
   release(reason: "success" | "error" | "abort" | "timeout"): void;
 }
@@ -281,7 +282,7 @@ function selectNext(): number {
 function _createLease(sessionId: number | undefined, workloadClass: WorkloadClass): ConcurrencyLease {
   let released = false;
   const lease: ConcurrencyLease = {
-    sessionId: _sessionKey(sessionId),
+    sessionId,
     workloadClass,
     release(reason: "success" | "error" | "abort" | "timeout"): void {
       if (released) {
@@ -512,8 +513,9 @@ export async function acquireBatch(
 
   try {
     for (let i = 0; i < clamped; i++) {
-      const sid = i === 0 ? sessionId : undefined;
-      const { lease } = await acquire(sid, workloadClass);
+      // ALL slots are attributed to the reserving session so the per-session
+      // fairness cap accounts for every slot the batch holds, not just the first.
+      const { lease } = await acquire(sessionId, workloadClass);
       leases.push(lease);
     }
   } catch (err) {

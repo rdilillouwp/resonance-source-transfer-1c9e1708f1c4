@@ -3,6 +3,7 @@ import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
 import { callModel, getFailoverProviders, isProviderCreditExhausted, isRetryableProviderError, isCreditsExhaustedError, setProviderCreditExhausted, incrementSessionAnthropicFailover, isSessionAnthropicBudgetExhausted, incrementDailyAnthropicFailover } from "./providers";
+import { WorkloadClass } from "./concurrency-throttle";
 import { ANTHROPIC_BUDGET_FAILOVER_MODEL } from "./providers/model-defaults";
 import { resolveProviderCallTimeoutMs } from "./providers/keepalive-transport";
 import type { ProviderName } from "./providers";
@@ -1050,6 +1051,11 @@ export async function executeWithRetry(
           governorTier: ctx.governorTier,
           // Task #2268 — per-run paid opt-in override for o3 escalation.
           reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+          // Task #2346 — repair retries (attempt > 0) are lower priority than
+          // the initial phase call because they are corrective re-runs on
+          // already-started sessions; they yield to fresh PHASE work from new
+          // sessions in the concurrency queue.
+          workloadClass: attempt > 0 ? WorkloadClass.REPAIR : WorkloadClass.PHASE,
           signal,
         }),
         PHASE_CALL_TIMEOUT_MS,
@@ -1291,6 +1297,10 @@ export async function executeWithRetry(
                 governorTier: ctx.governorTier,
                 // Task #2268 — failover path preserves the same opt-in.
                 reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+                // Task #2346 — failover inherits the same workload class as the
+                // main attempt: repair retries remain REPAIR priority even when
+                // they fall over to an alternate provider.
+                workloadClass: attempt > 0 ? WorkloadClass.REPAIR : WorkloadClass.PHASE,
                 signal,
               }),
               PHASE_CALL_TIMEOUT_MS,

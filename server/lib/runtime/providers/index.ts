@@ -371,6 +371,13 @@ export interface ProviderCallOptions {
     schema: Record<string, unknown>;
     inputSchema?: Record<string, unknown>;
   };
+  /**
+   * Task #2346 — explicit workload class for priority-based queued admission.
+   * Callers that represent background/benchmark work pass WorkloadClass.BACKGROUND;
+   * targeted-repair retries pass WorkloadClass.REPAIR. Interactive phase work
+   * passes WorkloadClass.PHASE (the default when omitted).
+   */
+  workloadClass?: WorkloadClass;
 }
 
 // Task #907 — `effectiveModel` is the single source of truth: callers may
@@ -516,7 +523,7 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
         // Task #1924 — pass finalModel (pre-escalated; may be "o3") so
         // dispatchProviderCall does not need to re-derive the model.
         ? () => dispatchProviderCall(options, finalModel)
-        : () => withConcurrencyThrottle(() => dispatchProviderCall(options, finalModel), { sessionId: options.sessionId, workloadClass: WorkloadClass.PHASE }),
+        : () => withConcurrencyThrottle(() => dispatchProviderCall(options, finalModel), { sessionId: options.sessionId, workloadClass: options.workloadClass ?? WorkloadClass.PHASE }),
       // Task #2231 (R5) — session-scope the in-flight key so identical
       // concurrent calls from different sessions never share an upstream
       // execution. Missing sessionId fails closed inside the coalescer.

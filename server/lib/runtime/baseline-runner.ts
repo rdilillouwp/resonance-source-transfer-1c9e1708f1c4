@@ -46,6 +46,7 @@ import {
 } from "./providers";
 import type { ContentBlock } from "./providers/openai";
 import { benchKillSwitches, featureFlags } from "./feature-flags";
+import { WorkloadClass } from "./concurrency-throttle";
 // Task #2274 (audit remediation for #1493) — reuse retry-manager.ts's
 // rate-limit-aware backoff instead of the flat 1000×2^n/8000ms formula, which
 // had drifted out of sync with retry-manager's now-tuned 30s transient /
@@ -232,6 +233,9 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
       messages: buildMessages(opts),
       maxTokens: 8192,
       skipInspection: true,
+      // Task #2346 — baseline calls are background/benchmark work; they must
+      // yield to interactive SYNTHESIS and PHASE work in the concurrency queue.
+      workloadClass: WorkloadClass.BACKGROUND,
       ...(activeApiKey ? { userApiKey: activeApiKey } : {}),
     };
 

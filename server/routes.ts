@@ -16171,6 +16171,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType, undefined, undefined, resolvedAttachmentDocumentId, input);
               console.log(`[IIFE-TRACE] Session ${session.id}: advanceSession returned for phase ${liveRoute[i]} — success=${advResult.success}`);
             } catch (advErr: any) {
+              // Task #2346 — QueueTimeoutError is the typed class thrown by the
+              // concurrency throttle when a session waits too long for a slot.
+              // The throttle no longer performs any session state transition
+              // itself; instead the error propagates here → re-thrown below →
+              // caught by the outer IIFE catch → handlePhaseLoopFailure →
+              // writeCanonicalTerminalStatus (exactly one canonical transition).
+              if (advErr instanceof QueueTimeoutError) {
+                console.warn(
+                  `[IIFE-TRACE] Session ${session.id}: phase ${liveRoute[i]} throttle queue timed out ` +
+                  `(workloadClass=${advErr.workloadClass} waitMs=${advErr.waitMs} queueDepth=${advErr.queueDepth}) — ` +
+                  `propagating to handlePhaseLoopFailure for canonical state transition`,
+                );
+              }
               console.error(`[IIFE-TRACE] Session ${session.id}: advanceSession THREW for phase ${liveRoute[i]}:`, advErr?.message || advErr);
               throw advErr;
             }
