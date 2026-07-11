@@ -1,6 +1,6 @@
 import { storage } from "../../storage";
 import { PROVIDER_DEFAULT_MODELS } from "./providers";
-import { withConcurrencyThrottle } from "./concurrency-throttle";
+import { withConcurrencyThrottle, WorkloadClass } from "./concurrency-throttle";
 import { buildBaselineConfig, type BaselineConfig } from "./baseline-config";
 
 export type ByokProvider = "anthropic" | "gemini" | "openai";
@@ -150,7 +150,7 @@ export async function runByokBaseline(params: {
       }
 
       throw new Error(`Unsupported BYOK provider: ${provider}`);
-    }, { sessionId });
+    }, { sessionId, workloadClass: WorkloadClass.PHASE });
   } catch (err) {
     return {
       status: "failed",

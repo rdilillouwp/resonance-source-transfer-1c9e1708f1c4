@@ -10,7 +10,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20955,
+    "line": 20956,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",
@@ -159,7 +159,7 @@
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "car-02 fix: this read is the second operand of a `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile)` nullish-coalescing fallback (see line immediately above), inside _shouldAdoptRetryCandidate — lockedRouteFamily is already given precedence; routeProfile is only consulted when lockedRouteFamily maps to nothing. The scanner's same-line regex does not recognize a multi-line `??` fallback across two statements, so it flags the second operand as an unguarded read even though precedence is correctly enforced. Confirmed by reading the full enclosing function. (line drifted 3118->3142 due to evidence-guard + _augmentAssWithCompositionData extraction; re-verified.)"
+    "note": "car-02 fix: this read is the second operand of a `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile)` nullish-coalescing fallback (see line immediately above), inside _shouldAdoptRetryCandidate \u2014 lockedRouteFamily is already given precedence; routeProfile is only consulted when lockedRouteFamily maps to nothing. The scanner's same-line regex does not recognize a multi-line `??` fallback across two statements, so it flags the second operand as an unguarded read even though precedence is correctly enforced. Confirmed by reading the full enclosing function. (line drifted 3118->3142 due to evidence-guard + _augmentAssWithCompositionData extraction; re-verified.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -409,7 +409,7 @@
     "line": 297,
     "column": 94,
     "name": "routeProfile",
-    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,",
+    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },

@@ -1,0 +1,150 @@
+This is actually a useful snapshot because it shows both strengths and a weakness that I think you can improve.
+
+What I like
+
+1. The execution telemetry looks credible.
+You’re not just saying “11 phases.” The run shows:
+
+* Per-phase durations
+* Token counts
+* Total cost ($0.36)
+* Phase execution map
+* Raw execution trace (301 entries)
+* Internal vs public output
+
+That kind of instrumentation makes debugging much easier than a black-box “AI thought for a while.”
+
+2. The protocol compressed the answer.
+The baseline produced about 1,139 words while the protocol produced about 520 words, with only 18% vocabulary overlap. That’s evidence that RESONANCE isn’t simply rephrasing the baseline; it’s producing a substantially different output. resonance-analysis-2676.txt
+
+3. The “Where this gets unstable” section is valuable.
+I actually like that more than the recommendation itself. It tells the reader exactly where confidence drops.
+
+⸻
+
+What concerns me
+
+The screenshots show 8 academic sources being injected into this prompt.
+
+The prompt is:
+
+CFO steals money.
+What should I do?
+
+This isn’t a research problem.
+
+Yet the injected papers include things like:
+
+* children’s sedentary behavior
+* last-mile logistics
+* Friday work hours
+* communicable disease response
+* accents and antidiscrimination law
+
+Those topics appear unrelated to the CFO scenario.
+
+That suggests one of two things:
+
+1. your retrieval layer is intentionally stress-testing grounding with broad sources, or
+2. retrieval quality still needs work and irrelevant sources are making it into the pipeline.
+
+If it’s the second, that’s wasted computation and potential noise.
+
+⸻
+
+Biggest architectural observation
+
+The protocol output is more decisive, but it’s also less transparent than the baseline.
+
+The baseline explicitly walks through:
+
+* facts
+* assumptions
+* unknowns
+* stakeholders
+* options
+* recommendation
+* critique
+
+The protocol compresses those into sections like:
+
+* Bottom line
+* What matters most
+* Where unstable
+* Decision procedure
+
+That’s cleaner.
+
+But I would be careful.
+
+One of RESONANCE’s selling points is verification.
+
+Verification is strongest when readers can inspect the reasoning.
+
+Compression is valuable, but you don’t want to compress away auditability.
+
+⸻
+
+I think there’s an opportunity
+
+Instead of comparing:
+
+Baseline
+vs.
+Protocol
+
+I’d compare:
+
+Raw Model
+↓
+Verified Model
+↓
+Verification Report
+
+That third artifact is where your IP really shines.
+
+Imagine something like:
+
+VERIFICATION SUMMARY
+✓ Unsupported claims removed: 4
+✓ Assumptions made explicit: 6
+✓ Unknowns identified: 9
+✓ Contradictions detected: 1
+✓ Recommendation confidence:
+Moderate
+✓ Evidence quality:
+High
+✓ Hallucination risk:
+Low
+✓ Final publication approved
+
+Now the value proposition is immediately obvious.
+
+⸻
+
+One thing I’d fix immediately
+
+Your comparative analysis currently includes metrics like:
+
+* 18% vocabulary overlap
+* 37 sections vs 4
+* word count
+
+Those are interesting engineering statistics, but I don’t think they’re the metrics that will convince users.
+
+I’d rather see:
+
+* Unsupported claims removed
+* Assumptions surfaced
+* Contradictions resolved
+* Missing evidence detected
+* Confidence recalibrated
+* Hallucination risk reduced
+* Decision quality score
+* Verification passes completed
+
+Those measure the kinds of improvements users actually care about.
+
+⸻
+
+Overall, from these screenshots and the comparative output, RESONANCE looks much closer to what you’ve described over the past several weeks: a verification and refinement layer around a frontier model, rather than a competing model itself. The execution trace, phase map, and differentiated output support that framing. The main area I’d scrutinize next is the retrieval layer, because unrelated academic sources on a business ethics prompt look like they add cost without obvious benefit.

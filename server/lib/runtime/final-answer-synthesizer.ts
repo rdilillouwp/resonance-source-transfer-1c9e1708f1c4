@@ -40,7 +40,7 @@ export async function withSynthesisReceiptCollection<T>(
   return { result, providerReceipts: [...ctx.receipts] };
 }
 import { resolveServerApiKey, isRetryableProviderError } from "./providers/index";
-import { withConcurrencyThrottle } from "./concurrency-throttle";
+import { withConcurrencyThrottle, WorkloadClass } from "./concurrency-throttle";
 import { featureFlags } from "./feature-flags";
 import { isPerfInstrumentation1267Enabled, recordSynthAttempt, recordSynthSummary } from "./perf-instrumentation-1267";
 
@@ -4741,7 +4741,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
   try {
     const result = await withConcurrencyThrottle(
       () => callOpenAI(messages, PROVIDER_DEFAULT_MODELS.openai, maxTokens, openaiCallSignal.signal, undefined, openAiResponseFormat, temperature),
-      { sessionId: sessionId ?? undefined },
+      { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS },
     );
     pushSynthesisReceipt(result.providerRequestId);
     return { ...result, output: reconstructIfStructured(result.output) };
@@ -4773,7 +4773,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     try {
       const result = await withConcurrencyThrottle(
         () => callAnthropic(messages, anthropicKey, ANTHROPIC_DEFAULT_MODEL, anthropicCallSignal.signal, undefined, anthropicTool, temperature),
-        { sessionId: sessionId ?? undefined },
+        { sessionId: sessionId ?? undefined, workloadClass: WorkloadClass.SYNTHESIS },
       );
       pushSynthesisReceipt(result.providerRequestId);
       return { ...result, output: reconstructIfStructured(result.output) };

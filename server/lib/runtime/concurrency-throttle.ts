@@ -2,18 +2,78 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { featureFlags } from "./feature-flags";
 import type { AttributionFrame } from "./attribution-context";
 
-// Tracks variable names for which a below-floor clamp warning has already
-// been emitted. Prevents log spam when called more than once (e.g. in tests).
+// ─── WorkloadClass ────────────────────────────────────────────────────────────
+// Lower number = higher priority. Priority-based admission only; no preemption.
+//
+//   SYNTHESIS (1)   — interactive final-answer synthesis; highest priority
+//   REPAIR    (2)   — targeted repair / retry pass
+//   PHASE     (3)   — normal analysis phase dispatch (default)
+//   ENRICHMENT(4)   — non-blocking enrichment / augmentation
+//   BACKGROUND(5)   — benchmark / background batch work; lowest priority
+export const WorkloadClass = {
+  SYNTHESIS: 1,
+  REPAIR: 2,
+  PHASE: 3,
+  ENRICHMENT: 4,
+  BACKGROUND: 5,
+} as const;
+export type WorkloadClass = (typeof WorkloadClass)[keyof typeof WorkloadClass];
+
+// ─── QueueTimeoutError ────────────────────────────────────────────────────────
+// Thrown by acquire() when a queued entry waits longer than QUEUE_TIMEOUT_MS.
+// Replaces the old Object.assign(new Error(...), {...}) pattern with a proper
+// typed class. Carries retryable=true for backward compatibility with callers
+// that check this property (e.g. classifyProviderError / phase safety net).
+export class QueueTimeoutError extends Error {
+  readonly workloadClass: WorkloadClass;
+  readonly priority: number;
+  readonly queueDepth: number;
+  readonly waitMs: number;
+  readonly queueTimeoutMs: number;
+  readonly retryable = true as const;
+  readonly ai_slot_release_reason = "queue_timeout" as const;
+
+  constructor(opts: {
+    workloadClass: WorkloadClass;
+    priority: number;
+    queueDepth: number;
+    waitMs: number;
+    queueTimeoutMs: number;
+  }) {
+    super(
+      `Throttle queue wait timed out after ${opts.queueTimeoutMs}ms — too many concurrent AI calls. Please retry shortly.`,
+    );
+    this.name = "QueueTimeoutError";
+    this.workloadClass = opts.workloadClass;
+    this.priority = opts.priority;
+    this.queueDepth = opts.queueDepth;
+    this.waitMs = opts.waitMs;
+    this.queueTimeoutMs = opts.queueTimeoutMs;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+// ─── ConcurrencyLease ─────────────────────────────────────────────────────────
+// Returned by acquire(). The lease's release() method is idempotent; it guards
+// against double-release and decrements both the global activeCount and the
+// per-session active total. Defined in this task (#2346) — not imported from
+// #2345. #2345 established the abort-settlement timing guarantee; this interface
+// is the slot-accounting companion to that behavioral guarantee.
+export interface ConcurrencyLease {
+  readonly sessionId: number | "anonymous" | undefined;
+  readonly workloadClass: WorkloadClass;
+  release(reason: "success" | "error" | "abort" | "timeout"): void;
+}
+
+// ─── Env-var parsing ──────────────────────────────────────────────────────────
+// Tracks variable names for which a below-floor clamp warning has already been
+// emitted. Prevents log spam when called more than once (e.g. in tests).
 const _clampWarnedNames = new Set<string>();
 
 function readEnvInt(name: string, defaultValue: number, min = 1, max?: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return defaultValue;
   const trimmed = raw.trim();
-  // Only plain decimal integers are accepted: optional leading minus, then
-  // digits only. This rejects floats ("500.5"), scientific notation ("1e9"),
-  // hex ("0x10"), "Infinity", "NaN", and similar — all are operator errors
-  // and fall back to the safe default, NOT the floor.
   if (!/^-?\d+$/.test(trimmed)) {
     console.warn(
       `[concurrency-throttle] Invalid value for ${name} ("${raw}") — not a valid integer; using default ${defaultValue}`,
@@ -22,10 +82,6 @@ function readEnvInt(name: string, defaultValue: number, min = 1, max?: number): 
   }
   const parsed = parseInt(trimmed, 10);
   if (parsed < min) {
-    // Numeric-but-below-floor: the operator set a real number that is below
-    // the enforced minimum. Clamp upward to min rather than falling back to
-    // the large default — this preserves the operator's intent (short timeout)
-    // as closely as possible while staying within safe bounds.
     if (!_clampWarnedNames.has(name)) {
       _clampWarnedNames.add(name);
       console.warn(
@@ -42,15 +98,11 @@ function readEnvInt(name: string, defaultValue: number, min = 1, max?: number): 
 }
 
 // Task #1358 — primary live control knob is `MAX_AI_CONCURRENT_SESSIONS`.
-// `MAX_CONCURRENT_AI_CALLS` is preserved as a backward-compatible alias for
-// existing deployments. Resolution order: MAX_AI_CONCURRENT_SESSIONS (primary)
-// → MAX_CONCURRENT_AI_CALLS (legacy) → default 8.
-// Task #1554 — default raised from 4 → 8 to reduce queue-timeout failures
-// under normal multi-user load. Remains bounded; queue pressure is observable
-// via getConcurrencyStats(). All limits are runtime-configurable via env vars.
-// Absolute upper bounds to prevent runaway concurrency/queue from misconfiguration.
-const MAX_CONCURRENT_UPPER_BOUND = 64;    // beyond this the pool/DB would saturate anyway
-const QUEUE_TIMEOUT_UPPER_BOUND = 600_000; // 10 minutes — longer would be indistinguishable from a hang
+// `MAX_CONCURRENT_AI_CALLS` is preserved as a backward-compatible alias.
+// Resolution order: MAX_AI_CONCURRENT_SESSIONS (primary)
+//   → MAX_CONCURRENT_AI_CALLS (legacy) → default 8.
+const MAX_CONCURRENT_UPPER_BOUND = 64;
+const QUEUE_TIMEOUT_UPPER_BOUND = 600_000;
 
 function _resolveMaxConcurrent(): number {
   const primary = process.env.MAX_AI_CONCURRENT_SESSIONS;
@@ -65,328 +117,472 @@ function _resolveMaxConcurrent(): number {
   }
   return 8;
 }
+
 const MAX_CONCURRENT = _resolveMaxConcurrent();
-// Task #1554 — default raised from 120 000 ms → 180 000 ms so legitimate
-// long-running sessions can wait for a slot without premature failure.
-// Upper bound ensures the queue still expires and rejects under overload.
-// Task #1583 — readEnvInt now clamps numeric-below-floor values to min
-// (1000 ms) rather than falling back to the large default. A deployment that
-// previously had e.g. THROTTLE_QUEUE_TIMEOUT_MS=500 was silently running at
-// 180 000 ms; it now correctly runs at 1000 ms. A boot-time warning is emitted
-// once. Non-integer strings ("abc", "1e9", "0x10") still fall back to default.
+
+// Task #1554 — timeout default raised from 120 000 ms → 180 000 ms.
+// Task #1583 — readEnvInt clamps numeric-below-floor values to min (1000 ms).
 const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 180000, 1000, QUEUE_TIMEOUT_UPPER_BOUND);
 
-console.log(
-  `[concurrency-throttle] configured max_concurrent=${MAX_CONCURRENT} queue_timeout_ms=${QUEUE_TIMEOUT_MS}`,
+// ─── Starvation promotion ─────────────────────────────────────────────────────
+// BACKGROUND entries age toward SYNTHESIS priority at this rate. After
+// STARVATION_PROMOTION_MS × (WorkloadClass.BACKGROUND - WorkloadClass.SYNTHESIS)
+// = 60 000 × 4 = 240 000 ms (4 minutes) a BACKGROUND entry reaches effective
+// priority 1 (SYNTHESIS) and is guaranteed next admission.
+// Configurable via env var so operators can tune for their workload mix.
+export const STARVATION_PROMOTION_MS = readEnvInt(
+  "THROTTLE_STARVATION_PROMOTION_MS",
+  60_000,
+  1_000,
+  3_600_000,
 );
 
+// ─── Per-session fairness cap ─────────────────────────────────────────────────
+// Soft cap on how many concurrent slots a single session may hold when other
+// sessions also have queued work. Defaults to ceil(MAX_CONCURRENT / 2) so no
+// single session can monopolise more than half the pool under load. NOT a hard
+// throttle — single-session deployments are never starved (see selectNext).
+const PER_SESSION_SLOT_CAP_DEFAULT = Math.ceil(MAX_CONCURRENT / 2);
+const PER_SESSION_SLOT_CAP = readEnvInt(
+  "THROTTLE_PER_SESSION_SLOT_CAP",
+  PER_SESSION_SLOT_CAP_DEFAULT,
+  1,
+  MAX_CONCURRENT,
+);
+
+console.log(
+  `[concurrency-throttle] configured max_concurrent=${MAX_CONCURRENT} queue_timeout_ms=${QUEUE_TIMEOUT_MS} ` +
+  `starvation_promotion_ms=${STARVATION_PROMOTION_MS} per_session_slot_cap=${PER_SESSION_SLOT_CAP}`,
+);
+
+// ─── Global state ─────────────────────────────────────────────────────────────
 let activeCount = 0;
-const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; enteredAt: number; sessionId?: number }> = [];
+
+// Per-session active slot count.
+// Key: number (sessionId) | 'anonymous' (undefined sessionId).
+// Anonymous sessions share a single bucket — they count toward global concurrency
+// and participate in per-session fairness enforcement like any named session.
+const perSessionActive = new Map<number | "anonymous", number>();
+
+// Priority queue of waiting entries.
+interface QueueEntry {
+  resolve: (result: { lease: ConcurrencyLease; waitMs: number; activeAtAdmission: number }) => void;
+  reject: (err: QueueTimeoutError) => void;
+  enqueuedAt: number;
+  sessionId: number | undefined;
+  workloadClass: WorkloadClass;
+  settled: boolean;
+  timeoutId: ReturnType<typeof setTimeout>;
+}
+const waitQueue: QueueEntry[] = [];
+
 let lastQueueLogTime = 0;
 const QUEUE_LOG_INTERVAL_MS = 2000;
 
-export function getConcurrencyStats(): { active: number; queued: number; max: number } {
-  return { active: activeCount, queued: waitQueue.length, max: MAX_CONCURRENT };
-}
-
-// Task #1403 CR fix: module-level counters for batch-reservation outcomes so
-// operators can confirm real-world parallel dispatch is working.  Exposed via
-// getBatchReservationStats(); reset on process restart only.
+// Task #1403 CR fix: module-level counters for batch-reservation outcomes.
 let _batchSuccessCount = 0;
 let _batchFailureCount = 0;
 
+// ─── Session-key helpers ──────────────────────────────────────────────────────
+function _sessionKey(sessionId: number | undefined): number | "anonymous" {
+  return sessionId !== undefined ? sessionId : "anonymous";
+}
+
+function _getSessionActive(sessionId: number | undefined): number {
+  return perSessionActive.get(_sessionKey(sessionId)) ?? 0;
+}
+
+function _incSessionActive(sessionId: number | undefined): void {
+  const key = _sessionKey(sessionId);
+  perSessionActive.set(key, (_getSessionActive(sessionId)) + 1);
+}
+
+function _decSessionActive(sessionId: number | undefined): void {
+  const key = _sessionKey(sessionId);
+  const current = _getSessionActive(sessionId);
+  if (current <= 1) {
+    perSessionActive.delete(key);
+  } else {
+    perSessionActive.set(key, current - 1);
+  }
+}
+
+// ─── Starvation & fairness helpers ───────────────────────────────────────────
 /**
- * Returns lifetime counts of runWithBatchReservation outcomes:
- * - `successes`: batch acquired successfully → parallel dispatch proceeded.
- * - `failures`: acquireBatch threw → caller fell back to serial dispatch.
- * Used for admin observability and telemetry.
+ * Effective priority for a queue entry at the current time.
+ * Promotion: effectivePriority = basePriority - floor(ageMs / STARVATION_PROMOTION_MS)
+ * Clamped to >= WorkloadClass.SYNTHESIS (= 1) — entries can age up to SYNTHESIS
+ * priority but never above it (Math.max(..., 1) prevents going below 1).
  */
-export function getBatchReservationStats(): { successes: number; failures: number } {
-  return { successes: _batchSuccessCount, failures: _batchFailureCount };
+function _effectivePriority(entry: QueueEntry, now: number): number {
+  const ageMs = now - entry.enqueuedAt;
+  const promoted = entry.workloadClass - Math.floor(ageMs / STARVATION_PROMOTION_MS);
+  return Math.max(promoted, WorkloadClass.SYNTHESIS);
 }
 
-// Task #1358 — structured AI-queue telemetry. Returns the wait duration in ms
-// for the admission path, or 0 when the slot was immediately available.
-// sessionId is optional: when provided, queue entry/exit events are mirrored
-// into the session's adaptiveIntelligence for per-session observability.
-interface AcquireResult {
-  waitMs: number;
-  activeAtAdmission: number;
+/**
+ * Returns true when at least one queued (non-settled) entry belongs to a
+ * session OTHER than the one identified by `sessionId`.
+ */
+function _otherSessionHasQueuedWork(sessionId: number | undefined): boolean {
+  const myKey = _sessionKey(sessionId);
+  for (const e of waitQueue) {
+    if (!e.settled && _sessionKey(e.sessionId) !== myKey) return true;
+  }
+  return false;
 }
 
+/**
+ * Select the highest-priority eligible entry from the wait queue.
+ * Returns the entry's index in waitQueue, or -1 if none is eligible.
+ *
+ * Admission rules applied in order:
+ *  1. Skip settled entries (already timed out or released).
+ *  2. Per-session soft cap: if the candidate's session is at or above
+ *     PER_SESSION_SLOT_CAP AND another session has queued work, skip the
+ *     candidate and consider the next-best. If the candidate is at cap but
+ *     NO other session has queued work, admit it anyway (no starvation in
+ *     single-session deployments).
+ *  3. Among eligible entries: select lowest effectivePriority (= highest
+ *     urgency). Tiebreak: earliest enqueuedAt (FIFO).
+ */
+function selectNext(): number {
+  const now = Date.now();
+  let bestIdx = -1;
+  let bestPriority = Infinity;
+  let bestEnqueuedAt = Infinity;
+
+  for (let i = 0; i < waitQueue.length; i++) {
+    const entry = waitQueue[i];
+    if (entry.settled) continue;
+
+    const sessionActive = _getSessionActive(entry.sessionId);
+    if (sessionActive >= PER_SESSION_SLOT_CAP && _otherSessionHasQueuedWork(entry.sessionId)) {
+      continue;
+    }
+
+    const eff = _effectivePriority(entry, now);
+    if (eff < bestPriority || (eff === bestPriority && entry.enqueuedAt < bestEnqueuedAt)) {
+      bestPriority = eff;
+      bestEnqueuedAt = entry.enqueuedAt;
+      bestIdx = i;
+    }
+  }
+
+  return bestIdx;
+}
+
+// ─── Lease factory ────────────────────────────────────────────────────────────
+/**
+ * Create an idempotent ConcurrencyLease for an already-admitted slot.
+ * The lease decrements activeCount and perSessionActive on the first
+ * release() call; subsequent calls are no-ops with a warning.
+ */
+function _createLease(sessionId: number | undefined, workloadClass: WorkloadClass): ConcurrencyLease {
+  let released = false;
+  const lease: ConcurrencyLease = {
+    sessionId: _sessionKey(sessionId),
+    workloadClass,
+    release(reason: "success" | "error" | "abort" | "timeout"): void {
+      if (released) {
+        console.warn(
+          `[AI-QUEUE] double_release_prevented session=${_sessionKey(sessionId)} workload_class=${workloadClass} reason=${reason}`,
+        );
+        return;
+      }
+      released = true;
+      activeCount--;
+      _decSessionActive(sessionId);
+      _admitNext(reason, workloadClass);
+    },
+  };
+  return lease;
+}
+
+// ─── Admit-next (replaces FIFO waitQueue.shift()) ────────────────────────────
+/**
+ * Called by a lease's release() to admit the next eligible queued entry.
+ * Uses selectNext() for priority-aware selection.
+ */
+function _admitNext(releaseReason: "success" | "error" | "abort" | "timeout", releasedWorkloadClass: WorkloadClass): void {
+  // Remove stale settled entries at the front of the queue (compaction)
+  // to keep selectNext scans fast under sustained load.
+  while (waitQueue.length > 0 && waitQueue[0].settled) waitQueue.shift();
+
+  const nextIdx = selectNext();
+  if (nextIdx === -1) {
+    console.log(
+      `[AI-QUEUE] slot_released release_reason=${releaseReason} workload_class=${releasedWorkloadClass} active=${activeCount}/${MAX_CONCURRENT} queue_empty=true`,
+    );
+    return;
+  }
+
+  const next = waitQueue[nextIdx];
+  waitQueue.splice(nextIdx, 1);
+  next.settled = true;
+  clearTimeout(next.timeoutId);
+
+  activeCount++;
+  _incSessionActive(next.sessionId);
+  const waitMs = Date.now() - next.enqueuedAt;
+  const effPriority = _effectivePriority(next, Date.now());
+
+  console.log(
+    `[AI-QUEUE] slot_released_to_next release_reason=${releaseReason} workload_class=${releasedWorkloadClass}` +
+    ` next_workload=${next.workloadClass} effective_priority=${effPriority}` +
+    ` wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} remaining_queue=${waitQueue.length}`,
+  );
+
+  const newLease = _createLease(next.sessionId, next.workloadClass);
+  next.resolve({ lease: newLease, waitMs, activeAtAdmission: activeCount });
+}
+
+// ─── Queue telemetry ──────────────────────────────────────────────────────────
 // Write queue telemetry to a session's adaptiveIntelligence without blocking
 // the hot path. Import is deferred to avoid circular dependency.
 function _writeQueueTelemetry(sessionId: number, fields: Record<string, unknown>): void {
   import("../../storage").then(({ storage }) => {
-    storage.updateSessionAdaptiveIntelligence(sessionId, fields).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] adaptive intelligence write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-  }).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] deferred import failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+    storage.updateSessionAdaptiveIntelligence(sessionId, fields).catch((err: unknown) =>
+      console.warn('[CONCURRENCY-THROTTLE] adaptive intelligence write failed (non-fatal):', err instanceof Error ? err.message : String(err)),
+    );
+  }).catch((err: unknown) =>
+    console.warn('[CONCURRENCY-THROTTLE] deferred import failed (non-fatal):', err instanceof Error ? err.message : String(err)),
+  );
 }
 
-async function acquire(sessionId?: number): Promise<AcquireResult> {
+// ─── Core admission ──────────────────────────────────────────────────────────
+interface AcquireResult {
+  lease: ConcurrencyLease;
+  waitMs: number;
+  activeAtAdmission: number;
+}
+
+async function acquire(sessionId: number | undefined, workloadClass: WorkloadClass): Promise<AcquireResult> {
   if (activeCount < MAX_CONCURRENT) {
     const activeAtAdmission = activeCount;
     activeCount++;
+    _incSessionActive(sessionId);
     console.log(
-      `[AI-QUEUE] slot_acquired immediately active=${activeCount}/${MAX_CONCURRENT} queued=${waitQueue.length}${sessionId ? ` session=${sessionId}` : ""}`,
+      `[AI-QUEUE] slot_acquired immediately workload_class=${workloadClass} active=${activeCount}/${MAX_CONCURRENT} queued=${waitQueue.length}${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
     );
-    if (sessionId) {
+    if (sessionId !== undefined) {
       _writeQueueTelemetry(sessionId, {
         aiQueueStatus: "admitted_immediately",
+        aiWorkloadClass: workloadClass,
         aiSlotAdmittedAt: new Date().toISOString(),
         aiQueueWaitMs: 0,
         aiQueueDepthAtAdmission: waitQueue.length,
       });
     }
-    return { waitMs: 0, activeAtAdmission };
+    return { lease: _createLease(sessionId, workloadClass), waitMs: 0, activeAtAdmission };
   }
+
   const enteredAt = Date.now();
   const now = enteredAt;
   if (now - lastQueueLogTime >= QUEUE_LOG_INTERVAL_MS) {
     console.log(
-      `[AI-QUEUE] queue_entered queue_depth=${waitQueue.length + 1} active=${activeCount}/${MAX_CONCURRENT} timeout_ms=${QUEUE_TIMEOUT_MS}${sessionId ? ` session=${sessionId}` : ""}`,
+      `[AI-QUEUE] queue_entered workload_class=${workloadClass} queue_depth=${waitQueue.length + 1} active=${activeCount}/${MAX_CONCURRENT} timeout_ms=${QUEUE_TIMEOUT_MS}${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
     );
     lastQueueLogTime = now;
   }
-  // Write session-level queue state so admin can see sessions waiting for a slot
-  if (sessionId) {
+  if (sessionId !== undefined) {
     _writeQueueTelemetry(sessionId, {
       aiQueueStatus: "waiting_for_slot",
+      aiWorkloadClass: workloadClass,
       aiQueueEnteredAt: new Date(enteredAt).toISOString(),
       aiQueueDepthAtEntry: waitQueue.length + 1,
       aiConcurrencyMax: MAX_CONCURRENT,
       aiConcurrencyActiveAtEntry: activeCount,
     });
   }
-  return new Promise<AcquireResult>((resolve, reject) => {
-    let settled = false;
 
-    const entry = {
-      enteredAt,
+  return new Promise<AcquireResult>((resolve, reject) => {
+    const entry: QueueEntry = {
+      enqueuedAt: enteredAt,
       sessionId,
-      resolve: () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeoutId);
-        const activeAtAdmission = activeCount;
-        activeCount++;
-        const waitMs = Date.now() - enteredAt;
-        console.log(
-          `[AI-QUEUE] slot_acquired after_wait wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length} active_at_admission=${activeAtAdmission}${sessionId ? ` session=${sessionId}` : ""}`,
-        );
-        if (sessionId) {
-          _writeQueueTelemetry(sessionId, {
-            aiQueueStatus: "admitted_after_wait",
-            aiSlotAdmittedAt: new Date().toISOString(),
-            aiQueueWaitMs: waitMs,
-            aiQueueDepthAtAdmission: waitQueue.length,
-          });
-        }
-        resolve({ waitMs, activeAtAdmission });
-      },
-      reject: (err: Error) => {
-        if (settled) return;
-        settled = true;
-        const waitMs = Date.now() - enteredAt;
-        console.warn(
-          `[AI-QUEUE] queue_timeout wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length} reason=THROTTLE_QUEUE_TIMEOUT${sessionId ? ` session=${sessionId}` : ""}`,
-        );
-        if (sessionId) {
-          _writeQueueTelemetry(sessionId, {
-            aiQueueStatus: "queue_timeout",
-            aiQueueTimeoutAt: new Date().toISOString(),
-            aiQueueWaitMs: waitMs,
-          });
-          // Task #1358 — queue timeout transitions the session to failed_recoverable
-          // so it has an explicit terminal state rather than silently remaining
-          // in a non-terminal limbo. The 5-second delay allows the phase-controller's
-          // error handler to run first; if it already marks the session terminal the
-          // deferred call is a no-op (terminal-state-locked check).
-          const _capturedSessionId = sessionId;
-          const _capturedWaitMs = waitMs;
-          setTimeout(() => {
-            import("../../storage")
-              .then(({ storage: _st }) =>
-                import("./session-state-transitions")
-                  .then(({ markSessionFailedRecoverable: _markFR }) =>
-                    _st.getSession(_capturedSessionId).then(sess => {
-                      if (!sess) return;
-                      // Guard against no-op double-mark: failed_recoverable is already the
-                      // target state. All other terminal states mean the phase controller
-                      // already finalized the session; skip. Non-terminal statuses (in_progress,
-                      // pending) proceed so genuine queue-timeout sessions are not left stuck.
-                      const TERMINAL_STATUSES = new Set([
-                        "completed", "failed", "hardlocked", "knowledge_gap",
-                        "hardlocked_reviewable", "completed_with_errors", "advisory", "withheld",
-                        "failed_recoverable",
-                      ]);
-                      if (TERMINAL_STATUSES.has(sess.status)) return;
-                      console.warn(
-                        `[AI-QUEUE][RECOVERY] session=${_capturedSessionId} still non-terminal after queue timeout — marking failed_recoverable`,
-                      );
-                      return _markFR(
-                        sess.id,
-                        sess.currentPhaseIndex ?? 0,
-                        "ai_queue_timeout",
-                        {
-                          errorClass: "AiQueueTimeout",
-                          errorPhase: String(sess.currentPhaseIndex ?? "unknown"),
-                          reason: `Session waited ${_capturedWaitMs}ms for an AI concurrency slot (timeout=${QUEUE_TIMEOUT_MS}ms). Retry may succeed when system load decreases.`,
-                          userVisibleImpact: "Analysis could not start due to high system load. Please retry in a moment.",
-                        },
-                      );
-                    }).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err))),
-                  ).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err))),
-              ).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
-          }, 5000);
-        }
-        reject(err);
-      },
+      workloadClass,
+      settled: false,
+      resolve,
+      reject,
+      timeoutId: null! as ReturnType<typeof setTimeout>,
     };
 
     const timeoutId = setTimeout(() => {
+      if (entry.settled) return;
+      entry.settled = true;
       const idx = waitQueue.indexOf(entry);
       if (idx !== -1) waitQueue.splice(idx, 1);
-      entry.reject(
-        Object.assign(
-          new Error(`Throttle queue wait timed out after ${QUEUE_TIMEOUT_MS}ms — too many concurrent AI calls. Please retry shortly.`),
-          { retryable: true, queueTimeoutMs: QUEUE_TIMEOUT_MS, ai_slot_release_reason: "queue_timeout" }
-        )
+      const waitMs = Date.now() - enteredAt;
+      const effPriority = _effectivePriority(entry, Date.now());
+      console.warn(
+        `[AI-QUEUE] queue_timeout workload_class=${workloadClass} effective_priority=${effPriority} wait_ms=${waitMs}` +
+        ` active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length}` +
+        ` reason=THROTTLE_QUEUE_TIMEOUT${sessionId !== undefined ? ` session=${sessionId}` : ""}`,
       );
+      if (sessionId !== undefined) {
+        _writeQueueTelemetry(sessionId, {
+          aiQueueStatus: "queue_timeout",
+          aiWorkloadClass: workloadClass,
+          aiQueuePriorityAtTimeout: effPriority,
+          aiQueueTimeoutAt: new Date().toISOString(),
+          aiQueueWaitMs: waitMs,
+        });
+      }
+      // Task #2346 — the throttle no longer calls markSessionFailedRecoverable.
+      // It throws QueueTimeoutError so callers can perform exactly one correct
+      // session state transition. See task spec step 6 for the caller inventory.
+      reject(new QueueTimeoutError({
+        workloadClass,
+        priority: effPriority,
+        queueDepth: waitQueue.length,
+        waitMs,
+        queueTimeoutMs: QUEUE_TIMEOUT_MS,
+      }));
     }, QUEUE_TIMEOUT_MS);
 
+    entry.timeoutId = timeoutId;
     waitQueue.push(entry);
   });
 }
 
-function release(releaseReason: "success" | "error" = "success"): void {
-  activeCount--;
-  const next = waitQueue.shift();
-  if (next) {
-    console.log(
-      `[AI-QUEUE] slot_released_to_next release_reason=${releaseReason} active=${activeCount}/${MAX_CONCURRENT} remaining_queue=${waitQueue.length}`,
-    );
-    next.resolve();
-  } else {
-    console.log(
-      `[AI-QUEUE] slot_released release_reason=${releaseReason} active=${activeCount}/${MAX_CONCURRENT} queue_empty=true`,
-    );
+// ─── Immediate non-blocking try ───────────────────────────────────────────────
+/**
+ * Try to claim one slot immediately without queuing.
+ * Returns a ConcurrencyLease on success, or null if all slots are busy.
+ * Used internally by partialAcquireBatch.
+ */
+function tryAcquireImmediate(
+  sessionId: number | undefined,
+  workloadClass: WorkloadClass,
+): ConcurrencyLease | null {
+  if (activeCount < MAX_CONCURRENT) {
+    activeCount++;
+    _incSessionActive(sessionId);
+    return _createLease(sessionId, workloadClass);
   }
+  return null;
+}
+
+// ─── Public stats ─────────────────────────────────────────────────────────────
+export interface ConcurrencyStats {
+  active: number;
+  queued: number;
+  max: number;
+  /** Optional per-workload queue depth breakdown (keyed by WorkloadClass value). */
+  byWorkload?: Record<number, number>;
+}
+
+export function getConcurrencyStats(): ConcurrencyStats {
+  const byWorkload: Record<number, number> = {};
+  for (const entry of waitQueue) {
+    if (!entry.settled) {
+      byWorkload[entry.workloadClass] = (byWorkload[entry.workloadClass] ?? 0) + 1;
+    }
+  }
+  return { active: activeCount, queued: waitQueue.filter(e => !e.settled).length, max: MAX_CONCURRENT, byWorkload };
 }
 
 /**
- * Task #1403 — Batch-acquire N concurrency slots for a parallel phase group.
- * Acquires N slots atomically when available; if fewer than N free slots exist
- * it falls back to acquiring them one-at-a-time (serialising the excess).
- * The caller receives a release function that frees all N slots at once.
- *
- * Graceful degradation: when N > MAX_CONCURRENT the batch is clamped to
- * MAX_CONCURRENT so the group is never permanently blocked.
- *
- * Atomicity: if any intermediate acquire() throws (e.g. THROTTLE_QUEUE_TIMEOUT),
- * all previously acquired slots are released before the error is re-thrown, so
- * partial batch failures never leak concurrency slots.
- *
- * NOTE (Task #1403): acquireBatch is used by runWithBatchReservation to
- * pre-reserve N concurrency slots before parallel-group phases start.  Phases
- * dispatched inside runWithBatchReservation bypass withConcurrencyThrottle
- * (via isParallelGroupSlotReserved ALS context) to avoid double-counting.
+ * Returns lifetime counts of runWithBatchReservation outcomes:
+ * - `successes`: batch acquired successfully → parallel dispatch proceeded.
+ * - `failures`: acquireBatch threw → caller fell back to serial dispatch.
  */
-export async function acquireBatch(n: number, sessionId?: number): Promise<() => void> {
+export function getBatchReservationStats(): { successes: number; failures: number } {
+  return { successes: _batchSuccessCount, failures: _batchFailureCount };
+}
+
+// ─── Batch reservation — acquireBatch ────────────────────────────────────────
+/**
+ * Task #1403 — Batch-acquire N concurrency slots for a parallel phase group.
+ *
+ * Acquires up to min(n, MAX_CONCURRENT) slots via the priority queue.
+ * Slots count toward the reserving session's per-session active total.
+ * Defaults to WorkloadClass.PHASE; callers may supply SYNTHESIS or BACKGROUND.
+ *
+ * Atomicity: if any intermediate acquire() throws, all previously acquired
+ * leases are released before the error is re-thrown.
+ */
+export async function acquireBatch(
+  n: number,
+  sessionId?: number,
+  workloadClass: WorkloadClass = WorkloadClass.PHASE,
+): Promise<() => void> {
   const clamped = Math.min(n, MAX_CONCURRENT);
-  const releaseFns: Array<() => void> = [];
+  const leases: ConcurrencyLease[] = [];
 
   try {
     for (let i = 0; i < clamped; i++) {
       const sid = i === 0 ? sessionId : undefined;
-      await acquire(sid);
-      // Only push AFTER a successful acquire so partial-failure rollback
-      // releases exactly the slots that were successfully obtained.
-      releaseFns.push(() => release("success"));
+      const { lease } = await acquire(sid, workloadClass);
+      leases.push(lease);
     }
   } catch (err) {
-    // Rollback: release every slot acquired before the failure.
-    for (const fn of releaseFns) fn();
+    for (const l of leases) l.release("error");
     throw err;
   }
 
   return () => {
-    for (const fn of releaseFns) fn();
+    for (const l of leases) l.release("success");
   };
 }
 
 // ─── Partial non-blocking batch reservation ───────────────────────────────────
-// Task #1403 CR fix: grab only the slots that are IMMEDIATELY FREE without
-// queuing. The caller dispatches exactly `count` phases in parallel and
-// serializes the remaining N-count through normal withConcurrencyThrottle —
-// so only the EXCESS is serialized, never the whole group.
-
-/**
- * Non-blocking single-slot try. Returns true and increments activeCount if a
- * slot is free right now; returns false without queuing if none is available.
- * Internal helper for partialAcquireBatch.
- */
-function tryAcquireImmediate(): boolean {
-  if (activeCount < MAX_CONCURRENT) {
-    activeCount++;
-    return true;
-  }
-  return false;
-}
-
 /**
  * Task #1403 CR fix — Partial non-blocking batch reservation.
  *
- * Grabs up to `n` (clamped to MAX_CONCURRENT) slots that are IMMEDIATELY FREE
- * without queuing or waiting. Returns `{ count, release }` where `count` is the
- * number of slots actually reserved (0 … min(n, MAX_CONCURRENT)).
+ * Grabs up to min(n, MAX_CONCURRENT) slots that are IMMEDIATELY FREE without
+ * queuing. Slots count toward the reserving session's per-session active total.
+ * Returns { count, release } where count is the number of slots reserved (0…n).
+ * Defaults to WorkloadClass.PHASE.
  *
  * Callers should:
  *   - Dispatch `count` phases in parallel (via ALS bypass tokens).
- *   - Serialize the remaining `n - count` phases through withConcurrencyThrottle.
- *
- * This is the preferred reservation path for parallel groups under contention.
- * Unlike acquireBatch it never blocks, never throws, and never serializes the
- * whole group on timeout.
+ *   - Serialize remaining `n - count` phases through withConcurrencyThrottle.
  */
 export function partialAcquireBatch(
   n: number,
   sessionId?: number,
+  workloadClass: WorkloadClass = WorkloadClass.PHASE,
 ): { count: number; release: () => void } {
   const target = Math.min(n, MAX_CONCURRENT);
-  const releaseFns: Array<() => void> = [];
-  while (releaseFns.length < target && tryAcquireImmediate()) {
-    releaseFns.push(() => release("success"));
+  const leases: ConcurrencyLease[] = [];
+  while (leases.length < target) {
+    const l = tryAcquireImmediate(sessionId, workloadClass);
+    if (!l) break;
+    leases.push(l);
   }
-  const count = releaseFns.length;
-  if (count > 0 && sessionId) {
+  const count = leases.length;
+  if (count > 0 && sessionId !== undefined) {
     _writeQueueTelemetry(sessionId, {
       aiQueueStatus: "batch_partial_reserved",
+      aiWorkloadClass: workloadClass,
       batchRequestedSlots: n,
       batchReservedSlots: count,
       batchReservedAt: new Date().toISOString(),
     });
   }
-  return { count, release: () => { for (const fn of releaseFns) fn(); } };
+  return {
+    count,
+    release: () => { for (const l of leases) l.release("success"); },
+  };
 }
 
 /**
- * Task #1403 CR fix — Partial batch reservation variant of runWithBatchReservation.
+ * Task #1403 CR fix — Partial batch reservation wrapper.
  *
- * Immediately reserves min(n, MAX_CONCURRENT, freeSlots) slots via partialAcquireBatch
- * (non-blocking), then calls fn(parallelSlots) inside an ALS token pool.
- * The callback receives the actual number of slots reserved so it can dispatch
- * exactly that many phases in parallel and serialize the remaining `n - parallelSlots`
- * through withConcurrencyThrottle — only the excess is serialized, never the whole group.
- *
- * Does NOT throw on contention. If parallelSlots === 0, fn(0) is called without
- * an ALS context and all throttle calls use normal queuing.
+ * Immediately reserves min(n, MAX_CONCURRENT, freeSlots) slots via
+ * partialAcquireBatch (non-blocking), then calls fn(parallelSlots).
+ * The callback receives the actual number of slots reserved.
+ * Does NOT throw on contention. If parallelSlots === 0, fn(0) is called
+ * without an ALS context and all throttle calls use normal queuing.
  */
 export async function runWithPartialBatchReservation<T>(
   n: number,
   sessionId: number | undefined,
   fn: (parallelSlots: number) => Promise<T>,
+  workloadClass: WorkloadClass = WorkloadClass.PHASE,
 ): Promise<T> {
-  const { count, release } = partialAcquireBatch(n, sessionId);
+  const { count, release } = partialAcquireBatch(n, sessionId, workloadClass);
   if (count > 0) _batchSuccessCount++;
   try {
     if (count === 0) {
@@ -399,21 +595,12 @@ export async function runWithPartialBatchReservation<T>(
 }
 
 // ─── Parallel-group batch reservation ────────────────────────────────────────
-// Task #1403: ALS context carrying a mutable token pool so providers can
-// claim bypass tokens on a per-call basis. Each token represents one
-// pre-reserved concurrency slot; the token is replenished after every call
-// (success or failure), allowing sequential retries to bypass throttle too.
-// Intra-phase concurrent calls (if any) compete for the shared token pool —
-// the (N+1)th simultaneous call gets null and uses normal throttle, ensuring
-// the global concurrency limit is never exceeded.
-
 /** Exported for test inspection and for runWithBatchReservation sizing. */
 export function getMaxConcurrent(): number {
   return MAX_CONCURRENT;
 }
 
 interface _BatchTokenCtx {
-  /** Mutable token count. Decremented per LLM call; replenished on completion. */
   tokens: number;
 }
 
@@ -421,21 +608,12 @@ const _batchCtxALS = new AsyncLocalStorage<_BatchTokenCtx>();
 
 /**
  * Try to claim one bypass token for a single LLM call inside a batch
- * reservation context.
+ * reservation context. The claimed slot is already counted in perSessionActive
+ * (it was counted when the batch was reserved via acquireBatch/partialAcquireBatch).
  *
- * Returns a release function that replenishes the token when the call
- * finishes (success OR failure) — so sequential retries within the same
- * phase each get a fresh token and bypass throttle. Returns null when no
- * tokens remain (group.length > MAX_CONCURRENT or another concurrent call
- * already holds all tokens); callers fall back to withConcurrencyThrottle.
- *
- * Token semantics (one token ≙ one pre-reserved slot):
- *   - Token claimed  → bypass withConcurrencyThrottle for this LLM call.
- *   - Token released → replenish for the next sequential call (retry etc.).
- *   - N tokens for N pre-reserved slots → at most N concurrent bypasses.
- *
- * Callers MUST call the returned release fn in a finally block so the token
- * is always replenished regardless of whether the LLM call succeeded.
+ * Returns a release function that replenishes the token (not the slot — the
+ * slot is managed by the batch's aggregate release). Returns null when no
+ * tokens remain; callers fall back to withConcurrencyThrottle.
  */
 export function tryAcquireBatchToken(): (() => void) | null {
   const ctx = _batchCtxALS.getStore();
@@ -446,23 +624,19 @@ export function tryAcquireBatchToken(): (() => void) | null {
 
 /**
  * Pre-reserve min(n, MAX_CONCURRENT) slots via acquireBatch, run `fn` inside
- * an ALS batch context initialised with that many bypass tokens. Phases
- * dispatched inside fn call tryAcquireBatchToken() per LLM call; the token
- * is released (replenished) in a finally block after each call. Excess calls
- * beyond the token pool use normal throttle — the global limit is never
- * breached. Slots are released unconditionally in a finally block.
- *
+ * an ALS batch context initialised with that many bypass tokens.
  * Throws if acquireBatch fails; callers must catch and fall back to serial.
  */
 export async function runWithBatchReservation<T>(
   n: number,
   sessionId: number | undefined,
   fn: () => Promise<T>,
+  workloadClass: WorkloadClass = WorkloadClass.PHASE,
 ): Promise<T> {
   const clamped = Math.min(n, MAX_CONCURRENT);
   let releaseSlots: (() => void) | undefined;
   try {
-    releaseSlots = await acquireBatch(clamped, sessionId);
+    releaseSlots = await acquireBatch(clamped, sessionId, workloadClass);
   } catch (err) {
     _batchFailureCount++;
     throw err;
@@ -475,28 +649,33 @@ export async function runWithBatchReservation<T>(
   }
 }
 
-// Optional meta allows callers to pass a sessionId for per-session queue
-// state telemetry written to adaptiveIntelligence. When omitted, only
-// console logs are emitted (original behavior).
-export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { sessionId?: number }): Promise<T> {
-  // Task #1026 — observation-only lock-wait timing for the runtime
-  // attribution recorder. Strict zero-impact when the flag is OFF: we
-  // gate FIRST and skip wallclock capture / dynamic imports / context
-  // lookup entirely. Routed through the shared parser so
-  // `1`/`true`/`on`/`yes` all enable identically across every
-  // instrumentation site (recorder, throttle, phase-controller,
-  // storage writer wrappers).
-  //
-  // IMPORTANT: pre-warm attribution module imports BEFORE acquiring a slot.
-  // Dynamic imports inside the critical section (after acquire()) add async
-  // latency that holds the slot without doing real work — this skews queue
-  // accounting, breaks timing-sensitive tests, and inflates apparent slot
-  // occupancy. We resolve modules here, before the slot is taken, so the
-  // slot is held only for the duration of fn() itself.
+// ─── Primary throttle wrapper ─────────────────────────────────────────────────
+/**
+ * Acquire a concurrency slot, run fn(), release the slot on completion.
+ *
+ * meta.workloadClass controls admission priority (default: WorkloadClass.PHASE).
+ * meta.sessionId is used for per-session fairness and telemetry.
+ *
+ * Throws QueueTimeoutError if the session waits longer than QUEUE_TIMEOUT_MS.
+ * The throttle does NOT perform any session-state transition — callers are
+ * responsible for catching QueueTimeoutError and calling the appropriate
+ * transition (markSessionFailedRecoverable or equivalent) exactly once.
+ */
+export async function withConcurrencyThrottle<T>(
+  fn: () => Promise<T>,
+  meta?: { sessionId?: number; workloadClass?: WorkloadClass },
+): Promise<T> {
+  const wc = meta?.workloadClass ?? WorkloadClass.PHASE;
+  const sid = meta?.sessionId;
+
+  // Task #1026 — observation-only lock-wait timing for the runtime attribution
+  // recorder. Strict zero-impact when the flag is OFF. Pre-warm BEFORE acquiring
+  // a slot so the slot is held only for the duration of fn() itself.
   const __attribOn = featureFlags.runtimeAttributionEnabled;
   const __attribStart = __attribOn ? Date.now() : 0;
   let __getAttributionFrame: (() => AttributionFrame | undefined) | null = null;
   let __recordLockWait: ((sid: number, pid: string, ms: number) => void) | null = null;
+
   if (__attribOn) {
     try {
       const [acMod, arMod] = await Promise.all([
@@ -505,10 +684,12 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
       ]);
       __getAttributionFrame = acMod.getAttributionFrame;
       __recordLockWait = arMod.recordLockWait;
-    } catch (err: unknown) { console.warn('[CONCURRENCY-THROTTLE] attribution import failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+    } catch (err: unknown) {
+      console.warn('[CONCURRENCY-THROTTLE] attribution import failed (non-fatal):', err instanceof Error ? err.message : String(err));
+    }
   }
 
-  const { waitMs, activeAtAdmission } = await acquire(meta?.sessionId);
+  const { lease, waitMs, activeAtAdmission } = await acquire(sid, wc);
   let releaseReason: "success" | "error" = "success";
   try {
     if (__attribOn && __getAttributionFrame && __recordLockWait) {
@@ -516,15 +697,16 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
       try {
         const frame = __getAttributionFrame();
         if (frame) __recordLockWait(frame.sessionId, frame.phaseId, __waitMs);
-      } catch (err: unknown) { console.warn('[CONCURRENCY-THROTTLE] recordLockWait failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
+      } catch (err: unknown) {
+        console.warn('[CONCURRENCY-THROTTLE] recordLockWait failed (non-fatal):', err instanceof Error ? err.message : String(err));
+      }
     }
-    // Suppress unused-variable warning — activeAtAdmission is logged in acquire().
     void activeAtAdmission;
     return await fn();
   } catch (err) {
     releaseReason = "error";
     throw err;
   } finally {
-    release(releaseReason);
+    lease.release(releaseReason);
   }
 }

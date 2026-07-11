@@ -66,7 +66,7 @@ import {
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
 import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
-import { getConcurrencyStats, runWithPartialBatchReservation } from "./lib/runtime/concurrency-throttle";
+import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
@@ -16039,6 +16039,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                             )
                           );
                         },
+                        WorkloadClass.PHASE,
                       );
                       // TypeScript CFA does not track mutations made inside async
                       // callbacks passed to other functions. Re-bind with an explicit

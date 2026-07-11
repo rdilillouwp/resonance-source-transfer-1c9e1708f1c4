@@ -1,0 +1,226 @@
+Yes. I looked at the code, and the eight irrelevant papers are not mysterious. There is a concrete retrieval bug chain.
+
+Why those sources were searched
+
+The live Phase 1 retrieval path does this:
+
+const _promptClass =
+  detectExternalEvidenceRequirement(userInput, null).prompt_class;
+if (_promptClass === "empirical" || _promptClass === "mixed") {
+  // run web + academic retrieval
+}
+
+That creates three problems.
+
+1. The CFO prompt falls into mixed by default
+
+Inside detectExternalEvidenceRequirement, the final fallback is:
+
+else {
+  promptClass = "mixed";
+}
+
+Your CFO prompt does not clearly match the narrow “subjective/internal” regexes. It also may not produce enough real-world pattern matches to become explicitly empirical.
+
+So when neither side matches properly, the function does not classify it as “decision,” “ethics,” or “advisory.” It defaults to:
+
+mixed
+
+And mixed automatically triggers retrieval.
+
+That means retrieval is not being activated because the software intelligently determined academic evidence was useful. It is being activated because the classifier’s catch-all category is mixed.
+
+2. The retrieval gate ignores the function’s own required result
+
+detectExternalEvidenceRequirement() returns both:
+
+{
+  required,
+  prompt_class
+}
+
+But Phase 1 does not check required.
+
+It checks only:
+
+prompt_class === "empirical" || prompt_class === "mixed"
+
+So even a prompt classified as mixed where external evidence is not actually required still launches all of the retrieval APIs.
+
+The correct gate should at minimum use:
+
+const requirement =
+  detectExternalEvidenceRequirement(userInput, problemModel);
+if (requirement.required) {
+  ...
+}
+
+Instead, the implementation effectively treats every mixed prompt as retrieval-required.
+
+3. The code explicitly throws away the existing problem model
+
+The call is:
+
+detectExternalEvidenceRequirement(userInput, null)
+
+The function is designed to inspect a ProblemModel, including:
+
+* unresolved real-world unknowns,
+* fragile unsupported assumptions,
+* missing evidence domains.
+
+But the live caller passes null.
+
+So the retrieval decision is made from regexes over the raw prompt alone, despite the system having already built a richer understanding of the problem.
+
+This is the same live wiring defect previously identified in phase-controller.ts: the built problem model is discarded at the exact point where it is needed.
+
+Why the specific papers were garbage
+
+Once retrieval fires, the academic query builder does this:
+
+const terms = extractRetrievalTerms(userInput);
+const rawQuery = terms.slice(0, 4).join(" ");
+
+extractRetrievalTerms() does not derive an evidence question. It takes the first distinct non-stopwords in the prompt, in their original order.
+
+For this prompt, that likely produces terms close to:
+
+45-person
+company
+last
+friday
+discovered
+...
+
+The resulting academic search query is therefore approximately:
+
+45-person company last friday
+
+That directly explains results involving Friday work hours, organizations, employee behavior, and other semantically loose material.
+
+The retriever is not searching for:
+
+executive financial misconduct disclosure governance fiduciary response
+
+It is searching an accidental word sequence pulled from the opening sentences.
+
+Why exactly eight were retained
+
+After querying five services—
+
+* Semantic Scholar
+* OpenAlex
+* PubMed
+* CrossRef
+* PLOS
+
+—the code combines every result, deduplicates by title, sorts using its local score, and then does:
+
+const topPapers = deduped.slice(0, 8);
+
+There is no minimum relevance threshold.
+
+So “top eight” does not mean eight relevant papers. It means the eight highest-scoring papers among whatever garbage the APIs returned.
+
+Even a paper with a terrible score can survive as long as fewer than eight better papers exist.
+
+Why the relevance score fails to protect you
+
+The scorer is extremely permissive:
+
+for (const term of queryTerms) {
+  if (text.includes(term.toLowerCase())) score += 15;
+}
+for (const kw of behavioralKeywords) {
+  if (text.includes(kw)) score += 5;
+}
+if (abstract && abstract.length > 100) score += 10;
+
+A paper receives points merely because its title or abstract contains generic terms such as:
+
+* behavior
+* emotional
+* psychological
+* decision
+* response
+* attention
+* motivation
+
+It also receives ten points simply for having an abstract longer than 100 characters.
+
+There is no semantic entailment check, no requirement that it address the actual decision, and no rejection threshold.
+
+Then all retained citations are persisted and up to 2,000 characters are injected into Phase 1 under:
+
+REAL-TIME GROUNDING — Use these current sources when reasoning.
+Cite them where applicable.
+
+So yes: they were not merely displayed as rejected search candidates. The code explicitly formats the retained academic results and injects them into the reasoning context.
+
+The exact defect chain
+
+The full live chain is:
+
+CFO decision prompt
+→ narrow regex classifier does not understand the route
+→ fallback classification = mixed
+→ Phase 1 treats mixed as sufficient to retrieve
+→ retrieval ignores required=false/true
+→ caller passes null instead of the problem model
+→ first four crude keywords become the search query
+→ five academic APIs return loosely related material
+→ generic keyword scorer rewards incidental overlap
+→ no minimum relevance threshold
+→ top eight are persisted
+→ those citations are injected into Phase 1
+
+That is why those eight sources were looked at.
+
+Why the final answer behaves like an editor
+
+There is also a code-level reason for that.
+
+Your final synthesis instructions heavily force convergence into a fixed decision shell:
+
+* BOTTOM LINE
+* WHAT MATTERS MOST
+* WHERE THIS GETS UNSTABLE
+* WHEN THE ANSWER CHANGES
+* Decision Procedure
+* Competing Principles
+* Uncertainties
+* Moral Assumptions
+* Recommendation
+* Conditions That Would Reverse the Recommendation
+
+The synthesizer additionally orders the model to commit, avoid hedging in the bottom line, move uncertainty into designated sections, and satisfy route-specific quality gates. Failed outputs are retried until they fit those requirements.
+
+That architecture can contain substantial thinking upstream, but the final synthesis is optimized to:
+
+1. collapse the work into one recommendation,
+2. remove ambiguity,
+3. conform to the canonical shell,
+4. pass deterministic validators.
+
+That is why the public result reads like a polished, compressed editorial treatment of the baseline rather than visibly exposing the novel reasoning produced across the phases.
+
+The retrieval problem is unquestionably an operational bug. The “editor” effect is more structural: your final synthesis and quality gates are aggressively convergent and may be discarding or flattening the strongest upstream discoveries.
+
+The immediate code corrections are:
+
+const requirement =
+  detectExternalEvidenceRequirement(userInput, problemModel);
+if (requirement.required) {
+  // retrieval
+}
+
+Then:
+
+* stop defaulting unknown prompt classes to mixed,
+* introduce a decision/advisory class or treat unmatched prompts as non-retrieval by default,
+* generate retrieval queries from the problem model’s missing evidence domains rather than the first four prompt words,
+* impose a real rejection threshold,
+* do not inject academic results unless they pass question-level relevance validation.
+
+This is not speculation. Those behaviors are present in the supplied code.

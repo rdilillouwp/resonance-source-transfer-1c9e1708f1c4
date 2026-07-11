@@ -8726,7 +8726,7 @@ async function runSessionToCompletionInner(
           //             withConcurrencyThrottle — ONLY the excess is serialized.
           //   - k < 2: all phases go to the serial tail (no parallel overhead).
           // Unlike the previous all-or-nothing acquireBatch design this never blocks.
-          const { runWithPartialBatchReservation } = await import("./concurrency-throttle");
+          const { runWithPartialBatchReservation, WorkloadClass: _WC } = await import("./concurrency-throttle");
           let _parallelSettled: PromiseSettledResult<Awaited<ReturnType<typeof runOneParallel>>>[] | null = null;
           let _serialTailIds: string[] = [];
           let _parallelCount = 0;
@@ -8751,6 +8751,7 @@ async function runSessionToCompletionInner(
                 _serialTailIds = [..._effectiveGroup];
               }
             },
+            _WC.PHASE,
           );
 
           // ── Process parallel results ──────────────────────────────────────
