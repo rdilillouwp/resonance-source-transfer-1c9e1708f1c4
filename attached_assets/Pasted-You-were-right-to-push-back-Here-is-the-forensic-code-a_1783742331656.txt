@@ -1,0 +1,1146 @@
+You were right to push back. Here is the forensic code audit, with the line-level facts separated from anything that still requires production timing data.
+
+RESONANCE Runtime Performance Audit
+
+Scope examined
+
+I traced the active processing path through:
+
+* server/routes.ts
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/retry-manager.ts
+* server/lib/runtime/phase-timing-budget.ts
+* server/lib/runtime/phase-token-budget.ts
+* server/lib/runtime/concurrency-throttle.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+* server/lib/runtime/phase-dependency-map.ts
+
+This is a static code audit. It proves where the code performs repeated or blocking work. It does not invent production milliseconds where no timing record was supplied.
+
+⸻
+
+Finding 1 — The main route performs a database reread before every phase
+
+Exact code
+
+server/routes.ts:839–840
+
+for (let i = startIndex; i < routePhases.length; i++) {
+  const current = await storage.getSession(sessionId);
+
+The route can contain core phases through phase_16 and packaging phases through phase_24:
+
+server/routes.ts:814–817
+
+const corePhaseIds = new Set([
+  "phase_1", "phase_2", "phase_3", "phase_4",
+  "phase_5", "phase_6", "phase_7", "phase_8",
+  "phase_9", "phase_9b", "phase_10", "phase_11",
+  "phase_12", "phase_13", "phase_14", "phase_15",
+  "phase_15b", "phase_16"
+]);
+const packagingPhaseIds = new Set([
+  "phase_17", "phase_18", "phase_19", "phase_20",
+  "phase_21", "phase_22", "phase_23", "phase_24"
+]);
+
+Proven waste
+
+The session is already read immediately before the loop:
+
+server/routes.ts:793
+
+const session = await storage.getSession(sessionId);
+
+Then it is fetched again at the start of every iteration.
+
+For a route of 20 phases, that is at least 21 full session reads before counting the additional reads elsewhere in finalization and recovery.
+
+Correct fix
+
+Keep a live execution snapshot:
+
+let currentSession = session;
+
+After each owned session update, update the in-memory snapshot.
+
+Only reread from the database when:
+
+* Another process may have changed cancellation or terminal state
+* A lock boundary requires authoritative state
+* A conditional compare-and-swap fails
+* A watchdog or admin action must be observed
+
+A lightweight terminal-state query would also be cheaper than loading the whole session object:
+
+const executionState = await storage.getSessionExecutionState(sessionId);
+
+Returning only:
+
+{
+  status,
+  currentPhaseIndex,
+  updatedAt,
+  executionVersion
+}
+
+⸻
+
+Finding 2 — The sequencer contains 93 awaited operations in its core slice
+
+I counted the main sequencer section in server/routes.ts:760–2050.
+
+It contains:
+
+* 93 await expressions
+* 9 calls to storage.getSession()
+* 20 storage.updateSession...() calls
+* 26 storage.createAuditLog() calls
+* 1 direct awaited advanceSession() call
+
+This does not mean all 93 execute on every successful request; several belong to failure and recovery branches.
+
+It does prove the orchestration path is heavily serialized and has many opportunities to block.
+
+Important distinction
+
+Some waits are required:
+
+* The model phase must complete before a dependent phase
+* Terminal state must be persisted
+* Cancellation state must be respected
+
+Some waits are not required for user-visible completion:
+
+* Diagnostic audit prose
+* Secondary telemetry
+* Historical performance counters
+* Duplicate event records
+* Admin-only enrichment
+
+Correct fix
+
+Divide every sequencer write into:
+
+type PersistencePriority =
+  | "critical"
+  | "checkpoint"
+  | "telemetry";
+
+Critical
+
+Await immediately:
+
+* Published output
+* Terminal state
+* Billing or credit state
+* Hardlock/withhold state
+* Current resumable checkpoint
+
+Checkpoint
+
+Batch once per phase or phase group:
+
+* Current phase index
+* Accumulated structured result
+* Route changes
+
+Telemetry
+
+Write through a durable queue:
+
+* Audit narration
+* Performance observations
+* Admin diagnostics
+* Redundant lifecycle events
+
+The current code mixes all three classes in the same execution path.
+
+⸻
+
+Finding 3 — The system waits up to three minutes merely to obtain an AI slot
+
+Exact code
+
+server/lib/runtime/concurrency-throttle.ts:68
+
+const MAX_CONCURRENT = _resolveMaxConcurrent();
+
+The default is eight:
+
+server/lib/runtime/concurrency-throttle.ts:55–67
+
+return 8;
+
+Queue timeout:
+
+server/lib/runtime/concurrency-throttle.ts:77
+
+const QUEUE_TIMEOUT_MS =
+  readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 180000, 1000, ...);
+
+That is 180,000 milliseconds, or three minutes.
+
+Exact behavior
+
+When all eight slots are occupied, a call is appended to one global FIFO queue:
+
+server/lib/runtime/concurrency-throttle.ts:83–84
+
+let activeCount = 0;
+const waitQueue: Array<{
+  resolve: () => void;
+  reject: (err: Error) => void;
+  enteredAt: number;
+  sessionId?: number;
+}> = [];
+
+There is no priority field in the queue entry.
+
+Therefore, at this layer:
+
+* Final synthesis has no priority over an intermediate phase
+* An active user has no priority over a benchmark
+* A recovery call has no priority over new analytical work
+* A small call has no priority over a large call
+
+Proven architectural defect
+
+This is not speculation: the queue data structure has no workload class or priority property.
+
+It is first-in, first-out global admission.
+
+Correct fix
+
+Change the queue structure:
+
+type AiWorkClass =
+  | "interactive_final"
+  | "interactive_repair"
+  | "interactive_phase"
+  | "background"
+  | "benchmark";
+interface QueueEntry {
+  priority: number;
+  workClass: AiWorkClass;
+  sessionId?: number;
+  enteredAt: number;
+  resolve: () => void;
+  reject: (err: Error) => void;
+}
+
+Recommended ordering:
+
+1. Interactive final synthesis
+2. Interactive narrow repair
+3. Interactive required phase
+4. Recovery retry
+5. Background enrichment
+6. Benchmark collection
+
+Also cap one session’s simultaneous reservations so it cannot occupy the whole pool.
+
+⸻
+
+Finding 4 — Queue timeout recovery adds another delayed database operation
+
+Exact code
+
+On queue timeout, the throttle schedules another action five seconds later:
+
+server/lib/runtime/concurrency-throttle.ts:199–206
+
+setTimeout(() => {
+  import("../../storage")
+
+It then dynamically imports the transition module and rereads the session:
+
+server/lib/runtime/concurrency-throttle.ts:207–211
+
+import("../../storage")
+  .then(({ storage: _st }) =>
+    import("./session-state-transitions")
+      .then(({ markSessionFailedRecoverable: _markFR }) =>
+        _st.getSession(_capturedSessionId).then(sess => {
+
+Problem
+
+The concurrency primitive is not only managing slots. It also:
+
+* Writes queue telemetry
+* Schedules terminal-state recovery
+* Dynamically imports storage
+* Dynamically imports session transitions
+* Rereads the session
+* Decides whether to mutate terminal state
+
+This creates duplicate ownership between:
+
+* Concurrency layer
+* Phase controller
+* Session state transition layer
+* Watchdog/recovery logic
+
+The source comments explicitly say the five-second delay exists to allow the phase controller’s handler to run first.
+
+That means two components may react to the same failure, and one waits to see whether the other completed.
+
+Correct fix
+
+The throttle should throw one typed error:
+
+throw new AiQueueTimeoutError({
+  waitMs,
+  queueDepth,
+  activeCount,
+});
+
+The session owner should perform the one terminal transition.
+
+Concurrency infrastructure should emit telemetry but should not own delayed session recovery.
+
+⸻
+
+Finding 5 — Every phase timeout calculation performs another database query
+
+Exact code
+
+server/lib/runtime/phase-timing-budget.ts:17–20
+
+export async function getPhaseTimingBudget(
+  phaseId: string,
+  moduleType: string = "default"
+): Promise<number> {
+  try {
+    const result = await storage.getPhaseP90(phaseId);
+
+This function is imported by the retry manager:
+
+server/lib/runtime/retry-manager.ts:151
+
+import { getPhaseTimingBudget } from "./phase-timing-budget";
+
+Proven repeated work
+
+Timing percentiles are historical phase-level statistics. They do not need to be fetched independently from the database for every invocation of the same phase.
+
+Unless storage.getPhaseP90() internally caches them, the code shown performs a database operation every time a phase obtains its timing budget.
+
+Correct fix
+
+Cache phase timing budgets in process memory:
+
+const timingBudgetCache = new Map<
+  string,
+  { value: number; expiresAt: number }
+>();
+
+For example:
+
+const TIMING_BUDGET_CACHE_TTL_MS = 5 * 60_000;
+
+Or preload all phase timing percentiles once:
+
+const phaseTimingStats = await storage.getAllPhaseTimingStats();
+
+Refresh them periodically, not in the user’s phase execution path.
+
+⸻
+
+Finding 6 — The adaptive timeout formula has a hard 90-second floor
+
+Exact code
+
+server/lib/runtime/phase-timing-budget.ts:14–15
+
+const ABSOLUTE_FLOOR_MS = 90_000;
+const ABSOLUTE_CEILING_MS = 300_000;
+
+Adaptive candidate:
+
+server/lib/runtime/phase-timing-budget.ts:24–26
+
+const candidate = Math.ceil(Math.max(p99 * 1.5, p90 * 3));
+return Math.min(
+  Math.max(candidate, ABSOLUTE_FLOOR_MS),
+  ABSOLUTE_CEILING_MS
+);
+
+Fallback budgets:
+
+server/lib/runtime/phase-timing-budget.ts:6–12
+
+const CONSERVATIVE_LIMITS = {
+  cognition: 180_000,
+  integrity: 120_000,
+  grounding: 150_000,
+  credibility: 120_000,
+  default: 180_000,
+};
+
+Proven consequence
+
+Even if a phase’s observed execution distribution suggests a 20-second timeout, this function will return at least 90 seconds.
+
+If historical data is missing or insufficient, it returns between 120 and 180 seconds.
+
+This does not slow healthy calls. It does make stalled calls and failure recovery remain blocked for a long time.
+
+Correct fix
+
+Use different timeout dimensions:
+
+interface ProviderCallBudget {
+  queueWaitMs: number;
+  firstResponseMs: number;
+  inactivityMs: number;
+  totalMs: number;
+}
+
+The current timeout wraps only total completion:
+
+server/lib/runtime/retry-manager.ts:160–167
+
+return Promise.race([
+  promise,
+  new Promise<T>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new PhaseTimeoutError(phaseId, timeoutMs)),
+      timeoutMs
+    );
+  }),
+]);
+
+A provider that sends nothing and a provider that is productively streaming are treated the same until total timeout.
+
+⸻
+
+Finding 7 — The timeout wrapper does not cancel the underlying model call
+
+Exact code
+
+server/lib/runtime/retry-manager.ts:160–167
+
+export function withCallTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  phaseId: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    promise.then(
+      v => { clearTimeout(timer); return v; },
+      e => { clearTimeout(timer); throw e; }
+    ),
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new PhaseTimeoutError(phaseId, timeoutMs)),
+        timeoutMs
+      );
+    }),
+  ]);
+}
+
+Proven defect
+
+Promise.race() rejects the caller after the timer fires, but nothing here aborts the original provider request.
+
+Unless the provider call itself is separately wired to an abort signal, the underlying request may continue running after the timeout wrapper has already declared failure.
+
+That can produce:
+
+* Continued provider token consumption
+* Continued socket usage
+* A concurrency slot remaining occupied
+* A retry beginning while the original attempt still runs
+* Late logging or callback activity
+
+Correct fix
+
+Change the interface to accept an abortable function, not an already-created promise:
+
+export async function withCallTimeout<T>(
+  execute: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  phaseId: string
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(
+      new PhaseTimeoutError(phaseId, timeoutMs)
+    );
+  }, timeoutMs);
+  try {
+    return await execute(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+Then thread the signal through every provider adapter.
+
+This is a concrete code correction, not a tuning suggestion.
+
+⸻
+
+Finding 8 — The phase retry system can reread all audit logs to recover prior outputs
+
+Exact code
+
+server/lib/runtime/retry-manager.ts:170–177
+
+async function rehydrateFullCanonicalOutputs(
+  sessionId: number,
+  priorOutputKeys: string[]
+): Promise<Record<string, string>> {
+  if (priorOutputKeys.length === 0) return {};
+  const logs = await storage.getAuditLogs(sessionId);
+
+It then loops over every desired prior phase and searches the returned log array:
+
+server/lib/runtime/retry-manager.ts:179–186
+
+for (const phaseId of priorOutputKeys) {
+  const canonicalLog = logs.find(
+    l =>
+      l.action === "phase_passed" &&
+      l.details?.phaseId === phaseId
+  );
+  if (canonicalLog?.output) {
+    rehydrated[phaseId] = canonicalLog.output;
+  }
+}
+
+Proven inefficiency
+
+This performs:
+
+1. A read of all audit logs for the session
+2. A full .find() scan for each requested phase
+
+If there are:
+
+* L log records
+* P prior phase keys
+
+The in-memory search is approximately O(L × P).
+
+More importantly, audit logs are being used as the canonical phase-output retrieval store.
+
+Correct fix
+
+Store canonical phase output in a dedicated keyed table or indexed query:
+
+getCanonicalPhaseOutputs(
+  sessionId: number,
+  phaseIds: string[]
+)
+
+Query:
+
+SELECT phase_id, output
+FROM phase_executions
+WHERE session_id = ?
+  AND phase_id = ANY(?)
+  AND status = 'passed';
+
+Or use the phase-execution records already present in the schema instead of scanning general audit history.
+
+Audit logs should document events. They should not be the primary data-access mechanism for reconstructing phase state.
+
+⸻
+
+Finding 9 — Token budgets remain far above ordinary response requirements
+
+Exact code
+
+server/lib/runtime/phase-token-budget.ts:23–27
+
+const LEGACY_MAIN_TOKENS = 25_000;
+const LEGACY_CONTINUATION_TOKENS = 16_000;
+const DEFAULT_MAIN_TOKENS = 16_000;
+const DEFAULT_CONTINUATION_TOKENS = 8_000;
+
+Overrides:
+
+server/lib/runtime/phase-token-budget.ts:38–44
+
+const PHASE_TOKEN_OVERRIDES = {
+  phase_1: 16_000,
+  phase_2: 16_000,
+  phase_15b: 20_000,
+};
+
+The file itself says:
+
+server/lib/runtime/phase-token-budget.ts:33–35
+
+// We do not currently enforce this with telemetry — the value below is
+// chosen to be safely > observed maxima from spot-checked production runs.
+
+Proven issue
+
+The budgets are not currently derived from enforced telemetry percentiles. They are based on conservative spot checks.
+
+Almost every phase receives 16,000 tokens because:
+
+return PHASE_TOKEN_OVERRIDES[phaseId] ?? DEFAULT_MAIN_TOKENS;
+
+Correct fix
+
+The repository already recognizes that this should be phase-specific. Finish that work.
+
+Persist:
+
+{
+  phaseId,
+  completionTokens,
+  finishReason,
+  continuationRequired,
+  outputChars,
+  model,
+  routeFamily
+}
+
+Then generate budgets from production distributions:
+
+budget = ceil(p99CompletionTokens * 1.2)
+
+Use a minimum sensible floor and a controlled maximum.
+
+Also key by model and route family. A single phase_2 budget may not be appropriate across every provider and route.
+
+⸻
+
+Finding 10 — The continuation function grants more output after the declared ceiling is exhausted
+
+Exact code
+
+server/lib/runtime/phase-token-budget.ts:70–78
+
+const ceiling = getPhaseMaxTokenBudget(phaseId);
+const remaining = ceiling - completionTokensSoFar;
+if (remaining <= 0) {
+  console.warn(
+    `[token-budget] ${phaseId}: budget exhausted ... — granting minimum 500 tokens`
+  );
+  return 500;
+}
+
+Proven contradiction
+
+The code calls the main budget a ceiling, but if usage reaches or exceeds it, the continuation path grants another 500 tokens.
+
+That means it is not a hard ceiling.
+
+The system can continue beyond the stated phase budget every time continuation is invoked after exhaustion.
+
+Correct fix
+
+Choose one of two honest designs.
+
+Hard ceiling
+
+if (remaining <= 0) return 0;
+
+Then stop with a structured truncation state.
+
+Soft target with absolute ceiling
+
+interface TokenBudget {
+  target: number;
+  absoluteMax: number;
+}
+
+Then continuation may use:
+
+absoluteMax - completionTokensSoFar
+
+The current names obscure actual behavior.
+
+⸻
+
+Finding 11 — Retry repair prompts resend the entire previous output
+
+Exact code
+
+server/lib/runtime/retry-manager.ts:301–307
+
+lines.push(
+  "VALIDATION_ERRORS:",
+  errorList,
+  "",
+  "PREVIOUS_OUTPUT:",
+  previousOutput,
+);
+
+Even for a targeted repair, the entire previous output is included in the new prompt.
+
+For missing headings, the instructions say:
+
+server/lib/runtime/retry-manager.ts:294–296
+
+`MISSING SECTIONS TO ADD: ${missingHeadings.join(", ")}`,
+"Add these sections with substantive content.",
+"Do not remove or rewrite existing sections.",
+
+But the model is still asked to return a full repaired output.
+
+Proven cost
+
+A large phase output is:
+
+1. Generated once
+2. Included again as input tokens
+3. Regenerated as output tokens
+4. Validated again
+
+The code has already optimized phrase-only corrections deterministically:
+
+server/lib/runtime/retry-manager.ts:236–253
+
+function stripDetectedPhrases(...)
+
+That proves the architecture accepts deterministic narrow repair.
+
+Correct fix
+
+Extend narrow repair beyond forbidden phrases.
+
+For missing sections:
+
+{
+  operation: "append_sections",
+  missingHeadings: [...],
+  existingContextSummary: ...,
+}
+
+Have the model return only:
+
+{
+  sections: [
+    { heading, body }
+  ]
+}
+
+Merge deterministically.
+
+For one malformed field, request only that field.
+
+For one unsupported claim, request a replacement paragraph, not the complete answer.
+
+⸻
+
+Finding 12 — The synthesis path can perform a complete second synthesis for specificity
+
+Exact code
+
+At the public synthesizer wrapper:
+
+server/lib/runtime/final-answer-synthesizer.ts:10072
+
+const result = await _synthesizeFinalAnswerImpl(_dispatchInput);
+
+After gating the result, specificity is checked.
+
+If it fails, the system invokes the entire implementation again:
+
+server/lib/runtime/final-answer-synthesizer.ts:10119–10129
+
+if (
+  gatedResult.synthesizedOutput?.trim() &&
+  !_checkOutputSpecificity(
+    gatedResult.synthesizedOutput,
+    _dispatchInput.originalUserInput
+  )
+) {
+  const retryResult =
+    await _synthesizeFinalAnswerImpl(_dispatchInput);
+
+Proven duplication
+
+_synthesizeFinalAnswerImpl() is the full synthesis ladder implementation, not a narrow specificity editor.
+
+Therefore a substantively complete answer that fails the specificity check can trigger the entire synthesis process again.
+
+This is exactly the kind of full regeneration that should not be used for a localized defect.
+
+Correct fix
+
+Replace full re-entry with:
+
+runSpecificityPatch({
+  originalOutput,
+  userInput,
+  missingSpecificitySignals,
+});
+
+The patch should either:
+
+* Insert concrete details
+* Replace generic phrases
+* Add one direct recommendation
+* Return “no safe improvement” and keep the original
+
+Do not restart the complete synthesis ladder.
+
+⸻
+
+Finding 13 — The final synthesis implementation contains five sequential recovery steps
+
+The code logs:
+
+[SYNTHESIS] Step 2/5
+
+at server/lib/runtime/final-answer-synthesizer.ts:10767.
+
+The ladder includes modes corresponding to:
+
+* Primary
+* Primary retry
+* Reduced
+* Fallback
+* Failsafe
+
+The retry shown at 10755 makes another primary synthesis call:
+
+const res = await attemptPrimarySynthesis(
+  input,
+  systemPrompt,
+  true,
+  0,
+  synthTelemetry,
+  _step2Hint
+);
+
+Proven behavior
+
+The ladder is sequential. Each later step is attempted only after the previous result fails its acceptance criteria.
+
+This guarantees that an acceptance rule can directly add another full model call to the user’s latency.
+
+Correct fix
+
+Create a failure classifier before selecting recovery:
+
+type SynthesisFailureClass =
+  | "provider_failure"
+  | "empty"
+  | "malformed_structure"
+  | "missing_required_content"
+  | "specificity"
+  | "advisory_style"
+  | "unsafe_claim"
+  | "topic_bleed";
+
+Recovery mapping:
+
+provider_failure         → provider retry/failover
+empty                    → one full recovery
+malformed_structure      → deterministic parser repair
+missing_required_content → targeted section generation
+specificity              → specificity patch
+advisory_style           → retain candidate
+unsafe_claim             → remove or repair claim
+topic_bleed              → one full recovery
+
+The current architecture determines ladder progression primarily through pass/fail outcomes instead of first narrowing the defect type.
+
+⸻
+
+Finding 14 — Parallel execution exists, but it is explicitly constrained to limited groups
+
+The source comments identify phase_6 and phase_7 as the initial live parallel group.
+
+server/routes.ts:15930
+
+// by annotating phase_6 and phase_7 as adaptationSafe:true
+
+Parallel groups are calculated:
+
+server/routes.ts:15947–15948
+
+const _parallelGroups = computeParallelGroups(_remainingRoute);
+const _firstGroup = _parallelGroups[0] ?? [];
+
+But the runtime takes only the first available group and surrounds it with:
+
+* Lock acquisition
+* Slot reservation
+* Coordinator state write
+* Result handling
+* Telemetry write
+* Fallback to serial behavior
+
+The dependency map documentation also explicitly names the pair:
+
+server/lib/runtime/phase-dependency-map.ts:581
+
+{phase_6, phase_7}
+
+Proven conclusion
+
+Parallel capability is present, but the live route is not generally converted into a broad dependency-driven DAG. The code special-cases small conflict-free groups.
+
+Correct fix
+
+Do not add more hardcoded pairs manually.
+
+For each phase, require metadata:
+
+interface PhaseExecutionMetadata {
+  reads: string[];
+  writes: string[];
+  prerequisites: string[];
+  canChangeRoute: boolean;
+  canHardlock: boolean;
+  requiresExclusiveState: boolean;
+}
+
+Then schedule all currently ready, conflict-free phases.
+
+That makes parallelism an outcome of the dependency contract rather than a list of approved pairings.
+
+⸻
+
+Finding 15 — Two separate runtime areas contain parallel-dispatch orchestration
+
+Parallel-group logic exists in:
+
+* server/routes.ts:15930+
+* server/lib/runtime/phase-controller.ts:8559+
+
+Both contain behavior for:
+
+* Disabling parallel groups
+* Computing effective groups
+* Reserving capacity
+* Dispatching phase work
+* Updating phase index
+* Writing parallel telemetry
+* Falling back to serial execution
+
+Proven ownership duplication
+
+The route layer and phase-controller layer both contain parallel dispatch machinery.
+
+Even if they serve different entry points, this is duplicated orchestration ownership.
+
+Duplication creates two performance problems:
+
+1. Optimizations or fixes may be applied to one path but not the other.
+2. The system must preserve two sets of locking, fallback, and telemetry behavior.
+
+Correct fix
+
+Move all group scheduling into one module:
+
+executeReadyPhaseGroup({
+  session,
+  route,
+  baseIndex,
+  executionContext,
+});
+
+Both routes and controller entry points should call that same function.
+
+⸻
+
+Finding 16 — Session timeouts are checked through a full session read, despite heartbeat ownership
+
+The loop reads the full session at routes.ts:840, then uses:
+
+current.updatedAt
+
+at routes.ts:851–854 to determine inactivity.
+
+The comments state that updatedAt is refreshed every 120 seconds by the phase-controller heartbeat:
+
+server/routes.ts:801–804
+
+// Uses session.updatedAt — refreshed every 120s by the phase-controller
+// heartbeat and on every phase completion
+
+Proven design cost
+
+A complete session object is loaded to inspect a small set of execution-control fields.
+
+Correct fix
+
+Add an execution heartbeat record or narrow query:
+
+getSessionRuntimeControl(sessionId)
+
+Return only:
+
+{
+  status,
+  updatedAt,
+  currentPhaseIndex,
+  publicationState
+}
+
+Better still, maintain a process-local cancellation/terminal signal for the active worker and use database polling only as a cross-process fallback.
+
+⸻
+
+Finding 17 — Dynamic imports occur inside runtime failure paths
+
+Examples:
+
+server/routes.ts:876
+
+const { persistCanonicalTerminalState } =
+  await import("./lib/runtime/finalization-gate");
+
+And in queue timeout recovery:
+
+server/lib/runtime/concurrency-throttle.ts:207–210
+
+import("../../storage")
+  .then(...)
+  .then(() => import("./session-state-transitions"))
+
+Proven fact
+
+These imports are inside live failure branches rather than module initialization.
+
+Node caches modules after first import, so repeated imports do not necessarily reload the file. But the first failure to reach each branch pays module resolution and initialization during the failure path.
+
+More importantly, the dynamic imports obscure ownership and make failure handling promise-chain-heavy.
+
+Correct fix
+
+Use static imports unless a verified circular dependency or startup-size problem requires dynamic loading.
+
+Where circular dependencies exist, extract the terminal transition interface into a smaller neutral module rather than resolving architecture through runtime imports.
+
+⸻
+
+Finding 18 — The codebase already contains deterministic repair, but broad regeneration remains the default elsewhere
+
+This is important because it shows the solution is not hypothetical.
+
+The retry manager already performs deterministic phrase removal:
+
+server/lib/runtime/retry-manager.ts:236–253
+
+function stripDetectedPhrases(...)
+
+The final synthesizer also contains multiple deterministic gates, sanitizers, and repairs.
+
+But when specificity or broader validation fails, the system can still rerun complete generation.
+
+Correct architectural direction
+
+Promote deterministic and patch-level repair into a single repair dispatcher:
+
+repairCandidate({
+  candidate,
+  findings,
+  context,
+});
+
+Possible operations:
+
+"strip_phrase"
+"replace_claim"
+"append_section"
+"repair_json"
+"repair_heading"
+"add_specificity"
+"remove_topic_bleed"
+"full_regeneration"
+
+Full regeneration should be the last operation, not the standard response to every failed gate.
+
+⸻
+
+Exact priority order
+
+1. Fix timeout cancellation
+
+Change withCallTimeout() so timeout aborts the provider call.
+
+This prevents abandoned calls from continuing after the caller has moved on.
+
+2. Stop complete resynthesis for specificity
+
+Replace the second _synthesizeFinalAnswerImpl() call at approximately 10128 with a narrow patch.
+
+3. Cache phase timing budgets
+
+Remove getPhaseP90() from every phase’s direct execution path.
+
+4. Stop using general audit logs to rehydrate canonical phase output
+
+Query phase output records directly by phase ID.
+
+5. Add workload priority to the global concurrency queue
+
+Final synthesis should not sit behind background or benchmark work.
+
+6. Separate critical writes from telemetry writes
+
+Do not await admin diagnostics in the answer path.
+
+7. Replace per-phase full-session reads with a narrow execution-state read or local snapshot
+
+The loop should not reload the complete session on every phase.
+
+8. Convert full-output retry repairs into structured patches
+
+Do not resend and regenerate complete output to add one missing heading.
+
+9. Calibrate token budgets from enforced telemetry
+
+The current 16,000-token default is explicitly not enforced from percentile telemetry.
+
+10. Consolidate parallel scheduling into one owner
+
+Remove duplicate route/controller orchestration.
+
+⸻
+
+What I would tell Replit to do first
+
+Perform a runtime performance correction pass using the live code, not an architectural summary.
+
+Do not modify behavior until the following call paths have been traced and verified:
+
+* server/routes.ts main sequential session loop
+* server/lib/runtime/retry-manager.ts
+* server/lib/runtime/phase-timing-budget.ts
+* server/lib/runtime/concurrency-throttle.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/phase-dependency-map.ts
+
+Implement the following changes in this order:
+
+1. Make withCallTimeout() abort the underlying provider request instead of only rejecting a Promise.race. Thread an AbortSignal through every affected provider adapter. Add a regression test proving that the provider call receives an abort when the timeout expires.
+2. Remove the complete second _synthesizeFinalAnswerImpl() invocation used for specificity retry in final-answer-synthesizer.ts. Replace it with a narrow specificity patch that receives the existing candidate and returns only targeted corrections. The original candidate must remain authoritative unless the patched candidate passes validation and is at least as substantive.
+3. Add a TTL cache around phase timing-budget lookup so storage.getPhaseP90(phaseId) is not called for every execution of every phase. Add tests for cache hit, expiration, fallback, and database failure.
+4. Replace rehydrateFullCanonicalOutputs() audit-log scanning. It currently loads all session audit logs and repeatedly searches them by phase. Read canonical phase outputs directly from indexed phase-execution storage using the requested phase IDs.
+5. Add workload class and priority to the AI concurrency queue. Interactive final synthesis and targeted repair must be admitted before benchmarks and background work. Add per-session fairness so one session cannot occupy all available slots.
+6. Audit every awaited persistence call in the main sequencer and classify it as critical, checkpoint, or telemetry. Critical terminal/publication/billing writes remain awaited. Batch checkpoint writes. Move noncritical audit and performance telemetry off the user-visible critical path through a durable queued writer.
+7. Stop loading the full session at the start of every phase solely to inspect status, phase index, and heartbeat. Introduce a narrow execution-control query or maintain an authoritative in-memory session snapshot with versioned reconciliation for external changes.
+8. Extend deterministic and structured repair. Missing headings, isolated claim corrections, formatting defects, and specificity defects must not resend and regenerate the entire previous output. Generate only the missing or corrected fragment, then merge deterministically.
+9. Replace manually chosen universal token reservations with telemetry-enforced per-phase, per-provider percentiles. Rename the current “ceiling” because the continuation function currently grants another 500 tokens after it is exhausted, or introduce an actual absolute maximum.
+10. Consolidate parallel-group scheduling so routes.ts and phase-controller.ts do not independently own reservation, dispatch, coordinator writes, serial fallback, and telemetry.
+
+For every change, provide:
+
+* Exact current call path
+* Exact removed or replaced operation
+* Before/after number of database calls
+* Before/after possible provider calls
+* Before/after timeout behavior
+* Regression tests
+* Typecheck results
+* Focused test results
+* No claims of speed improvement without either a deterministic operation-count reduction or measured timing evidence
+
+Do not alter output quality rules, routing semantics, terminal-state correctness, publication contracts, or billing behavior merely to reduce latency.
+
+That is the version grounded in the code rather than “this area might be slow.”

@@ -1,0 +1,426 @@
+These are strong, but I would not let Replit implement them exactly as written yet. The code check exposed several important flaws in both plans.
+
+Task #2345 — Mostly correct goal, wrong implementation shape
+
+What the code confirms
+
+The bug is real:
+
+export function withCallTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  phaseId: string
+): Promise<T> {
+  return Promise.race([...]);
+}
+
+The timeout rejects without cancelling the promise.
+
+However, the provider layer is already substantially signal-enabled:
+
+* ProviderCallOptions already has signal?: AbortSignal.
+* dispatchProviderCall() already forwards it to OpenAI, Anthropic, and Gemini.
+* OpenAI already accepts externalSignal.
+* Anthropic already accepts externalSignal.
+* Gemini already accepts externalSignal.
+* fetchWithTimeout() already composes an external signal with its internal timeout.
+
+So this is not primarily a “thread signals through every provider from scratch” task. The missing link is mainly that the retry manager creates the provider promise before withCallTimeout() has any signal to give it:
+
+withCallTimeout(
+  callModel({ ... }),
+  timeout,
+  phaseId
+);
+
+By the time withCallTimeout() receives the promise, the request is already running.
+
+Required correction 1 — withCallTimeout must accept a function, not a promise
+
+The task currently says:
+
+“Return the signal alongside the race result so callers can pass it into the provider call.”
+
+That cannot work cleanly. The provider call must receive the signal before it begins.
+
+The API should become something like:
+
+withCallTimeout(
+  signal =>
+    callModel({
+      ...options,
+      signal,
+    }),
+  timeoutMs,
+  phaseId,
+);
+
+Not:
+
+withCallTimeout(callModel(...), timeoutMs, phaseId);
+
+The task should explicitly require a lazy operation factory:
+
+export async function withCallTimeout<T>(
+  execute: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  phaseId: string,
+  upstreamSignal?: AbortSignal,
+): Promise<T>
+
+Required correction 2 — Compose phase timeout and user cancellation
+
+The retry context already has ctx.signal, but the primary model call does not pass it into callModel(). It only checks it afterward:
+
+if (ctx.signal?.aborted) {
+  throw new Error(`Phase ${phase.id} aborted by signal after model call`);
+}
+
+That means user cancellation may also fail to stop an in-flight provider call.
+
+The implementation needs two separate abort sources:
+
+* Phase timeout
+* Upstream/user cancellation
+
+Both should cancel the provider request, but they must produce distinguishable outward errors.
+
+Example:
+
+const timeoutController = new AbortController();
+const composedSignal = AbortSignal.any([
+  timeoutController.signal,
+  upstreamSignal,
+]);
+
+Where unsupported, implement equivalent manual composition.
+
+Then preserve the cause:
+
+Timeout controller fired → PhaseTimeoutError
+Upstream signal fired → UserCancellationError or existing cancellation type
+Provider rejected independently → provider failure
+Queue admission expired → QueueTimeoutError
+
+A raw AbortError alone is insufficient because it does not reveal which abort source fired.
+
+Required correction 3 — Address request coalescing
+
+callModel() passes requests through coalesceInFlight() before provider dispatch.
+
+That creates a serious cancellation question:
+
+When one timeout-bound caller aborts a coalesced provider request, can that cancellation also terminate a request being awaited by another caller?
+
+The fingerprint is session-scoped, which reduces cross-session risk, but same-session requests can still potentially coalesce.
+
+The task must require one of these documented behaviors:
+
+1. Timeout-bound phase attempts use noCoalesce: true; or
+2. Coalescing supports subscriber-level cancellation without aborting the shared origin while another subscriber remains; or
+3. Ownership of the provider controller belongs only to the originator, with explicit waiter behavior.
+
+Without this, “thread AbortSignal into callModel” may create a new correctness bug.
+
+Required correction 4 — Define abort settlement precisely
+
+The task says:
+
+“A retry cannot begin while the aborted call is still running.”
+
+That is correct, but simply calling controller.abort() and immediately throwing PhaseTimeoutError does not prove the adapter has settled.
+
+The wrapper should:
+
+1. Trigger abort.
+2. Allow the provider promise to reject and execute cleanup.
+3. Convert the timeout-originated abort to PhaseTimeoutError.
+4. Return control to the retry loop only after the provider promise has settled.
+
+Conceptually:
+
+let timedOut = false;
+const timer = setTimeout(() => {
+  timedOut = true;
+  controller.abort();
+}, timeoutMs);
+try {
+  return await execute(controller.signal);
+} catch (error) {
+  if (timedOut) {
+    throw new PhaseTimeoutError(phaseId, timeoutMs, { cause: error });
+  }
+  throw error;
+} finally {
+  clearTimeout(timer);
+}
+
+A secondary abort-settlement ceiling may be needed if an SDK ignores the signal. That condition must be reported explicitly rather than pretending cancellation succeeded.
+
+Required correction 5 — BYOK sidecar scope is contradictory
+
+The task says:
+
+Benchmark or non-production paths are out of scope unless they share the provider call path.
+
+But it separately requires auditing byok-sidecar.ts.
+
+The sidecar:
+
+* Uses direct fetch()
+* Already has AbortSignal.timeout(30000)
+* Does not use withCallTimeout()
+* Is the baseline/control path
+
+It should be audited for awareness, but it is not part of the missing withCallTimeout propagation unless the task intentionally expands scope.
+
+Do not casually change baseline behavior while fixing production phase cancellation.
+
+Required correction 6 — Do not assume every AbortError is non-retryable
+
+This statement is too broad:
+
+“Confirm that isRetryableProviderError does not classify abort as retryable.”
+
+A timeout-originated abort may need to enter the existing phase timeout retry policy. A user cancellation must not retry. A provider’s own internal timeout may follow another policy.
+
+Classify by cause, not merely error.name === "AbortError".
+
+⸻
+
+Task #2346 — Correct goal, but fairness design is internally inconsistent
+
+What the code confirms
+
+The queue is global FIFO and lacks workload priority. That is real.
+
+withConcurrencyThrottle() currently accepts only:
+
+meta?: { sessionId?: number }
+
+And admission is managed through the shared throttle.
+
+The task is right that final synthesis should outrank benchmark work waiting in the queue.
+
+But several design details need correction.
+
+Required correction 1 — “Preemption” must mean queued admission only
+
+The task uses language such as:
+
+“interactive synthesis always preempts background work”
+
+The scheduler cannot safely preempt an already-running provider call under this task.
+
+The actual guarantee should be:
+
+When a slot becomes available, queued synthesis is admitted before queued background work.
+
+Do not imply that an active benchmark request will be cancelled to make room.
+
+Required correction 2 — The proposed per-session “cap” is not a cap
+
+The task says:
+
+A session cannot hold more than a configurable fraction of global slots.
+
+But the proposed mechanism says:
+
+If it reaches the cap, lower its effective priority by one level.
+
+That does not prevent it from holding more slots. It merely makes it slightly less urgent.
+
+The out-of-scope section also says the cap must not prevent a single-user deployment from making progress.
+
+The correct rule is a conditional fairness limit:
+
+When another session has eligible queued work:
+    Prefer that other session if the candidate session is at its soft cap.
+When no other session has eligible queued work:
+    Allow the same session to exceed the soft cap and use idle capacity.
+
+That preserves single-user throughput while preventing one session from monopolizing slots when other users are waiting.
+
+Required correction 3 — Track slots with leases, not a global decrement
+
+Current release is called without a session identity:
+
+release(releaseReason);
+
+Once active counts are tracked per session, release must know exactly which acquisition it is releasing.
+
+Use an acquisition lease:
+
+interface ConcurrencyLease {
+  sessionId?: number;
+  workloadClass: WorkloadClass;
+  release(reason: ReleaseReason): void;
+}
+
+Then:
+
+const lease = await acquire(meta);
+try {
+  return await fn();
+} finally {
+  lease.release(reason);
+}
+
+The lease should internally guard against double release.
+
+That is safer than:
+
+release(sessionId);
+
+because a duplicated or mismatched call could corrupt accounting.
+
+Required correction 4 — Batch reservations cannot be declared “unaffected”
+
+The code has:
+
+* acquireBatch
+* partialAcquireBatch
+* runWithBatchReservation
+* tryAcquireBatchToken
+* ALS bypass tokens
+
+These paths reserve or consume concurrency capacity outside the ordinary queue admission flow.
+
+The task says:
+
+Existing batch reservation and ALS bypass-token paths are fully preserved.
+
+But also requires:
+
+* Workload priority
+* Per-session fairness
+* Accurate session slot accounting
+
+Those guarantees cannot be made without auditing batch reservations.
+
+For example, one session could reserve several batch tokens and bypass normal priority admission, undermining the new fairness rule.
+
+The task must explicitly decide:
+
+* Whether reserved batch slots count toward the session’s active total
+* What workload class a batch reservation has
+* Whether background batch reservations can consume capacity needed by synthesis
+* Whether synthesis can use a reserved capacity lane
+* How partial batch acquisition interacts with queued higher-priority work
+
+“Unaffected” is not sufficient.
+
+Required correction 5 — Priority selection must occur on every admission path
+
+Replacing only:
+
+waitQueue.shift()
+
+inside release() is not enough.
+
+The scheduler must preserve this invariant:
+
+A newly arriving lower-priority request may not bypass an already queued higher-priority request merely because activeCount < MAX_CONCURRENT at that instant.
+
+Admission needs one centralized selection mechanism.
+
+Otherwise race conditions between acquire(), timeout removal, batch release, and ordinary release can violate priority order.
+
+Required correction 6 — Starvation promotion needs a precise policy
+
+The proposed formula is workable in principle:
+
+effectivePriority =
+  basePriority - floor(waitMs / promotionMs)
+
+But the policy should explicitly state:
+
+* Maximum promotion level
+* Whether background can become equal to synthesis
+* Whether it can ever outrank synthesis
+* How ties are broken
+* Whether promotion is recalculated at selection time
+* How fake timers test it
+* Whether queue timeout can occur before meaningful promotion
+
+Recommended behavior:
+
+Aged work may rise to the same effective priority as synthesis,
+but never above synthesis.
+At equal effective priority, preserve original enqueue order.
+
+That provides eventual service without letting background permanently outrank genuinely urgent work.
+
+Required correction 7 — Call-site classification needs an inventory, not three examples
+
+The task names:
+
+* Final synthesizer → SYNTHESIS
+* Baseline runner → BACKGROUND
+* Retry manager → REPAIR
+* Everything else → default PHASE
+
+But the codebase has other call paths:
+
+* BYOK baseline sidecar
+* Semantic verification
+* Synthesis correction or validation calls
+* Failover continuation calls
+* Possible enrichment or inspection subcalls
+* Batch-reserved parallel phases
+
+The implementation must produce a complete call-site inventory and classify each one intentionally.
+
+Defaulting to PHASE is appropriate for backward compatibility, but the completion report must identify all remaining defaults.
+
+Required correction 8 — Single terminal-state ownership requires caller changes in the same task
+
+The task says:
+
+Remove terminal transition ownership from the throttle.
+
+Correct.
+
+But it then asks only for a “compatibility note identifying which callers must be updated.”
+
+That is insufficient. Removing the delayed fallback without updating the actual execution owners could leave queue timeouts unpersisted.
+
+The same task must update every live owner that catches throttle errors so QueueTimeoutError produces exactly one correct session transition.
+
+A compatibility note is not implementation.
+
+⸻
+
+Corrected decision
+
+Task #2345
+
+Approve after revision.
+
+It is the stronger and more immediately important task, but revise it around:
+
+* Lazy operation factory
+* Composed timeout and user-cancellation signals
+* Coalescing semantics
+* Awaited abort settlement
+* Cause-aware error classification
+* Narrow BYOK sidecar scope
+
+Task #2346
+
+Approve after a more substantial revision.
+
+The goal is correct, but the current fairness and batch-reservation sections are not technically complete. The proposed “soft cap” does not satisfy its own done criteria, and batch bypass paths can undermine the entire scheduler unless brought into the accounting design.
+
+Implementation order
+
+Keep the order:
+
+1. #2345 cancellation correctness
+2. #2346 workload-aware scheduling
+
+But #2345 should not silently introduce queue priority work, and #2346 should be built on the corrected slot-release behavior from #2345.
+
+The most important correction before either begins is this:
+
+#2345 is not a broad provider-adapter rewrite. The provider interfaces already support signals. The task is to create and compose the abort signal before each timed operation begins, pass it through the existing callModel signal field, settle cancellation correctly, and handle coalesced calls safely.

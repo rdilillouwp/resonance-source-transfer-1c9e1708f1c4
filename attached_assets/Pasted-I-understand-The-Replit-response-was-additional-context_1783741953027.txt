@@ -1,0 +1,712 @@
+I understand. The Replit response was additional context, not the assignment itself. I opened the actual codebase and traced the live processing path.
+
+Bottom line
+
+The biggest speed problem is not primarily the benchmark runner, test sharding, audit-baseline maintenance, or the development checklist.
+
+Those may slow engineering work, but they do not explain why an actual RESONANCE session takes so long.
+
+The live runtime is slow because it combines:
+
+* A long, mostly sequential phase route
+* Large model-output allowances
+* Long per-phase timeout floors
+* Multiple retry opportunities inside phases
+* A separate five-level final-synthesis recovery ladder
+* Repeated database reads and writes between phases
+* Several layers of validation, correction, finalization, and publication checking
+* Limited parallelism that currently applies to only a small portion of the route
+* A global AI-call concurrency pool shared by normal phases, parallel phases, retries, synthesis, and benchmarks
+
+The system is not simply “thinking deeply.” It is frequently waiting, validating, persisting, retrying, re-reading, and validating again.
+
+⸻
+
+What I found in the code
+
+1. The primary execution route is still fundamentally sequential
+
+The public run loop is in server/routes.ts, around lines 15889 onward in this copy.
+
+Its ordinary behavior is essentially:
+
+for each phase in liveRoute:
+    read session
+    run advanceSession(...)
+    inspect result
+    possibly alter route
+    persist state
+    continue
+
+The relevant serial call is:
+
+advResult = await advanceSession(...)
+
+Because the loop awaits each phase, the total phase time is approximately:
+
+phase 1 time
++ phase 2 time
++ phase 3 time
++ ...
++ synthesis
++ finalization
+
+That is the central runtime bottleneck.
+
+The code does have parallel-group infrastructure, but the comments identify phase_6 and phase_7 as the first live parallel group specifically enabled for user sessions. That means the architecture supports parallelism, but most of the route is apparently still serial.
+
+Recommendation
+
+Do not blindly parallelize every phase. Build a real dependency graph and increase the number of independently executable groups.
+
+A likely execution shape should become:
+
+Initial interpretation
+        ↓
+┌──────────────┬───────────────┬───────────────┐
+│ Evidence     │ Perspectives  │ Risk/ethics   │
+│ analysis     │ and patterns  │ analysis      │
+└──────────────┴───────────────┴───────────────┘
+        ↓
+Cross-result reconciliation
+        ↓
+Final synthesis
+        ↓
+Publication gate
+
+The work should be grouped by data dependency, not by the historical phase number.
+
+This is probably the highest-ceiling performance improvement.
+
+⸻
+
+2. The phase timeout system is extremely conservative
+
+server/lib/runtime/phase-timing-budget.ts uses these fallback budgets:
+
+cognition:   180_000
+integrity:   120_000
+grounding:   150_000
+credibility: 120_000
+default:     180_000
+
+That means a normal phase may be allowed two or three minutes before being considered timed out.
+
+The adaptive calculation is also conservative:
+
+Math.max(p99 * 1.5, p90 * 3)
+
+Then it is clamped between:
+
+90 seconds minimum
+300 seconds maximum
+
+The absolute floor is 90 seconds.
+
+That floor is significant. Even phases that normally finish quickly cannot receive a timeout below 90 seconds through this mechanism.
+
+Why this matters
+
+A timeout is not ordinary execution time, but large timeout budgets make worst-case failures painfully expensive. When a provider hangs, a bad request stalls, or a retryable failure occurs, the system can spend minutes before progressing.
+
+With several phases and retries, the failure tail becomes enormous.
+
+Recommendation
+
+Replace one timeout model with separate budgets:
+
+interface PhaseTimingPolicy {
+  firstTokenTimeoutMs: number;
+  inactivityTimeoutMs: number;
+  totalCallTimeoutMs: number;
+  retryBudgetMs: number;
+}
+
+Example:
+
+First-token timeout: 15–25 seconds
+Inactivity timeout: 20–30 seconds
+Healthy total-call ceiling: 60–120 seconds
+Whole-phase retry budget: 120–180 seconds
+
+A call that produces no token for 25 seconds should not occupy a slot for three minutes merely because its phase is “cognition.”
+
+The current budget reacts mainly to total duration. It needs to distinguish:
+
+* Provider never began responding
+* Provider began responding but stalled
+* Provider is slowly producing useful output
+* Validation or persistence is consuming the time
+* Queue waiting consumed most of the budget
+
+⸻
+
+3. Final synthesis has a five-rung recovery ladder with a theoretical budget of 13 minutes
+
+server/lib/runtime/final-answer-synthesizer.ts defines:
+
+const RUNG_BUDGETS_MS = {
+  primary:       180_000,
+  primary_retry: 180_000,
+  reduced:       150_000,
+  fallback:      150_000,
+  failsafe:      120_000,
+};
+
+The total is:
+
+180 + 180 + 150 + 150 + 120 seconds
+= 780 seconds
+= 13 minutes
+
+That is just the synthesis ladder budget. It comes after the preceding phase route.
+
+Not every run reaches all five rungs, but this architecture creates a huge long-tail latency when synthesis quality checks fail.
+
+The ladder performs:
+
+1. Primary synthesis
+2. Primary retry
+3. Reduced-context synthesis
+4. Fallback synthesis
+5. Absolute failsafe synthesis
+
+This is one of the strongest concrete speed findings.
+
+Recommendation
+
+The synthesis ladder should not automatically descend one rung at a time for every failure category.
+
+Classify failure first:
+
+Provider/infrastructure failure
+→ retry provider or use alternate provider
+Malformed structure
+→ deterministic repair or structured-output retry
+Good answer with advisory style issue
+→ retain answer; do not rerun
+Missing required substantive content
+→ targeted patch generation
+Empty/refusal/topic bleed
+→ full resynthesis
+Minor wording weakness
+→ publish original or perform optional asynchronous refinement
+
+Your recent benchmark bug directly relates to this. A good answer should not be discarded because an advisory quality test failed. Apart from quality damage, unnecessary resynthesis adds substantial latency.
+
+Better ladder
+
+A faster model would be:
+
+Primary synthesis
+    ↓
+Deterministic validation
+    ├─ valid → publish
+    ├─ structurally repairable → deterministic repair
+    ├─ narrow omission → targeted patch call
+    ├─ provider failure → one provider retry/failover
+    └─ unusable → one full recovery synthesis
+
+That turns five possible general attempts into usually one call, occasionally two.
+
+⸻
+
+4. Output token limits are still very large
+
+server/lib/runtime/phase-token-budget.ts says the old behavior requested:
+
+25,000 tokens for each primary phase
+16,000 for continuation
+
+The optimized defaults are still:
+
+DEFAULT_MAIN_TOKENS = 16_000;
+DEFAULT_CONTINUATION_TOKENS = 8_000;
+
+And some phases receive:
+
+phase_15b: 20_000
+
+This is safer than 25,000 everywhere, but 16,000 output tokens is still enormous for most intermediate analytical phases.
+
+The code itself notes that large output reservations can contribute to wall-clock latency on reasoning models.
+
+Recommendation
+
+Measure actual output distribution per phase and set budgets from observed data:
+
+Budget = max(p99 completion tokens × safety multiplier, minimum floor)
+
+For example:
+
+Routing/classification:      500–1,000
+Focused extraction:          1,000–2,000
+Perspective analysis:        2,000–4,000
+Heavy reasoning phase:       4,000–8,000
+Final synthesis:             4,000–7,000
+
+Sixteen thousand should be an exceptional ceiling, not the default.
+
+Also separate:
+
+* Internal reasoning budget
+* Visible response budget
+* Structured metadata budget
+
+A phase should not reserve enough space to write an entire report when it only needs to return a compact structured artifact.
+
+⸻
+
+5. Concurrency is globally shared and can cause queue amplification
+
+server/lib/runtime/concurrency-throttle.ts defaults to:
+
+MAX_CONCURRENT = 8;
+QUEUE_TIMEOUT_MS = 180_000;
+
+The global pool handles AI calls through withConcurrencyThrottle.
+
+That means the same pool can be occupied by:
+
+* Normal user phases
+* Parallel phase groups
+* Phase retries
+* Final synthesis
+* Synthesis retries
+* Benchmark sessions
+* Possibly baseline or sidecar operations
+
+The queue itself may wait for up to three minutes.
+
+The hidden problem
+
+Parallelizing phases can improve one session’s speed while making everyone else slower.
+
+A single session that reserves or occupies several slots can crowd out:
+
+* Another user session
+* A final synthesis waiting to complete
+* A recovery call
+* A benchmark fixture
+
+This is particularly dangerous because final synthesis is latency-critical. A session can finish all analytical phases and then sit behind unrelated phase calls before producing the answer.
+
+Recommendation: workload-aware concurrency
+
+Use separate pools or priorities:
+
+Pool A — interactive final synthesis
+Pool B — interactive phase execution
+Pool C — retries and recovery
+Pool D — benchmark/background work
+
+Or a priority scheduler:
+
+Priority 1: final synthesis for active user session
+Priority 2: next required phase for active user
+Priority 3: narrow repair call
+Priority 4: new phase groups
+Priority 5: retries
+Priority 6: benchmarks and baselines
+
+Also enforce per-session fairness:
+
+Maximum simultaneous calls from one session: 2 or 3
+
+That prevents one deep run from consuming all eight slots.
+
+The Replit suggestion to dispatch benchmark fixtures more slowly may reduce benchmark throttling, but it does not fix the underlying scheduler problem.
+
+⸻
+
+6. The runtime performs a large amount of database coordination in the hot path
+
+The public route repeatedly executes operations such as:
+
+await storage.getSession(...)
+await storage.updateSessionPhaseRoute(...)
+await storage.updateSessionStatus(...)
+await storage.updateSessionAdaptiveIntelligence(...)
+await storage.createAuditLog(...)
+await storage.getPhaseExecutions(...)
+
+The parallel-group path itself:
+
+* Acquires a session lock
+* Runs grouped phases
+* Updates the current phase index
+* Processes each result sequentially
+* May update the route
+* Writes audit records
+* Re-reads adaptive intelligence
+* Appends telemetry
+* Releases the lock
+
+Individually, these operations may be fast. Across many phases, however, network database round trips accumulate.
+
+Recommendation
+
+Create a session execution context loaded once:
+
+interface LiveSessionContext {
+  session: Session;
+  route: string[];
+  adaptiveIntelligence: AdaptiveIntelligence;
+  completedPhaseIds: Set<string>;
+  phaseOutputs: Map<string, PhaseOutput>;
+  dirtyFields: Set<string>;
+}
+
+During execution:
+
+* Mutate the in-memory context
+* Persist essential state transactionally at phase boundaries
+* Batch telemetry and audit records
+* Avoid re-reading the whole session unless another actor can legitimately modify it
+* Use compare-and-swap/version numbers instead of repeated full reads for race protection
+
+Separate critical and noncritical writes
+
+Critical:
+
+* Terminal status
+* Current phase index
+* Published output
+* Billing state
+* Hardlock/withhold state
+
+Noncritical:
+
+* Narration
+* Detailed telemetry
+* Performance counters
+* Duplicate audit context
+* Admin display enrichment
+
+Noncritical writes should usually be batched or fire-and-forget through a durable event queue rather than block the answer.
+
+⸻
+
+7. Parallel LLM execution is followed by serial post-processing
+
+The code correctly dispatches a parallel group with:
+
+Promise.allSettled(...)
+
+But after the calls finish, it handles each result sequentially:
+
+for each settled result:
+    extract structure
+    run governor adaptation
+    perhaps update route
+    write audit information
+
+Some serialization is necessary because route changes need coordination. But not all post-processing necessarily needs to block the next group.
+
+Recommendation
+
+Split post-processing into:
+
+Immediate critical reduction
+
+* Did phase succeed?
+* Did it hardlock?
+* What canonical artifact did it produce?
+* Does route authority change?
+
+Deferred enrichment
+
+* Detailed audit prose
+* Admin telemetry
+* Derived structure indexes
+* Nonessential explanation records
+* Benchmark attribution
+
+The critical reduction should be small and deterministic. The deferred enrichment can happen after the next independent phase group begins or after publication.
+
+⸻
+
+8. The system contains many overlapping validation layers
+
+The codebase contains, among others:
+
+* Phase validation
+* Retry-manager validation
+* Synthesis quality utilities
+* Synthesis correction layer
+* Final-output quality gate
+* Personal-advisory quality gate
+* Symbolic quality gate
+* Semantic verifier
+* Post-synthesis coherence audit
+* Cross-phase contradiction referee
+* Final-answer resolver
+* Finalization gate
+* Terminal-outcome resolver
+* Publication contract
+* Output contract gate
+
+These may each protect a distinct invariant. But the current shape creates a serious possibility that several components independently ask:
+
+Is this answer good enough to publish?
+
+That is both a latency risk and an ownership risk.
+
+It also explains the class of bug you recently found: a later layer can erase or downgrade a valid result produced and approved earlier.
+
+Recommendation
+
+Establish one canonical publication decision:
+
+interface PublicationDecision {
+  publishable: boolean;
+  blockingReasons: BlockingReason[];
+  advisoryIssues: AdvisoryIssue[];
+  selectedCandidateId: string;
+  repairAction:
+    | "none"
+    | "deterministic_patch"
+    | "targeted_model_patch"
+    | "full_resynthesis"
+    | "withhold";
+}
+
+All validators submit findings. Only one resolver decides.
+
+Most importantly:
+
+Blocking defects:
+- Empty output
+- Meaningless output
+- Refusal when answer was allowed
+- Wrong-topic contamination
+- Unsupported high-stakes claims
+- Required content genuinely absent
+- Invalid terminal or safety condition
+Advisory defects:
+- Preferred phrase absent
+- Sentence count
+- Formatting preference
+- Style weakness
+- Nonessential structural deviation
+
+Advisory defects must not trigger a complete expensive rerun or delete a substantively good answer.
+
+⸻
+
+What I would change first
+
+Priority 1 — Instrument full critical-path latency
+
+You already have substantial telemetry, but the performance report should reconstruct one exact timeline:
+
+Request received
+Routing completed
+Queue entry/exit for every call
+Phase call started
+First token received
+Phase call completed
+Validation completed
+Persistence completed
+Retry delay
+Synthesis rung started/completed
+Finalization completed
+Publication visible to user
+
+Then calculate:
+
+Total wall time
+Model execution time
+Queue time
+Database time
+Validation time
+Retry/backoff time
+Duplicate/recovery work
+Time after acceptable answer first existed
+
+The last metric is essential:
+
+How long after the first publishable answer existed did the system continue processing?
+
+That tells you exactly how much latency is caused by internal over-processing.
+
+⸻
+
+Priority 2 — Reduce synthesis recovery from five broad rungs to one classified repair
+
+This is likely the best contained improvement.
+
+Do not remove recovery. Make it specific.
+
+* Good output + style warning: keep it
+* Good output + missing section: generate only that section
+* Malformed wrapper: repair deterministically
+* Provider error: retry/fail over
+* Truly unusable answer: full resynthesis once
+
+This should improve both benchmark quality and speed.
+
+⸻
+
+Priority 3 — Lower token budgets using real percentiles
+
+The infrastructure already has dynamic token budgets. Complete the job with production telemetry rather than conservative guesses.
+
+Add:
+
+phase_token_usage_p50
+phase_token_usage_p90
+phase_token_usage_p95
+phase_token_usage_p99
+continuation_rate
+truncation_rate
+unused_reserved_capacity
+
+Then reduce caps phase by phase.
+
+⸻
+
+Priority 4 — Expand dependency-based parallel groups
+
+Do not merely declare more adjacent numbered phases parallel.
+
+For every phase, record:
+
+interface PhaseDependency {
+  requires: string[];
+  produces: string[];
+  mutatesRoute: boolean;
+  canHardlock: boolean;
+  requiresExclusiveSessionState: boolean;
+}
+
+Any phases with satisfied dependencies and no conflicting mutations can run together.
+
+This should be generated from the graph, not maintained as a handful of special cases.
+
+⸻
+
+Priority 5 — Prioritize final synthesis in the concurrency scheduler
+
+A user should not wait behind benchmark work or nonessential analysis once all required evidence is ready.
+
+Give final synthesis a reserved slot or highest queue priority.
+
+A simple initial policy could be:
+
+8 total provider slots
+2 reserved for final synthesis/recovery
+4 for ordinary interactive phases
+2 for benchmarks/background work
+
+The exact numbers should be measured, but workload isolation matters more than merely raising the limit.
+
+⸻
+
+Priority 6 — Remove noncritical database work from the response path
+
+Batch audit logs and telemetry.
+
+Keep only state necessary for:
+
+* Recovery
+* Billing
+* Terminal correctness
+* User-visible progress
+* Publication integrity
+
+Everything else can be flushed together after the critical state transition.
+
+⸻
+
+My assessment of Replit’s suggestions
+
+Some of what Replit gave you is useful, but it mostly addressed developer productivity, not software answer latency.
+
+Valid but secondary
+
+* Auto-relocating audit exceptions
+* Deterministic test shards
+* Better QA evidence handoff
+* Right-sizing pre-edit analysis
+* Reducing benchmark salvage runs
+
+Those can make development faster.
+
+Not supported without measurement
+
+The claim that benchmark collection is definitively “throttle-limited, not process-limited” needs actual queue and provider telemetry from those runs.
+
+The proposed fixed 90-second gap between benchmark sessions may reduce errors, but it is a blunt workaround. A capacity-aware dispatcher would be better:
+
+Start next fixture when:
+- Queue depth is below threshold
+- Active calls are below threshold
+- Recent rate-limit rate is acceptable
+- Provider health is stable
+
+Missing from Replit’s response
+
+It did not identify the largest code-level runtime facts:
+
+* Mostly serial phase execution
+* 90-second phase timeout floor
+* Five synthesis rungs totaling 13 minutes of possible budget
+* 16,000-token default phase output budget
+* Shared eight-call global throttle
+* Repeated blocking persistence
+* Multiple overlapping publication-quality gates
+
+Those are much closer to the actual answer to “make the system process faster.”
+
+⸻
+
+Recommended implementation sequence
+
+Task A — Performance truth report
+
+No behavior changes.
+
+Instrument and generate a per-session critical-path report showing:
+
+* Every provider call
+* Every queue wait
+* Every phase and synthesis rung
+* Tokens
+* Retries
+* Database time
+* Validation time
+* Time-to-first-publishable-answer
+* Time-to-final-publication
+
+Task B — Synthesis retry classification
+
+Replace general resynthesis for advisory failures with:
+
+* Accept
+* Deterministic repair
+* Targeted patch
+* Provider retry
+* Full recovery
+
+Protect the best existing candidate from being replaced by a worse retry.
+
+Task C — Token-budget calibration
+
+Build token percentiles from real sessions and reduce each phase cap.
+
+Task D — Scheduler separation
+
+Separate interactive synthesis, interactive phases, and benchmarks. Add per-session concurrency fairness.
+
+Task E — Dependency graph expansion
+
+Increase safe parallel execution based on explicit inputs, outputs, and mutation authority.
+
+Task F — Persistence batching
+
+Remove noncritical audit and telemetry writes from the blocking path.
+
+⸻
+
+The protocol document calls for extensive recursive validation and correction, but the code should preserve those guarantees through selective capability routing and shared structured state—not by repeatedly re-performing broad analysis after a usable answer already exists. RESONANCE Protocol v1.1 – Final Structural Master (Sellable Edition).rtf

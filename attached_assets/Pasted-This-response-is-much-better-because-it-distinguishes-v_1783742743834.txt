@@ -1,0 +1,93 @@
+This response is much better because it distinguishes verified code facts from impact estimates and correctly downgrades the database cleanup as a secondary latency issue.
+
+But it still slips into unsupported confidence in two places:
+
+* “The car-02 fix already fixed the most common unnecessary rung descent.”
+* “The ladder’s actual p99 cost on healthy sessions is 1–2 rungs.”
+
+Those statements require current runtime telemetry or a verified trace across recent sessions. Code inspection alone cannot prove either one.
+
+The correct next move is to stop discussing the list and have Replit implement the two highest-impact confirmed defects first.
+
+Proceed with the first two fixes only. Do not broaden the task.
+
+Fix 1 — Abort timed-out provider calls
+
+Trace the complete live call path from withCallTimeout() through every provider adapter used in production.
+
+The current Promise.race() timeout rejects the caller but does not prove that the underlying provider request is cancelled. Replace this with an AbortController-based design and thread the signal through every affected provider call.
+
+Requirements:
+
+* A phase timeout must abort the actual HTTP/provider request.
+* The concurrency slot must not remain occupied after timeout.
+* A retry must not begin while the timed-out original request is still running.
+* Abort errors must remain distinguishable from provider failures, queue timeouts, user cancellation, and ordinary validation failures.
+* Preserve current retry policy unless abort behavior requires a narrowly documented correction.
+* Do not silently mark an abort as a successful or completed phase.
+
+Tests must prove:
+
+1. The provider adapter receives an abort signal.
+2. The signal becomes aborted when the timeout expires.
+3. The original call settles or is released before a retry is admitted.
+4. The concurrency slot is released exactly once.
+5. No duplicate terminal-state transition occurs.
+6. User cancellation and phase timeout remain distinguishable.
+7. Typecheck and all focused runtime tests pass.
+
+Before editing, identify every production provider path that must support the signal. Do not fix only one provider.
+
+Fix 2 — Add workload priority to the global AI concurrency scheduler
+
+The current global queue is FIFO and does not distinguish final synthesis, ordinary phases, repairs, benchmarks, or background work.
+
+Introduce explicit workload classes and priority scheduling.
+
+Required priority order:
+
+1. Interactive final synthesis
+2. Interactive targeted repair or recovery required to publish
+3. Interactive phase execution
+4. Noncritical retry or enrichment
+5. Background and benchmark work
+
+Requirements:
+
+* Final synthesis for an active user must not wait behind newly queued benchmark work.
+* Existing queued work must not be lost.
+* Add starvation protection so low-priority work eventually runs.
+* Add per-session fairness so one session cannot consume all available slots.
+* Preserve the configured global concurrency ceiling.
+* Queue timeout reporting must include workload class, priority, queue depth, and wait duration.
+* Do not let the concurrency layer independently own terminal session transitions. It should emit or throw a typed queue-timeout result and allow the session execution owner to perform the state transition.
+* Do not change benchmark logic except where it supplies the correct workload class.
+
+Tests must prove:
+
+1. Final synthesis is admitted before an earlier-queued benchmark when a slot becomes available.
+2. Equal-priority work remains ordered fairly.
+3. Low-priority work does not starve indefinitely.
+4. Per-session limits are enforced.
+5. Slots are released exactly once after success, error, timeout, and abort.
+6. Queue timeout produces one typed error and one terminal-state owner.
+7. Existing concurrency limits remain respected.
+
+Evidence required in the completion report
+
+For both fixes, provide:
+
+* Exact files and functions changed
+* Before-and-after call flow
+* Every provider adapter audited
+* How abort reaches the underlying transport
+* How queue priority is calculated
+* How starvation and per-session fairness work
+* Focused test commands and full outputs
+* Typecheck result
+* Any behavior intentionally left unchanged
+* Any provider path that could not support true cancellation
+
+Do not claim measured latency improvement unless you run and present actual timing data. You may claim deterministic corrections such as cancellation of abandoned calls, release of occupied slots, and priority admission of final synthesis when tests prove them.
+
+That gives Replit a concrete implementation task instead of another round of planning.
