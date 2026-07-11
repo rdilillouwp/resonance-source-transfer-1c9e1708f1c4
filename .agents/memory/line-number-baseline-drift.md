@@ -28,3 +28,9 @@ checked-in line-based site list:
    points in the file.
 3. Re-run the full audit/precedence test suite after any such edit, not just
    `tsc`, since line-drift bugs are invisible to the type checker.
+4. **Cumulative cross-session drift is additive.** When a single file has been
+   edited across multiple tasks (e.g. +6 lines in one session then +18 lines
+   in the next), the total shift to apply to all downstream baseline entries
+   is the sum of all prior shifts, not just the current session's delta. Track
+   the cumulative net change from the last successful baseline state, not the
+   per-task delta.

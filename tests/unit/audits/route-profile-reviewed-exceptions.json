@@ -154,75 +154,75 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3118,
+    "line": 3142,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "car-02 fix: this read is the second operand of a `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile)` nullish-coalescing fallback (see line 3117 immediately above), inside _shouldAdoptRetryCandidate — lockedRouteFamily is already given precedence; routeProfile is only consulted when lockedRouteFamily maps to nothing. The scanner's same-line regex does not recognize a multi-line `??` fallback across two statements, so it flags the second operand as an unguarded read even though precedence is correctly enforced. Confirmed by reading the full enclosing function."
+    "note": "car-02 fix: this read is the second operand of a `mapRouteProfileToRouteFamily(input.lockedRouteFamily) ?? mapRouteProfileToRouteFamily(input.routeProfile)` nullish-coalescing fallback (see line immediately above), inside _shouldAdoptRetryCandidate — lockedRouteFamily is already given precedence; routeProfile is only consulted when lockedRouteFamily maps to nothing. The scanner's same-line regex does not recognize a multi-line `??` fallback across two statements, so it flags the second operand as an unguarded read even though precedence is correctly enforced. Confirmed by reading the full enclosing function. (line drifted 3118->3142 due to evidence-guard + _augmentAssWithCompositionData extraction; re-verified.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3478,
+    "line": 3502,
     "column": 20,
     "name": "routeProfile",
     "context": "const routeId = (routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 3442->3478; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 3442->3478; evidence-guard + extraction: line drifted 3478->3502; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4160,
+    "line": 4184,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4124->4160; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4124->4160; evidence-guard + extraction: line drifted 4160->4184; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4292,
+    "line": 4316,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 4256->4292; evidence-guard + extraction: line drifted 4292->4316; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10396,
+    "line": 10420,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10236->10396; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10236->10396; evidence-guard + extraction: line drifted 10396->10420; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10451,
+    "line": 10475,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10286->10451; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10286->10451; evidence-guard + extraction: line drifted 10451->10475; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10571,
+    "line": 10595,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10395->10571; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10395->10571; evidence-guard + extraction: line drifted 10571->10595; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10624,
+    "line": 10648,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10448->10624; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10448->10624; evidence-guard + extraction: line drifted 10624->10648; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",

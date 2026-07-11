@@ -2752,6 +2752,37 @@ function _assHasGoverningFields(ass: unknown): ass is AuthoritativeSynthesisStat
   return true;
 }
 
+/**
+ * Applies the Task #2216 additive-composition augmentation to an ASS.
+ * Exposed for unit testing so the evidence-absent guard can be exercised
+ * directly without going through the full synthesizeFinalAnswer stack.
+ *
+ * Returns `ass` unchanged when:
+ * - the merged doc produces no tensions or excerpts, OR
+ * - `ass.evidence` is absent at runtime (guard against creating a half-baked
+ *   evidence object that silently drops all original fields).
+ */
+export function _augmentAssWithCompositionData(
+  ass: AuthoritativeSynthesisState,
+  mergedDoc: Pick<MergedCapabilityDocument, "capabilities" | "tensions">,
+): AuthoritativeSynthesisState {
+  const _aug2216 = deriveCompositionAugmentation(mergedDoc);
+  if (_aug2216.compositionAngleExcerpts.length > 0 || _aug2216.compositionHighTensions.length > 0) {
+    // Guard: if ass.evidence is absent at runtime (a type invariant violation
+    // from an upstream path), spreading it produces {} and silently discards
+    // all evidence fields, causing downstream callers to crash when they read
+    // those fields. Skip the augmentation entirely when evidence is absent so
+    // we never return a half-baked evidence object.
+    if (!(ass.evidence as unknown)) return ass;
+    return {
+      ...ass,
+      evidence: { ...ass.evidence, compositionHighTensions: _aug2216.compositionHighTensions },
+      support: { ...ass.support, compositionAngleExcerpts: _aug2216.compositionAngleExcerpts },
+    };
+  }
+  return ass;
+}
+
 function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | null {
   // Flag is pre-resolved at synthesizeFinalAnswer dispatch — builders trust the input field directly.
   const ass = input.authoritativeSynthesisState ?? null;
@@ -2770,14 +2801,7 @@ function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | 
     _mergedDoc2216 &&
     _mergedDoc2216.activeSet.isComposite
   ) {
-    const _aug2216 = deriveCompositionAugmentation(_mergedDoc2216);
-    if (_aug2216.compositionAngleExcerpts.length > 0 || _aug2216.compositionHighTensions.length > 0) {
-      return {
-        ...ass,
-        evidence: { ...ass.evidence, compositionHighTensions: _aug2216.compositionHighTensions },
-        support: { ...ass.support, compositionAngleExcerpts: _aug2216.compositionAngleExcerpts },
-      };
-    }
+    return _augmentAssWithCompositionData(ass, _mergedDoc2216);
   }
   return ass;
 }

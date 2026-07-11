@@ -338,6 +338,24 @@ export function resolveCanonicalPublication(
   // against substantively degraded sessions. The coverage route_required_enforcement_skipped
   // field is preserved for observability but no longer drives forceDegraded.
 
+  // Fail-closed read of lockedRouteFamily from the AI object. The three reads
+  // at the decidePublicationState call site (routeFamily fallback,
+  // lockedRouteFamily, isNonDecisionAdvisory) sit inside an argument object
+  // that is outside every other try/catch in this function. A Proxy or
+  // malformed session record with a throwing lockedRouteFamily getter would
+  // crash there with no recovery. Read once here and fall back to null on any
+  // throw, consistent with the fail-closed contract established above.
+  let lockedRouteFamilyFromAI: string | null = null;
+  try {
+    lockedRouteFamilyFromAI =
+      ((ai as Record<string, unknown>).lockedRouteFamily as string | null) ?? null;
+  } catch (err) {
+    console.warn(
+      "[CANONICAL-PUBLICATION-DECISION] lockedRouteFamily read failed (non-fatal):",
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+
   const advisoryRecoveryDelivered =
     inputs.finalPublicAnswerSource === "advisory_recovery";
 
@@ -364,19 +382,20 @@ export function resolveCanonicalPublication(
     safetyBlocked: inputs.safetyBlocked === true,
     // Task #2192: pass routeFamily so non-decision advisory sessions get the
     // advisory escape from CROSS_PHASE_CONTRADICTION without needing a detected
-    // decision shape. Fall back to ai.lockedRouteFamily when not explicitly provided.
-    routeFamily: inputs.routeFamily ?? (inputs.ai as Record<string, unknown> | null)?.lockedRouteFamily as string | null ?? null,
+    // decision shape. Fall back to lockedRouteFamilyFromAI (safely pre-read
+    // above under try/catch) when not explicitly provided.
+    routeFamily: inputs.routeFamily ?? lockedRouteFamilyFromAI,
     certificationForbidden: certForbidden.forbidden,
     forceDegraded: forceDeg.force,
     requiredPhaseDegradationPresent: requiredDeg,
     advisoryRecoveryDelivered,
     verifiedPhaseRescueDelivered,
-    lockedRouteFamily: (inputs.ai?.lockedRouteFamily as string | null) ?? null,
+    lockedRouteFamily: lockedRouteFamilyFromAI,
     // Task #2203: explicit boolean for PAR sessions. Checks both the authoritative
     // lockedRouteFamily (post-governor) and the routeFamily fallback (routeProfile)
     // so call sites that supply either signal get the bypass.
     isNonDecisionAdvisory:
-      (inputs.ai?.lockedRouteFamily as string | null) === "personal_advisory_reflection" ||
+      lockedRouteFamilyFromAI === "personal_advisory_reflection" ||
       inputs.routeFamily === "personal_advisory_reflection",
   });
 

@@ -490,3 +490,41 @@ describe("Task #1017 — resolveCanonicalPublication canonical decision table", 
     expect(out.decision.reasonCode).toBe("WITHHELD_INFRASTRUCTURE");
   });
 });
+
+// ─── Regression: lockedRouteFamily throwing getter ───────────────────────────
+// Previously the three reads of ai.lockedRouteFamily at the
+// decidePublicationState(...) call site sat outside every try/catch, so a
+// Proxy with a throwing lockedRouteFamily getter crashed the whole function.
+// The fix pre-reads the value once under its own try/catch and falls back to
+// null, consistent with the broader fail-closed contract.
+describe("fail-closed: lockedRouteFamily getter throws", () => {
+  it("degrades gracefully to null rather than crashing resolveCanonicalPublication", () => {
+    // A Proxy that throws ONLY on lockedRouteFamily access. All other
+    // trust-extraction properties resolve normally so the trust path
+    // completes and we isolate the specific gap this fix closes.
+    const baseAi = cleanTrustAi();
+    const partialThrowingAi = new Proxy(baseAi, {
+      get(target: Record<string, unknown>, prop: string | symbol) {
+        if (prop === "lockedRouteFamily") {
+          throw new Error("simulated lockedRouteFamily getter failure");
+        }
+        return Reflect.get(target, prop);
+      },
+    }) as Record<string, unknown>;
+
+    let out: ReturnType<typeof resolveCanonicalPublication> | undefined;
+    expect(() => {
+      out = resolveCanonicalPublication({
+        ai: partialThrowingAi,
+        synthesizedOutput: SUBSTANTIVE_OUTPUT,
+        finalPublicAnswerSource: "synthesizer",
+        resolverFiredIntegrityGate: false,
+        executionCoverage: FULL_COVERAGE,
+      });
+    }).not.toThrow();
+
+    // lockedRouteFamily fell back to null — trust signals are otherwise clean
+    // so publication still reaches certified (routing hints don't gate cert).
+    expect(out?.decision.state).toBe("certified");
+  });
+});
