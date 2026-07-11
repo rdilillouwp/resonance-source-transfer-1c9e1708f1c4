@@ -1,6 +1,6 @@
 ---
 name: Replit Publish + Drizzle migration runner race condition
-description: Replit's Publish schema diff and the app's boot-time Drizzle migrator are independent systems — ALL migration DDL must be idempotent (IF NOT EXISTS) or production will crash-loop on republish.
+description: Replit's Publish schema diff and the app's boot-time Drizzle migrator are independent systems — ALL migration DDL must be idempotent (IF NOT EXISTS) or production will crash-loop on republish. The migration runner now also catches 42701/42P07 errors defensively.
 ---
 
 ## The rule
@@ -24,3 +24,19 @@ Deployment logs showing:
 ```
 
 This is always the Replit Publish schema-diff/Drizzle migrator race. Fix: add `IF NOT EXISTS` to the failing migration and republish.
+
+## Migration runner resilience (added after 0090 crash)
+
+Even with `IF NOT EXISTS` in the SQL file, the production container can receive a stale/cached build that still has the old SQL. As a second line of defense, `server/lib/boot/run-migrations.ts` now catches PostgreSQL error codes `42701` (duplicate_column), `42P07` (duplicate_table), and `42710` (duplicate_object) at two levels:
+
+1. **Outer `migrate()` call** — if Drizzle's own migrator hits "already exists", the error is swallowed and `backfillMissingHashes()` takes over to register the hash.
+2. **`backfillMissingHashes()` inner loop** — each SQL statement is individually try-catched; on a `42701`/`42P07`/`42710` error, the migration is still registered (intent is satisfied).
+
+This means even if a migration is applied out-of-band AND the hash is not registered AND the SQL file doesn't have `IF NOT EXISTS`, the boot sequence will still succeed.
+
+## Pre-deploy schema check semantics
+
+`scripts/pre-deploy-schema-check.ts` exit codes:
+- `gap === 0` (journal == DB): PASS
+- `gap > 0` (journal > DB): PASS — pending migrations, boot-time runner handles them
+- `gap < 0` (DB > journal): FAIL — unknown out-of-band migrations, investigate before deploy

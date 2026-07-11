@@ -99,22 +99,38 @@ async function backfillMissingHashes(client: pg.Client): Promise<{ backfilled: n
     if (dbHashes.has(hash)) continue;
 
     // Split on drizzle's statement breakpoint marker and execute each statement.
+    // PG error codes for "object already exists" — these mean the DDL intent is
+    // already satisfied (column/table/index was applied by a prior run or out-of-band).
+    // We still register the hash so future runs skip this migration cleanly.
+    const ALREADY_EXISTS_CODES = new Set(["42701", "42P07", "42710", "23505"]);
     const statements = sqlContent.split("--> statement-breakpoint");
+    let schemaAlreadyApplied = false;
     for (const stmt of statements) {
       const trimmed = stmt.trim();
-      if (trimmed.length > 0) {
+      if (trimmed.length === 0) continue;
+      try {
         await client.query(trimmed);
+      } catch (sqlErr: unknown) {
+        const pgCode = (sqlErr as { code?: string }).code;
+        if (pgCode && ALREADY_EXISTS_CODES.has(pgCode)) {
+          console.warn(`[MIGRATIONS] ${entry.tag}: statement already applied (pg ${pgCode}) — registering hash and continuing.`);
+          schemaAlreadyApplied = true;
+        } else {
+          throw sqlErr;
+        }
       }
     }
 
-    // Register the hash only after the SQL executed successfully.
+    // Register the hash — either all statements ran cleanly, or schema was already
+    // applied (idempotent). Either way the migration's intent is satisfied.
     await client.query(
       `INSERT INTO "drizzle"."__drizzle_migrations" (hash, created_at) VALUES ($1, $2) ON CONFLICT (hash) DO NOTHING`,
       [hash, entry.when],
     );
     dbHashes.add(hash);
     backfilled++;
-    console.log(`[MIGRATIONS] Backfilled migration: ${entry.tag} (SQL applied + hash registered)`);
+    const reason = schemaAlreadyApplied ? "schema already applied, hash registered" : "SQL applied + hash registered";
+    console.log(`[MIGRATIONS] Backfilled migration: ${entry.tag} (${reason})`);
   }
   return { backfilled };
 }
@@ -169,7 +185,24 @@ export async function runMigrations(): Promise<{ applied: boolean; error?: strin
     }
 
     const db = drizzle(client);
-    await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+    // Drizzle's migrator may attempt a migration whose DDL was already applied
+    // out-of-band (e.g. by Replit's schema-diff or a prior deployment). Catch
+    // "object already exists" PG codes so backfillMissingHashes() can reconcile
+    // the tracking table without crashing the boot sequence.
+    const ALREADY_EXISTS_CODES = new Set(["42701", "42P07", "42710"]);
+    try {
+      await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+    } catch (drizzleErr: unknown) {
+      const pgCode = (drizzleErr as { code?: string }).code;
+      if (pgCode && ALREADY_EXISTS_CODES.has(pgCode)) {
+        console.warn(
+          `[MIGRATIONS] Drizzle migrate hit "already exists" (pg ${pgCode}) — ` +
+          `schema was applied out-of-band; backfillMissingHashes() will reconcile.`,
+        );
+      } else {
+        throw drizzleErr;
+      }
+    }
 
     const backfill = await backfillMissingHashes(client);
     if (backfill.backfilled > 0) {
