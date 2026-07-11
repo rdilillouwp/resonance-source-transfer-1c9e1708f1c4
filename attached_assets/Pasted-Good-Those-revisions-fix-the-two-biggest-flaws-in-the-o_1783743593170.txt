@@ -1,0 +1,57 @@
+Good. Those revisions fix the two biggest flaws in the original plans.
+
+#2345 is now implementation-ready
+
+The lazy factory is the critical correction:
+
+(signal: AbortSignal) => Promise<T>
+
+That ensures the signal exists before the provider request begins.
+
+The revised plan also now protects against the main failure modes:
+
+* Timeout abort and user cancellation are composed but remain distinguishable.
+* The retry loop waits for the provider promise to settle before moving on.
+* Abort classification is based on origin, not merely AbortError.
+* Coalescing cannot be hand-waved; the implementer must explicitly choose and document the ownership model.
+* BYOK scope is controlled rather than casually expanded.
+
+One thing I would require in the completion report: the exact coalescing decision and why it cannot cancel another legitimate subscriber. That is the highest-risk part of the implementation.
+
+#2346 is also properly scoped now
+
+The revised scheduler design is materially better.
+
+The strongest corrections are:
+
+* No fake “preemption” claim.
+* Lease-based slot accounting with idempotent release.
+* Fairness only when competing sessions exist.
+* Batch reservations included in the accounting model.
+* Full caller updates when terminal-state ownership leaves the throttle.
+* Call-site classification before implementation.
+* Explicit starvation promotion rules.
+
+That closes the gaps that could otherwise let batch reservations or default call sites bypass the new priority system.
+
+The sequencing is correct
+
+Implementing #2345 first is the right dependency order because #2346’s slot accounting needs a trustworthy rule for when a provider call has actually ended.
+
+The intended lifecycle should become:
+
+slot admitted
+→ provider request starts
+→ success/error/abort begins
+→ provider promise fully settles
+→ lease releases exactly once
+→ retry or next queued work may start
+
+Without #2345, the scheduler could believe a slot was free while an abandoned HTTP request was still alive.
+
+My verdict
+
+#2345: approve for implementation.
+#2346: approve immediately after #2345 merges and its release semantics are verified.
+
+Do not merge #2346 on assumptions about #2345’s final API. Have it import and use the actual settled lease/cancellation behavior produced by #2345.
