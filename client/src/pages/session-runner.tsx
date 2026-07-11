@@ -24,6 +24,7 @@ import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { TrustworthinessSummaryPanel } from "@/components/trustworthiness-summary-panel";
+import { BaselineComparisonPanel } from "@/components/baseline-comparison-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
 import { AdaptiveMemoryPanel } from "@/components/adaptive-memory-panel";
 import { AdaptiveIntelligenceTelemetry } from "@/components/adaptive-intelligence-telemetry";
@@ -2557,6 +2558,27 @@ export default function SessionRunner() {
                   <CollapsibleContent>
                     <div className="p-4">
                       <TrustworthinessSummaryPanel sessionId={sessionId} />
+                    </div>
+                  </CollapsibleContent>
+                </Card>
+              </Collapsible>
+
+              {/* Before/After Baseline Comparison */}
+              <Collapsible>
+                <Card className="glass-panel overflow-hidden border-sky-500/20" data-testid="card-baseline-comparison-section">
+                  <CollapsibleTrigger className="w-full">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-sky-950/10">
+                      <div className="flex items-center gap-2">
+                        <Layers className="w-4 h-4 text-sky-400" />
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Before / After Comparison</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Raw AI baseline vs. RESONANCE-processed output — structure, qualifications, and unknowns</span>
+                      </div>
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="p-4">
+                      <BaselineComparisonPanel sessionId={sessionId} />
                     </div>
                   </CollapsibleContent>
                 </Card>

@@ -1,7 +1,7 @@
 [
   {
     "file": "server/routes.ts",
-    "line": 13070,
+    "line": 13111,
     "column": 72,
     "name": "routeProfile",
     "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
@@ -10,7 +10,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21008,
+    "line": 21049,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",
