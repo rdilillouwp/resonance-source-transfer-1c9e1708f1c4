@@ -151,32 +151,52 @@ async function main(): Promise<void> {
   console.log(`  Applied to DB   : ${dbCount}  (last hash: ${lastDbHash.slice(0, 12)}...)`);
 
   // ── 4. Compare ───────────────────────────────────────────────────────────────
-  if (journalCount === dbCount) {
+  //
+  // Correct semantics for this codebase:
+  //
+  //   journal == DB  →  PASS  (fully in sync)
+  //   journal >  DB  →  PASS  (pending migrations; the boot-time migration runner
+  //                            applies them at first startup — this is the normal
+  //                            state during a new deploy with new migrations)
+  //   journal <  DB  →  FAIL  (DB has unknown migrations not present in the journal;
+  //                            this indicates out-of-band schema changes that could
+  //                            cause the new code to malfunction)
+  //
+  const gap = journalCount - dbCount;
+
+  if (gap === 0) {
     console.log(`\n${GREEN}[PASS]${RESET} Schema is in sync — ${journalCount} migration(s) in journal, ${dbCount} applied to DB.`);
     console.log(`        Deploy may proceed.\n`);
     process.exit(0);
   }
 
-  const gap = journalCount - dbCount;
   if (gap > 0) {
-    console.error(`\n${RED}[FAIL]${RESET} ${gap} unapplied migration(s) detected — deploy is BLOCKED.`);
-    console.error(`\n  Journal entries : ${journalCount}`);
-    console.error(`  Applied to DB   : ${dbCount}`);
-    console.error(`  Gap             : ${gap} migration(s) pending`);
-    console.error(`\n  Missing migration(s) (last ${Math.min(gap, 5)} journal entries):`);
+    // Journal is ahead — pending migrations will be applied by the boot-time runner.
+    console.log(`\n  [INFO] ${gap} pending migration(s) will be applied at first boot.`);
+    console.log(`\n  Journal entries : ${journalCount}`);
+    console.log(`  Applied to DB   : ${dbCount}`);
+    console.log(`  Pending         : ${gap} migration(s)`);
+    console.log(`\n  Pending migration(s) (last ${Math.min(gap, 5)} journal entries):`);
     for (const entry of journal.entries.slice(-Math.min(gap, 5))) {
-      console.error(`    • ${entry.tag}`);
+      console.log(`    • ${entry.tag}`);
     }
-    console.error(`\n  Fix: run "npx drizzle-kit migrate" against the production database`);
-    console.error(`       before deploying this build.\n`);
-  } else {
-    // DB has MORE rows than journal — DB is ahead, which is safe to deploy.
-    console.log(`\n  [WARN] DB has ${Math.abs(gap)} more migration row(s) than the journal.`);
-    console.log(`  This means a migration was applied to DB manually without a journal entry.`);
-    console.log(`  Journal entries: ${journalCount}, DB rows: ${dbCount}`);
-    console.log(`\n${GREEN}[PASS]${RESET} DB is ahead of journal — no unapplied migrations. Deploy may proceed.\n`);
+    console.log(`\n  The boot-time migration runner (server/lib/boot/run-migrations.ts) will`);
+    console.log(`  apply these at startup before the app begins serving traffic.\n`);
+    console.log(`${GREEN}[PASS]${RESET} Pending migrations detected — boot-time runner will apply them. Deploy may proceed.\n`);
     process.exit(0);
   }
+
+  // gap < 0: DB has MORE rows than the journal — unknown out-of-band migrations.
+  const unknownCount = Math.abs(gap);
+  console.error(`\n${RED}[FAIL]${RESET} DB has ${unknownCount} migration row(s) not present in the journal — deploy is BLOCKED.`);
+  console.error(`\n  Journal entries : ${journalCount}`);
+  console.error(`  Applied to DB   : ${dbCount}`);
+  console.error(`\n  This means ${unknownCount} migration(s) were applied to the production DB outside`);
+  console.error(`  of the normal migration flow. If this code is deployed, it may be`);
+  console.error(`  incompatible with the DB's actual schema.\n`);
+  console.error(`  Fix: investigate which migration(s) are in the DB but not in the journal,`);
+  console.error(`       then either add them to the journal or roll them back.\n`);
+  process.exit(1);
 }
 
 main().catch((err: unknown) => {
