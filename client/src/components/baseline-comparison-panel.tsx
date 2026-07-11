@@ -4,10 +4,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
+type DiffReason = "OVERCONFIDENCE" | "UNKNOWN" | "CONTRADICTION" | "STRUCTURE";
+
 interface SentenceDiffEntry {
   type: "unchanged" | "removed" | "added" | "modified";
   baseline: string | null;
   resonance: string | null;
+  reason: DiffReason | null;
 }
 
 interface BaselineComparison {
@@ -180,6 +183,44 @@ function collapseUnchanged(diff: SentenceDiffEntry[]): DisplayEntry[] {
   return result;
 }
 
+const REASON_CONFIG: Record<DiffReason, { label: string; cls: string; title: string }> = {
+  OVERCONFIDENCE: {
+    label: "OVERCONFIDENCE",
+    cls: "border-orange-500/50 text-orange-300 bg-orange-950/40",
+    title: "A strong, unhedged claim was softened or removed",
+  },
+  UNKNOWN: {
+    label: "UNKNOWN SURFACED",
+    cls: "border-blue-500/50 text-blue-300 bg-blue-950/40",
+    title: "An acknowledged uncertainty or knowledge gap was introduced",
+  },
+  CONTRADICTION: {
+    label: "CONTRADICTION NOTED",
+    cls: "border-purple-500/50 text-purple-300 bg-purple-950/40",
+    title: "A tension or conflicting perspective was flagged",
+  },
+  STRUCTURE: {
+    label: "STRUCTURE",
+    cls: "border-teal-500/50 text-teal-300 bg-teal-950/40",
+    title: "A structural or formatting change",
+  },
+};
+
+function ReasonTag({ reason }: { reason: DiffReason | null }) {
+  if (!reason) return null;
+  const cfg = REASON_CONFIG[reason];
+  return (
+    <Badge
+      variant="outline"
+      className={`text-[9px] px-1 py-0 h-3.5 font-mono shrink-0 ${cfg.cls}`}
+      title={cfg.title}
+      data-testid={`diff-reason-tag-${reason.toLowerCase()}`}
+    >
+      {cfg.label}
+    </Badge>
+  );
+}
+
 function DiffTypeBadge({ type }: { type: SentenceDiffEntry["type"] }) {
   const cfg: Record<string, { label: string; cls: string }> = {
     removed:   { label: "REMOVED",   cls: "border-rose-500/50 text-rose-300 bg-rose-950/40" },
@@ -202,8 +243,9 @@ function DiffEntryRow({ entry, index }: { entry: SentenceDiffEntry; index: numbe
         className="rounded border border-rose-500/20 bg-rose-950/20 p-2.5 space-y-1"
         data-testid={`diff-entry-removed-${index}`}
       >
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2 mb-1 flex-wrap">
           <DiffTypeBadge type="removed" />
+          <ReasonTag reason={entry.reason} />
           <span className="text-[9px] text-rose-400/60 font-mono uppercase tracking-wider">Baseline said — removed by RESONANCE</span>
         </div>
         <p className="text-xs text-rose-200/70 leading-relaxed line-through decoration-rose-500/40">
@@ -219,8 +261,9 @@ function DiffEntryRow({ entry, index }: { entry: SentenceDiffEntry; index: numbe
         className="rounded border border-green-500/20 bg-green-950/20 p-2.5 space-y-1"
         data-testid={`diff-entry-added-${index}`}
       >
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2 mb-1 flex-wrap">
           <DiffTypeBadge type="added" />
+          <ReasonTag reason={entry.reason} />
           <span className="text-[9px] text-green-400/60 font-mono uppercase tracking-wider">Added by RESONANCE</span>
         </div>
         <p className="text-xs text-green-200/80 leading-relaxed">
@@ -236,8 +279,9 @@ function DiffEntryRow({ entry, index }: { entry: SentenceDiffEntry; index: numbe
         className="rounded border border-amber-500/20 bg-amber-950/10 p-2.5 space-y-2"
         data-testid={`diff-entry-modified-${index}`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <DiffTypeBadge type="modified" />
+          <ReasonTag reason={entry.reason} />
           <span className="text-[9px] text-amber-400/60 font-mono uppercase tracking-wider">Claim rewritten by RESONANCE</span>
         </div>
         <div className="space-y-1.5 pl-1 border-l-2 border-rose-500/30">

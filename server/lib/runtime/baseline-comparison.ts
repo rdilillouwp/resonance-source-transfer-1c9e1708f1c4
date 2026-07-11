@@ -1,7 +1,10 @@
+export type DiffReason = "OVERCONFIDENCE" | "UNKNOWN" | "CONTRADICTION" | "STRUCTURE";
+
 export interface SentenceDiffEntry {
   type: "unchanged" | "removed" | "added" | "modified";
   baseline: string | null;
   resonance: string | null;
+  reason: DiffReason | null;
 }
 
 export interface BaselineComparison {
@@ -109,6 +112,46 @@ function countMatches(text: string, patterns: RegExp[]): number {
 function countSections(text: string): number {
   const fresh = new RegExp(SECTION_PATTERN.source, SECTION_PATTERN.flags);
   return (text.match(fresh) ?? []).length;
+}
+
+function detectReason(
+  type: "removed" | "added" | "modified",
+  baseline: string | null,
+  resonance: string | null
+): DiffReason | null {
+  const base = baseline ?? "";
+  const reso = resonance ?? "";
+
+  if (type === "modified") {
+    const unknAdded = countMatches(reso, UNKNOWN_PATTERNS) - countMatches(base, UNKNOWN_PATTERNS);
+    const qualAdded = countMatches(reso, QUALIFICATION_PATTERNS) - countMatches(base, QUALIFICATION_PATTERNS);
+    const contrAdded = countMatches(reso, CONTRADICTION_PATTERNS) - countMatches(base, CONTRADICTION_PATTERNS);
+    const baseIsHeader = /^#{1,3}\s+/.test(base);
+    const resoIsHeader = /^#{1,3}\s+/.test(reso);
+    if (unknAdded > 0) return "UNKNOWN";
+    if (qualAdded > 0) return "OVERCONFIDENCE";
+    if (contrAdded > 0) return "CONTRADICTION";
+    if (baseIsHeader || resoIsHeader) return "STRUCTURE";
+    return null;
+  }
+
+  if (type === "added") {
+    if (countMatches(reso, UNKNOWN_PATTERNS) > 0) return "UNKNOWN";
+    if (countMatches(reso, QUALIFICATION_PATTERNS) > 0) return "OVERCONFIDENCE";
+    if (countMatches(reso, CONTRADICTION_PATTERNS) > 0) return "CONTRADICTION";
+    if (/^#{1,3}\s+/.test(reso)) return "STRUCTURE";
+    return null;
+  }
+
+  if (type === "removed") {
+    if (countMatches(base, UNKNOWN_PATTERNS) > 0) return "UNKNOWN";
+    if (countMatches(base, CONTRADICTION_PATTERNS) > 0) return "CONTRADICTION";
+    if (/^#{1,3}\s+/.test(base)) return "STRUCTURE";
+    if (countMatches(base, QUALIFICATION_PATTERNS) === 0 && base.length > 40) return "OVERCONFIDENCE";
+    return null;
+  }
+
+  return null;
 }
 
 function wordCount(text: string): number {
@@ -275,24 +318,32 @@ export function computeSentenceDiff(
         type: "unchanged",
         baseline: baseSentences[op.bi],
         resonance: resoSentences[op.ri],
+        reason: null,
       });
     } else if (op.type === "modified") {
+      const base = baseSentences[op.bi];
+      const reso = resoSentences[op.ri];
       result.push({
         type: "modified",
-        baseline: baseSentences[op.bi],
-        resonance: resoSentences[op.ri],
+        baseline: base,
+        resonance: reso,
+        reason: detectReason("modified", base, reso),
       });
     } else if (op.type === "baseline_only") {
+      const base = baseSentences[op.bi];
       result.push({
         type: "removed",
-        baseline: baseSentences[op.bi],
+        baseline: base,
         resonance: null,
+        reason: detectReason("removed", base, null),
       });
     } else {
+      const reso = resoSentences[(op as { type: "resonance_only"; ri: number }).ri];
       result.push({
         type: "added",
         baseline: null,
-        resonance: resoSentences[(op as { type: "resonance_only"; ri: number }).ri],
+        resonance: reso,
+        reason: detectReason("added", null, reso),
       });
     }
   }
