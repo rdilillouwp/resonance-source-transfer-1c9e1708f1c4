@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, pragmatic recommendation tailored to the user's sole-earner/no-savings situation and includes concrete next steps and honest failure conditions. It strikes a good balance between protecting immediate financial survival and planning for eventual action, acknowledges trade-offs and counterarguments, and is decisive. It could be improved with a bit more empathetic language and more concrete, step-by-step resources (legal contacts, benefits, timelines) but overall is well-reasoned and useful.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response makes a clear, defensible decision that directly addresses the person's core conflict: family survival vs. justice. It's specific to their situation (sole earner, no emergency fund) and provides concrete next steps. However, it underestimates the emotional weight of complicity and doesn't adequately explore the psychological cost of delay, nor does it seriously engage with intermediate options (anonymous reporting, external agencies, documentation strategies that don't require immediate HR escalation). The framing of 'delay until safe' is pragmatic but somewhat cold given the moral stakes.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:06.836Z",
+  "sessionId": 33064
+}

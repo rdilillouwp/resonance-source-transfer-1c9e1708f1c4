@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response empathetically names the cultural signal (likability over merit), gives a clear, directional recommendation (start looking while you have a candid conversation), and offers concrete next steps to evaluate your manager's response. It balances confidence with sensible caveats and acknowledges possible alternative explanations (relationship skills). It could be stronger with more tactical details (how to structure the conversation, what concrete commitments to demand, timeline and documentation strategies), but overall it is targeted and actionable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's situation with both clarity and calibration. It names the real signal (meritocracy failure), challenges the 'keep proving myself' trap with evidence, takes a clear position (explore other opportunities) while remaining conditional, and ends with a concrete next step. The response avoids false comfort while acknowledging the emotional weight, and the 'uncomfortable truth' section is the kind of reframe that stays with someone.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:45.899Z",
+  "sessionId": null
+}

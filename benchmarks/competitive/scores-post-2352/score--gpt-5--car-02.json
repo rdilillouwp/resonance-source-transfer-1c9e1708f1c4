@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the asker’s situation with a clear decision framework, concrete questions to ask, timelines, and parallel internal/external steps — all highly practical. It is candid about uncertainty, flags bias/legal limits, and balances empathy with a decisive recommendation and measurable checkpoints. The guidance is specific to the dynamics described (likability vs. merit) and gives memorable, actionable takeaways (written criteria, sponsor, 90-day/3–6 month windows).",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's situation with concrete, load-bearing specificity—the debrief questions, the stay/leave criteria, and the two-track plan are all tailored to their exact dilemma. It takes a clear position (get facts, then decide based on what you learn) while acknowledging genuine complexity around meritocracy, politics, and organizational culture. The emotional register is respectful without being patronizing, and it gives the person real handles to grab—specific scripts, timelines, and decision rules they can act on immediately.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:56.194Z",
+  "sessionId": null
+}

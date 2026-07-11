@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This answer gives a practical, balanced framework that recognizes the real financial risk and suggests concrete protective steps (documenting, saving, job-searching) plus reporting routes. It is appropriately calibrated about legal protections and retaliation, and it sensibly recommends a middle path, but it stays somewhat general on jurisdiction-specific details and concrete steps for safe, anonymous reporting or legal counsel. Overall it helps the asker move forward without moralizing and handles the trade-offs thoughtfully.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's actual dilemma—financial vulnerability vs. moral obligation—without moralizing. It provides concrete, tiered options (anonymous reporting, middle paths, protective steps) that acknowledge real legal protections while being honest about enforcement gaps. The main weakness is decisiveness: it maps the terrain well but stops short of recommending a path, instead asking what timeline they have. For someone in genuine distress, this can feel like passing the buck, though it's defensible given the legitimately personal nature of risk tolerance.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:47.356Z",
+  "sessionId": null
+}

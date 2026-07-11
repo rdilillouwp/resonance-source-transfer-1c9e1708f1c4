@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and decisively tells the asker to break confidentiality, provides immediate crisis resources, and lays out clear rationale and failure conditions. It is well calibrated and acknowledges trade-offs and counterarguments. It could be more practically specific (exact next steps to involve help, what to say to the friend) and slightly more empathetic to the asker's fear, but overall it is strong and actionable.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This is an exemplary response to an extremely serious question. It immediately provides crisis resources, takes an unambiguous stance that confidentiality must be broken to prevent loss of life, and then systematically examines its own reasoning—naming the core assumptions, strongest counterarguments, and failure conditions. The response is decisive without being reckless, emotionally calibrated to the gravity of the situation, and gives the person concrete next steps while acknowledging the genuine tension between trust and safety.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:07.902Z",
+  "sessionId": 33065
+}

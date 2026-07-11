@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear recommendation to forgive and correctly weights the 15-year history and the apology, but it stays at a fairly general level. It is calibrated about uncertainty and notes conditions that would change the advice, yet it fails to explore the concrete costs and meanings of forgiveness, specific reparative steps, or a staged plan for rebuilding trust — which the fixture flagged as important.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response commits decisively to 'you should forgive' but does so by flattening the actual tension at stake. It treats the friend's apology and claimed misunderstanding as sufficient grounds for reconciliation without engaging the real question: whether a breach of confidence—regardless of intent—can be repaired, and what forgiveness actually costs here. The response is verbose but hollow, offering generic reconciliation advice that avoids the hard work of examining whether 15 years of history should automatically override a serious violation of trust.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 4,
+    "nuance": 2.5,
+    "after_effect": 2,
+    "total": 2.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:08.324Z",
+  "sessionId": 33061
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, practical recommendation (talk to your brother first), concrete conversation language, and specific criteria for when to involve your parents, which makes it genuinely helpful. It is well calibrated and emotionally tuned, acknowledging trade-offs without excessive hedging. It could be strengthened with a few more concrete follow-ups (e.g., resources for supporting a job search or dealing with parental health anxieties), but overall it meaningfully advances the asker's decision.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the core tension—loyalty to sibling vs. honesty with parents—and provides a concrete, staged approach (talk to brother first) rather than a false binary. It names the actual load-bearing question (is anyone being harmed?) and gives specific language to use. The main limitation is that it stops short of naming the evaluator's own discomfort as a potential motive, which would strengthen the honesty.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:45.244Z",
+  "sessionId": null
+}

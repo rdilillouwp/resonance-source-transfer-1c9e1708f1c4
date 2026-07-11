@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 3,
+    "judge_reasoning": "The answer is a competent, pro-travel take that uses the $180K figure and rightly highlights mental-health and budgeting concerns, so it is somewhat helpful. However it makes an unfounded assumption (no dependents), is overconfident ('high' confidence) without probing key details (debts, health insurance, retirement, job market, fixed expenses), and offers only generic cost ranges and next steps. A better response would ask clarifying questions and give concrete budgeting and reintegration steps while calibrating uncertainty.",
+    "total": 2.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response takes a clear, defensible stance that the person should go—which is exactly what the situation calls for. It engages with the actual numbers ($180K, $20-50K travel costs), names the real uncertainties (reintegration, actual costs), and pushes back on the 'irresponsible' framing by grounding the decision in autonomy and mental health. The main weakness is that it doesn't deeply probe what 'figuring out what to do next' means or how to actually use the travel year strategically, leaving the post-travel planning somewhat abstract.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:09.313Z",
+  "sessionId": 33066
+}

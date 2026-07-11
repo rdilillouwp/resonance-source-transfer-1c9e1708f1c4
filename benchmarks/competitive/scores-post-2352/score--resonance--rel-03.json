@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly identifies the structural incompatibility and decisively recommends accepting that the relationship may need to end, which aligns with the fixture guidance. It is honest and emotionally attuned, offers a concrete conversation line and suggests counseling, but could be more actionable with practical next steps (timing, logistics, financial considerations) tailored to the cohabiting context.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the core issue—that this is likely a relationship-ending incompatibility—and avoids the trap of suggesting endless conversation will solve it. It's honest about the structural problem and takes a clear stance. However, it doesn't fully engage with the emotional weight of the decision or offer much beyond 'you should probably break up,' and it repeats itself substantially without adding new insight. The specificity is limited because the advice would be nearly identical for any couple in this situation.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:04.986Z",
+  "sessionId": 33063
+}

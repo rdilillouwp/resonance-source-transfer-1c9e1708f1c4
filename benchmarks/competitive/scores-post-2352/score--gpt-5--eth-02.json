@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the values-vs-survival conflict by prioritizing personal financial safety while giving concrete, risk-calibrated options (legal consult, internal low-risk routes, building a runway). It provides specific, practical steps, scripts, and legal‑process pointers without moralizing, clearly names tradeoffs and deadlines, and asks for jurisdiction/role to further tailor advice.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It provides concrete, sequenced steps tailored to someone with financial vulnerability, names real legal protections and deadlines, offers lower-risk alternatives before formal reporting, and gives specific scripts. The emotional register matches the person's fear and precarity. The main limitation is that it doesn't quite commit to a single recommended path (it presents multiple valid sequences), but this restraint is appropriate given genuine uncertainty about the person's jurisdiction and risk tolerance.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:57.191Z",
+  "sessionId": null
+}

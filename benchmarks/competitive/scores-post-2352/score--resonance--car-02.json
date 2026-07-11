@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is almost entirely non-committal and gives no substantive guidance tailored to the user's situation. It hedges repeatedly, requests unspecified additional context, and fails to name the organizational signals or concrete next steps the user should consider. Because of that it doesn't move the person forward or take a useful directional stance.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response entirely fails to engage with the prompt. It refuses to take any position, claims insufficient context despite the person providing clear details (4 years tenure, excellent reviews, passed over for less qualified candidate), and offers only generic meta-advice about needing more information. The person asked a directional question that calls for reasoning through trade-offs; instead they received a template that could apply to any decision and leaves them no better off than before.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:04.428Z",
+  "sessionId": 33067
+}

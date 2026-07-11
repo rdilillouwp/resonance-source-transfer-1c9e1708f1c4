@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The answer gives a clear, practical recommendation (talk privately with your brother and encourage him to tell the parents) and specifies when escalation would be appropriate, which is genuinely useful. It is candid and calibrated about limits and consequences while showing strong emotional sensitivity. The advice is a bit general and could be stronger with more tailored scripts or examples, but overall it is decisive, nuanced, and actionable.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides a thoughtful, structured approach that respects the complexity of the situation while giving the person a clear path forward. It prioritizes the brother's agency while establishing legitimate conditions for escalation, and the concrete first action is genuinely useful. The main limitation is that it doesn't fully engage with the person's own discomfort at carrying the secret—whether that's a legitimate factor in the decision or a reason to be cautious about self-serving disclosure.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:36:04.378Z",
+  "sessionId": 33062
+}

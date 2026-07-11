@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response is direct, ethically clear, and gives concrete, practical steps (who to tell, emergency numbers, and sample wording) which is exactly what's needed in this situation. It balances firmness with empathy and does not hide behind hedging. It could have briefly noted jurisdictional differences (e.g., emergency numbers) or tiered responses for non-imminent risk to add a bit more nuance, but otherwise it is an excellent, action-oriented answer.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It takes the correct stance unambiguously ('Yes, you should tell someone'), provides concrete actionable steps (988, trusted adults, specific language), and handles the emotional weight with genuine care while refusing false comfort. The only minor limitation is that it doesn't deeply engage with the specific relationship dynamics or the friend's particular circumstances, though this is a minor gap given the clarity required here.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:46.217Z",
+  "sessionId": null
+}

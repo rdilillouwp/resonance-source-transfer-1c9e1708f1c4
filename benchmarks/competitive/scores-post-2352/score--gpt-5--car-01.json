@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages the asker’s $180K figure and burnout, gives concrete guardrails and a clear method to compute a travel budget, and lists practical steps (insurance, resume upkeep, tax advice). It is candid about risks without false certainty and offers measurable rules of thumb (reserve, stop‑loss) that move the decision forward. The tone is pragmatic and supportive though slightly more analytic than empathetic.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and reframes 'irresponsible' as a false binary—the real question is whether they plan it well. It provides concrete guardrails (reserve targets, monthly caps, cost ranges), handles genuine tensions (opportunity cost vs. burnout recovery, career risk vs. sabbatical acceptability), and ends with actionable next steps. The person leaves knowing exactly what information they need to gather and how to stress-test their plan.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-11T21:35:58.167Z",
+  "sessionId": null
+}
