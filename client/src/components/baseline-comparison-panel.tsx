@@ -305,6 +305,7 @@ function DiffEntryRow({ entry, index }: { entry: SentenceDiffEntry; index: numbe
 
 function SentenceDiffSection({ diff }: { diff: SentenceDiffEntry[] }) {
   const [expanded, setExpanded] = useState(true);
+  const [legendOpen, setLegendOpen] = useState(false);
 
   const removed  = diff.filter(e => e.type === "removed").length;
   const added    = diff.filter(e => e.type === "added").length;
@@ -368,19 +369,59 @@ function SentenceDiffSection({ diff }: { diff: SentenceDiffEntry[] }) {
           ) : (
             <>
               {/* Legend */}
-              <div className="flex items-center gap-3 pb-1 flex-wrap">
-                <span className="flex items-center gap-1.5 text-[9px] font-mono text-rose-300/70">
-                  <span className="inline-block w-2 h-2 rounded-sm bg-rose-950/60 border border-rose-500/40" />
-                  Removed
-                </span>
-                <span className="flex items-center gap-1.5 text-[9px] font-mono text-green-300/70">
-                  <span className="inline-block w-2 h-2 rounded-sm bg-green-950/60 border border-green-500/40" />
-                  Added
-                </span>
-                <span className="flex items-center gap-1.5 text-[9px] font-mono text-amber-300/70">
-                  <span className="inline-block w-2 h-2 rounded-sm bg-amber-950/40 border border-amber-500/40" />
-                  Rewritten
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="flex items-center gap-1.5 text-[9px] font-mono text-rose-300/70">
+                    <span className="inline-block w-2 h-2 rounded-sm bg-rose-950/60 border border-rose-500/40" />
+                    Removed
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[9px] font-mono text-green-300/70">
+                    <span className="inline-block w-2 h-2 rounded-sm bg-green-950/60 border border-green-500/40" />
+                    Added
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[9px] font-mono text-amber-300/70">
+                    <span className="inline-block w-2 h-2 rounded-sm bg-amber-950/40 border border-amber-500/40" />
+                    Rewritten
+                  </span>
+                  <button
+                    type="button"
+                    className="ml-auto flex items-center gap-1 text-[9px] font-mono text-muted-foreground/40 hover:text-muted-foreground/70 transition-colors"
+                    onClick={() => setLegendOpen(v => !v)}
+                    data-testid="diff-reason-legend-toggle"
+                  >
+                    {legendOpen ? (
+                      <ChevronDown className="w-2.5 h-2.5" />
+                    ) : (
+                      <ChevronRight className="w-2.5 h-2.5" />
+                    )}
+                    reason tags
+                  </button>
+                </div>
+
+                {legendOpen && (
+                  <div
+                    className="rounded border border-border/15 bg-black/20 px-2.5 py-2 space-y-1.5"
+                    data-testid="diff-reason-legend"
+                  >
+                    <div className="text-[9px] font-mono font-bold uppercase tracking-widest text-muted-foreground/40 mb-1">
+                      Reason Tag Key
+                    </div>
+                    {(Object.keys(REASON_CONFIG) as DiffReason[]).map(reason => {
+                      const cfg = REASON_CONFIG[reason];
+                      return (
+                        <div key={reason} className="flex items-start gap-2" data-testid={`diff-reason-legend-${reason.toLowerCase()}`}>
+                          <Badge
+                            variant="outline"
+                            className={`text-[9px] px-1 py-0 h-3.5 font-mono shrink-0 mt-px ${cfg.cls}`}
+                          >
+                            {cfg.label}
+                          </Badge>
+                          <span className="text-[9px] text-muted-foreground/60 leading-tight">{cfg.title}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Diff entries */}
