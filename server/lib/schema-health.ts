@@ -100,6 +100,10 @@ const REQUIRED_TABLES = [
   "evidence_claims",
   "credibility_dimension_scores",
   "evidence_conflicts",
+  // Claim object pipeline (Task #2348: trustworthiness summary)
+  "claim_objects",
+  "credibility_scores",
+  "reasoning_weights",
   // Research
   "research_citations",
   // System evolution

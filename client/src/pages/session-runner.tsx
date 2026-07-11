@@ -16,13 +16,14 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail, Download, MoreHorizontal, Trash2, RotateCcw } from "lucide-react";
+import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail, Download, MoreHorizontal, Trash2, RotateCcw, ShieldCheck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
 import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
+import { TrustworthinessSummaryPanel } from "@/components/trustworthiness-summary-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
 import { AdaptiveMemoryPanel } from "@/components/adaptive-memory-panel";
 import { AdaptiveIntelligenceTelemetry } from "@/components/adaptive-intelligence-telemetry";
@@ -2535,6 +2536,27 @@ export default function SessionRunner() {
                   <CollapsibleContent>
                     <div className="p-4">
                       <EvidenceCredibilityPanel sessionId={sessionId} />
+                    </div>
+                  </CollapsibleContent>
+                </Card>
+              </Collapsible>
+
+              {/* Trustworthiness Summary */}
+              <Collapsible>
+                <Card className="glass-panel overflow-hidden border-violet-500/20" data-testid="card-trustworthiness-section">
+                  <CollapsibleTrigger className="w-full">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-violet-950/10">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-violet-400" />
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Trustworthiness Summary</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Claims, evidence, process signals, and outcome derived from persisted records</span>
+                      </div>
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="p-4">
+                      <TrustworthinessSummaryPanel sessionId={sessionId} />
                     </div>
                   </CollapsibleContent>
                 </Card>

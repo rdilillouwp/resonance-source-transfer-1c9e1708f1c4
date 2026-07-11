@@ -185,6 +185,7 @@ import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegr
 // `runtimeFeatureFlags.additiveCapabilityCompositionV1`; flag OFF leaves every
 // downstream call byte-identical (override/view resolve to undefined/null).
 import { readActiveCompositionView, activeFamiliesAllowedSetFromView, type PhaseFamily } from "./lib/runtime/decision-route-authority";
+import { buildTrustworthinessSummary } from "./lib/runtime/trustworthiness-summary";
 
 import type { Request, Response } from "express";
 import { OPENAI_MINI_MODEL } from "./lib/runtime/providers/model-defaults";
@@ -10781,6 +10782,44 @@ Rules:
     } catch (err: any) {
       console.error("[PUBLIC] Error computing objective scores:", err);
       res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // Task #2348: Session Trustworthiness Summary
+  // Returns a deterministic, LLM-free summary of the runtime signals generated for a session.
+  // Auth: same ownership model as /api/sessions/:id/objective-scores.
+  app.get("/api/sessions/:id/trustworthiness", async (req, res) => {
+    try {
+      const isAdmin = await checkAdminToken(req);
+      if (!isAdmin) {
+        if (!(await requireSessionToken(req, res))) return;
+      }
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      if (!session.publicationState && !session.terminalTruthSnapshot) {
+        return res.status(404).json({ message: "Summary not yet available — session has no completed terminal outcome" });
+      }
+
+      if (!isAdmin) {
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        const ownsViaInvite = !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+        const ownsViaUserSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+        if (!ownsViaInvite && !ownsViaUserSession) {
+          return res.status(404).json({ message: "Session not found" });
+        }
+      }
+
+      const summary = await buildTrustworthinessSummary(sessionId);
+      return res.json(summary);
+    } catch (err: any) {
+      logApiError(req, err, "trustworthiness-summary");
+      return res.status(500).json({ message: "Internal server error" });
     }
   });
 
