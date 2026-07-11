@@ -154,6 +154,18 @@ Competitor files already in `benchmarks/competitive/outputs/` — do NOT re-coll
 Judge A: gpt-5-mini (via BENCHMARK_JUDGE_MODEL). Judge B: claude-haiku-4-5 (hardcoded).
 Produces 21 score files (3 models × 7 fixtures).
 
+**Judge B key aliasing** — the scorer tries these three env var names in order:
+`ANTHROPIC_API_KEY` → `Anthropic_API` → `ANTHROPIC_API`. No special setup is needed
+as long as the key is present under any of those names. Pre-flight check:
+```
+node -e 'console.log(!!(process.env.ANTHROPIC_API_KEY || process.env.Anthropic_API || process.env.ANTHROPIC_API))'
+```
+If none is set, the scorer silently falls back to Judge A only and logs `[JUDGE-B] unavailable`.
+This is non-fatal — collection still succeeds — but the result is a single-judge run, not a
+dual-judge run. A single-judge result must be reported as degraded, never presented as a normal
+dual-judge result. After scoring, confirm Judge B actually fired by inspecting a score file for
+the Judge B verdict field.
+
 ### Step 3 — T2A collection (after Track 1 is fully out of the queue)
 
 ```
