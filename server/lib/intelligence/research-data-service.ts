@@ -49,12 +49,8 @@ function getCacheKey(api: string, query: string): string {
 function scoreRelevance(title: string, abstract: string | null, queryTerms: string[]): number {
   const text = `${title} ${abstract || ""}`.toLowerCase();
   let score = 0;
-  const behavioralKeywords = ["behavior", "behaviour", "emotional", "psychological", "cognitive", "engagement", "attention", "response", "perception", "motivation", "decision"];
   for (const term of queryTerms) {
     if (text.includes(term.toLowerCase())) score += 15;
-  }
-  for (const kw of behavioralKeywords) {
-    if (text.includes(kw)) score += 5;
   }
   if (abstract && abstract.length > 100) score += 10;
   return Math.min(100, score);
@@ -72,7 +68,7 @@ async function fetchWithTimeout(url: string, timeoutMs: number = 4000): Promise<
 
 async function querySemanticScholar(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("semantic_scholar", 10)) return [];
-  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " behavioral psychology");
+  const query = overrideQuery ?? terms.slice(0, 3).join(" ");
   const cacheKey = getCacheKey("semantic_scholar", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
@@ -101,7 +97,7 @@ async function querySemanticScholar(terms: string[], overrideQuery?: string): Pr
 
 async function queryOpenAlex(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("openalex", 10)) return [];
-  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " emotion behavior");
+  const query = overrideQuery ?? terms.slice(0, 3).join(" ");
   const cacheKey = getCacheKey("openalex", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
@@ -144,7 +140,7 @@ async function queryOpenAlex(terms: string[], overrideQuery?: string): Promise<R
 
 async function queryPubMed(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("pubmed", 3)) return [];
-  const baseQuery = overrideQuery ?? (terms.slice(0, 3).join("+") + " behavioral psychology");
+  const baseQuery = overrideQuery ?? terms.slice(0, 3).join("+");
   const cacheKey = getCacheKey("pubmed", baseQuery);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
@@ -186,7 +182,7 @@ async function queryPubMed(terms: string[], overrideQuery?: string): Promise<Res
 
 async function queryCrossRef(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("crossref", 10)) return [];
-  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " behavioral");
+  const query = overrideQuery ?? terms.slice(0, 3).join(" ");
   const cacheKey = getCacheKey("crossref", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
@@ -215,7 +211,7 @@ async function queryCrossRef(terms: string[], overrideQuery?: string): Promise<R
 
 async function queryPLOS(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("plos", 5)) return [];
-  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " behavior");
+  const query = overrideQuery ?? terms.slice(0, 3).join(" ");
   const cacheKey = getCacheKey("plos", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
@@ -275,10 +271,16 @@ export async function queryAcademicResearch(
   });
 
   deduped.sort((a, b) => b.relevanceScore - a.relevanceScore);
-  const topPapers = deduped.slice(0, 15);
+  // Lifecycle: retrieved → accepted (score >= 30) or rejected (score < 30) → injected (via markResearchCitationInjected)
+  const RELEVANCE_THRESHOLD = 30;
+  const MAX_ACCEPTED = 15;
+  const MAX_REJECTED = 8;
+  const candidatePapers = deduped.slice(0, MAX_ACCEPTED + MAX_REJECTED);
 
   const citations: ResearchCitation[] = [];
-  for (const paper of topPapers) {
+  let acceptedCount = 0;
+  for (const paper of candidatePapers) {
+    const isAccepted = paper.relevanceScore >= RELEVANCE_THRESHOLD && acceptedCount < MAX_ACCEPTED;
     try {
       const citation = await storage.createResearchCitation({
         sessionId,
@@ -290,8 +292,14 @@ export async function queryAcademicResearch(
         abstractExcerpt: paper.abstract,
         relevanceScore: paper.relevanceScore,
         queryTerms: uniqueTerms,
+        citationStatus: "retrieved",
       });
-      citations.push(citation);
+      const finalStatus = isAccepted ? "accepted" : "rejected";
+      await storage.updateResearchCitationStatus(citation.id, finalStatus);
+      if (isAccepted) {
+        citations.push({ ...citation, citationStatus: finalStatus });
+        acceptedCount++;
+      }
     } catch (e) {
       console.warn("[research-data] Citation build skipped:", e);
     }
@@ -359,9 +367,11 @@ export interface AcademicRetrievalResult {
 export async function queryAcademicResearchFromUserInput(
   userInput: string,
   sessionId: number,
+  missingDomains?: string[],
 ): Promise<AcademicRetrievalResult> {
   const terms = extractRetrievalTerms(userInput);
-  if (terms.length === 0) {
+  const hasMissingDomains = !!(missingDomains && missingDomains.length > 0);
+  if (terms.length === 0 && !hasMissingDomains) {
     return {
       citations: [],
       apiStatuses: { semanticScholar: "failed", openAlex: "failed", pubMed: "failed", crossRef: "failed", plos: "failed" },
@@ -369,8 +379,12 @@ export async function queryAcademicResearchFromUserInput(
     };
   }
 
-  const rawQuery = terms.slice(0, 4).join(" ");
-  const uniqueTerms = terms;
+  // When missingDomains are provided, derive query from those; otherwise use extracted terms.
+  // If terms is empty but missingDomains is present, use missingDomains as the scoring terms too.
+  const uniqueTerms = terms.length > 0 ? terms : missingDomains!.slice(0, 8);
+  const rawQuery = hasMissingDomains
+    ? missingDomains!.slice(0, 4).join(" ")
+    : terms.slice(0, 4).join(" ");
 
   const [semanticResults, openAlexResults, pubmedResults, crossrefResults, plosResults] = await Promise.allSettled([
     querySemanticScholar(uniqueTerms, rawQuery),
@@ -404,10 +418,16 @@ export async function queryAcademicResearchFromUserInput(
   });
 
   deduped.sort((a, b) => b.relevanceScore - a.relevanceScore);
-  const topPapers = deduped.slice(0, 8);
+  // Lifecycle: retrieved → accepted (score >= 30) or rejected (score < 30) → injected (via markResearchCitationInjected)
+  const RELEVANCE_THRESHOLD = 30;
+  const MAX_ACCEPTED = 8;
+  const MAX_REJECTED = 8;
+  const candidatePapers = deduped.slice(0, MAX_ACCEPTED + MAX_REJECTED);
 
   const citations: ResearchCitation[] = [];
-  for (const paper of topPapers) {
+  let acceptedCount = 0;
+  for (const paper of candidatePapers) {
+    const isAccepted = paper.relevanceScore >= RELEVANCE_THRESHOLD && acceptedCount < MAX_ACCEPTED;
     try {
       const citation = await storage.createResearchCitation({
         sessionId,
@@ -419,8 +439,14 @@ export async function queryAcademicResearchFromUserInput(
         abstractExcerpt: paper.abstract,
         relevanceScore: paper.relevanceScore,
         queryTerms: uniqueTerms,
+        citationStatus: "retrieved",
       });
-      citations.push(citation);
+      const finalStatus = isAccepted ? "accepted" : "rejected";
+      await storage.updateResearchCitationStatus(citation.id, finalStatus);
+      if (isAccepted) {
+        citations.push({ ...citation, citationStatus: finalStatus });
+        acceptedCount++;
+      }
     } catch (e) {
       console.warn("[research-data] General citation build skipped:", e);
     }

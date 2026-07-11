@@ -652,6 +652,20 @@
       "when": 1750636800000,
       "tag": "0088_reasoning_escalation_opt_in",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1752278400000,
+      "tag": "0089_research_citation_was_injected",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1752278400001,
+      "tag": "0090_research_citation_status",
+      "breakpoints": true
     }
   ]
 }

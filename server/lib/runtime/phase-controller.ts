@@ -10963,13 +10963,17 @@ async function advanceSessionInner(
       const _retrievalCogAI = (_retrievalSnap?.adaptiveIntelligence as Record<string, unknown>) || {};
       const _retrievalCogResult = _retrievalCogAI.cognitiveModelingResult as Record<string, unknown> | undefined;
       const _retrievalProblemModel = (_retrievalCogResult?.problemModel as ProblemModel | undefined) ?? null;
-      const _promptClass = detectExternalEvidenceRequirement(userInput, _retrievalProblemModel).prompt_class;
+      // Resolve lockedRouteFamily: prefer adaptiveIntelligence field over session column
+      const _retrievalLockedFamily = (_retrievalCogAI.lockedRouteFamily as string | null) ?? (_retrievalSnap?.routeFamily as string | null) ?? null;
+      const _requirement = detectExternalEvidenceRequirement(userInput, _retrievalProblemModel, _retrievalLockedFamily);
+      const _promptClass = _requirement.prompt_class;
 
-      if (_promptClass === "empirical" || _promptClass === "mixed") {
+      if (_requirement.required === true) {
         const _t0Retrieval = Date.now();
         console.log(`[RETRIEVAL] Session ${sessionId}: triggering real-time grounding (promptClass=${_promptClass})`);
 
         const _ACADEMIC_TIMEOUT_MS = 5000;
+        const _retrievalMissingDomains = _requirement.missing_evidence_domains;
 
         const [_exaSettled, _academicSettled] = await Promise.allSettled([
           // Exa: BYOK via EXA_API_KEY; gracefully skipped when key absent.
@@ -10982,7 +10986,7 @@ async function advanceSessionInner(
           Promise.race([
             (async () => {
               const { queryAcademicResearchFromUserInput } = await import("../intelligence/research-data-service");
-              return queryAcademicResearchFromUserInput(userInput, sessionId);
+              return queryAcademicResearchFromUserInput(userInput, sessionId, _retrievalMissingDomains);
             })(),
             new Promise<never>((_, reject) =>
               setTimeout(() => reject(new Error("Academic retrieval timeout (5s)")), _ACADEMIC_TIMEOUT_MS)
@@ -11008,6 +11012,7 @@ async function advanceSessionInner(
         }
 
         // Academic block
+        const _injectedCitationIds: number[] = [];
         if (_academicCitations.length > 0 && _totalChars < _MAX_COMBINED_CHARS) {
           const _academicLines: string[] = [`[ACADEMIC SOURCES — retrieved ${new Date().toISOString()}]`];
           let _academicChars = _academicLines[0].length;
@@ -11022,12 +11027,22 @@ async function advanceSessionInner(
             if (_academicChars + _entry.length > _ACADEMIC_MAX) break;
             _academicLines.push(_entry);
             _academicChars += _entry.length;
+            _injectedCitationIds.push(cit.id);
           }
           if (_academicLines.length > 1) {
             const _academicBlock = _academicLines.join("\n");
             _blocks.push(_academicBlock);
             _totalChars += _academicBlock.length;
           }
+        }
+        // Mark injected citations — truly fire-and-forget: wrap each call in
+        // Promise.resolve().then() so even a sync throw cannot propagate up.
+        if (_injectedCitationIds.length > 0) {
+          Promise.allSettled(
+            _injectedCitationIds.map(id =>
+              Promise.resolve().then(() => storage.markResearchCitationInjected(id))
+            )
+          ).catch(() => {});
         }
 
         if (_blocks.length > 0) {
@@ -11071,7 +11086,7 @@ async function advanceSessionInner(
 
         console.log(`[RETRIEVAL] Session ${sessionId}: grounding complete in ${_retrievalDurationMs}ms — exaSources=${_exaResult?.sources?.length ?? 0}, academicCitations=${_academicCitations.length}, injectedChars=${_totalChars}`);
       } else {
-        console.log(`[RETRIEVAL] Session ${sessionId}: skipping grounding (promptClass=${_promptClass} — not empirical/mixed)`);
+        console.log(`[RETRIEVAL] Session ${sessionId}: skipping grounding (promptClass=${_promptClass}, required=false)`);
       }
       } // end: not-express branch
     } catch (_retrievalErr) {

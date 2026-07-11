@@ -964,6 +964,8 @@ export const researchCitations = pgTable("research_citations", {
   abstractExcerpt: text("abstract_excerpt"),
   relevanceScore: integer("relevance_score").notNull().default(0),
   queryTerms: text("query_terms").array().notNull().default(sql`'{}'::text[]`),
+  wasInjected: boolean("was_injected").notNull().default(false),
+  citationStatus: text("citation_status").notNull().default("accepted"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

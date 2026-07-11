@@ -54,13 +54,19 @@ vi.mock("../../server/lib/runtime/feature-flags", () => ({
 
 let _promptClass = "empirical";
 
+const MOCK_EXEMPT_FAMILIES = new Set(["personal_advisory_reflection", "psychology"]);
+
 vi.mock("../../server/lib/runtime/evidence-grounding", () => ({
-  detectExternalEvidenceRequirement: vi.fn().mockImplementation(() => ({
-    prompt_class: _promptClass,
-    requires_external_evidence: _promptClass === "empirical" || _promptClass === "mixed",
-    missing_domains: [],
-    reasons: [],
-  })),
+  detectExternalEvidenceRequirement: vi.fn().mockImplementation(
+    (_input: string, _model: unknown, lockedRouteFamily?: string | null) => ({
+      prompt_class: _promptClass,
+      required:
+        (_promptClass === "empirical" || _promptClass === "mixed") &&
+        !MOCK_EXEMPT_FAMILIES.has(lockedRouteFamily ?? ""),
+      missing_evidence_domains: [],
+      reasons: [],
+    }),
+  ),
   runFullEvidenceGrounding: vi.fn().mockReturnValue({
     claimRegistry: {
       claims: [],
@@ -190,6 +196,7 @@ vi.mock("../../server/storage", () => ({
     createResearchCitation: vi.fn().mockImplementation((data: Record<string, unknown>) =>
       Promise.resolve({ id: Math.floor(Math.random() * 10000), ...data })
     ),
+    markResearchCitationInjected: vi.fn().mockResolvedValue(undefined),
   tryClaimFinalization: vi.fn(async () => true),
     clearFinalizationClaim: vi.fn(async () => {}),
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
@@ -661,6 +668,28 @@ describe("Task #1712 — real-time grounding injection", () => {
         expect.arrayContaining(["semanticScholar", "openAlex", "pubMed", "crossRef", "plos"]),
       );
     }
+  });
+
+  // ── R9: exempt route family suppresses retrieval even for empirical prompt ─────
+  // Requirement #2: advisory/reflective sessions (lockedRouteFamily in
+  // EXTERNAL_EVIDENCE_EXEMPT_FAMILIES) must NOT trigger retrieval regardless of
+  // promptClass, so personal context is never contaminated with academic papers.
+
+  it("R9: no retrieval when lockedRouteFamily is in the exempt set, even when prompt_class is empirical", async () => {
+    getCachedSessionStub.mockResolvedValue(
+      buildMockSession({ adaptiveIntelligence: { lockedRouteFamily: "personal_advisory_reflection" } }),
+    );
+
+    await advanceSession(
+      SESSION_ID,
+      MOCK_PROTOCOL as Parameters<typeof advanceSession>[1],
+      "What does research say about grief recovery timelines?",
+      "openai",
+    ).catch(() => {});
+
+    expect(groundingAuditCalls()).toHaveLength(0);
+    expect(runExaRetrievalStub).not.toHaveBeenCalled();
+    expect(queryAcademicResearchStub).not.toHaveBeenCalled();
   });
 
   // ── R8: Exa skip is non-fatal — audit event always emitted ───────────────────

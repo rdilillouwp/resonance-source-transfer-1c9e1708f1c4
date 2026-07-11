@@ -19,7 +19,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5050,
+    "line": 5052,
     "column": 26,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
@@ -28,7 +28,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5050,
+    "line": 5052,
     "column": 40,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
@@ -37,7 +37,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5057,
+    "line": 5059,
     "column": 21,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, \"test_mode\"),",
@@ -46,7 +46,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5221,
+    "line": 5223,
     "column": 25,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, profile),",
@@ -55,7 +55,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5267,
+    "line": 5269,
     "column": 43,
     "name": "routeProfile",
     "context": "const catId = at?.categoryId ?? row.routeProfile;",

@@ -903,6 +903,8 @@ export interface IStorage {
   getBehavioralEventsBySession(sessionId: number): Promise<BehavioralEvent[]>;
 
   createResearchCitation(data: InsertResearchCitation): Promise<ResearchCitation>;
+  updateResearchCitationStatus(citationId: number, status: string): Promise<void>;
+  markResearchCitationInjected(citationId: number): Promise<void>;
   getResearchCitationsBySession(sessionId: number): Promise<ResearchCitation[]>;
   getRecentResearchCitations(limit?: number): Promise<ResearchCitation[]>;
 
@@ -5929,6 +5931,18 @@ export class DatabaseStorage implements IStorage {
   async createResearchCitation(data: InsertResearchCitation): Promise<ResearchCitation> {
     const [row] = await db.insert(researchCitations).values(data).returning();
     return row;
+  }
+
+  async updateResearchCitationStatus(citationId: number, status: string): Promise<void> {
+    await db.update(researchCitations)
+      .set({ citationStatus: status })
+      .where(eq(researchCitations.id, citationId));
+  }
+
+  async markResearchCitationInjected(citationId: number): Promise<void> {
+    await db.update(researchCitations)
+      .set({ wasInjected: true, citationStatus: "injected" })
+      .where(eq(researchCitations.id, citationId));
   }
 
   async getResearchCitationsBySession(sessionId: number): Promise<ResearchCitation[]> {

@@ -419,8 +419,9 @@ export function detectExternalEvidenceRequirement(
   const missingDomains: string[] = [];
   const reasons: string[] = [];
 
-  if (lockedRouteFamily && EXTERNAL_EVIDENCE_EXEMPT_FAMILIES.has(lockedRouteFamily)) {
-    reasons.push(`locked route family "${lockedRouteFamily}" is internal/reflective — external evidence requirement de-weighted`);
+  const isExemptFamily = !!(lockedRouteFamily && EXTERNAL_EVIDENCE_EXEMPT_FAMILIES.has(lockedRouteFamily));
+  if (isExemptFamily) {
+    reasons.push(`locked route family "${lockedRouteFamily}" is internal/reflective — external evidence requirement suppressed`);
   }
 
   if (problemModel) {
@@ -471,13 +472,13 @@ export function detectExternalEvidenceRequirement(
   } else if (INTERNAL_HYPOTHETICAL_PATTERNS.some(p => p.test(userInput))) {
     promptClass = "hypothetical";
   } else {
-    promptClass = "mixed";
+    promptClass = "internal";
   }
 
-  const required = (
+  const required = !isExemptFamily && (
     promptClass === "empirical" ||
     (promptClass === "mixed" && realWorldSignals >= 2) ||
-    missingDomains.length >= 2 ||
+    (missingDomains.length >= 2 && promptClass !== "internal" && promptClass !== "subjective" && promptClass !== "hypothetical") ||
     (reasons.length >= 2 && promptClass !== "subjective" && promptClass !== "internal" && promptClass !== "hypothetical")
   );
 
