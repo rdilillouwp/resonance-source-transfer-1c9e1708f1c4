@@ -325,7 +325,7 @@
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
-    "line": 481,
+    "line": 579,
     "column": 116,
     "name": "routeProfile",
     "context": "let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./dee",
@@ -334,7 +334,7 @@
   },
   {
     "file": "server/lib/runtime/retry-manager.ts",
-    "line": 783,
+    "line": 881,
     "column": 116,
     "name": "routeProfile",
     "context": "currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./deep-shield\")",

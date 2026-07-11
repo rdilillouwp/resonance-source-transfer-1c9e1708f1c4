@@ -1,0 +1,94 @@
+This review found real plan defects before they became code defects. The next move is to correct #2345 immediately while it is still in progress, then revise #2346 before it starts.
+
+Send this to Replit:
+
+Apply the following corrections to the active task plans and implementation. Do not broaden scope.
+
+Task #2345 — required corrections before completion
+
+1. Convert only the four provider-dispatch call sites in retry-manager.ts.
+    Convert the callModel() sites currently around lines 935, 1005, 1172, and 1257 to the lazy factory form:
+
+withCallTimeout(
+  signal => callModel({ ...options, signal }),
+  PHASE_CALL_TIMEOUT_MS,
+  phase.id,
+  ctx.signal,
+)
+
+    Do not convert the phase-executor.ts wrapper around executeWithRetry(). That timeout wraps the entire retry loop and is a separate event-loop/backstop timeout, not an individual provider dispatch. Leave its signature and behavior unchanged and document this exemption in the completion report.
+2. Update PhaseTimeoutError.
+    Add an optional third parameter:
+
+options?: ErrorOptions
+
+    Pass it to super(message, options) so timeout conversion can preserve the provider abort error as cause.
+3. Guarantee abort settlement before throwing or retrying.
+    It is not enough to abort the signal and let Promise.race() return.
+    The implementation must:
+    * create the provider promise through the lazy factory;
+    * retain a reference to that running promise;
+    * abort it when the phase timeout fires;
+    * await that provider promise until it settles;
+    * only then throw PhaseTimeoutError.
+    No retry may begin while the previous provider request is still alive.
+    Do not implement this as a pre-started promise passed into Promise.race(). The signal must exist before callModel() begins.
+4. Classify cancellation by source, not by error name.
+    Compose the timeout signal and ctx.signal.
+    * If the phase timeout controller fired, surface PhaseTimeoutError.
+    * If ctx.signal fired, preserve the upstream cancellation semantics.
+    * Do not classify every AbortError as a timeout.
+    * Do not permit a timeout-generated abort to enter the retryable network-error path.
+5. Use coalescing Option A and document it.
+    No subscriber-isolation rewrite is required because:
+    * execution is sequential within a phase attempt;
+    * the fingerprint includes the attempt number;
+    * coalescing keys are session-scoped;
+    * therefore the timed-out request is the sole owner of its in-flight entry.
+    Record that reasoning in the completion report. Do not modify the coalescer.
+6. Leave the BYOK sidecar unchanged.
+    It uses its own AbortSignal.timeout() fetch path and does not share withCallTimeout.
+7. Tests must prove behavior, not merely error output.
+    Add deterministic tests proving:
+    * the adapter receives an AbortSignal;
+    * the signal becomes aborted when the timeout fires;
+    * the provider promise settles before PhaseTimeoutError is emitted or another retry starts;
+    * timeout cancellation and upstream cancellation produce distinguishable error types;
+    * the concurrency slot is released exactly once;
+    * no duplicate terminal-state transition occurs;
+    * a mocked in-flight transport observes signal.aborted === true, proving the HTTP-abort path was reached rather than only winning a Promise.race().
+    Use fake timers and controlled promises. Do not use flaky wall-clock timing.
+
+Task #2346 — revise before moving it to IN_PROGRESS
+
+1. Remove the claim that #2345 produces a ConcurrencyLease. It does not. #2346 defines that interface itself.
+    The true sequencing dependency is that #2345 must first establish provider-settlement-before-slot-release behavior so #2346 can safely change scheduler and release mechanics.
+2. Implement the starvation clamp using:
+
+Math.max(effectivePriority, WorkloadClass.SYNTHESIS)
+
+    Because lower numbers represent higher priority, entries may age up to priority 1 but never numerically below 1.
+3. Define the anonymous-session policy explicitly.
+    Use a shared 'anonymous' accounting bucket for entries with no sessionId. Anonymous work must count toward global concurrency but must not allow unlimited bypass of per-session fairness.
+4. Update both synthesis call sites in final-answer-synthesizer.ts, not just one.
+5. Include batch and bypass-token paths in per-session active accounting. partialAcquireBatch, runWithPartialBatchReservation, and tryAcquireBatchToken must not silently evade the session cap or produce incorrect statistics.
+6. Keep session-state transitions out of concurrency-throttle.ts.
+    The throttle may throw a typed QueueTimeoutError, but caller-owned code must perform markSessionFailedRecoverable, exactly once.
+
+Required completion response
+
+Return:
+
+1. the exact files and lines changed;
+2. confirmation that all seven #2345 requirements above are implemented;
+3. focused test names and results;
+4. npx tsc --noEmit result;
+5. the runtime transport-abort proof;
+6. confirmation that the phase-executor.ts backstop and BYOK sidecar were deliberately left unchanged;
+7. the corrected #2346 plan, but do not begin #2346 until #2345 has passed review and merged.
+
+Do not mark #2345 complete merely because a timeout error is thrown. Completion requires proof that the underlying provider operation was aborted and settled before control returned to the retry loop.
+
+The most important defect is DEF-2345-3. A signal can be correctly aborted while the old provider promise is still running. If the implementation throws immediately and starts a retry, you still get overlapping calls, duplicate costs, slot pressure, and possible late state mutation. That settlement guarantee is the core of the task—not just adding AbortSignal.
+
+One correction to the review itself: for the transport-level test, checking only signal.aborted === true proves signal propagation, but not necessarily that an actual HTTP implementation honored it. A strong unit test should use a mock transport that rejects or records cancellation specifically in response to the signal’s abort event. Then an adapter-level integration test should prove that the provider SDK or fetch layer receives that signal. That gives you both architectural proof and transport-boundary proof.

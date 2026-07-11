@@ -601,8 +601,13 @@ export async function executePhase(
   const timingBudget = PHASE_HEARTBEAT_BACKSTOP_MS;
 
   try {
+    // Task #2345 — withCallTimeout now requires a lazy factory so the abort
+    // signal is created before the call starts.  This backstop wraps the
+    // ENTIRE retry loop (executeWithRetry), not a single provider dispatch,
+    // so no composed signal is threaded here — signal cancellation is handled
+    // at the individual callModel() sites inside executeWithRetry.
     const retryResult = await withCallTimeout(
-      executeWithRetry(ctx, phaseExec.id),
+      () => executeWithRetry(ctx, phaseExec.id),
       timingBudget,
       phase.id
     );

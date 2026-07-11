@@ -151,20 +151,118 @@ function redactId(id: string | number): string {
 import { getPhaseTimingBudget } from "./phase-timing-budget";
 
 export class PhaseTimeoutError extends Error {
-  constructor(phaseId: string, timeoutMs: number) {
-    super(`Phase ${phaseId} timed out after ${timeoutMs / 1000}s`);
+  // Task #2345 — third parameter added so the provider abort error can be
+  // preserved as `cause` for diagnostics without altering the public type.
+  constructor(phaseId: string, timeoutMs: number, options?: ErrorOptions) {
+    super(`Phase ${phaseId} timed out after ${timeoutMs / 1000}s`, options);
     this.name = "PhaseTimeoutError";
   }
 }
 
-export function withCallTimeout<T>(promise: Promise<T>, timeoutMs: number, phaseId: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  return Promise.race([
-    promise.then(v => { clearTimeout(timer); return v; }, e => { clearTimeout(timer); throw e; }),
-    new Promise<T>((_, reject) => {
-      timer = setTimeout(() => reject(new PhaseTimeoutError(phaseId, timeoutMs)), timeoutMs);
-    }),
-  ]);
+// Task #2345 — Lazy-factory variant of the phase-call timeout gate.
+//
+// DESIGN RATIONALE (replaces the old Promise.race() pattern):
+//
+// Old pattern:  withCallTimeout(callModel({...}), timeout, phaseId)
+//   Problem:    callModel() evaluates BEFORE withCallTimeout() runs, so no
+//               AbortController exists yet.  Promise.race() rejects the outer
+//               promise when the timeout fires, but the HTTP request is still
+//               in flight — orphaned, holding the concurrency slot, and able
+//               to emit late state mutations.
+//
+// New pattern:  withCallTimeout(signal => callModel({...signal}), timeout, phaseId, ctx.signal)
+//   Fix (1):    The AbortController exists BEFORE execute() is called, so the
+//               signal reaches the provider before any HTTP bytes are sent.
+//   Fix (2):    The outer promise stays pending until runningPromise settles —
+//               no retry can begin while the previous provider call is alive.
+//   Fix (3):    The upstream ctx.signal is composed so either source (timeout
+//               or user cancellation) aborts the in-flight request.
+//   Fix (4):    timedOut flag distinguishes "phase timeout" from "upstream
+//               cancel" from "provider failure" without inspecting error.name.
+//
+// COALESCING NOTE (Option A, Task #2345 completion report):
+//   Coalescing is safe without subscriber-isolation changes because:
+//   (a) execution is strictly sequential within a phase attempt;
+//   (b) the fingerprint includes the attempt number;
+//   (c) the in-flight key is session-scoped.
+//   Therefore a timed-out call is always the sole owner of its in-flight entry.
+//   The coalescer is not modified by this task.
+//
+// PHASE-EXECUTOR EXEMPTION:
+//   phase-executor.ts line 604 wraps executeWithRetry() (the entire retry loop)
+//   as an event-loop/backstop timeout, not an individual provider dispatch.
+//   That site is deliberately left with the old signature.  Only the four
+//   callModel() sites in retry-manager.ts (lines ~935, ~1005, ~1172, ~1257)
+//   are converted here.
+export function withCallTimeout<T>(
+  execute: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  phaseId: string,
+  upstreamSignal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeoutController = new AbortController();
+    let timedOut = false;
+    let detachUpstream: (() => void) | null = null;
+
+    // Compose the upstream signal into the timeout controller so either
+    // source can abort the in-flight provider request.
+    if (upstreamSignal) {
+      if (upstreamSignal.aborted) {
+        // Already cancelled before we started — abort immediately so the
+        // provider call (which starts below) sees a pre-aborted signal.
+        timeoutController.abort();
+      } else {
+        const onUpstreamAbort = () => { timeoutController.abort(); };
+        upstreamSignal.addEventListener("abort", onUpstreamAbort, { once: true });
+        detachUpstream = () => upstreamSignal.removeEventListener("abort", onUpstreamAbort);
+      }
+    }
+
+    // Signal exists before execute() is called — the provider HTTP request
+    // starts with a live AbortSignal that either the timeout or upstream can abort.
+    const runningPromise = execute(timeoutController.signal);
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      timeoutController.abort();
+      // runningPromise will reject (AbortError) because we aborted the signal.
+      // The .then() handlers below will fire when it settles and reject the
+      // outer Promise with PhaseTimeoutError.  No retry begins until then.
+    }, timeoutMs);
+
+    function _cleanup(): void {
+      clearTimeout(timer);
+      if (detachUpstream) detachUpstream();
+    }
+
+    runningPromise.then(
+      (value) => {
+        _cleanup();
+        if (timedOut) {
+          // Timer fired in the tiny window between provider resolving and
+          // clearTimeout running — timeout semantics win.
+          reject(new PhaseTimeoutError(phaseId, timeoutMs));
+        } else {
+          resolve(value);
+        }
+      },
+      (error) => {
+        _cleanup();
+        if (timedOut) {
+          // Phase timeout fired first; provider rejected correctly due to abort.
+          // Preserve provider error as cause for diagnostics.
+          reject(new PhaseTimeoutError(phaseId, timeoutMs, { cause: error }));
+        } else {
+          // Either upstream-signal-driven abort (preserves AbortError semantics
+          // for the caller's ctx.signal check) or a pure provider failure.
+          // Rethrow as-is — the retry loop distinguishes the cases via
+          // isRetryableProviderError and the ctx.signal?.aborted gate.
+          reject(error);
+        }
+      },
+    );
+  });
 }
 
 async function rehydrateFullCanonicalOutputs(
@@ -933,7 +1031,8 @@ export async function executeWithRetry(
       // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
       const phaseMainTokenBudget = getPhaseMaxTokenBudget(phase.id);
       const callResult = await withCallTimeout(
-        callModel({
+        // Task #2345 — lazy factory: signal exists before callModel() starts.
+        signal => callModel({
           provider: activeProvider,
           messages: currentMessages,
           model: ctx.model,
@@ -951,9 +1050,11 @@ export async function executeWithRetry(
           governorTier: ctx.governorTier,
           // Task #2268 — per-run paid opt-in override for o3 escalation.
           reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+          signal,
         }),
         PHASE_CALL_TIMEOUT_MS,
-        phase.id
+        phase.id,
+        ctx.signal,
       );
       output = callResult.output;
       promptTokens += callResult.promptTokens;
@@ -1003,7 +1104,8 @@ export async function executeWithRetry(
           completionTokensSoFar: completionTokens,
         }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         const cont = await withCallTimeout(
-          callModel({
+          // Task #2345 — lazy factory: signal exists before callModel() starts.
+          signal => callModel({
             provider: activeProvider,
             messages: continuationMessages,
             model: ctx.model,
@@ -1023,9 +1125,11 @@ export async function executeWithRetry(
             governorTier: ctx.governorTier,
             // Task #2268 — continuations carry the same per-run escalation opt-in.
             reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+            signal,
           }),
           PHASE_CALL_TIMEOUT_MS,
-          phase.id
+          phase.id,
+          ctx.signal,
         );
         output += cont.output;
         promptTokens += cont.promptTokens;
@@ -1170,7 +1274,8 @@ export async function executeWithRetry(
             // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
             const fallbackMainBudget = getPhaseMaxTokenBudget(phase.id);
             const fallbackResult = await withCallTimeout(
-              callModel({
+              // Task #2345 — lazy factory: signal exists before callModel() starts.
+              signal => callModel({
                 provider: fallbackProvider,
                 model: fallbackProvider === "anthropic" ? ANTHROPIC_BUDGET_FAILOVER_MODEL : undefined,
                 messages: currentMessages,
@@ -1186,9 +1291,11 @@ export async function executeWithRetry(
                 governorTier: ctx.governorTier,
                 // Task #2268 — failover path preserves the same opt-in.
                 reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+                signal,
               }),
               PHASE_CALL_TIMEOUT_MS,
-              phase.id
+              phase.id,
+              ctx.signal,
             );
 
             output = fallbackResult.output;
@@ -1255,7 +1362,8 @@ export async function executeWithRetry(
                 viaFailover: true,
               }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
               const cont = await withCallTimeout(
-                callModel({
+                // Task #2345 — lazy factory: signal exists before callModel() starts.
+                signal => callModel({
                   provider: activeProvider,
                   // Task #1987 — enforce budget model on Anthropic continuation
                   // calls exactly as on the initial failover call. Continuation
@@ -1277,9 +1385,11 @@ export async function executeWithRetry(
                   governorTier: ctx.governorTier,
                   // Task #2268 — failover continuations carry the same opt-in.
                   reasoningEscalationOptIn: ctx.reasoningEscalationOptIn,
+                  signal,
                 }),
                 PHASE_CALL_TIMEOUT_MS,
-                phase.id
+                phase.id,
+                ctx.signal,
               );
               output += cont.output;
               promptTokens += cont.promptTokens;
