@@ -145,14 +145,23 @@ Before touching any state file (`.local/bench-state.json`, `.local/t2a-state.jso
 
 ## Track 1 — Full Procedure
 
-### Pre-run checklist — all 3 required before any command
+### Pre-run checklist — all 4 required before any command
 
-**Step 1: Update `OUTPUT_DIR` in `.local/bench-runner.mjs` (line 16)**
+**Step 1: Update `OUTPUT_DIR` in `.local/bench-runner.mjs` (line 20)**
 
-Must be a fresh directory name. If it already contains resonance output files, `create` silently skips all fixtures and you get zero new sessions.
+Must be a fresh directory name. If it already contains resonance output files, `create` silently skips all fixtures and you get zero new sessions. Use `sed` — do not edit by hand:
 
-```js
-const OUTPUT_DIR = "benchmarks/competitive/outputs-<task-label>";
+```bash
+sed -i 's|"benchmarks/competitive/outputs-[^"]*"|"benchmarks/competitive/outputs-<task-label>"|' .local/bench-runner.mjs
+grep "OUTPUT_DIR" .local/bench-runner.mjs   # verify the change landed
+```
+
+Also update `commit_hash` and `model_version` (~line 379 in the same file):
+
+```bash
+sed -i 's|commit_hash: "post-[^"]*"|commit_hash: "post-NNNN"|g' .local/bench-runner.mjs
+sed -i 's|model_version: "post-[^"]*"|model_version: "post-NNNN"|g' .local/bench-runner.mjs
+grep -E "commit_hash|model_version" .local/bench-runner.mjs   # verify
 ```
 
 **Step 2: Clear stale state**
@@ -168,6 +177,10 @@ echo '{"sessions":[]}' > .local/bench-state.json
 ```bash
 mkdir -p benchmarks/competitive/outputs-<task-label>
 ```
+
+**Step 4: Confirm BATCH_SIZE=3 governs this run**
+
+Track 1 uses `BATCH_SIZE=3` (set at the top of `bench-runner.mjs`). The runner dispatches at most 3 fixtures per `create` call. With 7 fixtures this means **three separate `create` calls** — the procedure below reflects this.
 
 ---
 
@@ -218,19 +231,27 @@ Verified from `bench-runner.mjs` source (lines 196–302):
 
 ### Collection commands
 
+**Track 1 dispatches in 3 batches of at most 3 fixtures each.** The runner enforces this with a concurrency guard that refuses to dispatch while any sessions are `in_progress`. With 7 fixtures, three `create` calls are required. If `create` is called too early it prints `[GUARD] N session(s) still in_progress — run 'poll' to drain them before creating more.` — this is expected behavior, not an error.
+
 ```bash
 export VALIDATION_BYPASS_TOKEN=$VALIDATION_BYPASS_TOKEN
 
-# Step 1: create all 7 sessions — run ONCE
+# ── Batch 1: dispatch fixtures 1-3 ────────────────────────────────────
 node .local/bench-runner.mjs create
+# Poll until batch 1 is drained. Each poll call takes 2-3 seconds.
+# Do NOT use a single long sleep — bash tool has a ~120s ceiling.
+# Use: sleep 90 && node .local/bench-runner.mjs poll  (repeat as needed)
+node .local/bench-runner.mjs poll
+# (sleep 90, then poll again — until all 3 in this batch reach terminal state)
 
-# Step 2: poll — repeat until "All done!"
-# bash tool has ~2 minute ceiling; sessions take 8-20+ minutes
-# Run poll, let it return, wait 2-3 minutes, run again
+# ── Batch 2: dispatch fixtures 4-6 (only after batch 1 fully drained) ─
+node .local/bench-runner.mjs create
+# Poll until batch 2 is drained (same cadence)
+
+# ── Batch 3: dispatch fixture 7 ───────────────────────────────────────
+node .local/bench-runner.mjs create
+# Poll until "All done! Run scoring next."
 node .local/bench-runner.mjs poll
-# (wait 2-3 minutes)
-node .local/bench-runner.mjs poll
-# ... until output says "All done! Run scoring next."
 
 # Check state anytime
 node .local/bench-runner.mjs status
@@ -481,6 +502,8 @@ Valid and current. Do not re-collect unless explicitly asked, or unless a specif
 ❌ **Running benchmark as a mid-task verification step** — benchmarks are not unit tests; mid-task benchmarking produces noise.
 
 ❌ **Not updating `OUTPUT_DIR` before collection** — stale dir causes runner to silently skip all fixtures.
+
+❌ **Calling `bench-runner.mjs create` once for all 7 Track 1 fixtures** — the runner's `BATCH_SIZE=3` guard means only 3 fixtures are dispatched per `create` call. Calling `create` again while sessions are `in_progress` triggers the `[GUARD]` message and dispatches nothing. The correct sequence is: `create` → poll until drained → `create` → poll → `create` → poll. Three calls total for 7 fixtures.
 
 ❌ **Assuming `report.ts` has an `ALL_MODELS` constant** — it does not. Models are auto-discovered from score files. No code change needed.
 

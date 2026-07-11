@@ -76,28 +76,56 @@ Example: `outputs-post-2147`, `scores-post-2147`, `track2/task-2147/t2a`.
 ### Pre-run checklist (ALL required before any command)
 
 ```
-# 1. Update OUTPUT_DIR in .local/bench-runner.mjs line 16
-const OUTPUT_DIR = "benchmarks/competitive/outputs-post-NNNN";
+# 1. Update OUTPUT_DIR in .local/bench-runner.mjs (line 20) — exact sed command:
+sed -i 's|"benchmarks/competitive/outputs-[^"]*"|"benchmarks/competitive/outputs-post-NNNN"|' .local/bench-runner.mjs
+grep "OUTPUT_DIR" .local/bench-runner.mjs   # verify
 
-# 2. Update OUTPUT_BASE in .local/t2a-runner.mjs line 25
-const OUTPUT_BASE = "benchmarks/competitive/track2/task-NNNN/t2a";
+# 2. Update commit_hash and model_version in bench-runner.mjs (around line 379):
+sed -i 's|commit_hash: "post-[^"]*"|commit_hash: "post-NNNN"|g' .local/bench-runner.mjs
+sed -i 's|model_version: "post-[^"]*"|model_version: "post-NNNN"|g' .local/bench-runner.mjs
+grep -E "commit_hash|model_version" .local/bench-runner.mjs   # verify
 
-# 3. Clear stale state files
+# 3. Update OUTPUT_BASE in .local/t2a-runner.mjs (line 25):
+sed -i 's|"benchmarks/competitive/track2/task-[^"]*"|"benchmarks/competitive/track2/task-NNNN/t2a"|' .local/t2a-runner.mjs
+grep "OUTPUT_BASE" .local/t2a-runner.mjs   # verify
+
+# 4. Clear stale state files
 echo '{"sessions":[]}' > .local/bench-state.json
 echo '{"sessions":[]}' > .local/t2a-state.json
 
-# 4. Pre-create Track 1 output dir (bench-runner does NOT auto-create; t2a-runner DOES)
+# 5. Pre-create Track 1 output dir (bench-runner does NOT auto-create; t2a-runner DOES)
 mkdir -p benchmarks/competitive/outputs-post-NNNN
 
-# 5. Export VALIDATION_BYPASS_TOKEN
+# 6. Export VALIDATION_BYPASS_TOKEN
 export VALIDATION_BYPASS_TOKEN=$VALIDATION_BYPASS_TOKEN
 ```
 
 ### Step 1 — Track 1 collection (run to completion before starting T2A)
 
+**Track 1 uses BATCH_SIZE=3** (hardcoded in bench-runner.mjs). The runner dispatches at most 3 fixtures per `create` call and refuses to dispatch more while any sessions are `in_progress`. With 7 fixtures, three `create` calls are required: batch 1 (3) → poll until drained → batch 2 (3) → poll until drained → batch 3 (1) → poll until "All done!".
+
+Contrast with T2A, which dispatches all 15 sessions in a single `create` call.
+
 ```
+# Batch 1: dispatch fixtures 1-3
 node .local/bench-runner.mjs create
-# then poll — repeat every 2-3 min until "All done!"
+# Poll until all 3 are done — repeat as needed (each call takes 2-3 seconds):
+#   sleep 90 && node .local/bench-runner.mjs poll
+# Do NOT use a single long sleep; bash tool has a ~120s ceiling
+
+# If create is called while sessions are still in_progress the runner prints:
+#   [GUARD] N session(s) still in_progress — run 'poll' to drain them before creating more.
+# This is expected behavior — poll until drained, then run create again.
+
+# Batch 2: dispatch fixtures 4-6 (after batch 1 is fully drained)
+node .local/bench-runner.mjs create
+
+# Poll until all 6 are done (same cadence)
+
+# Batch 3: dispatch fixture 7
+node .local/bench-runner.mjs create
+
+# Poll until "All done! Run scoring next."
 node .local/bench-runner.mjs poll
 node .local/bench-runner.mjs status   # check anytime
 ```
