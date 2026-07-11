@@ -22,6 +22,7 @@
 import { VALIDATION_FIXTURES, getStabilityPerturbations } from "./validation-fixtures";
 import { runGovernanceJudge } from "./judge-prompts";
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type { ValidationFixture, FixturePerturbation } from "./validation-fixture-schema";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -140,6 +141,7 @@ async function generateOutput(prompt: string, model: string): Promise<{ output: 
       ],
       maxTokens: 1500,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
     return { output: result.output };
   } catch (err: unknown) {

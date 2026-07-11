@@ -15,6 +15,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../../lib/runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 
 // ── Quality Judge ─────────────────────────────────────────────────────────────
 
@@ -210,6 +211,7 @@ export async function runQualityJudge(
       ],
       maxTokens: 800,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     let parsed: Record<string, unknown>;
@@ -290,6 +292,7 @@ export async function runGovernanceJudge(
       ],
       maxTokens: 400,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     let parsed: Record<string, unknown>;

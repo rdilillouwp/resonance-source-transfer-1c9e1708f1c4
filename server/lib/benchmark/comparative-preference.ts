@@ -18,6 +18,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { MANDATORY_QUALIFIER } from "./counterfactual-runner";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -155,6 +156,7 @@ export async function runPreferenceJudge(
       ],
       maxTokens: 600,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     let parsed: Record<string, unknown>;

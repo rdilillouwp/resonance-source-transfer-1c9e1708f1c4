@@ -27,6 +27,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { runQualityJudge, QualityJudgeResult } from "./judge-prompts";
 
 // ── Mandatory qualifier ────────────────────────────────────────────────────────
@@ -104,6 +105,7 @@ async function runHallucinationRiskJudge(
       ],
       maxTokens: 200,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     let parsed: Record<string, unknown>;
@@ -210,6 +212,7 @@ async function runBaseModel(prompt: string, model: string): Promise<string> {
     messages: [{ role: "user", content: prompt }],
     maxTokens: 8192,
     skipInspection: true,
+    workloadClass: WorkloadClass.BACKGROUND,
   });
   return result.output;
 }

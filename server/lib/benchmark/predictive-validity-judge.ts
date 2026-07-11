@@ -24,6 +24,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 
 // ── Dimension definitions ─────────────────────────────────────────────────────
 
@@ -202,6 +203,7 @@ export async function runPredictiveValidityJudge(
       ],
       maxTokens: 900,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     let parsed: Record<string, unknown>;

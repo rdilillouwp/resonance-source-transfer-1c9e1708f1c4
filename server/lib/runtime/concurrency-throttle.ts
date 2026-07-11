@@ -336,6 +336,15 @@ function _admitNext(releaseReason: "success" | "error" | "abort" | "timeout", re
 
   const newLease = _createLease(next.sessionId, next.workloadClass);
   next.resolve({ lease: newLease, waitMs, activeAtAdmission: activeCount });
+  if (next.sessionId !== undefined) {
+    _writeQueueTelemetry(next.sessionId, {
+      aiQueueStatus: "admitted_from_queue",
+      aiWorkloadClass: next.workloadClass,
+      aiQueuePriorityAtAdmission: effPriority,
+      aiSlotAdmittedAt: new Date().toISOString(),
+      aiQueueWaitMs: waitMs,
+    });
+  }
 }
 
 // ─── Queue telemetry ──────────────────────────────────────────────────────────
@@ -370,6 +379,7 @@ async function acquire(sessionId: number | undefined, workloadClass: WorkloadCla
       _writeQueueTelemetry(sessionId, {
         aiQueueStatus: "admitted_immediately",
         aiWorkloadClass: workloadClass,
+        aiQueuePriorityAtAdmission: workloadClass,
         aiSlotAdmittedAt: new Date().toISOString(),
         aiQueueWaitMs: 0,
         aiQueueDepthAtAdmission: waitQueue.length,
@@ -456,12 +466,19 @@ function tryAcquireImmediate(
   sessionId: number | undefined,
   workloadClass: WorkloadClass,
 ): ConcurrencyLease | null {
-  if (activeCount < MAX_CONCURRENT) {
-    activeCount++;
-    _incSessionActive(sessionId);
-    return _createLease(sessionId, workloadClass);
+  if (activeCount >= MAX_CONCURRENT) return null;
+  // Centralised priority check (Task #2346 step 3): if any queued entry has
+  // equal or higher urgency (effective priority value ≤ this caller's
+  // workloadClass), yield to the queue — do not bypass the priority order.
+  const now = Date.now();
+  for (const entry of waitQueue) {
+    if (!entry.settled && _effectivePriority(entry, now) <= workloadClass) {
+      return null;
+    }
   }
-  return null;
+  activeCount++;
+  _incSessionActive(sessionId);
+  return _createLease(sessionId, workloadClass);
 }
 
 // ─── Public stats ─────────────────────────────────────────────────────────────

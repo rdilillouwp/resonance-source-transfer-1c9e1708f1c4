@@ -1,5 +1,6 @@
 import { callModel } from "../runtime/providers";
 import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { runStructuralScoring, type ScoringContext, type CheckWeights } from "./structural-scorer";
 import type { BenchmarkCaseItem } from "../../../shared/schema";
 
@@ -66,6 +67,7 @@ export async function runSingleCase(input: CaseRunInput): Promise<CaseRunOutput>
       ],
       maxTokens: 2000,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
     rawOutput = result.output;
   } catch (err: unknown) {

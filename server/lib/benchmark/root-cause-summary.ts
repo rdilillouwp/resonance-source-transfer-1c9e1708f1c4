@@ -15,6 +15,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../../lib/runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type { GovernanceVerdict, GovernanceFailureType } from "./validation-fixture-schema";
 import type { EvidenceStrengthLevel } from "./evidence-strength";
 import type { RegressionFingerprint } from "./regression-fingerprint";
@@ -223,6 +224,7 @@ export async function generateRootCauseSummary(
       ],
       maxTokens: 400,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     const cleaned = result.output

@@ -23,6 +23,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import type { CiFeedbackEntry, FailureCategory } from "./ci-feedback";
 
 // ── Weights and multipliers ───────────────────────────────────────────────────
@@ -196,6 +197,7 @@ async function generateLlmDescriptions(
       ],
       maxTokens: 1200,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
 
     const raw = result.output.replace(/```json\n?|```/g, "").trim();

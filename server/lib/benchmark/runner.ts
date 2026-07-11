@@ -6,6 +6,7 @@
 // (`scripts/check-terminal-writer-uniqueness.ts`) explicitly allowlists this
 // file under `HELPER_CALL_EXEMPT_PREFIXES`.
 import { callModel } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { OPENAI_DEFAULT_MODEL } from "../runtime/providers/model-defaults";
 import { storage } from "../../storage";
 import { legacyWriteSessionStatusColumns } from "../runtime/terminal-outcome/legacy-fallback";
@@ -56,6 +57,7 @@ export async function runSinglePass(input: string, model: string = OPENAI_DEFAUL
     ],
     maxTokens: 8192,
     skipInspection: true,
+    workloadClass: WorkloadClass.BACKGROUND,
   });
   return result.output;
 }

@@ -40,6 +40,7 @@
  */
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../runtime/providers";
+import { WorkloadClass } from "../runtime/concurrency-throttle";
 import { runQualityJudge } from "./judge-prompts";
 import type { QualityJudgeResult } from "./judge-prompts";
 import { MANDATORY_QUALIFIER } from "./counterfactual-runner";
@@ -99,6 +100,7 @@ async function scoreHallucinationRisk(
       ],
       maxTokens: 200,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     });
     let parsed: Record<string, unknown>;
     try {
@@ -252,6 +254,7 @@ export async function runFullCounterfactual(
       messages: [{ role: "user", content: input.prompt }],
       maxTokens: 8192,
       skipInspection: true,
+      workloadClass: WorkloadClass.BACKGROUND,
     }).then((r) => r.output).catch(() => ""),
     withPreGovernanceCapture(
       (capture) => { preGovernanceCapture = capture; },
