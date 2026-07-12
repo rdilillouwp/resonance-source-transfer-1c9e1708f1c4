@@ -1,0 +1,507 @@
+I did the code trace. These are the confirmed live defects, not theories based on the benchmark.
+
+What is actually broken
+
+1. Canonical advisory outputs bypass the quality gate
+
+In:
+
+server/lib/runtime/personal-advisory-quality-gate.ts
+checkPersonalAdvisoryStructure()
+
+the code contains this unconditional branch:
+
+if (CANONICAL_SHELL_MARKER.test(output)) {
+  return {
+    hasConditionalReasoning: true,
+    hasDecisionBoundary: true,
+    hasConcreteAction: true,
+    missingElements: [],
+    passesStructureCheck: true,
+    canonicalFastPass: true,
+  };
+}
+
+That means the system does not inspect the substance of any answer containing the canonical block markers.
+
+It simply declares that the answer has:
+
+* conditional reasoning;
+* a decision boundary;
+* a concrete action.
+
+Even when none of those things is actually present.
+
+This is a direct system-wide quality bypass.
+
+Fix: remove the canonical fast-pass. Canonical markers may be recorded as formatting telemetry, but the answer must still pass the normal checks.
+
+⸻
+
+2. Section headings are counted as real actions
+
+The same file’s CONCRETE_ACTION_PATTERNS includes generic structural phrases such as:
+
+/\bnext\s+step\b/i
+/\bBOTTOM\s+LINE\b/i
+
+and comments explicitly state:
+
+The route-specific field1 label IS the concrete payoff.
+
+That is false.
+
+A heading called BOTTOM LINE is not an action. A paragraph called NEXT STEP is not actionable unless it tells the user what to do.
+
+This allows templated answers to pass by producing the shell that the synthesis prompt already requires.
+
+Fix: action detection must require an actual executable verb and object, such as:
+
+Calculate your essential monthly expenses tonight.
+Call the insurer this week.
+Write the opening message before Friday.
+Compare the two offers using after-tax compensation.
+
+Delete heading-only patterns from the action detector.
+
+⸻
+
+3. The specificity check requires only two shared words and does not block publication
+
+In:
+
+server/lib/runtime/final-answer-synthesizer.ts
+_checkOutputSpecificity()
+
+the logic is:
+
+return overlap >= 2;
+
+It only checks whether the answer and prompt share two non-stopword tokens.
+
+Examples that can pass:
+
+job + savings
+friend + trust
+career + decision
+relationship + apology
+
+The comments also explicitly say:
+
+diagnostic only
+
+After both the primary and retry remain nonspecific, the code logs:
+
+lowSpecificity=true after retry — delivering output unchanged
+
+So the system detects a nonspecific answer and intentionally publishes it.
+
+That directly explains how an answer can mention $180K without performing any analysis and still survive.
+
+Fix: replace two-word overlap with material-fact use validation. A critical fact must affect a conclusion, calculation, risk, condition, or recommended action. Merely repeating it does not count.
+
+⸻
+
+4. The career/financial contract does not require financial reasoning
+
+The existing career_financial contract in:
+
+buildPersonalAdvisoryDomainContract()
+
+requires:
+
+* ranked direction;
+* explicit tradeoffs;
+* a conditional flip;
+* a bottom-line position.
+
+It does not require:
+
+* arithmetic;
+* runway analysis;
+* spending scenarios;
+* burn rate;
+* preserved reserves;
+* re-entry costs;
+* use of a supplied dollar amount;
+* consistency between calculations and the recommendation.
+
+Therefore the response:
+
+$180,000 provides a cushion
+
+can satisfy the current contract even though it does not answer the financial question.
+
+This is a general defect affecting any prompt involving:
+
+* savings;
+* debt;
+* salaries;
+* rates;
+* monthly expenses;
+* business runway;
+* retirement;
+* mortgage affordability;
+* quantities and durations.
+
+Fix: extend the existing contract and gate—not create a new architecture—so that material numeric facts must be used in verified analysis.
+
+When the prompt includes a controlling amount, duration, rate, quantity, or capacity:
+
+1. Preserve the user’s number exactly.
+2. Determine what can be calculated directly.
+3. Perform deterministic arithmetic.
+4. Identify missing variables.
+5. Use clearly labeled scenarios where values are unknown.
+6. Route current external values through the existing evidence/grounding path.
+7. Reject a recommendation that contradicts the calculations.
+
+⸻
+
+5. The system’s current numeric “repair” corrupts provenance
+
+In:
+
+server/lib/runtime/output/banned-language-filter.ts
+repairNakedEstimates()
+
+every unlabeled currency amount can be rewritten as:
+
+inferred estimate: <amount>
+
+The function is provenance-blind. It does not know whether the number was:
+
+* supplied by the user;
+* externally sourced;
+* deterministically calculated;
+* used as a scenario assumption;
+* invented by the model.
+
+Therefore a user’s own $180,000 can be mislabeled as a model inference.
+
+That is not just ugly language. It is factually false provenance.
+
+Fix: repairNakedEstimates() cannot continue treating all numbers alike.
+
+At minimum, numeric claims must be classified as:
+
+"user_supplied"
+"evidence_sourced"
+"deterministically_derived"
+"scenario_assumption"
+"model_estimate"
+
+Then:
+
+* user facts are preserved;
+* deterministic results are verified;
+* sourced values require evidence;
+* assumptions are labeled;
+* unsupported model estimates are rejected or repaired.
+
+Do not prefix user-provided or mathematically derived values with inferred estimate:.
+
+⸻
+
+6. The final public response can bypass all sanitation
+
+In:
+
+server/lib/runtime/output/public-response-for-session.ts
+
+the gate-selected body is assigned first:
+
+const chosenBody = gateResult.body;
+
+Then the code replaces it with the persisted canonical answer:
+
+const lockedFinalPublicAnswer =
+  typeof canonicalFinalAnswer === "string" &&
+  canonicalFinalAnswer.length > 0
+    ? canonicalFinalAnswer
+    : (chosenBody ?? null);
+
+So sanitation applied to gateResult.body does not necessarily apply to the answer actually returned.
+
+That is exactly how the persisted inferred estimate: text can escape.
+
+This affects more than this phrase. Any:
+
+* sanitation;
+* redaction;
+* banned-language repair;
+* numeric provenance correction;
+* public formatting correction;
+
+can be bypassed by the canonical answer selection order.
+
+Fix: select the authoritative body first, then pass that exact body through one final, non-bypassable public serializer.
+
+Correct order:
+
+const authoritativeBody =
+  canonicalFinalAnswer?.length
+    ? canonicalFinalAnswer
+    : gateResult.body;
+const lockedFinalPublicAnswer =
+  sanitizeAuthoritativePublicAnswer(authoritativeBody);
+
+Nothing after that serializer may swap in an unsanitized answer.
+
+⸻
+
+7. Generic and irrelevant outputs are deliberately accepted as “soft failures”
+
+In both:
+
+attemptReducedSynthesis()
+attemptFallbackSynthesis()
+
+the code defines these as soft failures:
+
+relevance_fail
+generic_fail
+directness_fail
+below_min_length
+missing_required_intents
+
+Then it accepts the answer when it is long enough:
+
+if (onlySoftFailures && output.trim().length >= minLen) {
+  // accept
+}
+
+This is not accidental behavior.
+
+The system is explicitly programmed to accept an answer that is:
+
+* generic;
+* insufficiently direct;
+* missing required intent;
+* potentially irrelevant;
+
+as long as it contains enough characters.
+
+This is the clearest reason generic advisory is acting like the default instead of a final fallback.
+
+Fix: for a substantive PAR answer, these must be hard candidate failures:
+
+relevance_fail
+generic_fail
+directness_fail
+missing_required_intents
+
+Only presentation defects may remain soft, such as a minor heading mismatch or modest length deviation after all substantive requirements pass.
+
+A generic fallback may still exist, but it must be an explicitly degraded advisory outcome—not silently treated as successful synthesis.
+
+⸻
+
+8. A specificity retry can replace the primary without proving it is better
+
+The synthesis retry path currently protects one narrow case:
+
+Do not replace a primary LLM expansion with a deterministic fallback.
+
+Outside that case, it assigns:
+
+gatedResult = _retryGated;
+
+There is no substantive comparison proving that the retry:
+
+* used more material facts;
+* performed required calculations;
+* reduced unsupported claims;
+* improved directness;
+* preserved nuance;
+* avoided clinical boilerplate.
+
+A later retry can replace a better answer merely because it ran later and passed structural checks.
+
+Fix: compare candidates before replacement. The retry wins only if it materially improves the failed dimensions without introducing a harder failure.
+
+⸻
+
+9. The relationship contract exists, but its enforcement is shallow
+
+Replit’s claim that there is no relationship_interpersonal contract is incorrect.
+
+The contract exists and requires:
+
+* a concrete reframe;
+* specific facts;
+* a literal conversation script;
+* one action;
+* a directional conclusion.
+
+But the downstream gate only checks narrow symptoms such as whether the answer ends with:
+
+only you can decide
+it depends on your values
+
+and whether it contains generic action markers.
+
+It does not detect when abstract framework terminology replaces actual engagement.
+
+An answer can use headings or concepts like:
+
+Intent vs. Impact
+Emotional Readiness
+Decision Boundary
+Relationship Dynamic
+
+without explaining what the specific conduct means in this relationship.
+
+Fix: enforce situated reasoning through the existing relationship contract.
+
+For every critical incident:
+
+fact → consequence → interpretation → recommendation
+
+Framework terminology may be used only when it clarifies that chain. It cannot substitute for it.
+
+⸻
+
+10. The repair prompt itself manufactures clinical boilerplate
+
+The PAR repair instructions explicitly demand:
+
+Decision boundary: an explicit "if X → do Y; if not → do Z" fork
+
+The final-output quality repair repeats the same visible structure.
+
+That is why repaired answers begin sounding like a framework rather than a human response.
+
+The system does need conditional decision logic. It does not need to publicly label the section Decision boundary.
+
+Fix: keep the semantic requirement but remove the mandatory visible jargon.
+
+For example:
+
+State what observable evidence would justify moving forward and what evidence would justify keeping distance. Write this naturally and do not use the heading “Decision boundary.”
+
+⸻
+
+The actual repair scope
+
+This is not a system overhaul.
+
+It is four targeted implementation tasks against the existing paths.
+
+Task 1 — Close substantive quality bypasses
+
+Modify:
+
+personal-advisory-quality-gate.ts
+final-answer-synthesizer.ts
+
+Changes:
+
+* remove canonical-shell automatic pass;
+* remove heading-only action patterns;
+* make specificity failure authoritative;
+* stop publishing unchanged after both attempts fail specificity;
+* replace two-token overlap with material-fact use checks;
+* stop visible Decision boundary boilerplate.
+
+Task 2 — Make existing numeric grounding real
+
+Modify:
+
+final-answer-synthesizer.ts
+final-output-quality-gate.ts
+evidence-grounding.ts
+banned-language-filter.ts
+
+Changes:
+
+* distinguish numeric provenance;
+* preserve user-provided numbers;
+* deterministically verify arithmetic;
+* require material numbers to participate in reasoning;
+* label assumptions;
+* send externally dependent values through existing grounding;
+* reject unsupported generated numbers;
+* ensure conclusions match verified calculations.
+
+This does not create a parallel financial subsystem. It extends the current grounding and quality gates to numeric claims.
+
+Task 3 — Close public-answer authority bypass
+
+Modify:
+
+public-response-for-session.ts
+public-response-assembler.ts
+terminal-outcome/resolve-terminal-outcome.ts
+
+Changes:
+
+* choose canonical authority first;
+* run one final serializer over the exact returned body;
+* prevent canonical, V1, V2, legacy, or recovery answers from bypassing it;
+* make sanitation idempotent;
+* repair persisted historical bad labels defensively.
+
+Task 4 — Stop generic fallback from masquerading as success
+
+Modify:
+
+final-answer-synthesizer.ts
+final-output-quality-gate.ts
+personal-advisory-quality-gate.ts
+
+Changes:
+
+* remove generic_fail, relevance_fail, directness_fail, and missing_required_intents from soft acceptance;
+* retain generic fallback only as an explicit degraded outcome;
+* compare primary and repaired candidates before replacement;
+* enforce the existing domain contracts semantically;
+* reject structure-only compliance.
+
+Generalization proof required
+
+The fixes must be tested beyond car-01 and rel-01.
+
+Numeric tests must include:
+
+* savings plus duration;
+* salary comparison;
+* debt and interest;
+* monthly business burn;
+* retirement spending;
+* percentages;
+* current external costs;
+* missing required variables;
+* unsupported invented numbers.
+
+Advisory tests must include:
+
+* friendship betrayal;
+* family boundary;
+* workplace conflict;
+* relationship incompatibility;
+* career choice;
+* relocation;
+* caregiving;
+* grief where no decision is required;
+* mixed emotional and financial decisions.
+
+The production code must contain:
+
+* no fixture IDs;
+* no hardcoded $180K;
+* no hardcoded betrayal conclusion;
+* no benchmark-specific phrases.
+
+Final confirmed conclusion
+
+The benchmark did not reveal that RESONANCE needs a redesign.
+
+It revealed that existing enforcement has four holes:
+
+1. Formatting can bypass substance.
+2. Numbers can be repeated or mislabeled without being reasoned through.
+3. Canonical persisted output can bypass the final public checks.
+4. Generic failure is explicitly accepted as success when sufficiently long.
+
+Those are the holes to patch.

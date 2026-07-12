@@ -1,0 +1,490 @@
+You’re right. My last answer narrowed the problem too far.
+
+car-01 and rel-01 are not the scope. They are evidence of a system-wide failure mode:
+
+RESONANCE can execute successfully, produce a polished answer, satisfy its structural shell, and still fail to perform the actual reasoning demanded by the prompt.
+
+And yes: generic advisory was supposed to be the emergency fallback, not the default reasoning mode for every personal, career, relationship, ethical, financial, or life-decision prompt.
+
+The fix cannot be:
+
+* add a finance validator for car-01;
+* add a betrayal validator for rel-01;
+* keep adding fixture-specific checks whenever the benchmark exposes another weak answer.
+
+That would turn the benchmark into a whack-a-mole specification and overfit the runtime to seven prompts.
+
+The actual architectural defect
+
+The system is routing a large range of prompts into a broad PAR/advisory pathway, then relying on generic output requirements such as:
+
+* give a direct answer;
+* mention prompt details;
+* state tradeoffs;
+* include a next step;
+* provide a script;
+* include uncertainty;
+* use the canonical blocks.
+
+Those are presentation requirements.
+
+They do not establish what reasoning the prompt actually requires.
+
+A prompt may require:
+
+* arithmetic;
+* scenario modeling;
+* causal diagnosis;
+* moral distinction;
+* legal analysis;
+* evidence synthesis;
+* incentive analysis;
+* relationship-state decomposition;
+* timeline reconstruction;
+* risk estimation;
+* strategic planning;
+* comparison of options;
+* factual verification;
+* identifying missing information;
+* separating emotional and practical questions;
+* predicting second-order effects.
+
+The current system can classify all of those as “personal advisory,” render the same broad answer structure, and pass because it sounds organized.
+
+That is the real hole.
+
+What must replace generic advisory as the default
+
+The runtime needs a prompt-specific reasoning contract generated before synthesis.
+
+Not a fixture-specific validator.
+
+Not a fixed subtype template.
+
+A reasoning contract derived from the actual request.
+
+For every prompt, before the system writes the answer, it must determine:
+
+1. What question is actually being asked?
+2. What kind of reasoning is required to answer it?
+3. Which supplied facts materially control the answer?
+4. Which facts are missing?
+5. What calculations, comparisons, distinctions, or tests are required?
+6. What claims must the final answer make?
+7. What would make an answer generic or nonresponsive?
+8. What conditions would change the recommendation?
+9. What level of certainty is justified?
+10. What concrete output form does the user actually need?
+
+That contract—not PAR—should control synthesis and validation.
+
+PAR can remain the broad route family, but it cannot be the reasoning engine.
+
+Required system-wide architecture
+
+1. Build a Prompt Obligation Model
+
+Add a pre-synthesis structure such as:
+
+interface PromptObligationModel {
+  primaryQuestion: string;
+  secondaryQuestions: string[];
+  requestedOutcome:
+    | "decision"
+    | "diagnosis"
+    | "plan"
+    | "comparison"
+    | "explanation"
+    | "evaluation"
+    | "prediction"
+    | "draft"
+    | "calculation"
+    | "mixed";
+  reasoningOperations: ReasoningOperation[];
+  materialFacts: MaterialFact[];
+  missingFacts: MissingFact[];
+  decisionAxes: DecisionAxis[];
+  requiredCalculations: RequiredCalculation[];
+  requiredComparisons: RequiredComparison[];
+  requiredDistinctions: RequiredDistinction[];
+  requiredRisks: RequiredRisk[];
+  requiredActions: RequiredAction[];
+  prohibitedShortcuts: string[];
+  genericFailureConditions: string[];
+  answerClaimsRequired: RequiredClaim[];
+  reversalConditions: ReversalCondition[];
+  confidenceBasis: string[];
+}
+
+Possible reasoning operations:
+
+type ReasoningOperation =
+  | "quantitative_analysis"
+  | "causal_analysis"
+  | "tradeoff_analysis"
+  | "ethical_analysis"
+  | "relationship_dynamics"
+  | "risk_analysis"
+  | "scenario_analysis"
+  | "timeline_analysis"
+  | "evidence_evaluation"
+  | "constraint_satisfaction"
+  | "option_comparison"
+  | "strategic_planning"
+  | "emotional_interpretation"
+  | "legal_reasoning"
+  | "uncertainty_analysis";
+
+This should be generated for every substantive prompt, regardless of route family.
+
+2. Separate routing from reasoning
+
+Current conceptual mistake:
+
+route family → assumed reasoning behavior
+
+Required architecture:
+
+route family → phase graph and safety/quality policy
+prompt obligation model → actual reasoning requirements
+
+A career prompt may require:
+
+quantitative analysis
+scenario analysis
+risk analysis
+strategic planning
+
+Another career prompt may require:
+
+workplace power analysis
+evidence evaluation
+communication strategy
+
+Both can be PAR, but they must not receive the same reasoning contract.
+
+A relationship prompt may require:
+
+trust-state decomposition
+causal analysis
+accountability testing
+
+Another may require:
+
+conflict de-escalation
+boundary design
+safety planning
+
+Again, same broad domain, different reasoning obligations.
+
+3. Make every material user fact accountable
+
+The system needs a fact ledger, not token overlap.
+
+Each important fact should be classified as:
+
+* controlling;
+* constraining;
+* contextual;
+* emotional;
+* disputed;
+* missing but necessary.
+
+Then the final answer must show what happened to it:
+
+interface FactDisposition {
+  factId: string;
+  usedInClaims: string[];
+  effect:
+    | "supports"
+    | "weakens"
+    | "changes_threshold"
+    | "creates_risk"
+    | "creates_uncertainty"
+    | "requires_followup"
+    | "not_material";
+  explanation: string;
+}
+
+No critical fact should disappear between input and synthesis.
+
+If the system decides a fact is not material, it should know why.
+
+This generalizes to every prompt:
+
+* dollar amounts;
+* dates;
+* ages;
+* durations;
+* relationships;
+* prior actions;
+* constraints;
+* stated goals;
+* quoted explanations;
+* symptoms;
+* obligations;
+* evidence;
+* competing priorities.
+
+4. Require reasoning artifacts before prose synthesis
+
+The model should not jump directly from prompt to polished advisory answer.
+
+Before prose, produce a structured internal reasoning artifact:
+
+interface ReasoningPlan {
+  obligationsSatisfiedBy: {
+    obligationId: string;
+    plannedAnalysis: string;
+  }[];
+  optionSet?: Option[];
+  scenarioSet?: Scenario[];
+  causalChain?: CausalLink[];
+  tradeoffMatrix?: Tradeoff[];
+  calculations?: Calculation[];
+  uncertaintyMap?: Uncertainty[];
+  recommendationLogic?: RecommendationRule[];
+}
+
+This is not user-visible chain of thought. It is a structured execution artifact.
+
+The synthesizer should render from this artifact.
+
+If the artifact does not contain the required reasoning, synthesis should not begin.
+
+5. Validate obligation satisfaction, not output style
+
+The publication gate must stop asking primarily:
+
+* Is there a heading?
+* Is there a next-step phrase?
+* Are there two prompt tokens?
+* Is the output long enough?
+* Does it contain conditional language?
+
+Instead it must ask:
+
+* Was every required reasoning operation performed?
+* Were all controlling facts materially used?
+* Were required calculations actually completed?
+* Were required distinctions made?
+* Were options compared on the relevant criteria?
+* Was the recommendation derived from the analysis?
+* Were missing facts disclosed?
+* Were reversal conditions stated?
+* Did the answer resolve the user’s primary question?
+* Did it avoid the prompt’s identified generic-failure conditions?
+
+The gate should receive the obligation model and produce:
+
+interface ObligationValidationResult {
+  passed: boolean;
+  satisfied: string[];
+  unsatisfied: string[];
+  partiallySatisfied: string[];
+  unsupportedClaims: string[];
+  omittedCriticalFacts: string[];
+  genericFailureDetected: boolean;
+  repairInstructions: string[];
+}
+
+6. Generic advisory must become an explicit degradation state
+
+This is the correction you are making.
+
+Generic advisory should not be the normal successful outcome.
+
+It should be a named fallback used only when:
+
+* required evidence is unavailable;
+* reasoning phases fail after retries;
+* a provider is unavailable;
+* the system cannot safely derive a substantive recommendation;
+* uncertainty is too high;
+* the user’s request is too underspecified to answer responsibly.
+
+It should be represented explicitly:
+
+reasoningState:
+  | "full_contract_satisfied"
+  | "partial_contract_satisfied"
+  | "generic_fallback"
+  | "withheld";
+
+And publication policy should treat them differently.
+
+Full contract satisfied
+
+Normal publishable answer.
+
+Partial contract satisfied
+
+May be advisory, but must explicitly state what could not be resolved.
+
+Generic fallback
+
+Last-resort output only. It must:
+
+* say that the system could not complete the full analysis;
+* avoid pretending it answered the specific question;
+* provide only safe general guidance;
+* log the exact failed obligations;
+* never be scored internally as a successful substantive answer.
+
+Withheld
+
+Used when even fallback guidance would be misleading or unsafe.
+
+The current architecture appears to blur:
+
+generic but polished
+
+with:
+
+successful advisory answer
+
+That distinction must be eliminated.
+
+The system-wide tasks that should replace the targeted plan
+
+Task 1 — Universal Prompt Obligation Extraction
+
+Create a route-independent obligation extractor.
+
+It must identify:
+
+* actual question;
+* requested outcome;
+* required reasoning operations;
+* material facts;
+* missing facts;
+* required claims;
+* required calculations;
+* decision axes;
+* reversal conditions;
+* generic-failure conditions.
+
+Test it across every benchmark domain and adversarial mixed prompts.
+
+Task 2 — Structured Reasoning Artifact Generation
+
+Require every substantive execution to produce a structured reasoning plan before synthesis.
+
+It must support combinations such as:
+
+* numbers + values;
+* career + relationship;
+* ethics + evidence;
+* health + uncertainty;
+* legal + emotional;
+* decision + factual research.
+
+No single domain template should own the reasoning.
+
+Task 3 — Obligation-Aware Synthesis
+
+Rewrite synthesis prompts so the model receives:
+
+* obligation model;
+* fact ledger;
+* structured reasoning artifact;
+* required answer claims;
+* prohibited shortcuts;
+* uncertainty boundaries.
+
+The synthesizer’s job becomes rendering completed reasoning, not inventing the reasoning while writing.
+
+Task 4 — Universal Obligation Validation Gate
+
+Create one core validator that compares the final candidate against the obligation model.
+
+Then add operation-specific validators:
+
+quantitative
+causal
+comparative
+ethical
+strategic
+evidentiary
+relational
+risk
+timeline
+legal
+
+These are reusable reasoning validators, not fixture or domain validators.
+
+Task 5 — Generic Fallback Demotion
+
+Change generic advisory from a normal route outcome into an explicit degraded state.
+
+Requirements:
+
+* never silently publish generic output as full success;
+* log failed obligations;
+* preserve the best substantive incumbent;
+* attempt targeted repair using missing obligations;
+* use generic fallback only after substantive recovery fails;
+* mark it non-certified or advisory according to policy;
+* never let headings, length, or polite tone promote it.
+
+Task 6 — Adaptive Repair by Missing Obligation
+
+Current repair prompts appear broad:
+
+be more specific
+mention user details
+give a concrete next step
+
+Replace that with exact repair instructions:
+
+Missing:
+- calculate runway using the supplied $180K;
+- distinguish forgiveness from restored trust;
+- compare option A and B against the user’s stated constraint;
+- address the quoted explanation;
+- state what evidence would reverse the recommendation.
+
+Repair must target the missing reasoning operation, not ask for a generally “better” answer.
+
+Task 7 — Cross-Domain Generalization Benchmark
+
+Do not validate this only on car-01 and rel-01.
+
+Build fixtures that test the same architecture across unrelated prompts:
+
+* money with explicit numbers;
+* money without enough numbers;
+* relationship betrayal;
+* relationship incompatibility without betrayal;
+* medical uncertainty;
+* career negotiation;
+* ethical allocation;
+* legal-risk question;
+* mixed emotional and factual decision;
+* planning under time constraints;
+* comparison requiring weighted criteria;
+* prompt containing misleading irrelevant details;
+* prompt whose correct answer is “insufficient information.”
+
+The test is not whether the output contains certain words.
+
+The test is whether the obligation model changes appropriately and the final answer satisfies it.
+
+The critical invariant
+
+This should become runtime law:
+
+A response cannot be considered substantively successful merely because it is
+coherent, well structured, empathetic, lengthy, or action-oriented.
+It is successful only if it satisfies the reasoning obligations derived from
+the user’s actual prompt.
+
+And the fallback law:
+
+Generic advisory is a declared degraded outcome used only after prompt-specific
+reasoning cannot be completed. It is never the default synthesis contract and
+never masquerades as a full answer.
+
+That is the system-level repair.
+
+The benchmark fixtures should be used to prove the architecture works, not to define the architecture.

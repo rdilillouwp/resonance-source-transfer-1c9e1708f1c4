@@ -1,0 +1,745 @@
+Yes. The numeric path must do more than repeat numbers or slap “inferred estimate” on them. It needs to distinguish user-provided facts, derived arithmetic, external factual assumptions, and model estimates, then route each through the correct grounding and verification path.
+
+I checked Replit’s three findings against the code. Two are confirmed. One is outdated or incorrect in this codebase.
+
+What is actually true
+
+1. The lockedFinalPublicAnswer bypass is real
+
+Confirmed in public-response-for-session.ts.
+
+The gate produces:
+
+const chosenBody = gateResult.body;
+
+but then the public answer is replaced with the persisted canonical answer:
+
+const lockedFinalPublicAnswer =
+  typeof canonicalFinalAnswer === "string" && canonicalFinalAnswer.length > 0
+    ? canonicalFinalAnswer
+    : (chosenBody ?? null);
+
+So any sanitation applied only to gateResult.body is bypassed whenever a canonical answer exists.
+
+That explains why the benchmark can still see:
+
+inferred estimate: $180,000
+
+even though a downstream strip exists.
+
+2. The financial-specificity diagnosis is correct
+
+The career/financial contract requires direction and tradeoffs, but it does not require the supplied amount to be:
+
+* classified as user-provided;
+* used in arithmetic;
+* converted into runway;
+* tested under spending scenarios;
+* checked against a reserve;
+* tied to a go/no-go decision.
+
+So $180K can appear as decoration rather than analysis.
+
+3. Replit’s relationship-contract claim is false for the supplied code
+
+There is a relationship_interpersonal branch in:
+
+server/lib/runtime/final-answer-synthesizer.ts
+buildPersonalAdvisoryDomainContract()
+
+It explicitly requires:
+
+* a concrete reframe;
+* prompt-specific facts;
+* a literal conversation script;
+* one action;
+* a directional conclusion.
+
+Therefore the rel-01 problem is not “there is no relationship domain contract.”
+
+The actual problem is:
+
+* the contract still allows conceptual framework language;
+* the validators do not detect clinical abstraction;
+* the A3 repair injects generic “decision boundary” scaffolding;
+* compliance is checked structurally, not by whether the answer actually inhabits the situation.
+
+Do not let Replit implement a second relationship contract based on a false premise.
+
+⸻
+
+The required numeric architecture
+
+Every number entering the answer must receive a provenance classification.
+
+export type NumericProvenance =
+  | "user_supplied"
+  | "retrieved_evidence"
+  | "deterministic_derivation"
+  | "scenario_assumption"
+  | "model_estimate";
+
+These categories require different treatment.
+
+User-supplied number
+
+Example:
+
+“I have $180,000 in savings.”
+
+Treatment:
+
+* preserve exactly;
+* do not prepend inferred estimate;
+* do not require outside verification that the user possesses it;
+* mark it as a user-stated premise;
+* use it in calculations where relevant.
+
+Correct rendering:
+
+Based on the $180,000 you said you have in savings…
+
+Not:
+
+inferred estimate: $180,000
+
+Retrieved evidence
+
+Example:
+
+Current marketplace insurance premium from an authoritative source
+
+Treatment:
+
+* attach evidence citation/provenance;
+* verify recency and jurisdiction;
+* distinguish sourced fact from assumption.
+
+Deterministic derivation
+
+Example:
+
+$180,000 - $60,000 = $120,000
+
+Treatment:
+
+* calculate with deterministic code, not an LLM;
+* persist operands, formula, and result;
+* verify unit consistency;
+* show the result plainly.
+
+This is not an “estimate” merely because the output contains a number.
+
+Scenario assumption
+
+Example:
+
+Assume annual travel and living costs of $60,000.
+
+Treatment:
+
+* clearly label the assumption;
+* calculate deterministically;
+* provide more than one scenario where uncertainty is material;
+* do not present the assumption as the user’s fact.
+
+Model estimate
+
+Example:
+
+There is a 40% chance of…
+
+Treatment:
+
+* require evidence or an explicit inference basis;
+* usually avoid unsupported pseudo-precision;
+* label as an estimate only when justified;
+* never silently manufacture a percentage.
+
+⸻
+
+Fix A — Stop repairNakedEstimates from corrupting user facts
+
+Current defect
+
+repairNakedEstimates() globally rewrites:
+
+* percentages;
+* odds;
+* currency;
+* counts.
+
+Its currency regex includes every dollar amount:
+
+const CURRENCY_GLOBAL =
+  /(?:[\$£€¥₹])\s*\d[\d,]*(?:\.\d+)?|.../gi;
+
+Then it unconditionally converts any amount lacking a nearby label into:
+
+inferred estimate: <amount>
+
+That means a user-stated fact like $180K can be mislabeled as a model inference.
+
+That is a truth-integrity defect.
+
+Required change
+
+Do not run provenance-blind numeric repair over the final prose.
+
+Replace:
+
+repairNakedEstimates(text)
+
+with:
+
+repairUnsupportedNumericClaims({
+  text,
+  numericLedger,
+})
+
+Add:
+
+export interface NumericLedgerEntry {
+  id: string;
+  rawText: string;
+  normalizedValue: number;
+  unit: string;
+  provenance: NumericProvenance;
+  sourceFactId?: string;
+  evidenceObjectIds?: string[];
+  derivationId?: string;
+  assumptionId?: string;
+}
+
+The repair function must locate each numeric claim and consult the ledger.
+
+Rules:
+
+switch (entry.provenance) {
+  case "user_supplied":
+    return preserveOriginalNumber();
+  case "retrieved_evidence":
+    return ensureEvidenceAssociation();
+  case "deterministic_derivation":
+    return ensureDerivationExists();
+  case "scenario_assumption":
+    return ensureAssumptionLabel();
+  case "model_estimate":
+    return ensureEstimateLabelOrReject();
+}
+
+If a number has no ledger entry, it is an unattributed numeric claim and must be:
+
+* removed;
+* repaired from known inputs;
+* or force a targeted retry.
+
+Do not simply prefix everything with “inferred estimate.”
+
+⸻
+
+Fix B — Sanitize the actual authoritative answer, not only the gate body
+
+The canonical answer bypass must be closed.
+
+Current broken order
+
+gate body sanitized
+→ canonical persisted answer selected afterward
+→ raw canonical answer escapes
+
+Correct order
+
+Resolve authority first:
+
+const authoritativeBody =
+  canonicalFinalAnswer?.length
+    ? canonicalFinalAnswer
+    : gateResult.body;
+
+Then apply one final non-bypassable public serialization pipeline:
+
+const serializedBody = sanitizeAuthoritativePublicAnswer({
+  body: authoritativeBody,
+  numericLedger,
+  publicationState,
+});
+
+Then:
+
+const lockedFinalPublicAnswer = serializedBody;
+
+No later code may replace it with unsanitized canonical text.
+
+Better still, repair the canonical answer before persistence, then still run idempotent serialization sanitation on read.
+
+Required invariant:
+
+The exact body returned publicly must have passed the same final serializer,
+regardless of whether it came from the gate, V1 mirror, V2 envelope, or DB.
+
+Add tests for:
+
+* canonical answer present;
+* canonical answer absent;
+* V1 fallback;
+* V2 terminal envelope;
+* persisted historical answer containing inferred estimate:;
+* user-provided currency;
+* derived currency;
+* unsupported generated percentage.
+
+⸻
+
+Fix C — Build a deterministic calculation layer
+
+Do not ask the synthesis model to “do the math” inside prose and then trust it.
+
+Add:
+
+server/lib/runtime/reasoning/numeric-grounding-engine.ts
+
+Interfaces
+
+export interface NumericFact {
+  id: string;
+  value: number;
+  unit: string;
+  provenance: "user_supplied" | "retrieved_evidence";
+  sourceText: string;
+}
+export interface NumericAssumption {
+  id: string;
+  value: number;
+  unit: string;
+  label: string;
+  justification: string;
+}
+export interface NumericDerivation {
+  id: string;
+  operation:
+    | "add"
+    | "subtract"
+    | "multiply"
+    | "divide"
+    | "percentage"
+    | "range";
+  operandIds: string[];
+  result: number;
+  unit: string;
+  formula: string;
+}
+
+Operations
+
+Use deterministic decimal arithmetic. Do not use unconstrained floating-point for money.
+
+Use an existing decimal library if installed, or integer minor units:
+
+const savingsCents = 18_000_000;
+const annualSpendCents = 6_000_000;
+const remainingCents = savingsCents - annualSpendCents;
+
+For every derivation:
+
+1. confirm compatible units;
+2. calculate;
+3. independently recompute or assertion-check;
+4. persist the formula;
+5. pass the derivation into synthesis;
+6. validate that the prose does not contradict it.
+
+⸻
+
+Fix D — Make the financial path compute scenarios
+
+For prompts containing money plus a proposed duration or recurring expense, the obligation extractor must create a numeric-analysis requirement.
+
+Example obligation
+
+{
+  operation: "runway_analysis",
+  inputFactIds: ["savings_1", "duration_1"],
+  missingInputs: [
+    "annual total spending",
+    "health insurance",
+    "fixed obligations",
+    "re-entry duration",
+    "protected emergency reserve",
+  ],
+  requiredOutputs: [
+    "at least three bounded spending scenarios",
+    "remaining funds under each scenario",
+    "protected re-entry reserve",
+    "conditional go/no-go rule",
+  ],
+}
+
+Scenario generation
+
+When user inputs are incomplete, the system should not invent one “correct” spending figure.
+
+Generate labeled scenarios:
+
+const scenarios = [
+  { label: "lean", annualSpend: 50_000 },
+  { label: "moderate", annualSpend: 75_000 },
+  { label: "high", annualSpend: 100_000 },
+];
+
+Those values must be clearly marked as illustrative assumptions, not facts.
+
+Derive:
+
+$180,000 - $50,000 = $130,000
+$180,000 - $75,000 = $105,000
+$180,000 - $100,000 = $80,000
+
+Then test the remaining amount against a re-entry reserve.
+
+If monthly expense is unknown, express the rule algebraically:
+
+Required reserve = monthly essential spending × desired re-entry months
+
+Example:
+
+At $5,000 per month and a 12-month reserve, protect $60,000.
+
+Again, $5,000 is a labeled scenario assumption.
+
+Reality-grounding check
+
+Before publication, require:
+
+* no result exceeds source funds without explicit borrowing;
+* no negative result is described as remaining savings;
+* annual and monthly units are converted correctly;
+* duration matches the user’s stated period;
+* retirement funds are not assumed liquid;
+* taxes, insurance, debt, dependents, and fixed obligations are named as unknowns when absent;
+* sourced current costs are retrieved when the answer depends on jurisdiction/current market facts.
+
+⸻
+
+Fix E — Use the evidence pipeline where reality requires external facts
+
+Some financial calculations can be done entirely from user inputs. Others require current external evidence.
+
+The system must distinguish them.
+
+No external retrieval required
+
+User has $180K.
+Illustrative annual spending is $75K.
+Remaining balance is $105K.
+
+That is deterministic arithmetic over declared inputs and labeled assumptions.
+
+External grounding required
+
+Examples:
+
+* current health-insurance pricing;
+* tax penalties;
+* retirement withdrawal rules;
+* visa requirements;
+* current interest rates;
+* inflation assumptions;
+* statutory contribution limits;
+* unemployment eligibility;
+* current cost-of-living figures.
+
+If the recommendation materially depends on those values:
+
+retrieve
+→ source
+→ validate recency/jurisdiction
+→ add to numeric ledger
+→ calculate
+
+If evidence cannot be retrieved, the answer must say:
+
+I cannot responsibly calculate this part without your state/country and insurance situation.
+
+It must not fabricate a number.
+
+⸻
+
+Fix F — Add a numerical consistency gate
+
+Create:
+
+server/lib/runtime/reasoning/numeric-consistency-gate.ts
+
+It must inspect every numeric statement in the candidate.
+
+export interface NumericConsistencyResult {
+  pass: boolean;
+  unsupportedNumbers: string[];
+  mismatchedDerivations: string[];
+  unitErrors: string[];
+  provenanceErrors: string[];
+  omittedRequiredCalculations: string[];
+  repairInstructions: string[];
+}
+
+Checks:
+
+1. Every number maps to the numeric ledger.
+2. Every derived number matches its formula.
+3. Every scenario number is labeled as an assumption.
+4. Every user number remains labeled or framed as user-provided.
+5. Every externally sourced number has evidence.
+6. No “inferred estimate” prefix is attached to a user fact.
+7. No arithmetic result is labeled as a model estimate.
+8. Required calculations are present in the answer.
+9. The final recommendation is consistent with the calculated scenarios.
+
+Run this:
+
+after synthesis
+after repair
+after recovery
+before canonical persistence
+before public serialization
+
+The read-time execution should be idempotent and defensive.
+
+⸻
+
+Fix G — Repair the actual relationship failure
+
+Because the relationship contract already exists, do not add another broad domain branch.
+
+Add a register and situated-engagement validator.
+
+Confirmed weakness
+
+The current contract can be technically satisfied by language like:
+
+Intent vs. Impact
+Emotional readiness
+Decision boundary
+
+Those are framework labels. They create distance from the actual person and incident.
+
+The quality gate currently checks:
+
+* specificity markers;
+* action direction;
+* deferred endings;
+* required structure.
+
+It does not check whether abstract labels have replaced situated reasoning.
+
+Add clinical-abstraction detection
+
+const CLINICAL_FRAMEWORK_LABELS = [
+  /\bintent\s+vs\.?\s+impact\b/i,
+  /\bemotional\s+readiness\b/i,
+  /\battachment\s+(?:style|dynamic)\b/i,
+  /\brelationship\s+dynamic\b/i,
+  /\bcommunication\s+pattern\b/i,
+  /\bdecision\s+boundary\b/i,
+  /\bcore\s+wound\b/i,
+  /\bprocessing\s+the\s+experience\b/i,
+];
+
+Do not ban these phrases universally. Fail only when:
+
+* they appear as headings or dominant abstractions;
+* the surrounding paragraph does not materially reference the specific incident;
+* they substitute for an actual judgment.
+
+Require situated causal engagement
+
+For each critical relationship fact, require:
+
+incident → consequence → interpretation → recommendation
+
+For rel-01:
+
+shared confidence with partner
+→ relationship damage lasting months
+→ breach was consequential, not merely awkward
+→ trust should not be restored solely because an apology occurred
+
+The apology explanation:
+
+“I didn’t realize you were serious”
+
+must be evaluated as possible minimization or misunderstanding. The answer cannot simply quote it.
+
+Remove automatic A3 boilerplate insertion
+
+The quality repair currently tells the model to add:
+
+Decision boundary — explicit if X → do Y; if not → do Z
+
+That creates the templated language judges notice.
+
+Change the repair instruction from a visible structural requirement to a semantic requirement:
+
+State the concrete evidence that would justify restoring trust, and the evidence
+that would justify keeping distance. Write this in natural language appropriate
+to the relationship. Do not use the label “Decision boundary.”
+
+Similarly, do not require the literal heading:
+
+WHEN THIS CHANGES
+
+unless the user’s requested format calls for it.
+
+The decision logic should exist; the boilerplate label should not.
+
+⸻
+
+Fix H — Prevent repair from making the register worse
+
+After repair, compare:
+
+* obligation satisfaction;
+* fact use;
+* numeric grounding;
+* situated language;
+* abstraction density;
+* unsupported claims;
+* redundancy.
+
+Add:
+
+clinicalAbstractionCount
+situatedFactLinkCount
+numericGroundingScore
+
+A repaired answer must not replace the incumbent merely because it added:
+
+Decision boundary
+Concrete next action
+When this changes
+
+It must be substantively better.
+
+⸻
+
+Exact tasks to create
+
+Task 1 — Numeric provenance and canonical-public-answer repair
+
+Modify:
+
+output/banned-language-filter.ts
+output/public-response-for-session.ts
+output/public-response-assembler.ts
+terminal-outcome/resolve-terminal-outcome.ts
+finalization-gate.ts
+
+Deliver:
+
+* numeric ledger;
+* provenance-aware repair;
+* final sanitation after canonical selection;
+* no raw DB bypass;
+* no user facts labeled inferred;
+* idempotent historical sanitation.
+
+Task 2 — Deterministic numeric grounding engine
+
+Add:
+
+reasoning/numeric-grounding-engine.ts
+reasoning/numeric-consistency-gate.ts
+
+Deliver:
+
+* exact arithmetic;
+* scenario calculations;
+* units;
+* formulas;
+* provenance;
+* evidence links;
+* candidate validation.
+
+Task 3 — Prompt-obligation numeric integration
+
+Modify:
+
+final-answer-synthesizer.ts
+personal-advisory-quality-gate.ts
+final-output-quality-gate.ts
+
+Deliver:
+
+* money/duration detection;
+* required numeric analysis;
+* missing-variable acknowledgment;
+* scenarios;
+* reserve logic;
+* go/no-go rule;
+* no mention-only pass.
+
+Task 4 — Relationship situated-engagement repair
+
+Modify:
+
+final-answer-synthesizer.ts
+personal-advisory-quality-gate.ts
+final-output-quality-gate.ts
+
+Deliver:
+
+* use the existing relationship contract;
+* add breach/accountability distinctions;
+* detect framework-label substitution;
+* remove visible A3 boilerplate;
+* require incident-to-consequence reasoning;
+* compare register quality before replacing candidates.
+
+⸻
+
+Required numeric regression tests
+
+1. User states $180K → never becomes inferred estimate: $180K.
+2. User states 15% APR → preserved as user-supplied.
+3. Model invents 70% chance → rejected or explicitly grounded.
+4. $180K - $60K → result exactly $120K.
+5. Three spending scenarios → all arithmetic correct.
+6. Monthly to annual conversion → correct units.
+7. Scenario assumption → visibly labeled as illustrative.
+8. Current tax/insurance figure → requires evidence object.
+9. Missing jurisdiction → no fabricated current cost.
+10. Canonical DB answer containing bad label → sanitized on read.
+11. Gate body clean but canonical raw → canonical cannot bypass serializer.
+12. Derived arithmetic → not labeled “inferred estimate.”
+13. Unsupported output number absent from ledger → candidate rejected.
+14. Candidate recommendation contradicting calculations → candidate rejected.
+15. Recovery introduces a new unsupported number → incumbent retained.
+
+Required relationship regression tests
+
+1. Existing relationship contract remains the one source.
+2. Generic “Intent vs. Impact” heading with no situated analysis fails.
+3. “Decision boundary” boilerplate cannot satisfy the gate.
+4. Breach, consequence, apology, and accountability must be linked.
+5. Forgiveness and trust must be distinguished when the prompt requires it.
+6. Repair with more framework labels but less situated reasoning loses to incumbent.
+7. Relationship output may use psychological language when it actually clarifies the facts; it is not globally banned.
+8. No fixture IDs or hardcoded rel-01 answer text in production.
+
+Final invariant
+
+For numbers:
+
+Every numeric claim must be one of:
+user-supplied, evidence-sourced, deterministically derived,
+explicitly assumed for a scenario, or transparently estimated.
+Every derived value must be calculated and verified.
+Every external factual value must be grounded.
+No number may survive solely because the model repeated it.
+
+For advisory answers:
+
+The answer must perform the reasoning required by the actual facts.
+Structural labels and framework language cannot substitute for situated analysis.
+
+That is the real combined fix. The Replit findings identify legitimate breakage, but their third diagnosis must be corrected: the relationship contract exists; its semantic enforcement and repair behavior are what are failing.
