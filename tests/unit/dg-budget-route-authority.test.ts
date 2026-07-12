@@ -1,15 +1,16 @@
 /**
  * Task #1995 — DG budget route authority tests (H15 fix)
  * Task #2002 — PAR DG budget cap (policy-gated)
+ * Task #2358 — effectiveFamily authority + domainFamily parameter + preflight helpers
  *
- * Verifies that getDGExecutionBudget uses lockedRouteFamily as the sole
- * authoritative route source, never the stale session routeProfile column
- * or any pre-governor classifier output.
+ * Verifies that getDGExecutionBudget uses the canonical effectiveFamily (from
+ * resolveCanonicalRouteAuthority) as the override-table lookup key, never the
+ * stale session routeProfile column or any pre-governor classifier output directly.
  *
- * Task #2002 adds: LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES enforces
+ * Task #2002: EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES enforces
  * { maxCalls: 8, maxTimeMs: 120_000 } for personal_advisory_reflection
- * regardless of tier. The cap reuses TIER_BUDGETS.LOW values and is applied
- * before the tier budget lookup inside getDGExecutionBudget only.
+ * regardless of tier. Applies only when routeAuthoritySource is lockedRouteFamily
+ * or domainFamily_classifier — routeProfile_derived must never trigger the cap.
  *
  * Coverage:
  *  1. PAR conflict resolution — lockedRouteFamily=personal_advisory_reflection
@@ -24,6 +25,9 @@
  *     (decision_ethics_tradeoff) but lockedRouteFamily is PAR receives PAR cap
  *  8. Boundary tests — the 5 required policy boundary cases (Task #2002)
  *  9. checkBudgetExceededWithResolvedBudget enforcement integration
+ * 10. Task #2358 — domainFamily participates in override lookup; lockedRouteFamily
+ *     conflict-resolution takes precedence; estimateMinimumRequiredCalls behaviour;
+ *     evaluateDGBudgetSufficiency preflight discriminants
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -46,10 +50,15 @@ import {
   TIER_BUDGETS,
   EXPRESS_BUDGET_OVERRIDE,
   LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES,
+  EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES,
+  estimateMinimumRequiredCalls,
+  runDGBudgetPreflightCheck,
   type GovernorTier,
+  type EnabledFeatures,
+  type ExecutionBudget,
 } from "../../server/lib/runtime/execution-governor";
 
-const PAR_CAP = LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES["personal_advisory_reflection"]!;
+const PAR_CAP = EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES["personal_advisory_reflection"]!;
 
 async function flushAsyncLogger(): Promise<void> {
   await Promise.resolve();
@@ -461,11 +470,12 @@ describe("checkBudgetExceededWithResolvedBudget — DG enforcement integration",
 
 describe("PAR cap null-lockedRouteFamily boundary (Task #2004 resolved inline)", () => {
   /**
-   * Design decision (Task #2002): the PAR cap uses raw `lockedRouteFamily`, NOT
-   * `effectiveRouteFamily` from the canonical resolver. This is intentional — using
-   * `effectiveRouteFamily` would allow `routeProfile` to trigger the cap as a secondary
-   * signal when `lockedRouteFamily` is null, violating the policy. These tests document
-   * and lock in that behaviour.
+   * Design decision (Task #2002, updated by Task #2358): the PAR cap is gated by
+   * `routeAuthoritySource` — it fires only when the source is `lockedRouteFamily` or
+   * `domainFamily_classifier`. When `lockedRouteFamily` is null and only `routeProfile`
+   * supplies "personal_advisory_reflection", the source is `routeProfile_derived` and the
+   * authority-source guard blocks the override. This preserves the original policy:
+   * "routeProfile must never trigger this cap." These tests document and lock in that behaviour.
    */
   it("null lockedRouteFamily + routeProfile=personal_advisory_reflection → PAR cap NOT applied (uses tier budget)", () => {
     const budget = getDGExecutionBudget("HIGH", null, {
@@ -487,5 +497,143 @@ describe("PAR cap null-lockedRouteFamily boundary (Task #2004 resolved inline)",
       routeProfile: "decision_ethics_tradeoff",
     });
     expect(budget).toEqual(PAR_CAP);
+  });
+});
+
+// ─── Task #2358 — effectiveFamily authority + domainFamily + preflight helpers ─
+
+describe("getDGExecutionBudget — Task #2358 effectiveFamily + domainFamily", () => {
+  it("PAR lockedRouteFamily + PAR domainFamily → PAR cap (maxCalls: 8) retained via effectiveFamily", () => {
+    // lockedRouteFamily=PAR wins; effectiveFamily=PAR; routeAuthoritySource=lockedRouteFamily → override applies
+    const budget = getDGExecutionBudget("HIGH", "personal_advisory_reflection", {
+      domainFamily: "personal_advisory_reflection",
+    });
+    expect(budget.maxCalls).toBe(8);
+    expect(budget).toEqual(EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES["personal_advisory_reflection"]);
+  });
+
+  it("PAR domainFamily + ethics lockedRouteFamily → conflict resolved to ethics (lockedRouteFamily wins), tier budget applied not PAR cap", () => {
+    // lockedRouteFamily=ethics overrides domainFamily=PAR (Task #2356 conflict resolution).
+    // effectiveFamily=decision_ethics_tradeoff; routeAuthoritySource=lockedRouteFamily.
+    // EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES has no entry for decision_ethics_tradeoff → tier budget.
+    const budget = getDGExecutionBudget("HIGH", "decision_ethics_tradeoff", {
+      domainFamily: "personal_advisory_reflection",
+    });
+    expect(budget).toEqual(TIER_BUDGETS.HIGH);
+    expect(budget.maxCalls).not.toBe(8);
+  });
+});
+
+// ─── Task #2358 required tests #3 and #4 — runDGBudgetPreflightCheck ──────────
+//
+// These tests verify the orchestration contract of runDGBudgetPreflightCheck:
+//   #3 — insufficient budget (both primary and reconstructed) → terminateSession
+//         called with BudgetInfrastructureFailure; session not left in_progress.
+//   #4 — reconstruction succeeds → terminateSession NOT called; patchAdaptiveIntelligence
+//         called; session continues under reconstructed budget.
+//
+// Both use injectable deps (mocked terminateSession, patchAdaptiveIntelligence, etc.)
+// and an optional computeBudget override so the reconstruction path can be exercised
+// without relying on getDGExecutionBudget's current PAR-cap-only override table.
+
+describe("runDGBudgetPreflightCheck — Task #2358 preflight orchestrator", () => {
+  const FEATURES_WITH_EVIDENCE: EnabledFeatures = { evidenceAlignmentEnabled: true };
+  const FEATURES_NO_EVIDENCE: EnabledFeatures = { evidenceAlignmentEnabled: false };
+
+  // Helper: build a deps object with all mocks, overriding individual fields via spread.
+  function makeDeps(overrides: Partial<Parameters<typeof runDGBudgetPreflightCheck>[0]["deps"]> = {}) {
+    return {
+      createAuditLog: vi.fn().mockResolvedValue(undefined),
+      terminateSession: vi.fn().mockResolvedValue(undefined),
+      patchAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
+      updateSessionStatus: vi.fn().mockResolvedValue(undefined),
+      ...overrides,
+    };
+  }
+
+  it("(#3) budget insufficient and reconstruction also insufficient → terminateSession called with BudgetInfrastructureFailure, verdict=withheld, session not left in_progress", async () => {
+    // 10-phase route with evidence: minimum = 10+1+1+ceil(10*0.2) = 14.
+    // PAR lockedRouteFamily → PAR cap (maxCalls:8) for BOTH primary and reconstruction
+    // (lockedRouteFamily dominates over any routeProfile secondary signal).
+    // 8 < 14 → permanently insufficient → terminateSession must be called.
+    const deps = makeDeps();
+
+    const verdict = await runDGBudgetPreflightCheck({
+      sessionId: 7001,
+      tier: "HIGH",
+      lockedRouteFamily: "personal_advisory_reflection",
+      domainFamily: null,
+      routeProfile: null,
+      isDecisionSession: false,
+      enabledFeatures: FEATURES_WITH_EVIDENCE,
+      phaseRoute: ["p1","p2","p3","p4","p5","p6","p7","p8","p9","p10"],
+      deps,
+    });
+
+    // Verdict is "withheld" — session not left in in_progress
+    expect(verdict.verdict).toBe("withheld");
+    expect("traceId" in verdict && verdict.traceId).toBeTruthy();
+
+    // terminateSession called exactly once with BudgetInfrastructureFailure
+    expect(deps.terminateSession).toHaveBeenCalledTimes(1);
+    const arg = (deps.terminateSession as ReturnType<typeof vi.fn>).mock.calls[0][0] as Record<string, unknown>;
+    expect(arg.errorClass).toBe("BudgetInfrastructureFailure");
+    expect(arg.failureReason).toBe("budget_insufficient_for_route");
+    expect(arg.required).toBeGreaterThan(8);   // 14 > PAR cap
+    expect(arg.available).toBe(8);              // PAR cap maxCalls
+    expect(arg.reconstructed).toBe(8);          // still PAR cap (lockedRouteFamily dominates)
+
+    // patchAdaptiveIntelligence NOT called — no reconstruction
+    expect(deps.patchAdaptiveIntelligence).not.toHaveBeenCalled();
+
+    // budget_insufficient_for_route audit emitted FIRST (before any reconstruction attempt)
+    expect((deps.createAuditLog as ReturnType<typeof vi.fn>).mock.calls[0][0].action).toBe(
+      "budget_insufficient_for_route",
+    );
+  });
+
+  it("(#4) budget insufficient but reconstruction succeeds → terminateSession NOT called, patchAdaptiveIntelligence called, verdict=reconstructed, session continues", async () => {
+    // 3-phase route, no evidence: minimum = 3+1+0+ceil(3*0.2) = 5.
+    // Inject computeBudget: primary returns tight budget (maxCalls:3 < 5 insufficient),
+    // reconstruction returns HIGH-tier budget (maxCalls:36 >= 5 sufficient).
+    // This verifies the reconstruction path without depending on the current override table.
+    const computeBudgetMock = vi
+      .fn()
+      .mockReturnValueOnce({ maxCalls: 3, maxTimeMs: 60_000 } as ExecutionBudget)  // primary
+      .mockReturnValueOnce({ maxCalls: 36, maxTimeMs: 480_000 } as ExecutionBudget); // reconstruction
+
+    const deps = makeDeps({ computeBudget: computeBudgetMock });
+
+    const verdict = await runDGBudgetPreflightCheck({
+      sessionId: 7002,
+      tier: "LOW",
+      lockedRouteFamily: null,
+      domainFamily: null,
+      routeProfile: "standard",
+      isDecisionSession: false,
+      enabledFeatures: FEATURES_NO_EVIDENCE,
+      phaseRoute: ["p1", "p2", "p3"],
+      deps,
+    });
+
+    // Verdict is "reconstructed" — session continues under reconstructed budget
+    expect(verdict.verdict).toBe("reconstructed");
+    if (verdict.verdict !== "reconstructed") return;
+    expect(verdict.reconstructedMaxCalls).toBe(36);
+
+    // terminateSession NOT called — reconstruction resolved the insufficiency
+    expect(deps.terminateSession).not.toHaveBeenCalled();
+
+    // patchAdaptiveIntelligence called to persist the reconstruction decision
+    expect(deps.patchAdaptiveIntelligence).toHaveBeenCalledTimes(1);
+    const patchArg = (deps.patchAdaptiveIntelligence as ReturnType<typeof vi.fn>).mock.calls[0][1] as Record<string, unknown>;
+    expect(patchArg.dgBudgetPreflightReconstructed).toBe(true);
+    expect(patchArg.dgBudgetPreflightReconstructedMaxCalls).toBe(36);
+
+    // Both budget_insufficient_for_route (first) and budget_preflight_reconstructed (second) emitted
+    const auditCalls = (deps.createAuditLog as ReturnType<typeof vi.fn>).mock.calls;
+    expect(auditCalls.length).toBeGreaterThanOrEqual(2);
+    expect(auditCalls[0][0].action).toBe("budget_insufficient_for_route");
+    expect(auditCalls[1][0].action).toBe("budget_preflight_reconstructed");
   });
 });

@@ -137,7 +137,7 @@ import {
   type PhaseCacheKey,
 } from "./phase-reuse-cache";
 import { isCognitivePipelineEnabledForPhase } from "./cognitive-pipeline-config";
-import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
+import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, getDGExecutionBudget, runDGBudgetPreflightCheck, TIER_BUDGETS, type PhaseSkipDecision, type GovernorTier, type EnabledFeatures } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
 import { PHASE_FAMILY_REGISTRY, getPhaseFamily, readActiveCompositionView, type PhaseFamily } from "./decision-route-authority";
@@ -156,6 +156,7 @@ import {
   type LayerPresence,
 } from "./four-layer-contract";
 import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
+import type { TerminalOutcome } from "../../../shared/terminal-outcome";
 import {
   legacyWritePublicationStateColumns,
   legacyWriteFinalizationStatusColumns,
@@ -8626,6 +8627,85 @@ async function runSessionToCompletionInner(
   const _sessionAtLoopStart = await getCachedSession(sessionId);
   const _basePhaseIndex = _sessionAtLoopStart?.currentPhaseIndex ?? 0;
   let _cumulativePhaseCount = 0;
+
+  // ── Task #2358 — DG budget preflight check ───────────────────────────────
+  // Verify that the budget assigned to this session can cover the full phase
+  // route before any phase executes. A mismatch here is a configuration defect
+  // (not a transient runtime error) and must terminate the session cleanly
+  // rather than burning calls until the governor mid-loop budget check fires.
+  if (_sessionAtLoopStart && _basePhaseIndex === 0) {
+    const _preflightAI = (_sessionAtLoopStart.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    const _preflightTier = (
+      typeof _preflightAI.governorTier === "string" &&
+      ["LOW", "MEDIUM", "HIGH"].includes(_preflightAI.governorTier)
+    ) ? (_preflightAI.governorTier as GovernorTier) : "LOW";
+    const _preflightLocked = typeof _preflightAI.lockedRouteFamily === "string" &&
+      _preflightAI.lockedRouteFamily.length > 0
+      ? (_preflightAI.lockedRouteFamily as string)
+      : null;
+    const _preflightDomain = typeof _preflightAI.classifiedDomainFamily === "string" &&
+      _preflightAI.classifiedDomainFamily.length > 0
+      ? (_preflightAI.classifiedDomainFamily as string)
+      : null;
+    const _preflightIsDecision = !!_preflightAI.isDecisionSession;
+    // routeProfile is a secondary fallback signal consulted by resolveCanonicalRouteAuthority
+    // for both audit attribution and reconstruction. Precedence is enforced internally:
+    // lockedRouteFamily wins, then domainFamily, then routeProfile.
+    const _preflightRouteProfile = typeof _preflightAI.routeProfile === "string"
+      ? _preflightAI.routeProfile
+      : null;
+    const _preflightFeatures: EnabledFeatures = {
+      evidenceAlignmentEnabled: !_preflightAI.shouldSkipEcpe,
+    };
+
+    const _preflightVerdict = await runDGBudgetPreflightCheck({
+      sessionId,
+      tier: _preflightTier,
+      lockedRouteFamily: _preflightLocked,
+      domainFamily: _preflightDomain,
+      routeProfile: _preflightRouteProfile,
+      isDecisionSession: _preflightIsDecision,
+      enabledFeatures: _preflightFeatures,
+      phaseRoute,
+      deps: {
+        createAuditLog: (log) => storage.createAuditLog(log),
+        terminateSession: async (details) => {
+          const { persistTerminalOutcome } = await import("./terminal-outcome/persist-terminal-outcome");
+          const _withheldOutcome: TerminalOutcome = {
+            schemaVersion: "v2",
+            sessionId,
+            status: "withheld",
+            publicationState: "withheld",
+            publicationReasonCode: "WITHHELD_INFRASTRUCTURE",
+            sourceAnswerType: "runtime_error",
+            finalAnswer: null,
+            standardOutput: null,
+            protocolOutput: null,
+            userVisibleTitle: "Analysis Unavailable",
+            userVisibleSummary: "A configuration issue prevented this analysis from running.",
+            confidencePosture: "runtime_failed",
+            validationResult: "WITHHELD",
+            advisoryCauses: [],
+            withheldCauses: ["budget_insufficient_for_route"],
+            failureCause: JSON.stringify(details),
+            integrityScore: null,
+            routePhaseCount: phaseRoute.length,
+            phasesCompleted: 0,
+            proofHash: null,
+            debugTraceId: details.traceId,
+            completedAt: new Date().toISOString(),
+          };
+          await persistTerminalOutcome(storage, _withheldOutcome);
+        },
+        patchAdaptiveIntelligence: (sid, patch) => patchAdaptiveIntelligence(sid, patch),
+        updateSessionStatus: (sid, status) => storage.updateSessionStatus(sid, status),
+      },
+    });
+
+    if (_preflightVerdict.verdict === "withheld") {
+      return { finalized: true, hardlocked: false, phaseEvents: [] };
+    }
+  }
 
   for (const group of groups) {
     // Task #1403 CR fix: capture _groupRouteStart BEFORE incrementing

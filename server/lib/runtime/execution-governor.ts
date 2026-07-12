@@ -120,7 +120,13 @@ export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
 export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 120_000 };
 
 // Task #2002 — PAR DG budget cap (policy-gated).
-// Maps lockedRouteFamily → a DG execution budget override that takes precedence
+// Task #2358 — Renamed to EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES; lookup key changed
+//   from raw `lockedRouteFamily` to `authority.effectiveFamily` (which now incorporates
+//   the `domainFamily` signal introduced by Task #2356). The override is applied ONLY
+//   when `routeAuthoritySource` is `lockedRouteFamily` or `domainFamily_classifier` —
+//   `routeProfile_derived` must never trigger the PAR cap (policy from Task #2002).
+//
+// Maps effectiveFamily → a DG execution budget override that takes precedence
 // over the tier budget inside getDGExecutionBudget. Applies only to the DG phase.
 // Non-DG phase budget functions (getExecutionBudget, getSynthesisBudget) are
 // completely unaffected by this map.
@@ -132,11 +138,375 @@ export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs
 //   inheriting ethics-sized DG budgets. LOW sessions already receive this budget
 //   so the cap has no effect on them.
 //
-// IMPORTANT: routeProfile must never be used as a lookup key here.
-// Only lockedRouteFamily (the governor-locked value) is a valid lookup key.
-export const LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES: Partial<Record<string, ExecutionBudget>> = {
+// IMPORTANT: routeProfile must never be used as a lookup key here. Only the
+// canonical effectiveFamily (when derived from lockedRouteFamily or domainFamily)
+// is a valid lookup key.
+export const EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES: Partial<Record<string, ExecutionBudget>> = {
   personal_advisory_reflection: { maxCalls: 8, maxTimeMs: 120_000 },
 };
+
+// Backward-compatible alias. External consumers that import LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES
+// continue to compile and read the same map without changes (e.g. legacy-execution-mode-value.test.ts).
+export const LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES = EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES;
+
+// ─── Task #2358 — Budget sufficiency helpers ──────────────────────────────────
+
+/**
+ * Runtime feature flags that affect the minimum number of LLM calls required
+ * to complete a session. Used by `estimateMinimumRequiredCalls`.
+ */
+export interface EnabledFeatures {
+  /** Whether the Evidence-Claim-Point Evaluation (ECPE) pipeline is active.
+   *  When true, at least one additional LLM call is required for evidence alignment. */
+  evidenceAlignmentEnabled: boolean;
+}
+
+/** Per-component breakdown returned by `estimateMinimumRequiredCalls`. */
+export interface EstimateMinimumRequiredCallsBreakdown {
+  /** Number of phase calls in the route (one LLM call each). */
+  phases: number;
+  /** Synthesis call (always 1). */
+  synthesis: number;
+  /** Evidence alignment call when ECPE is active; 0 otherwise. */
+  evidenceAlignment: number;
+  /** Reserve for per-phase retry attempts (ceil(phases * 0.2)). */
+  retryReserve: number;
+  /** Continuation overhead for multi-turn phases (currently 0). */
+  continuations: number;
+}
+
+export interface EstimateMinimumRequiredCallsResult {
+  /** Total minimum calls needed to run this route successfully once. */
+  minimum: number;
+  breakdown: EstimateMinimumRequiredCallsBreakdown;
+}
+
+/**
+ * Task #2358 — Pure function that estimates the minimum number of LLM calls
+ * required to execute `route` to completion.
+ *
+ * Counts: phase calls + synthesis (1) + evidence alignment (if enabled) +
+ * retry reserve (20% of phases, rounded up) + continuation overhead (0).
+ *
+ * Never throws. Does not emit audit events. Safe to call from any context.
+ */
+export function estimateMinimumRequiredCalls(
+  route: string[],
+  enabledFeatures: EnabledFeatures,
+): EstimateMinimumRequiredCallsResult {
+  const phases = route.length;
+  const synthesis = 1;
+  const evidenceAlignment = enabledFeatures.evidenceAlignmentEnabled ? 1 : 0;
+  const retryReserve = Math.ceil(phases * 0.2);
+  const continuations = 0;
+  const minimum = phases + synthesis + evidenceAlignment + retryReserve + continuations;
+  return {
+    minimum,
+    breakdown: { phases, synthesis, evidenceAlignment, retryReserve, continuations },
+  };
+}
+
+/**
+ * Task #2358 — Non-throwing helper that asserts the dispatch family, budget policy
+ * family, and effective family are mutually consistent.
+ *
+ * Returns `{ compatible: true }` when all three match. On mismatch, emits a
+ * `route_budget_authority_mismatch` audit event (fire-and-forget) and returns
+ * `{ compatible: false }`. Never throws.
+ */
+export function assertRouteBudgetCompatibility(args: {
+  effectiveFamily: string | null;
+  dispatchedPhaseFamily: string | null;
+  budgetPolicyFamily: string | null;
+  sessionId: number;
+}): { compatible: boolean } {
+  const { effectiveFamily, dispatchedPhaseFamily, budgetPolicyFamily, sessionId } = args;
+  const compatible =
+    effectiveFamily === dispatchedPhaseFamily && effectiveFamily === budgetPolicyFamily;
+  if (!compatible) {
+    logSessionEvent(sessionId, "route_budget_authority_mismatch", {
+      effectiveFamily,
+      dispatchedPhaseFamily,
+      budgetPolicyFamily,
+      reason: "route family mismatch between dispatch, budget policy, and effective authority",
+    }).catch((err: unknown) => {
+      console.warn(
+        "[execution-governor] route_budget_authority_mismatch audit failed:",
+        err instanceof Error ? err.message : String(err),
+      );
+    });
+  }
+  return { compatible };
+}
+
+/** Discriminated result of `evaluateDGBudgetSufficiency`. */
+export type DGBudgetPreflightResult =
+  | { ok: true; budget: ExecutionBudget }
+  | { ok: false; reconstructed: true; budget: ExecutionBudget; estimate: EstimateMinimumRequiredCallsResult }
+  | {
+      ok: false;
+      reconstructed: false;
+      estimate: EstimateMinimumRequiredCallsResult;
+      budget: ExecutionBudget;
+      reconstructedBudget: ExecutionBudget;
+      errorClass: "BudgetInfrastructureFailure";
+      failureReason: "budget_insufficient_for_route";
+    };
+
+/**
+ * Task #2358 — Evaluate whether `budget` is sufficient to run `route` once.
+ *
+ * 1. Estimate the minimum required calls via `estimateMinimumRequiredCalls`.
+ * 2. If `budget.maxCalls >= estimate.minimum` → `{ ok: true }`.
+ * 3. Otherwise: reconstruct a budget using `reconstructedBudget` (caller supplies
+ *    a re-resolved budget after consulting all canonical signals).
+ *    - If the reconstructed budget IS sufficient → `{ ok: false, reconstructed: true }`.
+ *    - If still insufficient → `{ ok: false, reconstructed: false, errorClass: "BudgetInfrastructureFailure" }`.
+ *
+ * Never throws. Does not emit audit events (caller is responsible for that).
+ */
+export function evaluateDGBudgetSufficiency(
+  budget: ExecutionBudget,
+  reconstructedBudget: ExecutionBudget,
+  route: string[],
+  enabledFeatures: EnabledFeatures,
+): DGBudgetPreflightResult {
+  const estimate = estimateMinimumRequiredCalls(route, enabledFeatures);
+  if (budget.maxCalls >= estimate.minimum) {
+    return { ok: true, budget };
+  }
+  if (reconstructedBudget.maxCalls >= estimate.minimum) {
+    return { ok: false, reconstructed: true, budget: reconstructedBudget, estimate };
+  }
+  return {
+    ok: false,
+    reconstructed: false,
+    estimate,
+    budget,
+    reconstructedBudget,
+    errorClass: "BudgetInfrastructureFailure",
+    failureReason: "budget_insufficient_for_route",
+  };
+}
+
+// ─── Task #2358 — DG budget preflight orchestrator ────────────────────────────
+
+/**
+ * Injectable dependencies for `runDGBudgetPreflightCheck`.
+ * Decoupled from concrete storage types to remain unit-testable without a real
+ * database or storage instance.
+ */
+export interface DGBudgetPreflightDeps {
+  /**
+   * Called fire-and-forget to record audit events.
+   * Implementations must never throw; the orchestrator catches and warns.
+   */
+  createAuditLog: (args: {
+    sessionId: number;
+    action: string;
+    details?: Record<string, unknown>;
+  }) => Promise<unknown>;
+  /**
+   * Called when the DG budget is permanently insufficient for the route.
+   * The implementation is responsible for building and persisting the withheld
+   * terminal outcome. On failure the orchestrator falls back to `updateSessionStatus`.
+   */
+  terminateSession: (details: {
+    errorClass: string;
+    failureReason: string;
+    required: number;
+    available: number;
+    reconstructed: number;
+    traceId: string;
+  }) => Promise<void>;
+  /**
+   * Called fire-and-forget when reconstruction succeeds, to persist the
+   * reconstruction decision onto the session's adaptive-intelligence state.
+   * Safe to ignore failures.
+   */
+  patchAdaptiveIntelligence: (
+    sessionId: number,
+    patch: Record<string, unknown>,
+  ) => Promise<void>;
+  /** Last-resort session-status update when `terminateSession` throws. */
+  updateSessionStatus: (sessionId: number, status: string) => Promise<unknown>;
+  /**
+   * Optional override for the budget computation function.
+   * When absent, the real `getDGExecutionBudget` is used.
+   * Provide a mock only in unit tests — do not supply in production callers.
+   */
+  computeBudget?: (
+    tier: GovernorTier,
+    lockedRouteFamily: string | null | undefined,
+    opts?: {
+      sessionId?: number;
+      isDecisionSession?: boolean;
+      domainFamily?: string | null;
+      routeProfile?: string | null;
+    },
+  ) => ExecutionBudget;
+}
+
+export interface DGBudgetPreflightParams {
+  sessionId: number;
+  tier: GovernorTier;
+  lockedRouteFamily: string | null;
+  domainFamily: string | null;
+  /**
+   * Secondary fallback signal. Lower precedence than `lockedRouteFamily` and
+   * `domainFamily` in `resolveCanonicalRouteAuthority`. Consulted for both audit
+   * attribution and the reconstruction budget pass.
+   */
+  routeProfile: string | null;
+  isDecisionSession: boolean;
+  enabledFeatures: EnabledFeatures;
+  phaseRoute: string[];
+  deps: DGBudgetPreflightDeps;
+}
+
+export type DGPreflightVerdict =
+  | { verdict: "pass" }
+  | { verdict: "reconstructed"; reconstructedMaxCalls: number }
+  | { verdict: "withheld"; traceId: string };
+
+/**
+ * Task #2358 — DG budget preflight orchestrator.
+ *
+ * Verifies that the budget assigned to this session can cover the full phase
+ * route before any phase executes. A mismatch is a configuration defect, not
+ * a transient runtime error.
+ *
+ * Audit ordering guarantee: `budget_insufficient_for_route` is always emitted
+ * BEFORE the reconstruction attempt, so the event fires on every insufficiency
+ * path regardless of whether reconstruction succeeds.
+ *
+ * Authority resolution uses all three canonical signals (lockedRouteFamily,
+ * domainFamily, routeProfile) for accurate audit attribution.
+ *
+ * Never throws. Uses injectable deps for testability.
+ */
+export async function runDGBudgetPreflightCheck(
+  params: DGBudgetPreflightParams,
+): Promise<DGPreflightVerdict> {
+  const {
+    sessionId,
+    tier,
+    lockedRouteFamily,
+    domainFamily,
+    routeProfile,
+    isDecisionSession,
+    enabledFeatures,
+    phaseRoute,
+    deps,
+  } = params;
+
+  const _computeBudget = deps.computeBudget ?? getDGExecutionBudget;
+
+  // Primary budget — without routeProfile secondary signal.
+  const _primaryBudget = _computeBudget(tier, lockedRouteFamily, {
+    sessionId,
+    isDecisionSession,
+    domainFamily,
+  });
+  const _estimate = estimateMinimumRequiredCalls(phaseRoute, enabledFeatures);
+
+  if (_primaryBudget.maxCalls >= _estimate.minimum) {
+    return { verdict: "pass" };
+  }
+
+  // Primary budget is insufficient.
+  // Resolve canonical authority with ALL THREE signals for accurate attribution.
+  const _authority = resolveCanonicalRouteAuthority({
+    lockedRouteFamily,
+    domainFamily,
+    isDecisionSession,
+    routeProfile,
+  });
+  const _effectiveFamily = _authority.effectiveFamily ?? null;
+  const _traceId = `budget-preflight-${sessionId}-${Date.now()}`;
+
+  // Reconstruction budget — adds routeProfile as secondary fallback.
+  const _reconstructedBudget = _computeBudget(tier, lockedRouteFamily, {
+    sessionId,
+    isDecisionSession,
+    domainFamily,
+    routeProfile,
+  });
+
+  // Step 1: Emit budget_insufficient_for_route FIRST — always, before reconstruction.
+  // The audit event must fire on every insufficiency path regardless of outcome.
+  deps.createAuditLog({
+    sessionId,
+    action: "budget_insufficient_for_route",
+    details: {
+      requiredMinimum: _estimate.minimum,
+      availableBudget: _primaryBudget.maxCalls,
+      effectiveFamily: _effectiveFamily,
+      routePhases: phaseRoute,
+      enabledFeatures,
+      reconstructedMaxCalls: _reconstructedBudget.maxCalls,
+      tier,
+      debugTraceId: _traceId,
+    },
+  }).catch((e: unknown) => {
+    console.warn(
+      `[PREFLIGHT] Session ${sessionId}: budget_insufficient_for_route audit failed:`,
+      e instanceof Error ? e.message : String(e),
+    );
+  });
+
+  // Step 2: Check if reconstruction resolves the insufficiency.
+  if (_reconstructedBudget.maxCalls >= _estimate.minimum) {
+    deps.patchAdaptiveIntelligence(sessionId, {
+      dgBudgetPreflightReconstructed: true,
+      dgBudgetPreflightReconstructedMaxCalls: _reconstructedBudget.maxCalls,
+    }).catch((e: unknown) => {
+      console.warn(
+        `[PREFLIGHT] Session ${sessionId}: patchAdaptiveIntelligence (reconstruction) failed:`,
+        e instanceof Error ? e.message : String(e),
+      );
+    });
+    deps.createAuditLog({
+      sessionId,
+      action: "budget_preflight_reconstructed",
+      details: {
+        requiredMinimum: _estimate.minimum,
+        availableBudget: _primaryBudget.maxCalls,
+        reconstructedMaxCalls: _reconstructedBudget.maxCalls,
+        effectiveFamily: _effectiveFamily,
+        routePhases: phaseRoute,
+        enabledFeatures,
+        tier,
+      },
+    }).catch((e: unknown) => {
+      console.warn(
+        `[PREFLIGHT] Session ${sessionId}: budget_preflight_reconstructed audit failed:`,
+        e instanceof Error ? e.message : String(e),
+      );
+    });
+    return { verdict: "reconstructed", reconstructedMaxCalls: _reconstructedBudget.maxCalls };
+  }
+
+  // Step 3: Both budgets insufficient — terminate the session cleanly.
+  try {
+    await deps.terminateSession({
+      errorClass: "BudgetInfrastructureFailure",
+      failureReason: "budget_insufficient_for_route",
+      required: _estimate.minimum,
+      available: _primaryBudget.maxCalls,
+      reconstructed: _reconstructedBudget.maxCalls,
+      traceId: _traceId,
+    });
+  } catch (persistErr: unknown) {
+    console.warn(
+      `[PREFLIGHT] Session ${sessionId}: terminateSession failed, falling back to direct status update:`,
+      persistErr instanceof Error ? persistErr.message : String(persistErr),
+    );
+    await deps.updateSessionStatus(sessionId, "failed").catch(() => {});
+  }
+
+  return { verdict: "withheld", traceId: _traceId };
+}
 
 export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
 
@@ -1474,25 +1844,28 @@ export function getExecutionBudget(
 
 /**
  * Task #1995 (H15 fix) — DG budget route authority resolver.
+ * Task #2358 — Extended to consume the `domainFamily` signal from Task #2356.
  *
- * Returns the execution budget for the Decision-Guidance (DG) phase using
- * `lockedRouteFamily` as the sole authoritative route source. This fixes
- * H15: the previous call site passed a stale session `routeProfile` column
- * which could be `"decision"` or `"decision_ethics_tradeoff"` even after
- * the governor had locked the route to `personal_advisory_reflection`
- * (grief, relationship, personal-advisory sessions).
+ * Returns the execution budget for the Decision-Guidance (DG) phase.
+ * Authority for the override-table lookup now comes from
+ * `resolveCanonicalRouteAuthority` — specifically `authority.effectiveFamily` —
+ * rather than from the raw `lockedRouteFamily` parameter directly.
+ *
+ * The PAR cap (`personal_advisory_reflection → { maxCalls: 8, maxTimeMs: 120_000 }`)
+ * is applied when the canonical authority source is `lockedRouteFamily` or
+ * `domainFamily_classifier`. The `routeProfile_derived` source must never trigger
+ * the cap (policy from Task #2002) — the authority-source guard enforces this.
  *
  * Authority resolution order (mirrors resolveCanonicalRouteAuthority):
  *   1. `lockedRouteFamily` — highest authority (governor-locked value)
- *   2. Canonical route authority resolver — consulted when lockedRouteFamily
- *      is absent; never falls back to raw `routeProfile` or pre-governor
- *      classifier output
+ *   2. `domainFamily` — Task #2356 domain-classifier output, overrides only when lock absent
+ *   3. Canonical route authority resolver fallbacks — consulted last; routeProfile
+ *      is a valid fallback for effectiveFamily but must NOT trigger the budget cap.
  *
- * Task #2002 — PAR DG budget cap applied here. `LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES`
+ * Task #2002 — PAR DG budget cap applied here. `EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES`
  * is consulted after the express check and before the tier budget lookup. For
  * `personal_advisory_reflection` sessions this enforces `{ maxCalls: 8,
- * maxTimeMs: 120_000 }` regardless of tier, preventing MEDIUM/HIGH PAR sessions
- * from inheriting ethics-sized DG budgets. Non-DG budget functions are unaffected.
+ * maxTimeMs: 120_000 }` regardless of tier. Non-DG budget functions are unaffected.
  *
  * Emits a `dg_budget_resolved` audit event for every DG budget decision so
  * the authority source and override path are observable from the audit trail alone.
@@ -1505,6 +1878,9 @@ export function getExecutionBudget(
  * @param options.routeProfile - Passed through to resolveCanonicalRouteAuthority
  *   only as a secondary signal when lockedRouteFamily is absent — never used
  *   directly as the budget discriminant.
+ * @param options.domainFamily - Task #2358: domain-classifier output. When supplied,
+ *   passed to resolveCanonicalRouteAuthority so it participates in effectiveFamily
+ *   resolution and can trigger the PAR cap when no lockedRouteFamily is present.
  */
 export function getDGExecutionBudget(
   tier: GovernorTier,
@@ -1513,6 +1889,7 @@ export function getDGExecutionBudget(
     sessionId?: number | null;
     isDecisionSession?: boolean;
     routeProfile?: string | null;
+    domainFamily?: string | null;
   },
 ): ExecutionBudget {
   const sessionId = options?.sessionId ?? null;
@@ -1521,6 +1898,7 @@ export function getDGExecutionBudget(
     lockedRouteFamily: lockedRouteFamily ?? null,
     isDecisionSession: options?.isDecisionSession ?? false,
     routeProfile: options?.routeProfile ?? null,
+    domainFamily: options?.domainFamily ?? null,
     consumerName: "dg_budget",
     sessionId: sessionId ?? undefined,
   });
@@ -1535,19 +1913,22 @@ export function getDGExecutionBudget(
     budget = { ...EXPRESS_BUDGET_OVERRIDE };
     routeOverrideApplied = true;
   } else {
-    // Precedence: (1) lockedRouteFamily override → (2) tier budget → (3) default fallback
+    // Task #2358: use `effectiveFamily` (canonical resolver output) as the override
+    // lookup key. The authority-source guard enforces that `routeProfile_derived`
+    // can never trigger the PAR cap — only `lockedRouteFamily` and
+    // `domainFamily_classifier` are valid override-trigger sources.
     //
-    // DESIGN DECISION (Task #2002): the raw `lockedRouteFamily` parameter is used here
-    // intentionally — NOT `effectiveRouteFamily` from the canonical resolver above.
-    // Using `effectiveRouteFamily` would allow `routeProfile` to trigger the PAR cap as a
-    // secondary signal when `lockedRouteFamily` is null, which violates the policy:
-    // "routeProfile must never trigger this cap." The cap applies only when the governor has
-    // explicitly locked the route to personal_advisory_reflection.
-    // Call sites in routes.ts always supply a non-null lockedRouteFamily by the time the DG
-    // budget check runs (governor locks the route before the DG loop begins).
-    const routeOverride = lockedRouteFamily
-      ? LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES[lockedRouteFamily]
-      : undefined;
+    // Before Task #2358 the raw `lockedRouteFamily` parameter was used here directly,
+    // which prevented domainFamily from triggering the cap. Now that dispatch and
+    // budget both use the same canonical resolver (Task #2356 + Task #2358), the
+    // authority-source guard is the enforcement boundary.
+    const _authorityAllowsOverride =
+      canonicalAuth.routeAuthoritySource === "lockedRouteFamily" ||
+      canonicalAuth.routeAuthoritySource === "domainFamily_classifier";
+    const routeOverride =
+      _authorityAllowsOverride && effectiveRouteFamily
+        ? EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES[effectiveRouteFamily]
+        : undefined;
     if (routeOverride) {
       budget = { ...routeOverride };
       routeOverrideApplied = true;
