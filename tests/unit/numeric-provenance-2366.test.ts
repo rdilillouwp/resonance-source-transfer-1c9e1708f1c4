@@ -391,6 +391,18 @@ describe("Bug D / Finding 1: stripUserSourcedInferredLabels — provenance-aware
     expect(stripUserSourcedInferredLabels("", "user said 50%")).toBe("");
   });
 
+  test("REGRESSION: previously unlabeled content is not given new labels when userInputText is present", () => {
+    // Key regression: content that had no "inferred estimate:" label before the call
+    // must NOT gain a new label after the call. This was violated by the prior
+    // strip-then-re-label implementation. Pure strip must leave unlabeled content untouched.
+    const userInput = "I have $180,000 to invest.";
+    // "30%" appears with no existing label — the pure strip must leave it unlabeled.
+    const s = "There is a 30% chance of success based on the analysis.";
+    const result = stripUserSourcedInferredLabels(s, userInput);
+    expect(result).toBe(s); // string must be returned unchanged
+    expect(result).not.toContain("inferred estimate:");
+  });
+
   test("persist-terminal-outcome.ts uses stripUserSourcedInferredLabels on finalAnswer", async () => {
     const { readFileSync } = await import("fs");
     const { join } = await import("path");

@@ -575,9 +575,11 @@ export function stripInferredEstimateLabels(s: string): string {
  * so canonical storage (certificates, exports, audit records) retains the
  * correct provenance signal.
  *
- * Algorithm: strip all labels, then re-apply labels only for values that are
- * NOT user-stated. User-stated values end up cleanly unlabeled; model-estimate
- * labels are re-applied and preserved.
+ * PURE STRIP — this function never adds new labels. It scans each existing
+ * "inferred estimate:" occurrence, inspects the value that immediately follows
+ * it, and strips the label only when that value is user-stated. Labels whose
+ * following value is not user-stated are left in place unchanged. Previously
+ * unlabeled content is never affected.
  *
  * When `userInputText` is absent, strips all labels (backward-compatible with
  * the delivery-boundary `stripInferredEstimateLabels` path).
@@ -587,10 +589,43 @@ export function stripUserSourcedInferredLabels(
   userInputText?: string,
 ): string {
   if (!s || s.length === 0) return s ?? "";
-  // Strip all labels first to get naked values.
-  const allStripped = stripInferredEstimateLabels(s);
-  if (!userInputText) return allStripped;
-  // Re-apply labels only for model-estimated values (not user-stated ones).
-  // repairNakedEstimates with userInputText suppresses user-stated values.
-  return repairNakedEstimates(allStripped, userInputText).text;
+  if (!userInputText) return stripInferredEstimateLabels(s);
+  const userNums = _extractUserNumerics(userInputText);
+
+  // For each "inferred estimate:" label, peek at the value that follows.
+  // Strip the label prefix only when the following value is user-stated.
+  // The replacer receives (match, offset, originalString) from String.replace.
+  return s.replace(
+    /\binferred estimate:\s*/gi,
+    (labelMatch, offset: number) => {
+      const remainder = s.slice(offset + labelMatch.length);
+
+      // Percent (e.g. "50%", "12.5%")
+      const pctM = remainder.match(/^\d{1,3}(?:\.\d+)?\s?%/);
+      if (pctM && _isUserStatedMatch(pctM[0], "percent", userNums)) return "";
+
+      // Currency (e.g. "$180,000", "£50K", "180,000 dollars")
+      const curM = remainder.match(
+        /^(?:[\$£€¥₹]\s*\d[\d,]*(?:\.\d+)?(?:\s*[KkMmBb])?|\d[\d,]*(?:\.\d+)?\s*(?:dollars?|USD|GBP|EUR|pounds?|euros?))/i,
+      );
+      if (curM && _isUserStatedMatch(curM[0], "currency", userNums)) return "";
+
+      // Count with unit (e.g. "180,000 employees", "180K users")
+      const cntM = remainder.match(
+        /^\d[\d,]*(?:\.\d+)?(?:\s*[KkMmBb])?\s+(?:users?|people|patients?|cases?|incidents?|events?|instances?|examples?|respondents?|participants?|samples?|employees?|customers?|workers?|subjects?)\b/i,
+      );
+      if (cntM && _isUserStatedMatch(cntM[0], "count", userNums)) return "";
+
+      // Odds (e.g. "3 in 4", "one in ten")
+      const oddsNum = remainder.match(/^\d+\s+in\s+\d+\b/i);
+      if (oddsNum && _isUserStatedMatch(oddsNum[0], "odds", userNums)) return "";
+      const oddsWord = remainder.match(
+        /^(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i,
+      );
+      if (oddsWord && _isUserStatedMatch(oddsWord[0], "odds", userNums)) return "";
+
+      // Not user-stated or unrecognized — preserve the label unchanged.
+      return labelMatch;
+    },
+  );
 }
