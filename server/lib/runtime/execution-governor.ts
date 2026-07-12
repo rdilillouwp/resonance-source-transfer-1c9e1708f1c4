@@ -1096,14 +1096,19 @@ export function governorDetectRoute(
     }
   }
 
-  let finalRouteProfile: string | null;
-  if (isDecisionSession) {
-    finalRouteProfile = domainFamily === "decision_ethics_tradeoff" ? "decision_ethics_tradeoff" : "decision";
-  } else {
-    finalRouteProfile = domainFamily === "decision_ethics_tradeoff" ? "decision_ethics_tradeoff" : null;
-  }
+  // Task #2356: Use canonical resolver to ensure any existing lockedRouteFamily (passed
+  // as parameter to governorDetectRoute) takes absolute precedence over raw domainFamily.
+  // PRE-LOCK CLASSIFICATION ONLY — if lockedRouteFamily is absent, domainFamily is the
+  // next authoritative signal; if both absent, isDecisionSession infers "decision".
+  const _govRouteAuth = resolveCanonicalRouteAuthority({
+    lockedRouteFamily,
+    isDecisionSession,
+    domainFamily,
+    consumerName: "governor_finalRouteProfile",
+  });
+  const finalRouteProfile: string | null = _govRouteAuth.effectiveFamily;
   if (domainFamily === "decision_ethics_tradeoff") {
-    adjustments.push(`Ethics domain confirmed (confidence=${domainClassification.confidence}) — routeProfile=decision_ethics_tradeoff`);
+    adjustments.push(`Ethics domain confirmed (confidence=${domainClassification.confidence}) — routeProfile=${_govRouteAuth.effectiveFamily}`);
   }
 
   return {

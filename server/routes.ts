@@ -14619,9 +14619,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // for ethics sessions, replacing legacy adaptive graph selection. It explicitly defines the
       // 10-step immutable sequence and hard-excludes all legacy phase patterns.
       // selectEthicsPhaseGraph() from deep-shield is used only as a compatibility cross-check.
-      // _lockedRouteFamily (from pre-execution classifier) is also checked — if either source
-      // identifies ethics, ethics graph is applied (authoritative classifier precedence).
-      if (govDomainFamily === "decision_ethics_tradeoff" || _lockedRouteFamilySealed === "decision_ethics_tradeoff") {
+      // Task #2356: use canonical resolver so a PAR-locked session (lockedRouteFamilySealed=PAR)
+      // with govDomainFamily=ethics does NOT apply the ethics graph — lockedRouteFamilySealed wins.
+      const { resolveCanonicalRouteAuthority: _resolveSessionAuth2356 } = await import("./lib/runtime/phase-classification");
+      const _sessionRouteAuthority = _resolveSessionAuth2356({
+        lockedRouteFamily: _lockedRouteFamilySealed,
+        isDecisionSession,
+        domainFamily: govDomainFamily,
+        consumerName: "routes_sessionConstruction",
+      });
+      if (_sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
 
@@ -14671,9 +14678,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // routeProfile is statically typed to the detected-profile union but is
         // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
         // string to read that runtime value without a type error.
-        const _isEthicsLocked = (routeProfile as string) === "decision_ethics_tradeoff"
-          || govDomainFamily === "decision_ethics_tradeoff"
-          || _lockedRouteFamilySealed === "decision_ethics_tradeoff";
+        // Task #2356: use the already-computed session authority — single source of truth
+        // for all ethics-locked decisions in this request scope.
+        const _isEthicsLocked = _sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff";
         const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
         const _isPsychPure = detected.profile === "psych";
         if (!_isEthicsLocked && !_isExpressLocked && !_isPsychPure) {
@@ -15353,6 +15360,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #601: persist domain routing metadata for downstream audit queries
         domainFamily: govDomainFamily,
         domainRouteFamily: govDomainFamily,
+        // Task #2356: persist canonical route authority resolver fields so downstream
+        // phase-level consumers (phase-controller, delivery-gate) read from a single
+        // SSOT rather than re-running their own precedence logic.
+        classifiedDomainFamily: govDomainFamily,
+        effectiveRouteFamily: _sessionRouteAuthority.effectiveFamily,
+        routeAuthoritySource: _sessionRouteAuthority.routeAuthoritySource,
+        routeAuthorityVersion: _sessionRouteAuthority.routeAuthorityVersion,
+        routeAuthorityConflictDetected: _sessionRouteAuthority.conflictDetected,
         allowedPhaseFamilies: decisionRouteAuth.allowedPhaseFamilies,
         outputMode: decisionRouteAuth.outputMode,
         decisionRouteAuthority: {
@@ -16947,7 +16962,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } catch (err: unknown) {
         console.warn('[ROUTES] route classifier comparison failed (non-fatal):', err instanceof Error ? err.message : String(err));
       }
-      if (govDomainFamily === "decision_ethics_tradeoff" || _compLockedRouteFamily === "decision_ethics_tradeoff") {
+      // Task #2356: use canonical resolver for comparison run ethics classification.
+      const { resolveCanonicalRouteAuthority: _resolveCompAuth2356 } = await import("./lib/runtime/phase-classification");
+      const _compRouteAuthority = _resolveCompAuth2356({
+        lockedRouteFamily: _compLockedRouteFamily,
+        isDecisionSession: compIsDecisionSession,
+        domainFamily: govDomainFamily,
+        consumerName: "routes_compSession",
+      });
+      if (_compRouteAuthority.effectiveFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         compRouteRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
 

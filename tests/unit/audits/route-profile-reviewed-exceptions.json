@@ -1,73 +1,46 @@
 [
   {
-    "file": "server/routes.ts",
-    "line": 13111,
-    "column": 72,
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 255,
+    "column": 10,
     "name": "routeProfile",
-    "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
+    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/routes.ts",
-    "line": 21049,
-    "column": 46,
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 255,
+    "column": 30,
     "name": "routeProfile",
-    "context": "const routeProfile = structured.header.routeProfile;",
+    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/storage.ts",
-    "line": 5052,
-    "column": 26,
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 255,
+    "column": 47,
     "name": "routeProfile",
-    "context": ".where(eq(sessions.routeProfile, routeProfile))",
+    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/storage.ts",
-    "line": 5052,
-    "column": 40,
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 297,
+    "column": 94,
     "name": "routeProfile",
-    "context": ".where(eq(sessions.routeProfile, routeProfile))",
+    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/storage.ts",
-    "line": 5059,
-    "column": 21,
+    "file": "server/lib/artifact-quality/render-session-pdf.ts",
+    "line": 309,
+    "column": 60,
     "name": "routeProfile",
-    "context": "eq(sessions.routeProfile, \"test_mode\"),",
-    "category": "legacy-execution-mode-value",
-    "note": "Comparison target is a legacy execution-tier/mode token (\"test_mode\"), not one of the 5 canonical SynthesisRouteFamily values, so lockedRouteFamily precedence does not apply here: this is a literal legacy-mode equality check (session.routeProfile === \"test_mode\"), which is orthogonal to route-family routing and cannot be expressed via lockedRouteFamily."
-  },
-  {
-    "file": "server/storage.ts",
-    "line": 5223,
-    "column": 25,
-    "name": "routeProfile",
-    "context": "eq(sessions.routeProfile, profile),",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/storage.ts",
-    "line": 5269,
-    "column": 43,
-    "name": "routeProfile",
-    "context": "const catId = at?.categoryId ?? row.routeProfile;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/routers/verify.ts",
-    "line": 190,
-    "column": 26,
-    "name": "routeProfile",
-    "context": "matchedSession.routeProfile,",
+    "context": "{ label: \"ROUTE\",            value: routeLabel(ctx.routeProfile), color: C.textMed },",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
@@ -154,7 +127,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3142,
+    "line": 3143,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -163,7 +136,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3502,
+    "line": 3503,
     "column": 20,
     "name": "routeProfile",
     "context": "const routeId = (routeProfile || \"\").toLowerCase();",
@@ -172,7 +145,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4184,
+    "line": 4185,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -181,7 +154,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4316,
+    "line": 4317,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -190,7 +163,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10420,
+    "line": 10429,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
@@ -199,7 +172,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10475,
+    "line": 10484,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
@@ -208,7 +181,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10595,
+    "line": 10604,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -217,7 +190,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10648,
+    "line": 10657,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
@@ -297,60 +270,6 @@
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/runtime/phase-classification.ts",
-    "line": 370,
-    "column": 40,
-    "name": "routeProfile",
-    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/phase-classification.ts",
-    "line": 370,
-    "column": 69,
-    "name": "routeProfile",
-    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/phase-classification.ts",
-    "line": 370,
-    "column": 96,
-    "name": "routeProfile",
-    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/retry-manager.ts",
-    "line": 580,
-    "column": 116,
-    "name": "routeProfile",
-    "context": "let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./dee",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/retry-manager.ts",
-    "line": 882,
-    "column": 116,
-    "name": "routeProfile",
-    "context": "currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./deep-shield\")",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/system-evolution-hook.ts",
-    "line": 34,
-    "column": 37,
-    "name": "routeProfile",
-    "context": "const routeType = (session?.routeProfile as string | null) ?? null;",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
     "file": "server/lib/runtime/output/artifact-for-session.ts",
     "line": 44,
     "column": 11,
@@ -378,47 +297,128 @@
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/artifact-quality/render-session-pdf.ts",
-    "line": 255,
-    "column": 10,
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 422,
+    "column": 40,
     "name": "routeProfile",
-    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
+    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/artifact-quality/render-session-pdf.ts",
-    "line": 255,
-    "column": 30,
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 422,
+    "column": 69,
     "name": "routeProfile",
-    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
+    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/artifact-quality/render-session-pdf.ts",
-    "line": 255,
-    "column": 47,
+    "file": "server/lib/runtime/phase-classification.ts",
+    "line": 422,
+    "column": 96,
     "name": "routeProfile",
-    "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
+    "context": "const resolvedRouteProfile = (typeof routeProfile === \"string\" && routeProfile.length > 0) ? routeProfile : null;",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/artifact-quality/render-session-pdf.ts",
-    "line": 297,
-    "column": 94,
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 582,
+    "column": 116,
     "name": "routeProfile",
-    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,",
+    "context": "let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./dee",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/artifact-quality/render-session-pdf.ts",
-    "line": 309,
-    "column": 60,
+    "file": "server/lib/runtime/retry-manager.ts",
+    "line": 885,
+    "column": 116,
     "name": "routeProfile",
-    "context": "{ label: \"ROUTE\",            value: routeLabel(ctx.routeProfile), color: C.textMed },",
+    "context": "currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import(\"./deep-shield\")",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/lib/runtime/system-evolution-hook.ts",
+    "line": 34,
+    "column": 37,
+    "name": "routeProfile",
+    "context": "const routeType = (session?.routeProfile as string | null) ?? null;",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/routers/verify.ts",
+    "line": 190,
+    "column": 26,
+    "name": "routeProfile",
+    "context": "matchedSession.routeProfile,",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 13113,
+    "column": 72,
+    "name": "routeProfile",
+    "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/routes.ts",
+    "line": 21074,
+    "column": 46,
+    "name": "routeProfile",
+    "context": "const routeProfile = structured.header.routeProfile;",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5064,
+    "column": 26,
+    "name": "routeProfile",
+    "context": ".where(eq(sessions.routeProfile, routeProfile))",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5064,
+    "column": 40,
+    "name": "routeProfile",
+    "context": ".where(eq(sessions.routeProfile, routeProfile))",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5071,
+    "column": 21,
+    "name": "routeProfile",
+    "context": "eq(sessions.routeProfile, \"test_mode\"),",
+    "category": "legacy-execution-mode-value",
+    "note": "Comparison target is a legacy execution-tier/mode token (\"test_mode\"), not one of the 5 canonical SynthesisRouteFamily values, so lockedRouteFamily precedence does not apply here: this is a literal legacy-mode equality check (session.routeProfile === \"test_mode\"), which is orthogonal to route-family routing and cannot be expressed via lockedRouteFamily."
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5235,
+    "column": 25,
+    "name": "routeProfile",
+    "context": "eq(sessions.routeProfile, profile),",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5281,
+    "column": 43,
+    "name": "routeProfile",
+    "context": "const catId = at?.categoryId ?? row.routeProfile;",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },

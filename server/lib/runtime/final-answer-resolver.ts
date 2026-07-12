@@ -79,7 +79,7 @@ import {
 } from "../../../shared/synthesis-failure";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
-import { isNonDecisionAdvisoryFamilyString, isStaleEthicsRouteProfileOverride, resolveRouteProfilePrecedence } from "./phase-classification";
+import { isNonDecisionAdvisoryFamilyString, isStaleEthicsRouteProfileOverride, resolveRouteProfilePrecedence, resolveCanonicalRouteAuthority } from "./phase-classification";
 import type {
   MergedCapabilityDocument,
   MergedCapabilityTension,
@@ -1992,7 +1992,15 @@ function _resolveFinalPublicAnswerImpl(
   // that are exclusive to decision_ethics_tradeoff. A reclassified session must NOT
   // inherit ethics-route behaviour — it should proceed through the personal advisory
   // delivery channels instead.
-  const isEthicsRoute = routeProfile === "decision_ethics_tradeoff" && lockedRouteFamily !== "personal_advisory_reflection";
+  // Task #2356: use canonical resolver — single precedence expression for ethics classification.
+  // lockedRouteFamily > routeProfile; isDecisionSession is not relevant for the ethics check.
+  const _resolverEthicsAuth = resolveCanonicalRouteAuthority({
+    lockedRouteFamily,
+    isDecisionSession: false,
+    routeProfile,
+    consumerName: "final-answer-resolver_isEthicsRoute",
+  });
+  const isEthicsRoute = _resolverEthicsAuth.effectiveFamily === "decision_ethics_tradeoff";
   let candidatesEvaluated = 0;
   let candidatesRejected = 0;
   // Task #1510 — Step 3: normalization loop guard.

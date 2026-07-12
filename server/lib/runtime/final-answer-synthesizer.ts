@@ -5,6 +5,7 @@ import { PROVIDER_DEFAULT_MODELS } from "./providers";
 import { OPENAI_MINI_MODEL, ANTHROPIC_DEFAULT_MODEL } from "./providers/model-defaults";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
+import { resolveCanonicalRouteAuthority } from "./phase-classification";
 import { truthIntegrityGate, authorizeAnswerDiscard } from "@shared/truth-integrity";
 import { isMutationTraceEnabled, recordMutationTrace, diffSectionHeaders } from "./mutation-tracer";
 
@@ -9041,8 +9042,16 @@ async function applyFinalIntentGuard(
   const _mtQualityGuardsGate = (
     !!currentResult.synthesizedOutput &&
     routeProfile !== "express" &&
-    routeProfile !== "decision_ethics_tradeoff" &&
-    (lockedRouteFamily == null || lockedRouteFamily === "decision_ethics_tradeoff") &&
+    // Task #2356: use authority precedence — lockedRouteFamily takes precedence over routeProfile
+    // for ethics exclusion so an ethics-locked session (lockedRouteFamily=decision_ethics_tradeoff)
+    // is correctly excluded even when routeProfile carries a non-ethics value.
+    // Task #2356: use canonical resolver — single precedence expression for ethics exclusion.
+    !(resolveCanonicalRouteAuthority({
+      lockedRouteFamily,
+      isDecisionSession: false,
+      routeProfile,
+      consumerName: "synthesizer_qualityGuardsGate_ethicsExclusion",
+    }).effectiveFamily === "decision_ethics_tradeoff") &&
     isDecisionalOrStrategicShape(questionShape) &&
     requiresDecisionQualityContract(userInput)
   );
@@ -10964,7 +10973,15 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         console.log(`[SYNTHESIS] Step 1/5: FIG-downgraded post-commit — ${_figReason} — falling through to Step 2`);
         // Task #2105 — build gate-failure hint for ethics route so Step 2 can
         // correct the structural issue rather than repeating the same prompt.
-        const _isEthicsSession = (input.lockedRouteFamily || input.routeProfile || "").toLowerCase() === "decision_ethics_tradeoff";
+        // Task #2356: use authority precedence — lockedRouteFamily takes precedence over routeProfile;
+        // prevents empty-string lockedRouteFamily from falling through to a stale routeProfile.
+        // Task #2356: use canonical resolver — single precedence expression for ethics check.
+        const _isEthicsSession = resolveCanonicalRouteAuthority({
+          lockedRouteFamily: input.lockedRouteFamily,
+          isDecisionSession: false,
+          routeProfile: input.routeProfile,
+          consumerName: "synthesizer_figDowngradedStep2_ethicsSession",
+        }).effectiveFamily === "decision_ethics_tradeoff";
         if (_isEthicsSession) {
           const _hintGate = _figReason.includes("Core Read fields missing") || _figReason.includes("Core Read structure") ? "fig_core_fields" : "fig_canonical_shell";
           lastGateFailureHint = buildGateFailureHint(_hintGate, _figReason);

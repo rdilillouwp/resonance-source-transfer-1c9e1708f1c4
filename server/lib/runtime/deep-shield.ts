@@ -1028,11 +1028,15 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
   };
 }
 
-function getPromptForDomain(phaseId: string, domainFamily: DomainRouteFamily | null | undefined, userInput: string): string | undefined {
-  if (domainFamily === "decision_ethics_tradeoff") {
+// Task #2356: parameter renamed from `domainFamily` to `effectiveFamily` — callers must pass
+// authority-resolved effective family (lockedRouteFamily > domainFamily > routeProfile) not raw
+// domain classifier output. Pre-lock callers that lack a lock still pass domainFamily here with
+// the annotation "PRE-LOCK CLASSIFICATION ONLY — no post-lock override available."
+function getPromptForDomain(phaseId: string, effectiveFamily: DomainRouteFamily | null | undefined, userInput: string): string | undefined {
+  if (effectiveFamily === "decision_ethics_tradeoff") {
     return ETHICS_TRADEOFF_PROMPTS[phaseId];
   }
-  if (domainFamily === "symbolic_creative_platform" || inputHasMusicSignals(userInput)) {
+  if (effectiveFamily === "symbolic_creative_platform" || inputHasMusicSignals(userInput)) {
     return DEEP_PROMPTS[phaseId];
   }
   return GENERIC_PROMPTS[phaseId] ?? DEEP_PROMPTS[phaseId];
@@ -1066,9 +1070,16 @@ export function buildDeepShieldPrompt(
   const isEthicsTradeoff = lockedRouteFamily != null
     ? lockedRouteFamily === "decision_ethics_tradeoff"
     : routeProfile === "decision_ethics_tradeoff" || domainFamily === "decision_ethics_tradeoff";
+  // Task #2356: compute effective family respecting lock precedence before calling
+  // getPromptForDomain. When lockedRouteFamily is set, it overrides raw domainFamily
+  // so a PAR-locked session does not receive ethics prompts from a stale domainFamily.
+  // PRE-LOCK CLASSIFICATION ONLY annotation applies to the domainFamily fallback branch.
+  const _effectiveFamilyForPrompt: DomainRouteFamily | null = lockedRouteFamily != null
+    ? lockedRouteFamily as DomainRouteFamily | null
+    : domainFamily ?? null;
   const prompt = isEthicsTradeoff
     ? (ETHICS_TRADEOFF_PROMPTS[phase.id] ?? getPromptForPhase(phase.id, userInput))
-    : getPromptForDomain(phase.id, domainFamily, userInput);
+    : getPromptForDomain(phase.id, _effectiveFamilyForPrompt, userInput);
 
   const userLines: string[] = [];
 

@@ -283,7 +283,7 @@ export function isStaleEthicsRouteProfileOverride(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// CANONICAL ROUTE AUTHORITY RESOLVER (Task #1957)
+// CANONICAL ROUTE AUTHORITY RESOLVER (Task #1957, extended Task #2356)
 //
 // Single source of truth for all post-lock enforcement consumers.
 // The `isDecisionSession` flag is written at DRA classification time, BEFORE
@@ -293,8 +293,15 @@ export function isStaleEthicsRouteProfileOverride(
 // route authority by giving `lockedRouteFamily` absolute precedence over the
 // stale flag.
 //
+// Task #2356 extension: now also accepts `domainFamily` (raw classifier
+// output) and returns `routeAuthoritySource`, `routeAuthorityVersion`,
+// `rejectedFamily`, and the raw `domainFamily` input for persistence.
+// `effectiveFamily` now answers "which exact route family owns every
+// downstream behavior" rather than merely "is this a decision route."
+//
 // Consumers: synthesis entry, ADES, delivery gate, evidence alignment gate,
-// terminal convergence, progressive decision-state merge, finalization gate.
+// terminal convergence, progressive decision-state merge, finalization gate,
+// deep-shield prompt selection, governor route-profile derivation.
 // ═══════════════════════════════════════════════════════════════════════════
 
 export interface CanonicalRouteAuthority {
@@ -302,18 +309,25 @@ export interface CanonicalRouteAuthority {
   isDecisionRoute: boolean;
   /** True when lockedRouteFamily === "personal_advisory_reflection". */
   isPersonalAdvisory: boolean;
-  /** The resolved family (lockedRouteFamily if present, else null). */
+  /**
+   * The resolved route family that owns every downstream enforcement decision.
+   * AUTHORITY ORDER: lockedRouteFamily → domainFamily → routeProfile → "decision" (when
+   * isDecisionSession=true) → null (unclassified).
+   * Previously only derived from lockedRouteFamily; Task #2356 extends to all signals.
+   */
   effectiveFamily: string | null;
   /**
    * The source of the `isDecisionRoute` determination.
    * - "lockedRouteFamily": resolved from `lockedRouteFamily` (highest authority)
-   * - "routeProfile_derived": derived from `routeProfile` when `lockedRouteFamily` absent
+   * - "domainFamily_classifier": resolved from `domainFamily` (Task #2356)
+   * - "routeProfile_derived": derived from `routeProfile` when earlier signals absent
    * - "isDecisionSession_flag": pre-governor flag used as last resort
    * - "fallback": none of the above signals available; defaulted to non-decision
    * - "none": no signal available and isDecisionSession=false
    */
-  source: "lockedRouteFamily" | "routeProfile_derived" | "isDecisionSession_flag" | "fallback" | "none";
-  /** True when lockedRouteFamily is non-decision but isDecisionSession=true (stale flag). */
+  source: "lockedRouteFamily" | "domainFamily_classifier" | "routeProfile_derived" | "isDecisionSession_flag" | "fallback" | "none";
+  /** True when lockedRouteFamily is non-decision but isDecisionSession=true (stale flag),
+   *  OR when lockedRouteFamily and domainFamily are both present and disagree (Task #2356). */
   conflictDetected: boolean;
   /** Structured conflict detail (null when no conflict). */
   conflictDetail: string | null;
@@ -325,7 +339,39 @@ export interface CanonicalRouteAuthority {
   consumerName: string | null;
   /** True when the isDecisionRoute decision was derived from routeProfile (not lockedRouteFamily). */
   resolvedViaRouteProfile: boolean;
+
+  // ── NEW fields (Task #2356) ─────────────────────────────────────────────
+  /**
+   * Precise authority source. More specific than `source`; use for persistence
+   * and new callers. "unclassified" means no authoritative signal was available.
+   */
+  routeAuthoritySource: "lockedRouteFamily" | "domainFamily_classifier" | "routeProfile_derived" | "isDecisionSession_flag" | "unclassified";
+  /** Schema version. Always "v1". Persisted to adaptive_intelligence for auditability. */
+  routeAuthorityVersion: "v1";
+  /**
+   * The raw domainFamily classifier input passed to the resolver.
+   * Persisted to adaptive_intelligence as `classifiedDomainFamily` (diagnostic only).
+   */
+  domainFamily: string | null;
+  /**
+   * The family that was rejected because lockedRouteFamily took precedence.
+   * Non-null only when conflictDetected=true and the conflict arose from a
+   * lockedRouteFamily vs. domainFamily disagreement.
+   */
+  rejectedFamily: string | null;
 }
+
+/** Task #2356 — alias for CanonicalRouteAuthority used by reconcileEffectiveFamilyConsistency callers. */
+export type RouteAuthorityResolution = CanonicalRouteAuthority;
+
+/**
+ * Task #2356 — discriminated union returned by reconcileEffectiveFamilyConsistency.
+ * Callers MUST handle all three cases explicitly — no silent fallthrough.
+ */
+export type FamilyConsistencyResult =
+  | { ok: true }
+  | { ok: false; reconstructed: true; authority: RouteAuthorityResolution }
+  | { ok: false; reconstructed: false; terminalOutcomeRequired: true; reasonCode: "route_authority_infrastructure_failure" };
 
 const _KNOWN_DECISION_LOCKED_FAMILIES: ReadonlySet<string> = new Set([
   "strategic_decision",
@@ -342,17 +388,21 @@ function _isDecisionLockedFamily(family: string): boolean {
  *
  * AUTHORITY ORDER:
  * 1. `lockedRouteFamily` (post-governor, definitive) — supersedes all other signals.
- * 2. `routeProfile` (pre-governor, secondary) — used when `lockedRouteFamily` absent.
- * 3. `isDecisionSession` flag (pre-governor, may be stale) — last resort only.
+ * 2. `domainFamily` (raw classifier output, Task #2356) — used when lock is absent.
+ * 3. `routeProfile` (pre-governor, secondary) — used when lock and domainFamily absent.
+ * 4. `isDecisionSession` flag (pre-governor, may be stale) — produces effectiveFamily="decision".
+ * 5. Nothing available — effectiveFamily=null, routeAuthoritySource="unclassified".
  *
- * CONFLICT RULE: When `lockedRouteFamily` is a non-decision family but
- * `isDecisionSession=true` (stale pre-governor DRA flag), the stale flag is overridden
- * and a structured warning is emitted. This is the primary fix for PAR sessions that
- * were receiving stale `isDecisionSession=true` from DRA classification.
+ * CONFLICT RULES:
+ * A. When `lockedRouteFamily` is a non-decision family but `isDecisionSession=true`
+ *    (stale pre-governor DRA flag), the stale flag is overridden and a warning is emitted.
+ * B. (Task #2356) When both `lockedRouteFamily` and `domainFamily` are present and disagree,
+ *    `lockedRouteFamily` wins and a conflict is recorded with `rejectedFamily=domainFamily`.
  *
  * @param args.lockedRouteFamily - Post-governor locked family (highest authority)
  * @param args.isDecisionSession - Pre-governor DRA flag (may be stale for PAR sessions)
- * @param args.routeProfile - Pre-governor route profile (secondary signal)
+ * @param args.routeProfile - Pre-governor route profile (tertiary signal)
+ * @param args.domainFamily - Raw domain classifier output (Task #2356, secondary signal)
  * @param args.questionShape - Prompt shape for diagnostic context
  * @param args.sessionId - Session ID for log correlation
  * @param args.consumerName - Calling enforcement consumer name for tracing
@@ -364,34 +414,70 @@ export function resolveCanonicalRouteAuthority(args: {
   questionShape?: string | null;
   sessionId?: string | number;
   consumerName?: string;
+  /** Task #2356: raw domain classifier output; contributes to effectiveFamily when lock is absent. */
+  domainFamily?: string | null;
 }): CanonicalRouteAuthority {
-  const { lockedRouteFamily, isDecisionSession, routeProfile, questionShape, sessionId, consumerName } = args;
+  const { lockedRouteFamily, isDecisionSession, routeProfile, questionShape, sessionId, consumerName, domainFamily } = args;
 
   const resolvedRouteProfile = (typeof routeProfile === "string" && routeProfile.length > 0) ? routeProfile : null;
   const resolvedQuestionShape = (typeof questionShape === "string" && questionShape.length > 0) ? questionShape : null;
   const resolvedConsumerName = (typeof consumerName === "string" && consumerName.length > 0) ? consumerName : null;
+  const resolvedDomainFamily = (typeof domainFamily === "string" && domainFamily.length > 0) ? domainFamily : null;
 
-  const effectiveFamily =
-    typeof lockedRouteFamily === "string" && lockedRouteFamily.length > 0
-      ? lockedRouteFamily
-      : null;
+  const hasLock = typeof lockedRouteFamily === "string" && lockedRouteFamily.length > 0;
+
+  // AUTHORITY ORDER: lockedRouteFamily > domainFamily > routeProfile > "decision" (isDecisionSession) > null
+  const effectiveFamily: string | null =
+    hasLock ? (lockedRouteFamily as string) :
+    resolvedDomainFamily !== null ? resolvedDomainFamily :
+    resolvedRouteProfile !== null ? resolvedRouteProfile :
+    isDecisionSession ? "decision" : null;
+
+  const routeAuthoritySource: CanonicalRouteAuthority["routeAuthoritySource"] =
+    hasLock ? "lockedRouteFamily" :
+    resolvedDomainFamily !== null ? "domainFamily_classifier" :
+    resolvedRouteProfile !== null ? "routeProfile_derived" :
+    isDecisionSession ? "isDecisionSession_flag" :
+    "unclassified";
 
   const familyIsDecision = effectiveFamily !== null && _isDecisionLockedFamily(effectiveFamily);
   const familyIsNonDecision = effectiveFamily !== null && !familyIsDecision;
 
-  const conflictDetected = familyIsNonDecision && isDecisionSession;
+  // Conflict A: lockedRouteFamily is non-decision but isDecisionSession=true (stale flag)
+  const conflictWithIsDecisionSession = familyIsNonDecision && isDecisionSession;
+
+  // Conflict B (Task #2356): lockedRouteFamily and domainFamily both present and disagree
+  const conflictWithDomainFamily = hasLock && resolvedDomainFamily !== null
+    && (lockedRouteFamily as string) !== resolvedDomainFamily;
+
+  const conflictDetected = conflictWithIsDecisionSession || conflictWithDomainFamily;
+
+  // rejectedFamily: the domain family that was overridden by the lock
+  const rejectedFamily: string | null = conflictWithDomainFamily ? resolvedDomainFamily : null;
+
   let conflictDetail: string | null = null;
   if (conflictDetected) {
-    conflictDetail =
-      `lockedRouteFamily="${effectiveFamily}" (non-decision) contradicts stale isDecisionSession=true — ` +
-      `lockedRouteFamily takes authority; treating as non-decision route` +
+    const parts: string[] = [];
+    if (conflictWithDomainFamily) {
+      parts.push(
+        `lockedRouteFamily="${lockedRouteFamily}" overrides domainFamily="${resolvedDomainFamily}" — ` +
+        `lockedRouteFamily takes authority`,
+      );
+    }
+    if (conflictWithIsDecisionSession) {
+      parts.push(
+        `lockedRouteFamily="${effectiveFamily}" (non-decision) contradicts stale isDecisionSession=true — ` +
+        `lockedRouteFamily takes authority; treating as non-decision route`,
+      );
+    }
+    conflictDetail = parts.join("; ") +
       (resolvedRouteProfile ? ` | routeProfile="${resolvedRouteProfile}"` : "") +
       (resolvedQuestionShape ? ` | questionShape="${resolvedQuestionShape}"` : "") +
       (resolvedConsumerName ? ` | consumer="${resolvedConsumerName}"` : "");
     console.warn(
       `[ROUTE-AUTHORITY] Session ${sessionId ?? "unknown"}` +
       (resolvedConsumerName ? ` [${resolvedConsumerName}]` : "") +
-      `: ROUTE CONFLICT — lockedRouteFamily="${effectiveFamily}" (non-decision) overrides stale isDecisionSession=true` +
+      `: ROUTE CONFLICT — ${parts.join("; ")}` +
       (resolvedRouteProfile ? ` routeProfile="${resolvedRouteProfile}"` : "") +
       (resolvedQuestionShape ? ` questionShape="${resolvedQuestionShape}"` : ""),
     );
@@ -401,18 +487,22 @@ export function resolveCanonicalRouteAuthority(args: {
   let source: CanonicalRouteAuthority["source"];
   let resolvedViaRouteProfile = false;
 
-  if (effectiveFamily !== null) {
+  if (hasLock) {
     // Primary: lockedRouteFamily is authoritative
     isDecisionRoute = familyIsDecision;
     source = "lockedRouteFamily";
+  } else if (resolvedDomainFamily !== null) {
+    // Secondary (Task #2356): domain family classifier
+    isDecisionRoute = _isDecisionLockedFamily(resolvedDomainFamily);
+    source = "domainFamily_classifier";
   } else if (resolvedRouteProfile !== null) {
-    // Secondary: derive from routeProfile when lockedRouteFamily absent
+    // Tertiary: derive from routeProfile when earlier signals absent
     const profileIsDecision = resolvedRouteProfile.includes("decision") || resolvedRouteProfile === "decision";
     isDecisionRoute = profileIsDecision;
     source = "routeProfile_derived";
     resolvedViaRouteProfile = true;
   } else if (isDecisionSession) {
-    // Tertiary: stale pre-governor flag — last resort only
+    // Quaternary: stale pre-governor flag — last resort only
     isDecisionRoute = true;
     source = "isDecisionSession_flag";
   } else {
@@ -432,6 +522,94 @@ export function resolveCanonicalRouteAuthority(args: {
     questionShape: resolvedQuestionShape,
     consumerName: resolvedConsumerName,
     resolvedViaRouteProfile,
+    // NEW fields (Task #2356)
+    routeAuthoritySource,
+    routeAuthorityVersion: "v1",
+    domainFamily: resolvedDomainFamily,
+    rejectedFamily,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EFFECTIVE FAMILY CONSISTENCY RECONCILER (Task #2356)
+//
+// Non-throwing helper that detects route family conflicts and returns a typed
+// discriminated union that forces explicit caller handling. Callers that
+// detect { ok: false; reconstructed: true } MUST use the returned authority
+// for all downstream decisions. Callers that detect
+// { ok: false; terminalOutcomeRequired: true } MUST call persistTerminalOutcome.
+//
+// This function NEVER throws, NEVER calls persistTerminalOutcome, and NEVER
+// merely logs and continues without returning the discriminant.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Task #2356 — Detect and report route-family consistency issues.
+ *
+ * Returns a FamilyConsistencyResult discriminated union:
+ * - { ok: true } — no conflict; caller continues normally.
+ * - { ok: false; reconstructed: true; authority } — conflict detected, authority
+ *   reconstructed; caller MUST use `authority` for all downstream decisions.
+ * - { ok: false; reconstructed: false; terminalOutcomeRequired: true } — conflict
+ *   cannot be resolved; caller MUST call persistTerminalOutcome.
+ *
+ * Emits `route_effective_family_mismatch` audit event on any detected conflict.
+ * Non-fatal if `emitAuditEvent` is absent or throws.
+ */
+export function reconcileEffectiveFamilyConsistency(args: {
+  sessionId?: string | number;
+  lockedRouteFamily: string | null | undefined;
+  domainFamily: string | null | undefined;
+  isDecisionSession: boolean;
+  routeProfile?: string | null;
+  /** Optional callback to emit a structured audit event. Non-fatal if absent or throws. */
+  emitAuditEvent?: (event: { action: string; details: Record<string, unknown> }) => void;
+}): FamilyConsistencyResult {
+  const { sessionId, lockedRouteFamily, domainFamily, isDecisionSession, routeProfile, emitAuditEvent } = args;
+
+  const authority = resolveCanonicalRouteAuthority({
+    lockedRouteFamily,
+    isDecisionSession,
+    routeProfile,
+    domainFamily,
+    sessionId,
+    consumerName: "reconcileEffectiveFamilyConsistency",
+  });
+
+  if (!authority.conflictDetected) {
+    return { ok: true };
+  }
+
+  // Conflict detected — emit audit event (non-fatal)
+  try {
+    emitAuditEvent?.({
+      action: "route_effective_family_mismatch",
+      details: {
+        sessionId: sessionId ?? null,
+        lockedRouteFamily: lockedRouteFamily ?? null,
+        domainFamily: domainFamily ?? null,
+        effectiveFamily: authority.effectiveFamily,
+        rejectedFamily: authority.rejectedFamily,
+        routeAuthoritySource: authority.routeAuthoritySource,
+        routeAuthorityVersion: authority.routeAuthorityVersion,
+        conflictDetail: authority.conflictDetail,
+      },
+    });
+  } catch {
+    // non-fatal — audit event emission must not block caller path
+  }
+
+  if (authority.effectiveFamily !== null) {
+    // Conflict detected but authority successfully reconstructed
+    return { ok: false, reconstructed: true, authority };
+  }
+
+  // Cannot resolve — no defensible effective family; caller must persist terminal outcome
+  return {
+    ok: false,
+    reconstructed: false,
+    terminalOutcomeRequired: true,
+    reasonCode: "route_authority_infrastructure_failure",
   };
 }
 

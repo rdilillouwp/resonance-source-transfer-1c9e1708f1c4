@@ -54,6 +54,13 @@ export interface PhaseExecutionContext {
   shielded?: boolean;
   routeProfile?: string;
   domainFamily?: string;
+  /**
+   * Task #2356 — canonical effective route family, resolved by the authority resolver.
+   * Set by phase-controller from resolveCanonicalRouteAuthority.effectiveFamily.
+   * Consumed by retry-manager as the preferred signal over raw domainFamily.
+   * When absent, retry-manager falls back to domainFamily (backward compat).
+   */
+  effectiveRouteFamily?: string;
   signal?: AbortSignal;
   hardeningContextBlock?: string;
   /**

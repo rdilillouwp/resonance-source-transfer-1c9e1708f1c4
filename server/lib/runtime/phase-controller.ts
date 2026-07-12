@@ -46,7 +46,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, isRequiredPhaseForRoute, getEffectivePhaseClassification, resolveEffectiveRouteFamily, resolveCanonicalRouteAuthority, reconcileEffectiveFamilyConsistency, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, resolveRouteProfilePrecedence, isStaleEthicsRouteProfileOverride, PAR_OPTIONAL_SYNTHESIS_PHASES, SYNTHESIS_PHASE_IDS, type PhaseSkipRecord, type PhaseSkipReason, type CanonicalRouteAuthority } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -1080,9 +1080,12 @@ export async function finalizeSession(
   // succeeded. We subtract them up-front so the 70% gate evaluates only the
   // phases that were ever eligible to pass.
   const _finalizeAdaptive = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
-  const _finalizeDomainFamily = (_finalizeAdaptive.domainFamily as string | null)
+  // Task #2356: lockedRouteFamily takes authority over domainFamily/domainRouteFamily
+  // in all enforcement contexts. Previous order (domainFamily first) could override a
+  // PAR lock with a stale ethics domainFamily.
+  const _finalizeDomainFamily = (_finalizeAdaptive.lockedRouteFamily as string | null)
+    ?? (_finalizeAdaptive.domainFamily as string | null)
     ?? (_finalizeAdaptive.domainRouteFamily as string | null)
-    ?? (_finalizeAdaptive.lockedRouteFamily as string | null)
     ?? null;
   // Task #2214 (Slice 2): producer phases of ANY active capability are eligible
   // and must stay in the completion denominator (never subtracted as
@@ -11128,11 +11131,44 @@ async function advanceSessionInner(
     : null;
   // lockedRouteFamily is authoritative; fall back to legacy routeFamily for older sessions
   const effectiveRouteFamily = resolveEffectiveRouteFamily(sessionAIForDomain);
-  const ctxDomainFamily: string | undefined = sessionRouteProfileStr === "decision_ethics_tradeoff"
-    ? "decision_ethics_tradeoff"
-    : lockedRouteFamilyFromAI === "decision_ethics_tradeoff"
-      ? "decision_ethics_tradeoff"
-      : effectiveRouteFamily ?? undefined;
+  // Task #2356: use canonical resolver — prevents sessionRouteProfileStr (a legacy
+  // pre-governor value) from overriding lockedRouteFamilyFromAI when they disagree
+  // (e.g. sessionRouteProfileStr="decision_ethics_tradeoff" but lock="personal_advisory_reflection").
+  // domainFamily is passed so the resolver can detect lock/domain conflicts and set conflictDetected.
+  const _ctxDomainFamilyRaw = (sessionAIForDomain.classifiedDomainFamily as string | null)
+    ?? (sessionAIForDomain.domainFamily as string | null)
+    ?? null;
+  const _ctxRouteAuth = resolveCanonicalRouteAuthority({
+    lockedRouteFamily: lockedRouteFamilyFromAI,
+    isDecisionSession: sessionAIForDomain.isDecisionSession === true,
+    routeProfile: sessionRouteProfileStr,
+    domainFamily: _ctxDomainFamilyRaw,
+    sessionId: sessionId,
+    consumerName: "phase-controller_ctxDomainFamily",
+  });
+  const ctxDomainFamily: string | undefined = _ctxRouteAuth.effectiveFamily ?? undefined;
+  // Task #2356: reconcile stored effective family against freshly resolved authority.
+  // Fires a route_effective_family_mismatch audit event when lock and domainFamily disagree.
+  // The reconciled authority is identical to _ctxRouteAuth — this call is for audit/event emission.
+  const _ctxReconcile = reconcileEffectiveFamilyConsistency({
+    sessionId,
+    lockedRouteFamily: lockedRouteFamilyFromAI,
+    domainFamily: _ctxDomainFamilyRaw,
+    isDecisionSession: sessionAIForDomain.isDecisionSession === true,
+    routeProfile: sessionRouteProfileStr,
+    emitAuditEvent: (event) => {
+      storage.createAuditLog({ sessionId, action: event.action, details: event.details })
+        .catch(err => console.warn(`[ROUTE-AUTHORITY] reconcile audit log failed for session ${sessionId}:`, err));
+    },
+  });
+  // Handle discriminant explicitly per Task #2356 spec.
+  // ok=true → consistent, continue normally
+  // ok=false, reconstructed=true → conflict resolved via lockedRouteFamily; ctxDomainFamily already uses authority.effectiveFamily
+  // ok=false, terminalOutcomeRequired=true → unresolvable (practically unreachable: requires conflictDetected && effectiveFamily===null)
+  if (!_ctxReconcile.ok && !_ctxReconcile.reconstructed) {
+    // Unresolvable conflict — fall through to null-authority advisory path (ctxDomainFamily will be undefined)
+    console.warn(`[ROUTE-AUTHORITY] Unresolvable route authority conflict for session ${sessionId}; falling to default advisory path`);
+  }
 
   // Task #2214 (Slice 2): co-presence of an active-capability producer phase is
   // NOT domain contamination — such a phase must not be runtime-blocked. Read
@@ -11227,6 +11263,9 @@ async function advanceSessionInner(
     shielded,
     routeProfile: sessionRouteProfileStr,
     domainFamily: ctxDomainFamily,
+    // Task #2356: thread the canonical effective family so retry-manager and other
+    // downstream consumers prefer this resolved value over raw domainFamily.
+    effectiveRouteFamily: _ctxRouteAuth.effectiveFamily ?? undefined,
     signal,
     hardeningContextBlock: hardeningCtxBlock,
     contextAssembly: phaseContextAssembly,

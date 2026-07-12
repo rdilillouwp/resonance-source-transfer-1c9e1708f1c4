@@ -577,7 +577,9 @@ export async function executeWithRetry(
       // non-blocking — proceed without adversarial context on failure
     }
   }
-  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined, _adversarialContext);
+  // Task #2356: prefer ctx.effectiveRouteFamily (resolved by canonical authority resolver)
+  // over raw ctx.domainFamily; fall back to domainFamily for sessions without the new field.
+  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, (ctx.effectiveRouteFamily ?? ctx.domainFamily) as import("./deep-shield").DomainRouteFamily | null | undefined, _adversarialContext);
 
   // Task #1325E — ContextAssembly protocol (initial call):
   // (1) Extract the phase system prompt from the built messages.
@@ -879,7 +881,8 @@ export async function executeWithRetry(
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
             // Task #1325E: use ctx.userInput (processedInput) for consistency with the initial call.
-            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined);
+            // Task #2356: prefer effectiveRouteFamily over raw domainFamily (same as initial call).
+            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, (ctx.effectiveRouteFamily ?? ctx.domainFamily) as import("./deep-shield").DomainRouteFamily | null | undefined);
             // Task #1325E — ContextAssembly protocol (rehydrate_then_repair retry):
             // Same three-step assembly as the initial call: extract the rebuilt phase
             // system prompt, write it into the assembly, then rebuild the system message
