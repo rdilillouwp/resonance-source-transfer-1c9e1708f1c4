@@ -17,6 +17,7 @@ import {
   type AdvisoryMaterialFact,
 } from "../../server/lib/runtime/advisory/prompt-obligation-extractor";
 import { validateAdvisoryObligations } from "../../server/lib/runtime/advisory/advisory-obligation-validator";
+import { runPersonalAdvisoryQualityGate } from "../../server/lib/runtime/personal-advisory-quality-gate";
 
 // ─── 1. extractAdvisoryPromptObligations ──────────────────────────────────────
 
@@ -317,5 +318,76 @@ describe("A3 repair boilerplate — natural prose (no heading)", () => {
     expect(repaired).not.toMatch(/Decision boundary:/i);
     // Ensure the natural prose replacement was appended
     expect(repaired).toMatch(/fits the above framing/i);
+  });
+});
+
+// ─── 6. runPersonalAdvisoryQualityGate — obligation-fail forces expansion ─────
+
+describe("runPersonalAdvisoryQualityGate — obligation-fail forces expansion", () => {
+  it("forces expansion when structure passes but obligations fail (no arithmetic for money+duration)", async () => {
+    // Output that PASSES the PAR structure check:
+    //   - hasConditionalReasoning via "this advice applies only when" pattern
+    //   - hasDecisionBoundary via "if X, then Y" pattern
+    //   - hasConcreteAction via "start by" pattern
+    // BUT FAILS obligation validation: it never references "$180k" or performs
+    // arithmetic — which is required by the money+duration obligation set.
+    const structurallyValidButObligationFailing =
+      "The current evidence points toward proceeding with the sabbatical. " +
+      "This advice applies only when you can verify the cost model holds up under scrutiny. " +
+      "If monthly spend exceeds $15,000, then the timeline collapses and you need to return early. " +
+      "Start by calculating your actual monthly spend using the last three months of bank statements.";
+
+    const obligations: AdvisoryPromptObligations = {
+      primaryQuestion: "Should I quit my job to travel for a year?",
+      materialFacts: [
+        { id: "money_0", kind: "money", text: "$180k", critical: true },
+        { id: "duration_0", kind: "duration", text: "one year", critical: true },
+      ],
+      reasoningOperations: ["calculation", "scenario_analysis", "decision_boundary"],
+      requiredDistinctions: [],
+      requiredCalculations: [
+        "Perform at least one explicit arithmetic scenario using $180k and one year",
+      ],
+      missingInformationToAcknowledge: [],
+    };
+
+    // Confirm the obligation validation does fail for this output (prerequisite)
+    const obligationCheck = validateAdvisoryObligations(
+      structurallyValidButObligationFailing,
+      obligations,
+    );
+    expect(obligationCheck.pass).toBe(false);
+    expect(obligationCheck.repairInstructions.length).toBeGreaterThan(0);
+
+    // Mock callFn returns a repaired output that:
+    //   (a) passes post-expansion structure check (has conditional_reasoning +
+    //       decision_boundary + concrete_action so expansionFired becomes true)
+    //   (b) satisfies the obligation (contains $180k with arithmetic context)
+    const mockRepaired =
+      "With $180k saved for one year, the math is concrete: at $5,000 per month " +
+      "you have $120,000 remaining at the end of the year — a solid buffer. " +
+      "This advice applies only when your verified monthly spend stays below $12,000. " +
+      "If monthly costs exceed $15,000 for two consecutive months, then the plan " +
+      "should be suspended and you should evaluate returning early. " +
+      "Start by calculating your true monthly burn using the last three bank statements.";
+    const mockCallFn = async (_params: unknown) => ({ output: mockRepaired });
+
+    const result = await runPersonalAdvisoryQualityGate(
+      structurallyValidButObligationFailing,
+      "Should I quit my job for a year? I have $180k saved.",
+      "personal_advisory_reflection",
+      null, // sessionId null — custom callFn bypasses sessionless guard
+      mockCallFn as Parameters<typeof runPersonalAdvisoryQualityGate>[4],
+      true, // hasDecisionShape
+      obligations,
+    );
+
+    // The gate must have routed to expansion (obligation-triggered, not structure/listicle)
+    expect(result.expansionAttempted).toBe(true);
+    // The expansion must have fired (mock callFn returned a structurally acceptable output)
+    expect(result.expansionFired).toBe(true);
+    // Output must be the mock-repaired version containing the arithmetic
+    expect(result.output).toContain("$180k");
+    expect(result.output).toContain("remaining");
   });
 });

@@ -967,6 +967,19 @@ export async function runPersonalAdvisoryQualityGate(
     };
   }
 
+  // Task #2368: Compute obligation validation before any PAR fast-pass.
+  // An obligation failure (repairInstructions non-empty) blocks canonical, binary,
+  // grief, and natural fast-passes so that the expansion pass runs and can inject
+  // targeted repair instructions. This ensures structurally-valid but
+  // reasoning-shallow outputs are not delivered without obligation enforcement.
+  const obligationValidation = obligations
+    ? validateAdvisoryObligations(output, obligations)
+    : null;
+  const obligationsBlockFastPass =
+    obligationValidation !== null &&
+    !obligationValidation.pass &&
+    obligationValidation.repairInstructions.length > 0;
+
   // M-10: Binary career fast-pass — for stay/leave/accept/decline prompts,
   // require only a directional recommendation. Conditional framing is implicit
   // in the binary decision frame; forcing "WHEN THIS CHANGES" onto decisive
@@ -979,7 +992,7 @@ export async function runPersonalAdvisoryQualityGate(
     // ("if X → leave; if Y → stay") confirms the output gave a directional answer.
     // conditional_reasoning is NOT required (the binary framing supplies it implicitly).
     const hasDirectionalContent = structureResult.hasDecisionBoundary;
-    if (hasDirectionalContent || structureResult.passesStructureCheck || structureResult.canonicalFastPass) {
+    if ((hasDirectionalContent || structureResult.passesStructureCheck || structureResult.canonicalFastPass) && !obligationsBlockFastPass) {
       const binaryGateLog: PersonalAdvisoryGateLog = {
         sessionId,
         routeFamily,
@@ -1018,7 +1031,9 @@ export async function runPersonalAdvisoryQualityGate(
   // checkPersonalAdvisoryStructure when routeFamily/promptText indicate a grief, loss,
   // or personal-validation prompt with no decision-axis signal. Log the dedicated path
   // here so the gate audit record correctly reflects the fast-pass reason.
-  if (structureResult.griefValidationFastPass && !listicleResult.isListicle) {
+  // Task #2368: obligationsBlockFastPass also applies here — grief prompts can carry
+  // GRIEF-domain obligations (e.g. required distinctions) that must be enforced.
+  if (structureResult.griefValidationFastPass && !listicleResult.isListicle && !obligationsBlockFastPass) {
     const griefGateLog: PersonalAdvisoryGateLog = {
       sessionId,
       routeFamily,
@@ -1048,7 +1063,9 @@ export async function runPersonalAdvisoryQualityGate(
   }
 
   // Canonical fast-pass (only reaches here when NOT a listicle — M-9 ordering)
-  if (structureResult.canonicalFastPass && !listicleResult.isListicle) {
+  // Task #2368: obligationsBlockFastPass prevents canonical fast-pass when obligation
+  // validation failed — even canonically-structured output must satisfy obligations.
+  if (structureResult.canonicalFastPass && !listicleResult.isListicle && !obligationsBlockFastPass) {
     const canonicalLog: PersonalAdvisoryGateLog = {
       sessionId,
       routeFamily,
@@ -1077,7 +1094,11 @@ export async function runPersonalAdvisoryQualityGate(
     };
   }
 
-  const needsExpansion = !structureResult.passesStructureCheck || listicleResult.isListicle;
+  // Task #2368: obligationsBlockFastPass is a first-class expansion trigger.
+  // When obligations fail, expansion fires even if structure passes and there is
+  // no listicle — the expansion pass will receive targeted repair instructions.
+  const needsExpansion =
+    !structureResult.passesStructureCheck || listicleResult.isListicle || obligationsBlockFastPass;
 
   if (!needsExpansion) {
     const naturalLog: PersonalAdvisoryGateLog = {
@@ -1108,10 +1129,21 @@ export async function runPersonalAdvisoryQualityGate(
     };
   }
 
+  // Task #2368: When obligation failure is the sole expansion trigger (structure passed,
+  // no listicle), add "obligation_fail" so the expansion reason is non-empty and visible
+  // in logs/audit records. The expansion pass itself handles the targeted repair instructions
+  // via its internal validateAdvisoryObligations call when `obligations` is provided.
+  const structuralMissingForExpansion = [
+    ...structureResult.missingElements.filter(e => e !== "listicle_disqualified"),
+    ...(obligationsBlockFastPass && structureResult.passesStructureCheck && !listicleResult.isListicle
+      ? ["obligation_fail"]
+      : []),
+  ];
+
   const expansionResult = await runPersonalAdvisoryExpansionPass(
     output,
     userInput,
-    structureResult.missingElements.filter(e => e !== "listicle_disqualified"),
+    structuralMissingForExpansion,
     listicleResult.isListicle,
     listicleResult.forbiddenPhrasesFound,
     sessionId,
