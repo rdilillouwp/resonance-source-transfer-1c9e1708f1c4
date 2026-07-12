@@ -424,7 +424,8 @@ async function getToneAttachment(sessionId: number) {
 export async function logPhaseExecution(
   sessionId: number,
   phaseExecutionId: number,
-  result: PhaseExecutionResult
+  result: PhaseExecutionResult,
+  capturedGeneration?: number
 ): Promise<void> {
   // Task #836: enrich symbolic-interpretation AND packaging phase audit
   // entries with the full tone classification. Each family is tagged with
@@ -476,84 +477,128 @@ export async function logPhaseExecution(
   // fire-and-forget would cause intermittent BLOCKED false-positives under DB
   // load because the next phase could start its prereq check before this row
   // is committed. All other non-phase-result audit writes remain fire-and-forget.
-  await storage.createAuditLog({
-    sessionId,
-    phaseExecutionId,
-    action: result.status === "passed" ? "phase_passed" : result.status === "hardlocked" ? "hardlock_triggered" : result.status === "knowledge_gap" ? "knowledge_gap_detected" : "phase_failed",
-    prompt: result.prompt,
-    output: result.output,
-    details: {
-      phaseId: result.phaseId,
-      phaseName: result.phaseName,
-      validatorResults: result.validatorResults ? { ...result.validatorResults } : undefined,
-      retries: result.retries,
-      promptHash: result.promptHash,
-      model: result.model,
-      provider: result.provider,
-      promptTokens: result.promptTokens,
-      completionTokens: result.completionTokens,
-      // Task #852: cryptographic provider receipts (upstream request ids /
-      // content-bound sha256) for every successful upstream model call this
-      // phase made. The validation harness uses this to attest a real call.
-      providerReceipts: Array.isArray(result.providerReceipts) ? result.providerReceipts : [],
-      // Task #857: persist receipt → raw upstream response body for
-      // content-bound receipts (Gemini's `gemini:resp-sha256:<hex>`). The
-      // body is the exact bytes the recorded receipt was hashed over, so an
-      // external auditor can re-run sha256(body) and confirm it matches the
-      // receipt — turning the receipt into a true cryptographic attestation
-      // rather than a self-asserted hash. Only Gemini receipts surface
-      // here; OpenAI/Anthropic receipts are upstream request ids that are
-      // self-attesting via the provider's own logs.
-      // Task #864: cap each persisted body at PROVIDER_RECEIPT_BODY_CAP_BYTES
-      // (default 64 KiB) so a long Gemini session does not balloon the audit
-      // log table. Oversize bodies are replaced with a truncation marker
-      // (originalSize, capBytes, bodySha256). The verifier reports those as
-      // "oversize_skipped" rather than failing the run.
-      providerReceiptBodies: capProviderReceiptBodies(
-        result.providerReceiptBodies && typeof result.providerReceiptBodies === "object"
-          ? (result.providerReceiptBodies as Record<string, unknown>)
-          : {}
-      ),
-      hardlockReason: result.hardlockReason,
-      // Task #601: per-phase route relevance trace (persisted into canonical audit entry)
-      routeCompatibility: result.routeCompatibility,
-      selectionReason: result.selectionReason,
-      suppressionReason: result.suppressionReason,
-      // Task #836: full tone-classification payload on symbolic-interpretation phase entries
-      toneClassification: toneAttachment?.classification,
-      toneCodeSelected: toneAttachment?.toneCode,
-      toneClassifierVersion: toneAttachment?.classifierVersion,
-      phaseFamily: phaseFamilyLabel,
-      // Task #902 — structured per-phase wall-clock timings consumed by the
-      // benchmark harness (`scripts/benchmarks/run-suite.ts`) to populate
-      // `PhaseTimingRecord` aggregate reports. Optional; absence is treated
-      // by the harness as "not measured".
-      phaseTimings: result.phaseTimings,
-      // Task #1072 — persisted provider call error metadata. When a model
-      // call inside `executeWithRetry` throws, the catch block captures
-      // `provider`, `model`, `errorClass`, `errorMessage`, and `attempt`
-      // and plumbs them through `result.callError`. Recorded here so the
-      // next regression on a phase that ends in a `[MODEL ERROR]`
-      // placeholder is debuggable from the audit row alone — without
-      // ever exposing the raw provider error to public output.
-      callError: result.callError,
-      // Task #1564 — synthesis validity metadata consumed by the Phase
-      // Artifact Validity Gate in finalizeSession(). Metadata-primary checks
-      // in the gate use these fields; text scanning is the fallback only.
-      // synthesisEligible=false on any fail-open or call-error path so the
-      // gate can reject contaminated output without text scanning alone.
-      synthesisEligible: _lgSynthesisEligible,
-      phaseStatus: _lgPhaseStatus,
-      retryExhausted: _lgRetryExhausted,
-      degradedReason: _lgDegradedReason,
-      failureLocation: {
-        file: "server/lib/runtime/executors/phase-executor.ts",
-        function: "executePhase",
-        phase: result.phaseId,
-        module: "PhaseExecutor",
-      },
+  //
+  // Task #2359 (rev): Build the action string and details payload once, then
+  // choose between two write paths:
+  //   a) capturedGeneration provided + phase_passed → createAuditLogIfGenerationMatches:
+  //      single atomic CTE INSERT that checks route_execution_generation in the
+  //      same SQL statement, eliminating the TOCTOU window in the old
+  //      checkRouteExecutionGeneration + createAuditLog two-step.
+  //      If the generation no longer matches: emit stale_generation_result_discarded
+  //      and return without writing (skipping fire-and-forget hooks).
+  //   b) all other paths → createAuditLog (unconditional, existing behaviour).
+  const _lgAction = result.status === "passed" ? "phase_passed"
+    : result.status === "hardlocked" ? "hardlock_triggered"
+    : result.status === "knowledge_gap" ? "knowledge_gap_detected"
+    : "phase_failed";
+  const _lgAuditDetails = {
+    phaseId: result.phaseId,
+    phaseName: result.phaseName,
+    validatorResults: result.validatorResults ? { ...result.validatorResults } : undefined,
+    retries: result.retries,
+    promptHash: result.promptHash,
+    model: result.model,
+    provider: result.provider,
+    promptTokens: result.promptTokens,
+    completionTokens: result.completionTokens,
+    // Task #852: cryptographic provider receipts (upstream request ids /
+    // content-bound sha256) for every successful upstream model call this
+    // phase made. The validation harness uses this to attest a real call.
+    providerReceipts: Array.isArray(result.providerReceipts) ? result.providerReceipts : [],
+    // Task #857: persist receipt → raw upstream response body for
+    // content-bound receipts (Gemini's `gemini:resp-sha256:<hex>`). The
+    // body is the exact bytes the recorded receipt was hashed over, so an
+    // external auditor can re-run sha256(body) and confirm it matches the
+    // receipt — turning the receipt into a true cryptographic attestation
+    // rather than a self-asserted hash. Only Gemini receipts surface
+    // here; OpenAI/Anthropic receipts are upstream request ids that are
+    // self-attesting via the provider's own logs.
+    // Task #864: cap each persisted body at PROVIDER_RECEIPT_BODY_CAP_BYTES
+    // (default 64 KiB) so a long Gemini session does not balloon the audit
+    // log table. Oversize bodies are replaced with a truncation marker
+    // (originalSize, capBytes, bodySha256). The verifier reports those as
+    // "oversize_skipped" rather than failing the run.
+    providerReceiptBodies: capProviderReceiptBodies(
+      result.providerReceiptBodies && typeof result.providerReceiptBodies === "object"
+        ? (result.providerReceiptBodies as Record<string, unknown>)
+        : {}
+    ),
+    hardlockReason: result.hardlockReason,
+    // Task #601: per-phase route relevance trace (persisted into canonical audit entry)
+    routeCompatibility: result.routeCompatibility,
+    selectionReason: result.selectionReason,
+    suppressionReason: result.suppressionReason,
+    // Task #836: full tone-classification payload on symbolic-interpretation phase entries
+    toneClassification: toneAttachment?.classification,
+    toneCodeSelected: toneAttachment?.toneCode,
+    toneClassifierVersion: toneAttachment?.classifierVersion,
+    phaseFamily: phaseFamilyLabel,
+    // Task #902 — structured per-phase wall-clock timings consumed by the
+    // benchmark harness (`scripts/benchmarks/run-suite.ts`) to populate
+    // `PhaseTimingRecord` aggregate reports. Optional; absence is treated
+    // by the harness as "not measured".
+    phaseTimings: result.phaseTimings,
+    // Task #1072 — persisted provider call error metadata. When a model
+    // call inside `executeWithRetry` throws, the catch block captures
+    // `provider`, `model`, `errorClass`, `errorMessage`, and `attempt`
+    // and plumbs them through `result.callError`. Recorded here so the
+    // next regression on a phase that ends in a `[MODEL ERROR]`
+    // placeholder is debuggable from the audit row alone — without
+    // ever exposing the raw provider error to public output.
+    callError: result.callError,
+    // Task #1564 — synthesis validity metadata consumed by the Phase
+    // Artifact Validity Gate in finalizeSession(). Metadata-primary checks
+    // in the gate use these fields; text scanning is the fallback only.
+    // synthesisEligible=false on any fail-open or call-error path so the
+    // gate can reject contaminated output without text scanning alone.
+    synthesisEligible: _lgSynthesisEligible,
+    phaseStatus: _lgPhaseStatus,
+    retryExhausted: _lgRetryExhausted,
+    degradedReason: _lgDegradedReason,
+    failureLocation: {
+      file: "server/lib/runtime/executors/phase-executor.ts",
+      function: "executePhase",
+      phase: result.phaseId,
+      module: "PhaseExecutor",
     },
-  });
+  };
+
+  if (capturedGeneration !== undefined && _lgAction === "phase_passed") {
+    // Atomic conditional write: check + insert in a single CTE SQL.
+    const { written } = await storage.createAuditLogIfGenerationMatches(
+      sessionId,
+      capturedGeneration,
+      {
+        phaseExecutionId,
+        action: _lgAction,
+        prompt: result.prompt,
+        output: result.output,
+        details: _lgAuditDetails,
+      },
+    );
+    if (!written) {
+      logSessionEvent(sessionId, "stale_generation_result_discarded", {
+        phaseId: result.phaseId,
+        capturedGeneration,
+        path: "normal_phase_passed_conditional_write",
+        reason: "route_execution_generation_mismatch",
+      }).catch(() => {});
+      console.warn(
+        `[REGEN] Session ${sessionId}: phase ${result.phaseId} conditional write discarded — ` +
+        `capturedGeneration=${capturedGeneration} no longer current (hard-restart occurred)`,
+      );
+      return; // Skip fire-and-forget hooks — result is stale for this route
+    }
+  } else {
+    await storage.createAuditLog({
+      sessionId,
+      phaseExecutionId,
+      action: _lgAction,
+      prompt: result.prompt,
+      output: result.output,
+      details: _lgAuditDetails,
+    });
+  }
 
   // Fire-and-forget: extract symbols from Phase 2 output after it passes
   if (result.phaseId === "phase_2" && result.status === "passed" && result.output) {

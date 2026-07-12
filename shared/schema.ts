@@ -242,6 +242,10 @@ export const sessions = pgTable("sessions", {
   // through PhaseExecutionContext as a per-call override. It never changes the
   // global flag's default and has no effect on other runs.
   reasoningEscalationOptIn: boolean("reasoning_escalation_opt_in").notNull().default(false),
+  // Task #2359: Monotonic hard-restart generation counter. Incremented atomically
+  // on every sequential-governor hard-restart reroute. Phase results whose captured
+  // generation differs from this value are stale and must be discarded without write.
+  routeExecutionGeneration: integer("route_execution_generation").notNull().default(0),
 }, (table) => ({
   statusIdx: index("idx_sessions_status").on(table.status),
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),
@@ -3058,3 +3062,30 @@ export const sessionReceipts = pgTable("session_receipts", {
 export const insertSessionReceiptSchema = createInsertSchema(sessionReceipts).omit({ id: true, createdAt: true });
 export type SessionReceipt = typeof sessionReceipts.$inferSelect;
 export type InsertSessionReceipt = z.infer<typeof insertSessionReceiptSchema>;
+
+// Task #2359: Idempotent prerequisite proxy table.
+// Records a phase_skipped_pre_governor proxy emitted during each hard-restart
+// reroute. The DB-level UNIQUE constraint on
+// (session_id, action, route_execution_generation, prerequisite_phase_id)
+// makes ensurePhasePrerequisiteProxy idempotent — ON CONFLICT DO NOTHING
+// means duplicate emissions are silently swallowed.
+// executionCredit / coverageCredit / certificationCredit are always FALSE:
+// the original phase never completed verified work, so no trust signals propagate.
+export const phasePrerequisiteProxies = pgTable("phase_prerequisite_proxies", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
+  action: text("action").notNull().default("phase_skipped_pre_governor"),
+  routeExecutionGeneration: integer("route_execution_generation").notNull(),
+  prerequisitePhaseId: text("prerequisite_phase_id").notNull(),
+  substitutePhase: text("substitute_phase"),
+  executionCredit: boolean("execution_credit").notNull().default(false),
+  coverageCredit: boolean("coverage_credit").notNull().default(false),
+  certificationCredit: boolean("certification_credit").notNull().default(false),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  sessionIdx: index("idx_phase_prerequisite_proxies_session").on(table.sessionId),
+}));
+
+export const insertPhasePrerequisiteProxySchema = createInsertSchema(phasePrerequisiteProxies).omit({ id: true, createdAt: true });
+export type PhasePrerequisiteProxy = typeof phasePrerequisiteProxies.$inferSelect;
+export type InsertPhasePrerequisiteProxy = z.infer<typeof insertPhasePrerequisiteProxySchema>;

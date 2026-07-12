@@ -126,6 +126,8 @@ const REQUIRED_TABLES = [
   "benchmark_publications",
   // Per-session locked receipt (Task #2226, migration 0087)
   "session_receipts",
+  // Task #2359: Idempotent proxy table (migration 0092)
+  "phase_prerequisite_proxies",
 ];
 
 // ─── Critical columns whose absence would break core runtime paths ─────────
@@ -177,6 +179,12 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   // Task #2347: Per-citation injection tracking for retrieval grounding (migration 0089)
   { table: "research_citations", column: "was_injected" },
   { table: "research_citations", column: "citation_status" },
+  // Task #2359: Route execution generation fence (migration 0091)
+  { table: "sessions", column: "route_execution_generation" },
+  // Task #2359: Idempotent proxy table columns (migration 0092)
+  { table: "phase_prerequisite_proxies", column: "session_id" },
+  { table: "phase_prerequisite_proxies", column: "route_execution_generation" },
+  { table: "phase_prerequisite_proxies", column: "prerequisite_phase_id" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

@@ -123,6 +123,10 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type PostDeployBenchmarkRun, type InsertPostDeployBenchmarkRun,
   sharedRecords,
   type SharedRecord, type InsertSharedRecord,
+  sessionReceipts,
+  type SessionReceipt, type InsertSessionReceipt,
+  phasePrerequisiteProxies,
+  type PhasePrerequisiteProxy,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum, notExists } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -1370,6 +1374,80 @@ export interface IStorage {
   listPostDeployBenchmarkRuns(limit?: number): Promise<PostDeployBenchmarkRun[]>;
   updatePostDeployBenchmarkRun(id: number, updates: Partial<PostDeployBenchmarkRun>): Promise<PostDeployBenchmarkRun>;
   getPostDeployBenchmarkRunByCommitSha(commitSha: string): Promise<PostDeployBenchmarkRun | undefined>;
+
+  // ── Task #2359: Route execution generation fence ───────────────────────────
+  /**
+   * Atomically increments sessions.route_execution_generation by 1 using a
+   * CAS UPDATE … RETURNING.  Returns the NEW generation value.  Called once
+   * per hard-restart reroute, before any replacement-route work is dispatched.
+   * Throws on DB failure — the caller must abort the restart and withhold.
+   */
+  atomicIncrementRouteExecutionGeneration(sessionId: number): Promise<{ newGeneration: number }>;
+
+  /**
+   * Returns the current route_execution_generation for a session.
+   * Used by phase-persistence sites to capture a generation snapshot before
+   * the LLM call and compare after, discarding stale writes on mismatch.
+   */
+  getRouteExecutionGeneration(sessionId: number): Promise<number>;
+
+  /**
+   * Idempotent prerequisite proxy insert backed by the DB-level UNIQUE
+   * constraint on (session_id, action, route_execution_generation, prerequisite_phase_id).
+   * Uses ON CONFLICT DO NOTHING — a duplicate emit returns { inserted: false }
+   * without error.  Also writes the proxy as an audit_logs row (action =
+   * "phase_skipped_pre_governor") so the SATISFIED_PREREQ_ACTIONS scanner in
+   * phase-controller can see it.
+   *
+   * Failure modes:
+   *   - DB error on the proxy table write   → throws; caller MUST withhold the session
+   *   - DB error on the audit_logs mirror  → logged internally; proxy row still committed
+   */
+  ensurePhasePrerequisiteProxy(params: {
+    sessionId: number;
+    phaseId: string;
+    restartGeneration: number;
+    substitutePhase: string;
+  }): Promise<{ inserted: boolean }>;
+
+  /**
+   * Atomically increments sessions.route_execution_generation by 1 AND updates
+   * sessions.phase_route to newRoute — both writes committed in one DB transaction.
+   * This replaces the separate updateSessionPhaseRoute + atomicIncrementRouteExecutionGeneration
+   * pair that previously had a TOCTOU window between the route write and the generation
+   * stamp.  Callers that previously used both methods in sequence must switch to this
+   * combined method.  Throws on DB failure — the caller must abort the restart and withhold.
+   */
+  atomicIncrementGenerationAndUpdateRoute(sessionId: number, newRoute: string[]): Promise<{ newGeneration: number }>;
+
+  /**
+   * Returns true when sessions.route_execution_generation equals capturedGeneration.
+   * Phase persistence sites call this BEFORE writing their phase_passed row;
+   * a false return means the session has been restarted since this phase began
+   * and the result must be discarded (emitting a stale_generation_result_discarded
+   * audit event instead).
+   */
+  checkRouteExecutionGeneration(sessionId: number, capturedGeneration: number): Promise<boolean>;
+
+  /**
+   * Atomically checks sessions.route_execution_generation === capturedGeneration
+   * AND inserts an audit_logs row in a single CTE SQL statement, eliminating the
+   * TOCTOU window between a separate checkRouteExecutionGeneration read and a
+   * subsequent createAuditLog write.
+   *
+   * Returns { written: true }  — generation matched, row inserted.
+   * Returns { written: false } — generation mismatch (hard-restart occurred); caller
+   *   MUST emit stale_generation_result_discarded and discard the result.
+   *
+   * Phase persistence sites MUST use this for phase_passed writes whenever a
+   * capturedGeneration is available, replacing the TOCTOU-prone
+   * checkRouteExecutionGeneration + createAuditLog two-step.
+   */
+  createAuditLogIfGenerationMatches(
+    sessionId: number,
+    capturedGeneration: number,
+    log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>
+  ): Promise<{ written: boolean }>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -8954,6 +9032,161 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sharedRecords.recordId, recordId))
       .limit(1);
     return row ?? undefined;
+  }
+
+  // ── Task #2359: Route execution generation fence ────────────────────────────
+
+  async atomicIncrementRouteExecutionGeneration(sessionId: number): Promise<{ newGeneration: number }> {
+    const result = await db.execute(sql`
+      UPDATE sessions
+      SET route_execution_generation = route_execution_generation + 1
+      WHERE id = ${sessionId}
+      RETURNING route_execution_generation
+    `);
+    if (!result.rows || result.rows.length === 0) {
+      throw new Error(`[REGEN] atomicIncrementRouteExecutionGeneration: session ${sessionId} not found`);
+    }
+    const row = result.rows[0] as { route_execution_generation: number };
+    return { newGeneration: row.route_execution_generation };
+  }
+
+  async getRouteExecutionGeneration(sessionId: number): Promise<number> {
+    const result = await db.execute(sql`
+      SELECT route_execution_generation FROM sessions WHERE id = ${sessionId}
+    `);
+    if (!result.rows || result.rows.length === 0) {
+      throw new Error(`[REGEN] getRouteExecutionGeneration: session ${sessionId} not found`);
+    }
+    const row = result.rows[0] as { route_execution_generation: number };
+    return row.route_execution_generation ?? 0;
+  }
+
+  async ensurePhasePrerequisiteProxy(params: {
+    sessionId: number;
+    phaseId: string;
+    restartGeneration: number;
+    substitutePhase: string;
+  }): Promise<{ inserted: boolean }> {
+    const { sessionId, phaseId, restartGeneration, substitutePhase } = params;
+
+    // Idempotent insert into phase_prerequisite_proxies table.
+    // ON CONFLICT DO NOTHING means a duplicate call returns 0 rows — inserted=false.
+    const proxyResult = await db.execute(sql`
+      INSERT INTO phase_prerequisite_proxies
+        (session_id, action, route_execution_generation, prerequisite_phase_id, substitute_phase,
+         execution_credit, coverage_credit, certification_credit)
+      VALUES
+        (${sessionId}, 'phase_skipped_pre_governor', ${restartGeneration}, ${phaseId}, ${substitutePhase},
+         FALSE, FALSE, FALSE)
+      ON CONFLICT ON CONSTRAINT phase_proxy_unique_per_generation DO NOTHING
+      RETURNING id
+    `);
+    const inserted = (proxyResult.rows?.length ?? 0) > 0;
+
+    // Mirror the proxy into audit_logs so the SATISFIED_PREREQ_ACTIONS scanner
+    // in phase-controller.ts can see it without querying the proxy table.
+    // Failure here is non-fatal: the proxy table row is the authoritative record.
+    await db.insert(auditLogs).values({
+      sessionId,
+      action: "phase_skipped_pre_governor",
+      details: {
+        phaseId,
+        reason: "ROUTE_AUTHORITY_REROUTE_CONCURRENT_IIFE: phase at index 0 substituted by concurrent IIFE execution of forbidden phase — prerequisite satisfied by proxy",
+        substitutePhase,
+        restartGeneration,
+        executionCredit: false,
+        coverageCredit: false,
+        certificationCredit: false,
+        prerequisiteSatisfied: true,
+      },
+    }).catch((auditErr: unknown) => {
+      // Non-fatal: proxy table row is the authoritative record.
+      // Emit a structured audit event so monitoring can detect persistent mirror failures.
+      const errMsg = auditErr instanceof Error ? auditErr.message : String(auditErr);
+      console.warn(
+        `[SEQ-RAH1870] Session ${sessionId}: proxy audit_log mirror failed (non-fatal, proxy table is authoritative): ${errMsg}`,
+      );
+      db.insert(auditLogs).values({
+        sessionId,
+        action: "proxy_audit_insert_failed" as AuditLog["action"],
+        details: {
+          phaseId,
+          substitutePhase,
+          restartGeneration,
+          error: errMsg,
+          authoritative: "phase_prerequisite_proxies table row committed",
+        },
+      }).catch(() => { /* swallow double-failure — proxy row is still committed */ });
+    });
+
+    return { inserted };
+  }
+
+  async atomicIncrementGenerationAndUpdateRoute(sessionId: number, newRoute: string[]): Promise<{ newGeneration: number }> {
+    return await db.transaction(async (tx) => {
+      // Increment the generation counter and capture the new value.
+      const genResult = await tx.execute(sql`
+        UPDATE sessions
+        SET route_execution_generation = route_execution_generation + 1,
+            updated_at = NOW()
+        WHERE id = ${sessionId}
+        RETURNING route_execution_generation
+      `);
+      if (!genResult.rows || genResult.rows.length === 0) {
+        throw new Error(`[REGEN] atomicIncrementGenerationAndUpdateRoute: session ${sessionId} not found`);
+      }
+      // Update the phase route in the same transaction so both commits are atomic.
+      await tx.update(sessions)
+        .set({ phaseRoute: newRoute })
+        .where(eq(sessions.id, sessionId));
+      const row = genResult.rows[0] as { route_execution_generation: number };
+      return { newGeneration: row.route_execution_generation };
+    });
+  }
+
+  async checkRouteExecutionGeneration(sessionId: number, capturedGeneration: number): Promise<boolean> {
+    const result = await db.execute(sql`
+      SELECT route_execution_generation FROM sessions WHERE id = ${sessionId}
+    `);
+    if (!result.rows || result.rows.length === 0) {
+      return false;
+    }
+    const row = result.rows[0] as { route_execution_generation: number };
+    return (row.route_execution_generation ?? 0) === capturedGeneration;
+  }
+
+  async createAuditLogIfGenerationMatches(
+    sessionId: number,
+    capturedGeneration: number,
+    log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>
+  ): Promise<{ written: boolean }> {
+    // Single CTE-based INSERT that checks route_execution_generation in the same
+    // SQL statement as the audit_logs insert, eliminating the TOCTOU window between
+    // a separate checkRouteExecutionGeneration read and a subsequent createAuditLog.
+    // If the generation no longer matches, the SELECT returns no rows and the INSERT
+    // is skipped — RETURNING id is empty, so written=false is returned.
+    const phaseExecId = log.phaseExecutionId ?? null;
+    const outputVal = log.output ?? null;
+    const promptVal = log.prompt ?? null;
+    const detailsStr = log.details != null ? JSON.stringify(log.details) : null;
+    const result = await db.execute(sql`
+      WITH gen_ok AS (
+        SELECT id FROM sessions
+        WHERE id = ${sessionId}
+          AND route_execution_generation = ${capturedGeneration}
+      )
+      INSERT INTO audit_logs (session_id, action, phase_execution_id, output, prompt, details)
+      SELECT
+        ${sessionId},
+        ${log.action},
+        ${phaseExecId},
+        ${outputVal},
+        ${promptVal},
+        ${detailsStr}::jsonb
+      WHERE EXISTS (SELECT 1 FROM gen_ok)
+      RETURNING id
+    `);
+    return { written: (result.rows?.length ?? 0) > 0 };
   }
 
   async listSharedRecordsForSession(sessionId: number): Promise<SharedRecord[]> {

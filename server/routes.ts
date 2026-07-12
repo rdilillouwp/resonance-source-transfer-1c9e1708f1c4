@@ -978,7 +978,13 @@ async function runSequentialLoop(
           await logRouteAuthorityFailure(sessionId, currentPhaseId, familyCheck.family, "reroute_from_forbidden_family");
           const enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases, _loopAllowedOverride);
           routePhases = enforcement.enforcedPhaseIds;
-          await storage.updateSessionPhaseRoute(sessionId, routePhases);
+          // NOTE: The DB write for routePhases is intentionally deferred here.
+          // updateSessionPhaseRoute is NOT called at this point because it must be
+          // combined atomically with the generation increment below to prevent a TOCTOU
+          // window where a stale phase_passed could be attributed to the new route.
+          // See Task #2359 — the atomicIncrementGenerationAndUpdateRoute call below
+          // performs both writes (phase_route + route_execution_generation) in one
+          // DB transaction.
           await storage.createAuditLog({
             sessionId,
             action: "decision_route_reroute",
@@ -1111,58 +1117,137 @@ async function runSequentialLoop(
           });
           console.log(`[SEQ] Session ${sessionId}: Loop state reset on reroute — cleared: ${clearedAccumulators.join(", ")}`);
 
-          // Task #1870 Fix — Concurrent-IIFE prerequisite proxy.
+          // Task #2359: Unconditional prerequisite proxy + generation fence.
           //
-          // Problem: the public_run handler starts an async IIFE that calls advanceSession
+          // Background (Task #1870):
+          // The public_run handler starts an async IIFE that calls advanceSession
           // for the FIRST phase of the original route (ethics_phase_1 at index 0) BEFORE
-          // this sequential loop starts.  The IIFE reads the DB route at entry time
-          // (ethics route) and holds the session lock for the entire LLM call (~77 s).
+          // this sequential loop starts.  The IIFE holds the session lock for the entire
+          // LLM call (~77 s).  When the sequential loop detects ROUTE_AUTHORITY_FAILURE
+          // and reroutes to the decision route, the IIFE is still in-flight. The
+          // restarted loop hits lock-contention → deferredToAutoRun=true. 77 s later the
+          // IIFE's ethics phase result returns, currentPhaseIndex advances to 1, and
+          // phase_2…phase_24 all fail with dependencyViolation because no phase_passed
+          // for "phase_1" exists.  Resolution: emit a phase_skipped_pre_governor proxy
+          // for routePhases[0] so the prereq scanner sees phase_1 as satisfied.
           //
-          // When the sequential loop detects the ROUTE_AUTHORITY_FAILURE and reroutes
-          // the DB to the decision route [phase_1, …, phase_24], the IIFE's advanceSession
-          // is still in-flight.  The restarted loop tries phase_1…phase_24 — all hit
-          // lock-contention (IIFE holds the lock) → hadLockContention=true,
-          // completedPhaseIds.size=0 → deferredToAutoRun=true.
+          // Task #1870's original fix queried getPhaseExecutions() to check whether an
+          // IIFE was in flight.  This introduced a 4 ms TOCTOU window: the IIFE may not
+          // have written its phase_execution row yet when the reroute fires.
           //
-          // 77 s later the IIFE's ethics_phase_1 LLM returns, phase_execution is
-          // marked "passed", currentPhaseIndex advances to 1.  The IIFE then calls
-          // advanceSession for the next iteration (i=1).  advanceSessionInner reads the
-          // new decision route from the DB: currentPhaseIndex=1, phases[1]=phase_2.
-          // The PREREQUISITE CHECK scans phases[0]=phase_1 and looks for a
-          // phase_passed/phase_skipped_* audit log for "phase_1" — none exists (only
-          // "ethics_phase_1" was passed at index 0 under the old route).
-          // → dependencyViolation: true for phase_2…phase_24.
+          // Task #2359 removes that DB check entirely.  The proxy is now UNCONDITIONAL
+          // whenever routePhases.length > 0.  The ensurePhasePrerequisiteProxy storage
+          // method is backed by a DB-level UNIQUE constraint, making it idempotent.
+          // A second reroute at the same generation simply gets { inserted: false }.
           //
-          // All IIFE iterations i=1..9 fail with dependencyViolation.  Post-loop code
-          // writes the stale 10-phase ethics liveRoute back to DB and calls finalizeSession.
-          // Finalization sees passedPhaseCount=1 / totalRoutePhases=10 → 10% < 70%
-          // → FAILED_PHASE_GATE → advisory stub instead of substantive output.
-          //
-          // Fix: if there is currently an executing phase_execution (IIFE holds the
-          // lock and is running a phase), emit a phase_skipped_pre_governor audit log
-          // for routePhases[0] ("phase_1").  SATISFIED_PREREQ_ACTIONS includes
-          // "phase_skipped_pre_governor", so the prerequisite check will see phase_1 as
-          // satisfied and allow phase_2…phase_24 to run when the IIFE picks up the
-          // rerouted decision route.  The IIFE will then execute all remaining decision
-          // phases; finalization sees 7/7 passed → phase gate passes → real output.
+          // Step 1: Atomic generation increment + route update — both committed in one DB
+          // transaction.  Must succeed before any replacement-route work is dispatched.
+          // Failure → terminate the session as withheld.  The route write (phaseRoute) is
+          // deferred from line ~983 above to here precisely so it is fused with the
+          // generation increment, closing the TOCTOU window identified in Task #2359.
           {
-            const _rah1870Execs = await storage.getPhaseExecutions(sessionId);
-            const _rah1870HasExecuting = _rah1870Execs.some(
-              (e: any) => e.status === "executing" || e.status === "running",
-            );
-            if (_rah1870HasExecuting && routePhases.length > 0) {
+            let _restartGeneration = 0;
+            try {
+              const _genResult = await storage.atomicIncrementGenerationAndUpdateRoute(sessionId, routePhases);
+              _restartGeneration = _genResult.newGeneration;
               await storage.createAuditLog({
                 sessionId,
-                action: "phase_skipped_pre_governor",
+                action: "restart_generation_committed",
                 details: {
-                  phaseId: routePhases[0],
-                  reason: "ROUTE_AUTHORITY_REROUTE_CONCURRENT_IIFE: phase at index 0 substituted by concurrent IIFE execution of forbidden phase — prerequisite satisfied by proxy",
-                  substitutePhase: currentPhaseId,
+                  newGeneration: _restartGeneration,
+                  restartFromPhase: routePhases[0] ?? null,
+                  previousPhase: currentPhaseId,
                 },
-              });
-              console.log(
-                `[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy emitted for ${routePhases[0]} — IIFE running ${currentPhaseId} at index-0 will satisfy position`,
+              }).catch((e: unknown) => console.warn(
+                `[SEQ-RAH1870] Session ${sessionId}: restart_generation_committed audit write failed (non-fatal):`,
+                e instanceof Error ? e.message : String(e),
+              ));
+            } catch (_genErr: unknown) {
+              const _genMsg = _genErr instanceof Error ? _genErr.message : String(_genErr);
+              console.error(
+                `[SEQ-RAH1870] Session ${sessionId}: atomicIncrementRouteExecutionGeneration failed — aborting restart:`,
+                _genMsg,
               );
+              await storage.createAuditLog({
+                sessionId,
+                action: "restart_generation_transaction_failure",
+                details: {
+                  error: _genMsg.slice(0, 500),
+                  errorClass: "restart_generation_transaction_failure",
+                },
+              }).catch(() => { /* non-fatal */ });
+              if (isTerminalOutcomeV2Enabled()) {
+                try {
+                  await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({
+                    sessionId,
+                    errorMessage: `Decision route hard restart aborted: generation increment failed — ${_genMsg}`,
+                    errorClass: "RestartGenerationTransactionFailure",
+                  }));
+                } catch (e) {
+                  console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in generation-failure branch:`, e);
+                  await failSession(sessionId, i, "Routes terminal write (restart_generation_failure)");
+                }
+              } else {
+                await failSession(sessionId, i, "Routes terminal write (restart_generation_failure)");
+              }
+              break;
+            }
+
+            // Step 2: Unconditional idempotent proxy emission (backed by DB constraint).
+            // Failure here is FATAL — a missing proxy leaves the replacement route's
+            // first phase permanently unsatisfied, causing all downstream phases to
+            // fail with dependencyViolation.  Withhold the session on any DB error.
+            if (routePhases.length > 0) {
+              try {
+                const _proxyResult = await storage.ensurePhasePrerequisiteProxy({
+                  sessionId,
+                  phaseId: routePhases[0],
+                  restartGeneration: _restartGeneration,
+                  substitutePhase: currentPhaseId,
+                });
+                if (_proxyResult.inserted) {
+                  console.log(
+                    `[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy inserted for ${routePhases[0]} ` +
+                    `(gen=${_restartGeneration}) — IIFE running ${currentPhaseId} at index-0 will satisfy position`,
+                  );
+                } else {
+                  console.log(
+                    `[SEQ-RAH1870] Session ${sessionId}: Prerequisite proxy already exists for ${routePhases[0]} ` +
+                    `(gen=${_restartGeneration}) — idempotent skip`,
+                  );
+                }
+              } catch (_proxyErr: unknown) {
+                const _proxyMsg = _proxyErr instanceof Error ? _proxyErr.message : String(_proxyErr);
+                console.error(
+                  `[SEQ-RAH1870] Session ${sessionId}: ensurePhasePrerequisiteProxy failed — FATAL, withholding session:`,
+                  _proxyMsg,
+                );
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "restart_prerequisite_reconciliation_failure",
+                  details: {
+                    error: _proxyMsg.slice(0, 500),
+                    phaseId: routePhases[0],
+                    restartGeneration: _restartGeneration,
+                    errorClass: "restart_prerequisite_reconciliation_failure",
+                  },
+                }).catch(() => { /* non-fatal */ });
+                if (isTerminalOutcomeV2Enabled()) {
+                  try {
+                    await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({
+                      sessionId,
+                      errorMessage: `Decision route hard restart aborted: prerequisite proxy write failed — ${_proxyMsg}`,
+                      errorClass: "RestartPrerequisiteReconciliationFailure",
+                    }));
+                  } catch (e) {
+                    console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in proxy-failure branch:`, e);
+                    await failSession(sessionId, i, "Routes terminal write (proxy_reconciliation_failure)");
+                  }
+                } else {
+                  await failSession(sessionId, i, "Routes terminal write (proxy_reconciliation_failure)");
+                }
+                break;
+              }
             }
           }
 

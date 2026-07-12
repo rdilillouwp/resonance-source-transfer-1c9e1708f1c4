@@ -91,6 +91,15 @@ export interface PhaseExecutionContext {
    */
   contextAssembly?: import("../../../shared/types/context-assembly").ContextAssembly;
   parseRunId?: number | null;
+  /**
+   * Task #2359 — route_execution_generation captured at the start of the
+   * advanceSessionInner pass that dispatched this phase execution.
+   * phase-executor.ts reads this to fence the authoritative phase_passed write:
+   * if the live column no longer matches, a hard-restart occurred mid-execution
+   * and the result is discarded (stale_generation_result_discarded emitted).
+   * Optional so existing callers without generation tracking compile unchanged.
+   */
+  capturedGeneration?: number;
 }
 
 export interface PhaseExecutionResult {

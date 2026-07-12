@@ -884,7 +884,7 @@ export async function finalizeSession(
   // attempt (an LLM call) out of all background/maintenance paths per
   // constitution rule #14 and prevents re-entry loops (sids 11863/11866
   // precedent).
-  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean },
+  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string; foregroundCaller?: boolean; capturedGeneration?: number },
 ): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   clearSessionAnthropicFailoverBudget(sessionId);
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
@@ -7465,6 +7465,27 @@ Return ONLY the question text, nothing else.`,
   // session is already claimed by THIS process instance and proceed as an authorized inner
   // writer rather than returning skipped. Unlike process.pid, the UUID is unique across
   // container replicas that commonly share PID 1.
+  // Task #2359 (rev): Finalization entry generation fence. Check generation BEFORE
+  // acquiring the claim so we never hold a stale finalization claim.
+  // A mismatch means a hard-restart incremented route_execution_generation while
+  // finalization was starting; returning early prevents stale terminal writes.
+  if (finalizeCtx?.capturedGeneration !== undefined) {
+    const _finGenCurrent = await storage.checkRouteExecutionGeneration(
+      sessionId, finalizeCtx.capturedGeneration,
+    ).catch(() => false);
+    if (!_finGenCurrent) {
+      logSessionEvent(sessionId, "stale_generation_result_discarded", {
+        capturedGeneration: finalizeCtx.capturedGeneration,
+        path: "finalization_entry",
+        reason: "route_execution_generation_mismatch",
+      }).catch(() => {});
+      console.warn(
+        `[REGEN] Session ${sessionId}: finalization skipped — ` +
+        `capturedGeneration=${finalizeCtx.capturedGeneration} no longer current`,
+      );
+      return { ecpeSummary: null };
+    }
+  }
   const _fsClaim = `finalizeSession:${FINALIZATION_INSTANCE_ID}:${Date.now()}`;
   try {
     const _fsDbClaimAcquired = await storage.tryClaimFinalization(sessionId, _fsClaim);
@@ -9073,6 +9094,15 @@ export async function advanceSession(
    * Must never be set by external callers.
    */
   _internalGroupStartIndex?: number,
+  /**
+   * Task #2359 — test-only injection point for concurrency tests.
+   * When provided, this async callback is awaited BEFORE every authoritative
+   * phase-result persistence write (cache-hit phase_passed path).  Production
+   * callers must never supply this parameter; it exists only so unit tests can
+   * inject a Promise barrier to deterministically trigger a generation-increment
+   * race between the LLM call completing and the DB write.
+   */
+  _beforePhaseExecutionPersistHook?: () => Promise<void>,
 ): Promise<PhaseControllerResult> {
   if (!_internalSkipLock) {
     const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
@@ -9097,7 +9127,7 @@ export async function advanceSession(
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex),
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex, _beforePhaseExecutionPersistHook),
     );
   } finally {
     decrementActiveSessions(sessionId);
@@ -9131,6 +9161,11 @@ async function advanceSessionInner(
    * Safety guaranteed by computeParallelGroups + commutativeWith validation.
    */
   _internalGroupStartIndex?: number,
+  /**
+   * Task #2359 — test-only hook; see advanceSession JSDoc.
+   * Passed through from the public wrapper unchanged.
+   */
+  _beforePhaseExecutionPersistHook?: () => Promise<void>,
 ): Promise<PhaseControllerResult> {
   // Task #1186 (T001): use the per-phase snapshot primed by `advanceSession`
   // when present — eliminates the duplicate read-on-entry. Falls back to a
@@ -9181,6 +9216,14 @@ async function advanceSessionInner(
       message: session.status === "finalizing" ? "Session is finalizing. Synthesis in progress." : "Session already completed.",
     };
   }
+
+  // Task #2359: Capture the route_execution_generation at the start of this
+  // phase execution pass. Phase persistence sites compare this against the
+  // live column value BEFORE writing phase_passed to detect stale results from
+  // a route that was superseded by a hard-restart reroute.
+  // routeExecutionGeneration is on the session row itself (no extra DB read).
+  const _capturedRouteGeneration: number =
+    (session as Record<string, unknown>).routeExecutionGeneration as number ?? 0;
 
   const pcSessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
   const inevitableMode = createActiveModeFromAI(pcSessionAI);
@@ -9520,7 +9563,7 @@ async function advanceSessionInner(
   }
 
   if (currentPhaseIndex >= phases.length) {
-    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true });
+    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, capturedGeneration: _capturedRouteGeneration });
     if (integrityBreached) {
       return {
         success: false,
@@ -11280,6 +11323,9 @@ async function advanceSessionInner(
     // o3 substitution for this run even when the platform-wide
     // REASONING_ESCALATION_ENABLED flag default is OFF.
     reasoningEscalationOptIn: session.reasoningEscalationOptIn === true,
+    // Task #2359 — thread generation snapshot so phase-executor.ts can fence
+    // the authoritative phase_passed write against stale hard-restart results.
+    capturedGeneration: _capturedRouteGeneration,
   };
 
   // Task #601/607: Runtime hard block — three-tier enforcement:
@@ -11832,22 +11878,52 @@ async function advanceSessionInner(
         reuse_count: e.reuseCount,
       },
     });
-    // MUST be awaited — the next phase's prereq scan reads phase_passed rows
-    // from audit_logs immediately after this phase completes. A cache-hit path
-    // bypasses executePhase() and logPhaseExecution(), so no phase_passed row
-    // would otherwise exist, causing every downstream phase to see this phase
-    // as BLOCKED (prerequisite not satisfied).
-    await storage.createAuditLog({
-      sessionId,
-      action: "phase_passed",
-      output: e.output,
-      details: {
-        phaseId: currentPhase.id,
-        phaseName: currentPhase.name,
-        reusedFromCache: true,
-        cache_key_hash: reuseKeyHash,
-      },
-    });
+    // Task #2359: Test-only persistence hook — awaited before any write so
+    // concurrency tests can deterministically trigger a generation-increment
+    // race between the LLM call completing and the phase_passed write.
+    // Production callers never supply this; the conditional is a no-op there.
+    if (_beforePhaseExecutionPersistHook) {
+      await _beforePhaseExecutionPersistHook();
+    }
+
+    // Task #2359 (rev): use createAuditLogIfGenerationMatches — a single atomic
+    // CTE INSERT that checks route_execution_generation AND writes the phase_passed
+    // row in one SQL statement. This eliminates the TOCTOU window of the previous
+    // separate checkRouteExecutionGeneration read + createAuditLog write.
+    // MUST be awaited — the next phase's prereq scan reads phase_passed rows from
+    // audit_logs immediately after this phase completes. A cache-hit path bypasses
+    // executePhase() and logPhaseExecution(), so no phase_passed row would otherwise
+    // exist, causing every downstream phase to see this phase as BLOCKED.
+    {
+      const _cacheHitWrite = await storage.createAuditLogIfGenerationMatches(
+        sessionId,
+        _capturedRouteGeneration,
+        {
+          action: "phase_passed",
+          output: e.output,
+          details: {
+            phaseId: currentPhase.id,
+            phaseName: currentPhase.name,
+            reusedFromCache: true,
+            cache_key_hash: reuseKeyHash,
+          },
+        },
+      );
+      if (!_cacheHitWrite.written) {
+        logSessionEvent(sessionId, "stale_generation_result_discarded", {
+          phaseId: currentPhase.id,
+          capturedGeneration: _capturedRouteGeneration,
+          path: "cache_hit_phase_passed_conditional_write",
+          reason: "route_execution_generation_mismatch",
+        }).catch(() => { /* non-fatal */ });
+        console.warn(
+          `[REGEN] Session ${sessionId}: phase ${currentPhase.id} cache-hit write discarded — ` +
+          `capturedGeneration=${_capturedRouteGeneration} no longer current (hard-restart occurred)`,
+        );
+        result = { status: "failed" } as PhaseExecutionResult;
+        reusedFromCache = false;
+      }
+    }
     console.log(`[PHASE-REUSE] Session ${sessionId}: Reused ${currentPhase.id} from cache (keyHash=${reuseKeyHash.slice(0, 8)}, saved≈${reuseSavedMs}ms)`);
     }
   } else {
@@ -13002,7 +13078,7 @@ async function advanceSessionInner(
 
   let ecpeSummary: Record<string, unknown> | null = null;
   if (isComplete) {
-    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true });
+    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey, foregroundCaller: true, capturedGeneration: _capturedRouteGeneration });
     ecpeSummary = finResult.ecpeSummary;
     if (finResult.integrityBreached) {
       return {

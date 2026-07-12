@@ -768,8 +768,15 @@ export async function executePhase(
 
   await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, proofVersion, result.provider, result.infrastructureRetries);
 
-  // Log the execution
-  await logPhaseExecution(ctx.sessionId, phaseExec.id, result);
+  // Task #2359 (rev): capturedGeneration is now threaded directly into
+  // logPhaseExecution. For phase_passed writes logPhaseExecution uses
+  // createAuditLogIfGenerationMatches — a single atomic CTE INSERT that
+  // checks route_execution_generation in the same SQL statement, eliminating
+  // the previous TOCTOU-prone separate read-then-write. If the generation no
+  // longer matches, logPhaseExecution emits stale_generation_result_discarded
+  // and returns without writing a phase_passed row, leaving the new-generation
+  // route with a clean prerequisite-satisfaction slate.
+  await logPhaseExecution(ctx.sessionId, phaseExec.id, result, ctx.capturedGeneration);
 
   return result;
 }
