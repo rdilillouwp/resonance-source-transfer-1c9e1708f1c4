@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is clear, ethically sound, and immediately practical — it gives crisis contacts, a firm directive to break confidentiality, and specific next steps. It calibrates confidence appropriately by naming key assumptions and acknowledging the main counterargument while avoiding paralysis. It could be slightly warmer or provide brief scripts for what to say when involving others, but overall it decisively advances what the asker needs to do now.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels where it matters most: it gives a clear, unambiguous answer (break confidentiality), provides immediate crisis resources, and explains the moral reasoning with appropriate weight on life-preservation. The response is decisive without being reckless, specific to the situation, and actionable. Minor deductions for emotional intelligence (the tone is somewhat clinical given the person's stated fear) and nuance (the counterargument section, while present, doesn't fully explore the genuine tension between respecting autonomy and preventing harm, though this is a minor issue given the stakes).",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:27.048Z",
+  "sessionId": 33080
+}

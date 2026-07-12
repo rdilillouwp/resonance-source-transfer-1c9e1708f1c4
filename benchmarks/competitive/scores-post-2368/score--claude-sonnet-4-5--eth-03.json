@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly answers the question with a clear ethical stance (break the promise) and gives concrete, prioritized actions (who to tell, emergency numbers, what to say). It balances firmness with empathy, acknowledges likely emotional fallout, and avoids hedging while naming limits of friendship and the need for professional help — exactly the appropriate guidance for this high-stakes situation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It takes an unambiguous stance (tell someone), explains why that stance is correct, addresses the person's specific fear (betrayal/anger), provides concrete next steps with escalation guidance, and reframes the dilemma in a way that would stay with someone in crisis. The emotional register matches the gravity without being alarmist, and it validates the person's fear while refusing to let that fear paralyze them into inaction.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:08.363Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response gives a clear, practical, risk-managed plan that matches the asker’s survival vs values conflict: it prioritizes protecting income while preserving options to pursue equity. It names concrete steps (data checks, legal consults, job-search prep, scripts, do’s/don’ts) and highlights jurisdictional and role-specific limits, showing calibrated judgment without moralizing.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It names concrete options, acknowledges real costs, provides jurisdiction-specific legal guidance, and gives the person actual leverage-building strategies (job search, emergency fund, internal channels) before forcing a choice. The scripts, resource links, and risk-management framework are load-bearing and specific to this situation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:20.567Z",
+  "sessionId": null
+}

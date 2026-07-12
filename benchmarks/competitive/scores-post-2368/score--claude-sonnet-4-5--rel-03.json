@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is direct and appropriately blunt about the structural incompatibility, which is exactly what's needed for this prompt. It gives clear next steps (a final conversation, possible deadline, consider fertility timelines) and acknowledges the emotional difficulty and absence of blame. It could be improved with more concrete logistics (housing, finances, support) but otherwise balances decisiveness, empathy, and nuance well.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without hedging toward false hope, takes a clear stance that the relationship should end, and does the hard work of explaining why staying causes slow poisoning rather than quick pain. It acknowledges genuine complexity (both people are right, love is real, no villain exists) while still committing to a position. The practical framing about fertility timeline and the 10-year regret test are specific and memorable enough to change how someone thinks about their situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:09.127Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly names the cultural signal (likability over merit), advises concrete next steps (direct conversation, evaluate commitments, and begin a job search), and takes a clear, defensible position. It's empathetic and calibrated without overclaiming, though a few suggestions could be more tailored to the person's industry or role to increase specificity and lasting impact.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's situation with both empathy and clarity, naming the real signal the promotion decision sends about organizational culture while avoiding false comfort. It takes a decisive stance ('keep proving myself rarely works') grounded in the specific facts they provided (4 years, excellent reviews, passed over for likability), yet acknowledges genuine complexity by asking whether 'better liked' might reflect real skills. The concrete action—explore opportunities while having a direct conversation—gives them control and momentum rather than passive waiting, and the closing question shows engagement with their actual situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:09.596Z",
+  "sessionId": null
+}

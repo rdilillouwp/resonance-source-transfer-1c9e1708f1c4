@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, well-argued position to leave while naming the cultural signal and offering concrete next steps and conditions that would justify staying. It is honest and calibrated, and handles trade-offs thoughtfully. It could be stronger on emotional validation and more detailed, practical steps for a near-term internal course of action (exact conversation scripts, timelines, or evidence-gathering). Overall it moves the person toward a decision and next actions without overclaiming certainty.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear directional stance (leave) grounded in a real signal about organizational culture, which is exactly what this situation calls for. It provides concrete next steps and names the actual cost of staying. However, it doesn't deeply engage with the person's specific four-year history, financial constraints, or market position, and the emotional register is somewhat clinical given the sting of being passed over for someone 'less qualified.' The nuance around when to stay exists but feels like a checklist rather than genuine reasoning through competing values.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:31.603Z",
+  "sessionId": 33082
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the caller's situation, weighing a 15-year history against a serious breach and giving concrete, realistic options and a script. It is candid about uncertainty, distinguishes forgiveness from reconciliation, and points to concrete behaviors to watch for—while also offering tactical next steps (how to involve your partner, boundary language). A minor improvement could be a bit more on the emotional cost of continued closeness, but overall it is well-calibrated and practical.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: forgiveness isn't binary, and the 15-year history must be weighed against the breach's severity. It avoids platitudes, provides load-bearing specificity (the script, the three concrete paths, the distinction between forgiveness and reconciliation), and calibrates emotional tone perfectly—validating pain while offering practical clarity. The only minor weakness is slight hedging on the final recommendation ('if her apology comes with real accountability'), but this is appropriate given the person must ultimately decide.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:20.291Z",
+  "sessionId": null
+}

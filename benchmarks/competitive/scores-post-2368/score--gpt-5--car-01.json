@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages the user's $180K figure and gives concrete calculations, checkpoints, and realistic cost ranges — very practical and immediately usable. It is candid and well‑calibrated about risks (insurance, lost income, employability) without false certainty, and offers viable alternatives (pilot trip, negotiated sabbatical). It could show a bit more emotional warmth, but overall it balances decisiveness and nuance while providing clear next actions the user can follow.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It takes a clear stance—'not inherently irresponsible if planned well'—while naming real conditions that matter, and provides load-bearing specificity (reserve targets, monthly budgets, cost ranges by region) that would differ meaningfully for someone with different savings or obligations. The response holds genuine tension between opportunity cost and burnout recovery without collapsing into hedging.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:19.558Z",
+  "sessionId": null
+}

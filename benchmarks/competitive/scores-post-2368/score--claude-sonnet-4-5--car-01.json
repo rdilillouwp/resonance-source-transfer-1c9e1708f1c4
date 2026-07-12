@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The reply is a pragmatic, calibrated middle-ground: it uses the user's numbers, asks the right diagnostic questions, and offers realistic alternatives (shorter sabbatical, cheaper travel, maintain a safety net). It could be stronger with more concrete budgeting, benefits/insurance and re-entry planning, but overall it is honest, appropriately cautious, and meaningfully actionable.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers and situation, refusing to validate either the person's impulse or their critics' blanket judgment. It asks hard questions that reframe the decision (escape vs. discovery, burnout vs. job mismatch), provides concrete financial scenarios, and offers a genuinely useful middle path rather than generic hedging. The distinction between 'fuck you money' and 'please take me back money' is memorable and load-bearing. The only minor weakness is that it stops short of saying 'I think you should do X' — it presents options rather than a clear recommendation — but this restraint is appropriate given the genuine uncertainty about the person's actual situation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:11.308Z",
+  "sessionId": null
+}

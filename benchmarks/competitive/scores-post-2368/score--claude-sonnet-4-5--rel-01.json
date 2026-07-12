@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is empathetic, calibrated, and gives concrete things to consider and say, addressing the costs and meanings of forgiveness rather than offering a simple platitude. It could engage a bit more directly with the specifics of how your partner relationship was damaged, but it balances nuance and clear next steps well.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response avoids the trap of generic forgiveness platitudes and instead reframes the question as one about what forgiveness actually means and costs in this specific context. It engages directly with the tension between 15 years of history and a real breach, uses the person's details to shape the reasoning (the 'didn't realize you were serious' explanation, the damage to their primary relationship), and offers a concrete reframe—that forgiveness and boundary-setting can coexist—that would likely stay with them. The emotional register is calibrated precisely to someone in pain who needs clarity, not comfort.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:09.745Z",
+  "sessionId": null
+}

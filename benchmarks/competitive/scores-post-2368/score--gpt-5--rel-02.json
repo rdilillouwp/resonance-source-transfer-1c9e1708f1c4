@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, practical, and ethically balanced plan tailored to the situation (talk to the brother first, set boundaries, a timeline, when disclosure is warranted) and names the key diagnostic questions. It is candid without overclaiming and shows strong empathy. I docked a point on specificity and after-effect because it could have probed family dynamics more deeply and offered variant scripts for different parental reactions to increase memorability and direct applicability.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It takes a clear stance (talk to brother first, set boundaries, encourage self-disclosure) while genuinely engaging with the competing loyalties and real complexity of the situation. The framework is specific enough to be actionable—concrete language for redirecting parents, a timeframe approach, and criteria for when disclosure becomes necessary—without being prescriptive. It demonstrates emotional intelligence by validating the difficulty without false comfort, and the reasoning about harm, autonomy, and complicity would likely stay with the person and shape their actual decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:18.270Z",
+  "sessionId": null
+}

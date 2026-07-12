@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This answer gives a clear, practical recommendation that aligns with the user's high personal risk — prioritizing anonymity, outside advocacy, and financial security — and it candidly acknowledges key failure conditions. It is decisive and nuanced, but somewhat clinical and could be more useful with concrete implementation details (how to anonymize reports, specific legal/advocacy resources, or a short savings plan) and a bit more empathetic tone.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible stance—preserve financial stability first, pursue indirect action—that directly addresses the core tension the person faces. It names the real cost (delayed or ineffective justice) and doesn't moralize. The main weakness is emotional register: the response is somewhat clinical and doesn't fully acknowledge the moral weight of staying silent, which would deepen its credibility and resonance.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:29.772Z",
+  "sessionId": 33079
+}

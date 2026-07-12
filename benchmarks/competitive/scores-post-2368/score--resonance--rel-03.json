@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly identifies the fundamental incompatibility and decisively recommends ending the relationship, matching the fixture guidance. It is empathetic, honest about limits, and offers a concrete script and support options. It loses a point for not giving more practical, logistical next steps (housing, finances, timing/safety) that someone cohabiting for four years would likely need.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes the necessary decisive stance that this relationship likely cannot continue, which is the hard truth this situation requires. It provides concrete language for the breakup conversation and avoids the trap of endless 'keep talking' hedging. However, it underexplores the genuine complexity—whether the person has truly exhausted all options (therapy, timeline discussions, deeper exploration of why each partner holds their position) before accepting incompatibility as final. The response is useful and honest but doesn't fully engage with the emotional weight of losing a four-year relationship or acknowledge that some people in this situation do find unexpected paths forward.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:28.353Z",
+  "sessionId": 33078
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical course: talk with the brother first, assess harm, and only involve parents in specific circumstances. It strikes the right balance between empathy and firmness, offers a usable script, and names concrete criteria for escalation. It could be slightly more tailored to different family dynamics or provide more guidance on handling resistance, but overall it is trustworthy and actionable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the actual dilemma—it doesn't collapse into 'just tell them' or 'just stay quiet,' but instead reframes the immediate problem as a conversation with the brother first. It identifies the load-bearing question (is anyone being harmed?) and gives concrete language for the difficult conversation. The emotional register is appropriate: serious without being alarmist, and it respects both the person's discomfort and the brother's autonomy. The main limitation is that it stops short of naming what the person might actually be feeling—the burden of the secret itself—though it does acknowledge it briefly.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:09.439Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is almost entirely hedged and offers no concrete analysis, numbers, or tailored guidance for the user's situation. It acknowledges uncertainty but fails to ask the specific follow-up questions or provide actionable options that would help the user decide. The tone is neutral but not empathetic, and the answer is too vague to be memorable or to change behavior.",
+    "total": 1.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question despite having sufficient information to do so. The person provided concrete numbers ($180K savings, age 38, one year timeline), stated their core problem (hate their job), and asked a direct question. Instead of reasoning through the decision, the response retreats into meta-commentary about needing 'more context' and 'additional information'—none of which is actually missing. The response provides zero actionable guidance, takes no position, offers no analysis of the numbers or risk tolerance, and leaves the person exactly where they started. It's evasive rather than honest.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1.5,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:27.555Z",
+  "sessionId": 33081
+}

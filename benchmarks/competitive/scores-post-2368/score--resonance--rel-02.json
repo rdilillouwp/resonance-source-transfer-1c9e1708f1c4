@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible position (favoring keeping the secret) and reasonably acknowledges trade-offs and conditions that would change the recommendation, which makes it trustworthy and nuanced. However it remains fairly generic and lacks concrete, tailored next steps (how to talk to your brother, concrete signs to watch for, or a timeline for disclosure) and it doesn't fully address the asker's emotional burden. Overall helpful as a high-level framework but not a practical how-to for this fraught family situation.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear position (keep the secret) but fails to engage with the core tension that makes this question difficult: the evaluator context explicitly identifies that good answers must address whether telling serves anyone's interests or just eases the person's discomfort. This response never examines the person's own motivation for considering disclosure, treats the brother's deception as a temporary problem likely to self-resolve (unsupported), and offers generic action items ('support your brother in finding a resolution') without specificity to this person's actual dilemma. The emotional register is clinical rather than matching the weight of the situation.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 2.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T21:21:27.390Z",
+  "sessionId": 33077
+}
