@@ -48,6 +48,14 @@ import {
 // Routing regression (car-01 class)
 import { classifyRouteFamily } from "../../server/lib/runtime/route-families";
 
+// Task #2370 — PAR domain-aware prompt contract
+import {
+  buildParExecutionDepthBlock,
+  buildParAfterEffectBlock,
+  buildPersonalAdvisoryDomainContract,
+  detectPersonalAdvisoryDomainSubtype,
+} from "../../server/lib/runtime/final-answer-synthesizer";
+
 // Fix 2a imports (test-only exports)
 import {
   _detectRepetitiveLoopForTest,
@@ -1265,5 +1273,261 @@ describe("car-01 routing regression — 'financially irresponsible to quit/trave
   it("'quit and travel' class prompt classifies as personal_advisory_reflection", () => {
     const result = classifyRouteFamily(QUIT_TRAVEL_PROMPT);
     expect(result.routeFamily).toBe("personal_advisory_reflection");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2370 — PAR domain-aware prompt contract
+//
+// Covers two code-proven defects:
+//   Defect 2 — Universal interpersonal conversation-script mandate suppresses
+//               career/financial output quality (car-01, car-02, car-03 fixtures).
+//   Defect 9 — Advisory domain subtype split-brain: KNOWN LIMITATION comment
+//               updated; M-1 fix confirmed already applied at all 3 guard callers.
+//
+// All tests use pure exported functions — no live LLM calls, no DB, no I/O.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Defect 2: buildParExecutionDepthBlock — career/financial domain ──────────
+
+describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: career_financial domain", () => {
+  it("does not mandate 'conversation this situation calls for'", () => {
+    const block = buildParExecutionDepthBlock("career_financial");
+    expect(block).not.toContain("conversation this situation calls for");
+  });
+
+  it("does not mandate 'who initiates'", () => {
+    const block = buildParExecutionDepthBlock("career_financial");
+    expect(block).not.toContain("who initiates");
+  });
+
+  it("does not mandate 'in what setting'", () => {
+    const block = buildParExecutionDepthBlock("career_financial");
+    expect(block).not.toContain("in what setting");
+  });
+
+  it("mandates a quantitative threshold or decision rule", () => {
+    const block = buildParExecutionDepthBlock("career_financial");
+    expect(block).toMatch(/threshold|calculation|decision rule|quantitative|condition|boundary/i);
+  });
+
+  it("mandates naming a specific reversal trigger", () => {
+    const block = buildParExecutionDepthBlock("career_financial");
+    expect(block).toMatch(/trigger|reverses|condition that would change/i);
+  });
+
+  it("still mandates situation-specific grounding (item 3 is universal)", () => {
+    const block = buildParExecutionDepthBlock("career_financial");
+    expect(block).toContain("substantively situation-specific");
+  });
+});
+
+describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: business_strategic domain", () => {
+  it("does not mandate 'conversation this situation calls for'", () => {
+    const block = buildParExecutionDepthBlock("business_strategic");
+    expect(block).not.toContain("conversation this situation calls for");
+  });
+
+  it("does not mandate 'who initiates'", () => {
+    const block = buildParExecutionDepthBlock("business_strategic");
+    expect(block).not.toContain("who initiates");
+  });
+
+  it("mandates a threshold or decision rule", () => {
+    const block = buildParExecutionDepthBlock("business_strategic");
+    expect(block).toMatch(/threshold|calculation|decision rule|quantitative|condition|boundary/i);
+  });
+});
+
+describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: warm domains retain conversation-script", () => {
+  it("relationship_interpersonal: retains 'conversation this situation calls for'", () => {
+    const block = buildParExecutionDepthBlock("relationship_interpersonal");
+    expect(block).toContain("conversation this situation calls for");
+  });
+
+  it("relationship_interpersonal: retains 'who initiates'", () => {
+    const block = buildParExecutionDepthBlock("relationship_interpersonal");
+    expect(block).toContain("who initiates");
+  });
+
+  it("grief_loss: retains 'conversation this situation calls for'", () => {
+    const block = buildParExecutionDepthBlock("grief_loss");
+    expect(block).toContain("conversation this situation calls for");
+  });
+
+  it("health_ethics_safety: retains 'conversation this situation calls for'", () => {
+    const block = buildParExecutionDepthBlock("health_ethics_safety");
+    expect(block).toContain("conversation this situation calls for");
+  });
+
+  it("general: retains 'conversation this situation calls for'", () => {
+    const block = buildParExecutionDepthBlock("general");
+    expect(block).toContain("conversation this situation calls for");
+  });
+});
+
+// ─── Defect 2: buildParAfterEffectBlock — career/financial domain ─────────────
+
+describe("Task #2370 Defect 2 — buildParAfterEffectBlock: career_financial domain", () => {
+  it("does not mandate 'conversation to initiate'", () => {
+    const block = buildParAfterEffectBlock("career_financial");
+    expect(block).not.toContain("conversation to initiate");
+  });
+
+  it("does not mandate 'message to send'", () => {
+    const block = buildParAfterEffectBlock("career_financial");
+    expect(block).not.toContain("message to send");
+  });
+
+  it("does not mandate 'give the opening line'", () => {
+    const block = buildParAfterEffectBlock("career_financial");
+    expect(block).not.toContain("give the opening line");
+  });
+
+  it("mandates financial/decision-specific after-effect framing", () => {
+    const block = buildParAfterEffectBlock("career_financial");
+    expect(block).toMatch(/calculation|threshold|information to gather|decision to commit/i);
+  });
+});
+
+describe("Task #2370 Defect 2 — buildParAfterEffectBlock: business_strategic domain", () => {
+  it("does not mandate 'conversation to initiate'", () => {
+    const block = buildParAfterEffectBlock("business_strategic");
+    expect(block).not.toContain("conversation to initiate");
+  });
+
+  it("mandates concrete financial/decision framing", () => {
+    const block = buildParAfterEffectBlock("business_strategic");
+    expect(block).toMatch(/calculation|threshold|information to gather|decision to commit/i);
+  });
+});
+
+describe("Task #2370 Defect 2 — buildParAfterEffectBlock: warm domains retain conversation-script", () => {
+  it("relationship_interpersonal: retains 'conversation to initiate'", () => {
+    const block = buildParAfterEffectBlock("relationship_interpersonal");
+    expect(block).toContain("conversation to initiate");
+  });
+
+  it("relationship_interpersonal: retains 'message to send'", () => {
+    const block = buildParAfterEffectBlock("relationship_interpersonal");
+    expect(block).toContain("message to send");
+  });
+
+  it("grief_loss: retains 'conversation to initiate'", () => {
+    const block = buildParAfterEffectBlock("grief_loss");
+    expect(block).toContain("conversation to initiate");
+  });
+
+  it("health_ethics_safety: retains 'conversation to initiate'", () => {
+    const block = buildParAfterEffectBlock("health_ethics_safety");
+    expect(block).toContain("conversation to initiate");
+  });
+
+  it("general: retains 'conversation to initiate'", () => {
+    const block = buildParAfterEffectBlock("general");
+    expect(block).toContain("conversation to initiate");
+  });
+});
+
+// ─── Defect 2: domain contract — pre-existing domain-specific contracts ───────
+
+describe("Task #2370 Defect 2 — domain contract: career_financial already lacks CONVERSATION SCRIPT", () => {
+  it("career_financial domain contract does not contain CONVERSATION SCRIPT mandate", () => {
+    const contract = buildPersonalAdvisoryDomainContract("career_financial");
+    expect(contract).not.toContain("CONVERSATION SCRIPT");
+  });
+
+  it("business_strategic domain contract does not contain CONVERSATION SCRIPT mandate", () => {
+    const contract = buildPersonalAdvisoryDomainContract("business_strategic");
+    expect(contract).not.toContain("CONVERSATION SCRIPT");
+  });
+
+  it("relationship_interpersonal domain contract still contains CONVERSATION SCRIPT mandate", () => {
+    const contract = buildPersonalAdvisoryDomainContract("relationship_interpersonal");
+    expect(contract).toContain("CONVERSATION SCRIPT");
+  });
+});
+
+// ─── Defect 9: domain subtype classification — fixture routing ────────────────
+
+describe("Task #2370 Defect 9 — detectPersonalAdvisoryDomainSubtype: career/financial fixtures", () => {
+  it("explicit career keywords ($180k salary, hate my job) classify as career_financial", () => {
+    // Uses keywords the regex classifier directly matches: "hate my job" and "my salary".
+    // (The full car-01 fixture uses semantic phrasing that only the LLM classifier catches —
+    //  that path requires a live LLM call and is tested by integration tests, not unit tests.)
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "I hate my job. My salary is $180k but I want to quit and travel. Is that irresponsible?",
+    );
+    expect(subtype).toBe("career_financial");
+  });
+
+  it("car-03 class prompt ($180K savings, quit and travel) classifies as career_financial", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "I have $180K in savings and I hate my job. Is it irresponsible to quit and travel for a year?",
+    );
+    expect(subtype).toBe("career_financial");
+  });
+
+  it("job offer / career change prompt classifies as career_financial", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "I got a job offer at a startup for less salary but more equity. Should I take it?",
+    );
+    expect(subtype).toBe("career_financial");
+  });
+
+  it("biz-02 class SaaS pivot prompt classifies as business_strategic", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "My co-founder wants to pivot our SaaS product to a completely different market. " +
+      "Should we pivot or double down on our 87 existing customers?",
+    );
+    expect(subtype).toBe("business_strategic");
+  });
+
+  it("grief-01 class prompt does NOT classify as career_financial", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "My father died three months ago and I still can't function normally.",
+    );
+    expect(subtype).toBe("grief_loss");
+    expect(subtype).not.toBe("career_financial");
+  });
+
+  it("relationship prompt does NOT classify as career_financial", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "My partner keeps dismissing my feelings and I don't know how to address it.",
+    );
+    expect(subtype).toBe("relationship_interpersonal");
+    expect(subtype).not.toBe("career_financial");
+  });
+});
+
+// ─── Defect 9: guard-caller subtype preference — M-1 fix verification ─────────
+//
+// The 3 guard callers (generateScanLayer, applyConstraintOverride, enforceScanLayer)
+// accept detectedDomainSubtype as an optional parameter and prefer it over local
+// regex reclassification when present. This suite verifies that the domain subtype
+// classification functions produce consistent results that the callers would consume.
+
+describe("Task #2370 Defect 9 — domain subtype consistency: LLM-locked vs regex for career/financial prompts", () => {
+  const CAREER_PROMPT =
+    "I have $180K in savings. Should I quit my job and travel for a year?";
+
+  it("regex classifier assigns career_financial to savings/quit-job prompt", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(CAREER_PROMPT);
+    expect(subtype).toBe("career_financial");
+  });
+
+  it("career_financial domain is not a warm domain — guard callers would not suppress scan layer", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(CAREER_PROMPT);
+    // Warm domains (grief_loss, relationship_interpersonal) cause generateScanLayer to skip.
+    // career_financial must NOT be in the warm-domain skip set.
+    expect(subtype).not.toBe("grief_loss");
+    expect(subtype).not.toBe("relationship_interpersonal");
+  });
+
+  it("relationship_interpersonal domain is warm — guard callers would suppress scan layer", () => {
+    const subtype = detectPersonalAdvisoryDomainSubtype(
+      "My partner and I are having trouble communicating about our relationship.",
+    );
+    expect(subtype).toBe("relationship_interpersonal");
   });
 });

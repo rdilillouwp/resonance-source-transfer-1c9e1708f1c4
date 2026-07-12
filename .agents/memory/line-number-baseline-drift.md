@@ -19,16 +19,25 @@ breakage shows up as a cascade of small test failures that look unrelated
 **How to apply:** After any edit that inserts/removes lines in a file with a
 checked-in line-based site list:
 1. Prefer regenerating the scanner baseline via its own script (`--write`
-   flag or equivalent) rather than hand-editing JSON line numbers.
+   flag or equivalent) rather than hand-editing JSON line numbers. For
+   route-profile-read-sites.json: `npx tsx scripts/audits/route-profile-precedence-scan.ts --write`.
 2. For any manually-maintained entries that reference specific lines in that
    same file (e.g. reviewed-exception annotations for sites the scanner
    doesn't natively enumerate), grep for the actual current line number of
    the identifying code snippet and re-sync every one — don't assume a single
    fixed offset applies uniformly if multiple edits were made at different
-   points in the file.
-3. Re-run the full audit/precedence test suite after any such edit, not just
+   points in the file. For route-profile-reviewed-exceptions.json: update each
+   `"line"` field manually (or via Python script) for affected entries.
+3. **answer-discard-sites.json has a different structure** — entries have a
+   `"lines": [...]` array (not a single `"line"` field). All affected line
+   numbers within each `"lines"` array must be remapped. Use a Python script
+   with a REMAP dict (old_line → new_line) for correctness. The test window
+   for "nearby authorizeAnswerDiscard" is `[lineNo-40, lineNo+5]` — verify
+   the call is in range after remapping. Also update entries in the
+   `not-applicable` classification group whose scanner-found positions shifted.
+4. Re-run the full audit/precedence test suite after any such edit, not just
    `tsc`, since line-drift bugs are invisible to the type checker.
-4. **Cumulative cross-session drift is additive.** When a single file has been
+5. **Cumulative cross-session drift is additive.** When a single file has been
    edited across multiple tasks (e.g. +6 lines in one session then +18 lines
    in the next), the total shift to apply to all downstream baseline entries
    is the sum of all prior shifts, not just the current session's delta. Track
