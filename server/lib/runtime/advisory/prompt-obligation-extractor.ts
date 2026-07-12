@@ -197,6 +197,7 @@ export function extractAdvisoryPromptObligations(
  */
 export function renderAdvisoryObligations(obligations: AdvisoryPromptObligations): string {
   const {
+    primaryQuestion,
     materialFacts,
     reasoningOperations,
     requiredDistinctions,
@@ -218,6 +219,11 @@ export function renderAdvisoryObligations(obligations: AdvisoryPromptObligations
     "The following obligations were extracted from this specific prompt. A polished generic answer is a failed answer. Headings, empathy, length, and repeated references to the prompt do not satisfy these obligations. You must perform the actual reasoning operations listed below.",
     "",
   ];
+
+  if (primaryQuestion) {
+    lines.push(`PRIMARY QUESTION: ${primaryQuestion}`);
+    lines.push("");
+  }
 
   if (materialFacts.length > 0) {
     lines.push("MATERIAL FACTS (must be used with causal reasoning — not just mentioned):");

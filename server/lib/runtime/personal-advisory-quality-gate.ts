@@ -914,6 +914,7 @@ export async function runPersonalAdvisoryQualityGate(
   sessionId?: number | null,
   _callModelFn?: CallModelFn,
   hasDecisionShape?: boolean,
+  obligations?: AdvisoryPromptObligations | null,
 ): Promise<PersonalAdvisoryGateResult> {
   // M-9: Run disqualifying listicle check FIRST — before canonical fast-pass.
   // Canonical markers in the output cannot bypass listicle detection.
@@ -1116,6 +1117,7 @@ export async function runPersonalAdvisoryQualityGate(
     sessionId,
     hasDecisionShape,
     _callModelFn ?? callModel,
+    obligations,
   );
 
   const expansionPath: PersonalAdvisoryGateLog["path"] = expansionResult.degraded

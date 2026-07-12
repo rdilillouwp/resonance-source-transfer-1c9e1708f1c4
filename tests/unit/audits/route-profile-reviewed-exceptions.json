@@ -154,12 +154,12 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10832,
+    "line": 10844,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10395->10571; evidence-guard + extraction: line drifted 10571->10595; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (catch-block V2 enforcement expansion: line drifted +13; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10797->10832; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10395->10571; evidence-guard + extraction: line drifted 10571->10595; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (catch-block V2 enforcement expansion: line drifted +13; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10797->10832; re-verified against current source.) (Task #2368 fix — obligation wiring + routeProfile fallback: +12 line insertions; line drifted 10832->10844; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
@@ -181,30 +181,30 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10618,
+    "line": 10628,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10236->10396; evidence-guard + extraction: line drifted 10396->10420; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10583->10618; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10236->10396; evidence-guard + extraction: line drifted 10396->10420; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10583->10618; re-verified against current source.) (Task #2368 fix — obligation wiring + routeProfile fallback: +10 line insertions; line drifted 10618->10628; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10673,
+    "line": 10684,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10286->10451; evidence-guard + extraction: line drifted 10451->10475; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10638->10673; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10286->10451; evidence-guard + extraction: line drifted 10451->10475; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10638->10673; re-verified against current source.) (Task #2368 fix — obligation wiring + routeProfile fallback: +11 line insertions; line drifted 10673->10684; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 10885,
+    "line": 10897,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10448->10624; evidence-guard + extraction: line drifted 10624->10648; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (catch-block V2 enforcement expansion: line drifted +13; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10850->10885; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10448->10624; evidence-guard + extraction: line drifted 10624->10648; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (catch-block V2 enforcement expansion: line drifted +13; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10850->10885; re-verified against current source.) (Task #2368 fix — obligation wiring + routeProfile fallback: +12 line insertions; line drifted 10885->10897; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-language-sharpening.ts",

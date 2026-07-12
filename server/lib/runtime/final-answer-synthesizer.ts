@@ -4628,8 +4628,13 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
     : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
   // Task #2368: carry PAR obligation block through reduced synthesis so the obligation
   // contract remains active even when the primary synthesis ladder rung failed.
+  // Use lockedRouteFamily || routeProfile precedence, matching the synthesizeFinalAnswer
+  // isAdvisoryRoute guard pattern used throughout this file.
+  const _redIsParRoute =
+    (input.lockedRouteFamily || "").toLowerCase() === "personal_advisory_reflection" ||
+    (!(input.lockedRouteFamily) && (input.routeProfile || "").toLowerCase() === "personal_advisory_reflection");
   const _redParObligation =
-    input.lockedRouteFamily === "personal_advisory_reflection" && input.advisoryPromptObligations
+    _redIsParRoute && input.advisoryPromptObligations
       ? `\n${renderAdvisoryObligations(input.advisoryPromptObligations)}\n`
       : "";
 
@@ -4693,8 +4698,13 @@ function buildFallbackPrompt(input: SynthesisInput): string {
     ? `${buildSupportingEvidenceBlock(_fbAss1576)}`
     : `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
   // Task #2368: carry PAR obligation block through fallback synthesis.
+  // Use lockedRouteFamily || routeProfile precedence, matching the synthesizeFinalAnswer
+  // isAdvisoryRoute guard pattern used throughout this file.
+  const _fbIsParRoute =
+    (input.lockedRouteFamily || "").toLowerCase() === "personal_advisory_reflection" ||
+    (!(input.lockedRouteFamily) && (input.routeProfile || "").toLowerCase() === "personal_advisory_reflection");
   const _fbParObligation =
-    input.lockedRouteFamily === "personal_advisory_reflection" && input.advisoryPromptObligations
+    _fbIsParRoute && input.advisoryPromptObligations
       ? `\n${renderAdvisoryObligations(input.advisoryPromptObligations)}\n`
       : "";
 
@@ -10627,6 +10637,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           input.sessionId,
           undefined,
           !!_detectDecisionShapeForAdvisoryGate(input.originalUserInput || ""),
+          input.advisoryPromptObligations,
         );
         if (gateOutcome.expansionAttempted) {
           // Always use the gate's output when expansion was attempted.
@@ -10682,6 +10693,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
                 _dispatchInput.sessionId,
                 undefined,
                 !!_detectDecisionShapeForAdvisoryGate(_dispatchInput.originalUserInput || ""),
+                _dispatchInput.advisoryPromptObligations,
               );
               _retryUsedFallback = retryGateOutcome.usedFallback; // B-3
               _retryExpansionAttempted = retryGateOutcome.expansionAttempted; // B-3
