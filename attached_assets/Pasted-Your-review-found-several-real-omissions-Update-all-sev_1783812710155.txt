@@ -1,0 +1,412 @@
+Your review found several real omissions. Update all seven task plans and re-propose them. Do not drop or defer any of the seven.
+
+A few of your proposed corrections also need correction before you edit the plans:
+
+Update all seven task plans with the findings below, then re-propose the complete plans for review. Do not begin implementation yet.
+
+Global requirement
+
+Before editing any individual plan, run repository-wide searches for every authority-bearing field and every affected audit action. The plans must enumerate the actual production consumers, not merely say “find all locations.”
+
+Tasks #2356 through #2362 must also contain:
+
+* exact files and functions to modify;
+* explicit behavior on success, conflict, timeout, stale ownership, and failure;
+* deterministic regression tests;
+* terminal-state guarantees;
+* task dependencies where files overlap;
+* no uncaught invariant exception that can strand a session in in_progress.
+
+⸻
+
+Task #2356 — Canonical route authority
+
+Add both confirmed deep-shield.ts violations as named production targets:
+
+* server/lib/runtime/deep-shield.ts:1032
+* server/lib/runtime/deep-shield.ts:1068
+
+The currently confirmed raw ethics-authority sites include at least:
+
+* execution-governor.ts:1101
+* execution-governor.ts:1103
+* execution-governor.ts:1105
+* deep-shield.ts:1032
+* deep-shield.ts:1068
+* both relevant routes.ts route-construction paths already identified
+
+Add Step 0:
+
+1. Search repo-wide for every use of domainFamily, routeProfile, lockedRouteFamily, and "decision_ethics_tradeoff".
+2. Classify each occurrence as diagnostic-only or execution-authoritative.
+3. Enumerate every execution-authoritative occurrence in the plan.
+4. Replace every direct authority decision with the canonical resolved effectiveFamily.
+5. Repeat the grep after implementation and prove that no raw domainFamily controls phase dispatch, prompt selection, gate selection, route construction, budget selection, synthesis contract, or finalization contract after a lock exists.
+
+Do not implement assertEffectiveFamilyConsistency as an uncaught throw.
+
+Required behavior on mismatch:
+
+1. Emit a route_effective_family_mismatch audit event containing:
+    * locked family;
+    * classified domain family;
+    * effective family;
+    * consuming subsystem;
+    * selected behavior or phase family;
+    * route-authority version.
+2. Reject the conflicting behavior.
+3. Reconstruct the route, selected prompt/gate, and budget from canonical authority.
+4. If reconstruction succeeds, continue under canonical authority.
+5. If reconstruction cannot be completed safely, terminate through persistTerminalOutcome as non-certified—normally withheld, or advisory only where a defensible usable answer already exists.
+6. Use a specific machine-readable reason such as route_authority_infrastructure_failure.
+7. Never leave the session in in_progress.
+8. Never continue under the conflicting family.
+9. Never rely on an uncaught exception as the terminal mechanism.
+
+Persist and distinguish:
+
+* classifiedDomainFamily
+* effectiveRouteFamily
+* routeAuthoritySource
+* routeAuthorityVersion
+* routeAuthorityConflictDetected
+
+Raw classifier output remains diagnostic. effectiveRouteFamily is execution authority.
+
+For effectiveFamily === null, explicitly preserve the existing default routing fallback. It must not hang or error. The canonical resolver should:
+
+* use the existing decision fallback when isDecisionSession is true;
+* otherwise return control to the current default/advisory/express routing path;
+* never fabricate an ethics classification merely to avoid null.
+
+⸻
+
+Task #2357 — Career versus ethics classifier
+
+Retain the signal-ownership correction:
+
+* career-only markers must not contribute positive ethics points;
+* bare fair or fairness must not independently create an ethics route;
+* genuine moral-duty, rights, harm, allocation, consent, or policy tradeoffs can still route to ethics.
+
+Scope workplace patterns carefully.
+
+Do not add a broad unqualified pattern such as:
+
+/\bannual\s+(review|evaluation)\b/i
+
+That can match medical, academic, regulatory, or program evaluations.
+
+Use explicitly workplace-bound signals such as:
+
+* performance review
+* employee evaluation
+* annual performance review
+* manager review
+* promotion review
+* years at the company
+* job title
+* salary review
+* career progression
+
+Where a phrase is ambiguous, require a nearby workplace marker within a bounded context window.
+
+Add fixtures proving that these do not incorrectly route to PAR:
+
+* annual medical review;
+* academic annual evaluation;
+* regulatory program review;
+* annual evaluation of a treatment plan.
+
+Add fixtures proving unclassified/null results flow into the default route from Task #2356 instead of hanging or failing.
+
+⸻
+
+Task #2358 — DG budget authority
+
+The PAR override must remain present for genuine PAR sessions:
+
+effectiveFamily = personal_advisory_reflection
+→ retain the PAR max-call override
+
+The fix is not removal of the PAR cap. The fix is that the cap follows canonical effectiveFamily, exactly as phase dispatch does.
+
+Do not hard-fail preflight with an uncaught exception.
+
+Required insufficient-budget behavior:
+
+1. Calculate the selected graph’s minimum required call budget.
+2. If the current budget is insufficient, emit budget_insufficient_for_route.
+3. Re-resolve canonical route authority.
+4. Reconstruct the budget from canonical effectiveFamily.
+5. Recalculate sufficiency.
+6. If sufficient, continue.
+7. If still insufficient or reconstruction fails, terminate through persistTerminalOutcome with:
+    * publicationState: "withheld";
+    * errorClass: "BudgetInfrastructureFailure";
+    * a machine-readable reason code;
+    * the required, available, and reconstructed budget values.
+8. Never leave the session running.
+9. Never silently use a smaller incompatible budget.
+10. Never convert a route-authority defect into an ordinary low-quality answer.
+
+The renamed effective-family override table must explicitly retain entries for all intended families, including PAR.
+
+⸻
+
+Task #2359 — Hard-restart proxy and execution generations
+
+Declare an explicit dependency on Task #2356 because both modify routes.ts and because restart behavior must consume canonical route authority.
+
+The route generation must be database-authoritative.
+
+Do not increment only in memory and persist afterward. The hard-restart branch must atomically:
+
+1. lock or compare-and-set the session row;
+2. increment routeExecutionGeneration;
+3. persist the canonical replacement route and its authority metadata;
+4. persist the restart reason;
+5. return the new generation;
+6. only then dispatch any replacement-route work.
+
+Every new phase, synthesis, recovery, gate, or finalization operation must capture that persisted generation before it begins.
+
+Before any result is committed, compare the captured generation with the current persisted generation. A stale result must be discarded and audited.
+
+Expand the generation check beyond phase dispatch. This task must cover:
+
+* phase-result persistence;
+* synthesis-result persistence;
+* synthesis-recovery result persistence;
+* evidence-alignment result persistence;
+* finalization and terminal-outcome preparation.
+
+If some call site cannot be modified in this task, enumerate it explicitly as a blocking follow-up dependency rather than silently deferring it. The preferred outcome is to include all of them now because partial generation fencing still allows stale terminal output.
+
+Explicitly name all currently confirmed proxy/coverage consumers:
+
+* server/routes.ts hard-restart proxy branch around lines 1140–1171;
+* server/lib/runtime/phase-artifact-validity.ts:262, collectPhasePassedCandidates;
+* server/lib/runtime/phase-artifact-validity.ts:583, computeSynthesisCoverage;
+* server/lib/runtime/phase-controller.ts around the phase_skipped_pre_governor handling near line 9540–9644.
+
+Search repo-wide for the audit action and enumerate every additional consumer before implementation.
+
+The proxy may satisfy prerequisite ordering only. It must not receive:
+
+* actual execution credit;
+* phase-passed credit;
+* synthesis coverage credit;
+* certification credit;
+* cognitive-completeness credit.
+
+Use explicit event fields such as:
+
+prerequisiteSatisfied: true
+executionCredit: false
+coverageCredit: false
+certificationCredit: false
+
+The concurrency test must use deterministic deferred promises, not sleeps.
+
+Add a test-only injected hook at the precise control point, for example:
+
+beforePhaseExecutionPersistHook?: () => Promise<void>
+
+or an equivalent dependency-injected barrier.
+
+Test sequence:
+
+1. Begin the old-generation invocation.
+2. Block it before execution persistence.
+3. Trigger the authority failure and hard restart.
+4. Atomically increment and persist the new generation.
+5. Emit the idempotent proxy even though no executing row exists.
+6. Dispatch the replacement route.
+7. Release the old invocation.
+8. Prove every stale write from the old generation is rejected.
+9. Prove the proxy is excluded from all substantive coverage calculations.
+10. Prove duplicate restart handling is idempotent per generation.
+
+Do not use setTimeout as synchronization.
+
+⸻
+
+Task #2360 — Evidence-alignment ownership
+
+Resolve losing-caller behavior in the plan. Do not leave multiple architectural options for the executor.
+
+Use a database-backed single-owner gate claim with a bounded waiting path:
+
+1. The first caller atomically claims the gate using a run ID, input fingerprint, attempt, and lease.
+2. A caller that sees completed reuses the persisted verdict.
+3. A caller that sees another active owner in running state does not invoke the model.
+4. The losing caller polls the persisted gate state at a bounded interval.
+5. Poll every 1 second for no more than 30 seconds.
+6. If the owner completes, reuse its persisted verdict.
+7. If the lease expires, attempt an atomic reclaim.
+8. If the bounded wait expires while the lease remains valid, do not publish independently. Terminate or defer through the canonical terminal/finalization mechanism as withheld with evidence_alignment_owner_timeout.
+9. No second terminal writer may bypass the required gate.
+
+The long-term architecture may enforce one finalization owner, but the task must remain correct under multiple callers today. Therefore the DB claim plus bounded polling is mandatory even if a finalization-owner lock is added.
+
+Do not hard-code the lease from a module-level timeout snapshot.
+
+The code currently resolves provider timeout through:
+
+resolveProviderCallTimeoutMs()
+
+Use a fresh runtime value when claiming the lease:
+
+const leaseDurationMs = resolveProviderCallTimeoutMs() + 30_000;
+
+Do not import or duplicate a private module-level PHASE_CALL_TIMEOUT_MS constant whose value may have been captured at startup.
+
+On reclaim:
+
+* assign a new run ID;
+* increment attempt;
+* preserve prior attempt history;
+* reject completion from the stale run ID;
+* ensure stale results cannot alter the verdict or terminal state.
+
+The fingerprint must include the candidate answer, relevant evidence/phase artifacts, user input, effective route family, route execution generation, and gate version.
+
+⸻
+
+Task #2361 — Legacy orphan recovery
+
+Correct the V2 authority detail.
+
+The live sessions schema contains the physical column:
+
+publication_state
+
+The supplied schema does not show a physical terminal_outcome_version session column. V2 terminal authority is represented through the canonical terminal-outcome/envelope machinery and related persisted structures, including adaptive-intelligence/V2 authority and terminal snapshots.
+
+Therefore do not tell the executor to filter on a nonexistent terminal_outcome_version column.
+
+The plan must require the executor to identify and use the actual canonical V2 indicators in the current schema and persistence layer, including at minimum:
+
+* sessions.publication_state;
+* the canonical V2 terminal-outcome envelope or authority reader;
+* terminal_truth_snapshot or other authoritative persisted terminal structure where applicable;
+* the existing resolveV2OutputAuthority/terminal-outcome helpers rather than inventing a new guessed column.
+
+The update predicate must require that no canonical terminal authority already exists.
+
+Use compare-and-set/version protection based on actual available fields, such as:
+
+* observed updatedAt;
+* an existing row version if present;
+* or a newly added explicit state version if required.
+
+The startup sweep must avoid N+1 phase-execution queries.
+
+Required batch flow:
+
+1. Query stale session candidates once.
+2. Collect candidate IDs.
+3. Query all active phase executions for those IDs in one query:
+
+SELECT ...
+FROM phase_executions
+WHERE session_id IN (...)
+  AND status IN ('executing', 'running')
+
+4. Query any active finalization/gate leases in batches as well.
+5. Build exclusion sets in memory.
+6. Apply guarded compare-and-set updates only to truly orphaned candidates.
+7. Recheck canonical terminal authority in the actual update predicate.
+
+If the candidate set is large, process in bounded batches rather than constructing an unbounded IN clause.
+
+⸻
+
+Task #2362 — Non-destructive proactive synthesis recovery
+
+Add explicit migration behavior:
+
+1. SYNTHESIS_RECOVERY_PROACTIVE_MODE takes precedence when set.
+2. Allowed values: off | shadow | enforce.
+3. If the mode variable is absent and legacy SYNTHESIS_RECOVERY_PROACTIVE=1, treat it as enforce to preserve existing operator intent.
+4. If neither is set, default to off.
+5. Invalid values fail closed to off and emit an operator-visible configuration warning.
+
+Be precise about shadow-mode cost.
+
+Shadow mode still invokes the recovery ladder and therefore can incur the additional provider synthesis call. Merely omitting a later score does not remove the principal cost. State this explicitly in the plan and metrics.
+
+Shadow behavior:
+
+* preserve incumbent output unconditionally;
+* run recovery only for the configured sampled percentage or explicitly eligible benchmark cohort;
+* persist candidate provenance, length, integrity result, grounding deltas available from deterministic checks, and reason it would or would not have won;
+* do not run an additional judge-model call solely to score the candidate;
+* do not publish the candidate.
+
+Add a sampling flag so shadow mode does not automatically double cost for every near-breach session:
+
+SYNTHESIS_RECOVERY_PROACTIVE_SHADOW_SAMPLE_RATE
+
+Default it conservatively, such as 0, unless deliberately enabled.
+
+Do not define MIN_IMPROVEMENT_MARGIN = 0.15 against a lexicographic tuple. Those are incompatible comparison models.
+
+Use one explicit selection model.
+
+Preferred model:
+
+* hard blockers are absolute;
+* compare candidates lexicographically on the ordered quality dimensions;
+* the recovery candidate must strictly beat the incumbent on the earliest differing material dimension;
+* ties retain the incumbent;
+* no weighted percentage margin is needed.
+
+If a numeric margin is desired, define a separate deterministic normalized score and document every weight. Do not mix “15% weighted improvement” with “win two of four tuple dimensions.”
+
+Required replacement rules:
+
+* incumbent publishable + candidate worse/equal → incumbent;
+* incumbent publishable + candidate strictly better → candidate;
+* incumbent non-publishable + candidate publishable → candidate;
+* candidate introduces unsupported claims, loses required caveats, weakens evidence alignment, changes recommendation, becomes refusal-like, or crosses topic boundaries → reject regardless of length;
+* any uncertainty in comparison → retain incumbent.
+
+⸻
+
+Task dependencies and merge order
+
+Encode these dependencies explicitly:
+
+1. #2356 route authority
+2. #2357 classifier, built against #2356 authority contract
+3. #2358 budget, built against #2356 authority contract
+4. #2359 restart generation/proxy, after #2356 because both modify routes.ts
+5. #2360 evidence gate, integrated with #2359 generation fencing
+6. #2361 orphan recovery
+7. #2362 synthesis recovery, integrated with #2359 generation fencing and #2360 evidence verdict reuse
+
+Do not run #2356 and #2359 as parallel agents against separate copies of routes.ts.
+
+Typecheck and focused tests after each dependency group, then run the complete test suite after all seven merge.
+
+Return the seven revised plans in full. Include a final cross-task matrix showing:
+
+* files touched;
+* shared functions introduced;
+* task dependencies;
+* overlapping files;
+* terminal failure behavior;
+* concurrency ownership primitive;
+* route-generation checks;
+* tests added.
+
+Do not summarize the changes as completed and do not begin implementation until the revised plans are reviewed.
+
+The reviewer was right about most of the omissions, but two proposed details were not grounded in the current code:
+
+* terminal_outcome_version is not a physical session column in the supplied schema, so the orphan plan must use the real V2 authority structures.
+* A fixed PHASE_CALL_TIMEOUT_MS + 30_000 lease should instead call resolveProviderCallTimeoutMs() when the claim is created, because the project deliberately supports runtime timeout configuration.
+
+Everything else should be incorporated into the seven revised plans.

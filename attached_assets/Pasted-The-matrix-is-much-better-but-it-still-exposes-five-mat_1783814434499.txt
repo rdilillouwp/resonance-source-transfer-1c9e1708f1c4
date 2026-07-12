@@ -1,0 +1,264 @@
+The matrix is much better, but it still exposes five material problems that should be corrected before approving implementation.
+
+1. The evidence-gate timeout reverted to the unverified fixed 30 seconds
+
+The matrix says:
+
+#2360 gate timeout — Poll 30s
+
+That contradicts the deep-dive finding. A fixed 30-second wait is not proven compatible with the gate’s actual execution envelope. The provider timeout alone may substantially exceed 30 seconds, and the gate may include retries, preparation, and persistence.
+
+Change this to a named, configurable wait policy derived from the active gate lease and request/finalization limits:
+
+EVIDENCE_ALIGNMENT_OWNER_WAIT_MS
+
+Required rule:
+
+wait duration must not exceed the caller’s execution ceiling,
+but must account for the valid owner’s remaining lease
+
+The invariant is not “always wait 30 seconds.” It is:
+
+* never duplicate the call while a valid owner exists;
+* reuse a completed verdict;
+* reclaim only an expired lease;
+* if the caller cannot continue waiting, exit through a truthful withheld/deferred terminal path.
+
+Likewise, the lease should cover the maximum gate execution envelope, not automatically one provider timeout plus a fixed margin.
+
+⸻
+
+2. Generation fencing is still incomplete
+
+The matrix says:
+
+evidence-alignment commit — “fingerprint includes it”
+
+Including routeExecutionGeneration in a fingerprint does not fence the commit.
+
+A stale gate can still complete after generation advancement and write a verdict under its old fingerprint unless the completion update explicitly requires the current generation to match.
+
+Every authoritative completion must use a conditional write equivalent to:
+
+WHERE session_id = ?
+  AND route_execution_generation = captured_generation
+  AND run_id = captured_run_id
+
+This applies to:
+
+* phase-result commit;
+* synthesis-result commit;
+* recovery-result commit;
+* evidence-alignment completion;
+* finalization result construction;
+* persistTerminalOutcome immediately before or inside its authoritative claim/write.
+
+The matrix currently lists only:
+
+finalization entry
+
+Checking at finalization entry is insufficient. The generation can advance after entry but before terminal persistence.
+
+Change it to:
+
+finalization entry and terminal-outcome commit
+
+The same issue applies to evidence alignment: state it as a real compare-and-set completion fence, not merely a fingerprint component.
+
+⸻
+
+3. The orphan-recovery predicate is likely too simplistic
+
+The matrix says:
+
+publication_state IS NULL
+AND terminal_truth_snapshot IS NULL
+
+This should not be approved as the complete canonical-authority predicate without verifying the lifecycle semantics of terminal_truth_snapshot.
+
+The codebase has a real sessions.terminal_truth_snapshot column, but terminal authority is not reducible to those two nullable fields alone. Existing V2 machinery includes:
+
+* finalization claims;
+* canonical terminal-outcome writers;
+* V2 authority markers;
+* terminal-state tuple rules;
+* adaptive-intelligence/envelope state;
+* active finalization ownership.
+
+The task should say:
+
+Use the existing V2 terminal-authority resolver and claim machinery as the
+authoritative exclusion check; publication_state and terminal_truth_snapshot
+are supporting SQL guards, not the complete definition.
+
+Also preserve the additional race fix identified earlier:
+
+1. claim the session failure transition first;
+2. only after that claim succeeds, mark active phase executions failed;
+3. perform both transactionally where possible.
+
+The matrix does not mention that ordering defect. Without it, a failed orphan claim could still mutate phase executions belonging to a successfully terminal session.
+
+⸻
+
+4. assertEffectiveFamilyConsistency() remains dangerously named and underspecified
+
+The matrix still introduces:
+
+assertEffectiveFamilyConsistency()
+
+Earlier revisions correctly rejected a throwing assertion. Unless the function is explicitly non-throwing, this name strongly encourages an executor to implement it as an exception-producing assertion.
+
+Rename it to something behaviorally accurate, such as:
+
+validateEffectiveFamilyConsistency()
+
+or:
+
+reconcileEffectiveFamilyConsistency()
+
+Its return value should force explicit handling:
+
+type FamilyConsistencyResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reconstructed: true;
+      authority: RouteAuthorityResolution;
+    }
+  | {
+      ok: false;
+      reconstructed: false;
+      terminalOutcomeRequired: true;
+      reasonCode: "route_authority_infrastructure_failure";
+    };
+
+It must not merely log and let the caller continue, and it must not throw as its normal failure behavior.
+
+⸻
+
+5. Some dependency declarations do not match the actual coupling
+
+The matrix says:
+
+#2357 must merge before #2362
+
+That dependency is not evident from the described implementation. The recovery selector does not directly require classifier code unless the revised #2362 plan explicitly uses classifier provenance or route-specific recovery contracts introduced by #2357.
+
+Either explain the concrete dependency or remove it.
+
+More importantly, these dependencies should be explicit:
+
+#2360 depends on #2356 and #2359
+
+The matrix only lists #2359, but #2360’s fingerprint and gate behavior consume:
+
+* effectiveRouteFamily;
+* RouteAuthorityResolution;
+* route-authority metadata from #2356.
+
+Similarly:
+
+#2362 depends on #2356, #2359, and #2360
+
+because route-specific candidate validation needs canonical effective-family authority, not merely generation fencing and gate reuse.
+
+A cleaner graph is:
+
+#2356
+ ├── #2357
+ ├── #2358
+ └── #2359
+       └── #2360
+             └── #2362
+#2361 integrates against the final terminal writer and can be developed
+separately, but must merge before final system validation.
+
+⸻
+
+Additional matrix corrections
+
+finalization-gate.ts ownership
+
+The matrix assigns the evidence-gate lease to:
+
+server/lib/runtime/finalization-gate.ts
+
+But the currently confirmed duplicate evidence-alignment paths are in:
+
+* phase-controller.ts;
+* four-layer-contract.ts.
+
+The plan may legitimately centralize ownership in finalization-gate.ts, but the matrix should explicitly say whether this is:
+
+* a new central orchestration point, or
+* simply an incorrect file attribution.
+
+Both existing callers must be updated to use the shared claim API. Otherwise the new lease can exist while an old direct gate call remains live.
+
+Proxy uniqueness mechanism
+
+The matrix says:
+
+ON CONFLICT DO NOTHING for proxy row
+
+That requires a real uniqueness constraint. The plan must name the idempotency key or unique index, for example:
+
+(session_id, action, route_execution_generation, prerequisite_phase_id)
+
+Without a database uniqueness rule, ON CONFLICT DO NOTHING does nothing useful.
+
+Restart failure classification
+
+The matrix lists:
+
+restart_proxy_infrastructure_failure
+
+Do not withhold merely because inserting the audit/proxy record fails unless that proxy is truly required to preserve route correctness.
+
+Separate:
+
+* proxy audit persistence failure;
+* prerequisite reconciliation failure;
+* generation transaction failure;
+* replacement-route dispatch failure.
+
+Only correctness-threatening failures should force withheld terminalization. A nonessential audit insert failure should be logged but should not automatically destroy an otherwise valid execution.
+
+#2361 failure outcome
+
+The matrix says orphan recovery results in:
+
+failed
+
+That may be correct for a genuinely abandoned session, but the canonical outcome should use a specific failure envelope and reason code, not a generic legacy failed tuple. It must also preserve any usable output according to existing terminal-outcome policy rather than blindly clearing it.
+
+Test counts are not acceptance criteria
+
+The listed counts are useful estimates, but they should not become artificial ceilings. Repository-wide grep verification, migration tests, and cross-task integration tests may require more.
+
+At least three integration tests are missing from the matrix:
+
+1. PAR career prompt → PAR graph → PAR budget → no ethics prompt anywhere.
+2. Hard restart during evidence alignment → old generation gate completion rejected → new generation finalizes.
+3. Proactive recovery running during reroute → old candidate discarded → valid incumbent/new-generation candidate retained.
+
+⸻
+
+Corrected approval status
+
+Do not approve the seven tasks for implementation quite yet.
+
+Have the plans corrected in these areas:
+
+1. replace the fixed 30-second gate policy with an architecture-aware configurable wait;
+2. add real generation CAS checks at evidence-gate completion and terminal persistence;
+3. use canonical V2 terminal authority—not only two null-column checks—for orphan recovery;
+4. rename and type the family-consistency function so it cannot become a throwing assertion;
+5. correct the task dependency graph;
+6. explicitly update both existing evidence-gate callers;
+7. define the proxy uniqueness constraint;
+8. distinguish restart audit failure from correctness failure;
+9. add the three cross-task integration tests.
+
+After those corrections, the matrix will be implementation-ready.

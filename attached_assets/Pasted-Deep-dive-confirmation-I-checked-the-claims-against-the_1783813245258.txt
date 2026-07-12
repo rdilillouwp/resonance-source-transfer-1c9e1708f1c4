@@ -1,0 +1,886 @@
+Deep-dive confirmation
+
+I checked the claims against the uploaded codebase. The reviewer’s analysis is substantially correct, and the seven task plans should be revised before implementation. However, several points need tighter wording because the reviewer occasionally treats a potential defect as already proven or proposes a mechanism that does not exactly match the current architecture.
+
+I could inspect the code directly, but I could not run the test suite because the supplied codebase has no installed dependencies. The conclusions below are source-level confirmations, not claimed runtime test results.
+
+The findings are also consistent with RESONANCE’s stated architecture: execution authority, validation, recovery, and audit truth must remain structurally aligned rather than allowing independent subsystems to contradict one another. RESONANCE Protocol v1.1 – Final Structural Master (Sellable Edition).rtf
+
+⸻
+
+#2356 — Route authority
+
+Confirmed: the original plan undercounted authority consumers
+
+The newly identified deep-shield.ts sites are real:
+
+function getPromptForDomain(
+  phaseId: string,
+  domainFamily: DomainRouteFamily | null | undefined,
+  userInput: string,
+): string | undefined {
+  if (domainFamily === "decision_ethics_tradeoff") {
+    return ETHICS_TRADEOFF_PROMPTS[phaseId];
+  }
+}
+
+and:
+
+const isEthicsTradeoff = lockedRouteFamily != null
+  ? lockedRouteFamily === "decision_ethics_tradeoff"
+  : routeProfile === "decision_ethics_tradeoff"
+    || domainFamily === "decision_ethics_tradeoff";
+
+The first site is especially important. Even when buildDeepShieldPrompt correctly decides that a sealed lock is not ethics, its fallback does this:
+
+const prompt = isEthicsTradeoff
+  ? ethicsPrompt
+  : getPromptForDomain(phase.id, domainFamily, userInput);
+
+Therefore this state:
+
+lockedRouteFamily = personal_advisory_reflection
+domainFamily = decision_ethics_tradeoff
+isEthicsTradeoff = false
+
+can still feed domainFamily into getPromptForDomain, which returns the ethics prompt anyway.
+
+That is a genuine execution-authority leak.
+
+Nuance on line 1068
+
+Line 1068 is not unconditionally wrong. It only allows raw domainFamily to decide ethics when lockedRouteFamily is absent.
+
+That fallback may be legitimate in a genuinely pre-lock context. The defect is that the codebase does not guarantee every caller supplies the resolved authority when it is already available.
+
+The correct change is not merely “delete the fallback.” It is:
+
+* post-lock callers must provide canonical effective authority;
+* post-lock prompt selection must consume effectiveFamily;
+* raw domainFamily may remain only in explicitly pre-lock classification paths.
+
+Confirmed route-construction violations
+
+The main route contains:
+
+if (
+  govDomainFamily === "decision_ethics_tradeoff" ||
+  _lockedRouteFamilySealed === "decision_ethics_tradeoff"
+) {
+  routeProfile = "decision_ethics_tradeoff";
+  phaseRoute = buildEthicsPhaseGraph();
+}
+
+The comparison path repeats the same structure:
+
+if (
+  govDomainFamily === "decision_ethics_tradeoff" ||
+  _compLockedRouteFamily === "decision_ethics_tradeoff"
+) {
+  routeProfile = "decision_ethics_tradeoff";
+  phaseRoute = compBuildGraph();
+}
+
+These absolutely allow raw governor domain classification to override a conflicting route-family lock.
+
+The composite-route exclusion also uses:
+
+const _isEthicsLocked =
+  routeProfile === "decision_ethics_tradeoff"
+  || govDomainFamily === "decision_ethics_tradeoff"
+  || _lockedRouteFamilySealed === "decision_ethics_tradeoff";
+
+That is another execution consequence of raw domainFamily: it can prevent additive route widening even when canonical authority is PAR.
+
+So the actual target inventory is broader than “three plus two.”
+
+Existing canonical resolver is insufficient
+
+The code already has resolveCanonicalRouteAuthority, but it currently resolves only:
+
+* lockedRouteFamily;
+* routeProfile;
+* isDecisionSession.
+
+It does not accept domainFamily, and its effectiveFamily becomes null whenever no lock exists—even when it derives decision behavior from routeProfile.
+
+Therefore it is not yet a complete family-authority resolver. It answers mostly:
+
+“Is this a decision route?”
+
+It does not reliably answer:
+
+“Which exact route family owns every downstream behavior?”
+
+The plans should either extend it or introduce a stronger resolver without duplicating authority logic.
+
+Confirmed: uncaught throw is the wrong recovery mechanism
+
+The reviewer is correct that a bare runtime assertion throwing halfway through execution could strand or fail the session.
+
+The proper sequence is:
+
+1. detect mismatch;
+2. emit audit;
+3. reject the conflicting operation;
+4. reconstruct from canonical authority;
+5. continue if safe;
+6. otherwise persist a truthful non-certified terminal outcome.
+
+One refinement: withheld should be the default when route reconstruction fails before a defensible deliverable exists. advisory is only appropriate when a substantive output already exists and can safely be served without certification.
+
+Verdict
+
+Confirmed, with expansion.
+
+The task needs a repository-wide authority inventory, and the grep should include more than the literal ethics comparison. Search for all places where these fields affect behavior:
+
+domainFamily
+routeProfile
+lockedRouteFamily
+routeFamily
+isDecisionSession
+effectiveFamily
+
+⸻
+
+#2357 — Career versus ethics classifier
+
+Confirmed: career-only patterns are currently positive ethics evidence
+
+The ethics signal array contains:
+
+/\b(passed\s+over\s+(for\s+(a\s+)?)?promotion|overlooked\s+for\s+promotion)\b/i
+
+and:
+
+/\b(
+  performance\s+reviews?
+  |annual\s+(review|evaluation)
+  |career\s+(trajectory|stagnation|plateau)
+)\b/i
+
+These are inside ETHICS_TRADEOFF_SIGNALS.
+
+That is worse than merely lacking a subtractive career marker. The classifier explicitly treats career circumstances as ethics evidence.
+
+Confirmed: broad annual-review migration would create new contamination
+
+The reviewer is right that moving this pattern wholesale into PAR would be unsafe:
+
+annual review
+annual evaluation
+
+Those phrases can describe:
+
+* medical treatment reviews;
+* academic evaluations;
+* regulatory program reviews;
+* institutional reviews;
+* research governance.
+
+The right migration is narrower:
+
+performance review
+employee performance evaluation
+manager review
+promotion review
+salary review
+workplace appraisal
+
+Ambiguous expressions should require nearby job/employer/manager context.
+
+Confirmed: ethics tie-breaking is biased
+
+The code says:
+
+if (
+  ethicsScore >= MIN_SIGNAL_MATCH_COUNT &&
+  ethicsScore === symbolicScore
+) {
+  winner = ethics;
+}
+
+There is no parallel contextual tie-break for PAR.
+
+The classifier also calculates scores using simple regex-hit counts. It does not distinguish:
+
+* strong explicit moral conflict;
+* weak fairness vocabulary;
+* career circumstances;
+* actual competing duties.
+
+So the reviewer is right that changing the threshold alone is insufficient.
+
+Null-family downstream behavior
+
+The reviewer’s concern is valid, but the current system usually does not remain null indefinitely because route-family classification elsewhere appears to apply a safe fallback, commonly PAR.
+
+For example, the main route eventually seals:
+
+const _lockedRouteFamilySealed: string =
+  _lockedRouteFamily ?? "personal_advisory_reflection";
+
+That means the immediate risk is less “hang forever” and more:
+
+Different entry paths may use different fallback policies.
+
+The plan must explicitly preserve one canonical null-family fallback path rather than relying on scattered local defaults.
+
+Verdict
+
+Confirmed.
+
+The classifier task must:
+
+* remove career-only regexes from ethics;
+* avoid broad unqualified annual-review patterns;
+* contextualize fairness;
+* replace family-specific tie-breaking;
+* test null-family fallback behavior.
+
+⸻
+
+#2358 — DG budget authority
+
+Confirmed: genuine PAR sessions must retain the cap
+
+The override table and comments clearly establish the intended PAR budget:
+
+personal_advisory_reflection
+→ maxCalls: 8
+→ maxTimeMs: 120_000
+
+That is intentional policy, not itself a bug.
+
+The defect arises because the budget function uses raw lockedRouteFamily, while other code can dispatch ethics behavior from raw domainFamily.
+
+Therefore the current split is:
+
+phase graph authority = potentially domainFamily
+budget authority      = lockedRouteFamily
+
+That creates the starvation scenario.
+
+The fix must not remove PAR’s entry. It must ensure:
+
+effective family used for dispatch
+=
+effective family used for budget
+
+Existing resolver use does not fix the function
+
+getDGExecutionBudget already calls:
+
+resolveCanonicalRouteAuthority(...)
+
+but then deliberately ignores effectiveRouteFamily for the override lookup:
+
+const routeOverride = lockedRouteFamily
+  ? LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES[lockedRouteFamily]
+  : undefined;
+
+The comments claim this prevents routeProfile from spuriously triggering PAR.
+
+That reasoning was defensible under the assumption that phase dispatch always honored the lock. Because route dispatch currently violates that assumption, this implementation becomes inconsistent.
+
+Once the authority resolver returns the exact canonical family, the override should use that canonical family—not raw routeProfile, raw domainFamily, or a separately interpreted lock.
+
+Confirmed: preflight must terminalize safely
+
+The reviewer is right. A preflight sufficiency failure cannot simply throw and leave the session unresolved.
+
+Required behavior:
+
+detect insufficiency
+→ reconstruct authority and budget
+→ retry sufficiency calculation
+→ continue or persist withheld infrastructure outcome
+
+One nuance: if the selected route legitimately exceeds every configured budget, that is not necessarily route corruption. It may be a configuration defect. It should still terminalize as an infrastructure/configuration failure, not ordinary answer-quality failure.
+
+Verdict
+
+Confirmed.
+
+Keep the PAR override. Change its lookup authority.
+
+⸻
+
+#2359 — Hard-restart proxy and route generations
+
+Confirmed: #1870 race remains live
+
+The hard-restart branch still does:
+
+const execs = await storage.getPhaseExecutions(sessionId);
+const hasExecuting = execs.some(
+  e => e.status === "executing" || e.status === "running"
+);
+if (hasExecuting && routePhases.length > 0) {
+  emitProxy();
+}
+
+The original diagnosis remains valid: the execution row can be absent during the race window, preventing the proxy from being emitted.
+
+Confirmed: unconditional means control-path unconditional, not duplicate-unbounded
+
+The proxy should be emitted whenever:
+
+hard restart is committed
+AND replacement route has a first phase
+
+It should not depend on an execution-row observation.
+
+It should still be idempotent per restart generation.
+
+Coverage-consumer claim needs refinement
+
+The reviewer named:
+
+* collectPhasePassedCandidates;
+* computeSynthesisCoverage;
+* phase-controller.ts prerequisite handling.
+
+Only the third directly consumes phase_skipped_pre_governor.
+
+collectPhasePassedCandidates filters exclusively:
+
+l.action === "phase_passed"
+
+Therefore the proxy is already excluded from its candidate input.
+
+computeSynthesisCoverage receives already evaluated phase artifacts and does not itself inspect audit actions.
+
+So those two are important coverage paths to test, but they are not currently direct consumers of the proxy event.
+
+The direct consumer confirmed in the code is:
+
+SATISFIED_PREREQ_ACTIONS = new Set([
+  ...
+  "phase_skipped_pre_governor",
+]);
+
+The correct plan language is:
+
+* enumerate every direct consumer of the proxy action;
+* verify all indirect coverage pipelines remain unaffected;
+* add explicit tests proving the proxy never becomes a phase_passed artifact or substantive coverage credit.
+
+Do not falsely state that all three currently treat the proxy as passed coverage.
+
+Confirmed: route generation must be durable before replacement dispatch
+
+The reviewer is correct about ordering.
+
+A route generation must be incremented in the database before the replacement route starts. Otherwise two callers can disagree about the active generation.
+
+The safest atomic transaction includes:
+
+increment route generation
+persist new route
+persist authority metadata
+persist restart reason
+return committed generation
+
+Then replacement work begins.
+
+Crash wording needs precision
+
+The reviewer says that if the server crashes between an in-memory increment and persistence, “stale IIFE results from before the crash can overwrite the new generation.”
+
+After a full process crash, the in-memory IIFE normally dies with the process. The more immediate risk is:
+
+* multiple workers/processes;
+* persistence failure while local work continues;
+* concurrent old-generation calls already running outside the immediate process boundary;
+* generation reuse after restart;
+* provider responses or queued work returning to another process.
+
+So the architectural conclusion is right, even if the single-process crash example is slightly overstated.
+
+Confirmed: generation fencing must cover terminal writers
+
+Applying generation only to phase writes is not enough.
+
+A stale operation can still write:
+
+* synthesized output;
+* recovery output;
+* evidence-gate result;
+* terminal outcome;
+* adaptive-intelligence finalization state.
+
+Generation checks should occur immediately before every authoritative persistence operation.
+
+Confirmed: deterministic deferred-promise barrier is appropriate
+
+The reviewer’s suggested test mechanism is correct:
+
+let release!: () => void;
+const barrier = new Promise<void>(resolve => {
+  release = resolve;
+});
+
+Inject the barrier through a test-only hook or mocked persistence dependency. Avoid timing sleeps.
+
+Verdict
+
+Mostly confirmed, with one correction.
+
+The three named coverage functions are not all direct proxy consumers. They are still necessary regression-test surfaces.
+
+⸻
+
+#2360 — Evidence-alignment gate
+
+Confirmed: two independent duplicate-call paths exist
+
+The gate runs in at least:
+
+* phase-controller.ts;
+* four-layer-contract.ts.
+
+Both eventually stamp:
+
+evidenceAlignmentPrePublicationRan: true
+
+The four-layer chokepoint performs a classic check-then-act race:
+
+read session
+if (!ran) {
+  call model
+  write ran = true
+}
+
+The primary phase-controller path also calls the gate and writes the same marker.
+
+Therefore duplicate gate invocation is a real concurrency defect.
+
+Confirmed: a process-local patch mutex would not solve it
+
+The expensive operation occurs before the final patch. Serializing only the JSONB write does not prevent both callers from making the LLM call.
+
+A DB claim with:
+
+* run ID;
+* state;
+* attempt;
+* lease;
+* fingerprint;
+
+is the right architecture.
+
+Losing-caller behavior must be explicit
+
+The reviewer is correct that the previous plan left an implementation choice unresolved.
+
+A bounded wait/reclaim policy is implementable in the current architecture:
+
+completed → reuse
+running with valid lease → bounded poll
+expired lease → atomic reclaim
+bounded wait expires → withhold rather than bypass
+
+Thirty seconds is a policy choice, not code-proven correctness
+
+A 30-second maximum wait is reasonable, but it is not derived from the existing runtime.
+
+If the provider call timeout defaults near 180 seconds, another caller waiting only 30 seconds will often give up while the valid owner is still working. That may cause unnecessary withheld outcomes.
+
+A better bounded-wait policy should account for:
+
+* remaining lease time;
+* HTTP request lifetime;
+* finalization watchdog;
+* whether the waiting caller needs to respond synchronously;
+* whether another canonical finalization owner will complete asynchronously.
+
+Therefore:
+
+poll every 1 second for exactly 30 seconds
+
+should not be treated as inherently correct without checking request/finalization ceilings.
+
+The non-negotiable rule is:
+
+A losing caller cannot bypass the gate or invoke the model again while a valid owner exists.
+
+The exact wait duration should be a named configuration with a defensible default.
+
+Lease duration correction is valid
+
+The code defines:
+
+const PHASE_CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
+
+at module load inside retry-manager.ts.
+
+Other providers call resolveProviderCallTimeoutMs() fresh per invocation.
+
+For a new evidence-gate lease, reading the resolver when claiming is safer:
+
+resolveProviderCallTimeoutMs() + margin
+
+because it respects current runtime configuration.
+
+However, the lease should cover more than the raw provider call if the gate performs:
+
+* phase-log loading;
+* prompt construction;
+* retries;
+* persistence;
+* completion audit.
+
+So the lease should be based on the gate’s actual maximum execution envelope, not blindly only the provider’s single-call timeout.
+
+If the gate can retry, use:
+
+maximum gate execution budget + completion margin
+
+Fingerprint expansion is correct
+
+The fingerprint should include:
+
+* candidate output;
+* evidence/phase-output hashes;
+* user input;
+* effective family;
+* route generation;
+* gate version.
+
+Including route generation is essential because the same textual output under a new canonical route may have different validity context.
+
+Verdict
+
+Confirmed, but the exact 30-second waiting policy and lease formula need architecture-aware constants rather than being hard-coded by assumption.
+
+⸻
+
+#2361 — Legacy/orphan recovery
+
+The earlier “unconditional overwrite” claim needs narrowing
+
+The current markSessionFailedWithRetry code already contains downgrade protection.
+
+It skips immediately when the pre-read publication state is certified:
+
+if (_msfwr_prevPubState === "certified") {
+  return true;
+}
+
+Its update also excludes rows where:
+
+status IN (
+  'completed',
+  'completed_with_errors',
+  'knowledge_gap',
+  'hardlocked',
+  'hardlocked_reviewable'
+)
+AND publication_state IS NOT NULL
+
+Therefore the broad claim:
+
+“It unconditionally overwrites any newly certified session”
+
+is not fully accurate for this current code.
+
+A race still exists
+
+The pre-read skip only protects a session that was already certified when read.
+
+The SQL guard protects only when both are true:
+
+successful terminal status
+AND publication_state is non-null
+
+A concurrent canonical writer can temporarily produce—or expose between separate writes—this state:
+
+status = running/finalizing
+publication_state = certified/advisory
+
+The failure update is still allowed because status is not yet in the protected terminal set.
+
+It then writes:
+
+publicationState: "failed"
+status: "failed"
+
+So the underlying race remains possible if terminal-state fields are not committed atomically through the same transaction.
+
+The correct fix is stronger than “check publication state before writing failed”:
+
+The failure transition must be a compare-and-set against the canonical terminal authority and allowed prior state.
+
+Confirmed schema correction
+
+The session table definitely has:
+
+publicationState: text("publication_state")
+
+and:
+
+terminalTruthSnapshot: jsonb("terminal_truth_snapshot")
+
+I did not find a physical session column named:
+
+terminal_outcome_version
+
+So the previous correction was right: do not instruct the executor to filter on a nonexistent column.
+
+The current V2 terminal authority is spread across:
+
+* publication_state;
+* canonical terminal-outcome persistence;
+* adaptive-intelligence/envelope state;
+* terminal_truth_snapshot;
+* state-machine guards.
+
+The task should use existing canonical terminal helpers rather than inventing another guessed column.
+
+Confirmed: batch query is preferable
+
+If the startup sweep evaluates many sessions, checking phase executions one session at a time creates an N+1 pattern.
+
+The plan should use bounded batches and one phase-execution query per batch.
+
+It should likewise batch any gate/finalization lease queries introduced by the new work.
+
+Important additional issue
+
+markSessionFailedWithRetry updates active phase executions to failed before updating the session row:
+
+await db.update(phaseExecutions)
+  .set({ status: "failed" })
+  .where(status IN ('executing','retrying','running'));
+
+Then it may discover that the session update affected zero rows because the canonical terminal guard won.
+
+That means a late failure path can potentially mark phase executions failed even when it ultimately declines to downgrade the successfully terminal session.
+
+This is another race-related inconsistency.
+
+The phase-execution failure update and session failure claim should be reordered or transactional:
+
+1. atomically claim the session’s failure transition;
+2. only if claimed, fail active phase executions;
+3. persist canonical outcome;
+4. commit together where possible.
+
+Otherwise the session can remain successful while its phase executions are rewritten as failed.
+
+Verdict
+
+Partially confirmed and more nuanced than the original audit.
+
+The current code has protections, but they are insufficiently atomic. There is also a phase-execution side-effect ordering problem not highlighted in the review.
+
+⸻
+
+#2362 — Proactive synthesis recovery
+
+Confirmed: current flag is simple boolean and off by default
+
+The feature flag is currently:
+
+return flag("SYNTHESIS_RECOVERY_PROACTIVE", false);
+
+There is no mode or migration behavior yet.
+
+Confirmed: proactive recovery can replace a valid incumbent directly
+
+When proactive eligibility triggers, the same recovery ladder runs as the breach path.
+
+On success:
+
+_synthRecovered = _recoveryResult.recoveredBody;
+await storage.updateSessionSynthesizedOutput(
+  sessionId,
+  _recoveryResult.recoveredBody,
+);
+
+There is no incumbent-versus-candidate comparison before replacement.
+
+Therefore the degradation risk is real.
+
+Confirmed: shadow mode still costs money if it generates a candidate
+
+The ladder calls:
+
+callSynthesisForRecovery(...)
+
+through provider rungs.
+
+That is the main cost. Avoiding a later judge score does not eliminate the second synthesis cost.
+
+The reviewer is correct that shadow mode must explicitly communicate that cost and should support sampling.
+
+Important correction: “candidate length and provenance only” is too weak
+
+A useful shadow experiment should still run all deterministic, non-LLM checks already available:
+
+* integrity gate;
+* refusal detection;
+* contamination detection;
+* grounding metadata comparisons;
+* required-structure checks;
+* unsupported-claim heuristics where deterministic.
+
+Otherwise shadow logs will not tell operators whether the candidate plausibly improves quality.
+
+The right restriction is:
+
+No additional judge-model call solely for comparative scoring.
+
+Confirmed legacy migration requirement
+
+If the existing environment variable is already set:
+
+SYNTHESIS_RECOVERY_PROACTIVE=1
+
+silently interpreting it as shadow would weaken existing operator intent.
+
+Correct precedence:
+
+explicit MODE
+→ legacy boolean compatibility
+→ default off
+
+Confirmed: numeric margin and lexicographic comparison should not be mixed
+
+The earlier suggested 0.15 margin was not well-defined against a lexicographic tuple.
+
+Use one model.
+
+The safest is:
+
+1. hard blockers;
+2. grounding/evidence validity;
+3. required contract coverage;
+4. recommendation and caveat preservation;
+5. unsupported claim count;
+6. directness/substance;
+7. presentation quality;
+8. length only as a final weak signal.
+
+The first material difference decides. Ties preserve the incumbent.
+
+Additional code-level issue
+
+When proactive recovery succeeds, the code stamps:
+
+breachOutputCollapse: true
+
+even though proactive recovery explicitly requires:
+
+_integrityResult.breach === false
+
+That means successful proactive recovery can incorrectly record a breach that did not occur.
+
+These fields are currently written on every successful recovery:
+
+breachOutputCollapse: true,
+breachOutputCollapseDetail: _integrityResult.breachDetail,
+outputIntegrityBreaches: [_integrityResult.breachDetail],
+
+For proactive near-breach recovery, that is inaccurate audit state.
+
+The implementation must distinguish:
+
+recoveryTrigger = breach
+
+from:
+
+recoveryTrigger = proactive_near_breach
+
+and only set breach markers for actual breaches.
+
+Another additional issue
+
+On exhausted proactive recovery, the code follows the same branch as breach recovery:
+
+v2Pub = "withheld";
+_breachCollapseNonPromotable = true;
+
+That means a valid, non-breaching incumbent may be withheld merely because an optional proactive improvement attempt failed.
+
+This is a major defect.
+
+For proactive recovery:
+
+candidate succeeds and strictly wins → replace
+candidate fails or loses → retain incumbent
+
+Only genuine breach recovery may withhold after exhaustion.
+
+This is more serious than the reviewer’s cost concern.
+
+Verdict
+
+Fully confirmed, with two additional critical bugs:
+
+1. proactive success falsely stamps breach state;
+2. proactive failure can withhold a previously valid incumbent.
+
+The feature must remain off until those are corrected.
+
+⸻
+
+Cross-task dependency confirmation
+
+The reviewer is correct that #2356 and #2359 should not run independently against routes.ts.
+
+The dependency order should be:
+
+#2356 canonical authority
+  ↓
+#2357 classifier
+#2358 budget
+  ↓
+#2359 restart generation and stale-write fencing
+  ↓
+#2360 evidence-gate ownership
+  ↓
+#2362 synthesis recovery
+
+#2361 can be developed with less logical coupling, but because it touches terminal-state safety, it should still be integrated and tested against the same final terminal machinery before final merge.
+
+A safer serial merge sequence is:
+
+1. #2356
+2. #2357
+3. #2358
+4. #2359
+5. #2360
+6. #2361
+7. #2362
+
+⸻
+
+Final determination
+
+The seven task plans do need revision before implementation.
+
+The reviewer’s main conclusions are correct:
+
+* additional route-authority sites were omitted;
+* null-family behavior must be explicit;
+* career pattern migration needs context;
+* budget failure must terminalize safely;
+* route generation must be durable;
+* evidence-gate loser behavior cannot remain ambiguous;
+* orphan recovery must use real schema authority and batched queries;
+* proactive recovery needs compatibility and non-destructive selection;
+* the overlapping routes.ts tasks must be ordered.
+
+The corrections I would make to the reviewer’s review are:
+
+1. deep-shield.ts:1068 is only a post-lock violation when callers fail to supply authoritative lock/effective family; it is not inherently invalid in every pre-lock context.
+2. collectPhasePassedCandidates and computeSynthesisCoverage are not direct consumers of phase_skipped_pre_governor; they should be regression-tested, not described as confirmed direct misuse sites.
+3. The legacy failure path is not completely unguarded; it has partial downgrade protection, but the protection remains non-atomic and can still race.
+4. A fixed 30-second evidence-gate wait may be too short relative to the actual provider/gate budget and should be configurable.
+5. The evidence lease should cover the maximum gate envelope, not necessarily only one provider timeout plus 30 seconds.
+6. Proactive recovery contains two additional critical defects: it records false breach metadata and can withhold a valid incumbent when optional recovery exhausts.
+
+So the answer is: yes, update all seven plans—but update them with these corrected findings, not the reviewer’s text verbatim.
