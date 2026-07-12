@@ -459,9 +459,10 @@ export function attemptOutputContractRepair(
     }
     if (!DECISION_BOUNDARY_RX.test(repaired)) {
       repaired +=
-        "\n\nDecision boundary: if the described situation fits the above framing → " +
-        "proceed with the recommended approach; if not → reassess starting from the " +
-        "concrete constraint that is different.";
+        "\n\nIf the described situation fits the above framing, proceed with the " +
+        "recommended approach. If it does not — because a key condition is absent " +
+        "or a key assumption turns out to be wrong — reassess starting from the " +
+        "concrete constraint that differs from the framing above.";
     }
   }
 

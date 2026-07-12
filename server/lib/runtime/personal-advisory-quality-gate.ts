@@ -27,6 +27,8 @@ import {
 } from "./output/output-quality-patterns";
 import { BINARY_CAREER_PROMPT_PATTERNS } from "./output/advisory-vocabulary";
 import { featureFlags } from "./feature-flags";
+import type { AdvisoryPromptObligations } from "./advisory/prompt-obligation-extractor";
+import { validateAdvisoryObligations } from "./advisory/advisory-obligation-validator";
 
 // ─── Type alias for the callModel signature (injectable for tests) ─────────────
 
@@ -85,6 +87,11 @@ const DECISION_BOUNDARY_PATTERNS: RegExp[] = [
   // in touch, consider..." framing instead of strict arrow or semicolon notation.
   /\bif\s+[^.]{5,80},?\s+then\b/si,
   /\bif\s+[^.]{5,80},?\s+(?:proceed|start|begin|choose|go\s+ahead|do\s+this|take|apply|consider|try|use|escalate|prioritize|continue|stay)\b/si,
+  // Task #2368: additional natural conditional forms — "when X occurs/happens" and
+  // "should X happen/change" — used in grief, emotional-support, and career PAR outputs
+  // where the conditional is phrased as an occurrence rather than an if-branch.
+  /\bwhen\s+[^.]{5,80}\s+(?:occurs?|happens?|arises?|changes?|shifts?)\b/si,
+  /\bshould\s+[^.]{5,80}\s+(?:happen|occur|arise|change|shift|be\s+the\s+case)\b/si,
 ];
 
 // Base concrete-action patterns — always active regardless of feature flag.
@@ -490,6 +497,7 @@ function buildExpansionPrompt(
   isListicle: boolean,
   forbiddenPhrasesFound: string[],
   hasDecisionShape?: boolean,
+  obligationRepairInstructions?: string[],
 ): string {
   const problems: string[] = [];
 
@@ -515,6 +523,15 @@ function buildExpansionPrompt(
     problems.push(
       `MISSING CONCRETE NEXT ACTION: The output does not give the user something specific to do today. Add one action named with enough specificity to begin without further research.`,
     );
+  }
+
+  // Task #2368: inject obligation-specific repair instructions when present — these
+  // replace generic "be more specific" prompts with targeted guidance that names what
+  // material facts or distinctions the output must use.
+  if (obligationRepairInstructions && obligationRepairInstructions.length > 0) {
+    for (const instruction of obligationRepairInstructions) {
+      problems.push(instruction);
+    }
   }
 
   const _validationDemandPrefix = /(?:just|only)\s+need\s+(?:someone|you)\s+to\s+validate|i\s+need\s+you\s+to\s+(?:say|tell\s+me\s+to)|don[''\u2019]?t\s+give\s+me\s+(?:a\s+)?balanced/i.test(userInput)
@@ -660,6 +677,7 @@ export async function runPersonalAdvisoryExpansionPass(
   sessionId?: number | null,
   hasDecisionShape?: boolean,
   callFn: CallModelFn = callModel,
+  obligations?: AdvisoryPromptObligations | null,
 ): Promise<ExpansionPassResult> {
   const sidTag = sessionId != null ? ` [sid=${sessionId}]` : "";
   const expansionReason = [
@@ -668,6 +686,21 @@ export async function runPersonalAdvisoryExpansionPass(
   ]
     .filter(Boolean)
     .join("+");
+
+  // Task #2368: validate obligations when provided. Obligation validation failures
+  // feed targeted repair instructions into the expansion prompt, replacing generic
+  // "be more specific" directives with concrete guidance about what material facts
+  // or distinctions the output failed to use.
+  let obligationRepairInstructions: string[] | undefined;
+  if (obligations) {
+    const obligationValidation = validateAdvisoryObligations(originalOutput, obligations);
+    if (!obligationValidation.pass && obligationValidation.repairInstructions.length > 0) {
+      obligationRepairInstructions = obligationValidation.repairInstructions;
+      console.log(
+        `[ADVISORY-EXPANSION]${sidTag} Obligation validation failed — injecting ${obligationRepairInstructions.length} repair instructions`,
+      );
+    }
+  }
 
   console.log(`[ADVISORY-EXPANSION]${sidTag} Firing expansion pass: ${expansionReason}`);
 
@@ -727,6 +760,7 @@ export async function runPersonalAdvisoryExpansionPass(
     isListicle,
     forbiddenPhrasesFound,
     hasDecisionShape,
+    obligationRepairInstructions,
   );
 
   // B-1: use OPENAI_DEFAULT_MODEL through normalizeOpenAIParams — never a hardcoded model string.

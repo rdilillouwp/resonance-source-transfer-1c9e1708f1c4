@@ -94,6 +94,11 @@ import type { MergedCapabilityDocument } from "./merged-capability-document";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
 import { type CognitiveMode, getCognitiveModeDeliveryProfile } from "./cognitive-mode";
 import { _emitPreGovernanceCapture } from "../benchmark/pre-governance-hook";
+import {
+  extractAdvisoryPromptObligations,
+  renderAdvisoryObligations,
+  type AdvisoryPromptObligations,
+} from "./advisory/prompt-obligation-extractor";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -221,6 +226,14 @@ export interface SynthesisInput {
    * once a synthesis attempt succeeds. Never used on non-ethics routes.
    */
   gateFailureHint?: string | null;
+  /**
+   * Task #2368 — PAR Prompt Obligation Model.
+   * Computed once at the entry of buildPersonalAdvisoryReflectionPrompt and
+   * stored here so retry, reduced, and fallback synthesis calls can reuse the
+   * same obligation object without re-extracting. Null/absent for non-PAR
+   * sessions — no obligation block is injected in that case.
+   */
+  advisoryPromptObligations?: AdvisoryPromptObligations | null;
 }
 
 /**
@@ -3878,6 +3891,8 @@ This is a relationship or interpersonal situation prompt. Your output MUST satis
 - CLEAR ACTION DIRECTION (required): Name ONE specific, concrete next step. State plainly what to do and when to do it — not a menu of options.
 - NO VALUE-RELATIVISM AS PRIMARY CONCLUSION: Do NOT close with "it depends on what you value" or "only you can decide" as the primary conclusion. These phrases may appear only as secondary qualifications after a clear direction has been given.
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's ${reallyAbout} must commit to a specific directional read of this situation — not a neutral summary of both sides.
+- FORGIVENESS/TRUST DISTINCTION (for betrayal or breach situations): When the situation involves broken trust, betrayal, or a breach of confidence, the output MUST distinguish between at least two of: (a) internal forgiveness — releasing resentment, a private act, (b) continued friendship — a separate choice about ongoing contact, (c) restored trust — a long-term state that follows demonstrated reliability, not apology alone, (d) restored prior access level — the practical question of how much intimacy is re-granted. Generic phrases ("forgiveness is for you", "trust takes time") must NOT substitute for this distinction — they must be accompanied by specific reasoning grounded in what this person actually described.
+- APOLOGY QUALITY ASSESSMENT (for apology situations): When the person describes an apology, assess its quality — not merely whether one was given. Name what makes an apology accountability-demonstrating vs. appearance-managing in this specific case.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
 ${reallyAbout} — commit to a specific directional read of this situation; name the core interpersonal dynamic directly and what it reveals about this relationship.
@@ -3894,6 +3909,7 @@ This is a career or financial decision prompt. Your output MUST satisfy all of t
 - EXPLICIT TRADEOFFS (required): In BLOCK_FULL_ANALYSIS, for each alternative path: state the specific condition under which it becomes the better choice, and the specific cost of choosing it over the recommended direction. "Option B makes sense only if [specific, concrete condition]."
 - CONDITIONAL FLIP (required): State at least one specific, testable condition that would change the ranked recommendation — not "if your circumstances change," but the actual trigger.
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must name a preferred direction, not survey both options equally.
+- ARITHMETIC REQUIREMENT (when dollar amount AND duration are stated): When the person states a specific dollar amount AND a proposed duration (e.g. "$180k savings" and "one year"), the output MUST: (a) perform at least one explicit arithmetic scenario (e.g. "at $X annual spend, $Y remains after N months"), (b) name what variables are unknown and cannot be computed without them (health insurance, taxes, fixed obligations, re-entry timeline — name these explicitly as gaps rather than assuming defaults), and (c) state a conditional go/no-go threshold derived from the calculation (e.g. "if monthly burn exceeds $X, the math does not support this timeline"). A polished qualitative answer that simply references the numbers without calculating with them does NOT satisfy this requirement.
 
 REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
 ${reallyAbout} — name the core career/financial tension and commit to a directional lean ("the stronger path is X because Y").
@@ -3942,6 +3958,14 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const domain =
     input._detectedDomainSubtype ?? detectPersonalAdvisoryDomainSubtype(input.originalUserInput);
   const domainContract = buildPersonalAdvisoryDomainContract(domain);
+  // Task #2368 — compute obligations once (reuse from input if already extracted on a prior
+  // ladder rung) and store back on input so reduced/fallback synthesis calls can reuse them.
+  const obligations =
+    input.advisoryPromptObligations ??
+    extractAdvisoryPromptObligations(input.originalUserInput, domain);
+  input.advisoryPromptObligations = obligations;
+  const obligationBlock = renderAdvisoryObligations(obligations);
+  const obligationSection = obligationBlock ? `\n${obligationBlock}\n\n` : "";
   // P3: inject assembled psych hypothesis context when available.
   const hypothesisContextBlock = input.psychHypothesisContext
     ? `\nPRIOR CONTEXT — PATTERN RECOGNITION (read before responding):\nThe following observations were noted in prior interactions with this person. Treat them as informed context that may add depth to your reading. Weight them only if they clearly apply here; ignore them if they do not.\n\n${input.psychHypothesisContext}\n`
@@ -3950,7 +3974,7 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
 ${sharedBullets}
-${domainContract}
+${obligationSection}${domainContract}
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
@@ -4602,6 +4626,12 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
   const _redContent1576 = _redAss1576
     ? `${buildSupportingEvidenceBlock(_redAss1576)}`
     : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
+  // Task #2368: carry PAR obligation block through reduced synthesis so the obligation
+  // contract remains active even when the primary synthesis ladder rung failed.
+  const _redParObligation =
+    input.lockedRouteFamily === "personal_advisory_reflection" && input.advisoryPromptObligations
+      ? `\n${renderAdvisoryObligations(input.advisoryPromptObligations)}\n`
+      : "";
 
   return `${_redGovPreamble1576}${FIDELITY_CORE}
 
@@ -4622,7 +4652,7 @@ ${_redContent1576}
 
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
-${interactionBlock}
+${interactionBlock}${_redParObligation}
 ${buildRouteSpecificContractTail(input.routeProfile)}
 ${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
 
@@ -4662,6 +4692,11 @@ function buildFallbackPrompt(input: SynthesisInput): string {
   const _fbContent1576 = _fbAss1576
     ? `${buildSupportingEvidenceBlock(_fbAss1576)}`
     : `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
+  // Task #2368: carry PAR obligation block through fallback synthesis.
+  const _fbParObligation =
+    input.lockedRouteFamily === "personal_advisory_reflection" && input.advisoryPromptObligations
+      ? `\n${renderAdvisoryObligations(input.advisoryPromptObligations)}\n`
+      : "";
 
   return `You are synthesizing a final answer under constrained conditions. Prior synthesis attempts failed quality checks, so you are working from partial analysis. Despite limited context, your output must still meet the same standards: decisive, specific, and free of filler.
 
@@ -4680,7 +4715,7 @@ ${SYNTHESIS_QUALITY_ENFORCEMENT}
 QUESTION: ${input.originalUserInput}
 
 ${_fbVoice1576}${_fbContent1576}
-${interactionBlock}
+${interactionBlock}${_fbParObligation}
 ${buildRouteSpecificContractTail(input.routeProfile)}
 FALLBACK-SPECIFIC INSTRUCTIONS:
 - You have fewer analysis inputs than normal. This does NOT mean you should produce a weaker answer.
