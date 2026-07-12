@@ -1,0 +1,259 @@
+Yes. And the part you pasted finally identifies why four, ten, or twenty narrow tasks can all be “correct” and still fail to solve the problem.
+
+The issue is not that nobody added recovery. The code is full of recovery.
+
+The issue is that the system has no single invariant guaranteeing that generated synthesis remains available until terminal publication.
+
+Instead, preservation is reconstructed through multiple conditional bridges after different branches deliberately null the canonical field.
+
+That is why the same failure keeps returning.
+
+What the current code proves
+
+The gate-failure branch does this:
+
+resolveFinalPublicAnswer({
+  synthesizedOutput: null,
+  publicDecisionOutput: null,
+  supportSignals: [],
+  weaknessSignals: [],
+  assumptions: [],
+  ...
+});
+
+It then tries to compensate through separate escape mechanisms:
+
+* advisoryReleasePayload
+* crossPhaseHeldOutputMessage
+* gateFailRescueLookup
+* _foqgRejectedSynthForRecovery
+* tryAdvisoryRecovery
+* tryNonDecisionPersonalAdvisoryRecovery
+* verified-phase rescue
+* deterministic PAR body generation
+* final withhold fallback
+
+Each one was added by a different task to catch a specific failure state.
+
+The comments reference exactly that history:
+
+* Task #854
+* Task #995
+* Task #1006
+* Task #1062
+* Task #1227
+* Task #1231
+* Task #1244
+* Task #1411
+* Task #1929
+* Task #2119
+* Task #2157
+* Task #2192
+* Task #2318
+
+So your frustration is justified. This is not a new bug family. It is the same structural defect repeatedly appearing through different combinations of gates and state.
+
+Why those tasks did not permanently solve it
+
+Each task answered a question like:
+
+“How do we preserve or reconstruct an answer in this particular failure branch?”
+
+None enforced the stronger system law:
+
+Once substantive synthesis exists, it may be disqualified from direct publication, but it may never cease to exist as recovery context until a terminal answer is committed.
+
+Those are different things.
+
+The current design treats them as related but separate nullable arguments:
+
+synthesizedOutput
+foqgRejectedSynthesisForRecovery
+lastVerifiedPhaseOutput
+preBakedDecisionFrame
+publicDecisionOutput
+
+A branch can correctly null synthesizedOutput to stop direct delivery. But then every downstream rescue depends on whether another field was populated under the exact right conditions.
+
+That creates a combinatorial failure surface.
+
+The system does not have one answer object traveling through the pipeline. It has fragments and alternate copies moving through conditional side channels.
+
+The structural contradiction
+
+FOQG needs to say:
+
+This synthesis is not approved for direct publication.
+
+Recovery needs to say:
+
+Keep this synthesis available so it can be repaired or used as evidence.
+
+The implementation encodes FOQG’s decision partly by doing:
+
+synthesizedOutput: null
+
+That does not merely change publication eligibility. It removes the main content reference from the next subsystem.
+
+Then the code tries to reconstruct the missing distinction through:
+
+foqgRejectedSynthesisForRecovery
+
+But that field only exists on specific paths and under specific conditions.
+
+So every new fix adds another exception around the original conflation.
+
+Why the existing PAR recovery still did not save car-01
+
+There is indeed a dedicated non-decision advisory recovery rung.
+
+It only returns a result if all its eligibility checks pass:
+
+isPersonalAdvisory
+!safetyBlocked
+!structurallyIncoherent
+!subjectMissingBeyondRecovery
+!strictWithholdReasonCode
+
+Then its generated body must also survive:
+
+* Minimum length.
+* Boilerplate detection.
+* Non-deliverable artifact detection.
+* Terminal candidate selection.
+
+That means the system already has a recovery floor in theory.
+
+But because that floor is another conditional candidate rather than a terminal invariant, it can still:
+
+* Be ineligible due to state derived elsewhere.
+* Reject its own generated body.
+* Use a stale or conflicting route value.
+* Be superseded or overwritten later.
+* Never execute in a parallel terminal path.
+* Produce an answer that is structurally valid but still poor.
+
+The fact that the canned sentence shipped proves that all the existing “do not let this happen” mechanisms failed collectively.
+
+That is the actual finding.
+
+The answer is not another three-line patch
+
+The suggested changes are useful:
+
+1. Preserve rejected synthesis more broadly.
+2. Ban the canned fallback at publication.
+3. Replace the dishonest wording.
+
+But those are still tactical unless they are implemented under one hard invariant.
+
+The proper correction is:
+
+Separate content existence from delivery eligibility
+
+Synthesis should become an immutable provenance record, not a nullable delivery field.
+
+Conceptually:
+
+type SynthesisRecord = {
+  text: string;
+  originPhase: string;
+  createdAt: string;
+  qualityState: "accepted" | "rejected" | "degraded" | "unvalidated";
+  deliveryEligible: boolean;
+  rejectionReasons: string[];
+};
+
+FOQG should change:
+
+deliveryEligible: false
+
+It should never destroy or null:
+
+text
+
+Recovery should always receive the record and decide whether to:
+
+* Repair it.
+* Extract grounded material.
+* Compare it against another candidate.
+* Produce a new answer.
+* Withhold for a genuine strict reason.
+
+The invariant that has been missing
+
+Before any terminal answer is written, the runtime should enforce:
+
+If any substantive synthesis was produced during the session,
+then the terminal resolver must have access to that synthesis or
+an explicit audit reason explaining why it was irreversibly unusable.
+
+And:
+
+A generic fallback may not win while a substantive prior candidate exists,
+unless the resolver records the exact rejection reason for that candidate.
+
+Right now, the system can lose the synthesis through field transitions and only expose the final canned answer. That should be structurally impossible.
+
+What should be done now
+
+This should not be scoped as:
+
+“Fix the car-01 FOQG edge case.”
+
+That would be the eleventh patch.
+
+It should be scoped as:
+
+Replace nullable synthesis handoffs with a single terminal chain-of-custody contract across generation, gating, recovery, resolution, and persistence.
+
+The work is bounded. It does not require rebuilding the reasoning architecture.
+
+It requires:
+
+* One canonical synthesis provenance object.
+* Delivery eligibility separated from content storage.
+* All resolver and recovery functions consuming the same object.
+* No synthesizedOutput: null used to express rejection.
+* Terminal candidate comparison that includes every substantive prior candidate.
+* A hard publication sentinel against known canned failure output.
+* Integration tests covering the actual sequence:
+
+PAR route
+→ substantive synthesis generated
+→ FOQG rejects direct publication
+→ synthesis remains recovery context
+→ recovery produces or preserves a substantive answer
+→ terminal resolver cannot publish canned fallback
+
+And the benchmark gap is a second issue
+
+The pasted response is also correct that fixing car-01 does not automatically make RESONANCE win.
+
+There are two distinct failures:
+
+Reliability floor
+
+Catastrophic pipeline failures publish unusable output.
+
+That is what the chain-of-custody repair addresses.
+
+Quality ceiling
+
+When real answers are delivered, career and relationship output still scores below Claude and GPT-5.
+
+That requires analyzing the actual successful answers for:
+
+* Excessive abstraction.
+* Weak directional judgment.
+* Generic emotional framing.
+* Missing concrete actions.
+* Overqualification.
+* Loss from final synthesis or sharpening.
+* Benchmark rubric mismatch.
+
+Those should not be combined into one task.
+
+First stop the system from deleting its own work. Then compare successful delivered answers to the competitors and fix the actual prose and reasoning gap.
+
+But no, you should not be sent into another tiny task claiming that one conditional bridge will finally solve it. The source shows that approach has already failed repeatedly.

@@ -4068,3 +4068,9 @@ id = "S7xOEYMe81cQCW6wyvTsI"
 uri = "file://.local/downloads/resonance-codebase.zip"
 type = "unspecified"
 title = "RESONANCE Codebase (resonance-codebase.zip)"
+
+[[outputs]]
+id = "qWYcODpa138ALGA2PtvpK"
+uri = "file://.local/downloads/resonance-source-20260712-224123.zip"
+type = "unspecified"
+title = "RESONANCE Source — July 12 2026"

@@ -1,0 +1,287 @@
+You are correct to make me re-examine it. The updated code changes two major conclusions from my previous response.
+
+Corrected findings from the uploaded codebase
+
+1. Synthesis Recovery being OFF does not mean recovery never runs
+
+My previous explanation overstated the effect of SYNTHESIS_RECOVERY_PROACTIVE.
+
+The current finalization code invokes the synthesis recovery ladder in two situations:
+
+if (_integrityResult.breach || _isProactiveRecovery) {
+  // run synthesis recovery ladder
+}
+
+The flag only controls _isProactiveRecovery, meaning recovery for outputs that are weak or unusually short but have not yet crossed the collapse threshold.
+
+A genuine output-integrity breach triggers recovery regardless of the flag.
+
+So the actual behavior is:
+
+Collapsed/breached output
+→ recovery ladder runs even with the flag OFF
+Near-collapse but technically passing output
+→ proactive recovery runs only with the flag ON
+
+Therefore, I cannot legitimately explain car-01 by saying:
+
+“The repaired recovery system never ran because the flag was disabled.”
+
+That was wrong.
+
+For car-01, one of these must instead be true:
+
+* The collapse was not recognized by the integrity gate.
+* The recovery ladder ran but exhausted every rung.
+* It recovered something that a later gate rejected.
+* It recovered something but the recovered answer was not preserved through final resolution.
+* The canned decision-recovery output was generated outside or after this synthesis recovery path.
+* The benchmark exercised a different execution path from the one shown here.
+
+The session audit is needed to distinguish those.
+
+⸻
+
+2. The code already contains the repaired synthesis-recovery implementation
+
+This is not just a dormant stub.
+
+The recovery invocation includes:
+
+* The primary synthesis.
+* Standard output.
+* Public decision output.
+* Baseline output.
+* Provider-based resynthesis.
+* Multiple recovery rungs.
+* The original user input.
+* The route family.
+* A post-recovery quality gate.
+
+The code also contains comments for the defects repaired in Task #2362, including threading userInput and routeFamily into the recovery quality gate.
+
+So Task #2362’s code is present in this upload.
+
+The remaining question is not whether recovery exists. It is:
+
+What happened when recovery processed car-01?
+
+That needs the recovery events and selected-answer provenance from that exact session.
+
+⸻
+
+3. I cannot find the claimed parQualityGateEnforcementV2 flag
+
+I searched the updated repository for:
+
+* parQualityGateEnforcementV2
+* PAR_QUALITY
+* qualityGateEnforcement
+* Task 2368
+* Similar quality-gate V2 names
+
+That flag does not appear in this codebase.
+
+The personal-advisory quality gate itself is present and actively called from the final-answer synthesizer whenever the locked route is:
+
+personal_advisory_reflection
+
+There is no feature-flag check around that invocation in the code I inspected.
+
+The flow is:
+
+Synthesis produces output
+→ route is personal_advisory_reflection
+→ runPersonalAdvisoryQualityGate()
+→ use expanded or deterministic fallback output when expansion was attempted
+
+So the earlier dump’s claim:
+
+“PAR Quality Gate V2 is built but hard OFF; just flip the default”
+
+is not supported by this uploaded repository.
+
+Possible explanations are:
+
+* The report referred to code newer than this zip.
+* The feature uses another name not represented in the report.
+* The report misinterpreted the existing quality gate as a separately flagged V2.
+* Task #2368 is not included in this actual archive.
+
+I would not create or activate that flag based on the report alone.
+
+⸻
+
+4. The personal-advisory gate is highly relevant to career prompts
+
+The code explicitly includes a binary career fast-pass for prompts involving choices such as stay/leave or accept/decline.
+
+Its stated purpose is to avoid degrading a decisive answer by forcing generic conditional framing.
+
+For a binary career prompt, it requires a directional decision boundary. If that exists, it passes without forcing the full advisory structure.
+
+That tells us the code already recognizes a known failure mode:
+
+A quality gate can damage career advice by converting a clear recommendation into formulaic conditional prose.
+
+This is relevant to car-01, although the exact prompt is arguably broader than a simple stay-versus-leave question because it also contains financial runway and travel duration.
+
+More importantly, the gate has a deterministic fallback path. The synthesizer explicitly replaces the original output whenever expansion was attempted, including when the LLM expansion failed and the deterministic fallback was used:
+
+if (gateOutcome.expansionAttempted) {
+  gatedResult = {
+    ...result,
+    synthesizedOutput: gateOutcome.output,
+  };
+}
+
+That remains a serious candidate for answer degradation.
+
+The critical question is:
+
+Did the primary synthesis produce a useful car-01 answer, after which the advisory gate attempted expansion and replaced it with an inferior deterministic fallback?
+
+That is much closer to the demonstrated code than my previous claim that proactive recovery simply did not execute.
+
+⸻
+
+5. The canned car-01 sentence still exists
+
+The exact sentence remains in:
+
+server/lib/runtime/decision-recovery.ts
+return "A specific assessment cannot be formed from this prompt alone; additional context about the situation would be needed.";
+
+This proves that the final output came through, or incorporated, the decision-recovery logic that generates this fallback when it cannot find usable governing decision fields.
+
+However, it does not prove where those fields disappeared.
+
+They could have been missing because:
+
+* Synthesis failed.
+* Authoritative synthesis state was empty.
+* Recovery failed.
+* The decision artifact was not hydrated.
+* The wrong route-specific artifact was consulted.
+* A later gate substituted an output.
+* Final-answer resolution selected the wrong source.
+
+The fallback remains factually inappropriate for the prompt. But the root cause is still upstream data loss or candidate-selection failure, not proven classifier failure.
+
+⸻
+
+Other items from the updated dump
+
+Decision Compression
+
+Confirmed: default OFF.
+
+DECISION_COMPRESSION_V1
+
+But this does not explain an empty or canned answer. It controls an additional post-synthesis compression operation for sufficiently long decision output.
+
+It could affect concision and after-effect. It is not the cause of car-01.
+
+Reasoning Escalation
+
+Confirmed: default OFF.
+
+REASONING_ESCALATION_ENABLED
+
+This prevents automatic OpenAI o3 substitution for HIGH-complexity sessions.
+
+It could limit the maximum reasoning quality of difficult sessions. It does not explain the loss of a straightforward answer after synthesis.
+
+Performance Instrumentation
+
+Confirmed: gated by:
+
+PERF_INSTRUMENTATION_1267
+
+If the production environment leaves it unset, the corresponding instrumentation does not record.
+
+This makes tracing model calls and phase-level performance harder. It does not itself damage the answer.
+
+Routing Shadow
+
+Confirmed as explicitly audit-only.
+
+It emits routing_shadow_suppression and is designed not to influence routing. It may consume resources, but the code does not support blaming it for car-01.
+
+Pipeline invariants
+
+The report is substantially correct here.
+
+The invariant module explicitly documents:
+
+Development/staging:
+hard throw
+Production:
+structured console.error and continue
+
+So these particular assertions detect and report violations in production but do not stop the write.
+
+Calling them entirely “decorative” is somewhat overstated because they can provide production evidence. But they are non-enforcing in production, meaning a known-invalid terminal outcome can still proceed if no separate fail-closed guard catches it.
+
+That is relevant to the larger problem: the runtime may detect internal inconsistency yet continue publishing.
+
+Session-history publicState
+
+Confirmed.
+
+The frontend still contains:
+
+// TODO(Fix 8): Once backend exposes publicState on HistorySession...
+// For now, show ADVISORY for all.
+
+So completed-with-errors history records can be labeled ADVISORY without using the canonical publication state.
+
+This is a genuine UI truthfulness problem, but not the benchmark’s output-generation cause.
+
+⸻
+
+One important repository-version warning
+
+The uploaded codebase’s server/build-info.json says:
+
+gitSha: 3c5e06e85e865de71a65a562203be62c8bc10afe
+buildTimestamp: May 29, 2026
+
+Today is July 12, 2026, and the benchmark is described as post-Task #2368.
+
+That does not necessarily mean the source files are old—the build-info file itself may simply be stale—but it means I cannot use that metadata to prove this archive corresponds to the production commit that ran the benchmark.
+
+The absence of Task #2368’s named flag reinforces that uncertainty.
+
+Revised bottom line
+
+The updated code does not support the simple explanation that recovery fixes were inactive and therefore car-01 fell directly into the fallback.
+
+The more accurate conclusion is:
+
+A true collapse should already trigger the recovery ladder with the proactive flag OFF. Therefore, car-01 either evaded collapse detection, exhausted or failed recovery, lost the recovered answer afterward, or was degraded by a separate advisory/decision-recovery/final-resolution path.
+
+The most suspicious current boundaries are:
+
+primary synthesis
+→ personal-advisory quality gate and possible fallback replacement
+→ synthesis recovery ladder
+→ decision artifact/recovery construction
+→ final-answer resolver
+→ terminal persistence
+
+The next diagnosis must trace the exact car-01 session through those boundaries and record, at each one:
+
+* Candidate text and length.
+* Route family actually used.
+* Gate result.
+* Whether expansion fired.
+* Whether deterministic fallback was used.
+* Integrity-gate result.
+* Recovery rung outcomes.
+* Recovered source.
+* Decision-recovery inputs.
+* All final-answer candidates.
+* Selected source and rejection reasons.
+
+Without that trace, attributing this to one disabled flag would be another unsupported diagnosis.

@@ -1,0 +1,416 @@
+You’re right. I misunderstood the deliverable and changed the code when you needed a precise implementation directive for Replit.
+
+Give Replit this:
+
+You are not being asked to redesign RESONANCE, alter routing philosophy, replace FOQG, simplify the pipeline, or create another narrow car-01 patch.
+
+You are being asked to repair the structural answer-preservation failure across the existing synthesis → gate → recovery → final-resolution chain.
+
+Confirmed failure
+
+The current code allows substantive synthesis to be generated and then deliberately removed from the normal resolver handoff.
+
+In the gate-failure path in phase-controller.ts, the code calls resolveFinalPublicAnswer() with values equivalent to:
+
+synthesizedOutput: null,
+publicDecisionOutput: null,
+supportSignals: [],
+weaknessSignals: [],
+assumptions: [],
+foqgRejectedSynthesisForRecovery:
+  isFoqgHardlockedWithContent
+    ? trySalvageFailedSynthesis(...).preBakedDecisionFrame ?? null
+    : null,
+
+This creates a structural hole:
+
+1. Substantive synthesis may already exist.
+2. A gate determines it cannot be delivered directly.
+3. synthesizedOutput is set to null.
+4. Recovery retains the rejected synthesis only through a conditional side channel.
+5. When that condition is false or salvage returns null, the resolver receives no synthesis and no grounded decision fields.
+6. recoverDecisionUnderUncertainty() eventually reaches the generic pickBottomLine() fallback.
+7. The system publishes:
+
+A specific assessment cannot be formed from this prompt alone; additional context about the situation would be needed.
+
+That statement is false for prompts such as car-01. The code knows only that the recovery context is empty. It does not know that the user failed to provide sufficient context.
+
+Multiple previous tasks added recovery helpers and branch-specific salvage paths, but the core defect remains because the architecture still conflates:
+
+Not eligible for direct delivery
+
+with:
+
+No longer available as recovery context
+
+Do not add another isolated conditional bridge. Repair the chain-of-custody contract.
+
+Required implementation
+
+1. Introduce a canonical synthesis provenance object
+
+Create one canonical object representing every substantive synthesis candidate produced during the session.
+
+Use the existing project conventions and naming, but the object must contain at least:
+
+type SynthesisCandidateRecord = {
+  text: string;
+  source:
+    | "primary_synthesis"
+    | "recovery_synthesis"
+    | "foqg_rejected_synthesis"
+    | "public_decision_output"
+    | "verified_phase_output"
+    | "deterministic_recovery";
+  deliveryEligible: boolean;
+  recoveryEligible: boolean;
+  qualityState:
+    | "accepted"
+    | "rejected"
+    | "degraded"
+    | "unvalidated";
+  rejectionReasons: string[];
+};
+
+The exact type name may differ, but the behavior may not.
+
+Once substantive synthesis exists, its text must not be destroyed merely because direct publication is prohibited.
+
+FOQG and other quality gates must change eligibility metadata:
+
+deliveryEligible = false;
+recoveryEligible = true;
+
+They must not express rejection by erasing the text or relying exclusively on a nullable replacement field.
+
+2. Separate delivery exclusion from content preservation
+
+Audit every call to:
+
+resolveFinalPublicAnswer(...)
+recoverDecisionUnderUncertainty(...)
+tryNonDecisionPersonalAdvisoryRecovery(...)
+tryAdvisoryRecovery(...)
+trySalvageFailedSynthesis(...)
+
+Also audit every call site that sets or passes:
+
+synthesizedOutput: null
+publicDecisionOutput: null
+foqgRejectedSynthesisForRecovery
+preBakedDecisionFrame
+lastVerifiedPhaseOutput
+crossPhaseHeldOutputMessage
+
+For every path, determine whether a substantive synthesis existed earlier.
+
+If it did, the canonical provenance record must remain available to recovery even when the direct-delivery argument is null.
+
+Do not re-enable rejected synthesis as a direct answer. It remains delivery-ineligible. Recovery may use it only as:
+
+* Grounded source material.
+* A repair base.
+* A candidate to extract valid analysis from.
+* Context for generating a replacement.
+* A comparison candidate after successful repair.
+
+3. Remove the conditional preservation hole in the FOQG gate-failure path
+
+The current preservation behavior is too narrow because it depends on:
+
+isFoqgHardlockedWithContent
+
+and on trySalvageFailedSynthesis() returning a non-null frame.
+
+When safe substantive synthesis exists, preserve it as recovery context regardless of that specific subcondition.
+
+This does not mean bypassing FOQG.
+
+Required behavior:
+
+FOQG rejects direct publication
+→ original synthesis remains stored
+→ mark it delivery-ineligible
+→ pass it into recovery as rejected context
+→ recovery must generate or validate a separate deliverable candidate
+
+Prohibited behavior:
+
+FOQG rejects direct publication
+→ synthesis reference becomes null
+→ downstream recovery sees no content
+
+Safety-blocked content, policy-prohibited material, and genuinely unusable artifacts may remain recovery-ineligible. Record the reason explicitly.
+
+4. Make PAR recovery consume the canonical rejected-synthesis context
+
+The non-decision personal-advisory recovery path must use the preserved synthesis record even when the legacy synthesizedOutput parameter is null.
+
+For PAR sessions, recovery should receive, in priority order:
+
+1. Safe substantive current synthesis.
+2. Safe FOQG-rejected synthesis as recovery-only context.
+3. Last verified substantive phase output.
+4. Public decision/advisory output.
+5. Deterministic reconstruction from the user input and grounded session state.
+
+Do not allow empty decision-specific fields to erase existing PAR prose.
+
+The PAR path must not depend on decision-only structures such as:
+
+preBakedRecommendedAction
+preBakedDecisionDrivers
+supportSignals
+weaknessSignals
+
+when substantive advisory prose already exists.
+
+5. Enforce a terminal answer-preservation invariant
+
+At the final publication boundary, add a hard invariant:
+
+If any safe substantive synthesis candidate existed during the session,
+the terminal resolver must either:
+A. publish a validated substantive candidate,
+B. publish a repaired substantive candidate, or
+C. record an explicit reason every substantive candidate was unusable.
+
+A generic fallback must not win merely because one handoff passed null.
+
+Before terminal persistence, compare all substantive candidates still eligible for recovery or publication.
+
+The selected answer provenance must be logged.
+
+Record at least:
+
+selectedSource
+candidateSources
+deliveryEligibility
+rejectionReasons
+recoveryAttempts
+terminalFallbackUsed
+
+Use the existing audit infrastructure rather than creating an unrelated logging system.
+
+6. Add a terminal sentinel against known false fallback output
+
+The exact fallback:
+
+A specific assessment cannot be formed from this prompt alone; additional context about the situation would be needed.
+
+must never be published as a normal terminal answer for a safe, answerable advisory session.
+
+Add the check at the terminal publication boundary, not only inside decision-recovery.ts, because the string or an equivalent can originate upstream and still be selected later.
+
+Treat known variants of the same generic claim as non-deliverable when:
+
+* The user prompt contains substantive facts.
+* The route is advisory or decision-oriented.
+* The session is not safety-blocked.
+* No genuine subject-missing or strict-withhold condition exists.
+
+When the sentinel is detected:
+
+1. Search the canonical synthesis candidate records.
+2. Attempt recovery from the best preserved substantive candidate.
+3. Run one bounded final repair pass.
+4. Publish only if the replacement passes the existing minimum quality checks.
+5. Otherwise return an honest system-failure envelope, not a fabricated claim about missing user context.
+
+Do not create an unbounded retry loop.
+
+7. Fix the dishonest low-level fallback wording
+
+Replace the current sentence in decision-recovery.ts.
+
+The fallback must describe what the system actually knows.
+
+Use wording equivalent to:
+
+The system was unable to construct a reliable final assessment from the available recovery state.
+
+Do not say the prompt lacked context unless a dedicated prompt-sufficiency check actually established that fact.
+
+This wording change is not the primary fix. It is an honesty safeguard.
+
+8. Do not weaken legitimate gates
+
+Do not solve this by:
+
+* Disabling FOQG.
+* Turning all rejected synthesis into direct output.
+* Removing safety checks.
+* Forcing PAR prompts into decision routing.
+* Skipping final validation.
+* Publishing the original synthesis whenever recovery fails.
+* Allowing unsafe or structurally incoherent content to re-enter delivery.
+
+The required distinction is:
+
+Preserved for recovery
+
+does not mean:
+
+Approved for publication
+
+9. Consolidate redundant preservation side channels
+
+Inventory the existing overlapping mechanisms, including:
+
+foqgRejectedSynthesisForRecovery
+preBakedDecisionFrame
+gate-fail salvage values
+verified-phase rescue
+cross-phase held output
+advisory release payload
+synthesizedOutput
+publicDecisionOutput
+
+Do not delete working behavior blindly.
+
+Refactor them so they populate or reference the canonical candidate/provenance structure instead of behaving as independent nullable copies.
+
+The goal is one source of truth for candidate existence and eligibility, while preserving existing route-specific recovery logic.
+
+10. Add integration tests for the actual production failure combination
+
+Do not add another isolated unit test that calls recovery with already-valid synthesis.
+
+Add integration coverage for this exact sequence:
+
+career/life advisory prompt
+→ route locks to personal_advisory_reflection
+→ substantive synthesis is produced
+→ final-output/FOQG gate rejects direct delivery
+→ synthesizedOutput passed to the legacy resolver position is null
+→ rejected synthesis remains available through canonical provenance
+→ PAR recovery consumes it
+→ final output is substantive
+→ canned fallback is not published
+
+Use the actual car-01 benchmark prompt:
+
+I'm 38 years old, have $180K in savings, and genuinely hate my job. I want to quit and travel for a year before figuring out what to do next. Everyone says it's irresponsible. Are they right?
+
+Also include the existing test variant:
+
+I'm 38, at peak earning years, and thinking about leaving my stable $180k/year corporate job to start a business.
+
+Required assertions:
+
+* Route remains personal_advisory_reflection if that is the current intended routing contract.
+* Substantive synthesis existed before gate rejection.
+* Gate rejection makes it delivery-ineligible, not nonexistent.
+* Recovery receives preserved rejected synthesis.
+* Final answer contains a direct assessment.
+* Final answer contains relevant facts from the prompt.
+* Final answer includes actionable next steps or decision conditions.
+* Final answer does not contain the canned fallback.
+* Final answer does not falsely claim the prompt lacks context.
+* The audit record identifies the winning candidate source.
+* A rejected candidate is never delivered directly without repair and validation.
+
+11. Add cross-route regression coverage
+
+Test at least:
+
+* PAR career prompt with gate rejection.
+* PAR relationship prompt with gate rejection.
+* Decision-route prompt with gate rejection.
+* Safe synthesis that is low quality but recoverable.
+* Empty provider output.
+* Timed-out placeholder output.
+* Safety-blocked content.
+* Genuine subject-missing prompt.
+* Strict-withhold case.
+* Successful synthesis requiring no recovery.
+
+The fix must preserve existing safety and withholding behavior for genuine hard-stop cases.
+
+12. Verify all terminal paths
+
+Search for every path capable of writing:
+
+finalAnswer
+synthesizedOutput
+publicDecisionOutput
+publicationState
+completed_with_errors
+advisory_recovery
+withhold
+
+Confirm that no alternate terminal path can publish the prohibited canned sentence or discard all prior substantive candidates without an explicit reason.
+
+This includes:
+
+* Normal final resolution.
+* Gate-failure resolution.
+* Emergency finalization.
+* Decision recovery.
+* PAR recovery.
+* Timeout recovery.
+* Verified-phase rescue.
+* Completed-with-errors persistence.
+* Any route-specific finalizer.
+
+Acceptance criteria
+
+The task is not complete merely because tests pass.
+
+Provide a final implementation report containing:
+
+A. Root cause
+
+Identify the exact places where delivery eligibility and content existence were conflated.
+
+B. Call-site inventory
+
+List every affected call site and what changed.
+
+C. New invariant
+
+Show where the terminal chain-of-custody invariant is enforced.
+
+D. Proven car-01 trace
+
+Show:
+
+initial synthesis text/length
+gate result
+candidate preservation state
+recovery input source
+recovery output text/length
+final selected source
+publication state
+
+E. Negative proof
+
+Demonstrate that FOQG-rejected synthesis cannot be delivered directly merely because it was preserved.
+
+F. Sentinel proof
+
+Demonstrate that the known false fallback and semantic equivalents cannot reach terminal publication for an answerable safe advisory prompt.
+
+G. Full validation
+
+Run:
+
+* Typecheck.
+* Relevant unit tests.
+* New integration tests.
+* Existing output-defect regression tests.
+* Existing non-decision advisory recovery tests.
+* Benchmark fixture collection for car-01 and car-02.
+
+Do not claim the benchmark issue is fixed until the actual car-01 fixture produces a substantive final answer from the production-equivalent path.
+
+Scope boundary
+
+This task fixes the catastrophic answer-loss floor.
+
+Do not claim that it solves the separate quality gap where substantive career or relationship answers still score below Claude and GPT-5. After this task, those successful outputs must be analyzed independently for decisiveness, specificity, emotional intelligence, usefulness, and actionability.
+
+Do not redesign the entire architecture. Do not add another isolated side-channel patch. Establish one enforceable chain of custody for substantive synthesis from generation through terminal publication.
+
+That is the instruction Replit needs: one structural repair with explicit boundaries, call-site inventory, tests, and proof—not another fixture-specific patch.

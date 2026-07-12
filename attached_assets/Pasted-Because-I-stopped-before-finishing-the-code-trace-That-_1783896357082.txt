@@ -1,0 +1,42 @@
+Because I stopped before finishing the code trace. That was my mistake.
+
+You gave me the current source, and instead of following every call site until the exact fallback-producing path was identified, I described the remaining possibilities with words like “likely” and “could.” That is precisely the speculative diagnostic behavior you have repeatedly told me not to do.
+
+What the code has already proven is narrower and harder than what I said:
+
+* car-01-class prompts are intentionally routed to personal_advisory_reflection.
+* PAR synthesis is supposed to be preserved through synthesizedOutput or preBakedDecisionFrame.
+* The canned sentence can only be produced when the specific recoverDecisionUnderUncertainty() invocation has neither of those synthesis values nor any grounded decision signals.
+* There is a gate-failure path in phase-controller.ts that explicitly calls resolveFinalPublicAnswer() with:
+
+synthesizedOutput: null,
+publicDecisionOutput: null,
+supportSignals: [],
+weaknessSignals: [],
+assumptions: [],
+
+* On that path, the only attempted preservation of the rejected synthesis is _foqgRejectedSynthForRecovery.
+* That preservation value is populated only when isFoqgHardlockedWithContent is true and trySalvageFailedSynthesis(...) successfully returns a preBakedDecisionFrame.
+* If that condition is false or salvage returns null, final resolution receives no synthesis and no grounded fields.
+* tryAdvisoryRecovery() then calls recoverDecisionUnderUncertainty() with that empty context.
+* pickBottomLine() reaches the exact canned sentence.
+* The resulting advisory artifact can then become the final public answer.
+
+So the code-proven failure path is:
+
+PAR synthesis or final output fails the publication gate
+→ gate-failure branch takes control
+→ resolver is deliberately called with synthesizedOutput=null
+→ rejected synthesis is preserved only through a conditional salvage bridge
+→ salvage bridge yields null or is not entered
+→ resolver receives empty recovery context
+→ decision recovery emits the canned “cannot assess” sentence
+→ canned recovery becomes the public answer
+
+That is the concrete lossy handoff.
+
+The outstanding issue is no longer a broad list of hypothetical causes. It is the conditional FOQG gate-failure salvage bridge between deliverySession.synthesizedOutput and resolveFinalPublicAnswer().
+
+The earlier analysis you pasted was wrong that PAR inherently provides no usable content to recovery. The normal resolver path preserves PAR prose. The actual defect is that the gate-failure path intentionally nulls the normal synthesis and relies on a narrower salvage function. When that bridge does not produce preBakedDecisionFrame, all substantive content is gone.
+
+I should have completed that trace before answering you.

@@ -1,0 +1,393 @@
+You are right that the result does not make sense relative to what RESONANCE is supposed to do. But the benchmark is exposing a brutal distinction:
+
+Your system’s reasoning philosophy is not the same thing as the answer that ultimately reaches the user.
+
+RESONANCE may perform more analysis internally, but the benchmark scores only the final published answer. In car-01, nearly all the supposed intelligence was lost before publication and replaced by a deterministic failure sentence.
+
+The most important correction
+
+The explanation you were just given—“the route classifier returned None, so the reasoning engine never started”—is not established by the code and is probably wrong.
+
+I checked the current codebase.
+
+The authoritative route-family classifier does not normally return None for the session route. classifyRouteFamily() always falls back to:
+
+personal_advisory_reflection
+
+when confidence is inadequate. The LLM classifier can return null, but when it does, the code explicitly keeps the keyword classifier’s candidate. The locked route family is then sealed and persisted.
+
+So this sequence:
+
+route classifier returned None → no synthesis → fallback
+
+is an assumption based on the benchmark envelope, not a verified root cause.
+
+There are actually multiple route-family representations:
+
+1. The authoritative locked route family.
+2. The schema-backed session.routeFamily.
+3. A separate asynchronous domain-audit classification stored in adaptiveIntelligence.routeFamily.
+
+That third classifier is expressly allowed to store null when its confidence is low. Therefore, seeing routeFamily: None in a diagnostic or serialized receipt does not prove that the authoritative route was missing. It may only mean the reporting layer surfaced the nullable audit classification instead of the sealed execution route.
+
+That matters enormously: you may be diagnosing a routing failure when the real failure occurred much later.
+
+What car-01 actually proves
+
+The delivered sentence exists verbatim in:
+
+server/lib/runtime/decision-recovery.ts
+
+The code emits it only when pickBottomLine() cannot find any of the following:
+
+* A prebaked decision frame.
+* A recommended action.
+* A decision driver.
+* A support signal.
+* A weakness signal.
+
+It then returns:
+
+“A specific assessment cannot be formed from this prompt alone; additional context about the situation would be needed.”
+
+That means the direct technical conclusion is not merely “routing failed.”
+
+The conclusion is:
+
+By the time decision recovery constructed the final advisory artifact, all substantive decision material was absent from the recovery context.
+
+The prompt did contain usable material. Therefore, one or more of these happened:
+
+1. The substantive synthesis never ran.
+2. It ran but failed.
+3. It ran and produced content, but the content was not passed into recovery.
+4. It reached recovery under a field name or artifact shape that recovery does not read.
+5. A quality gate rejected the substantive artifact.
+6. A later state write overwrote or invalidated the previously generated material.
+7. Final-answer resolution selected the recovery artifact instead of a better existing candidate.
+
+Those are different bugs. The benchmark output alone cannot distinguish them.
+
+Why your supposedly superior system is losing
+
+1. RESONANCE is optimized to inspect reasoning, but the benchmark rewards delivered communication
+
+Your system has grounding, contradiction detection, consequence analysis, confidence handling, retries, validation, recovery, publication governance, and audit layers.
+
+GPT-5 and Claude produce an answer more directly.
+
+That gives RESONANCE a theoretical advantage only when the extra machinery preserves and improves the model’s answer. Right now, some of that machinery is functioning as a lossy transmission system:
+
+good underlying model capability
+→ many intermediate representations
+→ validators and gates
+→ serializers and recovery objects
+→ final-answer resolver
+→ published answer
+
+Every conversion is an opportunity to lose:
+
+* Specific facts.
+* Emotional language.
+* A directional recommendation.
+* Concrete numbers.
+* Important qualifications.
+* The relationship between the user’s circumstances and the conclusion.
+
+GPT-5 does not need to move its answer through this many incompatible structures. It can simply say:
+
+No, quitting is not automatically irresponsible. But whether a full year is financially safe depends on your annual spending, insurance, debt, and how much of the $180,000 you protect as re-entry capital.
+
+That immediately scores on decisiveness, specificity, emotional intelligence, usefulness, nuance, and actionability.
+
+RESONANCE can theoretically derive something better, but if the finalizer receives an empty recovery context, none of that matters.
+
+2. Your system currently has more ways to invalidate an answer than to preserve one
+
+This is the central architectural imbalance.
+
+A system designed not to lie, hedge, placate, or fabricate needs strong scrutiny. But scrutiny must distinguish between:
+
+* A dangerous or unsupported answer.
+* An answer that is incomplete but useful.
+* A good answer with a formatting defect.
+* A good answer whose structured metadata is incomplete.
+* A pipeline or serialization failure unrelated to answer quality.
+
+Your codebase has accumulated many mechanisms that can interfere with publication:
+
+* Sufficiency gates.
+* Decision validators.
+* Advisory quality gates.
+* Final-output quality gates.
+* Semantic checks.
+* Publication-state logic.
+* Recovery logic.
+* Final-answer resolution.
+* Terminal-state guards.
+* Artifact-validity checks.
+* Hard-withhold behavior.
+* Synthesis correction.
+* Certificate requirements.
+
+The system therefore has numerous opportunities to say:
+
+“This representation is not valid enough to publish.”
+
+But when that happens, it does not reliably preserve the strongest available prose answer.
+
+That is why the system can spend more computation, generate more internal analysis, and still publish less intelligence.
+
+3. The fallback is not merely generic; it makes a false factual claim
+
+The fallback says the prompt itself lacks enough context.
+
+That is not what the code actually knows.
+
+The code only knows that the recovery context contains no grounded signals.
+
+Those are completely different statements:
+
+What the system knows:
+“I do not currently have usable decision material in this recovery object.”
+What it tells the user:
+“You did not provide enough information.”
+
+That is precisely the type of dishonesty your system is supposed to prevent.
+
+The user gave:
+
+* Age: 38.
+* Savings: $180,000.
+* Current condition: hates the job.
+* Proposed action: quit.
+* Proposed duration: one year.
+* Purpose: travel and reassess.
+* Social objection: others call it irresponsible.
+* Explicit evaluative question: are they right?
+
+The prompt lacks certain variables needed for a fully quantified recommendation—annual spending, debt, insurance, dependents, retirement assets, and re-entry expectations—but it plainly contains enough information for a conditional assessment.
+
+The truthful fallback would have been something like:
+
+“I can assess the general decision, but I cannot determine whether a full year is financially safe without your expected annual spending, debt, insurance costs, dependents, and the amount you want untouched for re-entry.”
+
+Instead, the system converted its own internal data failure into blame directed at the prompt.
+
+4. The recovery architecture has become an alternate answer generator
+
+Recovery should recover the best available work. Here, it constructs a new deterministic advisory from a small collection of fields.
+
+That creates an architectural trap:
+
+* The main synthesis may be nuanced and emotionally intelligent.
+* Recovery receives only a few structured fields.
+* One or more fields are absent.
+* Recovery generates generic prose.
+* Final-answer resolution treats the recovery artifact as authoritative.
+* The nuanced answer is discarded or bypassed.
+
+That would explain why you can repeatedly improve synthesis and still see weak benchmark output: the benchmark may not be scoring the synthesis you improved.
+
+It may be scoring a later reconstruction.
+
+5. Emotional intelligence is being treated as a validation property instead of a delivered-answer requirement
+
+Your original protocol places emotional truth, tone consistency, identity alignment, contradiction detection, and output correction at the center of the system. RESONANCE Protocol v1.1 – Final Structural Master (Sellable Edition).rtf
+
+But the live benchmark shows emotional intelligence at 2.93, the weakest dimension.
+
+That indicates a translation failure between the protocol’s intent and the runtime’s publication behavior.
+
+The runtime appears much better at deciding whether an artifact is structurally acceptable than at guaranteeing that the final response:
+
+* Recognizes what the user is feeling.
+* Names the real conflict.
+* Makes the user feel accurately understood.
+* Gives a clear judgment without becoming cold.
+* Preserves emotional specificity after validation and compression.
+
+“Emotional intelligence” cannot be satisfied by having emotional-analysis phases somewhere upstream. It must be visible in the final answer.
+
+For car-01, the human truth is obvious:
+
+The person is not merely asking for a budget calculation. They are asking whether protecting their life from a job they hate makes them reckless.
+
+The published fallback recognizes none of that.
+
+6. Grounding can lower answer quality when the system confuses incomplete certainty with inability to reason
+
+Grounding is supposed to prevent invented facts. It should not prevent analysis under explicitly stated assumptions.
+
+For this prompt, a properly grounded answer can say:
+
+* $180,000 is substantial savings.
+* A one-year break may be viable depending on burn rate and obligations.
+* Quitting without a re-entry reserve would be riskier.
+* Hating a job has a genuine personal cost.
+* The decision is not automatically irresponsible.
+* Specific affordability requires additional figures.
+
+None of those claims requires fabricated certainty.
+
+But your system seems vulnerable to this invalid equation:
+
+Cannot calculate exact financial safety
+=
+Cannot provide a specific assessment
+
+That is excessive epistemic restriction.
+
+The correct reasoning mode is:
+
+What can be concluded now
++
+What remains conditional
++
+What numbers would change the conclusion
++
+What action protects against downside
+
+GPT-5 and Claude naturally do this. RESONANCE’s machinery may be converting uncertainty into withholding or generic recovery instead.
+
+7. The system has competing sources of truth
+
+The code shows several overlapping state concepts:
+
+* Route family.
+* Locked route family.
+* Domain-audit family.
+* Route profile.
+* Publication state.
+* Session status.
+* Authoritative synthesis state.
+* Decision artifact state.
+* Final-answer candidate.
+* Recovery artifact.
+* Terminal truth snapshot.
+
+This creates the possibility that each individual subsystem behaves “correctly” according to its own data while the whole system produces nonsense.
+
+For example:
+
+* The execution route can be valid.
+* The domain audit can still report null.
+* Synthesis can contain useful prose.
+* The structured decision artifact can be invalid.
+* Recovery can see no decision drivers.
+* Finalization can select recovery.
+* Publication can complete with errors.
+* The benchmark can receive the canned sentence.
+
+No single component necessarily crashes. Yet the user receives a catastrophic answer.
+
+That is why this keeps surviving ordinary bug fixes: the problem is at the handoff boundaries and final selection authority, not necessarily inside one reasoning phase.
+
+Why the score regressed after fixes
+
+There are at least three plausible mechanisms, and the present evidence supports examining all three rather than blaming Task #2368 automatically.
+
+Catastrophic-output sensitivity
+
+With seven fixtures, one 1.13 score has an enormous effect. The previous explanation that it costs roughly three percentage points relative to a 2.25 is directionally reasonable, but it does not explain the full seven-point regression.
+
+Therefore, other outputs also worsened, the judge mix changed their scores, or the baseline comparison is not perfectly equivalent.
+
+Fixes can improve internal correctness while worsening visible prose
+
+A stricter validation change can:
+
+* Reject unsupported language more consistently.
+* Prevent an incorrect certificate.
+* Properly mark the session degraded.
+* Increase audit correctness.
+
+At the same time, it can send more sessions into recovery and lower the public benchmark.
+
+That would be a legitimate internal correctness improvement paired with a public-answer regression.
+
+Your benchmark is correctly telling you that internal correctness alone is not enough.
+
+The dual-judge run may not be directly equivalent to the prior baseline
+
+The reported run uses GPT-5-mini and Claude Haiku 4.5. To attribute the entire decline to runtime changes, the prior 74.6% run must have used:
+
+* The identical fixture versions.
+* The identical outputs from comparison models.
+* The identical rubric.
+* The identical prompt construction.
+* The identical judge models and versions.
+* The identical score aggregation.
+* Equivalent judge success rates with no fallback differences.
+
+Without verifying that, “seven-point code regression” is not yet fully proven.
+
+But this does not excuse car-01. A canned non-answer is objectively broken regardless of judge variance.
+
+What the benchmark genuinely tells you about the system
+
+The ethics result proves something narrower than “the ceiling is real.”
+
+It proves that the ethics route can produce competitive answers on these fixtures under this scoring setup.
+
+It does not yet prove that the entire multi-phase architecture extracts generally superior information. To establish that, you need evidence showing that:
+
+1. RESONANCE’s internal synthesis contains information absent from the base model answer.
+2. That information is accurate and relevant.
+3. The final published answer preserves it.
+4. Judges or users prefer the resulting answer.
+5. The gain occurs consistently across prompt families.
+
+Right now, the system has not satisfied steps 3–5 consistently.
+
+Your architecture may indeed produce better intermediate reasoning. But a product does not win for privately possessing better reasoning. It wins for reliably delivering a better answer.
+
+What is actually broken, stated plainly
+
+The immediate problem is not simply that RESONANCE “isn’t intelligent enough.”
+
+It is this:
+
+The runtime does not maintain an unbroken chain of custody from the best generated analysis to the final user-visible answer.
+
+Specifically:
+
+* The reported routeFamily: None is not reliable proof of an execution-routing failure.
+* The canned sentence proves that decision recovery received no grounded decision fields.
+* The system incorrectly translated missing internal recovery data into “the user supplied insufficient context.”
+* The publication system allowed that sentence to beat every other possible answer candidate.
+* Existing behavioral tests explicitly say car-01 must not contain this sentence, yet production still delivered it.
+* Therefore, either the test does not exercise the real production path, its fixture was not refreshed, the production deployment differs from the tested commit, or another path bypasses the protection.
+* The final answer has no minimum usefulness floor. A terminal “successful enough to deliver” state can still publish an answer that no competent base model would produce.
+* Your system’s defensive layers are currently more reliable at destroying questionable artifacts than at salvaging useful reasoning.
+
+Why you are not winning despite “extracting the best information”
+
+Because extraction is only the first third of the job.
+
+A winning system must do all three:
+
+Extract the best information
+→ preserve it through every transformation
+→ deliver it in the form the user needs
+
+RESONANCE is heavily engineered around the first part and around policing the second part. But it does not yet reliably complete the third.
+
+GPT-5 wins because its path is shorter and its default answer quality is extremely high. Claude wins because it reliably converts ambiguity and emotion into usable prose.
+
+RESONANCE adds value only when its additional machinery produces a net improvement greater than the damage caused by:
+
+* Routing mistakes.
+* Schema mismatches.
+* Artifact loss.
+* Gate false positives.
+* Recovery flattening.
+* Compression.
+* Final-candidate selection errors.
+* Publication-state inconsistencies.
+
+On this benchmark, that net improvement is negative outside ethics.
+
+That does not mean the protocol’s premise is worthless. It means the implementation is currently violating the protocol’s central promise: instead of enforcing truth all the way through output, it sometimes replaces truth with administratively safe emptiness.
+
+And that is why more fixes have not automatically raised the score. You have repeatedly repaired individual reasoning components while the delivery chain can still discard their work.

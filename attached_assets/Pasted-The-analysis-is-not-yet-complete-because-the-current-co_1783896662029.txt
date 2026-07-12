@@ -1,0 +1,112 @@
+The analysis is not yet complete, because the current code contains one more recovery rung that the proposed “exact failure path” skips.
+
+The gate-failure branch absolutely does this:
+
+synthesizedOutput: null
+foqgRejectedSynthesisForRecovery: null
+supportSignals: []
+weaknessSignals: []
+assumptions: []
+
+when isFoqgHardlockedWithContent is false. That part is proven.
+
+But that does not automatically mean the canned pickBottomLine() sentence becomes the published answer.
+
+After decision recovery fails or produces no acceptable result, the resolver explicitly attempts:
+
+tryNonDecisionPersonalAdvisoryRecovery(...)
+
+for personal_advisory_reflection sessions.
+
+That recovery rung does not depend on the five decision fields. It builds a deterministic advisory response directly from:
+
+userInput
+synthesizedOutput
+mergedCapabilityDocument
+
+Even with synthesizedOutput: null, it is designed to generate a substantive 800-plus-character response from the original prompt. The comments say it exists specifically to prevent answerable PAR prompts from reaching canned fallback output.
+
+Its eligibility requires:
+
+effective route is a non-decision advisory family
+safetyBlocked is false
+structurallyIncoherent is false
+subjectMissingBeyondRecovery is false
+strictWithholdReasonCode is null
+
+For the car-01 gate-failure call shown:
+
+safetyBlocked: false
+strictWithholdReasonCode: null
+
+And the code deliberately excludes FOQG-hardlocked-with-content and missing-output PAR failures from structurallyIncoherent.
+
+Therefore, the complete failure chain cannot stop at:
+
+FOQG preservation is null
+→ decision recovery has no fields
+→ canned sentence published
+
+It must additionally include:
+
+non-decision PAR recovery did not deliver
+
+For the canned sentence to survive, that rung had to be ineligible or reject its generated body because of one of these exact code conditions:
+
+locked route precedence did not resolve to PAR/non-decision advisory
+structurallyIncoherent was true
+subjectMissingBeyondRecovery was true
+strictWithholdReasonCode was non-null
+generated body was under 300 characters
+boilerplate detector rejected it
+non-deliverable-artifact detector rejected it
+
+That missing step matters because it changes the task.
+
+The proposed Fix 1 is still valid, but insufficient
+
+Preserving rejected synthesis as recovery context across all appropriate gate-failure subpaths is correct.
+
+However, changing only:
+
+isFoqgHardlockedWithContent
+
+will not explain or close the production defect unless the task also determines why the dedicated PAR recovery rung failed to protect car-01.
+
+Otherwise, the task may repair one preservation bridge while leaving the actual final escape hole untouched.
+
+The proposed minimum-output sentinel already partially exists
+
+The repository already contains tests and contracts forbidding this exact sentence:
+
+A specific assessment cannot be formed from this prompt alone
+
+The behavioral contract tests explicitly assert that outputs must not contain it.
+
+There is also a non-decision advisory recovery layer specifically intended to prevent canned fallback publication.
+
+So the problem is not simply that nobody added a minimum floor. The problem is that the existing floor is either:
+
+* Not running on this production path.
+* Running under the wrong route/state.
+* Rejecting its own generated recovery body.
+* Or being overwritten after it succeeds.
+
+Adding another sentinel without locating that bypass risks creating a second redundant guard that can also be bypassed.
+
+The honest fallback fix is correct
+
+The sentence in decision-recovery.ts is false in this situation.
+
+The function knows only that its recovery context lacks usable decision material. It does not know that the user failed to provide enough context.
+
+That string should be removed or changed. But changing it only makes the failure less dishonest; it does not restore the lost answer.
+
+The task must include four proven targets, not three
+
+1. Broaden recovery-context preservation so rejected substantive synthesis is not discarded merely because isFoqgHardlockedWithContent is false, while keeping it context-only and never treating it as a certified delivery candidate.
+2. Trace and repair the non-decision PAR recovery bypass for the exact gate-failure state produced by car-01. The task must record which eligibility or candidate-rejection condition prevents tryNonDecisionPersonalAdvisoryRecovery() from delivering.
+3. Enforce the forbidden-fallback sentinel at the terminal publication boundary, not merely inside one resolver. No terminal write may publish that sentence or any known equivalent, regardless of which upstream path generated it.
+4. Replace the dishonest fallback wording with language that attributes the failure to the system’s inability to construct a grounded answer, not to missing user context.
+
+The analysis you pasted has found a real content-loss hole. But it has not yet proved the entire route to publication because it skips the recovery mechanism expressly designed to catch that exact hole. A correct task cannot omit that mechanism.

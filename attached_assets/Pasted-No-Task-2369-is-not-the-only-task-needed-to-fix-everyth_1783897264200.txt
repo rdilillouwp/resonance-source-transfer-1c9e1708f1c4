@@ -1,0 +1,117 @@
+No. Task #2369 is not the only task needed to fix everything we discussed.
+
+It is a large and important task, but its own scope explicitly admits that it fixes only the catastrophic answer-loss floor:
+
+“The separate quality gap where successful career/relationship outputs score below Claude and GPT-5” is out of scope.
+
+That means Replit created one task for one of the two major problem classes and left the other major class completely unassigned.
+
+What #2369 should fix
+
+If implemented correctly, #2369 should stop failures like car-01 where:
+
+* A substantive answer is generated.
+* A gate disqualifies direct delivery.
+* The answer is lost during the handoff.
+* Recovery receives empty state.
+* A canned non-answer wins final selection.
+* The system falsely blames the prompt.
+
+It should also close the same structural hole across PAR, decision, relationship, timeout, and completed-with-errors paths.
+
+That is not a small task. It is a real cross-cutting runtime repair.
+
+But it only addresses sessions where the pipeline loses or destroys an answer.
+
+What #2369 does not fix
+
+It does not fix sessions where RESONANCE successfully publishes a real answer but that answer is still worse than Claude or GPT-5.
+
+That is already visible in the benchmark:
+
+* car-02 received real output and scored only about 2.94/5.
+* The relationship fixtures received real output and averaged roughly 3.27/5.
+* Emotional Intelligence was 2.93, the weakest dimension.
+* Specificity, Actionability, After-Effect, and Usefulness were all materially below the competitors.
+
+Those outputs were not canned fallbacks. The system completed and delivered actual prose. Therefore, synthesis chain of custody is not the whole explanation.
+
+Even in an unrealistically perfect outcome where #2369 moves car-01 from 1.13 to 5.00, the overall score would rise only from 67.6% to about 78.7%. It would still be far below Claude’s 91.0% and GPT-5’s 98.4%.
+
+A more realistic improvement to 4.0 would move the overall result to approximately 75.8%.
+
+So #2369 can substantially repair the benchmark, but it cannot mathematically close the entire gap.
+
+The missing work
+
+There should be at least three additional workstreams, although some could be grouped if ownership remains clear.
+
+Task 2370 — Successful-Output Degradation Trace
+
+This task must determine why real, successfully delivered answers are still losing badly.
+
+It should use car-02 and the relationship fixtures, not car-01, because car-01 is a catastrophic publication failure and will contaminate the analysis.
+
+Purpose
+
+Trace the answer from the first substantive model output through every transformation and show exactly where quality is gained or lost.
+
+For every fixture, capture:
+
+raw primary synthesis
+post-PAR or route-specific gate output
+post-expansion output
+post-recovery output, if any
+post-compression output, if any
+final resolver candidates
+selected final answer
+competitor answer
+judge dimension scores
+
+Then compare each stage on:
+
+* Decisiveness.
+* Specificity.
+* Emotional intelligence.
+* Actionability.
+* Usefulness.
+* Nuance.
+* After-effect.
+
+Questions this task must answer
+
+* Was the first synthesis already weak?
+* Did PAR expansion turn direct language into generic advisory prose?
+* Did a validator reject strong language because it lacked a preferred structure?
+* Did final synthesis flatten specific facts into abstractions?
+* Did recovery replace a better original with a weaker rewrite?
+* Did the final resolver choose the wrong candidate?
+* Are the system prompts causing excessive qualification?
+* Are emotional-recognition phrases present upstream but removed downstream?
+* Are concrete recommendations being converted into frameworks, options, or “consider” language?
+* Are factual details from the prompt disappearing?
+* Is the system spending words describing the decision instead of making it?
+
+Done looks like
+
+For each weak but substantive fixture, Replit must produce a quality-loss ledger:
+
+Stage: Primary synthesis
+Score estimate: 4.1
+Strengths retained: direct recommendation, prompt facts, emotional recognition
+Stage: PAR gate expansion
+Score estimate: 3.3
+Loss: recommendation softened; facts reduced; generic conditions added
+Stage: Final answer
+Score estimate: 2.9
+Loss: no concrete first action; emotional conflict flattened
+
+No fix should be proposed until this trace identifies the actual stage causing the loss.
+
+⸻
+
+Task 2371 — Advisory Answer Quality Contract
+
+Once Task 2370 proves where the degradation occurs, this task should repair the successful-output quality problem.
+
+This is not a benchmark-fixture patch. It must create a route-level
