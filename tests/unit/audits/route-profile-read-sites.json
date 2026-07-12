@@ -1865,7 +1865,7 @@
   },
   {
     "file": "server/lib/runtime/deep-shield.ts",
-    "line": 1051,
+    "line": 1224,
     "column": 3,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1873,7 +1873,7 @@
   },
   {
     "file": "server/lib/runtime/deep-shield.ts",
-    "line": 1069,
+    "line": 1242,
     "column": 7,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -1881,7 +1881,7 @@
   },
   {
     "file": "server/lib/runtime/deep-shield.ts",
-    "line": 1072,
+    "line": 1245,
     "column": 7,
     "name": "routeProfile",
     "bucket": "guarded",

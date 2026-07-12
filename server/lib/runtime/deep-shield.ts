@@ -727,7 +727,13 @@ export function selectEthicsPhaseGraph(): string[] {
 //   personal_advisory_reflection     — personal decisions, relationships, self-reflection, life choices
 export type DomainRouteFamily = SynthesisRouteFamily;
 
-export const DOMAIN_CLASSIFIER_VERSION = "1.1.0";
+export const DOMAIN_CLASSIFIER_VERSION = "1.2.0";
+
+export interface MatchedSignalProvenance {
+  family: string;
+  pattern: string;
+  text: string;
+}
 
 export interface DomainClassification {
   family: DomainRouteFamily | null; // null = low confidence, no family assigned
@@ -736,6 +742,8 @@ export interface DomainClassification {
   signalsMatched: string[];
   blocksTierActivation: boolean;
   classifierVersion: string;
+  /** Per-pattern provenance: which signal from which family matched what text. */
+  matchedSignals: MatchedSignalProvenance[];
 }
 
 // --- Signal sets per family ---
@@ -756,17 +764,36 @@ const SYMBOLIC_CREATIVE_SIGNALS: RegExp[] = [
   /\b(grief[\s-]?coded|emotional\s+resonance|sentiment\s+(analysis|tagging)|tone\s+(of\s+voice|calibration))\b/i,
 ];
 
-const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
+// Task #2357: EXPLICIT_MORAL_SIGNALS — patterns that are unambiguously moral/ethical.
+// Subset of the full ETHICS_TRADEOFF_SIGNALS set; used to compute explicitMoralScore
+// for the contextual threshold adjustment and tie-breaking logic.
+// Business, financial, and career signals are deliberately excluded.
+// NOTE: bare "fairness/fair" is NOT here — it is handled via fairnessHasMoralContext()
+// because it requires a 100-char proximity check against hard moral-framework anchors.
+const EXPLICIT_MORAL_SIGNALS: RegExp[] = [
   /\b(ethical|ethics|moral(ity)?|morals?|virtue|duty|obligation|rights?)\b/i,
-  /\b(triage|allocation|scarce\s+resource|ration(ing)?|prioriti[sz]e)\b/i,
+  // "allocation" broadened to catch "allocated/allocate/allocating" (distributive-justice framing)
+  /\b(triage|allocat(e|ed|ing|ion|ions)|scarce\s+resource|ration(ing)?|prioriti[sz]e)\b/i,
   /\b(dilemma|trolley\s+problem|lesser\s+evil|sacrific(e|ing)|life\s+(vs|versus))\b/i,
-  /\b(justice|fairness|equity|utilitarian|deontolog|consequentiali|care\s+ethics)\b/i,
+  // "fairness" removed — proximity-gated via fairnessHasMoralContext(); equity/justice/etc. retained
+  /\b(justice|equity|utilitarian|deontolog|consequentiali|care\s+ethics)\b/i,
   /\b(harm\s+reduction|do\s+no\s+harm|first\s+do\s+no|hippocratic)\b/i,
   /\b(collective\s+(good|welfare|interest)|individual\s+(vs|versus)\s+(collective|society))\b/i,
   /\b(informed\s+consent|autonomy\s+(vs|versus)|paternalism|beneficence|non[\s-]?maleficence)\b/i,
   /\b(should\s+we\s+(allow|permit|prevent|intervene|sacrifice))\b/i,
   /\b(is\s+it\s+(wrong|right|ethical|justified|permissible)\s+to)\b/i,
   /\b(greater\s+good|maximize\s+(welfare|utility|lives?)|minimize\s+(harm|suffering|death))\b/i,
+  // Algorithmic fairness — deterministic ethics signal for AI/opaque-scoring decisions (test 6)
+  /\b(opaque\s+(AI|algorithm|scoring|evaluation|metrics?)|algorithmic\s+(bias|fairness|transparency))\b/i,
+  // Seniority vs merit allocation — distributive-justice signal for slot-allocation decisions (test 7)
+  /\b(seniority\s+(or|vs\.?|versus)\s+(performance|merit)|merit\s+(or|vs\.?|versus)\s+seniority)\b/i,
+  // Equal outcomes/opportunity — core egalitarian ethics concepts (test 8)
+  /\b(equal\s+(outcomes?|opportunity|treatment|rights?|shares?)|distributive\s+(justice|equality))\b/i,
+];
+
+// Business, financial, and career-context signals that are included in the full ethics
+// tradeoff array for family scoring but are NOT counted toward explicitMoralScore.
+const _ETHICS_TRADEOFF_BUSINESS_SIGNALS: RegExp[] = [
   /\b(build[\s-]vs[\s-]buy|make[\s-]vs[\s-]buy|build[\s-]or[\s-]buy|in[\s-]?house\s+vs|outsourc)\b/i,
   /\b(vendor\s+(approval|block|reject|selection|risk|lock[\s-]?in))\b/i,
   /\b(burn\s+rate|runway|shut\s+down|months?\s+of\s+runway|out\s+of\s+(money|cash|runway))\b/i,
@@ -778,12 +805,21 @@ const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
   /\b(SaaS|B2B|enterprise\s+(customer|client|deal|sale))\b/i,
   /\b(pivot\s+(to|or|our|the|a|this)|market\s+pivot|product\s+pivot)\b/i,
   /\b(double\s+down|go[\s-]to[\s-]market|product[\s-]market[\s-]fit)\b/i,
-  // Career / financial decision — deterministic signals for car fixtures
+  // Financial decision — deterministic signals for car fixtures
   /\$[\d,]+[kK]?\s*(in\s+)?(savings|debt|student\s+(loan|debt)|down\s+payment)/i,
   /\b(student\s+(debt|loan)|down\s+payment|rent\s+(vs\.?|versus)\s+buy|buying\s+(vs\.?|versus)\s+renting)\b/i,
-  /\b(passed\s+over\s+(for\s+(a\s+)?)?promotion|overlooked\s+for\s+promotion)\b/i,
-  /\b(performance\s+reviews?|annual\s+(review|evaluation)|career\s+(trajectory|stagnation|plateau))\b/i,
   /\b(financially\s+(irresponsible|reckless|risky|precarious)|financial\s+(irresponsibility|recklessness))\b/i,
+  // NOTE: "passed over for promotion", "performance reviews?", "annual (review|evaluation)",
+  // and "career (trajectory|stagnation|plateau)" were previously here but have been MOVED
+  // to CAREER_CONTEXT_SIGNALS (Task #2357). They are workplace-context markers, not moral
+  // markers, and caused career prompts to mis-route to decision_ethics_tradeoff.
+];
+
+// Full ethics tradeoff signal set = explicit moral signals + business context signals.
+// ethicsScore is computed from this full set; explicitMoralScore uses only the former.
+const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
+  ...EXPLICIT_MORAL_SIGNALS,
+  ..._ETHICS_TRADEOFF_BUSINESS_SIGNALS,
 ];
 
 const DIAGNOSTIC_SOFTWARE_SIGNALS: RegExp[] = [
@@ -844,6 +880,92 @@ const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
   /\b(miscarriage|stillbirth|pregnancy\s+loss|perinatal\s+loss|infant\s+loss)\b/i,
   /\b(okay\s+to\s+grieve|right\s+to\s+grieve|grieve\s+(something|this|it|what|a\s+loss)|is\s+it\s+okay\s+to\s+(feel|grieve|mourn))\b/i,
 ];
+
+// Task #2357: CAREER_CONTEXT_SIGNALS — patterns that are workplace/career markers.
+// These were previously misplaced inside ETHICS_TRADEOFF_SIGNALS. They identify
+// career-context inputs that must route to PAR (or null → canonical PAR fallback),
+// not to the ethics phase graph.
+// IMPORTANT: No broad "annual (review|evaluation)" pattern — too wide (fires on
+// medical, academic, regulatory reviews). Only specifically workplace-bound phrases.
+const CAREER_CONTEXT_SIGNALS: RegExp[] = [
+  // Removed from ETHICS_TRADEOFF_SIGNALS — these are workplace-context markers
+  /\b(passed\s+over\s+(for\s+(a\s+)?)?promotion|overlooked\s+for\s+promotion)\b/i,
+  /\b(career\s+(trajectory|stagnation|plateau))\b/i,
+  // Explicitly workplace-bound — no broad "annual (review|evaluation)"
+  /\b(performance\s+review)\b/i,
+  /\b(employee\s+performance\s+evaluation)\b/i,
+  /\b(manager\s+review|promotion\s+review|salary\s+review)\b/i,
+  /\b(workplace\s+appraisal)\b/i,
+  /\b(years?\s+(at|with)\s+the\s+(company|firm|organization|employer))\b/i,
+  /\b(job\s+title)\b/i,
+  /\b(career\s+progression)\b/i,
+  // Task #2357: "worked/been here [N] years" — time-at-employer phrasing (test 3)
+  /\b(worked?|been)\s+(here|at\s+(this|the|my)\s+(company|firm|job|organization|workplace))\s+\w+\s+years?\b/i,
+];
+
+// Ambiguous career phrases that only count when a workplace marker appears within
+// 150 characters of the matched term.
+const _CAREER_PROXIMITY_PATTERNS: RegExp[] = [
+  /\b(employer)\b/i,
+];
+
+const _WORKPLACE_PROXIMITY_RE = /\b(company|organization|firm|manager|boss|colleague|coworker|department|office|workplace|job|salary|promotion|team|employee|staff|corporate|HR|human\s+resources)\b/i;
+
+/** Count matched career-context signals, including proximity-gated ambiguous terms. */
+function countCareerContextSignals(input: string): number {
+  const directCount = CAREER_CONTEXT_SIGNALS.filter(rx => rx.test(input)).length;
+  let proximityCount = 0;
+  for (const prx of _CAREER_PROXIMITY_PATTERNS) {
+    const rg = new RegExp(prx.source, "gi");
+    let match: RegExpExecArray | null;
+    let counted = false;
+    while (!counted && (match = rg.exec(input)) !== null) {
+      const win = input.slice(Math.max(0, match.index - 150), Math.min(input.length, match.index + match[0].length + 150));
+      if (_WORKPLACE_PROXIMITY_RE.test(win)) {
+        proximityCount++;
+        counted = true;
+      }
+    }
+  }
+  return directCount + proximityCount;
+}
+
+// Proximity anchors that make a bare "fair"/"fairness" word count as an ethics signal.
+// Without at least one of these within 100 chars of the fairness word, it contributes 0.
+const _FAIRNESS_WORD_RE = /\b(fair(ness)?)\b/gi;
+const _FAIRNESS_MORAL_ANCHOR_RE = /\b(rights?|duty|duties|obligation|harm|consent|discrimination|policy|allocation|utilitarian|deontolog|consequentiali|beneficence|autonomy)\b/i;
+
+/**
+ * Returns true when a standalone "fair" or "fairness" word appears within 100 characters
+ * of a hard moral-framework anchor term. Without this co-occurrence, bare fairness words
+ * do not qualify as ethics signals (they appear too often in workplace/consumer contexts).
+ */
+function fairnessHasMoralContext(input: string): boolean {
+  const re = new RegExp(_FAIRNESS_WORD_RE.source, "gi");
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(input)) !== null) {
+    const start = Math.max(0, match.index - 100);
+    const end = Math.min(input.length, match.index + match[0].length + 100);
+    if (_FAIRNESS_MORAL_ANCHOR_RE.test(input.slice(start, end))) return true;
+  }
+  return false;
+}
+
+/** Collect per-pattern provenance for one signal array. */
+function collectSignalMatches(
+  input: string,
+  signals: RegExp[],
+  familyName: string,
+): MatchedSignalProvenance[] {
+  const results: MatchedSignalProvenance[] = [];
+  for (const rx of signals) {
+    const match = new RegExp(rx.source, "i").exec(input);
+    if (match) {
+      results.push({ family: familyName, pattern: rx.source, text: match[0] });
+    }
+  }
+  return results;
+}
 
 // Domain-specific phases to suppress for non-symbolic/non-personal routes.
 // phase_17 (personal/trauma analysis) and phase_18 (creative packaging) are domain-specific
@@ -929,14 +1051,32 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
       signalsMatched: ["typeId=" + typeId],
       blocksTierActivation: false,
       classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+      matchedSignals: [],
     };
   }
 
   const symbolicScore = SYMBOLIC_CREATIVE_SIGNALS.filter(rx => rx.test(input)).length;
-  const ethicsScore = ETHICS_TRADEOFF_SIGNALS.filter(rx => rx.test(input)).length;
   const diagnosticScore = DIAGNOSTIC_SOFTWARE_SIGNALS.filter(rx => rx.test(input)).length;
   const researchScore = RESEARCH_ANALYSIS_SIGNALS.filter(rx => rx.test(input)).length;
   const personalScore = PERSONAL_ADVISORY_SIGNALS.filter(rx => rx.test(input)).length;
+
+  // Task #2357: career-context score and explicit-moral score drive threshold/tie adjustments.
+  const careerContextScore = countCareerContextSignals(input);
+  const fairnessBoost = fairnessHasMoralContext(input) ? 1 : 0;
+  // ethicsScore: full set (moral + business signals) + proximity-gated fairness bonus
+  const ethicsScore = ETHICS_TRADEOFF_SIGNALS.filter(rx => rx.test(input)).length + fairnessBoost;
+  // explicitMoralScore: only the unambiguously moral patterns + fairness proximity bonus
+  const explicitMoralScore = EXPLICIT_MORAL_SIGNALS.filter(rx => rx.test(input)).length + fairnessBoost;
+
+  // Contextual ethics threshold: when career context dominates and no explicit moral signal
+  // fires, require 3 ethics hits instead of 2 to prevent career prompts with only business-
+  // context ethics signals from crossing the minimum threshold.
+  const effectiveEthicsThreshold = (careerContextScore >= 2 && explicitMoralScore === 0) ? 3 : MIN_SIGNAL_MATCH_COUNT;
+  // Apply threshold to the ethics score before ranking.
+  // IMPORTANT: if ethicsScore < effectiveEthicsThreshold, set score to 0 — NOT to threshold-1.
+  // Setting to threshold-1 (= MIN_SIGNAL_MATCH_COUNT = 2) still meets the routing minimum, so
+  // ethics would still win over PAR. Zero is the only value that truly blocks routing.
+  const effectiveEthicsScore = ethicsScore >= effectiveEthicsThreshold ? ethicsScore : 0;
 
   // Per-family signal counts — used for confidence ratio denominator (not the global regex pool)
   const FAMILY_SIGNAL_COUNTS: Record<DomainRouteFamily, number> = {
@@ -947,10 +1087,10 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
     personal_advisory_reflection: PERSONAL_ADVISORY_SIGNALS.length,
   };
 
-  // Build a map for ranking
+  // Build a map for ranking — use effectiveEthicsScore so threshold-capped ethics can't win
   const scores: Array<{ family: DomainRouteFamily; score: number; blocksTier: boolean }> = [
     { family: "symbolic_creative_platform", score: symbolicScore, blocksTier: false },
-    { family: "decision_ethics_tradeoff", score: ethicsScore, blocksTier: true },
+    { family: "decision_ethics_tradeoff", score: effectiveEthicsScore, blocksTier: true },
     { family: "diagnostic_software_architecture", score: diagnosticScore, blocksTier: true },
     { family: "research_analysis_evidence", score: researchScore, blocksTier: true },
     { family: "personal_advisory_reflection", score: personalScore, blocksTier: true },
@@ -959,15 +1099,23 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
   scores.forEach(s => {
     if (s.score > 0) signalsMatched.push(`${s.family}=${s.score}`);
   });
+  if (careerContextScore > 0) signalsMatched.push(`career_context=${careerContextScore}`);
+  if (fairnessBoost > 0) signalsMatched.push("fairness_moral_context_boost");
+
+  // Collect per-pattern provenance for all signal families
+  const matchedSignals: MatchedSignalProvenance[] = [
+    ...collectSignalMatches(input, SYMBOLIC_CREATIVE_SIGNALS, "symbolic_creative_platform"),
+    ...collectSignalMatches(input, ETHICS_TRADEOFF_SIGNALS, "decision_ethics_tradeoff"),
+    ...collectSignalMatches(input, DIAGNOSTIC_SOFTWARE_SIGNALS, "diagnostic_software_architecture"),
+    ...collectSignalMatches(input, RESEARCH_ANALYSIS_SIGNALS, "research_analysis_evidence"),
+    ...collectSignalMatches(input, PERSONAL_ADVISORY_SIGNALS, "personal_advisory_reflection"),
+    ...collectSignalMatches(input, CAREER_CONTEXT_SIGNALS, "career_context"),
+  ];
+  if (fairnessBoost > 0) {
+    matchedSignals.push({ family: "decision_ethics_tradeoff", pattern: "fairness_proximity_check", text: "fair/fairness with moral context" });
+  }
 
   const best = scores.reduce((a, b) => a.score >= b.score ? a : b);
-  const totalMatched = scores.reduce((sum, s) => sum + s.score, 0);
-
-  // Confidence ratio uses per-family signal count as denominator (not global regex pool),
-  // so that 1 match in a 10-signal family yields 0.10, 2 matches = 0.20 etc.
-  const perFamilyConfidenceNumeric = best.score > 0
-    ? best.score / Math.max(FAMILY_SIGNAL_COUNTS[best.family], 1)
-    : 0;
 
   // Category-based boost
   if (categoryId) {
@@ -984,6 +1132,7 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
             signalsMatched,
             blocksTierActivation: true,
             classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+            matchedSignals,
           };
         }
       }
@@ -1003,14 +1152,37 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
       signalsMatched: signalsMatched.length ? signalsMatched : ["no_domain_signals"],
       blocksTierActivation: false,
       classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+      matchedSignals,
     };
   }
 
-  // Tie-breaking: ethics beats symbolic at equal scores (safety-first)
+  // Task #2357: Contextual tie-breaker replaces the old ethics-biased tie-break.
+  // When the two leading families are tied at the minimum threshold AND career context
+  // dominates over explicit moral context, return null (unclassified). Null canonically
+  // maps to "personal_advisory_reflection" via the `_lockedRouteFamilySealed ??
+  // "personal_advisory_reflection"` sealing path — no scattered local defaults.
   let winner = best;
-  if (ethicsScore >= MIN_SIGNAL_MATCH_COUNT && ethicsScore === symbolicScore) {
-    winner = scores.find(s => s.family === "decision_ethics_tradeoff")!;
-    signalsMatched.push("ethics_tie_break");
+  const topScore = best.score;
+  const tiedFamilies = scores.filter(s => s.score === topScore && s.score >= MIN_SIGNAL_MATCH_COUNT);
+  if (tiedFamilies.length >= 2) {
+    if (careerContextScore > explicitMoralScore) {
+      signalsMatched.push("career_context_tie_break_null");
+      return {
+        family: null,
+        confidence: "low",
+        confidenceNumeric: 0,
+        signalsMatched,
+        blocksTierActivation: false,
+        classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+        matchedSignals,
+      };
+    }
+    // When ethics and another family are tied but career does NOT dominate, ethics wins
+    // (safety-first: prefer the more constrained phase graph over open routing).
+    if (tiedFamilies.some(f => f.family === "decision_ethics_tradeoff")) {
+      winner = scores.find(s => s.family === "decision_ethics_tradeoff")!;
+      signalsMatched.push("ethics_tie_break");
+    }
   }
 
   const winnerConfidenceNumeric = Math.min(winner.score / Math.max(FAMILY_SIGNAL_COUNTS[winner.family], 1), 1.0);
@@ -1025,6 +1197,7 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
     signalsMatched,
     blocksTierActivation: winner.blocksTier,
     classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+    matchedSignals,
   };
 }
 

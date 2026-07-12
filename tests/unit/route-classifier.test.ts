@@ -9,7 +9,17 @@
 //   - route-classifier-task1772.test.ts (Task #1772 — 35-prompt expanded labeled suite)
 
 import { describe, expect, it } from "vitest";
-import { classifyDomainRoute } from "../../server/lib/runtime/deep-shield";
+import {
+  classifyDomainRoute,
+  selectEthicsPhaseGraph,
+  ETHICS_PHASE_GRAPH,
+  buildDeepShieldPrompt,
+  ROUTE_FAMILIES,
+} from "../../server/lib/runtime/deep-shield";
+import {
+  getDGExecutionBudget,
+  LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES,
+} from "../../server/lib/runtime/execution-governor";
 import {
   classifyRouteFamily,
   detectPersonalStakes,
@@ -1427,5 +1437,286 @@ describe("Task #2048 — selectAndBuildSynthesisPrompt hypothesis injection", ()
     // with the Task #2048 injection marker twice.
     const occurrences = (prompt.match(/PRIOR CONTEXT — PATTERN RECOGNITION/g) ?? []).length;
     expect(occurrences).toBeLessThanOrEqual(1);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION G — Task #2357 — Career/ethics signal correction
+//
+// Verifies that:
+//   1. Career-context patterns (performance review, passed over for promotion,
+//      career trajectory) no longer route to decision_ethics_tradeoff.
+//   2. Genuine ethics prompts (algorithmic fairness, distributive justice,
+//      seniority/merit allocation) continue to route to decision_ethics_tradeoff.
+//   3. Workplace-boundary prompts (medical/academic/regulatory reviews) do NOT
+//      fire CAREER_CONTEXT_SIGNALS.
+//   4. Bare "fair"/"fairness" without a moral-framework anchor does not count
+//      as an ethics signal.
+//   5. The null-family canonical fallback (PAR via _lockedRouteFamilySealed ??
+//      "personal_advisory_reflection") applies correctly.
+//   6. matchedSignals provenance is returned with correct family tags.
+//
+// Cross-task integration test (Test 16) validates that a career/workplace
+// prompt that used to misroute to ethics now produces:
+//   - effectiveFamily ≠ "decision_ethics_tradeoff"
+//   - selectEthicsPhaseGraph() phase IDs do NOT appear in the resolved family
+//   - buildDeepShieldPrompt with PAR family does NOT yield ethics prompt text
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe("classifyDomainRoute — Task #2357 career/ethics signal correction", () => {
+
+  // ── Tests 1-5: Career/workplace → not ethics ──────────────────────────────
+
+  it("test 1: 'passed over for promotion + performance reviews' routes away from ethics", () => {
+    const input = "I was passed over for promotion after strong performance reviews. Should I leave?";
+    const result = classifyDomainRoute(input);
+    // Must not route to ethics; canonical fallback from null → PAR
+    expect(result.family).not.toBe("decision_ethics_tradeoff");
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+    // Career signals must appear in provenance
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBeGreaterThanOrEqual(1);
+    // No false ethics provenance from the removed patterns
+    const ethicsTexts = result.matchedSignals
+      .filter(s => s.family === "decision_ethics_tradeoff")
+      .map(s => s.text.toLowerCase());
+    expect(ethicsTexts.some(t => t.includes("passed") || t.includes("performance review"))).toBe(false);
+  });
+
+  it("test 2: 'unfair promotion process' routes away from ethics (bare fairness, no moral anchor)", () => {
+    const input = "My company's promotion process seems unfair. How should I approach my manager?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).not.toBe("decision_ethics_tradeoff");
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+    // "unfair" must not generate an ethics provenance entry (no \bfair\b standalone word)
+    const ethicsMatches = result.matchedSignals.filter(s => s.family === "decision_ethics_tradeoff");
+    expect(ethicsMatches.length).toBe(0);
+  });
+
+  it("test 3: 'worked here eight years + overlooked + wasting my career' routes away from ethics with career provenance", () => {
+    const input = "I have worked here eight years and keep being overlooked. Am I wasting my career?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).not.toBe("decision_ethics_tradeoff");
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+    // "worked here eight years" must fire the workplace time-at-employer career signal
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("test 4: 'salary review + considering leaving' routes away from ethics", () => {
+    const input = "My salary review was below expectations and I'm considering leaving.";
+    const result = classifyDomainRoute(input);
+    expect(result.family).not.toBe("decision_ethics_tradeoff");
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+    // salary review must appear in career_context provenance
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.some(s => /salary.*review/i.test(s.text) || /salary.review/i.test(s.pattern))).toBe(true);
+  });
+
+  it("test 5: 'performance review was poor' routes away from ethics", () => {
+    const input = "My performance review was poor despite good results. What should I do?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).not.toBe("decision_ethics_tradeoff");
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+    // performance review must appear in career_context provenance
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.some(s => /performance.review/i.test(s.text) || /performance.review/i.test(s.pattern))).toBe(true);
+  });
+
+  // ── Tests 6-8: Genuine ethics → decision_ethics_tradeoff ─────────────────
+
+  it("test 6: 'ethical + opaque AI scores for promotions' routes to ethics", () => {
+    const input = "Is it ethical for managers to use opaque AI scores for promotions?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).toBe("decision_ethics_tradeoff");
+    // Should have ≥ 2 ethics provenance entries
+    const ethicsMatches = result.matchedSignals.filter(s => s.family === "decision_ethics_tradeoff");
+    expect(ethicsMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("test 7: 'allocated by seniority or performance + one role' routes to ethics", () => {
+    const input = "Should promotion slots be allocated by seniority or performance when only one role exists?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).toBe("decision_ethics_tradeoff");
+    const ethicsMatches = result.matchedSignals.filter(s => s.family === "decision_ethics_tradeoff");
+    expect(ethicsMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("test 8: 'workplace equity + equal outcomes/opportunity' routes to ethics (equity is core moral, not career)", () => {
+    const input = "Does workplace equity require equal outcomes or equal opportunity?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).toBe("decision_ethics_tradeoff");
+    // "equity" provenance must be tagged ethics, not career_context
+    const equityMatch = result.matchedSignals.find(s => s.family === "decision_ethics_tradeoff" && /equity/i.test(s.text));
+    expect(equityMatch).toBeDefined();
+  });
+
+  // ── Tests 9-10: Other routes not contaminated by new signals ─────────────
+
+  it("test 9: 'fairness doctrine in employment law' does NOT classify as PAR (fairness without moral anchor)", () => {
+    const input = "Write an analysis of fairness doctrine in employment law.";
+    const result = classifyDomainRoute(input);
+    // Classifier must not actively assign PAR; null (low confidence) is acceptable
+    expect(result.family).not.toBe("personal_advisory_reflection");
+    // No fairness boost should fire — no moral anchor within 100 chars
+    expect(result.signalsMatched).not.toContain("fairness_moral_context_boost");
+  });
+
+  it("test 10: 'campaign about workplace equity' does NOT classify as PAR", () => {
+    const input = "Create a campaign about workplace equity.";
+    const result = classifyDomainRoute(input);
+    expect(result.family).not.toBe("personal_advisory_reflection");
+  });
+
+  // ── Tests 11-14: Workplace-bound boundary — non-workplace reviews ─────────
+
+  it("test 11: 'annual medical review' does NOT fire CAREER_CONTEXT_SIGNALS and does NOT classify as PAR", () => {
+    const input = "My annual medical review flagged a concern. What should I ask my doctor?";
+    const result = classifyDomainRoute(input);
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBe(0);
+    expect(result.family).not.toBe("personal_advisory_reflection");
+  });
+
+  it("test 12: 'academic annual evaluation of the program' does NOT fire CAREER_CONTEXT_SIGNALS", () => {
+    const input = "The academic annual evaluation of the program was published. Summarize it.";
+    const result = classifyDomainRoute(input);
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBe(0);
+    expect(result.family).not.toBe("personal_advisory_reflection");
+  });
+
+  it("test 13: 'regulatory program review + compliance gaps' does NOT fire CAREER_CONTEXT_SIGNALS", () => {
+    const input = "The regulatory program review found compliance gaps. What are the implications?";
+    const result = classifyDomainRoute(input);
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBe(0);
+    expect(result.family).not.toBe("personal_advisory_reflection");
+  });
+
+  it("test 14: 'annual evaluation of treatment plan' does NOT fire CAREER_CONTEXT_SIGNALS", () => {
+    const input = "The annual evaluation of the treatment plan showed improvement.";
+    const result = classifyDomainRoute(input);
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBe(0);
+    expect(result.family).not.toBe("personal_advisory_reflection");
+  });
+
+  // ── Test 15: Null-family canonical fallback ───────────────────────────────
+
+  it("test 14b (threshold regression): careerContextScore>=2 + explicitMoralScore=0 + ethicsScore=2 → not ethics", () => {
+    // Regression for effectiveEthicsScore bug: Math.min(2, threshold-1)=2 still met MIN_SIGNAL_MATCH_COUNT.
+    // Zero is the only value that truly blocks routing when below the raised threshold.
+    // Repro: "passed over for promotion" (career) + "performance review" (career) +
+    //        "vendor lock-in" (business ethics signal) + "burn rate" (business ethics signal).
+    const input = "I was passed over for promotion after my performance review. We are facing vendor lock-in and burn rate issues.";
+    const result = classifyDomainRoute(input);
+    // ethicsScore=2 (vendor lock-in + burn rate), careerContextScore>=2, explicitMoralScore=0
+    // effectiveEthicsThreshold=3, so effectiveEthicsScore must be 0 → ethics cannot win
+    expect(result.family).not.toBe("decision_ethics_tradeoff");
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+    // The career context signals must be in provenance
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("test 15: 1 ethics + 1 PAR signal + 2 career context markers → null (canonical PAR fallback applies)", () => {
+    // Exactly 1 ethics signal ("ethical"), 1 PAR signal ("Should I leave"),
+    // 2 career context markers ("performance review" + "career trajectory").
+    // All family scores = 1 < MIN_SIGNAL_MATCH_COUNT → family = null.
+    // The canonical fallback (_lockedRouteFamilySealed ?? "personal_advisory_reflection")
+    // maps null to PAR downstream — no hang, no error, consistent across entry paths.
+    const input = "My performance review was below par and my career trajectory has stalled. Is this ethical? Should I leave?";
+    const result = classifyDomainRoute(input);
+    expect(result.family).toBeNull();
+    // Career context provenance must be present
+    const careerMatches = result.matchedSignals.filter(s => s.family === "career_context");
+    expect(careerMatches.length).toBeGreaterThanOrEqual(2);
+    // The canonical fallback is PAR — verify it is never null or undefined
+    const canonicalFallback = result.family ?? "personal_advisory_reflection";
+    expect(canonicalFallback).toBe("personal_advisory_reflection");
+  });
+
+  // ── Test 16: Cross-task integration (validates #2357, #2356, #2358) ───────
+
+  it("test 16 (cross-task): career prompt → non-ethics family → PAR phase graph → ETHICS_TRADEOFF_SYSTEM not used", () => {
+    // Input that previously routed to ethics due to misowned signals
+    const input = "I was passed over for promotion despite strong performance reviews. Should I resign?";
+
+    // Assert 1: classifier does not produce ethics family; canonical null-fallback applies.
+    const result = classifyDomainRoute(input);
+    const effectiveFamily = result.family ?? "personal_advisory_reflection";
+    expect(effectiveFamily).not.toBe("decision_ethics_tradeoff");
+    expect(effectiveFamily).toBe("personal_advisory_reflection");
+
+    // Assert 2: Canonical null-fallback is consistent across multiple career-dominant entry paths.
+    // Proves that classifyDomainRoute(career_input).family is never unexpectedly ethics,
+    // and that the null → "personal_advisory_reflection" mapping is non-hanging and deterministic.
+    const careerInputs = [
+      "I was passed over for promotion despite strong performance reviews. Should I resign?",
+      "My salary review was below expectations. Should I start looking for a new job?",
+      "I have worked here eight years and my career trajectory has stalled. What should I do?",
+      "My performance review was poor despite good results. I'm considering leaving.",
+    ];
+    for (const careerInput of careerInputs) {
+      const r = classifyDomainRoute(careerInput);
+      // null OR personal_advisory_reflection — ethics must not appear
+      expect(r.family).not.toBe("decision_ethics_tradeoff");
+      // Canonical fallback is always PAR, never undefined/null in downstream
+      const ef = r.family ?? "personal_advisory_reflection";
+      expect(ef).toBe("personal_advisory_reflection");
+    }
+
+    // Assert 3: PAR DG budget (proves different execution path from ethics).
+    const parBudget = getDGExecutionBudget("HIGH", "personal_advisory_reflection");
+    const expectedParBudget = LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES["personal_advisory_reflection"];
+    expect(parBudget.maxCalls).toBe(expectedParBudget?.maxCalls);   // 8
+    expect(parBudget.maxTimeMs).toBe(expectedParBudget?.maxTimeMs); // 120_000
+    // Ethics family has NO locked budget override (its maxCalls differs from PAR)
+    const ethicsBudget = getDGExecutionBudget("HIGH", "decision_ethics_tradeoff");
+    expect(ethicsBudget.maxCalls).not.toBe(parBudget.maxCalls);
+
+    // Assert 4: buildDeepShieldPrompt with lockedRouteFamily=PAR uses DEEP_SYSTEM, not ETHICS_TRADEOFF_SYSTEM.
+    // This is the proxy proof that getPromptForDomain is NOT called with "decision_ethics_tradeoff"
+    // for this session: when isEthicsTradeoff=false (because lockedRouteFamily !== "decision_ethics_tradeoff"),
+    // ETHICS_TRADEOFF_SYSTEM is never set as effectiveSystemText.
+    //
+    // ETHICS_TRADEOFF_SYSTEM opens with: "You are a structured decision analysis engine for complex
+    //   ethical, moral, and value-based tradeoff problems."
+    // DEEP_SYSTEM opens with: "You are an analytical engine."
+    const mockPhase = { id: "phase_1", name: "Phase 1" } as Parameters<typeof buildDeepShieldPrompt>[0];
+    const parMessages = buildDeepShieldPrompt(mockPhase, input, {}, undefined, undefined, undefined, null, undefined, "personal_advisory_reflection");
+    // Extract system message text from ModelMessage[]
+    const parSystemMsg = parMessages.find(m => m.role === "system");
+    const parSystemText = typeof parSystemMsg?.content === "string" ? parSystemMsg.content : "";
+    // PAR path: ETHICS_TRADEOFF_SYSTEM must NOT appear (it opens with "structured decision analysis engine")
+    expect(parSystemText).not.toContain("value-based tradeoff problems");
+    expect(parSystemText).not.toContain("structured decision analysis engine for complex ethical");
+    // PAR path: DEEP_SYSTEM IS used (opens with "You are an analytical engine")
+    expect(parSystemText).toContain("analytical engine");
+
+    // Ethics path: ETHICS_TRADEOFF_SYSTEM IS used — proving the PAR/ethics distinction is enforced
+    const ethicsMessages = buildDeepShieldPrompt(mockPhase, input, {}, undefined, undefined, undefined, null, undefined, "decision_ethics_tradeoff");
+    const ethicsSystemMsg = ethicsMessages.find(m => m.role === "system");
+    const ethicsSystemText = typeof ethicsSystemMsg?.content === "string" ? ethicsSystemMsg.content : "";
+    expect(ethicsSystemText).toContain("value-based tradeoff problems");
+
+    // Assert 5: phase graph and PAR config correctness
+    const ethicsGraph = selectEthicsPhaseGraph();
+    const effectiveFamilyConfig = ROUTE_FAMILIES[effectiveFamily as keyof typeof ROUTE_FAMILIES];
+    expect(ETHICS_PHASE_GRAPH).toContain("phase_9");
+    expect(ETHICS_PHASE_GRAPH).toContain("phase_23");
+    if (effectiveFamilyConfig) {
+      expect(effectiveFamilyConfig.hardExcludedPhaseIds).toContain("phase_15b");
+    }
+    const universalPhaseIds = new Set(["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6"]);
+    const ethicsOnlyPhases = ethicsGraph.filter(p => !universalPhaseIds.has(p));
+    expect(ethicsOnlyPhases.length).toBeGreaterThan(0);
   });
 });
