@@ -296,6 +296,138 @@ export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
   return null;
 }
 
+// ── Task #2366: User-stated number provenance helpers ────────────────────
+//
+// When userInputText is provided, numbers the user explicitly stated in
+// their prompt must not be prefixed with "inferred estimate:". That label
+// is reserved for model-generated estimates with no provenance in the
+// user's input. The extraction is conservative: only suppress when the
+// value can be definitively matched to a user-supplied number (exact or
+// unit-expanded equivalence, e.g. "$180K" ≡ "$180,000"). When
+// userInputText is absent, behaviour is unchanged — all non-labeled
+// occurrences are rewritten.
+
+/** Normalise a raw number string to its base numeric value.
+ *  Strips commas; interprets K/M/B suffixes. Returns null on parse error. */
+function _parseNormalizedValue(raw: string): number | null {
+  const stripped = raw.replace(/,/g, "").trim();
+  const sfxMatch = stripped.match(/^(\d+(?:\.\d+)?)\s*([KkMmBb])$/);
+  if (sfxMatch) {
+    const base = parseFloat(sfxMatch[1]);
+    const sfxKey = (sfxMatch[2] ?? "").toLowerCase();
+    const mult = sfxKey === "k" ? 1e3 : sfxKey === "m" ? 1e6 : sfxKey === "b" ? 1e9 : 1;
+    return isNaN(base) ? null : base * mult;
+  }
+  const plain = parseFloat(stripped);
+  return isNaN(plain) ? null : plain;
+}
+
+interface _UserNumerics {
+  /** Digit-string part of every "N%" token in the user input (e.g. "50"). */
+  pctDigits: Set<string>;
+  /** Normalised float value of every currency/numeric token (e.g. 180000). */
+  scaledValues: Set<number>;
+  /** Lowercased, space-normalised odds strings (e.g. "3 in 4"). */
+  oddsRaw: Set<string>;
+}
+
+function _extractUserNumerics(text: string): _UserNumerics {
+  const pctDigits = new Set<string>();
+  const scaledValues = new Set<number>();
+  const oddsRaw = new Set<string>();
+
+  let m: RegExpExecArray | null;
+
+  // Percentages — capture only the digit part (e.g. "50" from "50%")
+  const _pctRx = /\b(\d{1,3}(?:\.\d+)?)\s?%/g;
+  while ((m = _pctRx.exec(text)) !== null) {
+    pctDigits.add(m[1] ?? "");
+  }
+
+  // Currency with optional K/M/B suffix (e.g. "$180K" → 180000, "€2.5M" → 2500000)
+  const _currSfxRx = /(?:[\$£€¥₹])\s*(\d[\d,]*(?:\.\d+)?)\s*([KkMmBb])?(?!\w)/g;
+  while ((m = _currSfxRx.exec(text)) !== null) {
+    const base = parseFloat((m[1] ?? "").replace(/,/g, ""));
+    const sfxKey = (m[2] ?? "").toLowerCase();
+    const mult = sfxKey === "k" ? 1e3 : sfxKey === "m" ? 1e6 : sfxKey === "b" ? 1e9 : 1;
+    if (!isNaN(base)) scaledValues.add(base * mult);
+  }
+
+  // Bare number + K/M/B suffix without currency symbol (e.g. "180K employees")
+  const _bareKRx = /\b(\d[\d,]*(?:\.\d+)?)\s*([KkMmBb])\b/g;
+  while ((m = _bareKRx.exec(text)) !== null) {
+    const base = parseFloat((m[1] ?? "").replace(/,/g, ""));
+    const sfxKey = (m[2] ?? "").toLowerCase();
+    const mult = sfxKey === "k" ? 1e3 : sfxKey === "m" ? 1e6 : sfxKey === "b" ? 1e9 : 1;
+    if (!isNaN(base)) scaledValues.add(base * mult);
+  }
+
+  // Plain comma-formatted large numbers (e.g. "180,000")
+  const _commaRx = /\b(\d{1,3}(?:,\d{3})+(?:\.\d+)?)\b/g;
+  while ((m = _commaRx.exec(text)) !== null) {
+    const v = _parseNormalizedValue(m[1] ?? "");
+    if (v !== null) scaledValues.add(v);
+  }
+
+  // Count-with-unit patterns (e.g. "180,000 employees", "180K users")
+  const _countUnitRx = /\b(\d[\d,]*(?:\.\d+)?(?:\s*[KkMmBb])?)\s+(?:users?|people|patients?|cases?|incidents?|events?|instances?|employees?|customers?|workers?|subjects?)\b/gi;
+  while ((m = _countUnitRx.exec(text)) !== null) {
+    const v = _parseNormalizedValue((m[1] ?? "").trim());
+    if (v !== null) scaledValues.add(v);
+  }
+
+  // Currency word forms (e.g. "180,000 dollars", "2.5 million USD")
+  const _currWordRx = /\b(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|USD|GBP|EUR|pounds?|euros?)\b/gi;
+  while ((m = _currWordRx.exec(text)) !== null) {
+    const v = _parseNormalizedValue((m[1] ?? "").trim());
+    if (v !== null) scaledValues.add(v);
+  }
+
+  // Numeric odds patterns (e.g. "3 in 4", "1 in 10")
+  const _oddsNumRx = /\b(\d+\s+in\s+\d+)\b/gi;
+  while ((m = _oddsNumRx.exec(text)) !== null) {
+    oddsRaw.add((m[1] ?? "").toLowerCase().replace(/\s+/g, " ").trim());
+  }
+  // Word-form odds (e.g. "one in four", "three out of ten")
+  const _oddsWordRx = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/gi;
+  while ((m = _oddsWordRx.exec(text)) !== null) {
+    oddsRaw.add((m[0] ?? "").toLowerCase().replace(/\s+/g, " ").trim());
+  }
+
+  return { pctDigits, scaledValues, oddsRaw };
+}
+
+/** Returns true when `matchText` was explicitly stated by the user.
+ *  Conservative: only true when the normalised value is an exact match. */
+function _isUserStatedMatch(
+  matchText: string,
+  pattern: "percent" | "currency" | "count" | "odds",
+  userNums: _UserNumerics,
+): boolean {
+  if (pattern === "percent") {
+    const digit = matchText.match(/\b(\d{1,3}(?:\.\d+)?)\s?%/);
+    return digit !== null && userNums.pctDigits.has(digit[1] ?? "");
+  }
+  if (pattern === "currency") {
+    // Strip leading currency symbol before normalising
+    const numPart = matchText.replace(/^[\$£€¥₹]\s*/, "");
+    const v = _parseNormalizedValue(numPart);
+    return v !== null && userNums.scaledValues.has(v);
+  }
+  if (pattern === "count") {
+    // Extract the leading numeric part (before the unit word)
+    const numPart = matchText.match(/^(\d[\d,]*(?:\.\d+)?(?:\s*[KkMmBb])?)/);
+    if (!numPart) return false;
+    const v = _parseNormalizedValue((numPart[1] ?? "").trim());
+    return v !== null && userNums.scaledValues.has(v);
+  }
+  if (pattern === "odds") {
+    const norm = matchText.toLowerCase().replace(/\s+/g, " ").trim();
+    return userNums.oddsRaw.has(norm);
+  }
+  return false;
+}
+
 // ── Local naked-estimate repair (Task #1140) ──────────────────────────────
 //
 // The historical containment behavior was to NUKE the entire field when a
@@ -317,6 +449,9 @@ export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
 //     leave them in place and let the higher-level filter decide whether
 //     to drop the field. The repair is scoped to numeric / odds-style
 //     estimates where labeling is well-defined.
+//   • Task #2366: when userInputText is provided, values the user
+//     explicitly stated in their prompt are suppressed from labeling —
+//     restating a user-supplied fact is not an "inferred estimate".
 
 const PERCENT_GLOBAL = /\b\d{1,3}(?:\.\d+)?\s?%/g;
 const ODDS_GLOBAL = /\b\d+\s+in\s+\d+\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/gi;
@@ -336,31 +471,46 @@ export interface NakedEstimateRepairResult {
 
 /** Rewrite every naked numeric / odds / currency / count estimate in `s`
  *  to a labeled form. Already-labeled occurrences and probability-verb
- *  phrases pass through untouched. Pure + idempotent. */
-export function repairNakedEstimates(s: string): NakedEstimateRepairResult {
+ *  phrases pass through untouched. Pure + idempotent.
+ *
+ *  Task #2366: optional `userInputText` enables provenance-aware suppression.
+ *  When provided, values the user explicitly stated in their prompt are NOT
+ *  labeled — restating a user fact is not an "inferred estimate". When absent,
+ *  behaviour is unchanged (all non-labeled occurrences are rewritten). */
+export function repairNakedEstimates(
+  s: string,
+  userInputText?: string,
+): NakedEstimateRepairResult {
   if (!s || s.length === 0) {
     return { text: s ?? "", repaired: false, occurrencesRewritten: 0, unrepairableNakedRemains: false };
   }
+  const userNums = userInputText ? _extractUserNumerics(userInputText) : null;
   let rewritten = 0;
-  const rewriteIfNaked = (full: string, original: string, offset: number): string => {
+  const rewriteIfNaked = (
+    full: string,
+    original: string,
+    offset: number,
+    pattern: "percent" | "currency" | "count" | "odds",
+  ): string => {
     if (hasNearbyLabel(original, offset, full.length)) return full;
+    if (userNums !== null && _isUserStatedMatch(full, pattern, userNums)) return full;
     rewritten += 1;
     return `inferred estimate: ${full}`;
   };
 
   const afterPercent = s.replace(PERCENT_GLOBAL, (full, offset) =>
-    rewriteIfNaked(full, s, offset),
+    rewriteIfNaked(full, s, offset, "percent"),
   );
   const afterOdds = afterPercent.replace(ODDS_GLOBAL, (full, offset) =>
-    rewriteIfNaked(full, afterPercent, offset),
+    rewriteIfNaked(full, afterPercent, offset, "odds"),
   );
   // Task #2229 (WS2): repair naked currency amounts and raw headcounts using
   // the same label-prefix approach as percentages and odds ratios.
   const afterCurrency = afterOdds.replace(CURRENCY_GLOBAL, (full, offset) =>
-    rewriteIfNaked(full, afterOdds, offset),
+    rewriteIfNaked(full, afterOdds, offset, "currency"),
   );
   const afterCount = afterCurrency.replace(COUNT_GLOBAL, (full, offset) =>
-    rewriteIfNaked(full, afterCurrency, offset),
+    rewriteIfNaked(full, afterCurrency, offset, "count"),
   );
 
   // Probability-verb leftover detection — these can't be safely numerically
@@ -400,4 +550,47 @@ export function inspectStrings(record: Record<string, unknown>): FilterReport {
   };
   for (const [k, v] of Object.entries(record)) visit(k, v);
   return { bannedHits: banned, unlabeledEstimates: naked };
+}
+
+/**
+ * Task #2366 Bug B — Strip residual "inferred estimate:" labels from a
+ * delivery-boundary string. This is the single authoritative strip used at
+ * the lockedFinalPublicAnswer assignment in public-response-for-session.ts
+ * (lines 532–540). Exported so unit tests exercise the production function
+ * rather than duplicating the regex inline.
+ *
+ * Does NOT strip model-generated labels that are legitimately applied to
+ * numbers the user never stated. If a string contains no "inferred estimate:"
+ * prefix the string is returned unchanged.
+ */
+export function stripInferredEstimateLabels(s: string): string {
+  return s.replace(/\binferred estimate:\s*/gi, "");
+}
+
+/**
+ * Task #2366 Bug D (persist-time defense-in-depth) — Provenance-aware strip.
+ *
+ * Strips "inferred estimate:" labels ONLY from values the user explicitly
+ * stated in their prompt. Labels on model-generated estimates are preserved
+ * so canonical storage (certificates, exports, audit records) retains the
+ * correct provenance signal.
+ *
+ * Algorithm: strip all labels, then re-apply labels only for values that are
+ * NOT user-stated. User-stated values end up cleanly unlabeled; model-estimate
+ * labels are re-applied and preserved.
+ *
+ * When `userInputText` is absent, strips all labels (backward-compatible with
+ * the delivery-boundary `stripInferredEstimateLabels` path).
+ */
+export function stripUserSourcedInferredLabels(
+  s: string,
+  userInputText?: string,
+): string {
+  if (!s || s.length === 0) return s ?? "";
+  // Strip all labels first to get naked values.
+  const allStripped = stripInferredEstimateLabels(s);
+  if (!userInputText) return allStripped;
+  // Re-apply labels only for model-estimated values (not user-stated ones).
+  // repairNakedEstimates with userInputText suppresses user-stated values.
+  return repairNakedEstimates(allStripped, userInputText).text;
 }

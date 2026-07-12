@@ -114,6 +114,7 @@ export function selectResponseMode(assessment: InternalAssessment): ResponseMode
 export function applyContentFilters(
   response: PublicResponse,
   bestDecisionPayload?: BestDecisionPayload | null,
+  userInputText?: string,
 ): { response: PublicResponse; report: FilterReport; collapsed: boolean } {
   const cleaned: PublicResponse = { ...response };
   const report: FilterReport = { bannedHits: [], unlabeledEstimates: [] };
@@ -148,7 +149,16 @@ export function applyContentFilters(
     const srcLen = s.length;
     const stage1 = sanitizePublicOutput(s);
     const stage2 = repairCorruption(stage1);
-    const repair = repairNakedEstimates(stage2);
+    // Task #2366: pass userInputText so user-stated numbers are not labeled.
+    // When userInputText is provided, repairNakedEstimates leaves user-stated
+    // values unlabeled in `candidate`. Those unlabeled values would otherwise
+    // trip the containsNakedEstimate gate and drop the field. To prevent that
+    // false positive, we run the naked-estimate check on the fully-labeled
+    // version of the text (all values labeled, no provenance suppression).
+    // Only unrepairable probability-verb estimates fail this check.
+    // For array fields, `candidate` is used as the returned text, so
+    // user-stated values remain correctly unlabeled in the public output.
+    const repair = repairNakedEstimates(stage2, userInputText);
     const candidate = repair.text;
     const sanitizedLen = candidate.length;
     const banned = containsBannedLanguage(candidate);
@@ -161,7 +171,11 @@ export function applyContentFilters(
       );
       return null;
     }
-    const naked = containsNakedEstimate(candidate);
+    // Use fully-labeled text for the naked-estimate completeness check so that
+    // user-stated values (suppressed from labeling) don't falsely drop the field.
+    const _textForNakedCheck =
+      userInputText !== undefined ? repairNakedEstimates(stage2).text : candidate;
+    const naked = containsNakedEstimate(_textForNakedCheck);
     if (naked) {
       // Only an unrepairable naked estimate (probability-verb) reaches here.
       report.unlabeledEstimates.push({ ...naked, field });
@@ -412,6 +426,11 @@ export interface AssembleOptions {
       result: import("@shared/confidence-resolution").ConfidenceResolutionResult,
     ) => void;
   };
+  /** Task #2366: The original user prompt text, used by
+   *  `repairNakedEstimates` to suppress labeling of numbers the user
+   *  explicitly stated. When absent, all naked numeric occurrences are
+   *  labeled (prior behaviour preserved). */
+  userInputText?: string;
 }
 
 /**
@@ -540,6 +559,7 @@ export function assemblePublicResponse(
     options?.bestDecisionPayload ?? null,
     options?.truthIntegrity ?? null,
     options?.confidenceResolution ?? null,
+    options?.userInputText ?? undefined,
   );
 }
 
@@ -576,6 +596,7 @@ export function assemblePublicResponseUnflagged(
     options?.bestDecisionPayload ?? null,
     options?.truthIntegrity ?? null,
     options?.confidenceResolution ?? null,
+    options?.userInputText ?? undefined,
   );
 }
 
@@ -812,6 +833,7 @@ function finalizeResponse(
   bestDecisionPayload?: BestDecisionPayload | null,
   truthIntegrity?: AssembleOptions["truthIntegrity"] | null,
   confidenceResolution?: AssembleOptions["confidenceResolution"] | null,
+  userInputText?: string,
 ): PublicResponse {
   // Step 1: evidence-vs-posture coherence.
   const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
@@ -833,7 +855,8 @@ function finalizeResponse(
 
   // Step 2: content filters. Snapshot is passed so the staged-degradation
   // path inside the filter can recover a lost answer instead of collapsing.
-  const filtered = applyContentFilters(draft, bestDecisionPayload ?? null);
+  // Task #2366: thread userInputText for provenance-aware naked-estimate repair.
+  const filtered = applyContentFilters(draft, bestDecisionPayload ?? null, userInputText);
   let response = filtered.response;
 
   // Step 3: attach disagreement block (rare-signal; detector decides whether
@@ -927,7 +950,7 @@ function finalizeResponse(
     const { onResult, ...formatterInput } = confidenceResolution;
     const result = applyConfidenceAlignedResolution({
       ...formatterInput,
-      publicSafetyValidator: buildAssemblerPublicSafetyValidator(),
+      publicSafetyValidator: buildAssemblerPublicSafetyValidator(userInputText),
     });
     if (onResult) onResult(result);
     response.presentation = toPublicConfidenceResolution(
@@ -979,16 +1002,22 @@ function finalizeResponse(
 
 /** Build a validator that mirrors stages 1–4 of the assembler's
  *  SIX_STAGE_FILTER_PIPELINE so the resolution layer cannot ship a
- *  resolved body that would have been rejected on `answer`. */
-function buildAssemblerPublicSafetyValidator() {
+ *  resolved body that would have been rejected on `answer`.
+ *
+ *  Task #2366: accepts optional `userInputText` so user-stated values
+ *  in the resolved body are not labeled as model estimates. */
+function buildAssemblerPublicSafetyValidator(userInputText?: string) {
   return (s: string) => {
     const stage1 = sanitizePublicOutput(s);
     const stage2 = repairCorruption(stage1);
-    const stage3 = repairNakedEstimates(stage2);
+    const stage3 = repairNakedEstimates(stage2, userInputText);
     const candidate = stage3.text;
     const banned = containsBannedLanguage(candidate);
     if (banned) return { ok: false, reason: `banned_language:${banned.match.slice(0, 40)}` };
-    const naked = containsNakedEstimate(candidate);
+    // Use fully-labeled text for the gate check (same pattern as scrubString)
+    // so user-stated unlabeled values don't falsely reject the resolved body.
+    const _checkText = userInputText !== undefined ? repairNakedEstimates(stage2).text : candidate;
+    const naked = containsNakedEstimate(_checkText);
     if (naked) return { ok: false, reason: `naked_estimate:${naked.match.slice(0, 40)}` };
     return { ok: true, sanitized: candidate };
   };

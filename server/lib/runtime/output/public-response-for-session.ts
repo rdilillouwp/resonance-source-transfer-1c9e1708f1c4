@@ -45,9 +45,12 @@ import {
   formatTruthIntegrityLogLine,
   type SynthesisArbitrationTrace,
 } from "@shared/truth-integrity";
-import { repairNakedEstimates } from "./banned-language-filter";
-import { containsBannedLanguage } from "./banned-language-filter";
-import { containsNakedEstimate } from "./banned-language-filter";
+import {
+  repairNakedEstimates,
+  containsBannedLanguage,
+  containsNakedEstimate,
+  stripInferredEstimateLabels,
+} from "./banned-language-filter";
 import { coerceTerminalState } from "@shared/terminal-state";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import {
@@ -385,7 +388,10 @@ export async function buildPublicResponseForSession(
   void baseline;
   const validatorOptions = {
     bannedLanguagePredicate: containsBannedLanguage,
-    nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+    // Task #2366: pass promptText so that user-stated numbers are not
+    // labeled as "inferred estimate:" by the provenance-aware rewriter.
+    nakedEstimateRepair: (s: string) =>
+      repairNakedEstimates(s, promptText || undefined).text,
     nakedEstimatePredicate: containsNakedEstimate,
   };
   // Task #2307: feed the gate the canonical published body rather than a stale
@@ -506,7 +512,7 @@ export async function buildPublicResponseForSession(
   // last strip before the body enters the assembler and is serialized to the response.
   const chosenBody =
     typeof gateResult.body === "string"
-      ? gateResult.body.replace(/\binferred estimate:\s*/gi, "")
+      ? stripInferredEstimateLabels(gateResult.body)
       : gateResult.body;
 
   // ── Task #1253 — Confidence-Aligned Resolution Layer ────────────────────
@@ -521,9 +527,19 @@ export async function buildPublicResponseForSession(
   // Task #2307: reuse the value computed before the gate (same call, same
   // AI blob — avoids a redundant read).
   const canonicalFinalAnswer = _canonicalAnswerForGate;
-  const lockedFinalPublicAnswer =
+  // Task #2366 Bug B: strip any residual "inferred estimate:" labels from the
+  // persisted canonicalFinalAnswer before locking it as the public answer.
+  // The label may have been written to the DB by the finalization-gate filter
+  // before the provenance-aware fix was deployed. This is defense-in-depth:
+  // even if a label escapes to storage, it cannot reach the public API here.
+  const _strippedCanonicalFinalAnswer =
     typeof canonicalFinalAnswer === "string" && canonicalFinalAnswer.length > 0
-      ? canonicalFinalAnswer
+      ? stripInferredEstimateLabels(canonicalFinalAnswer)
+      : canonicalFinalAnswer;
+  const lockedFinalPublicAnswer =
+    typeof _strippedCanonicalFinalAnswer === "string" &&
+    _strippedCanonicalFinalAnswer.length > 0
+      ? _strippedCanonicalFinalAnswer
       : (chosenBody ?? null);
   const certificateFields =
     (ai.certificateRequiredFields as Record<string, unknown> | undefined) ??
@@ -582,6 +598,9 @@ export async function buildPublicResponseForSession(
     // separate from authority.state (from publicationState column). pickEffectiveMode
     // uses modeState so that mode routing is not influenced by the column authority.
     modeState: _extractedCanonicalState,
+    // Task #2366: thread the user's original prompt so the assembler's
+    // Stage 3 repairNakedEstimates can suppress labeling of user-stated numbers.
+    userInputText: promptText || undefined,
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,

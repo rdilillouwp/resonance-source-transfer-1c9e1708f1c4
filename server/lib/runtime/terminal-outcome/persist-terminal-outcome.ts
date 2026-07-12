@@ -35,6 +35,7 @@ import {
 } from "@shared/terminal-outcome";
 import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
 import { SUBSTANCE_FLOOR_ADVISORY, SUBSTANCE_FLOOR_CERTIFIED } from "../output/publication-substance-policy";
+import { stripUserSourcedInferredLabels } from "../output/banned-language-filter";
 import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
 import { assertV1MirrorMatchesV2, assertSourceLabelInvariants } from "@shared/v2-output-authority";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
@@ -678,7 +679,16 @@ export async function persistTerminalOutcome(
   // could leak BLOCK_* markers through any of the title / summary /
   // cause fields or through the embedded mirror envelope.
   const _mtSanitizeInput = outcome.finalAnswer;
-  const finalAnswer = sanitizePublicOutput(outcome.finalAnswer);
+  // Task #2366 Bug D (defense-in-depth): sanitizePublicOutput strips BLOCK_*
+  // markers. stripUserSourcedInferredLabels then strips "inferred estimate:"
+  // labels ONLY from values the user explicitly stated — preserving model-
+  // estimate labels in canonical storage (certificates, exports, audit records).
+  // outcome.userInput is available here (sanitizedOutcome is built from outcome
+  // below at line ~758 and does not override userInput).
+  const finalAnswer = stripUserSourcedInferredLabels(
+    sanitizePublicOutput(outcome.finalAnswer),
+    outcome.userInput ?? undefined,
+  );
   if (process.env.MUTATION_TRACE === "1") {
     try {
       const { recordMutationTrace: _rmt, diffSectionHeaders: _dsh } = await import("../mutation-tracer");

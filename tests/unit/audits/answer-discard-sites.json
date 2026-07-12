@@ -84,20 +84,20 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1378
+      1388
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum. (Recorded lines reduced from [1374,1380] to [1378] — only the finalPublicAnswer:null literal at 1378 matches the scanner's assignment pattern; the neighboring withholdReason line assigns a named constant, not a null/\"\" literal, so it was never a second match.)"
+    "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum. (Recorded lines reduced from [1374,1380] to [1378] — only the finalPublicAnswer:null literal at 1378 matches the scanner's assignment pattern; the neighboring withholdReason line assigns a named constant, not a null/\"\" literal, so it was never a second match.) (Task #2366: line drifted 1378->1388; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1794
+      1804
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
-    "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer — it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required. (Line drifted from 1796 to 1794; re-verified against current source.)"
+    "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer — it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required. (Line drifted from 1796 to 1794; re-verified against current source.) (Task #2366: line drifted 1794->1804; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts",
@@ -197,11 +197,11 @@
   {
     "file": "server/lib/runtime/output/public-response-for-session.ts",
     "lines": [
-      611
+      630
     ],
     "authority": "diagnostic/telemetry response field — protocolOutput: null",
     "classification": "not-applicable (diagnostic telemetry, inert to delivered content)",
-    "justification": "Task #2322 sweep addition. This protocolOutput: null is part of an internal diagnostic/telemetry response shape, not the delivery path. Verified the only downstream consumer that reads a `protocolOutput` field from this module's output (confidence-resolution-layer.ts, line ~483) does so inside a baseline-tracer assertion, not the public delivery pipeline — nulling this field cannot suppress or replace a candidate body a user would otherwise receive. (Task #2335: line drifted 603->611; re-verified against current source.)"
+    "justification": "Task #2322 sweep addition. This protocolOutput: null is part of an internal diagnostic/telemetry response shape, not the delivery path. Verified the only downstream consumer that reads a `protocolOutput` field from this module's output (confidence-resolution-layer.ts, line ~483) does so inside a baseline-tracer assertion, not the public delivery pipeline — nulling this field cannot suppress or replace a candidate body a user would otherwise receive. (Task #2335: line drifted 603->611; re-verified against current source.) (Task #2366: line drifted 611->630; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
@@ -393,20 +393,20 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      998
+      1008
     ],
     "authority": "V1 finalPublicAnswer compatibility-mirror write — finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
-    "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1794)",
-    "justification": "Task #2322 broadened-detection sweep (ternary pattern). Per the inline Task #1255 §4 comment, this line writes the V1 finalPublicAnswer column as a read-only mirror of the already-computed V2 outcome.finalAnswer/finalAnswer value; the ternary only guards against mirroring an empty string as a non-null empty value. This does not make an independent discard decision — it propagates the already-authorized V2 outcome, matching the pattern already accepted for this file's line 1794 invariant-reroute mirror."
+    "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1804)",
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). Per the inline Task #1255 §4 comment, this line writes the V1 finalPublicAnswer column as a read-only mirror of the already-computed V2 outcome.finalAnswer/finalAnswer value; the ternary only guards against mirroring an empty string as a non-null empty value. This does not make an independent discard decision — it propagates the already-authorized V2 outcome, matching the pattern already accepted for this file's line 1804 invariant-reroute mirror. (Task #2366: line drifted 998->1008; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1096
+      1106
     ],
     "authority": "assertSourceLabelInvariants() call-site — local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
-    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary only selects which already-computed value (outcome.protocolOutput or outcome.standardOutput) to pass as the synthesizedOutput argument into assertSourceLabelInvariants(), a read-only validation helper (see fail-CLOSED comment above) that never persists. No field is discarded or written here."
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary only selects which already-computed value (outcome.protocolOutput or outcome.standardOutput) to pass as the synthesizedOutput argument into assertSourceLabelInvariants(), a read-only validation helper (see fail-CLOSED comment above) that never persists. No field is discarded or written here. (Task #2366: line drifted 1096->1106; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
