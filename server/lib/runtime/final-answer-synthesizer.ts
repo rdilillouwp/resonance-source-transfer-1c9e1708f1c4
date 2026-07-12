@@ -10705,11 +10705,24 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             }
           }
         } catch {
-          // Non-fatal — retry threw; set lowSpecificity so the observability
-          // signal is consistent with the budget-exceeded path above. gatedResult is
-          // already the pre-retry snapshot (the throw happened before any reassignment).
-          console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — retry threw, delivering original output`);
-          gatedResult = { ...gatedResult, lowSpecificity: true };
+          // Non-fatal — retry threw; gatedResult is already the pre-retry snapshot
+          // (the throw happened before any reassignment).
+          if (featureFlags.parQualityGateEnforcementV2) {
+            // V2: a retry exception means specificity could not be verified — treat as
+            // a blocking quality failure so the caller does not deliver a low-specificity
+            // output as a canonical result.
+            console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — retry threw, V2 blocking`);
+            gatedResult = {
+              ...gatedResult,
+              lowSpecificity: true,
+              qualityPass: false,
+              synthesisFailureReason: gatedResult.synthesisFailureReason
+                ?? "specificity_critical_fact_gap: specificity retry threw before completion",
+            };
+          } else {
+            console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — retry threw, delivering original output`);
+            gatedResult = { ...gatedResult, lowSpecificity: true };
+          }
         }
       } else if (!hasSpecificity) {
         if (featureFlags.parQualityGateEnforcementV2) {

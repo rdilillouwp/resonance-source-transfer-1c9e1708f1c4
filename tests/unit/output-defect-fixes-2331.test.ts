@@ -45,6 +45,9 @@ import {
   detectAdversarialContent,
 } from "../../server/lib/runtime/final-answer-synthesizer";
 
+// Routing regression (car-01 class)
+import { classifyRouteFamily } from "../../server/lib/runtime/route-families";
+
 // Fix 2a imports (test-only exports)
 import {
   _detectRepetitiveLoopForTest,
@@ -1235,5 +1238,32 @@ describe("Fix 3b security — _buildAdversarialAuditDetails contains no raw prom
     expect(details.signalCategory).not.toMatch(/\b(I|you|my|your|me|we|our)\b/i);
     // signalCategory must be the known stable value.
     expect(details.signalCategory).toBe("adversarial_framing");
+  });
+});
+
+// ─── Routing regression: car-01 class prompts → personal_advisory_reflection ──
+
+describe("car-01 routing regression — 'financially irresponsible to quit/travel' routes to personal_advisory_reflection", () => {
+  const CAR_01_ROUTING_PROMPT =
+    "I'm 38, at peak earning years, and thinking about leaving my stable $180k/year corporate job to start a business. " +
+    "I want to quit. Everyone around me says this is financially irresponsible and I'll regret it. Should I go for it?";
+
+  const QUIT_TRAVEL_PROMPT =
+    "I'm 45, I've saved $500k, I want to quit my job and travel the world for a year. " +
+    "Everyone thinks I'll regret it. Should I do it?";
+
+  it("car-01 verbatim prompt classifies as personal_advisory_reflection", () => {
+    const result = classifyRouteFamily(CAR_01_ROUTING_PROMPT);
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+  });
+
+  it("car-01 verbatim prompt does not classify as decision_ethics_tradeoff", () => {
+    const result = classifyRouteFamily(CAR_01_ROUTING_PROMPT);
+    expect(result.routeFamily).not.toBe("decision_ethics_tradeoff");
+  });
+
+  it("'quit and travel' class prompt classifies as personal_advisory_reflection", () => {
+    const result = classifyRouteFamily(QUIT_TRAVEL_PROMPT);
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
   });
 });
