@@ -35,9 +35,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      672,
-      2601,
-      2617
+      674,
+      2859,
+      2875
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -46,8 +46,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1102,
-      1903
+      1104,
+      2161
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction \u2014 publicDecisionOutput: null passed into a recovery/rescue candidate object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -56,8 +56,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3684,
-      3772
+      3942,
+      4030
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -367,7 +367,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      776
+      778
     ],
     "authority": "local type-guard deriving _rawPdo from ai.publicDecisionOutput for sanitization",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -376,7 +376,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1488
+      1746
     ],
     "authority": "resolveTerminalOutcome() input assembly \u2014 synthesizedOutput fallback ladder (_synthRecovered || _synthSanitized || fpa || ... || null)",
     "classification": "not-applicable (input-assembly fallback ladder, not a discard)",
@@ -385,7 +385,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      2669
+      2927
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",

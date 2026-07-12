@@ -352,3 +352,50 @@ export interface AdversarialInputAssessment {
   severity: "low" | "medium" | "high";
   phaseInstruction: string;
 }
+
+/**
+ * Task #2362 — Non-destructive synthesis recovery + shadow mode.
+ *
+ * Quality dimensions for a recovery candidate. Used by
+ * selectBestPublicationCandidate for lexicographic comparison.
+ * Higher values mean better quality for all dimensions except
+ * hardBlockerCount and unsupportedClaimCount (lower wins there).
+ */
+export interface CandidateQualityDimensions {
+  hardBlockerCount: number;
+  evidenceAlignmentRank: number;
+  groundingCoverage: number;
+  routeContractCoverage: number;
+  recommendationPreserved: number;
+  requiredCaveatasPreserved: number;
+  unsupportedClaimCount: number;
+  directAnswerPresence: number;
+  styleQuality: number;
+  bodyLength: number;
+}
+
+export interface IntegrityResult {
+  breach: boolean;
+  breachType: string | null;
+  breachDetail: string | null;
+  outputLen: number;
+  baselineLen: number;
+  passed: boolean;
+}
+
+export interface GroundingResult {
+  groundingCoverage: number;
+  evidenceAlignmentRank: number;
+}
+
+export interface RecoveryCandidate {
+  body: string;
+  source: string;
+  recoveryTrigger: "breach" | "proactive_near_breach";
+  integrity: IntegrityResult;
+  grounding: GroundingResult;
+  refusalDetected: boolean;
+  contaminationDetected: boolean;
+  hardBlockerCount: number;
+  qualityDimensions: CandidateQualityDimensions;
+}

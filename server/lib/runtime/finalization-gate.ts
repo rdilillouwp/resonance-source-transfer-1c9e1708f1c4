@@ -1,6 +1,8 @@
 import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
-import { isSynthesisRecoveryProactive, featureFlags } from "./feature-flags";
+import { isSynthesisRecoveryProactive, getSynthesisRecoveryMode, getSynthesisRecoveryShadowSampleRate, featureFlags } from "./feature-flags";
+import { selectBestPublicationCandidate, buildRecoveryQualityDimensions } from "./output/recovery-candidate-selector";
+import type { RecoveryCandidate } from "./types";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
 type _V2Env = { finalAnswer?: string | null; sourceAnswerType?: string | null; publicationState?: string | null } | null | undefined;
 const _readV2 = (ai: Record<string, unknown> | null | undefined, key: keyof Exclude<_V2Env, null | undefined>): string | null => {
@@ -1196,40 +1198,98 @@ export async function persistCanonicalTerminalState(
         // but is shorter than 2× the absolute minimum (near-breach zone), log the
         // proactive recovery eligibility so operators can monitor near-breach sessions.
         // The recovery ladder is re-invoked for near-breach outputs via the branch below.
-        const _isProactiveRecovery = !_integrityResult.breach
-          && isSynthesisRecoveryProactive()
+        // Task #2362 — Non-destructive synthesis recovery + shadow mode.
+        // Determine the effective recovery mode from SYNTHESIS_RECOVERY_PROACTIVE_MODE.
+        // See feature-flags.ts for the full precedence and backward-compatibility rules.
+        const _recoveryMode = getSynthesisRecoveryMode();
+        const _shadowSampleRate = getSynthesisRecoveryShadowSampleRate();
+        const _isNearBreach = !_integrityResult.breach
           && typeof _integrityResult.outputLen === "number"
           && _integrityResult.outputLen > 0
           && _integrityResult.outputLen < 2 * ABSOLUTE_MIN_CHARS;
+        const _isProactiveRecovery = _isNearBreach && _recoveryMode === "enforce";
+        const _isShadowRecovery = _isNearBreach
+          && !_isProactiveRecovery
+          && _recoveryMode === "shadow"
+          && _shadowSampleRate > 0
+          && Math.random() < _shadowSampleRate;
+
         if (_isProactiveRecovery) {
           console.info(
             `[SYNTHESIS-RECOVERY][PROACTIVE] session=${sessionId} ` +
             `near-breach output (len=${_integrityResult.outputLen}, threshold=${2 * ABSOLUTE_MIN_CHARS}): ` +
-            `SYNTHESIS_RECOVERY_PROACTIVE enabled — triggering recovery ladder proactively. pub=${v2Pub}`,
+            `mode=enforce — triggering recovery ladder proactively. pub=${v2Pub}`,
+          );
+        }
+        if (_isShadowRecovery) {
+          console.info(
+            `[SYNTHESIS-RECOVERY][SHADOW] session=${sessionId} ` +
+            `near-breach output (len=${_integrityResult.outputLen}, threshold=${2 * ABSOLUTE_MIN_CHARS}): ` +
+            `mode=shadow — running recovery without replacing incumbent. pub=${v2Pub}`,
           );
         }
 
-        if (_integrityResult.breach || _isProactiveRecovery) {
+        if (_integrityResult.breach || _isProactiveRecovery || _isShadowRecovery) {
           if (_integrityResult.breach) console.error(
             `[OUTPUT-INTEGRITY][RUNTIME][BREACH] session=${sessionId} ` +
             `BREACH_OUTPUT_COLLAPSE detected — invoking synthesis recovery ladder before downgrade. ` +
             `pub=${v2Pub} outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
             `detail: ${_integrityResult.breachDetail}`,
           );
-          // ── Task #1358: SYNTHESIS RECOVERY LADDER ───────────────────────
-          // Before downgrading to withheld, attempt to recover a usable body
-          // from alternative content sources (standardOutput, publicDecisionOutput).
-          // If a source passes the integrity gate, persist it and keep the
-          // current publication state. If all steps are exhausted, downgrade.
+          // ── Task #1358 / #2362: SYNTHESIS RECOVERY LADDER ───────────────
+          // Before downgrading to withheld, attempt to recover a usable body.
+          // Task #2362 adds non-destructive selection: the recovery result is
+          // compared to the incumbent via selectBestPublicationCandidate, and
+          // only replaces the incumbent if it strictly beats it. Proactive-path
+          // exhaustion retains the incumbent — it does NOT withhold.
           //
           // Dynamic imports: synthesis-recovery-ladder and final-answer-synthesizer
-          // are loaded on-demand here (breach path only) to keep finalization-gate.ts
-          // lean at module-load time — they pull in large AI SDK modules that would
-          // otherwise inflate import time for all callers of this gate.
+          // are loaded on-demand (breach/proactive path only) to keep the module
+          // lean at module-load time.
           const { runSynthesisRecoveryLadder, RECOVERY_SYSTEM_PROMPT } = await import(
             "./output/synthesis-recovery-ladder"
           );
           const { callSynthesisForRecovery } = await import("./final-answer-synthesizer");
+
+          // Task #2362 — Capture incumbent before recovery starts.
+          const _incumbentBodyForRecovery = _synthSanitized || fpa
+            || (_stdIsSubstantive ? _stdSanitized : null)
+            || (_pdoOnlySubstantive ? _pdoSanitized : null)
+            || _auditLogRescueBody || "";
+          const _incumbentCandidate: RecoveryCandidate = {
+            body: _incumbentBodyForRecovery,
+            source: "incumbent",
+            recoveryTrigger: _integrityResult.breach ? "breach" : "proactive_near_breach",
+            integrity: {
+              breach: _integrityResult.breach,
+              breachType: _integrityResult.breachType,
+              breachDetail: _integrityResult.breachDetail,
+              outputLen: _integrityResult.outputLen,
+              baselineLen: _integrityResult.baselineLen,
+              passed: _integrityResult.passed,
+            },
+            grounding: {
+              groundingCoverage: 0,
+              evidenceAlignmentRank: ai.evidenceAlignmentPrePublicationVerdict === "valid_alignment" ? 1 : 0,
+            },
+            refusalDetected: false,
+            contaminationDetected: false,
+            hardBlockerCount: _integrityResult.breach ? 1 : 0,
+            qualityDimensions: buildRecoveryQualityDimensions({
+              body: _incumbentBodyForRecovery,
+              integrityPassed: !_integrityResult.breach,
+              evidenceAlignmentRank: ai.evidenceAlignmentPrePublicationVerdict === "valid_alignment" ? 1 : 0,
+              groundingCoverage: 0,
+              unsupportedClaimCount: 0,
+            }),
+          };
+
+          // Task #2362 — Generation fencing: capture generation before recovery starts.
+          // If the session advances to a new generation (hard restart) before the
+          // recovery result is written, the stale candidate is discarded.
+          const _capturedGeneration = typeof ai.routeExecutionGeneration === "number"
+            ? ai.routeExecutionGeneration : 0;
+
           const _recoveryResult = await runSynthesisRecoveryLadder({
             sessionId,
             primaryBody: _synthBodyForGate,
@@ -1260,170 +1320,368 @@ export async function persistCanonicalTerminalState(
               ?? (ai.domainFamily as string | null)
               ?? null,
           });
-          if (_recoveryResult.recovered && _recoveryResult.recoveredBody) {
-            console.info(
-              `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
-              `recovery SUCCEEDED via ${_recoveryResult.recoveredSource} — ` +
-              `bodyLen=${_recoveryResult.recoveredBody.length} keeping pub=${v2Pub}`,
-            );
-            // Task #1431: capture recovered body so the resolver call below
-            // uses the substantive recovered output instead of the collapsed
-            // pre-recovery _synthSanitized body. Without this, the resolver
-            // passes the old body to persistTerminalOutcome, causing
-            // checkPublicationStateInvariants to fire CERTIFIED_OUTPUT_COLLAPSE
-            // on the stale length and downgrade certified → failed.
-            _synthRecovered = _recoveryResult.recoveredBody;
-            // Persist recovered body so the resolver uses it.
-            await storage.updateSessionSynthesizedOutput(sessionId, _recoveryResult.recoveredBody).catch((e: unknown) => console.error(
-              `[OUTPUT-INTEGRITY][RECOVERY-WRITE-FAILED] session=${sessionId}: ` +
-              `recovered body write failed — session will finalize with original collapsed output. Error:`,
-              e instanceof Error ? e.message : String(e),
-            ));
-            storage.updateSessionAdaptiveIntelligence(sessionId, {
-              breachOutputCollapse: true,
-              breachOutputCollapseAt: new Date().toISOString(),
-              breachOutputCollapseDetail: _integrityResult.breachDetail,
-              breachOutputCollapseOutputLen: _integrityResult.outputLen,
-              breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
-              outputIntegrityPassed: true,
-              outputIntegrityBreaches: [_integrityResult.breachDetail],
-              recoveryAttempted: true,
-              recoverySucceeded: true,
-              recoverySource: _recoveryResult.recoveredSource,
-              recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
-            }).catch((e: unknown) => console.warn(
-              `[OUTPUT-INTEGRITY][RECOVERY-STAMP-FAILED] session=${sessionId}: recovery success AI stamp failed:`,
-              e instanceof Error ? e.message : String(e),
-            ));
-            // ── Task #2231 (R6): stamp salvaged completions "recovered" ──────
-            // Canonical event for the ladder's own success, PLUS a compat row
-            // using the finalization_rescue_completed action name that the
-            // session-receipt matcher (terminal-truth-snapshot, `.includes`
-            // match) already recognizes — so ladder-salvaged sessions are
-            // stamped "recovered" on the receipt immediately, without waiting
-            // for a matcher extension. `emittedBy` distinguishes these rows
-            // from real finalization-rescue sweeper rows.
-            const _r6Details = {
-              source: `synthesis_recovery_ladder:${_recoveryResult.recoveredSource}`,
-              emittedBy: "synthesis-recovery-ladder",
-              recoveredBodyLen: _recoveryResult.recoveredBody.length,
-              ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
-              publicationState: v2Pub,
-            };
-            await storage.createAuditLog({
-              sessionId,
-              action: "synthesis_recovery_completed",
-              details: _r6Details,
-            }).catch((e: unknown) => console.warn(
-              `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: synthesis_recovery_completed write failed:`,
-              e instanceof Error ? e.message : String(e),
-            ));
-            await storage.createAuditLog({
-              sessionId,
-              action: "finalization_rescue_completed",
-              details: _r6Details,
-            }).catch((e: unknown) => console.warn(
-              `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: finalization_rescue_completed compat row write failed:`,
-              e instanceof Error ? e.message : String(e),
-            ));
-            // ── Task #2310: grounding guard on recovery success path ─────────
-            // The recovery ladder can succeed while v2Pub is still "certified".
-            // The normal finalization path gates certified through
-            // resolveCanonicalPublication → isCertificationForbidden, which
-            // checks epistemic grounding. The recovery path skips that gate.
-            // Guard: if grounding did not run or failed, cap certified → advisory.
-            // Only the publication state label is changed; the recovered body is
-            // kept intact so the user still receives a substantive response.
-            if (v2Pub === "certified") {
-              const _recovGroundingPassed = (ai.epistemicGrounding as { epistemicGroundingPassed?: boolean } | undefined)?.epistemicGroundingPassed;
-              if (_recovGroundingPassed !== true) {
-                console.info(
-                  `[RECOVERY-GROUNDING-GUARD] session=${sessionId} recovery succeeded but ` +
-                  `epistemicGroundingPassed=${_recovGroundingPassed} — demoting certified → advisory`,
+
+          // Task #2362 — Generation fencing: check for generation advancement.
+          // Non-breach paths only (breach always proceeds — the session has a real problem).
+          let _generationFenced = false;
+          if (!_integrityResult.breach) {
+            try {
+              const _freshSession = await storage.getSession(sessionId).catch(() => null);
+              const _freshAi = (_freshSession?.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+              const _currentGeneration = typeof _freshAi.routeExecutionGeneration === "number"
+                ? _freshAi.routeExecutionGeneration : 0;
+              if (_currentGeneration > _capturedGeneration) {
+                _generationFenced = true;
+                console.warn(
+                  `[SYNTHESIS-RECOVERY][GENERATION-FENCE] session=${sessionId} ` +
+                  `generation advanced ${_capturedGeneration}→${_currentGeneration} during recovery. ` +
+                  `Stale candidate discarded. Incumbent retained.`,
                 );
-                v2Pub = "advisory";
-                _recoveryGroundingDemotedReasonCode = "ADVISORY_TRUST_DEGRADED";
-                await storage.createAuditLog({
+                void storage.createAuditLog({
                   sessionId,
-                  action: "recovery_path_cert_demoted_to_advisory",
+                  action: "stale_generation_result_discarded",
                   details: {
-                    reason: "grounding_not_passed",
-                    epistemicGroundingPassed: _recovGroundingPassed,
+                    capturedGeneration: _capturedGeneration,
+                    currentGeneration: _currentGeneration,
+                    recoveryMode: _recoveryMode,
+                    incumbentRetained: true,
                   },
                 }).catch((e: unknown) => console.warn(
-                  `[RECOVERY-GROUNDING-GUARD] session=${sessionId}: ` +
-                  `recovery_path_cert_demoted_to_advisory audit log write failed (non-blocking):`,
+                  `[GENERATION-FENCE] audit write failed (session ${sessionId}):`,
+                  e instanceof Error ? e.message : String(e),
+                ));
+              }
+            } catch (_genErr) {
+              console.warn(
+                `[SYNTHESIS-RECOVERY][GENERATION-FENCE] session=${sessionId}: ` +
+                `generation check failed (non-blocking):`,
+                _genErr instanceof Error ? _genErr.message : String(_genErr),
+              );
+            }
+          }
+
+          if (_recoveryResult.recovered && _recoveryResult.recoveredBody && !_generationFenced) {
+            if (_integrityResult.breach) {
+              // ── BREACH PATH: existing behavior (recoveryTrigger = "breach") ──────
+              // Breach markers ONLY written here — never on proactive paths.
+              console.info(
+                `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
+                `recovery SUCCEEDED via ${_recoveryResult.recoveredSource} — ` +
+                `bodyLen=${_recoveryResult.recoveredBody.length} keeping pub=${v2Pub}`,
+              );
+              // Task #1431: capture recovered body so the resolver call below uses it.
+              _synthRecovered = _recoveryResult.recoveredBody;
+              await storage.updateSessionSynthesizedOutput(sessionId, _recoveryResult.recoveredBody).catch((e: unknown) => console.error(
+                `[OUTPUT-INTEGRITY][RECOVERY-WRITE-FAILED] session=${sessionId}: ` +
+                `recovered body write failed — session will finalize with original collapsed output. Error:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+              // Task #2362 (defect 1 fix): breach markers ONLY on actual breach path.
+              storage.updateSessionAdaptiveIntelligence(sessionId, {
+                breachOutputCollapse: true,
+                breachOutputCollapseAt: new Date().toISOString(),
+                breachOutputCollapseDetail: _integrityResult.breachDetail,
+                breachOutputCollapseOutputLen: _integrityResult.outputLen,
+                breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
+                outputIntegrityPassed: true,
+                outputIntegrityBreaches: [_integrityResult.breachDetail],
+                recoveryAttempted: true,
+                recoverySucceeded: true,
+                recoverySource: _recoveryResult.recoveredSource,
+                recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+                recoveryTrigger: "breach",
+              }).catch((e: unknown) => console.warn(
+                `[OUTPUT-INTEGRITY][RECOVERY-STAMP-FAILED] session=${sessionId}: recovery success AI stamp failed:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+              // ── Task #2231 (R6): stamp salvaged completions "recovered" ──────
+              const _r6Details = {
+                source: `synthesis_recovery_ladder:${_recoveryResult.recoveredSource}`,
+                emittedBy: "synthesis-recovery-ladder",
+                recoveredBodyLen: _recoveryResult.recoveredBody.length,
+                ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
+                publicationState: v2Pub,
+              };
+              await storage.createAuditLog({
+                sessionId,
+                action: "synthesis_recovery_completed",
+                details: _r6Details,
+              }).catch((e: unknown) => console.warn(
+                `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: synthesis_recovery_completed write failed:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+              await storage.createAuditLog({
+                sessionId,
+                action: "finalization_rescue_completed",
+                details: _r6Details,
+              }).catch((e: unknown) => console.warn(
+                `[OUTPUT-INTEGRITY][RECOVERY-AUDIT-FAILED] session=${sessionId}: finalization_rescue_completed compat row write failed:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+              // ── Task #2310: grounding guard on recovery success path ─────────
+              if (v2Pub === "certified") {
+                const _recovGroundingPassed = (ai.epistemicGrounding as { epistemicGroundingPassed?: boolean } | undefined)?.epistemicGroundingPassed;
+                if (_recovGroundingPassed !== true) {
+                  console.info(
+                    `[RECOVERY-GROUNDING-GUARD] session=${sessionId} recovery succeeded but ` +
+                    `epistemicGroundingPassed=${_recovGroundingPassed} — demoting certified → advisory`,
+                  );
+                  v2Pub = "advisory";
+                  _recoveryGroundingDemotedReasonCode = "ADVISORY_TRUST_DEGRADED";
+                  await storage.createAuditLog({
+                    sessionId,
+                    action: "recovery_path_cert_demoted_to_advisory",
+                    details: {
+                      reason: "grounding_not_passed",
+                      epistemicGroundingPassed: _recovGroundingPassed,
+                    },
+                  }).catch((e: unknown) => console.warn(
+                    `[RECOVERY-GROUNDING-GUARD] session=${sessionId}: ` +
+                    `recovery_path_cert_demoted_to_advisory audit log write failed (non-blocking):`,
+                    e instanceof Error ? e.message : String(e),
+                  ));
+                }
+              }
+              // ── END Task #2310 ───────────────────────────────────────────────
+            } else if (_isShadowRecovery) {
+              // ── SHADOW PATH: preserve incumbent unconditionally ───────────────
+              // Run deterministic checks on candidate for operator observability.
+              // Do NOT replace incumbent. Do NOT set breach markers.
+              const _shadowCandidateBody = _recoveryResult.recoveredBody;
+              const _shadowRefusal = detectRefusal(_shadowCandidateBody);
+              const _shadowContaminated = containsNonDeliverableArtifact(_shadowCandidateBody) !== null;
+              const _shadowCandidate: RecoveryCandidate = {
+                body: _shadowCandidateBody,
+                source: _recoveryResult.recoveredSource ?? "unknown",
+                recoveryTrigger: "proactive_near_breach",
+                integrity: {
+                  breach: false,
+                  breachType: null,
+                  breachDetail: null,
+                  outputLen: _shadowCandidateBody.length,
+                  baselineLen: _integrityResult.baselineLen,
+                  passed: true,
+                },
+                grounding: { groundingCoverage: 0, evidenceAlignmentRank: 0 },
+                refusalDetected: _shadowRefusal.isRefusal,
+                contaminationDetected: _shadowContaminated,
+                hardBlockerCount: 0,
+                qualityDimensions: buildRecoveryQualityDimensions({
+                  body: _shadowCandidateBody,
+                  integrityPassed: true,
+                  evidenceAlignmentRank: 0,
+                  groundingCoverage: 0,
+                  unsupportedClaimCount: 0,
+                }),
+              };
+              const _shadowSelection = selectBestPublicationCandidate(_incumbentCandidate, _shadowCandidate);
+              const _incHash = _incumbentCandidate.body.length.toString(16);
+              const _cndHash = _shadowCandidateBody.length.toString(16);
+              void storage.createAuditLog({
+                sessionId,
+                action: "proactive_recovery_shadow_comparison",
+                details: {
+                  proactiveRecoveryAttempted: true,
+                  proactiveRecoveryIncumbentHash: _incHash,
+                  proactiveRecoveryCandidateHash: _cndHash,
+                  proactiveRecoveryWinner: "not_published",
+                  proactiveRecoveryMode: "shadow",
+                  proactiveRecoverySelectionReasons: _shadowSelection.selectionReasons,
+                  shadowWouldHaveSelected: _shadowSelection.winnerTag,
+                  ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
+                  candidateBodyLen: _shadowCandidateBody.length,
+                  incumbentBodyLen: _incumbentCandidate.body.length,
+                  candidateRefusalDetected: _shadowCandidate.refusalDetected,
+                  candidateContaminationDetected: _shadowCandidate.contaminationDetected,
+                },
+              }).catch((e: unknown) => console.warn(
+                `[SYNTHESIS-RECOVERY][SHADOW-AUDIT-FAILED] session=${sessionId}:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+              void storage.updateSessionAdaptiveIntelligence(sessionId, {
+                proactiveRecoveryAttempted: true,
+                proactiveRecoveryIncumbentHash: _incHash,
+                proactiveRecoveryCandidateHash: _cndHash,
+                proactiveRecoveryWinner: "not_published",
+                proactiveRecoverySelectionReasons: _shadowSelection.selectionReasons,
+                proactiveRecoveryMode: "shadow",
+              }).catch((e: unknown) => console.warn(
+                `[SYNTHESIS-RECOVERY][SHADOW-STAMP-FAILED] session=${sessionId}:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+              console.info(
+                `[SYNTHESIS-RECOVERY][SHADOW] session=${sessionId} shadow comparison complete — ` +
+                `incumbent preserved. shadowWouldHaveSelected=${_shadowSelection.winnerTag}`,
+              );
+            } else {
+              // ── PROACTIVE ENFORCE PATH (recoveryTrigger = "proactive_near_breach") ──
+              // Task #2362 (defect 1 fix): NO breach markers ever written on this path.
+              // Task #2362: compare candidate with incumbent via selectBestPublicationCandidate.
+              const _proactiveCandidateBody = _recoveryResult.recoveredBody;
+              const _proactiveRefusal = detectRefusal(_proactiveCandidateBody);
+              const _proactiveContaminated = containsNonDeliverableArtifact(_proactiveCandidateBody) !== null;
+              const _proactiveCandidate: RecoveryCandidate = {
+                body: _proactiveCandidateBody,
+                source: _recoveryResult.recoveredSource ?? "unknown",
+                recoveryTrigger: "proactive_near_breach",
+                integrity: {
+                  breach: false,
+                  breachType: null,
+                  breachDetail: null,
+                  outputLen: _proactiveCandidateBody.length,
+                  baselineLen: _integrityResult.baselineLen,
+                  passed: true,
+                },
+                grounding: { groundingCoverage: 0, evidenceAlignmentRank: 0 },
+                refusalDetected: _proactiveRefusal.isRefusal,
+                contaminationDetected: _proactiveContaminated,
+                hardBlockerCount: 0,
+                qualityDimensions: buildRecoveryQualityDimensions({
+                  body: _proactiveCandidateBody,
+                  integrityPassed: true,
+                  evidenceAlignmentRank: 0,
+                  groundingCoverage: 0,
+                  unsupportedClaimCount: 0,
+                }),
+              };
+              const _proactiveSelection = selectBestPublicationCandidate(_incumbentCandidate, _proactiveCandidate);
+              const _incHashP = _incumbentCandidate.body.length.toString(16);
+              const _cndHashP = _proactiveCandidateBody.length.toString(16);
+              if (_proactiveSelection.winnerTag === "candidate") {
+                console.info(
+                  `[SYNTHESIS-RECOVERY][PROACTIVE] session=${sessionId} ` +
+                  `candidate SELECTED (${_proactiveSelection.reason}) — replacing incumbent. ` +
+                  `candidateLen=${_proactiveCandidateBody.length} incumbentLen=${_incumbentCandidate.body.length}`,
+                );
+                _synthRecovered = _proactiveCandidateBody;
+                await storage.updateSessionSynthesizedOutput(sessionId, _proactiveCandidateBody).catch((e: unknown) => console.error(
+                  `[SYNTHESIS-RECOVERY][PROACTIVE-WRITE-FAILED] session=${sessionId}: proactive recovered body write failed. Error:`,
+                  e instanceof Error ? e.message : String(e),
+                ));
+                void storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  recoveryAttempted: true,
+                  recoverySucceeded: true,
+                  recoverySource: _recoveryResult.recoveredSource,
+                  recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+                  recoveryTrigger: "proactive_near_breach",
+                  proactiveRecoveryAttempted: true,
+                  proactiveRecoveryIncumbentHash: _incHashP,
+                  proactiveRecoveryCandidateHash: _cndHashP,
+                  proactiveRecoveryWinner: "candidate",
+                  proactiveRecoverySelectionReasons: _proactiveSelection.selectionReasons,
+                  proactiveRecoveryMode: "enforce",
+                }).catch((e: unknown) => console.warn(
+                  `[SYNTHESIS-RECOVERY][PROACTIVE-STAMP-FAILED] session=${sessionId}:`,
+                  e instanceof Error ? e.message : String(e),
+                ));
+              } else {
+                console.info(
+                  `[SYNTHESIS-RECOVERY][PROACTIVE] session=${sessionId} ` +
+                  `incumbent RETAINED (${_proactiveSelection.reason}) — candidate did not strictly beat incumbent.`,
+                );
+                void storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  recoveryAttempted: true,
+                  recoverySucceeded: false,
+                  recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+                  recoveryTrigger: "proactive_near_breach",
+                  proactiveRecoveryAttempted: true,
+                  proactiveRecoveryIncumbentHash: _incHashP,
+                  proactiveRecoveryCandidateHash: _cndHashP,
+                  proactiveRecoveryWinner: "incumbent",
+                  proactiveRecoverySelectionReasons: _proactiveSelection.selectionReasons,
+                  proactiveRecoveryMode: "enforce",
+                }).catch((e: unknown) => console.warn(
+                  `[SYNTHESIS-RECOVERY][PROACTIVE-RETAIN-STAMP-FAILED] session=${sessionId}:`,
                   e instanceof Error ? e.message : String(e),
                 ));
               }
             }
-            // ── END Task #2310 ───────────────────────────────────────────────
-          } else {
-            console.error(
-              `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
-              `recovery EXHAUSTED after ${_recoveryResult.ladderStepsAttempted.length} step(s) — ` +
-              `downgrading ${v2Pub} → withheld (NON-PROMOTABLE). detail: ${_recoveryResult.detail}`,
-            );
-            // H-6: Set primary in-memory breach markers BEFORE any persistence.
-            // These in-memory values gate all subsequent downstream decisions
-            // (forcedTerminalWithhold, resolveTerminalOutcome). Setting them first ensures
-            // the breach state is applied even if any persistence write below fails.
-            v2Pub = "withheld";
-            _breachCollapseNonPromotable = true;
-
-            // H-6: Write durable primary breach marker to audit_logs FIRST — before the AI
-            // blob write. audit_logs is a separate table from adaptive_intelligence JSONB, so
-            // breach state is durably recorded even if the AI blob write subsequently throws.
-            // Non-retryable: if the primary marker write fails, re-throw immediately so the
-            // finalization pipeline fails loud rather than silently proceeding.
-            const _breachCollapseAt = new Date().toISOString();
-            try {
-              await storage.createAuditLog({
-                sessionId,
-                action: "breach_output_collapse",
-                details: {
-                  breachDetail: _integrityResult.breachDetail,
-                  downgradedFrom: v2Pub,
-                  outputLen: _integrityResult.outputLen,
-                  baselineLen: _integrityResult.baselineLen,
-                  ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
-                  recoveryExhaustionDetail: _recoveryResult.detail,
-                  nonPromotable: true,
-                  persistedAt: _breachCollapseAt,
-                },
-              });
-            } catch (e: unknown) {
-              throw new Error(
-                `[OUTPUT-INTEGRITY][BREACH-AUDIT-FAILED] session=${sessionId}: ` +
-                `primary breach marker write to audit_logs failed — cannot proceed. ` +
-                `Original error: ${e instanceof Error ? e.message : String(e)}`
+          } else if (!_recoveryResult.recovered) {
+            // Recovery ladder exhausted. Branch strictly on whether this was a real breach.
+            if (_integrityResult.breach) {
+              // ── BREACH EXHAUSTION: downgrade to withheld ───────────────────────
+              console.error(
+                `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
+                `recovery EXHAUSTED after ${_recoveryResult.ladderStepsAttempted.length} step(s) — ` +
+                `downgrading ${v2Pub} → withheld (NON-PROMOTABLE). detail: ${_recoveryResult.detail}`,
               );
-            }
+              // H-6: Set primary in-memory breach markers BEFORE any persistence.
+              v2Pub = "withheld";
+              _breachCollapseNonPromotable = true;
 
-            // Secondary AI blob write — best-effort after primary marker is durable.
-            // If this throws, the primary audit log marker is already persisted.
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              breachOutputCollapse: true,
-              breachOutputCollapseAt: _breachCollapseAt,
-              breachOutputCollapseDetail: _integrityResult.breachDetail,
-              breachOutputCollapseDowngradedFrom: "withheld",
-              breachOutputCollapseOutputLen: _integrityResult.outputLen,
-              breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
-              outputIntegrityPassed: false,
-              outputIntegrityBreaches: [_integrityResult.breachDetail],
-              recoveryAttempted: true,
-              recoverySucceeded: false,
-              synthesisRecoveryLadderExhausted: true,
-              recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
-              recoveryExhaustionDetail: _recoveryResult.detail,
-              breachCollapseNonPromotable: true,
-            }).catch((e: unknown) => console.error(
-              `[OUTPUT-INTEGRITY][BREACH-AI-BLOB-FAILED] session=${sessionId}: ` +
-              `secondary AI blob breach marker failed (primary audit log marker is durable). ` +
-              `Error: ${e instanceof Error ? e.message : String(e)}`
-            ));
+              const _breachCollapseAt = new Date().toISOString();
+              try {
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "breach_output_collapse",
+                  details: {
+                    breachDetail: _integrityResult.breachDetail,
+                    downgradedFrom: v2Pub,
+                    outputLen: _integrityResult.outputLen,
+                    baselineLen: _integrityResult.baselineLen,
+                    ladderStepsAttempted: _recoveryResult.ladderStepsAttempted,
+                    recoveryExhaustionDetail: _recoveryResult.detail,
+                    nonPromotable: true,
+                    persistedAt: _breachCollapseAt,
+                  },
+                });
+              } catch (e: unknown) {
+                throw new Error(
+                  `[OUTPUT-INTEGRITY][BREACH-AUDIT-FAILED] session=${sessionId}: ` +
+                  `primary breach marker write to audit_logs failed — cannot proceed. ` +
+                  `Original error: ${e instanceof Error ? e.message : String(e)}`
+                );
+              }
+
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                breachOutputCollapse: true,
+                breachOutputCollapseAt: _breachCollapseAt,
+                breachOutputCollapseDetail: _integrityResult.breachDetail,
+                breachOutputCollapseDowngradedFrom: "withheld",
+                breachOutputCollapseOutputLen: _integrityResult.outputLen,
+                breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
+                outputIntegrityPassed: false,
+                outputIntegrityBreaches: [_integrityResult.breachDetail],
+                recoveryAttempted: true,
+                recoverySucceeded: false,
+                synthesisRecoveryLadderExhausted: true,
+                recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+                recoveryExhaustionDetail: _recoveryResult.detail,
+                breachCollapseNonPromotable: true,
+                recoveryTrigger: "breach",
+              }).catch((e: unknown) => console.error(
+                `[OUTPUT-INTEGRITY][BREACH-AI-BLOB-FAILED] session=${sessionId}: ` +
+                `secondary AI blob breach marker failed (primary audit log marker is durable). ` +
+                `Error: ${e instanceof Error ? e.message : String(e)}`
+              ));
+            } else {
+              // ── PROACTIVE EXHAUSTION: retain incumbent. DO NOT withhold. ──────
+              // Task #2362 (defect 2 fix): the valid, non-breaching incumbent is
+              // kept. No breachOutputCollapse. No _breachCollapseNonPromotable.
+              // No v2Pub downgrade. Only proactive recovery metadata is written.
+              console.info(
+                `[SYNTHESIS-RECOVERY][PROACTIVE] session=${sessionId} ` +
+                `proactive recovery EXHAUSTED after ${_recoveryResult.ladderStepsAttempted.length} step(s) — ` +
+                `incumbent RETAINED (no withhold, no breach markers). mode=${_recoveryMode}`,
+              );
+              void storage.updateSessionAdaptiveIntelligence(sessionId, {
+                recoveryAttempted: true,
+                recoverySucceeded: false,
+                synthesisRecoveryLadderExhausted: true,
+                recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+                recoveryExhaustionDetail: _recoveryResult.detail,
+                recoveryTrigger: "proactive_near_breach",
+                proactiveRecoveryAttempted: true,
+                proactiveRecoveryWinner: "incumbent",
+                proactiveRecoverySelectionReasons: ["recovery_exhausted_no_winning_candidate"],
+                proactiveRecoveryMode: _recoveryMode,
+              }).catch((e: unknown) => console.warn(
+                `[SYNTHESIS-RECOVERY][PROACTIVE-EXHAUST-STAMP-FAILED] session=${sessionId}:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+            }
           }
-          // ── END Task #1358: SYNTHESIS RECOVERY LADDER ───────────────────
+          // ── END Task #1358 / #2362: SYNTHESIS RECOVERY LADDER ───────────
         } else {
           console.info(
             `[OUTPUT-INTEGRITY][RUNTIME] session=${sessionId} gate passed — ` +

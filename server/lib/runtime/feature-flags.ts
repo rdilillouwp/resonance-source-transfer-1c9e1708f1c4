@@ -742,12 +742,84 @@ export const benchKillSwitches = {
  *
  * Kill switch: SYNTHESIS_RECOVERY_PROACTIVE=0 (or unset) keeps existing
  * breach-only behavior. Enable with SYNTHESIS_RECOVERY_PROACTIVE=1.
+ *
+ * @deprecated Use getSynthesisRecoveryMode() instead. This function is
+ * preserved for backward-compatibility call sites while the migration to
+ * the mode-aware API completes.
  */
 export function isSynthesisRecoveryProactive(): boolean {
   return flag("SYNTHESIS_RECOVERY_PROACTIVE", false);
 }
 
+/**
+ * Task #2362 — Non-destructive synthesis recovery + shadow mode.
+ *
+ * Returns the effective proactive recovery mode. Three values:
+ *   "off"     — proactive recovery disabled (breach-only path still runs).
+ *   "shadow"  — recovery ladder runs but incumbent is always preserved;
+ *               result logged for operator analysis (costs a synthesis call).
+ *   "enforce" — recovery ladder runs and best candidate is selected via
+ *               selectBestPublicationCandidate (lexicographic comparison).
+ *
+ * Precedence (backward-compatible):
+ *   1. SYNTHESIS_RECOVERY_PROACTIVE_MODE set to valid value → that value governs.
+ *   2. SYNTHESIS_RECOVERY_PROACTIVE_MODE absent/invalid AND
+ *      SYNTHESIS_RECOVERY_PROACTIVE=1 → "enforce" (preserves existing operator intent).
+ *   3. Neither set → "off".
+ *   4. Invalid SYNTHESIS_RECOVERY_PROACTIVE_MODE → fail closed to "off",
+ *      emit operator-visible configuration warning once at startup.
+ */
+export type SynthesisRecoveryProactiveMode = "off" | "shadow" | "enforce";
+
+let _synthRecoveryModeWarningEmitted = false;
+
+export function getSynthesisRecoveryMode(): SynthesisRecoveryProactiveMode {
+  const rawMode = process.env.SYNTHESIS_RECOVERY_PROACTIVE_MODE;
+  const VALID_MODES: SynthesisRecoveryProactiveMode[] = ["off", "shadow", "enforce"];
+
+  if (rawMode !== undefined && rawMode !== "") {
+    if ((VALID_MODES as string[]).includes(rawMode)) {
+      return rawMode as SynthesisRecoveryProactiveMode;
+    }
+    if (!_synthRecoveryModeWarningEmitted) {
+      _synthRecoveryModeWarningEmitted = true;
+      console.warn(
+        `[OPERATOR-CONFIG][SYNTHESIS-RECOVERY] SYNTHESIS_RECOVERY_PROACTIVE_MODE="${rawMode}" ` +
+        `is not a valid value (expected: off | shadow | enforce). ` +
+        `Failing closed to "off". Set a valid value to enable proactive recovery.`,
+      );
+    }
+    return "off";
+  }
+
+  if (flag("SYNTHESIS_RECOVERY_PROACTIVE", false)) {
+    return "enforce";
+  }
+
+  return "off";
+}
+
+/**
+ * Task #2362 — Shadow sample rate for proactive recovery.
+ *
+ * When SYNTHESIS_RECOVERY_PROACTIVE_MODE=shadow, only sessions whose
+ * Math.random() < sample_rate will trigger the recovery ladder.
+ * This limits the cost of shadow mode to a configurable fraction of
+ * near-breach sessions.
+ *
+ * Defaults to 0.0 (no sessions sampled). Set to 1.0 to sample all sessions.
+ * Out-of-range or non-numeric values fall back to 0.0.
+ */
+export function getSynthesisRecoveryShadowSampleRate(): number {
+  const raw = process.env.SYNTHESIS_RECOVERY_PROACTIVE_SHADOW_SAMPLE_RATE;
+  if (!raw) return 0.0;
+  const parsed = parseFloat(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return 0.0;
+  return parsed;
+}
+
 /** Test-only: reset cached flag values so env changes are re-read. */
 export function __resetFeatureFlagCacheForTests(): void {
   cache.clear();
+  _synthRecoveryModeWarningEmitted = false;
 }

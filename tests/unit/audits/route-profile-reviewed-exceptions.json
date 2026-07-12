@@ -262,7 +262,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 476,
+    "line": 478,
     "column": 48,
     "name": "routeProfile",
     "context": "if (_positiveOutcome && !_guardSession.routeProfile) {",
@@ -271,7 +271,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 789,
+    "line": 791,
     "column": 19,
     "name": "routeProfile",
     "context": "? (ai.routeProfile as string)",
@@ -280,7 +280,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 934,
+    "line": 936,
     "column": 28,
     "name": "routeProfile",
     "context": "?? (ai.routeProfile as string | null)",
@@ -289,7 +289,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 3822,
+    "line": 4080,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",

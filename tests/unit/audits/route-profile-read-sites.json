@@ -2745,7 +2745,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 408,
+    "line": 410,
     "column": 43,
     "name": "routeProfile",
     "bucket": "display",
@@ -2753,7 +2753,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 452,
+    "line": 454,
     "column": 41,
     "name": "routeProfile",
     "bucket": "display",
@@ -2761,7 +2761,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 476,
+    "line": 478,
     "column": 48,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2769,7 +2769,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 534,
+    "line": 536,
     "column": 45,
     "name": "routeProfile",
     "bucket": "display",
@@ -2777,7 +2777,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 789,
+    "line": 791,
     "column": 19,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2785,7 +2785,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 934,
+    "line": 936,
     "column": 28,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2793,7 +2793,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 3822,
+    "line": 4080,
     "column": 39,
     "name": "routeProfile",
     "bucket": "unguarded",
