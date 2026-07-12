@@ -711,7 +711,7 @@ async function gateOneOutput(
     (typeof routeFamily === "string" && routeFamily.includes("personal_advisory"));
 
   if (isPersonalAdvisory) {
-    const structureResult = checkPersonalAdvisoryStructure(workingOutput, routeFamily);
+    const structureResult = checkPersonalAdvisoryStructure(workingOutput, routeFamily, userInput);
     const listicleResult = detectPersonalAdvisoryListicle(workingOutput, userInput);
     if (!structureResult.passesStructureCheck || listicleResult.isListicle) {
       const detail = `missing=[${structureResult.missingElements.join(",")}] listicle=${listicleResult.isListicle}`;
@@ -1183,7 +1183,7 @@ async function gateOneOutput(
 
   // Re-check advisory structure if applicable
   if (isPersonalAdvisory) {
-    const postStructure = checkPersonalAdvisoryStructure(repairedOutput, routeFamily);
+    const postStructure = checkPersonalAdvisoryStructure(repairedOutput, routeFamily, userInput);
     const postListicle = detectPersonalAdvisoryListicle(repairedOutput, userInput);
     // Task #1967: Only withhold when ≥2 structural elements are missing OR the output
     // is a listicle. If only decision_boundary is missing but conditional_reasoning

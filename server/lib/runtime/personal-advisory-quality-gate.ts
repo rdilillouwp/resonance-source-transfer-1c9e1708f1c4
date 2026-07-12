@@ -623,7 +623,7 @@ async function _emitExpansionAuditLog(
  * Length check is absolute (150 chars), not proportional to original.
  * Exported for unit testing.
  */
-export function isExpansionOutputAcceptable(output: string): boolean {
+export function isExpansionOutputAcceptable(output: string, routeFamily?: string | null, userInput?: string): boolean {
   if (!output || output.length < 150) return false;
   const lower = output.toLowerCase();
   if (REFUSAL_PHRASES.some((p) => lower.includes(p))) return false;
@@ -632,7 +632,7 @@ export function isExpansionOutputAcceptable(output: string): boolean {
   // Reject pure generic filler: at least one advisory structural element must
   // be present. Zero matches across all three structural detectors → the output
   // has no route-relevant content and must not be delivered.
-  const structure = checkPersonalAdvisoryStructure(output);
+  const structure = checkPersonalAdvisoryStructure(output, routeFamily ?? "personal_advisory_reflection", userInput);
   if (
     !structure.hasConditionalReasoning &&
     !structure.hasDecisionBoundary &&
@@ -679,7 +679,7 @@ export async function runPersonalAdvisoryExpansionPass(
     // M-8: use targeted stripping, not broad strip
     const fallback = buildDeterministicAdvisoryFallback(originalOutput);
     // Validate fallback with actual checks — do not hardcode compliance.
-    const fallbackStructure = checkPersonalAdvisoryStructure(fallback);
+    const fallbackStructure = checkPersonalAdvisoryStructure(fallback, "personal_advisory_reflection", userInput);
     const fallbackListicle = detectPersonalAdvisoryListicle(fallback, userInput);
     if (!fallbackStructure.passesStructureCheck || fallbackListicle.isListicle) {
       // C-2: structure may be incomplete on the fallback path — that is expected
@@ -784,7 +784,7 @@ export async function runPersonalAdvisoryExpansionPass(
   }
 
   // Post-expansion contract verification: the rewrite must itself pass.
-  const postStructure = checkPersonalAdvisoryStructure(expandedOutput);
+  const postStructure = checkPersonalAdvisoryStructure(expandedOutput, "personal_advisory_reflection", userInput);
   const postListicle = detectPersonalAdvisoryListicle(expandedOutput, userInput);
 
   if (!postStructure.passesStructureCheck || postListicle.isListicle) {

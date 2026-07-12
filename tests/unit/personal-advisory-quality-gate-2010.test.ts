@@ -8,6 +8,8 @@ import {
   isExpansionOutputAcceptable,
   runPersonalAdvisoryExpansionPass,
   runPersonalAdvisoryQualityGate,
+  checkPersonalAdvisoryStructure,
+  isBinaryCareerPrompt,
 } from "../../server/lib/runtime/personal-advisory-quality-gate";
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
@@ -233,7 +235,8 @@ describe("B-6: expansion pass sessionId-null guard", () => {
       true,
       ["1.", "2.", "3."],
       null, // sessionId null
-      mockFn as Parameters<typeof runPersonalAdvisoryExpansionPass>[6], // injected callModel
+      undefined, // hasDecisionShape
+      mockFn as Parameters<typeof runPersonalAdvisoryExpansionPass>[7], // injected callModel
     );
 
     // The injected model must have been called — LLM path runs regardless of sessionId
@@ -241,5 +244,124 @@ describe("B-6: expansion pass sessionId-null guard", () => {
     // Result should use the LLM output (not fallback) if the output passes content check
     expect(result.usedFallback).toBe(false);
     expect(result.expanded).toBe(true);
+  });
+});
+
+// ─── Grief fast-pass: fires when routeFamily and promptText are supplied ──────
+
+describe("grief fast-pass: fires correctly with routeFamily and promptText params", () => {
+  const GRIEF_PROMPT =
+    "My mom passed away last month and I still can't stop crying every day. Is it normal to feel this way?";
+  const GRIEF_OUTPUT =
+    "Losing a parent is one of the most profound losses a person can experience. " +
+    "The fact that you are still crying every day a month after your mother's death is not a sign that something is wrong with you — it is a sign that you loved her deeply. " +
+    "Grief does not follow a schedule or a timeline. Many people find that the most acute waves of sadness last for months, with the intensity gradually shifting over time. " +
+    "There is no correct way to grieve, and no timeline that you are behind on. " +
+    "Give yourself permission to feel exactly what you are feeling, for as long as you need to.";
+
+  it("passes structure check for grief output when grief routeFamily + promptText are supplied (fast-pass fires)", () => {
+    const result = checkPersonalAdvisoryStructure(GRIEF_OUTPUT, "personal_advisory_reflection", GRIEF_PROMPT);
+    expect(result.passesStructureCheck).toBe(true);
+    expect(result.griefValidationFastPass).toBe(true);
+  });
+
+  it("grief fast-pass fires unconditionally regardless of V2 flag state", () => {
+    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
+    try {
+      const result = checkPersonalAdvisoryStructure(GRIEF_OUTPUT, "personal_advisory_reflection", GRIEF_PROMPT);
+      expect(result.passesStructureCheck).toBe(true);
+      expect(result.griefValidationFastPass).toBe(true);
+    } finally {
+      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
+    }
+  });
+
+  it("grief fast-pass does NOT fire when routeFamily is absent (prevents false-pass without context)", () => {
+    const result = checkPersonalAdvisoryStructure(GRIEF_OUTPUT);
+    // Without routeFamily + promptText, grief fast-pass cannot fire —
+    // output must satisfy real structural checks to pass.
+    expect(result.griefValidationFastPass).toBeUndefined();
+  });
+});
+
+// ─── V2 flag: heading patterns are NOT concrete actions when enforcement is ON ─
+
+describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: heading-only output fails concrete-action check", () => {
+  // Output containing canonical section headings but no real action verb with temporal target.
+  // Under V2, section headings (BOTTOM LINE, THE CONCLUSION, etc.) must NOT satisfy the
+  // concrete-action requirement — they are mandatory synthesis structure, not actionable steps.
+  // The fixture has conditional reasoning and decision boundary so only concrete_action is missing.
+  const HEADING_ONLY_OUTPUT =
+    "## BOTTOM LINE\n\nThis is an important personal decision that requires your honest self-assessment.\n\n" +
+    "## WHAT THIS IS REALLY ABOUT\n\nThe real question is about your values and long-term priorities.\n\n" +
+    "## THE CONCLUSION\n\nYou should consider all factors carefully before making your final choice.\n\n" +
+    "If the situation changes significantly → revisit this framing. " +
+    "If your core concern is financial stability → address that axis first. " +
+    "This advice applies only when you have enough information to make an honest comparison — without it, the framing cannot hold.";
+
+  it("heading-only output passes hasConcreteAction under V2=OFF (legacy behavior preserved)", () => {
+    // With flag OFF (default), heading patterns count as concrete-action signals.
+    const result = checkPersonalAdvisoryStructure(HEADING_ONLY_OUTPUT, "personal_advisory_reflection");
+    expect(result.hasConcreteAction).toBe(true);
+  });
+
+  it("heading-only output fails hasConcreteAction under V2=ON (heading exclusion active)", () => {
+    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
+    try {
+      const result = checkPersonalAdvisoryStructure(HEADING_ONLY_OUTPUT, "personal_advisory_reflection");
+      // Section headings are excluded under V2 — only real action verbs with targets satisfy this.
+      expect(result.hasConcreteAction).toBe(false);
+      expect(result.missingElements).toContain("concrete_action");
+    } finally {
+      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
+    }
+  });
+
+  it("output with a real action verb passes hasConcreteAction under V2=ON", () => {
+    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
+    try {
+      const withActionVerb =
+        HEADING_ONLY_OUTPUT +
+        "\n\nToday, write one sentence about what outcome you actually want from this decision.";
+      const result = checkPersonalAdvisoryStructure(withActionVerb, "personal_advisory_reflection");
+      expect(result.hasConcreteAction).toBe(true);
+    } finally {
+      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
+    }
+  });
+});
+
+// ─── M-10 binary career fast-pass: preserved after canonical fast-pass removal ─
+
+describe("M-10: binary career detection works correctly after canonical fast-pass removal", () => {
+  const BINARY_CAREER_PROMPT = "My company offered me a $20k raise to stay. Should I accept the offer or leave for the startup?";
+
+  it("isBinaryCareerPrompt correctly identifies binary career stay/leave prompts", () => {
+    expect(isBinaryCareerPrompt(BINARY_CAREER_PROMPT)).toBe(true);
+  });
+
+  it("isBinaryCareerPrompt does not fire on non-binary career prompts", () => {
+    expect(isBinaryCareerPrompt("I have $180K in savings. Is it irresponsible to quit and travel for a year?")).toBe(false);
+    expect(isBinaryCareerPrompt("How do I negotiate a salary raise at my current job?")).toBe(false);
+  });
+
+  it("properly structured binary career output passes checkPersonalAdvisoryStructure under V2=ON", () => {
+    // A binary career output with real structural signals (no heading-only bypass needed)
+    // should pass even when the canonical fast-pass is disabled under V2.
+    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
+    try {
+      const binaryCareerOutput =
+        "If the raise matches or exceeds the startup's equity value at realistic exit → stay and take the raise. " +
+        "If the startup's upside is significantly higher than the raise over 4 years → the leave option has better expected value. " +
+        "This advice applies only when you have the actual equity terms to compare — without those numbers, the comparison cannot be made. " +
+        "Today, write down the actual equity percentage, vesting schedule, and last valuation so you can run the comparison with real numbers.";
+      const result = checkPersonalAdvisoryStructure(binaryCareerOutput, "personal_advisory_reflection");
+      expect(result.hasConditionalReasoning).toBe(true);
+      expect(result.hasDecisionBoundary).toBe(true);
+      expect(result.hasConcreteAction).toBe(true);
+      expect(result.passesStructureCheck).toBe(true);
+    } finally {
+      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
+    }
   });
 });

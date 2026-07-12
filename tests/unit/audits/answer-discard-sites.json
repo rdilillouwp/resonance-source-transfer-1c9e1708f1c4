@@ -2,8 +2,6 @@
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      5768,
-      5780,
       5843,
       5855,
       5908,
@@ -12,25 +10,25 @@
     ],
     "authority": "adversarial-content / repair-loop discard (Invariant 2 module #1 named in the audit)",
     "classification": "canonical-contract-routed",
-    "justification": "Every discard/replace branch in the adversarial-detection and quality-repair loop now calls authorizeAnswerDiscard(reasonCode, site, detail) before nulling or replacing the candidate body. Detection logic (adversarial content match, repair-quality thresholds) is unchanged \u2014 only the act of authorizing the discard is now centralized and typed. (Lines drifted from [5607,5619,5677,5689,5742,5753,5763] to [5653,5665,5723,5735,5788,5799,5809] by a uniform +46; then drifted again by +24 to current values due to the evidence-guard addition inside _resolveAssState and extraction of _augmentAssWithCompositionData; re-verified against current source \u2014 content-matched at each new line.)"
+    "justification": "Every discard/replace branch in the adversarial-detection and quality-repair loop now calls authorizeAnswerDiscard(reasonCode, site, detail) before nulling or replacing the candidate body. Detection logic (adversarial content match, repair-quality thresholds) is unchanged \u2014 only the act of authorizing the discard is now centralized and typed. (Lines drifted from [5607,5619,5677,5689,5742,5753,5763] to [5653,5665,5723,5735,5788,5799,5809] by a uniform +46; then drifted again by +24 to [5768,5780,5843,5855,5908,5919,5929] due to the evidence-guard addition; re-verified against current source. Entries 5768 and 5780 were removed: those two patterns were eliminated from the adversarial-loop during the PAR quality gate overhaul (refactored to return null paths that never produce synthesizedOutput: ''); re-verified against current source \u2014 only [5843,5855,5908,5919,5929] remain as live synthesizedOutput: '' discard sites in this loop.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      10731
+      10816
     ],
     "authority": "applySynthesisCandidateContract \u2014 boilerplate_abstain_generated verdict discard (newly identified 5th independent discard authority, found during this task's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite. (Line drifted by +1 from 10277 to 10278 due to unrelated intervening edits; re-verified against current source.) (Task #2335: line drifted 10278->10427 due to intervening edits; re-verified against current source, authorizeAnswerDiscard call confirmed immediately above.) (car-02 fix: line drifted 10427->10603; re-verified against current source, authorizeAnswerDiscard call at line 10596 confirmed immediately above.) (evidence-guard + extraction: line drifted 10603->10627; re-verified against current source, authorizeAnswerDiscard call at line 10620 confirmed immediately above.)"
+    "justification": "Fixed in this task. validateSynthesisCandidate() flags a candidate as boilerplate_abstain_generated, and the function was unilaterally overwriting result.synthesizedOutput with '' with no attribution through the canonical contract. authorizeAnswerDiscard('repair_drift', 'final-answer-synthesizer:applySynthesisCandidateContract', detail) is now called immediately before the empty-string overwrite. (Line drifted by +1 from 10277 to 10278 due to unrelated intervening edits; re-verified against current source.) (Task #2335: line drifted 10278->10427 due to intervening edits; re-verified against current source, authorizeAnswerDiscard call confirmed immediately above.) (car-02 fix: line drifted 10427->10603; re-verified against current source, authorizeAnswerDiscard call at line 10596 confirmed immediately above.) (evidence-guard + extraction: line drifted 10603->10627; re-verified against current source, authorizeAnswerDiscard call at line 10620 confirmed immediately above.) (PAR quality gate overhaul: line drifted 10627->10731->10816 due to routeProfile read additions and specificity gate insertion; re-verified against current source, authorizeAnswerDiscard call at line 10809 confirmed immediately above synthesizedOutput: '' at 10816.)"
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
     "lines": [
-      10813
+      10898
     ],
     "authority": "synthesizeFinalAnswer \u2014 Task #672 defensive hard-withhold guard at function entry",
     "classification": "not-applicable (pre-invocation rejection, no candidate body exists yet)",
-    "justification": "This guard runs at the very top of synthesizeFinalAnswer, before any provider call or candidate body has been produced, and short-circuits with an empty result when the session already carries a hard-withhold signal (outputStatus==='withheld' or a FAILED_*_GATE terminal class) set by an upstream gate (finalizeSession / resolveFinalPublicAnswer). There is no existing good candidate here to discard \u2014 this is a defensive no-op guard against ever starting synthesis for an already-withheld session, not an independent discard decision over produced content. (Line drifted by +1 from 10359 to 10360; re-verified against current source.) (Task #2335: line drifted 10360->10509 due to intervening edits; re-verified against current source.) (car-02 fix: line drifted 10509->10685; re-verified against current source.) (evidence-guard + extraction: line drifted 10685->10709; re-verified against current source.)"
+    "justification": "This guard runs at the very top of synthesizeFinalAnswer, before any provider call or candidate body has been produced, and short-circuits with an empty result when the session already carries a hard-withhold signal (outputStatus==='withheld' or a FAILED_*_GATE terminal class) set by an upstream gate (finalizeSession / resolveFinalPublicAnswer). There is no existing good candidate here to discard \u2014 this is a defensive no-op guard against ever starting synthesis for an already-withheld session, not an independent discard decision over produced content. (Line drifted by +1 from 10359 to 10360; re-verified against current source.) (Task #2335: line drifted 10360->10509 due to intervening edits; re-verified against current source.) (car-02 fix: line drifted 10509->10685; re-verified against current source.) (evidence-guard + extraction: line drifted 10685->10709; re-verified against current source.) (PAR quality gate overhaul: line drifted 10709->10813->10898 due to routeProfile read additions and specificity gate insertion; re-verified against current source \u2014 synthesizedOutput: '' at 10898 is in the isHardWithheldSession early-return block, confirmed no candidate body exists at that point.)"
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",

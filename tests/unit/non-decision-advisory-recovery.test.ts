@@ -27,6 +27,9 @@ import {
   DecisionRecoveryValidationError,
 } from "../../server/lib/runtime/decision-recovery";
 import {
+  checkPersonalAdvisoryStructure,
+} from "../../server/lib/runtime/personal-advisory-quality-gate";
+import {
   evaluateAnswerability,
 } from "../../server/lib/runtime/output/answerability-evaluator";
 import {
@@ -832,5 +835,61 @@ describe("Task #2192 Test 10 — resolveFinalPublicAnswer: non-decision sessions
     });
     expect(result.finalPublicAnswerSource).toBe("withhold_message");
     expect(result.withholdReasonCode).toBe("NO_DECISION_OBJECT");
+  });
+});
+
+// ─── PAR_QUALITY_GATE_ENFORCEMENT_V2: action-verb requirement on advisory output ─
+//
+// When PAR_QUALITY_GATE_ENFORCEMENT_V2=1, section headings (BOTTOM LINE, THE CONCLUSION,
+// etc.) no longer satisfy the concrete-action requirement. Advisories must contain an
+// actual action verb with a target and timeframe to pass the structural check.
+
+describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: advisories require action verbs, not just headings", () => {
+  const ADVISORY_PROMPT = "My partner and I have been arguing about money for months. What should I do?";
+
+  // Advisory with only heading-based "concrete action" signals — these are mandatory
+  // canonical shell elements, not real actions. The fixture includes conditional reasoning
+  // and decision boundary so only concrete_action is the discriminating variable.
+  const HEADING_ONLY_ADVISORY =
+    "## BOTTOM LINE\n\nMoney conflicts in relationships are often about power and trust, not the actual amounts.\n\n" +
+    "## WHAT THIS IS REALLY ABOUT\n\nThe deeper issue is differing risk tolerances and life priorities.\n\n" +
+    "## THE CONCLUSION\n\nYou and your partner need an honest conversation about values, not just budgets.\n\n" +
+    "If the conflict is mostly about spending habits → a shared monthly review could help surface the real disagreement. " +
+    "If it is about fundamental value differences → that requires a deeper conversation about your shared future. " +
+    "This approach applies only when both partners are willing to engage — if one person has already disengaged, this framing no longer applies.";
+
+  // Same advisory with a concrete action verb added.
+  const WITH_ACTION_VERB_ADVISORY =
+    HEADING_ONLY_ADVISORY +
+    "\n\nThis week, schedule a 30-minute conversation where each of you lists one non-negotiable financial priority — no debate, just listening.";
+
+  it("heading-only advisory passes hasConcreteAction under V2=OFF (preserves existing behavior)", () => {
+    const result = checkPersonalAdvisoryStructure(HEADING_ONLY_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
+    expect(result.hasConcreteAction).toBe(true);
+  });
+
+  it("heading-only advisory fails hasConcreteAction under V2=ON (headings excluded from action check)", () => {
+    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
+    try {
+      const result = checkPersonalAdvisoryStructure(HEADING_ONLY_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
+      expect(result.hasConcreteAction).toBe(false);
+      expect(result.passesStructureCheck).toBe(false);
+      expect(result.missingElements).toContain("concrete_action");
+    } finally {
+      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
+    }
+  });
+
+  it("advisory with real action verb passes hasConcreteAction under V2=ON", () => {
+    process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2 = "1";
+    try {
+      const result = checkPersonalAdvisoryStructure(WITH_ACTION_VERB_ADVISORY, "personal_advisory_reflection", ADVISORY_PROMPT);
+      expect(result.hasConcreteAction).toBe(true);
+      expect(result.hasConditionalReasoning).toBe(true);
+      expect(result.hasDecisionBoundary).toBe(true);
+      expect(result.passesStructureCheck).toBe(true);
+    } finally {
+      delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
+    }
   });
 });

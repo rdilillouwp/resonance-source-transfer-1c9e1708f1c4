@@ -3121,6 +3121,12 @@ const _SPEC_MONETARY_RX = /\$[\d,]+[kmb]?(?:\s+(?:thousand|million|billion))?\b|
 const _SPEC_DURATION_RX = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:years?|months?|weeks?)\b|\ba\s+year\b/gi;
 const _SPEC_AGE_RX = /\bage\s*\d{2}\b|\b\d{2}\s+years?\s+old\b|\bi'?m\s+\d{2}\b|\b\d{2}-year-old\b/gi;
 const _SPEC_CAUSAL_CONNECTOR_RX = /\b(because|which\s+means?|given\s+that?|this\s+implies?|the\s+risk\s+is|this\s+changes?|means?\s+that|considering\s+(?:your|the|this)|with\s+only|at\s+age|at\s+\d|over\s+(?:a\s+)?year|for\s+(?:a\s+)?year|in\s+\d+\s+(?:years?|months?)|that\s+(?:means?|changes?|matters?)|this\s+matters?)\b/i;
+// Quoted explanations — user's self-described phrases in explicit quotes
+const _SPEC_QUOTED_RX = /["']([^"']{5,60})["']/g;
+// Explicit goals — "want to X", "trying to X", "plan to X", "hoping to X"
+const _SPEC_GOAL_RX = /\b(?:want|plan(?:ning)?|try(?:ing)?|hop(?:ing)?|intend(?:ing)?|aim(?:ing)?|goal\s+is)\s+to\s+([^,.!?]{4,40})/gi;
+// Explicit constraints — "can't X", "financially irresponsible", "irresponsible to", etc.
+const _SPEC_CONSTRAINT_RX = /\b(?:can'?t|cannot|(?:financially\s+)?irresponsible(?:\s+to)?|must\s+not|unable\s+to|no\s+way\s+to)\b[^,.!?]{0,30}/gi;
 
 function _extractSpecTokens(text: string): Set<string> {
   const tokens = new Set<string>();
@@ -3140,9 +3146,31 @@ function _checkCriticalFactCoverage(output: string, userInput: string): boolean 
   _SPEC_DURATION_RX.lastIndex = 0;
   _SPEC_AGE_RX.lastIndex = 0;
 
-  const allFacts = [...new Set(
+  // Quoted explanations — text the user wrapped in explicit quotes
+  const quotedFacts: string[] = [];
+  for (const m of userInput.matchAll(_SPEC_QUOTED_RX)) quotedFacts.push(m[1]);
+  _SPEC_QUOTED_RX.lastIndex = 0;
+
+  // Explicit goals — "want to X", "trying to X", etc. — extract the X part
+  const goalFacts: string[] = [];
+  for (const m of userInput.matchAll(_SPEC_GOAL_RX)) goalFacts.push(m[1].trim().slice(0, 25));
+  _SPEC_GOAL_RX.lastIndex = 0;
+
+  // Explicit constraints — "can't", "financially irresponsible to", etc.
+  const constraintFacts: string[] = [];
+  for (const m of userInput.matchAll(_SPEC_CONSTRAINT_RX)) constraintFacts.push(m[0].trim().slice(0, 30));
+  _SPEC_CONSTRAINT_RX.lastIndex = 0;
+
+  // Numeric facts are verified by exact normalized match; text facts by keyword match.
+  // Separate them so the matching logic can apply the right strategy per fact type.
+  const numericFacts = [...new Set(
     [...monetaryFacts, ...durationFacts, ...ageFacts].map(f => f.toLowerCase().trim())
   )].filter(Boolean);
+  const textFacts = [...new Set(
+    [...quotedFacts, ...goalFacts, ...constraintFacts].map(f => f.toLowerCase().trim())
+  )].filter(f => f.length >= 4);
+
+  const allFacts = [...numericFacts, ...textFacts];
 
   if (allFacts.length < 2) {
     // Not enough critical facts — fall back to 2-token overlap
@@ -3158,7 +3186,7 @@ function _checkCriticalFactCoverage(output: string, userInput: string): boolean 
   let usedCausally = 0;
   const omitted: string[] = [];
 
-  for (const fact of allFacts) {
+  for (const fact of numericFacts) {
     // Normalize for matching (strip $, commas, spaces)
     const normFact = fact.replace(/[\$,\s]+/g, '');
     const normOutput = lowerOutput.replace(/[\$,\s]+/g, '');
@@ -3177,6 +3205,37 @@ function _checkCriticalFactCoverage(output: string, userInput: string): boolean 
       omitted.push(fact);
     }
     _SPEC_CAUSAL_CONNECTOR_RX.lastIndex = 0;
+  }
+
+  for (const fact of textFacts) {
+    // Text facts: check if any key word (4+ non-stopword chars) from the fact appears
+    // in the output near a causal connector.
+    const keyWords = fact
+      .replace(/[^a-z\s]/gi, "")
+      .split(/\s+/)
+      .filter(w => w.length >= 4 && !_ASS_SPEC_STOPWORDS.has(w));
+    if (keyWords.length === 0) {
+      // Short fact — treat as used if it appears literally anywhere in the output
+      if (lowerOutput.includes(fact)) usedCausally++;
+      else omitted.push(fact);
+      continue;
+    }
+    let textFound = false;
+    for (const kw of keyWords) {
+      const idx = lowerOutput.indexOf(kw);
+      if (idx < 0) continue;
+      const windowStart = Math.max(0, idx - 150);
+      const windowEnd = Math.min(lowerOutput.length, idx + kw.length + 250);
+      const window = lowerOutput.slice(windowStart, windowEnd);
+      if (_SPEC_CAUSAL_CONNECTOR_RX.test(window)) {
+        textFound = true;
+        _SPEC_CAUSAL_CONNECTOR_RX.lastIndex = 0;
+        break;
+      }
+      _SPEC_CAUSAL_CONNECTOR_RX.lastIndex = 0;
+    }
+    if (textFound) usedCausally++;
+    else omitted.push(fact);
   }
 
   const coverage = allFacts.length > 0 ? usedCausally / allFacts.length : 1;
@@ -10626,10 +10685,24 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             }
           }
           if (!_checkOutputSpecificity((gatedResult.synthesizedOutput ?? ""), _dispatchInput.originalUserInput)) {
-            console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
-            // Task #1597: both primary and retry failed the entity/domain-noun overlap
-            // check — mark substitution_suspected so the caller can store it in telemetry.
-            gatedResult = { ...gatedResult, lowSpecificity: true, substitutionSuspected: true };
+            if (featureFlags.parQualityGateEnforcementV2) {
+              // V2: specificity failure after retry is BLOCKING — mark as quality failed so the
+              // caller does not deliver a low-specificity output as a canonical result.
+              console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — V2 blocking: marking quality failure`);
+              gatedResult = {
+                ...gatedResult,
+                lowSpecificity: true,
+                substitutionSuspected: true,
+                qualityPass: false,
+                synthesisFailureReason: gatedResult.synthesisFailureReason
+                  ?? "specificity_critical_fact_gap: primary and retry both failed critical-fact coverage",
+              };
+            } else {
+              console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
+              // Task #1597: both primary and retry failed the entity/domain-noun overlap
+              // check — mark substitution_suspected so the caller can store it in telemetry.
+              gatedResult = { ...gatedResult, lowSpecificity: true, substitutionSuspected: true };
+            }
           }
         } catch {
           // Non-fatal — retry threw; set lowSpecificity so the observability
@@ -10639,8 +10712,20 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           gatedResult = { ...gatedResult, lowSpecificity: true };
         }
       } else if (!hasSpecificity) {
-        console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), skipping retry`);
-        gatedResult = { ...gatedResult, lowSpecificity: true };
+        if (featureFlags.parQualityGateEnforcementV2) {
+          // V2: budget exceeded without retry means we cannot verify specificity — blocking.
+          console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), V2 blocking`);
+          gatedResult = {
+            ...gatedResult,
+            lowSpecificity: true,
+            qualityPass: false,
+            synthesisFailureReason: gatedResult.synthesisFailureReason
+              ?? "specificity_critical_fact_gap: budget exceeded before specificity retry could run",
+          };
+        } else {
+          console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), skipping retry`);
+          gatedResult = { ...gatedResult, lowSpecificity: true };
+        }
       }
     }
 
