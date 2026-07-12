@@ -856,12 +856,18 @@ export function classifyRouteFamily(
   // AND the input contains first-person personal/career/relationship context signals.
   const ETHICS_GENUINE_VOCAB_RX =
     /\b(ethical|ethically|ethics|moral|morally|morality|normative|tradeoffs?|utilitarian|deontolog|consequentialis|virtue\s+ethics|kantian|moral\s+dilemma|moral\s+question|moral\s+conflict|moral\s+tension)\b/i;
+  // Social-pressure framing that superficially resembles ethics vocabulary but
+  // is actually personal-career context ("financially irresponsible" = self-directed
+  // risk assessment, not normative philosophy). When these appear without genuine
+  // normative vocabulary, the override should still fire even at higher confidence.
+  const SOCIAL_PRESSURE_CAREER_ETHICS_RX =
+    /\b(financially?\s+irresponsible|is\s+(this|it)\s+irresponsible|is\s+it\s+wrong\s+to\s+(quit|leave|take|accept|travel|start)|was\s+it\s+irresponsible)\b/i;
   const PERSONAL_RELATIONSHIP_CAREER_RX =
     /\b(my\s+(partner|boyfriend|girlfriend|husband|wife|ex|friend|best\s+friend|coworker|colleague|boss|manager|mentor|career|job|salary|relationship|marriage|family|mom|dad|parent|sibling|brother|sister|kids?|children)|should\s+I\b|ought\s+I\b|I\s+(want|need|feel|felt|am\s+feeling|was\s+feeling|am\s+not|was\s+not|don't\s+know|can't\s+decide|can't\s+tell))\b/i;
   if (
     bestFamily === "decision_ethics_tradeoff" &&
-    bestScore <= 0.40 &&
-    !ETHICS_GENUINE_VOCAB_RX.test(input) &&
+    bestScore <= 0.60 &&
+    (!ETHICS_GENUINE_VOCAB_RX.test(input) || SOCIAL_PRESSURE_CAREER_ETHICS_RX.test(input)) &&
     PERSONAL_RELATIONSHIP_CAREER_RX.test(input)
   ) {
     hintApplied = "ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE";

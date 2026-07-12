@@ -26,25 +26,28 @@ import {
   detectBoilerplateOpener,
 } from "./output/output-quality-patterns";
 import { BINARY_CAREER_PROMPT_PATTERNS } from "./output/advisory-vocabulary";
+import { featureFlags } from "./feature-flags";
 
 // ─── Type alias for the callModel signature (injectable for tests) ─────────────
 
 type CallModelFn = typeof callModel;
 
-// ─── Canonical shell fast-pass ────────────────────────────────────────────────
+// ─── Canonical shell marker (telemetry only when PAR_QUALITY_GATE_ENFORCEMENT_V2=1) ──────
 //
-// Synthesis outputs built with CANONICAL_RESPONSE_SHELL already contain
-// route-specific Core Read fields (e.g. WHAT THIS IS REALLY ABOUT,
-// WHAT DESERVES YOUR ATTENTION, WHERE THIS GETS COMPLICATED, WHAT WOULD
-// SHIFT THIS for personal_advisory_reflection) that are structural
-// equivalents to all three required elements. Applying advisory structural
-// checks on top produces false failures and triggers unnecessary expansion
-// passes. When both canonical block markers are present the structure check
-// passes unconditionally.
+// Synthesis outputs built with CANONICAL_RESPONSE_SHELL contain block markers.
 //
-// M-9 EXCEPTION: canonical fast-pass is disabled when the output is a
-// listicle. Listicle detection runs BEFORE canonical fast-pass in the gate
-// entry point, and canonical markers can never bypass disqualifying checks.
+// FLAG OFF (PAR_QUALITY_GATE_ENFORCEMENT_V2 absent/0): Canonical markers trigger an
+// unconditional structure fast-pass — the gate skips real content checks. This is the
+// legacy behavior and is preserved for backward compatibility.
+//
+// FLAG ON: The canonical marker is detected for telemetry only. The gate runs real
+// structural checks regardless. The canonical shell prompt requires concrete action
+// and conditional framing, but does not guarantee their presence in the actual output.
+// Bug 1: with the fast-pass on, ANY non-listicle canonical output passes the gate
+// without reading a single word of content — the gate is structurally circular.
+//
+// M-9 EXCEPTION (both modes): listicle detection runs BEFORE canonical fast-pass.
+// Canonical markers can never bypass the listicle disqualifier.
 const CANONICAL_SHELL_MARKER =
   /<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->|<!--\s*BLOCK_CORE_READ\s*-->/;
 
@@ -84,7 +87,9 @@ const DECISION_BOUNDARY_PATTERNS: RegExp[] = [
   /\bif\s+[^.]{5,80},?\s+(?:proceed|start|begin|choose|go\s+ahead|do\s+this|take|apply|consider|try|use|escalate|prioritize|continue|stay)\b/si,
 ];
 
-const CONCRETE_ACTION_PATTERNS: RegExp[] = [
+// Base concrete-action patterns — always active regardless of feature flag.
+// These require an actual action verb, imperative phrasing, or named execution step.
+const CONCRETE_ACTION_BASE_PATTERNS: RegExp[] = [
   // B-4: Temporal words only with adjacent imperative verb context — not bare descriptive or
   // possessive use. "Today's conditions make this challenging" → no match (no verb context).
   // "Today, tell her directly" → match (Pattern A). "Call the advisor this week" → match (B).
@@ -106,20 +111,32 @@ const CONCRETE_ACTION_PATTERNS: RegExp[] = [
   /\bspend\s+(10|15|20|30)\s+(minutes|mins?)\b/i,
   /\b(do\s+this|try\s+this|here('s|\s+is)\s+(one|a|the)\s+(thing|way|step|option))\b/i,
   /\bnext\s+step\b/i,
+  /\byour\s+first\s+move\b/i,
   /\bstart\s+(small|with\s+the\s+smallest)\b/i,
   /\b(run\s+a\s+test|pick\s+a\s+single|choose\s+one)\b/i,
   /\bopen\s+(a\s+document|your\s+notes|a\s+new\s+page)\b/i,
-  // Canonical shell primary conclusion field — present in all canonical shell outputs.
-  // The route-specific field1 label (e.g. WHAT THIS IS REALLY ABOUT, THE CONCLUSION, BOTTOM LINE)
-  // IS the concrete payoff.
+  /\bprioritize\s+.{0,60}\s+before\b/i,
+  // Decisive recommendation verbs following a verdict label
+  /\b(recommended?\s+(course|path|action|approach|choice|decision)|the\s+(right|best|clear)\s+(move|call|choice|decision))\b/i,
+];
+
+// Section heading patterns — these are mandatory canonical shell headings, not concrete actions.
+// When PAR_QUALITY_GATE_ENFORCEMENT_V2 is enabled, these are excluded so that having a heading
+// alone cannot satisfy the concrete-action requirement. Merged into CONCRETE_ACTION_PATTERNS
+// when the flag is OFF (preserving existing behavior).
+const CONCRETE_ACTION_HEADING_PATTERNS: RegExp[] = [
   /\bBOTTOM\s+LINE\b/i,
   /\bWHAT\s+THIS\s+IS\s+REALLY\s+ABOUT\b/i,
   /\bTHE\s+CONCLUSION\b/i,
   /\bTHE\s+CENTRAL\s+READING\b/i,
   /\bCOMPARISON\s+RESULT\b/i,
   /\bANSWER\b/i,
-  // Decisive recommendation verbs following a verdict label
-  /\b(recommended?\s+(course|path|action|approach|choice|decision)|the\s+(right|best|clear)\s+(move|call|choice|decision))\b/i,
+];
+
+// Full pattern set (flag OFF — preserves existing behavior).
+const CONCRETE_ACTION_PATTERNS: RegExp[] = [
+  ...CONCRETE_ACTION_BASE_PATTERNS,
+  ...CONCRETE_ACTION_HEADING_PATTERNS,
 ];
 
 // ─── Binary career detection (M-10) ───────────────────────────────────────────
@@ -196,7 +213,9 @@ export interface PersonalAdvisoryStructureResult {
   hasConcreteAction: boolean;
   missingElements: string[];
   passesStructureCheck: boolean;
-  /** True when the canonical shell fast-pass was applied. */
+  /** True when canonical block markers were detected in the output (telemetry). */
+  canonicalShellPresent?: boolean;
+  /** True when the canonical shell fast-pass was applied (FLAG OFF only). */
   canonicalFastPass?: boolean;
   /** True when the binary career fast-pass was applied (M-10). */
   binaryCareerFastPass?: boolean;
@@ -209,33 +228,36 @@ export function checkPersonalAdvisoryStructure(
   routeFamily?: string | null,
   promptText?: string,
 ): PersonalAdvisoryStructureResult {
-  // Canonical shell outputs are structurally compliant by construction.
-  // The shell enforces BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS
-  // UNSTABLE, and WHAT WOULD SHIFT THIS — satisfying all three required
-  // elements. Skip pattern checks to prevent false failures and unnecessary
-  // expansion passes on well-structured synthesis output.
+  const canonicalShellPresent = CANONICAL_SHELL_MARKER.test(output);
+  const enforcementV2 = featureFlags.parQualityGateEnforcementV2;
+
+  // Canonical shell fast-pass (FLAG OFF only).
+  // When PAR_QUALITY_GATE_ENFORCEMENT_V2 is absent/0: if canonical block markers
+  // are present and this is not a listicle (listicle is always checked first by the
+  // gate entry point), pass the gate unconditionally.
+  // When PAR_QUALITY_GATE_ENFORCEMENT_V2=1: detect the marker for telemetry only;
+  // the gate runs real structural checks regardless of canonical marker presence.
   //
-  // M-9: canonical fast-pass must NOT be applied when the output is a listicle.
-  // The gate entry point (runPersonalAdvisoryQualityGate) runs listicle detection
-  // BEFORE calling this function, and will NOT call this function if a listicle
-  // was detected — ensuring canonical markers can never bypass the listicle disqualifier.
-  if (CANONICAL_SHELL_MARKER.test(output)) {
+  // M-9: listicle detection always runs BEFORE this function is called. Canonical
+  // markers can never bypass the listicle disqualifier in either mode.
+  if (canonicalShellPresent && !enforcementV2) {
     return {
       hasConditionalReasoning: true,
       hasDecisionBoundary: true,
       hasConcreteAction: true,
       missingElements: [],
       passesStructureCheck: true,
+      canonicalShellPresent: true,
       canonicalFastPass: true,
     };
   }
 
-  // Grief/validation fast-pass — for grief, loss, or personal-validation prompts
-  // that contain no decision-axis signal. The LLM correctly omits conditional_reasoning,
-  // decision_boundary, and concrete_action for acknowledgment-focused output; forcing
-  // these requirements causes false structural failures that trigger the FOQG withhold
-  // kill chain. Only fires when output is non-empty and routeFamily/promptText are
-  // supplied by the gate entry point.
+  // Grief/validation fast-pass — UNCONDITIONAL in both flag modes.
+  // For grief, loss, or personal-validation prompts that contain no decision-axis
+  // signal, the LLM correctly omits conditional_reasoning, decision_boundary, and
+  // concrete_action for acknowledgment-focused output. Forcing these requirements
+  // causes false structural failures that trigger the FOQG withhold kill chain.
+  // Only fires when output is non-empty and routeFamily/promptText are supplied.
   if (output.trim().length > 0 && griefValidationFastPass(routeFamily, promptText ?? "")) {
     return {
       hasConditionalReasoning: true,
@@ -243,14 +265,20 @@ export function checkPersonalAdvisoryStructure(
       hasConcreteAction: true,
       missingElements: [],
       passesStructureCheck: true,
-      canonicalFastPass: true,
+      canonicalShellPresent,
+      canonicalFastPass: false,
       griefValidationFastPass: true,
     };
   }
 
   const hasConditionalReasoning = CONDITIONAL_REASONING_PATTERNS.some(p => p.test(output));
   const hasDecisionBoundary = DECISION_BOUNDARY_PATTERNS.some(p => p.test(output));
-  const hasConcreteAction = CONCRETE_ACTION_PATTERNS.some(p => p.test(output));
+  // When enforcement flag is ON: use only base action patterns (no section headings).
+  // Headings (BOTTOM LINE, THE CONCLUSION, etc.) are mandatory synthesis structure,
+  // not concrete actions — satisfying the concrete-action check via a heading alone
+  // makes the gate structurally circular.
+  const activeActionPatterns = enforcementV2 ? CONCRETE_ACTION_BASE_PATTERNS : CONCRETE_ACTION_PATTERNS;
+  const hasConcreteAction = activeActionPatterns.some(p => p.test(output));
 
   const missingElements: string[] = [];
   if (!hasConditionalReasoning) missingElements.push("conditional_reasoning");
@@ -263,6 +291,7 @@ export function checkPersonalAdvisoryStructure(
     hasConcreteAction,
     missingElements,
     passesStructureCheck: missingElements.length === 0,
+    canonicalShellPresent,
     canonicalFastPass: false,
   };
 }

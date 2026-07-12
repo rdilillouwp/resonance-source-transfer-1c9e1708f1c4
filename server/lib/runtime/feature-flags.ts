@@ -647,6 +647,25 @@ export const featureFlags = {
   get additiveCapabilityCompositionV1(): boolean {
     return readBoolEnv("ADDITIVE_CAPABILITY_COMPOSITION_V1", true);
   },
+  /**
+   * PAR_QUALITY_GATE_ENFORCEMENT_V2 — Task #2367.
+   *
+   * Gates PAR quality gate hardening:
+   *  1. Canonical shell fast-pass removed — structural checks run on real content
+   *  2. Section heading patterns excluded from concrete-action check
+   *  3. Critical-fact coverage replaces 2-token overlap in specificity gate
+   *  4. Soft failure hardening in attemptReducedSynthesis / attemptFallbackSynthesis
+   *
+   * Default OFF. Must remain OFF until Task #2368 (PAR obligation model) is
+   * merged and verified in production. Gate hardening without improved synthesis
+   * prompts causes more PAR sessions to cascade to failsafe/withhold. This flag
+   * enables safe sequenced release of Tasks #2367 + #2368.
+   *
+   * Set PAR_QUALITY_GATE_ENFORCEMENT_V2=1 to enable.
+   */
+  get parQualityGateEnforcementV2(): boolean {
+    return readBoolEnv("PAR_QUALITY_GATE_ENFORCEMENT_V2", false);
+  },
 };
 
 /**

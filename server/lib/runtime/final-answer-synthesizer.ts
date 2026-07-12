@@ -3096,26 +3096,111 @@ export function buildDomainVoiceInstructions(voiceProfile: string): string {
   return specific ? `${specific}\n\nEXPERT COMPRESSION: ${UNIVERSAL}` : `EXPERT COMPRESSION: ${UNIVERSAL}`;
 }
 
-// Token-overlap specificity check (Task #1576 — diagnostic only).
-// Returns true when the output shares ≥ 2 non-trivial content tokens with
-// the user input. Never withholds output, fails runs, or changes publication
-// state — it is purely a signal for the optional one-shot retry gate.
+// Token-overlap specificity check (Task #1576).
+// Returns true when the output is specific enough relative to the user's input.
+//
+// FLAG OFF (PAR_QUALITY_GATE_ENFORCEMENT_V2 absent/0):
+//   Returns true when the output shares ≥ 2 non-trivial content tokens with
+//   the user input. This is a signal for the optional one-shot retry gate and
+//   never blocks output independently.
+//
+// FLAG ON (PAR_QUALITY_GATE_ENFORCEMENT_V2=1):
+//   Replaces 2-token overlap with critical-fact coverage: extracts monetary
+//   amounts, durations, and ages from the user input and verifies that ≥ 50%
+//   appear in the output alongside a causal connector. This is BLOCKING —
+//   failing it triggers the existing specificity-repair retry path.
 const _ASS_SPEC_STOPWORDS = new Set([
   "the","and","or","but","in","on","at","to","for","of","with","by","from","that","this",
   "it","is","are","was","were","be","been","have","has","had","do","does","did","will",
   "would","could","should","may","might","not","an","a","as","if","then","than","when",
   "where","how","what","which","who","whom",
 ]);
+
+// Critical-fact patterns — extracts material numbers from the user input.
+const _SPEC_MONETARY_RX = /\$[\d,]+[kmb]?(?:\s+(?:thousand|million|billion))?\b|\b[\d,]+[km]\s*(?:dollars?|USD)\b/gi;
+const _SPEC_DURATION_RX = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+)\s+(?:years?|months?|weeks?)\b|\ba\s+year\b/gi;
+const _SPEC_AGE_RX = /\bage\s*\d{2}\b|\b\d{2}\s+years?\s+old\b|\bi'?m\s+\d{2}\b|\b\d{2}-year-old\b/gi;
+const _SPEC_CAUSAL_CONNECTOR_RX = /\b(because|which\s+means?|given\s+that?|this\s+implies?|the\s+risk\s+is|this\s+changes?|means?\s+that|considering\s+(?:your|the|this)|with\s+only|at\s+age|at\s+\d|over\s+(?:a\s+)?year|for\s+(?:a\s+)?year|in\s+\d+\s+(?:years?|months?)|that\s+(?:means?|changes?|matters?)|this\s+matters?)\b/i;
+
+function _extractSpecTokens(text: string): Set<string> {
+  const tokens = new Set<string>();
+  for (const w of (text.toLowerCase().match(/\b[a-z]{4,}\b/g) ?? [])) {
+    if (!_ASS_SPEC_STOPWORDS.has(w)) tokens.add(w);
+  }
+  return tokens;
+}
+
+function _checkCriticalFactCoverage(output: string, userInput: string): boolean {
+  const monetaryFacts = userInput.match(_SPEC_MONETARY_RX) ?? [];
+  const durationFacts = userInput.match(_SPEC_DURATION_RX) ?? [];
+  const ageFacts = userInput.match(_SPEC_AGE_RX) ?? [];
+
+  // Reset lastIndex on global regexes after match
+  _SPEC_MONETARY_RX.lastIndex = 0;
+  _SPEC_DURATION_RX.lastIndex = 0;
+  _SPEC_AGE_RX.lastIndex = 0;
+
+  const allFacts = [...new Set(
+    [...monetaryFacts, ...durationFacts, ...ageFacts].map(f => f.toLowerCase().trim())
+  )].filter(Boolean);
+
+  if (allFacts.length < 2) {
+    // Not enough critical facts — fall back to 2-token overlap
+    const inputTokens = _extractSpecTokens(userInput);
+    if (inputTokens.size === 0) return true;
+    const outputTokens = _extractSpecTokens(output);
+    let overlap = 0;
+    for (const t of inputTokens) { if (outputTokens.has(t)) overlap++; }
+    return overlap >= 2;
+  }
+
+  const lowerOutput = output.toLowerCase();
+  let usedCausally = 0;
+  const omitted: string[] = [];
+
+  for (const fact of allFacts) {
+    // Normalize for matching (strip $, commas, spaces)
+    const normFact = fact.replace(/[\$,\s]+/g, '');
+    const normOutput = lowerOutput.replace(/[\$,\s]+/g, '');
+    const idx = normOutput.indexOf(normFact);
+    if (idx < 0) {
+      omitted.push(fact);
+      continue;
+    }
+    // Check for a causal connector in a window around the fact occurrence
+    const windowStart = Math.max(0, idx - 120);
+    const windowEnd = Math.min(normOutput.length, idx + normFact.length + 200);
+    const window = lowerOutput.slice(windowStart, windowEnd);
+    if (_SPEC_CAUSAL_CONNECTOR_RX.test(window)) {
+      usedCausally++;
+    } else {
+      omitted.push(fact);
+    }
+    _SPEC_CAUSAL_CONNECTOR_RX.lastIndex = 0;
+  }
+
+  const coverage = allFacts.length > 0 ? usedCausally / allFacts.length : 1;
+  if (coverage < 0.5) {
+    console.log(JSON.stringify({
+      event: "specificity_critical_fact_gap",
+      totalFacts: allFacts.length,
+      usedCausally,
+      omitted,
+      coverage: coverage.toFixed(2),
+    }));
+    return false;
+  }
+  return true;
+}
+
 function _checkOutputSpecificity(output: string, userInput: string): boolean {
-  const extractTokens = (text: string): Set<string> => {
-    const tokens = new Set<string>();
-    const words = text.toLowerCase().match(/\b[a-z]{4,}\b/g) ?? [];
-    for (const w of words) { if (!_ASS_SPEC_STOPWORDS.has(w)) tokens.add(w); }
-    return tokens;
-  };
-  const inputTokens = extractTokens(userInput);
+  if (featureFlags.parQualityGateEnforcementV2) {
+    return _checkCriticalFactCoverage(output, userInput);
+  }
+  // FLAG OFF: original 2-token overlap check (diagnostic signal for retry gate)
+  const inputTokens = _extractSpecTokens(userInput);
   if (inputTokens.size === 0) return true;
-  const outputTokens = extractTokens(output);
+  const outputTokens = _extractSpecTokens(output);
   let overlap = 0;
   for (const t of inputTokens) { if (outputTokens.has(t)) overlap++; }
   return overlap >= 2;
@@ -5669,9 +5754,14 @@ async function attemptReducedSynthesis(
     if (!quality.pass) {
       quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
       if (!quality.pass) {
-        const onlySoftFailures = quality.failureReasons.every(r =>
-          r === "relevance_fail" || r === "generic_fail" || r === "directness_fail" || r === "below_min_length" || r === "missing_required_intents"
-        );
+        // When PAR_QUALITY_GATE_ENFORCEMENT_V2 is ON: only "below_min_length" on a borderline
+        // answer is a soft failure. Generic, irrelevant, non-direct, or intent-missing answers
+        // must not be published — they represent real quality failures.
+        // When flag is OFF: preserves the original permissive soft-failure set.
+        const softSet = featureFlags.parQualityGateEnforcementV2
+          ? new Set(["below_min_length"])
+          : new Set(["relevance_fail", "generic_fail", "directness_fail", "below_min_length", "missing_required_intents"]);
+        const onlySoftFailures = quality.failureReasons.every(r => softSet.has(r));
         if (onlySoftFailures && output.trim().length >= minLen) {
           console.log(`[SYNTHESIS] Reduced: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length}`);
         } else {
@@ -5739,9 +5829,14 @@ async function attemptFallbackSynthesis(
     if (!quality.pass) {
       quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
       if (!quality.pass) {
-        const onlySoftFailures = quality.failureReasons.every(r =>
-          r === "relevance_fail" || r === "generic_fail" || r === "directness_fail" || r === "below_min_length" || r === "missing_required_intents"
-        );
+        // When PAR_QUALITY_GATE_ENFORCEMENT_V2 is ON: only "below_min_length" on a borderline
+        // answer is a soft failure. Generic, irrelevant, non-direct, or intent-missing answers
+        // must not be published — they represent real quality failures.
+        // When flag is OFF: preserves the original permissive soft-failure set.
+        const softSet = featureFlags.parQualityGateEnforcementV2
+          ? new Set(["below_min_length"])
+          : new Set(["relevance_fail", "generic_fail", "directness_fail", "below_min_length", "missing_required_intents"]);
+        const onlySoftFailures = quality.failureReasons.every(r => softSet.has(r));
         if (onlySoftFailures && output.trim().length >= minLen) {
           console.log(`[SYNTHESIS] Fallback: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length}`);
         } else {
