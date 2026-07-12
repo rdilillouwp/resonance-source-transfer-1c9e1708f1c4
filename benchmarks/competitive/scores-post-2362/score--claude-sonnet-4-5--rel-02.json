@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the dilemma with a clear recommendation (talk to your brother first), concrete wording to use, and criteria for when to escalate to parents. It balances empathy and pragmatic concerns (financial exploitation, mental-health crisis, pressure to lie) and names the underlying motive (shame/fear) to explore — a useful, well-calibrated approach for this situation.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the actual dilemma by reframing it around the brother-first conversation and introducing the critical question of active harm. It avoids the false binary of 'tell or don't tell' and gives the person concrete language to use. The main limitation is that it doesn't fully commit on the core question of whether the person's own discomfort at carrying the secret is a legitimate factor in the decision—it mentions this briefly but doesn't resolve the tension between loyalty and honesty.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:03.290Z",
+  "sessionId": null
+}

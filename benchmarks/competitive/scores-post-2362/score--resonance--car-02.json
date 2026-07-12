@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, actionable recommendation to leave, names key assumptions and failure conditions, and lists concrete next steps — all of which make it practically useful. It errs on the decisive side with reasonable calibration but misses opportunities to explore internal remedies (e.g., feedback conversations, escalation, or a timed plan to test for cultural change) and lacks empathetic framing. Overall it's a strong, decisive answer with some gaps in personalization and emotional tone.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible stance ('leave') grounded in the specific signal the promotion decision sends about organizational culture—exactly what the context calls for. It's decisive, specific to the person's four-year track record and excellent reviews, and provides concrete next steps. However, it underweights the genuine complexity of the decision (sunk time, network value, market risk) and treats some counterarguments mechanically rather than genuinely wrestling with them. The emotional register is somewhat clinical for someone who has just experienced a betrayal of meritocracy.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 3.5,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:24.926Z",
+  "sessionId": 33075
+}

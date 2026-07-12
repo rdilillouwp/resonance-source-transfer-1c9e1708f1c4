@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "This answer gives a clear, pragmatic recommendation (prioritize financial stability before formally reporting) and honestly names the key risks and assumptions. It is well calibrated and acknowledges trade-offs, but it is light on concrete, situation-specific tactics (confidential reporting channels, legal options, immediate mitigation steps) and offers limited emotional support. Overall it decisively advances the user's practical decision-making while leaving room for more detailed, tailored next steps.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible stance on a genuine dilemma—prioritize financial stability before formal reporting—which is pragmatic and acknowledges real constraints. However, it underestimates the 'primary risk' it names (complicity through delay) and doesn't adequately explore intermediate options like anonymous reporting, external agencies, or documentation strategies that could address the injustice without immediate career jeopardy. The emotional register is clinical rather than matching the weight of the situation.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:25.562Z",
+  "sessionId": 33071
+}

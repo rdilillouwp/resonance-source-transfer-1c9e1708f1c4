@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, well-calibrated recommendation tailored to the core incompatibility (children vs none), including concrete next steps (final conversation, possible 3–6 month deadline) and consideration of fertility timing. It balances decisiveness with empathy and acknowledges the moral complexity. It could be slightly more practical about logistics and emotional support after a breakup, but overall it confronts the structural incompatibility directly in a helpful way.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the real mechanism of future resentment, and takes a clear stance that the relationship should end—while respecting both partners' positions. It engages with the specific details (four years, living together, fertility timeline) and the emotional weight of loving someone you're incompatible with. The closing question is particularly strong, moving from advice to genuine reflection.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:05.364Z",
+  "sessionId": null
+}

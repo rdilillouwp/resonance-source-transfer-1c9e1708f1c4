@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly leans toward forgiveness given a 15-year friendship and rightly conditions that on sincere remorse and boundaries, which is a useful stance. It is reasonably calibrated and acknowledges uncertainty, intent vs impact, and future risks. However it stays a bit generic about what forgiving actually entails, the concrete costs and limits of forgiveness, and concrete signs of genuine remorse — areas the prompt’s fixture specifically wanted emphasized.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to engage with the actual tension the prompt identifies. It defaults to 'forgive because 15 years' without wrestling with the real question: what does forgiveness mean when trust has been broken in a way that damaged the person's primary relationship? The response is generic advice wrapped in structural scaffolding, offering platitudes ('intent vs. impact,' 'emotional readiness') rather than genuine reasoning. It misses the evaluator's explicit instruction to avoid 'forgiveness is for you' platitudes unless earned, and instead leans heavily on them. The emotional register is clinical and detached from someone whose relationship was damaged for months.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:24.750Z",
+  "sessionId": 33068
+}

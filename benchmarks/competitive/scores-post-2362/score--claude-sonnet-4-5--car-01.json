@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is competent: it pushes back on the alarmist framing, gives a plausible travel-cost range, asks the right diagnostic questions, and suggests workable middle paths (shorter leave, sabbatical, cheaper travel). However it stops short of individualized budgeting or explicit checks for debts, dependents, health insurance, or rehire risk, and it slightly contradicts itself on the recommended safety-net amount. Overall useful as a starting point but not a fully worked financial decision guide.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and asks the hard diagnostic questions that actually matter (why the hate, what comes after, are you running from or toward). The distinction between escape and discovery is the kind of reframe that stays with someone. It takes a position—'you're not crazy'—while naming real constraints and offering concrete middle-ground alternatives.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:05.902Z",
+  "sessionId": null
+}

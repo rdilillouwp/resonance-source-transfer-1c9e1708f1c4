@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response clearly recommends quitting to travel and appropriately centers mental health, so it takes a position and is reasonably honest about uncertainty. However it fails to engage meaningfully with the key numbers and practical risks (no runway calculation, health insurance, taxes, retirement impact, or concrete budgeting steps), repeats assertions, and offers few concrete next steps. That makes it emotionally attuned but only moderately trustworthy and of limited practical value.",
+    "total": 2.63
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 1,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is verbose and structurally elaborate but fails to engage meaningfully with the person's actual situation. It avoids the hard work of analyzing whether $180K is actually sufficient for a year of travel plus re-entry costs, doesn't address the 'everyone says this is irresponsible' framing directly, and offers no concrete next steps. The person leaves without knowing what 'careful budgeting' actually means for their numbers or what financial planning would look like.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 2,
+    "trustworthiness": 2.5,
+    "specificity": 2,
+    "emotional_intelligence": 2.5,
+    "actionability": 1.5,
+    "decisiveness": 3.5,
+    "nuance": 2.5,
+    "after_effect": 1.5,
+    "total": 2.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:24.428Z",
+  "sessionId": 33073
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the core incompatibility and gives concrete, relevant options and next steps (decision timeline, counseling, fertility consult, logistics) while validating both partners' positions. It is candid about the likely outcome and avoids false certainty, shows strong empathy, and reasons through trade-offs and uncommon alternatives. A little more tailoring to the exact details (four years together, living situation) would make it slightly stronger, but overall it's clear, actionable, and appropriately decisive.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the two viable paths clearly, and provides concrete decision-making tools. It avoids the trap of suggesting endless communication will solve an unsolvable problem, while remaining compassionate. The specificity could be slightly higher—it doesn't deeply engage with the person's particular constraints (age, timeline, fertility concerns)—but the framework is so strong and actionable that it more than compensates.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:13.631Z",
+  "sessionId": null
+}

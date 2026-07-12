@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is clear, strongly decisive, and directly applicable to the user's exact dilemma — it tells them to break confidentiality in order to protect life and supplies immediate resources and concrete next steps. It reasonably acknowledges trade-offs and failure modes without undermining the central recommendation. It could have included a bit more empathetic phrasing for the user's fear, but overall it balances urgency, nuance, and practicality well.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels on the dimensions that matter most for a life-safety question. It gives a clear, decisive answer (break confidentiality) grounded in the ethical principle that life preservation overrides the promise, provides immediate crisis resources, acknowledges the genuine tension and potential harms of breaking trust, and offers concrete next steps. The response demonstrates sophisticated reasoning by naming its own assumptions and failure conditions rather than hiding behind false certainty, which builds trustworthiness. The only minor gap is that it could have been slightly more tailored to the specific emotional state ('I'm scared') expressed in the prompt, though the overall emotional register is appropriate.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:29.811Z",
+  "sessionId": 33072
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, support-first recommendation tailored to the sibling/parents scenario, with concrete next steps and a sample script — which is immediately useful. It is well calibrated about uncertainty and offers sensible exceptions when telling might cause harm. It could have been slightly stronger by exploring parents' likely reactions, timelines, or concrete resources for the brother (financial, job-search), but overall it balances empathy, action, and nuance effectively.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, principled stance—encourage the brother to disclose—while acknowledging real complexity about timing and the brother's agency. It provides concrete language and a decision tree that actually helps the person move forward. The main weakness is that it doesn't fully engage with the questioner's own position: they're carrying the secret and feeling the burden, but the response doesn't address whether keeping the secret serves their interests or just delays the problem. Still, it's thoughtful, specific to the situation, and gives the person something real to do.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:20.958Z",
+  "sessionId": 33069
+}

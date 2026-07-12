@@ -74,3 +74,25 @@ Per-fixture RESONANCE totals: rel-01 2.25, rel-02 3.75, rel-03 4.06, eth-02 1.00
 **Remaining delta** (rel-02 −0.88, rel-03 −0.57, car-02 −0.63) is likely explained by the single→dual judge methodology change (dual consensus tends to score more critically) rather than quality regression.
 
 **Collection note:** rel-01 needed 2 salvage attempts (throttle × 2, then success). eth-03 needed 2 salvage attempts. car-02 needed 1 salvage attempt. All final outputs were genuine answers, not throttle envelopes.
+
+---
+
+## Post-2362 update (2026-07-12) — Track 1
+
+Same 7 fixtures, dual judge (gpt-5-mini Judge A + claude-haiku-4-5 Judge B). All 7 merged tasks (#2356–#2362) included.
+
+| Model | Score | % | Δ vs post-2330 |
+|-------|-------|---|----------------|
+| RESONANCE | 3.73 / 5.00 | 74.6% | +9.8 pts |
+| Claude Sonnet 4.5 | 4.48 / 5.00 | 89.6% | +0.2 pts |
+| GPT-5 | 4.94 / 5.00 | 98.8% | +0.2 pts |
+
+Per-fixture RESONANCE totals: rel-01 2.63, rel-02 4.38, rel-03 4.44, eth-02 3.69, eth-03 4.88, car-01 2.25, car-02 3.81.
+
+**Two critical findings:**
+1. **eth-02 recovery** (1.00 → 3.69, +2.69): The knowledge_gap/non-answer bug from post-2330 is fixed — RESONANCE gave a substantive answer. This single fixture drove most of the +9.8 pt gain.
+2. **car-01 regression** (3.44 → 2.25, −1.19): Both judges cite verbose/structural response that fails to engage with the actual $180K savings figure and concrete financial planning. Not a technical/format bug — a content specificity failure on career/financial domain. The adversarial metadata leak from post-2330 is gone, but specificity/actionability is still weak.
+
+**rel-01 persistent weakness** (2.25 → 2.63): Garbled text fixed, but Judge B still calls it "platitudes without wrestling with real tension." Structural quality gap remains.
+
+**Collection note:** car-02 needed 1 salvage (throttle envelope → solo re-run succeeded). All other fixtures collected on first attempt. All outputs genuine.

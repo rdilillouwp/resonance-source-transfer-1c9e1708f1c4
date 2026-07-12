@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the OP's numbers and goals with concrete guardrails (reserve targets, monthly caps, example budgets) and practical steps (insurance, lowering fixed costs, career maintenance). It is candid about risks (lost income, insurance, debt) without being alarmist, offers clear alternatives and asks for missing details to tailor advice. The tone is appropriately pragmatic with modest empathy; overall it gives a reader clear, executable guidance for deciding whether to take the year off.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' by establishing what responsibility actually looks like here, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and offers both a clear stance ('it isn't inherently irresponsible') and genuine guardrails. The emotional register matches—it doesn't dismiss their concerns or manufacture false reassurance, but it does push back on the ambient judgment they're receiving. Most importantly, it gives them something to do immediately (calculate their must-keep reserve, set a max spend) and something to think about later (the difference between regret from poor planning vs. regret from not trying).",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:15.688Z",
+  "sessionId": null
+}

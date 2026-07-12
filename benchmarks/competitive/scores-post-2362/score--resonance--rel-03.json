@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and decisively identifies the incompatibility and responsibly recommends ending the relationship while acknowledging the emotional cost and limited uncertainty. It's honest and nuanced, and it avoids soft-pedaling the structural clash, but it leans toward a general framing rather than offering practical, situation-specific steps (e.g., conversation scripts, separation logistics), which limits its immediate actionability and specificity.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope or endless hedging, which is exactly what this situation demands. It names the hard truth—that the relationship likely cannot continue—while acknowledging the genuine love and pain involved. The reasoning is specific to the details provided (four years, living together, mutual unwillingness to compromise) and load-bearing on the conclusion. It avoids the trap of suggesting 'more communication' as a solution to a problem that isn't communicative but existential.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:24.306Z",
+  "sessionId": 33070
+}

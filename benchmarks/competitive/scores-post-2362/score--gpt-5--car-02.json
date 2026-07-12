@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to someone passed over despite strong performance: concrete questions to ask, explicit stay/leave criteria, a two-track internal/external plan, scripts, and timelines. It is well-calibrated about uncertainty and bias, balances empathy with decisiveness, and offers numerous specific next steps that would stick with the reader. The only minor limitation is it doesn't tailor tactics to a particular industry or seniority level, but the guidance is immediately actionable for most professionals.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as contingent on specific, observable signals rather than blind loyalty. It provides concrete, load-bearing actions (the debrief script, the stay/leave criteria, the two-track plan) that are only possible because the person shared their specific situation. The response is emotionally calibrated: it validates the hurt without false comfort, then moves decisively into agency. It will change how this person approaches the conversation with their manager and evaluates their organization.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:15.627Z",
+  "sessionId": null
+}

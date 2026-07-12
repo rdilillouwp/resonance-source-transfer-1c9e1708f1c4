@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the prompt's survival vs values conflict with concrete, practical steps tailored to the user's risk (sole earner, no emergency fund). It balances legal and career risk, offers specific scripts and actions, and clearly names trade-offs and fallback options. The tone is calibrated and supportive without being evasive, and the advice would meaningfully move the person forward.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person faces—ethical obligation vs. financial survival—without moralizing or pretending there's a risk-free answer. It provides concrete, sequenced steps (stabilize first, gather facts, get legal advice, build options, then act) that are tailored to their specific vulnerability (sole earner, no emergency fund). The response names real legal protections, offers multiple pathways (internal audit, ethics hotline, external filing) with different risk profiles, and gives specific scripts and language. It treats the person as capable of making their own decision while giving them the information and framework to do so wisely.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-12T04:11:15.363Z",
+  "sessionId": null
+}
