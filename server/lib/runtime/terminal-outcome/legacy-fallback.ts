@@ -97,7 +97,22 @@ export async function legacyWriteSessionStatusColumnsVia(
 export async function legacyOrphanRecoveryFailedColumns(
   sessionId: number,
   reason: string,
+  observedUpdatedAt?: Date,
 ) {
+  // Task #2361: Strengthened SQL guards prevent overwriting a session that
+  // already has canonical terminal authority (publication_state or
+  // terminal_truth_snapshot written by a concurrent canonical writer).
+  // Optional observedUpdatedAt enables CAS: the UPDATE fails (0 rows) if
+  // any concurrent writer changed updated_at between the scan and this write.
+  const conditions: Parameters<typeof and> = [
+    eq(sessions.id, sessionId),
+    sql`status IN ('in_progress', 'running')`,
+    sql`publication_state IS NULL`,
+    sql`terminal_truth_snapshot IS NULL`,
+  ];
+  if (observedUpdatedAt !== undefined) {
+    conditions.push(eq(sessions.updatedAt, observedUpdatedAt));
+  }
   return db
     .update(sessions)
     .set({
@@ -112,6 +127,6 @@ export async function legacyOrphanRecoveryFailedColumns(
       publicationState: "failed",
       updatedAt: new Date(),
     })
-    .where(and(eq(sessions.id, sessionId), sql`status IN ('in_progress', 'running')`))
+    .where(and(...conditions))
     .returning({ id: sessions.id });
 }

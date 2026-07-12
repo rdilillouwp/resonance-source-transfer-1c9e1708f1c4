@@ -4317,29 +4317,31 @@ export async function registerRoutes(
             }
           }
         } else {
-          // V1-only orphan failure write; V2 watchdog handles via the chokepoint.
-          const { legacyTerminalWriteShouldBypass: _bypass3015 } =
-            await import("./lib/runtime/terminal-outcome");
-          if (_bypass3015()) {
-            console.log(`[startup] Session ${orphan.id}: V2 active — orphan failure deferred to V2 watchdog`);
+          // No progress: CAS-protected orphan recovery sweep (Task #2361).
+          // runOrphanRecoverySweep checks V2 terminal authority, active phase work,
+          // and applies an updated_at CAS guard before writing. Handles both V1 and V2.
+          const { runOrphanRecoverySweep: _casOrphanSweep2361 } =
+            await import("./lib/runtime/terminal-outcome/orphan-recovery-sweep");
+          const _sweepResult2361 = await _casOrphanSweep2361([{
+            id: orphan.id,
+            updatedAt: orphan.updatedAt instanceof Date ? orphan.updatedAt : new Date(String(orphan.updatedAt)),
+            publicationState: (orphan.publicationState as string | null) ?? null,
+            terminalTruthSnapshot: (orphan.terminalTruthSnapshot as Record<string, unknown> | null) ?? null,
+            adaptiveIntelligence: (orphan.adaptiveIntelligence as Record<string, unknown> | null) ?? null,
+          }]);
+          if (_sweepResult2361.recovered === 0) {
+            const _reason2361 = _sweepResult2361.casRejected > 0
+              ? "CAS rejected (concurrent canonical writer)"
+              : _sweepResult2361.v2ResolverExcluded > 0
+                ? "V2 terminal authority already established"
+                : _sweepResult2361.activeWorkExcluded > 0
+                  ? "active phase work detected"
+                  : "no recovery performed";
+            console.log(`[startup] Session ${orphan.id}: No progress sweep skipped (${_reason2361})`);
             sessionsAlreadyProcessed++;
             continue;
           }
-          // Conditional write: only mark failed if still in a live state.
-          // Restore failure metadata (outputStatus, finalStatus, failureReason) that
-          // markSessionFailedWithRetry would have written, so session records are complete.
-          const { legacyOrphanRecoveryFailedColumns: _legacyOrphan3010 } =
-            await import("./lib/runtime/terminal-outcome/legacy-fallback");
-          const transitioned = await _legacyOrphan3010(
-            orphan.id,
-            "Orphaned session from restart (no progress)",
-          );
-          if (transitioned.length === 0) {
-            console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (fail skipped)`);
-            sessionsAlreadyProcessed++;
-            continue;
-          }
-          console.log(`[startup] Session ${orphan.id}: No progress — marked failed`);
+          console.log(`[startup] Session ${orphan.id}: No progress — recovered via CAS-protected sweep`);
         }
         // Only restore credits and audit log if we actually performed the state transition.
         if (!refundedSessionIds.has(orphan.id)) {

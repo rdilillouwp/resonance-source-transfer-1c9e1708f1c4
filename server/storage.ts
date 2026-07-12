@@ -2432,10 +2432,6 @@ export class DatabaseStorage implements IStorage {
 
     for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
       try {
-        await db.update(phaseExecutions)
-          .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
-          .where(and(eq(phaseExecutions.sessionId, sessionId), sql`status IN ('executing','retrying','running')`));
-
         const failureFields = {
           status: "failed" as const,
           updatedAt: sql`CURRENT_TIMESTAMP`,
@@ -2470,6 +2466,12 @@ export class DatabaseStorage implements IStorage {
         // is still NULL the write proceeds so the session doesn't remain publication-orphaned.
         // .returning({ id: sessions.id }) lets us detect the 0-row no-op (WHERE guard fired)
         // so we can skip side-effect emissions that would produce misleading audit noise.
+        //
+        // Task #2361 — Phase-execution side-effect ordering fix:
+        // The session row must be claimed FIRST via this CAS-style UPDATE. Only if
+        // the claim succeeds (rows > 0) do we mark active phase executions failed.
+        // Failing phase executions before the session claim causes spurious phase
+        // failures when a concurrent canonical writer wins the session claim.
         const _msfwr_updatedRows = await db.update(sessions)
           .set(failureFields)
           .where(and(
@@ -2490,6 +2492,16 @@ export class DatabaseStorage implements IStorage {
           );
           return true;
         }
+
+        // Task #2361 — Phase-execution ordering: only mark phase executions
+        // failed AFTER the session row has been successfully claimed above.
+        // If the session claim returned 0 rows (guard fired above) we return
+        // early without touching phase executions, preventing spurious
+        // phase-execution failures when a concurrent canonical writer already
+        // owns the session.
+        await db.update(phaseExecutions)
+          .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+          .where(and(eq(phaseExecutions.sessionId, sessionId), sql`status IN ('executing','retrying','running')`));
 
         // Task #1648 — emit terminal transition event fire-and-forget.
         // nextPublicationState reflects COALESCE logic: preserve existing if set.
