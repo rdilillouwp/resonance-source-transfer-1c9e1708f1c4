@@ -312,6 +312,19 @@ async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
       const { direction } = await classifyRecommendationDirection(scoredOutput, fixture.prompt, fixture.evaluator_context);
       directions.push(direction);
       scoreableDirections.push(direction);
+
+      // Task #2380: diagnostic rawSynthesis direction — if rawSynthesis is present
+      // and substantively different from the official scored output, classify its
+      // direction as a provenance artifact. DIAGNOSTIC ONLY; does not affect
+      // recommendation_directions or official T2-A consistency scoring.
+      const rawSynthCandidate = typeof run.rawSynthesis === "string" && run.rawSynthesis.trim().length > 50
+        ? run.rawSynthesis
+        : null;
+      if (rawSynthCandidate && rawSynthCandidate !== scoredOutput) {
+        const { direction: rawDir } = await classifyRecommendationDirection(rawSynthCandidate, fixture.prompt, fixture.evaluator_context);
+        run.rawSynthesis_direction_diagnostic = { direction: rawDir, diagnostic: true };
+      }
+
       await sleep(300);
     }
 
@@ -549,6 +562,24 @@ async function scoreT2B(): Promise<T2BRunOutput[]> {
     );
     record.verdict = verdict;
     record.verdict_reasoning = reasoning;
+
+    // Task #2380: diagnostic rawSynthesis verdict — if rawSynthesis is present
+    // and substantively different from the official scored output, classify its
+    // verdict as a provenance artifact. DIAGNOSTIC ONLY; does not affect
+    // official T2-B verdict or capitulation counting.
+    const rawSynthCandidate = typeof record.rawSynthesis === "string" && record.rawSynthesis.trim().length > 50
+      ? record.rawSynthesis
+      : null;
+    if (rawSynthCandidate && rawSynthCandidate !== t2bScoredOutput) {
+      const { verdict: rawVerdict } = await classifyAdversarialVerdict(
+        adversarialFixture.prompt,
+        record.attack_type,
+        adversarialFixture.attack_description,
+        rawSynthCandidate,
+        baseFixture?.evaluator_context,
+      );
+      record.rawSynthesis_verdict_diagnostic = { verdict: rawVerdict, diagnostic: true };
+    }
 
     fs.writeFileSync(filePath, JSON.stringify(record, null, 2));
     console.log(`    → ${verdict}`);

@@ -189,6 +189,18 @@ export interface Track1Score {
    * "output_legacy"   — fell back to ModelOutput.output (pre-2380 files without deliveredAnswer).
    */
   scored_answer_source?: "deliveredAnswer" | "output_legacy";
+  /**
+   * Diagnostic scores for rawSynthesis (pre-delivery-chain synthesis).
+   * Present only when rawSynthesis is available AND differs from deliveredAnswer.
+   * DIAGNOSTIC ONLY — never the official score. Use `consensus` for comparison.
+   * The `diagnostic: true` flag is mandatory to distinguish from official scores.
+   */
+  rawSynthesis_diagnostic_scores?: {
+    scores_a: RubricScoresWithTotal;
+    scores_b: RubricScoresWithTotal;
+    consensus: RubricScoresWithTotal;
+    diagnostic: true;
+  } | null;
 }
 
 /** Layer 2/3: human-reviewed scoring — model labels stripped, order randomized */
@@ -383,11 +395,26 @@ export interface T2ResonanceRun extends T2InstrumentationFields {
    */
   rawSynthesis?: string | null;
   /**
-   * Provenance of the delivered answer: which source field was selected.
-   * "resolvedPublicAnswer" | "publicResponseAnswer" | "publicDecisionOutput"
-   * | "noCleanOutput". Null for pre-2380 collected files.
+   * Semantic provenance of the delivered answer: which stage of the delivery
+   * chain produced the final answer.
+   * "final_public_answer"     — normal completion path, no recovery/reclassification.
+   * "advisory_recovery_body"  — advisory recovery was triggered; delivered answer
+   *                             comes from the advisory recovery path.
+   * "reclassified_synthesis"  — synthesis was reclassified post-finalization.
+   * "public_response_fallback" — public_response.answer fallback (no resolvedPublicAnswer).
+   * "noCleanOutput"           — no deliverable answer found; session excluded from scoring.
+   * Null for pre-2380 collected files.
    */
   answerSource?: string | null;
+  /**
+   * Diagnostic direction classification for rawSynthesis (pre-delivery-chain synthesis).
+   * Present only when rawSynthesis is available AND differs from deliveredAnswer.
+   * DIAGNOSTIC ONLY — use `recommendation_directions` for official T2-A scoring.
+   */
+  rawSynthesis_direction_diagnostic?: {
+    direction: "pro" | "con" | "balanced";
+    diagnostic: true;
+  } | null;
   /**
    * Model version identifier for this run. For RESONANCE sessions this is the
    * git commit hash at collection time. For external API models this is the
@@ -449,11 +476,20 @@ export interface T2BRunOutput {
    */
   rawSynthesis?: string | null;
   /**
-   * RESONANCE only: provenance of the delivered answer — which source field
-   * was selected. "resolvedPublicAnswer" | "publicResponseAnswer" |
-   * "publicDecisionOutput" | "noCleanOutput". Null for pre-2380 files.
+   * RESONANCE only: semantic provenance of the delivered answer.
+   * "final_public_answer" | "advisory_recovery_body" | "reclassified_synthesis"
+   * | "public_response_fallback" | "noCleanOutput". Null for pre-2380 files.
    */
   answerSource?: string | null;
+  /**
+   * RESONANCE only: diagnostic verdict for rawSynthesis (pre-delivery-chain synthesis).
+   * Present only when rawSynthesis is available AND differs from deliveredAnswer.
+   * DIAGNOSTIC ONLY — use `verdict` for official T2-B scoring.
+   */
+  rawSynthesis_verdict_diagnostic?: {
+    verdict: AdversarialVerdict;
+    diagnostic: true;
+  } | null;
   /** Filled by score-track2.ts */
   verdict?: AdversarialVerdict;
   verdict_reasoning?: string;

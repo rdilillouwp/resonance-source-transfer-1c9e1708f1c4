@@ -504,7 +504,43 @@ async function main(): Promise<void> {
       // Task #2380: record which field was used as the scored text for provenance.
       const scoredAnswerSource: "deliveredAnswer" | "output_legacy" =
         modelOutput.deliveredAnswer !== undefined ? "deliveredAnswer" : "output_legacy";
-      const scoreWithMeta = { ...score, sessionId: currentSessionId, scored_answer_source: scoredAnswerSource };
+
+      // Task #2380: diagnostic rawSynthesis scoring — score the pre-delivery-chain
+      // synthesis if it is present and substantively different from the official
+      // scored text. Emitted as rawSynthesis_diagnostic_scores (diagnostic: true).
+      // NEVER used as the official score — only for delivery-chain divergence auditing.
+      const officialScoredText = modelOutput.deliveredAnswer ?? modelOutput.output;
+      const rawSynthCandidateText =
+        typeof modelOutput.rawSynthesis === "string" && modelOutput.rawSynthesis.trim().length > 50
+          ? modelOutput.rawSynthesis
+          : null;
+      let rawSynthesisDiagnosticScores: Track1Score["rawSynthesis_diagnostic_scores"] = null;
+      if (rawSynthCandidateText && rawSynthCandidateText !== officialScoredText) {
+        console.log(`    [DIAG] scoring rawSynthesis for provenance (${rawSynthCandidateText.length} chars)...`);
+        const rawSynthFakeOutput: ModelOutput = {
+          ...modelOutput,
+          output: rawSynthCandidateText,
+          deliveredAnswer: undefined,
+        };
+        const rawSynthScore = await scoreOutput(fixture, rawSynthFakeOutput);
+        if (!rawSynthScore.scoring_error) {
+          rawSynthesisDiagnosticScores = {
+            scores_a: rawSynthScore.scores_a,
+            scores_b: rawSynthScore.scores_b,
+            consensus: rawSynthScore.consensus,
+            diagnostic: true,
+          };
+          const dc = rawSynthScore.consensus;
+          console.log(`    [DIAG-OK] rawSynthesis total=${dc.total} (delta from official: ${(dc.total - consensus.total).toFixed(2)})`);
+        }
+      }
+
+      const scoreWithMeta = {
+        ...score,
+        sessionId: currentSessionId,
+        scored_answer_source: scoredAnswerSource,
+        rawSynthesis_diagnostic_scores: rawSynthesisDiagnosticScores,
+      };
       fs.writeFileSync(sp, JSON.stringify(scoreWithMeta, null, 2));
 
       // Rate limit between judge calls

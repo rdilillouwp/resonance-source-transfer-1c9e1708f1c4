@@ -515,23 +515,25 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
         // Task #2380: deliveredAnswer and answerSource record which field was used
         // so scorers can distinguish the canonical delivered answer from legacy `output`.
         let deliveredAnswer: string | null;
-        let answerSource: string | null;
+        // answerSourceRaw: API field that provided the delivered answer (intermediate
+        // classification, used below to compute the semantic answerSource label).
+        let answerSourceRaw: "final_public_answer_field" | "public_response_fallback" | "decision_output_fallback" | "noCleanOutput";
         if (extracted.valid) {
           output = extracted.output;
           deliveredAnswer = extracted.output;
-          // Determine provenance by mirroring extractCleanPublicOutput priority order
+          // Mirror extractCleanPublicOutput priority order to determine provenance field
           const _pr = pubResp?.publicResponse ?? {};
           if (typeof _pr.presentation?.resolvedPublicAnswer === "string" && _pr.presentation.resolvedPublicAnswer.trim().length > 0) {
-            answerSource = "resolvedPublicAnswer";
+            answerSourceRaw = "final_public_answer_field";
           } else if (typeof _pr.answer === "string" && _pr.answer.trim().length > 0) {
-            answerSource = "publicResponseAnswer";
+            answerSourceRaw = "public_response_fallback";
           } else {
-            answerSource = "publicDecisionOutput";
+            answerSourceRaw = "decision_output_fallback";
           }
         } else {
           output = "";
           deliveredAnswer = null;
-          answerSource = "noCleanOutput";
+          answerSourceRaw = "noCleanOutput";
           outputError = extracted.reason;
           console.warn(
             `    [NO-CLEAN-OUTPUT] Session ${sessionId}: ${extracted.reason} — ` +
@@ -570,6 +572,21 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
         const receipt = await fetchSessionReceipt(sessionId);
         const rawSynthesis = await fetchSessionRawSynthesis(sessionId);
         saveReceiptSidecar("resonance", fixture.id, sessionId, receipt);
+
+        // Task #2380: semantic answerSource — map API field origin + delivery chain
+        // recovery info from session_receipts into the canonical semantic label set.
+        const answerSource: string | null = (() => {
+          if (answerSourceRaw === "noCleanOutput") return "noCleanOutput";
+          if (!receipt) return "final_public_answer";
+          const recovered = receipt.recovered === true;
+          if (recovered) {
+            const recoveredBy = typeof receipt.recovered_by === "string" ? receipt.recovered_by : "";
+            if (recoveredBy.toLowerCase().includes("advisory")) return "advisory_recovery_body";
+            return "reclassified_synthesis";
+          }
+          if (answerSourceRaw === "public_response_fallback") return "public_response_fallback";
+          return "final_public_answer";
+        })();
 
         const resonance_diagnostics = {
           sessionId,

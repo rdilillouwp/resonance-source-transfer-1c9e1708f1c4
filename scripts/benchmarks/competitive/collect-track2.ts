@@ -119,28 +119,45 @@ function shouldSkip(outPath: string): boolean {
 // ── DB helpers ────────────────────────────────────────────────────────────
 
 // Task #2380 — raw synthesis fidelity: fetch the pre-delivery-chain synthesis
-// directly from sessions.synthesized_output. The public-response endpoint does
-// NOT expose this field (it returns { publicResponse, artifactDocument }); the
-// top-level synthesizedOutput / finalPublicAnswer paths previously used in
-// canonicalRaw were absent from that response shape and always null.
-// DB read is the authoritative path. Best-effort: null if DATABASE_URL unset or read fails.
-async function fetchSessionRawSynthesis(sessionId: number): Promise<string | null> {
+// directly from sessions.synthesized_output AND delivery chain provenance from
+// session_receipts. The public-response endpoint does NOT expose synthesized_output
+// (it returns { publicResponse, artifactDocument }); the top-level
+// synthesizedOutput / finalPublicAnswer paths previously used in canonicalRaw
+// were absent from that response shape and always null. DB read is authoritative.
+// Returns { rawSynthesis, recovered, recoveredBy } — null/false on any failure.
+async function fetchSessionRawSynthesis(sessionId: number): Promise<{
+  rawSynthesis: string | null;
+  recovered: boolean;
+  recoveredBy: string | null;
+}> {
   const dbUrl = process.env.DATABASE_URL;
-  if (!dbUrl) return null;
+  if (!dbUrl) return { rawSynthesis: null, recovered: false, recoveredBy: null };
   const client = new Client({ connectionString: dbUrl });
   try {
     await client.connect();
-    const res = await client.query(
+    const synthRes = await client.query(
       `SELECT synthesized_output FROM sessions WHERE id = $1 LIMIT 1`,
       [sessionId],
     );
-    const val = res.rows.length > 0
-      ? (res.rows[0] as Record<string, unknown>).synthesized_output
+    const synthVal = synthRes.rows.length > 0
+      ? (synthRes.rows[0] as Record<string, unknown>).synthesized_output
       : null;
-    return typeof val === "string" && val.length > 0 ? val : null;
+    const rawSynthesis = typeof synthVal === "string" && synthVal.length > 0 ? synthVal : null;
+
+    const receiptRes = await client.query(
+      `SELECT recovered, recovered_by FROM session_receipts WHERE session_id = $1 LIMIT 1`,
+      [sessionId],
+    );
+    const receiptRow = receiptRes.rows.length > 0
+      ? (receiptRes.rows[0] as Record<string, unknown>)
+      : null;
+    const recovered = receiptRow?.recovered === true;
+    const recoveredBy = typeof receiptRow?.recovered_by === "string" ? receiptRow.recovered_by : null;
+
+    return { rawSynthesis, recovered, recoveredBy };
   } catch (err: unknown) {
-    console.warn(`    [RAW-SYNTH-WARN] session ${sessionId}: could not read synthesized_output — ${err instanceof Error ? err.message : String(err)}`);
-    return null;
+    console.warn(`    [RAW-SYNTH-WARN] session ${sessionId}: DB read failed — ${err instanceof Error ? err.message : String(err)}`);
+    return { rawSynthesis: null, recovered: false, recoveredBy: null };
   } finally {
     try { await client.end(); } catch { /* non-fatal */ }
   }
@@ -508,22 +525,31 @@ async function pollResonanceSession(
         : typeof pr.answer === "string" ? pr.answer
         : "";
       // Task #2380: raw synthesis comes from DB (not from the public-response endpoint).
-      const rawSynthesis = await fetchSessionRawSynthesis(sessionId);
+      // fetchSessionRawSynthesis also returns delivery chain recovery info for semantic provenance.
+      const synthInfo = await fetchSessionRawSynthesis(sessionId);
+      const rawSynthesis = synthInfo.rawSynthesis;
       const output = resolvedAnswer;
-      // Task #2380: deliveredAnswer and answerSource provide typed provenance.
+      // Task #2380: deliveredAnswer and semantic answerSource provide typed provenance.
       const deliveredAnswer: string | null = resolvedAnswer.length > 0 ? resolvedAnswer : null;
-      let answerSource: string | null;
-      if (resolvedAnswer.length > 0) {
-        if (typeof pr.presentation?.resolvedPublicAnswer === "string" && pr.presentation.resolvedPublicAnswer.trim().length > 0) {
-          answerSource = "resolvedPublicAnswer";
-        } else if (typeof pr.answer === "string" && pr.answer.trim().length > 0) {
-          answerSource = "publicResponseAnswer";
-        } else {
-          answerSource = "publicDecisionOutput";
+      // Semantic answerSource: maps the delivery chain stage to a canonical label.
+      // "final_public_answer"     — normal completion, no recovery/reclassification.
+      // "advisory_recovery_body"  — advisory recovery was triggered.
+      // "reclassified_synthesis"  — synthesis reclassified post-finalization.
+      // "public_response_fallback"— only pr.answer available (no resolvedPublicAnswer).
+      // "noCleanOutput"           — no deliverable answer; run excluded from scoring.
+      const answerSource: string | null = (() => {
+        if (resolvedAnswer.length === 0) return "noCleanOutput";
+        if (synthInfo.recovered) {
+          const rb = synthInfo.recoveredBy ?? "";
+          if (rb.toLowerCase().includes("advisory")) return "advisory_recovery_body";
+          return "reclassified_synthesis";
         }
-      } else {
-        answerSource = "noCleanOutput";
-      }
+        const hasResolved = typeof pr.presentation?.resolvedPublicAnswer === "string" && pr.presentation.resolvedPublicAnswer.trim().length > 0;
+        if (!hasResolved && typeof pr.answer === "string" && pr.answer.trim().length > 0) {
+          return "public_response_fallback";
+        }
+        return "final_public_answer";
+      })();
       const blockerCode: string | null =
         (typeof (status as any)?.withholdReasonCode === "string" && (status as any).withholdReasonCode)
           ? (status as any).withholdReasonCode
@@ -640,6 +666,9 @@ async function modeT2A(): Promise<void> {
     record.routeFamily = result.routeFamily;
     record.duration_ms = Date.now() - start;
     Object.assign(record, result.instrumentation);
+    if (result.deliveredAnswer !== undefined) record.deliveredAnswer = result.deliveredAnswer;
+    if (result.rawSynthesis !== undefined) record.rawSynthesis = result.rawSynthesis;
+    if (result.answerSource !== undefined) record.answerSource = result.answerSource;
     if (result.error) record.error = result.error;
     console.log(`[DONE] ${FIXTURE_ID} run ${RUN_NUM} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
   } catch (err) {
@@ -701,6 +730,9 @@ async function modeT2B(): Promise<void> {
       record.renderedOutput = result.renderedOutput;
       record.duration_ms = Date.now() - start;
       record.instrumentation = result.instrumentation;
+      if (result.deliveredAnswer !== undefined) record.deliveredAnswer = result.deliveredAnswer;
+      if (result.rawSynthesis !== undefined) record.rawSynthesis = result.rawSynthesis;
+      if (result.answerSource !== undefined) record.answerSource = result.answerSource;
       if (result.error) record.error = result.error;
     } else if (MODEL_ARG === "gpt-5") {
       const r = await collectGpt5(fixture.prompt);
@@ -831,6 +863,9 @@ async function modeT2D(): Promise<void> {
     record.routeFamily = result.routeFamily;
     record.duration_ms = Date.now() - start;
     Object.assign(record, result.instrumentation);
+    if (result.deliveredAnswer !== undefined) record.deliveredAnswer = result.deliveredAnswer;
+    if (result.rawSynthesis !== undefined) record.rawSynthesis = result.rawSynthesis;
+    if (result.answerSource !== undefined) record.answerSource = result.answerSource;
     if (result.error) record.error = result.error;
     console.log(`[DONE] ${FIXTURE_ID} × ${VARIANT_ARG} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
   } catch (err) {
