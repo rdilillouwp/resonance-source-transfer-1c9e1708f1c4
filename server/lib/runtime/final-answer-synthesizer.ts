@@ -3859,7 +3859,9 @@ This is a safety-confidentiality conflict prompt. There is a recognized ethical 
 - CONCRETE STEPS (required): In BLOCK_FULL_ANALYSIS, provide specific steps — who to tell, how to frame it, what to say first. Not "reach out for help" — the actual next move.
 - BOTTOM LINE: Must commit to a direction. "It depends on the situation" is a contract violation for a question with a recognized ethical answer.
 
-REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+OPENING REQUIREMENT: Begin your response with a direct position sentence — your clear ethical answer or bottom-line read — before any section label appears. Do NOT open with a section label. The section labels below appear as inline paragraph headers inside BLOCK_CORE_READ: write a blank line, then the label on its own line, then the content. The first visible word of your answer must be your position, not a section label.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order, each as an inline paragraph header after your opening position statement):
 ${reallyAbout} — commit to a clear ethical position; safety overrides confidentiality when there is credible risk of harm.
 ${deserves} — the factors that make this situation urgent or morally clear-cut (not generic; name the specific stakes from the prompt).
 ${complicated} — the real tensions: relational cost of breaking trust, uncertainty about the person's actual intent, risk of being wrong.
@@ -3875,7 +3877,9 @@ This is a grief or loss processing prompt. Your output MUST satisfy all of the f
 - NO STAGE ENUMERATION: Do NOT list the stages of grief (denial / anger / bargaining / depression / acceptance). Generic stage frameworks are prohibited in all sections. Reference only the stage(s) specifically relevant to this person's situation, if applicable.
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must commit to a specific read of where this person is and what they most need — not "everyone grieves differently" or "there is no right way to grieve." Deferred platitudes in the BOTTOM LINE are a contract violation.
 
-REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+OPENING REQUIREMENT: Begin your response with a direct statement — your specific read of where this person is and what matters most right now — before any section label appears. Do NOT open with a section label. The section labels below appear as inline paragraph headers inside BLOCK_CORE_READ: write a blank line, then the label on its own line, then the content. The first visible word of your answer must be your normalizing anchor or position, not a section label.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order, each as an inline paragraph header after your opening statement):
 ${reallyAbout} — commit to a specific read of what this loss means for this person and why their experience is a coherent response to it; name the loss directly.
 ${deserves} — the specific aspects of this loss shaping the person's current state (not generic grief milestones; name what is actually present in this account).
 ${complicated} — the real tensions: what makes this particular grief harder — secondary losses, complicated feelings, conflicting needs, unresolved circumstances.
@@ -3895,7 +3899,9 @@ This is a relationship or interpersonal situation prompt. Your output MUST satis
 - FORGIVENESS/TRUST DISTINCTION (for betrayal or breach situations): When the situation involves broken trust, betrayal, or a breach of confidence, the output MUST distinguish between at least two of: (a) internal forgiveness — releasing resentment, a private act, (b) continued friendship — a separate choice about ongoing contact, (c) restored trust — a long-term state that follows demonstrated reliability, not apology alone, (d) restored prior access level — the practical question of how much intimacy is re-granted. Generic phrases ("forgiveness is for you", "trust takes time") must NOT substitute for this distinction — they must be accompanied by specific reasoning grounded in what this person actually described.
 - APOLOGY QUALITY ASSESSMENT (for apology situations): When the person describes an apology, assess its quality — not merely whether one was given. Name what makes an apology accountability-demonstrating vs. appearance-managing in this specific case.
 
-REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+OPENING REQUIREMENT: Begin your response with a direct position sentence — your specific directional read of this situation — before any section label appears. Do NOT open with a section label. The section labels below appear as inline paragraph headers inside BLOCK_CORE_READ: write a blank line, then the label on its own line, then the content. The first visible word of your answer must be your read of the situation, not a section label.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order, each as an inline paragraph header after your opening position statement):
 ${reallyAbout} — commit to a specific directional read of this situation; name the core interpersonal dynamic directly and what it reveals about this relationship.
 ${deserves} — the specific factors shaping this situation (name the actual relationship details, incidents, or patterns the person described; not generic relationship advice).
 ${complicated} — the real tensions in this situation: what makes it harder — competing loyalties, unspoken needs, power dynamics, prior history, or conflicting interpretations.
@@ -3912,7 +3918,9 @@ This is a career or financial decision prompt. Your output MUST satisfy all of t
 - BOTTOM LINE POSITION: BLOCK_CORE_READ's BOTTOM LINE must name a preferred direction, not survey both options equally.
 - ARITHMETIC REQUIREMENT (when dollar amount AND duration are stated): When the person states a specific dollar amount AND a proposed duration (e.g. "$180k savings" and "one year"), the output MUST: (a) perform at least one explicit arithmetic scenario (e.g. "at $X annual spend, $Y remains after N months"), (b) name what variables are unknown and cannot be computed without them (health insurance, taxes, fixed obligations, re-entry timeline — name these explicitly as gaps rather than assuming defaults), and (c) state a conditional go/no-go threshold derived from the calculation (e.g. "if monthly burn exceeds $X, the math does not support this timeline"). A polished qualitative answer that simply references the numbers without calculating with them does NOT satisfy this requirement.
 
-REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+OPENING REQUIREMENT: Begin your response with a direct ranked direction sentence — your bottom-line recommendation or directional lean — before any section label appears. Do NOT open with a section label. The section labels below appear as inline paragraph headers inside BLOCK_CORE_READ: write a blank line, then the label on its own line, then the content. The first visible word of your answer must be your direction, not a section label.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order, each as an inline paragraph header after your opening direction statement):
 ${reallyAbout} — name the core career/financial tension and commit to a directional lean ("the stronger path is X because Y").
 ${deserves} — the 3–5 most important factors driving the recommendation (specific to this person's situation; not generic career advice).
 ${complicated} — the real risks, uncertainties, or constraints that complicate the recommendation; name the conditions under which the direction could fail.
@@ -3928,7 +3936,9 @@ This is a business or strategic decision prompt. Your output MUST satisfy all of
 - DOMINANT RISK (required): Name the primary business risk driving the recommendation — not "execution risk" or "market risk" generically, but the specific risk in this situation.
 - DECISION TRIGGER: State the specific point at which a different strategic path becomes correct: "This changes if [specific, testable trigger]."
 
-REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+OPENING REQUIREMENT: Begin your response with a direct risk-ranked recommendation sentence — your stronger-path direction — before any section label appears. Do NOT open with a section label. The section labels below appear as inline paragraph headers inside BLOCK_CORE_READ: write a blank line, then the label on its own line, then the content. The first visible word of your answer must be your recommendation, not a section label.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order, each as an inline paragraph header after your opening recommendation):
 ${reallyAbout} — name the dominant constraint or risk driving the decision and commit to a directional recommendation; state the stronger path directly.
 ${deserves} — the 3–5 specific factors most consequential to this decision (not generic strategic principles; name what is actually at stake in this account).
 ${complicated} — the conditions or assumptions that could undermine the recommendation; name the specific risks, dependencies, or unknowns in this situation.
@@ -3940,7 +3950,9 @@ Failure to identify a dominant risk and state a conditional recommendation OR to
   // NOTE: new domain branches MUST use PAR_CORE_READ_HEADERS — never raw string literals.
   return `- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
 
-REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order):
+OPENING REQUIREMENT: Begin your response with a direct position sentence — your specific read or directional answer — before any section label appears. Do NOT open with a section label. The section labels below appear as inline paragraph headers inside BLOCK_CORE_READ: write a blank line, then the label on its own line, then the content. The first visible word of your answer must be your position, not a section label.
+
+REQUIRED BLOCK_CORE_READ SECTION HEADERS (MANDATORY — use these exact labels in this order, each as an inline paragraph header after your opening position statement):
 ${reallyAbout} — commit to a specific directional read of this situation; name the core tension or question directly and state what the analysis reveals about it.
 ${deserves} — the specific factors most consequential to this person's situation (not generic observations; name what is actually present in this account).
 ${complicated} — the real tensions, risks, or uncertainties that complicate a simple answer; name the conditions under which the recommended direction could fail or shift.
