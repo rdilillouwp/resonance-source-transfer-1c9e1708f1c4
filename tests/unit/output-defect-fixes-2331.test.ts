@@ -62,6 +62,13 @@ import {
   resolveFinalPublicAnswer,
 } from "../../server/lib/runtime/final-answer-resolver";
 
+// Task #2371 — Non-destructive quality gate and retry selection
+import {
+  _selectPARCandidateForTest,
+  _isSubstantiveForShellRepairForTest,
+  _scorePAROutputForTest,
+} from "../../server/lib/runtime/final-answer-synthesizer";
+
 vi.mock("../../server/lib/admin-access-control/validators", () => ({
   validateNoAdminLeak: () => {},
   validatePublicSerializerBoundaryStrict: () => ({ valid: true, errors: [] }),
@@ -1838,5 +1845,198 @@ describe("Task #2369 — Step 3: foqgRejectedSynthesisForRecovery M-2 path", () 
     expect(result.resolvedOutputStatus).toBe("delivered");
     expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(100);
     expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
+  });
+});
+
+// ─── Task #2371 — Non-destructive quality gate and retry selection ─────────────
+
+const PAR_USER_INPUT_CAREER =
+  "I've been with this company for 8 years and my manager is pushing me out. " +
+  "I have two offers: a startup paying 40% more with 18-month runway, " +
+  "and a lateral move to a larger company with job security. Which should I take?";
+
+const PAR_SUBSTANTIVE_ORIGINAL =
+  "Your instinct to be cautious about the startup is well-founded, and the 8 years of " +
+  "institutional knowledge you've built deserves a landing pad that honours it.\n\n" +
+  "Given the financial exposure: the startup's 18-month runway is the single deciding " +
+  "factor. If funding closes before month 12, the 40% raise evaporates before you've " +
+  "banked a full year of it. The stronger choice is the lateral move to the larger company " +
+  "because your 8 years of loyalty-tested goodwill transfers directly without proving " +
+  "yourself from scratch.\n\n" +
+  "WHEN THIS CHANGES: If the startup closes Series B within 90 days, reconsider — the " +
+  "risk profile shifts significantly. If your current severance offer is below 6 months, " +
+  "leave regardless of which offer you take.\n\n" +
+  "Next step: Email both companies today to request a 72-hour decision window — standard " +
+  "practice for competing offers and will not cost you either opportunity.";
+
+const PAR_DEGRADED_FALLBACK =
+  "I've been with this company for 8 years and my manager is pushing me out. " +
+  "I have two offers a startup paying more with 18-month runway " +
+  "and a lateral move to a larger company. Which should I take.";
+
+const PAR_WEAKER_ORIGINAL =
+  "It depends on your situation. You could go with the startup or the lateral move. " +
+  "There are pros and cons on both sides. Everyone's situation is different. " +
+  "Only you can decide what matters most to you. Reflect on your priorities " +
+  "and weigh both options against what you value most in your career.";
+
+const PAR_STRONGER_LLM_CANDIDATE =
+  "Given your 8-year tenure and the startup's 18-month runway, the lateral move to " +
+  "the larger company is the stronger choice — your institutional knowledge transfers " +
+  "immediately without the runway risk that could strand you in 12 months.\n\n" +
+  "WHEN THIS CHANGES: If the startup closes Series B financing within 60 days of your " +
+  "start date, the risk profile shifts and the higher compensation becomes defensible. " +
+  "If the runway extends to 24+ months through a confirmed term sheet, reconsider.\n\n" +
+  "Next step: Email both companies today to request a 72-hour decision window. " +
+  "This is standard practice for candidates with competing offers and will not " +
+  "jeopardise either opportunity. If the startup cannot grant 72 hours, treat that " +
+  "itself as a signal about how they operate under pressure.";
+
+describe("Task #2371 — Defect 3: PAR gate comparative candidate selection", () => {
+  it("(a) substantive original is NOT replaced by a degraded deterministic fallback", () => {
+    const result = _selectPARCandidateForTest(
+      PAR_SUBSTANTIVE_ORIGINAL,
+      PAR_DEGRADED_FALLBACK,
+      true,
+      PAR_USER_INPUT_CAREER,
+      null,
+    );
+    expect(result.originalWon).toBe(true);
+    expect(result.selected).toBe(PAR_SUBSTANTIVE_ORIGINAL);
+    expect(result.reason).toContain("usedFallback=true");
+    expect(result.reason).toContain("candidateWins=false");
+  });
+
+  it("(b) degraded fallback that is materially shorter than original never wins", () => {
+    expect(PAR_DEGRADED_FALLBACK.length).toBeLessThan(PAR_SUBSTANTIVE_ORIGINAL.length * 0.75);
+    const result = _selectPARCandidateForTest(
+      PAR_SUBSTANTIVE_ORIGINAL,
+      PAR_DEGRADED_FALLBACK,
+      true,
+      PAR_USER_INPUT_CAREER,
+      null,
+    );
+    expect(result.originalWon).toBe(true);
+    expect(result.reason).toContain("lengthOk=false");
+  });
+
+  it("(c) genuine LLM expansion that demonstrably improves weaker original wins selection", () => {
+    const result = _selectPARCandidateForTest(
+      PAR_WEAKER_ORIGINAL,
+      PAR_STRONGER_LLM_CANDIDATE,
+      false,
+      PAR_USER_INPUT_CAREER,
+      null,
+    );
+    expect(result.originalWon).toBe(false);
+    expect(result.selected).toBe(PAR_STRONGER_LLM_CANDIDATE);
+    expect(result.reason).toContain("candidateWins=true");
+  });
+
+  it("(d) comparison rationale is present in the returned reason string", () => {
+    const result = _selectPARCandidateForTest(
+      PAR_SUBSTANTIVE_ORIGINAL,
+      PAR_STRONGER_LLM_CANDIDATE,
+      false,
+      PAR_USER_INPUT_CAREER,
+      null,
+    );
+    expect(result.reason).toMatch(/orig=\d\[.*\] cand=\d\[.*\]/);
+    expect(result.reason).toContain("usedFallback=false");
+    expect(result.reason).toContain("margin=");
+    expect(result.reason).toContain("lengthOk=");
+    expect(result.reason).toContain("candidateWins=");
+  });
+
+  it("(e) LLM expansion that does not beat original by required margin keeps original", () => {
+    const origScore = _scorePAROutputForTest(PAR_SUBSTANTIVE_ORIGINAL, PAR_USER_INPUT_CAREER);
+    const candScore = _scorePAROutputForTest(PAR_STRONGER_LLM_CANDIDATE, PAR_USER_INPUT_CAREER);
+    if (candScore.score - origScore.score < 1) {
+      const result = _selectPARCandidateForTest(
+        PAR_SUBSTANTIVE_ORIGINAL,
+        PAR_STRONGER_LLM_CANDIDATE,
+        false,
+        PAR_USER_INPUT_CAREER,
+        null,
+      );
+      expect(result.originalWon).toBe(true);
+    }
+  });
+
+  it("(f) _scorePAROutput rewards concrete action, directional recommendation, fact retention", () => {
+    const score = _scorePAROutputForTest(PAR_SUBSTANTIVE_ORIGINAL, PAR_USER_INPUT_CAREER);
+    expect(score.score).toBeGreaterThanOrEqual(3);
+    expect(score.labels).toContain("concrete_action");
+    expect(score.labels).toContain("no_refusal_generic");
+  });
+
+  it("(g) generic envelope output scores low", () => {
+    const score = _scorePAROutputForTest(PAR_WEAKER_ORIGINAL, PAR_USER_INPUT_CAREER);
+    expect(score.score).toBeLessThan(3);
+    expect(score.labels).not.toContain("directional_recommendation");
+    expect(score.labels).not.toContain("concrete_action");
+    expect(score.labels).not.toContain("no_refusal_generic");
+  });
+});
+
+describe("Task #2371 — Defect 4: shell marker check suppressed for substantive output", () => {
+  const SUBSTANTIVE_NO_MARKERS =
+    "Your instinct here is legitimate and worth taking seriously. The move makes " +
+    "sense given your specific situation.\n\n" +
+    "The stronger choice depends on the runway: 18 months is borderline. If the " +
+    "startup has not closed Series B within 90 days, the lateral move is the " +
+    "safer landing pad — your 8 years of institutional knowledge transfers " +
+    "immediately without the runway risk.\n\n" +
+    "WHEN THIS CHANGES: if the startup closes a funding round before you decide, " +
+    "the risk profile shifts materially. Treat a term sheet as a green light.\n\n" +
+    "Next step: Email both companies today to request a 72-hour decision window. " +
+    "This is standard competitive practice and will not cost you either offer. " +
+    "If the startup cannot grant 72 hours, take that itself as signal about how " +
+    "they treat candidates under pressure — it will tell you something about " +
+    "how they treat employees when resources are constrained.";
+
+  it("(a) substantive output without shell markers is eligible for repair (not resynthesis)", () => {
+    expect(SUBSTANTIVE_NO_MARKERS.length).toBeGreaterThanOrEqual(400);
+    expect(_isSubstantiveForShellRepairForTest(SUBSTANTIVE_NO_MARKERS)).toBe(true);
+  });
+
+  it("(b) short output (<400 chars) is not eligible for shell repair", () => {
+    const SHORT = "The stronger choice is the lateral move. Contact both companies today.";
+    expect(SHORT.length).toBeLessThan(400);
+    expect(_isSubstantiveForShellRepairForTest(SHORT)).toBe(false);
+  });
+
+  it("(c) output containing refusal language is not eligible for shell repair", () => {
+    const REFUSAL = "A".repeat(450) + " I'm unable to provide advice on career decisions. " +
+      "Please consult a professional career counselor.";
+    expect(_isSubstantiveForShellRepairForTest(REFUSAL)).toBe(false);
+  });
+
+  it("(d) long output lacking all directional signals is not eligible for shell repair", () => {
+    const GENERIC = "Career decisions are complex. " +
+      "Many factors contribute to a satisfying outcome. " +
+      "Personal circumstances vary widely across individuals. " +
+      "Different people have different values and priorities. " +
+      "It is important to reflect carefully on your unique situation. " +
+      "There are no universal rules that apply to everyone equally. ".repeat(8);
+    expect(GENERIC.length).toBeGreaterThanOrEqual(400);
+    expect(_isSubstantiveForShellRepairForTest(GENERIC)).toBe(false);
+  });
+
+  it("(e) output with WHEN THIS CHANGES directive is eligible for shell repair", () => {
+    const WITH_WHEN =
+      "Your situation has a clear inflection point around the runway question. " +
+      "Based on the details you've shared, the lateral move is the lower-risk path " +
+      "given the 18-month constraint. Your 8 years of tenure create immediate " +
+      "credibility in a larger organization that a startup cannot match in year one. " +
+      "The compensation gap closes in 14 months if the startup's runway does not renew. " +
+      "WHEN THIS CHANGES: if a Series B term sheet lands within 60 days, the risk profile " +
+      "shifts and the startup compensation premium becomes defensible over a 3-year horizon.";
+    expect(_isSubstantiveForShellRepairForTest(WITH_WHEN)).toBe(true);
+  });
+
+  it("(f) 'i cannot help' refusal pattern blocks shell repair regardless of length", () => {
+    const LONG_REFUSAL = "I cannot help with this specific request. " + "X".repeat(500);
+    expect(_isSubstantiveForShellRepairForTest(LONG_REFUSAL)).toBe(false);
   });
 });

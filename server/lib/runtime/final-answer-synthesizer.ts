@@ -9097,6 +9097,47 @@ function extractPhase5State(rawOutput: string): Phase5State {
   };
 }
 
+/**
+ * Task #2371 — Defect 4: Check whether an output is substantive enough to
+ * warrant suppressing a qualityPass flip on missing shell markers. When true,
+ * the canonical markers are noted as a structural blemish but the synthesis
+ * ladder does NOT trigger full resynthesis — a strong first-pass answer that
+ * only omitted HTML-comment delimiters should never be discarded in favour of
+ * a full retry.
+ *
+ * Criteria (all must hold):
+ *   1. Length ≥ 400 characters (not a stub or empty answer)
+ *   2. No refusal language (not a non-answer disguised as text)
+ *   3. At least one directional / analytical signal (recommendation, condition,
+ *      or bottom-line statement)
+ *
+ * Exported for unit testing only.
+ */
+function _isSubstantiveForShellRepair(output: string): boolean {
+  if (!output || output.trim().length < 400) return false;
+  const lower = output.toLowerCase();
+  const SHELL_REPAIR_REFUSAL_SIGNALS = [
+    "i cannot help",
+    "i'm unable to",
+    "i am unable to",
+    "i can't provide",
+    "i am not able to",
+    "cannot provide advice",
+  ] as const;
+  if (SHELL_REPAIR_REFUSAL_SIGNALS.some(s => lower.includes(s))) return false;
+  const DIRECTION_SIGNALS = [
+    /\b(recommend|suggest|the (stronger|clearer|better|right|correct) (choice|path|option|answer|decision))\b/i,
+    /\bif\b.{1,60}\bthen\b/i,
+    /\bif\b.{1,40}→/,
+    /\bwhen this changes\b/i,
+    /\b(bottom line|the core issue|what this (is|situation is) really about)\b/i,
+    /\b(should|could|would|consider|worth)\b.{1,60}(today|now|this week|immediately)/i,
+  ] as const;
+  return DIRECTION_SIGNALS.some(p => p.test(output));
+}
+/** Exported for unit testing only — do not call from production paths. */
+export const _isSubstantiveForShellRepairForTest = _isSubstantiveForShellRepair;
+
 async function applyFinalIntentGuard(
   result: SynthesisResult,
   userInput: string,
@@ -9393,6 +9434,18 @@ async function applyFinalIntentGuard(
           ...currentResult,
           canonicalShellValid: false,
           synthesisFailureReason: currentResult.synthesisFailureReason ?? `Canonical shell blocks missing (preserved via snapshot): ${missingBlocks}`,
+        };
+      } else if (_isSubstantiveForShellRepair(output)) {
+        // Task #2371 — Defect 4: missing shell markers on a substantive output are a
+        // formatting blemish, not a semantic quality failure. Suppress the qualityPass
+        // flip so the synthesis ladder does not trigger full resynthesis for a strong
+        // first-pass answer that only omitted HTML-comment delimiters.
+        // Mirrors the haveSnapshot suppression path above.
+        console.log(`[CANONICAL-SHELL] Substantive output (len=${output.length}) — suppressing qualityPass flip for missing blocks: ${missingBlocks}`);
+        currentResult = {
+          ...currentResult,
+          canonicalShellValid: false,
+          synthesisFailureReason: currentResult.synthesisFailureReason ?? `Canonical shell blocks missing (substantive content preserved): ${missingBlocks}`,
         };
       } else {
         currentResult = {
@@ -10647,6 +10700,134 @@ export function _buildQuantitativeReasoningDirective(originalUserInput: string):
   );
 }
 
+// ─── Task #2371 — PAR gate comparative candidate selection ──────────────────
+
+/**
+ * Score a PAR synthesis output on five advisory-quality criteria.
+ * Returns a numeric score (0–5) and the labels of matched criteria.
+ */
+function _scorePAROutput(
+  text: string,
+  userInput: string,
+): { score: number; labels: string[] } {
+  const labels: string[] = [];
+  let score = 0;
+  const lower = text.toLowerCase();
+
+  // 1. Prompt-fact retention: meaningful words from the user's input appear in output.
+  const PAR_STOP_WORDS = new Set([
+    "with", "this", "that", "have", "been", "from", "they", "will", "what",
+    "your", "when", "more", "also", "some", "into", "there", "their", "about",
+    "just", "like", "than", "then", "even", "would", "could", "should", "which",
+  ]);
+  const inputWords = userInput
+    .toLowerCase()
+    .split(/\W+/)
+    .filter(w => w.length >= 4 && !PAR_STOP_WORDS.has(w));
+  if (inputWords.length > 0) {
+    const retainedCount = inputWords.filter(w => lower.includes(w)).length;
+    if (retainedCount / inputWords.length >= 0.35) {
+      score++;
+      labels.push("fact_retention");
+    }
+  } else {
+    // No meaningful words in prompt — treat as neutral pass.
+    score++;
+    labels.push("fact_retention");
+  }
+
+  // 2. Directional recommendation present ("if X → do Y", "the stronger choice", etc.)
+  if (/\b(the stronger|clearer path|better (choice|option|path|decision)|recommend|if\s.{1,50}→|if\s.{1,60}then\s.{1,60}(go|do|take|consider|choose|start|stop))\b/i.test(text)) {
+    score++;
+    labels.push("directional_recommendation");
+  }
+
+  // 3. Domain-specific concrete action (something actionable today)
+  if (/\b(today|this week|tonight|tomorrow|right now|immediately|next step|send|reach out|contact|schedule|apply|start|call|write|email|tell|initiate|begin)\b/i.test(text)) {
+    score++;
+    labels.push("concrete_action");
+  }
+
+  // 4. Emotional recognition (acknowledgment of the person's situation)
+  if (/\b(understand|what you['']?re (going through|feeling|experiencing)|this (is|sounds) (hard|difficult|painful|tough|real|valid|significant)|i hear|acknowledg|that (makes sense|must be))\b/i.test(text)) {
+    score++;
+    labels.push("emotional_recognition");
+  }
+
+  // 5. Absence of refusal or generic-envelope content (negative signal)
+  const PAR_REFUSAL_SIGNALS = [
+    "i cannot help",
+    "i'm unable to",
+    "i am unable to",
+    "i can't provide",
+    "i am not able to",
+  ] as const;
+  const PAR_GENERIC_SIGNALS = [
+    "it depends on your situation",
+    "everyone is different",
+    "only you can decide",
+    "there are many factors",
+    "i am just an ai",
+    "as an ai language model",
+  ] as const;
+  if (
+    !PAR_REFUSAL_SIGNALS.some(s => lower.includes(s)) &&
+    !PAR_GENERIC_SIGNALS.some(s => lower.includes(s))
+  ) {
+    score++;
+    labels.push("no_refusal_generic");
+  }
+
+  return { score, labels };
+}
+
+/**
+ * Task #2371 — Defect 3: Comparative PAR gate candidate selection.
+ *
+ * Scores both the original synthesis and the gate candidate on five criteria.
+ * The candidate replaces the original ONLY when it demonstrably improves it
+ * AND does not lose substantive length.
+ *
+ * When the gate used a deterministic fallback (usedFallback=true), the original
+ * wins unless the candidate clearly beats it by ≥2 points — enforcing last-resort
+ * semantics for buildDeterministicAdvisoryFallback() output.
+ *
+ * When the gate used a real LLM expansion (usedFallback=false), a margin of ≥1
+ * point suffices, but the candidate must still be ≥75 % of the original length
+ * to prevent a terse expansion from silently replacing a substantive answer.
+ *
+ * Logs the comparison rationale for audit. Exported for unit testing only.
+ */
+function _selectPARCandidate(
+  original: string,
+  candidate: string,
+  usedFallback: boolean,
+  userInput: string,
+  sessionId: number | null | undefined,
+): { selected: string; reason: string; originalWon: boolean } {
+  const origScore = _scorePAROutput(original, userInput);
+  const candScore = _scorePAROutput(candidate, userInput);
+  const margin = candScore.score - origScore.score;
+  const lengthOk = candidate.length >= original.length * 0.75;
+  // Deterministic fallback = last-resort: require +2 margin to win.
+  // Real LLM expansion: +1 margin suffices (but length must be ≥ 75 %).
+  const marginRequired = usedFallback ? 2 : 1;
+  const candidateWins = margin >= marginRequired && lengthOk;
+  const reason =
+    `orig=${origScore.score}[${origScore.labels.join(",")}] ` +
+    `cand=${candScore.score}[${candScore.labels.join(",")}] ` +
+    `usedFallback=${usedFallback} margin=${margin} lengthOk=${lengthOk} candidateWins=${candidateWins}`;
+  console.log(`[PAR-CANDIDATE-SELECT] session=${sessionId ?? "?"}: ${reason}`);
+  if (candidateWins) {
+    return { selected: candidate, reason, originalWon: false };
+  }
+  return { selected: original, reason, originalWon: true };
+}
+/** Exported for unit testing only — do not call from production paths. */
+export const _selectPARCandidateForTest = _selectPARCandidate;
+/** Exported for unit testing only — do not call from production paths. */
+export const _scorePAROutputForTest = _scorePAROutput;
+
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
   // BUG-15: Sanitize user-supplied text before it enters any LLM prompt builder.
   input = { ...input, originalUserInput: _sanitizeForSynthesisPrompt(input.originalUserInput) };
@@ -10719,15 +10900,25 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           input.advisoryPromptObligations,
         );
         if (gateOutcome.expansionAttempted) {
-          // Always use the gate's output when expansion was attempted.
-          // This covers both successful LLM expansion (expansionFired=true) and
-          // deterministic fallback (usedFallback=true), ensuring no listicle or
-          // structurally-deficient output is ever delivered unchanged.
-          gatedResult = {
-            ...result,
-            synthesizedOutput: gateOutcome.output,
-          };
-          primaryGateUsedLLMExpansion = !gateOutcome.usedFallback; // B-3: true = real LLM, not deterministic fallback
+          // Task #2371 — Defect 3: compare original vs gate candidate before replacing.
+          // The candidate wins only when it demonstrably improves the original without
+          // losing substantive length. Deterministic fallback candidates (usedFallback=true)
+          // are last-resort: original wins unless candidate beats it by ≥2 points.
+          const _parSelect = _selectPARCandidate(
+            result.synthesizedOutput!,
+            gateOutcome.output,
+            gateOutcome.usedFallback,
+            input.originalUserInput || "",
+            input.sessionId,
+          );
+          if (!_parSelect.originalWon) {
+            gatedResult = {
+              ...result,
+              synthesizedOutput: _parSelect.selected,
+            };
+            primaryGateUsedLLMExpansion = !gateOutcome.usedFallback; // B-3: true = real LLM, not deterministic fallback
+          }
+          // When original wins, gatedResult stays as-is and primaryGateUsedLLMExpansion stays false.
         }
       }
     }
@@ -10777,7 +10968,17 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
               _retryUsedFallback = retryGateOutcome.usedFallback; // B-3
               _retryExpansionAttempted = retryGateOutcome.expansionAttempted; // B-3
               if (retryGateOutcome.expansionAttempted) {
-                _retryGated = { ...retryResult, synthesizedOutput: retryGateOutcome.output };
+                // Task #2371 — Defect 3: apply comparative selection on retry path too.
+                const _retryParSelect = _selectPARCandidate(
+                  retryResult.synthesizedOutput!,
+                  retryGateOutcome.output,
+                  retryGateOutcome.usedFallback,
+                  _dispatchInput.originalUserInput || "",
+                  _dispatchInput.sessionId,
+                );
+                if (!_retryParSelect.originalWon) {
+                  _retryGated = { ...retryResult, synthesizedOutput: _retryParSelect.selected };
+                }
               }
             }
           }
