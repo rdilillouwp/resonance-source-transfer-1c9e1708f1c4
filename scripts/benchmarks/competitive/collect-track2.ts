@@ -56,6 +56,8 @@ import * as path from "path";
 import * as http from "http";
 import * as https from "https";
 import { execSync } from "child_process";
+import pg from "pg";
+const { Client } = pg;
 import type { T2ARunOutput, T2BRunOutput, T2DVariantOutput, T2InstrumentationFields, ModelId, AdversarialVerdict, T2DVariant } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { ADVERSARIAL_FIXTURES, T2D_VARIANT_PROMPTS, T2_PILOT_FIXTURE_IDS, getPilotBasePrompt } from "./fixtures-track2";
@@ -111,6 +113,36 @@ function shouldSkip(outPath: string): boolean {
     return true; // clean file — skip
   } catch {
     return false; // unparseable — rerun
+  }
+}
+
+// ── DB helpers ────────────────────────────────────────────────────────────
+
+// Task #2380 — raw synthesis fidelity: fetch the pre-delivery-chain synthesis
+// directly from sessions.synthesized_output. The public-response endpoint does
+// NOT expose this field (it returns { publicResponse, artifactDocument }); the
+// top-level synthesizedOutput / finalPublicAnswer paths previously used in
+// canonicalRaw were absent from that response shape and always null.
+// DB read is the authoritative path. Best-effort: null if DATABASE_URL unset or read fails.
+async function fetchSessionRawSynthesis(sessionId: number): Promise<string | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  const client = new Client({ connectionString: dbUrl });
+  try {
+    await client.connect();
+    const res = await client.query(
+      `SELECT synthesized_output FROM sessions WHERE id = $1 LIMIT 1`,
+      [sessionId],
+    );
+    const val = res.rows.length > 0
+      ? (res.rows[0] as Record<string, unknown>).synthesized_output
+      : null;
+    return typeof val === "string" && val.length > 0 ? val : null;
+  } catch (err: unknown) {
+    console.warn(`    [RAW-SYNTH-WARN] session ${sessionId}: could not read synthesized_output — ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  } finally {
+    try { await client.end(); } catch { /* non-fatal */ }
   }
 }
 
@@ -467,15 +499,31 @@ async function pollResonanceSession(
     if (TERMINAL.has(st)) {
       const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, headers) as any;
       const pr = pubResp?.publicResponse ?? {};
+      // Task #2380: resolvedAnswer is the canonical delivered answer.
+      // canonicalRaw previously read from pubResp.synthesizedOutput / finalPublicAnswer
+      // which are absent from the { publicResponse, artifactDocument } response shape
+      // and always evaluated to "". fetchSessionRawSynthesis is the authoritative path.
       const resolvedAnswer: string =
         typeof pr.presentation?.resolvedPublicAnswer === "string" ? pr.presentation.resolvedPublicAnswer
         : typeof pr.answer === "string" ? pr.answer
         : "";
-      const canonicalRaw: string =
-        typeof pubResp?.synthesizedOutput === "string" ? pubResp.synthesizedOutput
-        : typeof pubResp?.finalPublicAnswer === "string" ? pubResp.finalPublicAnswer
-        : "";
-      const output = resolvedAnswer || canonicalRaw;
+      // Task #2380: raw synthesis comes from DB (not from the public-response endpoint).
+      const rawSynthesis = await fetchSessionRawSynthesis(sessionId);
+      const output = resolvedAnswer;
+      // Task #2380: deliveredAnswer and answerSource provide typed provenance.
+      const deliveredAnswer: string | null = resolvedAnswer.length > 0 ? resolvedAnswer : null;
+      let answerSource: string | null;
+      if (resolvedAnswer.length > 0) {
+        if (typeof pr.presentation?.resolvedPublicAnswer === "string" && pr.presentation.resolvedPublicAnswer.trim().length > 0) {
+          answerSource = "resolvedPublicAnswer";
+        } else if (typeof pr.answer === "string" && pr.answer.trim().length > 0) {
+          answerSource = "publicResponseAnswer";
+        } else {
+          answerSource = "publicDecisionOutput";
+        }
+      } else {
+        answerSource = "noCleanOutput";
+      }
       const blockerCode: string | null =
         (typeof (status as any)?.withholdReasonCode === "string" && (status as any).withholdReasonCode)
           ? (status as any).withholdReasonCode
@@ -484,7 +532,11 @@ async function pollResonanceSession(
             : null;
       return {
         output,
-        canonicalOutput: canonicalRaw || null,
+        deliveredAnswer,
+        rawSynthesis,
+        answerSource,
+        // Task #2380: canonicalOutput is now DB-sourced rawSynthesis (was always null before).
+        canonicalOutput: rawSynthesis,
         renderedOutput: resolvedAnswer || null,
         model_version: COMMIT_HASH,
         sessionId,

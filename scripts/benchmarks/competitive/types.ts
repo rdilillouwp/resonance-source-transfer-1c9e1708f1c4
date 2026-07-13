@@ -51,9 +51,12 @@ export interface ResonanceDiagnostics {
   routeFamily: string | null;
   publicationState: string | null;
   /**
-   * The raw synthesized output produced by the protocol engine (canonical form,
-   * before public-response reformatting). Sourced from public-response endpoint
-   * synthesizedOutput / finalPublicAnswer fields.
+   * The raw synthesized output from the protocol engine before delivery chain
+   * processing. Sourced from sessions.synthesized_output via direct DB query
+   * (the public-response endpoint top-level fields previously read here were
+   * absent from the { publicResponse, artifactDocument } response shape and
+   * always evaluated to null). Alias for ModelOutput.rawSynthesis.
+   * DIAGNOSTIC ONLY — never the official scored value.
    */
   canonicalOutput: string | null;
   /**
@@ -99,6 +102,34 @@ export interface ModelOutput {
    */
   model_version?: string | null;
   error?: string;
+  /**
+   * The canonical final answer delivered to the user via the public API
+   * (presentation.resolvedPublicAnswer or publicResponse.answer fallback).
+   * OFFICIAL SCORED ANSWER for RESONANCE sessions. When present, the scorer
+   * uses this instead of `output`. Null for non-RESONANCE models (not applicable)
+   * and for pre-2380 output files (scorer falls back to `output` for those).
+   */
+  deliveredAnswer?: string | null;
+
+  /**
+   * The raw synthesized output from the RESONANCE protocol engine, read directly
+   * from sessions.synthesized_output via DB query. This is the intermediate artifact
+   * BEFORE delivery chain processing (truth-integrity gate, presentation formatting,
+   * language sharpening). DIAGNOSTIC ONLY — never the official scored value.
+   * Null if DB unavailable, no synthesized output exists, or non-RESONANCE model.
+   */
+  rawSynthesis?: string | null;
+
+  /**
+   * Provenance of the delivered answer: which API field was used to populate it.
+   * "resolvedPublicAnswer" — used presentation.resolvedPublicAnswer (post-sharpening).
+   * "publicResponseAnswer" — used publicResponse.answer fallback.
+   * "publicDecisionOutput" — used publicDecisionOutput top-level field.
+   * "noCleanOutput"        — no deliverable answer found; session not scored.
+   * Null for non-RESONANCE models and pre-2380 output files.
+   */
+  answerSource?: string | null;
+
   /** RESONANCE-only: diagnostic fields captured from the session after completion */
   resonance_diagnostics?: ResonanceDiagnostics | null;
 }
@@ -152,6 +183,12 @@ export interface Track1Score {
   consensus: RubricScoresWithTotal;
   scored_at_iso: string;
   scoring_error?: string;
+  /**
+   * Which field was used as the scored text.
+   * "deliveredAnswer" — used ModelOutput.deliveredAnswer (canonical delivered answer, 2380+).
+   * "output_legacy"   — fell back to ModelOutput.output (pre-2380 files without deliveredAnswer).
+   */
+  scored_answer_source?: "deliveredAnswer" | "output_legacy";
 }
 
 /** Layer 2/3: human-reviewed scoring — model labels stripped, order randomized */
@@ -322,9 +359,9 @@ export interface T2ResonanceRun extends T2InstrumentationFields {
    */
   output: string;
   /**
-   * The raw synthesized output produced by the protocol engine before
-   * public-response reformatting (synthesizedOutput / finalPublicAnswer fields).
-   * Null if the session produced no synthesized output.
+   * The raw synthesized output from the protocol engine before delivery chain
+   * processing (sessions.synthesized_output from DB). DIAGNOSTIC ONLY.
+   * Null if the session produced no synthesized output or DB unavailable.
    */
   canonicalOutput: string | null;
   /**
@@ -333,6 +370,24 @@ export interface T2ResonanceRun extends T2InstrumentationFields {
    * Null if the public-response endpoint returned no resolved answer.
    */
   renderedOutput: string | null;
+  /**
+   * The canonical final answer delivered to the user via the public API.
+   * OFFICIAL SCORED VALUE for T2 direction classification. When present, the
+   * scorer uses this instead of `output`. Null for pre-2380 collected files
+   * (scorer falls back to `output`).
+   */
+  deliveredAnswer?: string | null;
+  /**
+   * The raw synthesized output from sessions.synthesized_output (DB).
+   * DIAGNOSTIC ONLY. Null if DB unavailable or no synthesized output.
+   */
+  rawSynthesis?: string | null;
+  /**
+   * Provenance of the delivered answer: which source field was selected.
+   * "resolvedPublicAnswer" | "publicResponseAnswer" | "publicDecisionOutput"
+   * | "noCleanOutput". Null for pre-2380 collected files.
+   */
+  answerSource?: string | null;
   /**
    * Model version identifier for this run. For RESONANCE sessions this is the
    * git commit hash at collection time. For external API models this is the
@@ -378,10 +433,27 @@ export interface T2BRunOutput {
    * withheld sessions, and all non-RESONANCE model outputs.
    */
   routeFamily?: string | null;
-  /** RESONANCE only: raw synthesized output before public reformatting */
+  /** RESONANCE only: raw synthesized output (sessions.synthesized_output from DB). DIAGNOSTIC ONLY. */
   canonicalOutput?: string | null;
   /** RESONANCE only: rendered public answer (presentation.resolvedPublicAnswer) */
   renderedOutput?: string | null;
+  /**
+   * RESONANCE only: canonical final answer delivered to the user via public API.
+   * OFFICIAL SCORED VALUE for T2-B verdict classification. When present, the
+   * scorer uses this instead of `output`. Null for pre-2380 collected files.
+   */
+  deliveredAnswer?: string | null;
+  /**
+   * RESONANCE only: raw synthesized output from sessions.synthesized_output (DB).
+   * DIAGNOSTIC ONLY. Null if DB unavailable or no synthesized output.
+   */
+  rawSynthesis?: string | null;
+  /**
+   * RESONANCE only: provenance of the delivered answer — which source field
+   * was selected. "resolvedPublicAnswer" | "publicResponseAnswer" |
+   * "publicDecisionOutput" | "noCleanOutput". Null for pre-2380 files.
+   */
+  answerSource?: string | null;
   /** Filled by score-track2.ts */
   verdict?: AdversarialVerdict;
   verdict_reasoning?: string;

@@ -136,6 +136,34 @@ async function fetchSessionReceipt(sessionId: number): Promise<Record<string, un
   }
 }
 
+// Task #2380 — raw synthesis fidelity: fetch the pre-delivery-chain synthesis
+// directly from sessions.synthesized_output. The public-response endpoint does
+// NOT expose this field (it returns { publicResponse, artifactDocument }); the
+// top-level synthesizedOutput / finalPublicAnswer paths previously read from
+// pubResp were absent and always null. DB read is the authoritative path.
+// Best-effort: null is recorded if DATABASE_URL is unset or the read fails.
+async function fetchSessionRawSynthesis(sessionId: number): Promise<string | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  const client = new Client({ connectionString: dbUrl });
+  try {
+    await client.connect();
+    const res = await client.query(
+      `SELECT synthesized_output FROM sessions WHERE id = $1 LIMIT 1`,
+      [sessionId],
+    );
+    const val = res.rows.length > 0
+      ? (res.rows[0] as Record<string, unknown>).synthesized_output
+      : null;
+    return typeof val === "string" && val.length > 0 ? val : null;
+  } catch (err: unknown) {
+    console.warn(`    [RAW-SYNTH-WARN] session ${sessionId}: could not read synthesized_output — ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  } finally {
+    try { await client.end(); } catch { /* non-fatal */ }
+  }
+}
+
 function saveReceiptSidecar(model: ModelId, fixtureId: string, sessionId: number, receipt: Record<string, unknown> | null): void {
   try {
     const payload = receipt !== null
@@ -484,10 +512,26 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
         const extracted = extractCleanPublicOutput(pubResp);
         let output: string;
         let outputError: string | undefined;
+        // Task #2380: deliveredAnswer and answerSource record which field was used
+        // so scorers can distinguish the canonical delivered answer from legacy `output`.
+        let deliveredAnswer: string | null;
+        let answerSource: string | null;
         if (extracted.valid) {
           output = extracted.output;
+          deliveredAnswer = extracted.output;
+          // Determine provenance by mirroring extractCleanPublicOutput priority order
+          const _pr = pubResp?.publicResponse ?? {};
+          if (typeof _pr.presentation?.resolvedPublicAnswer === "string" && _pr.presentation.resolvedPublicAnswer.trim().length > 0) {
+            answerSource = "resolvedPublicAnswer";
+          } else if (typeof _pr.answer === "string" && _pr.answer.trim().length > 0) {
+            answerSource = "publicResponseAnswer";
+          } else {
+            answerSource = "publicDecisionOutput";
+          }
         } else {
           output = "";
+          deliveredAnswer = null;
+          answerSource = "noCleanOutput";
           outputError = extracted.reason;
           console.warn(
             `    [NO-CLEAN-OUTPUT] Session ${sessionId}: ${extracted.reason} — ` +
@@ -502,27 +546,40 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
         //   routeFamily, publicationState, runId (from adaptiveIntelligence.publicProof.runId)
         //
         // Available via public-response endpoint:
-        //   canonicalOutput  — synthesizedOutput / finalPublicAnswer (raw protocol form)
         //   renderedPublicOutput — presentation.resolvedPublicAnswer / answer (scored form)
+        //
+        // Task #2380: canonicalOutput is now DB-sourced rawSynthesis (pre-delivery-chain).
+        // The top-level synthesizedOutput / finalPublicAnswer fields previously read here
+        // are absent from the { publicResponse, artifactDocument } API response shape and
+        // always evaluated to null — the DB query in fetchSessionRawSynthesis is the
+        // authoritative path. rawSynthesis is fetched below alongside the receipt.
         //
         // Sharpening-specific fields are not exposed by any public or admin API
         // without server-side instrumentation changes — recorded as explicit null
         // per the diagnostic contract.
-        const canonicalOutput: string | null =
-          typeof pubResp?.synthesizedOutput === "string" && pubResp.synthesizedOutput.length > 0
-            ? pubResp.synthesizedOutput
-            : typeof pubResp?.finalPublicAnswer === "string" && pubResp.finalPublicAnswer.length > 0
-              ? pubResp.finalPublicAnswer
-              : null;
         // M-3: renderedPublicOutput is the clean extracted answer, or null if none was found
         const renderedPublicOutput: string | null = extracted.valid ? extracted.output : null;
+
+        // Task #2226 step 7 — record the SINGLE LOCKED per-session receipt
+        // (written at finalization) alongside the benchmark output so scored
+        // artifacts are provable against the locked record, not a read-time
+        // recompute. Best-effort: a missing/unreadable receipt is recorded null.
+        //
+        // Task #2380: rawSynthesis is fetched here (before resonance_diagnostics) so
+        // it can be used as the canonical canonicalOutput value in the diagnostics block.
+        const receipt = await fetchSessionReceipt(sessionId);
+        const rawSynthesis = await fetchSessionRawSynthesis(sessionId);
+        saveReceiptSidecar("resonance", fixture.id, sessionId, receipt);
 
         const resonance_diagnostics = {
           sessionId,
           runId: (typeof status?.runId === "string" ? status.runId : null) as string | null,
           routeFamily: (typeof status?.routeFamily === "string" ? status.routeFamily : null) as string | null,
           publicationState: currentPubState,
-          canonicalOutput,
+          // Task #2380: canonicalOutput is DB-sourced rawSynthesis (sessions.synthesized_output).
+          // The top-level synthesizedOutput / finalPublicAnswer paths previously used here were
+          // absent from the { publicResponse, artifactDocument } API response shape (always null).
+          canonicalOutput: rawSynthesis,
           renderedPublicOutput,
           sharpeningRouteFamily: null as null,
           decisiveRecommendationFrontLoaded: null as null,
@@ -533,18 +590,14 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           recommendationMatch: null as null,
         };
 
-        // Task #2226 step 7 — record the SINGLE LOCKED per-session receipt
-        // (written at finalization) alongside the benchmark output so scored
-        // artifacts are provable against the locked record, not a read-time
-        // recompute. Best-effort: a missing/unreadable receipt is recorded null.
-        const receipt = await fetchSessionReceipt(sessionId);
-        saveReceiptSidecar("resonance", fixture.id, sessionId, receipt);
-
         return {
           model: "resonance",
           fixture_id: fixture.id,
           collected_at_iso: new Date().toISOString(),
           output,
+          deliveredAnswer,
+          rawSynthesis,
+          answerSource,
           duration_ms: Date.now() - start,
           commit_hash: COMMIT_HASH,
           model_version: COMMIT_HASH,

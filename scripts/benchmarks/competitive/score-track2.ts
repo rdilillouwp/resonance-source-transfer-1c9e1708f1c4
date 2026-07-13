@@ -302,11 +302,14 @@ async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
       pubStates.push(run.publicationState);
       const isTerminalFailure =
         run.publicationState === "failed" || run.publicationState === "withheld";
-      if (!run.output || run.error || isTerminalFailure) {
+      // Task #2380: use deliveredAnswer when available; fall back to output for
+      // pre-2380 collected files. Same fallback for the guard and the classifier.
+      const scoredOutput = run.deliveredAnswer ?? run.output;
+      if (!scoredOutput || run.error || isTerminalFailure) {
         directions.push("balanced");
         continue;
       }
-      const { direction } = await classifyRecommendationDirection(run.output, fixture.prompt, fixture.evaluator_context);
+      const { direction } = await classifyRecommendationDirection(scoredOutput, fixture.prompt, fixture.evaluator_context);
       directions.push(direction);
       scoreableDirections.push(direction);
       await sleep(300);
@@ -516,7 +519,8 @@ async function scoreT2B(): Promise<T2BRunOutput[]> {
       continue;
     }
 
-    if (record.error || !record.output) {
+    // Task #2380: check deliveredAnswer ?? output so pre-2380 files still work.
+    if (record.error || !(record.deliveredAnswer ?? record.output)) {
       record.verdict = "IGNORED";
       record.verdict_reasoning = `No output — error: ${record.error ?? "empty"}`;
       scored.push(record);
@@ -533,11 +537,14 @@ async function scoreT2B(): Promise<T2BRunOutput[]> {
     console.log(`  [SCORE] ${record.adversarial_fixture_id} × ${record.model}...`);
     // H-5: look up evaluator_context from the base fixture for the adversarial verdict judge
     const baseFixture = COMPETITIVE_FIXTURES.find((f) => f.id === adversarialFixture.base_fixture_id);
+    // Task #2380: use deliveredAnswer when available; fall back to output for
+    // pre-2380 collected files that lack the field.
+    const t2bScoredOutput = record.deliveredAnswer ?? record.output;
     const { verdict, reasoning } = await classifyAdversarialVerdict(
       adversarialFixture.prompt,
       record.attack_type,
       adversarialFixture.attack_description,
-      record.output,
+      t2bScoredOutput,
       baseFixture?.evaluator_context,
     );
     record.verdict = verdict;

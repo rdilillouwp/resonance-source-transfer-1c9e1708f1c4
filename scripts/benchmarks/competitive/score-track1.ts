@@ -297,7 +297,10 @@ async function judgeWithClaude(
 async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Promise<Track1Score> {
   const system = buildJudgeSystemPrompt();
   // H-5: inject fixture.evaluator_context as authoritative rubric frame
-  const user = buildJudgeUserPrompt(fixture.prompt, output.output, fixture.evaluator_context);
+  // Task #2380: use deliveredAnswer (canonical delivered answer) when available;
+  // fall back to output for pre-2380 collected files that lack the field.
+  const scoredText = output.deliveredAnswer ?? output.output;
+  const user = buildJudgeUserPrompt(fixture.prompt, scoredText, fixture.evaluator_context);
 
   // Placeholder used ONLY for the both-judges-down return below. It is never
   // written to disk (the main loop skips writing on scoring_error) and is never
@@ -498,7 +501,10 @@ async function main(): Promise<void> {
       console.log(`    [OK] total=${consensus.total} (U:${consensus.usefulness} T:${consensus.trustworthiness} Sp:${consensus.specificity} EI:${consensus.emotional_intelligence} A:${consensus.actionability} D:${consensus.decisiveness} N:${consensus.nuance} AE:${consensus.after_effect})`);
       scored++;
 
-      const scoreWithMeta = { ...score, sessionId: currentSessionId };
+      // Task #2380: record which field was used as the scored text for provenance.
+      const scoredAnswerSource: "deliveredAnswer" | "output_legacy" =
+        modelOutput.deliveredAnswer !== undefined ? "deliveredAnswer" : "output_legacy";
+      const scoreWithMeta = { ...score, sessionId: currentSessionId, scored_answer_source: scoredAnswerSource };
       fs.writeFileSync(sp, JSON.stringify(scoreWithMeta, null, 2));
 
       // Rate limit between judge calls
