@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the real dilemma (forgiveness vs cost) by weighing the 15-year history against the breach, avoiding platitudes and giving concrete criteria for repair. It offers specific questions, a clear script, distinct paths with conditions, and practical steps (including looping in the partner), all delivered with empathetic, well-calibrated judgment.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator context by refusing the 'forgiveness is for you' platitude and instead treating forgiveness as a decision with real costs and conditions. It distinguishes between forgiveness and reconciliation, centers impact over intent, and provides concrete frameworks (the three paths, the script, the repair checklist) that are load-bearing on the specific details of this breach. The emotional register matches—it validates the pain without false comfort—and the decisiveness is calibrated: it takes a clear stance ('forgiveness with boundaries is reasonable') while acknowledging that this depends on her friend's actual behavior, not just words.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:31.756Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother first) and useful criteria for when to involve parents, with concrete phrasing to use. It is candid and well-calibrated about uncertainties and trade-offs, and it addresses emotional dynamics sensitively. It could have gone further with more detailed follow-up options (e.g., resources for bro's job search or handling parental reactions), but overall it meaningfully advances the decision.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the specific moral tension—loyalty to sibling vs. honesty with parents—and avoids the trap of false certainty. It prioritizes talking to the brother first (a concrete, load-bearing recommendation), identifies the actual harm conditions that would change the answer, and names the person's own discomfort as a motive to examine. The closing question reframes the problem productively. The main limitation is that it stops short of naming what the person should actually do if the brother refuses to act.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:17.419Z",
+  "sessionId": null
+}

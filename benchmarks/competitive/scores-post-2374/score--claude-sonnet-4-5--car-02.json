@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the situation, names the cultural signal, and gives a clear, practical next step (talk + job-market exploration). It is candid without overclaiming, acknowledges legitimate counterpoints (relationship skills, one-off vs pattern), and takes a decisive, conditional stance. It could be slightly more detailed on negotiating timelines or internal sponsorship, which is why the after-effect is one point lower.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core issue—that 'proving yourself' after being passed over for a less-qualified candidate is a trap—and gives the person a concrete, asymmetric action (explore opportunities while having one conversation) that preserves optionality while breaking the waiting pattern. It names the organizational signal clearly, acknowledges the real possibility that relationship skills matter without letting that excuse the decision, and ends with a sharp question that forces deeper thinking. The emotional register matches the frustration without patronizing, and the advice would change materially for someone in a different situation (e.g., early-career, first job, different industry).",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:20.348Z",
+  "sessionId": null
+}

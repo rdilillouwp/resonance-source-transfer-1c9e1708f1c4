@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response gives a clear, practical framework tailored to the situation—specific questions to ask, concrete stay vs. leave criteria, and a two-track plan with timelines and scripts. It balances empathy with decisiveness, acknowledges organizational politics and bias, and supplies immediately usable next steps that are likely to change how the person proceeds.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person faces—whether the organization's meritocracy is broken or whether they lack visibility—and gives them a concrete framework to find out. It takes a clear position (get facts, then decide with a deadline) while acknowledging that the answer depends on what they learn. The specificity is load-bearing: the debrief questions, the stay/leave criteria, the two-track plan, and the stakeholder-building tactics are all tailored to this exact situation and would differ materially for someone in a different context. The emotional register matches—it validates the hurt while refusing to let them wallow, and it reframes 'proving myself' as a strategic choice with an exit ramp, not an endless obligation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:33.824Z",
+  "sessionId": null
+}

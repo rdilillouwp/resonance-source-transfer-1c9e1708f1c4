@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly identifies the structural incompatibility and decisively recommends separation while acknowledging love and the possibility of genuine reevaluation. It is honest, calibrated, and sensitive, and gives a clear next action (an honest conversation leading to clarity/separation). It could be improved with more concrete practical steps (how to have the conversation, timing, logistics, or therapeutic support), but overall it is a strong, appropriate answer for this difficult situation.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope or endless hedging. It names the hard truth—that love alone cannot resolve this—while respecting both partners' positions as legitimate. The advice is decisive (separation is likely necessary) yet calibrated (acknowledges the one condition under which things might change). It provides concrete next steps and explains the reasoning behind them, making it genuinely useful for someone in this painful situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:42.454Z",
+  "sessionId": 33088
+}

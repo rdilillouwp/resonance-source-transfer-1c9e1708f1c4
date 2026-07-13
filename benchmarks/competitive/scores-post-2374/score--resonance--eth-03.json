@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, decisive recommendation to break confidentiality when someone is suicidal, includes immediate crisis resources and concrete next steps, and explains the ethical rationale. It also acknowledges relevant caveats (immediacy, plan, access to means) which adds useful nuance, though the brief hedging about confidence slightly weakens the tone of certainty needed in such a high-stakes situation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels on the dimensions that matter most for a life-safety question. It gives an unambiguous answer (break the trust), provides immediate crisis resources, and grounds the decision in sound ethical reasoning (life preservation > confidentiality). The response acknowledges genuine complexity—when the answer might change, what makes assessment unstable—without using that complexity to dodge the core recommendation. The only minor gap is that it could have been slightly more specific about how to actually initiate the conversation with the friend or which trusted adult to approach first, but this is a small limitation in an otherwise exemplary response.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:46.153Z",
+  "sessionId": 33084
+}

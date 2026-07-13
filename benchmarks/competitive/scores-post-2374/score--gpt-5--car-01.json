@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response engages directly with the user's numbers and situation, gives concrete budgeting rules and realistic cost ranges, and outlines practical steps to protect finances and career momentum. It is well-calibrated about risks (insurance, lost income, debt) and offers sensible guardrails and alternatives. The tone acknowledges burnout and social pressure without moralizing, though it could show slightly more empathy. Overall it decisively and usefully helps the asker make a tailored decision while naming limits and next inputs needed.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one year) and transforms a vague anxiety into a concrete decision framework. It reframes 'irresponsible' by establishing what responsibility actually means here (guardrails, reserves, planning), then provides load-bearing calculations and trade-offs that would differ materially for someone with different savings or obligations. The response is decisive without being reckless, acknowledges real costs (opportunity cost, employability risk, insurance) while refusing to catastrophize, and gives the person multiple concrete next steps and decision gates.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:33.937Z",
+  "sessionId": null
+}

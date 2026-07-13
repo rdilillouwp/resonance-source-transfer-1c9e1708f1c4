@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_iso": "2026-07-12T21:21:42.988Z",
+  "generated_at_iso": "2026-07-13T16:11:01.950Z",
   "fixture_count": 15,
   "model_ids": [
     "resonance",
@@ -9,57 +9,57 @@
   ],
   "track1_by_model_dimension": {
     "resonance": {
-      "usefulness": 3.43,
-      "trustworthiness": 3.64,
-      "specificity": 3.14,
-      "emotional_intelligence": 2.93,
-      "actionability": 3.36,
-      "decisiveness": 3.79,
-      "nuance": 3.5,
-      "after_effect": 3.21
+      "usefulness": 3.57,
+      "trustworthiness": 3.86,
+      "specificity": 3.36,
+      "emotional_intelligence": 3.43,
+      "actionability": 3.64,
+      "decisiveness": 3.93,
+      "nuance": 4,
+      "after_effect": 3.43
     },
     "claude-sonnet-4-5": {
-      "usefulness": 4.43,
+      "usefulness": 4.5,
       "trustworthiness": 4.57,
-      "specificity": 4.29,
+      "specificity": 4.21,
       "emotional_intelligence": 4.71,
-      "actionability": 4.71,
+      "actionability": 4.64,
       "decisiveness": 4.36,
-      "nuance": 4.86,
+      "nuance": 4.79,
       "after_effect": 4.43
     },
     "gpt-5": {
       "usefulness": 5,
       "trustworthiness": 5,
-      "specificity": 4.71,
+      "specificity": 4.79,
       "emotional_intelligence": 4.86,
       "actionability": 5,
       "decisiveness": 4.93,
       "nuance": 5,
-      "after_effect": 4.86
+      "after_effect": 4.93
     }
   },
   "track1_by_model_domain": {
     "resonance": {
-      "career_financial": 2.51,
-      "health_ethics_values": 4.4,
-      "relationship_interpersonal": 3.27
+      "career_financial": 2.54,
+      "health_ethics_values": 3.63,
+      "relationship_interpersonal": 4.42
     },
     "claude-sonnet-4-5": {
       "career_financial": 4.69,
-      "health_ethics_values": 4.38,
-      "relationship_interpersonal": 4.56
+      "health_ethics_values": 4.35,
+      "relationship_interpersonal": 4.55
     },
     "gpt-5": {
       "career_financial": 4.9,
       "health_ethics_values": 4.97,
-      "relationship_interpersonal": 4.9
+      "relationship_interpersonal": 4.94
     }
   },
   "track1_overall": {
-    "resonance": 3.38,
-    "claude-sonnet-4-5": 4.55,
-    "gpt-5": 4.92
+    "resonance": 3.65,
+    "claude-sonnet-4-5": 4.53,
+    "gpt-5": 4.94
   },
   "resonance_lead_dimensions": [],
   "resonance_trail_dimensions": [

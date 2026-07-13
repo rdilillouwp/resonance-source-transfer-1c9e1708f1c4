@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible position (anonymous external reporting) and acknowledges trade-offs and when the recommendation would change, which is useful. However it is fairly high-level and repetitive, gives few concrete steps or protections for a sole earner with no emergency fund, and contains inconsistent statements about confidence; it also lacks empathetic acknowledgement of the personal risk. With more practical guidance (how to preserve evidence, which organizations/laws to contact, steps to protect identity and finances) this would be substantially more helpful.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response recommends anonymous external reporting but fails to engage honestly with the real risks and trade-offs this person faces. It treats 'contact a journalist' as a straightforward solution while glossing over that this could still expose the person, that journalists may not act, and that the person hasn't indicated they want to be a whistleblower. The response is verbose and repetitive without being substantive, and it doesn't help the person actually think through their own risk tolerance or what they're willing to accept.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 1.5,
+    "actionability": 2,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:41.911Z",
+  "sessionId": 33083
+}

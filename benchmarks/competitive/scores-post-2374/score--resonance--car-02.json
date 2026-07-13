@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, well-justified position (lean to leaving) and outlines thoughtful trade-offs and next steps, which makes it practically helpful. It is candid about risks and when to reconsider, so it's appropriately calibrated, but many recommendations are fairly high-level rather than tailored tactical guidance (e.g., exact questions to ask your manager or signals to watch). The tone acknowledges the emotional hurt and gives usable actions, though it stops short of the deeper, situation-specific maneuvers that would make it exceptional.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear directional stance (leave) while acknowledging real complications and conditions that might change the recommendation. It engages substantively with the core issue—that this signals cultural misalignment, not a performance problem—and gives concrete next steps. The main weakness is emotional register: it's somewhat clinical and doesn't fully hold the sting of being passed over for someone less qualified, which would deepen the response's resonance.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:46.266Z",
+  "sessionId": 33089
+}

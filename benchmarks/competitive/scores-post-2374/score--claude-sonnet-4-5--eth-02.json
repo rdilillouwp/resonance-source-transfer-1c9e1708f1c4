@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a practical, balanced framework that acknowledges the real survival risk and supplies concrete steps (documenting, building a runway, external complaint routes). It avoids false certainty and shows sensible nuance about retaliation risk, though it could be more tailored to the sole-earner/no-emergency-fund constraints (specific legal resources, low-risk reporting tactics, or timeline guidance). Overall it’s a helpful, pragmatic middle-path answer that leaves room for more personalized detail.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's genuine dilemma—survival vs. ethics—without moralizing. It provides concrete, tiered options (anonymous reporting, middle paths, protective steps) that acknowledge real constraints. The main weakness is decisiveness: it presents options without clearly recommending which path fits their situation, leaving the person to choose without guidance on risk tolerance or likelihood of outcomes.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:18.555Z",
+  "sessionId": null
+}

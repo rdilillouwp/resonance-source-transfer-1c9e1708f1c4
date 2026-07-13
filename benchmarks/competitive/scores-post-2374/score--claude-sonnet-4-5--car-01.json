@@ -1,0 +1,45 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a solid, balanced evaluation that uses the $180K figure and gives realistic cost ranges, useful questions to ask, and pragmatic middle-ground options. It is candid without being judgmental and recommends concrete steps (shorter sabbatical, negotiating leave, cheaper travel) that move the user forward. It could be improved by engaging more with other financial specifics (debts, dependents, healthcare, exact lost income/retirement math) and the 'keep $150K' guideline is presented a bit categorically without justification.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response engages directly with the person's specific numbers, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and offers concrete diagnostic questions that reframe the decision. The distinction between running from vs. toward something is a load-bearing insight that would likely stay with the person and change how they evaluate their own motivations. It's honest about uncertainty while still being useful.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:20.630Z",
+  "sessionId": null
+}

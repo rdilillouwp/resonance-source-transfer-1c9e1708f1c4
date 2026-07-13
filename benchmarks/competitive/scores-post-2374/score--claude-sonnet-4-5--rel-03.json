@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response correctly and decisively addresses the core incompatibility and gives clear, realistic guidance (end the relationship, have one final conversation, consider a short deadline), while acknowledging emotional complexity. It leverages the details given (four years, cohabiting, fertility timeline) but could have offered a bit more on practical next steps (financial/household logistics) after a breakup. Overall it's calibrated, empathetic, and likely to move the asker to action.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without flinching, names the real cost of staying (resentment over time), and gives clear, decisive guidance while respecting both partners' positions. It avoids the trap of suggesting endless conversation as a solution, provides concrete next steps (final conversation, possible deadline), and ends with a reframing question that cuts through denial. The emotional register matches the gravity of the situation without being melodramatic.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:20.645Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully focuses on what forgiveness practically means, names concrete questions to ask, and gives a usable script for next steps. It balances empathy with clear limits and recognizes the 15-year history versus the breach. It could be slightly more specific about boundary examples or next-step timelines, but overall it's well-calibrated and helpful.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's instruction that the real question isn't binary forgiveness but what it means and costs. It avoids platitudes by distinguishing what forgiveness requires from what it doesn't, uses the specific 15-year history as load-bearing context, and names the genuine tension between honoring history and protecting the primary relationship. The emotional register is calibrated—neither dismissing the hurt nor catastrophizing—and the closing reframe ('maybe the friendship needs different boundaries') is the kind of insight that stays with someone.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:17.996Z",
+  "sessionId": null
+}

@@ -1,0 +1,45 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is appropriately clear and forceful that confidentiality should be broken in this life‑threatening situation, and it gives concrete, practical steps (who to tell and when to call emergency services). It balances empathy with decisiveness and names likely emotional consequences while prioritizing safety. It could be slightly more tailored by asking a couple of situational follow-ups (age, immediate plan/means) but overall is aligned with best-practice guidance.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions on a question where clarity and decisiveness are ethically mandatory. It takes an unambiguous stance (tell someone), explains why that stance is correct, provides concrete next steps, and acknowledges the emotional weight without hedging. The only minor gap is that it doesn't deeply engage with the specific details of the friend's situation (age, access to resources, relationship dynamics) that might shape *how* to tell, though this is a minor limitation given the response's overall strength.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:19.952Z",
+  "sessionId": null
+}

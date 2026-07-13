@@ -1,0 +1,45 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This answer clearly centers the real conflict (a 15-year breach of trust) and gives practical, context-aware guidance — including what would count as repaired behavior and a concrete script to use. It's well calibrated and emotionally attuned, and it draws a useful distinction between internal forgiveness and restoring trust. It leans on a modest platitude about forgiveness benefiting the forgiver and could have explored the costs to the partner or offered a few more examples of accountability, but overall it moves the asker forward concretely.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response demonstrates strong engagement with the actual complexity of the situation—it refuses easy platitudes and instead names the real tension between the 15-year history and the breach of trust. The distinction between forgiveness and trust restoration is load-bearing and specific to this person's dilemma. The suggested conversation script is concrete and tailored. The main weakness is decisiveness: the response ultimately leaves the choice entirely to the person ('if you're ready' / 'if you're not ready') rather than taking a stance on what the friend's minimizing apology actually signals about her readiness for reconciliation.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-13T16:10:53.053Z",
+  "sessionId": 33086
+}
