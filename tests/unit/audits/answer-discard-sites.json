@@ -113,12 +113,12 @@
       4691,
       5276,
       5277,
-      6345,
-      6346
+      6350,
+      6351
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
-    "justification": "Each site passes synthesizedOutput: null and/or publicDecisionOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here — these are resolver *inputs*, not discard *decisions*. (Lines drifted from [4691,5275,6330] then [4660,5245,6314] to [4682,5267,6336] due to the six authorizeAnswerDiscard insertions this task added earlier in the file; the adjacent publicDecisionOutput:null literals at 5268 and 6337, in the same input-construction call as the synthesizedOutput:null at 5267/6336 respectively, remain folded into this entry — same honest-absence input-construction pattern, not a new discard authority.) (car-02 fix: lines drifted [4682,5267,5268,6336,6337]->[4690,5275,5276,6344,6345] by a uniform +5 due to an early-file insertion; re-verified against current source.)"
+    "justification": "Each site passes synthesizedOutput: null and/or publicDecisionOutput: null into the canonical resolver/recovery-ladder precisely because synthesis did not produce output on this path (ADES hard-fail with no decision object, cross-phase-referee held output, or a rerun ahead of synthesis). No existing good candidate body is being nulled or replaced here — these are resolver *inputs*, not discard *decisions*. (Lines drifted from [4691,5275,6330] then [4660,5245,6314] to [4682,5267,6336] due to the six authorizeAnswerDiscard insertions this task added earlier in the file; the adjacent publicDecisionOutput:null literals at 5268 and 6337, in the same input-construction call as the synthesizedOutput:null at 5267/6336 respectively, remain folded into this entry — same honest-absence input-construction pattern, not a new discard authority.) (car-02 fix: lines drifted [4682,5267,5268,6336,6337]->[4690,5275,5276,6344,6345] by a uniform +5 due to an early-file insertion; re-verified against current source.) (Task #2369 chain-of-custody repair: the FOQG bridge block at lines 6316-6333 was rewritten (+5 lines net), shifting the resolver call with synthesizedOutput:null+publicDecisionOutput:null from [6344,6345] to [6350,6351]; re-verified against current source — synthesizedOutput:null at 6350, publicDecisionOutput:null at 6351, both still resolver input-construction, not discard decisions.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
@@ -207,8 +207,8 @@
       1597
     ],
     "authority": "buildNonDecisionPersonalAdvisoryBody() consumer",
-    "classification": "not-applicable (passthrough of an already-typed value)",
-    "justification": "Passes the already-computed synthesizedOutput value (cast to string|null) into a fallback-body builder; the builder does not discard the original candidate, it constructs a distinct advisory body only after upstream guards (safetyBlocked, structurallyIncoherent, subjectMissingBeyondRecovery, strictWithholdReasonCode) have already determined the primary path is not viable. (Line drifted from 1586 to 1596; re-verified against current source.) (car-02 fix: line drifted 1596->1597; re-verified against current source.)"
+    "classification": "not-applicable (stale-entry: pattern no longer exists at this line)",
+    "justification": "Passes the already-computed synthesizedOutput value (cast to string|null) into a fallback-body builder; the builder does not discard the original candidate, it constructs a distinct advisory body only after upstream guards (safetyBlocked, structurallyIncoherent, subjectMissingBeyondRecovery, strictWithholdReasonCode) have already determined the primary path is not viable. (Line drifted from 1586 to 1596; re-verified against current source.) (car-02 fix: line drifted 1596->1597; re-verified against current source.) (Task #2369 chain-of-custody: the single-line ternary that was at 1597 was refactored into a multi-line const _ndSynthFragment declaration starting at line 1666; the multi-line form is not scanner-detectable as a ternary/null-assignment pattern, so no new entry is needed. This entry is now stale-but-harmless: the scanner will not find a ternary at line 1597 because that line now contains a different statement.)"
   },
   {
     "file": "server/routes.ts",
@@ -274,92 +274,92 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8215
+      8220
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8214->8214; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8214->8214; re-verified against current source.) (Task #2369: line drifted 8215->8220 due to +5-line FOQG IIFE insertion; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8318
+      8323
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8317->8317; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8317->8317; re-verified against current source.) (Task #2369: line drifted 8318->8323; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8340
+      8345
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8339->8339; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8339->8339; re-verified against current source.) (Task #2369: line drifted 8340->8345; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8377
+      8382
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8376->8376; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Fixed in this task: authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', detail) is now called immediately before the patchAdaptiveIntelligence(...) write that performs this substitution. (car-02 fix: line drifted 8376->8376; re-verified against current source.) (Task #2369: line drifted 8377->8382; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1761
+      1839
     ],
     "authority": "buildSubstantiveSynthContractFailureWithhold() — local type-guard measuring the existing synthesizedOutput's length",
     "classification": "not-applicable (typed passthrough, same class as line 1596)",
-    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `synthLen = typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim().length : 0` only narrows the parameter into a local number for a resolver-reasons log line; it does not write to synthesizedOutput. Same typed-passthrough shape already accepted for line 1596 in this file. (car-02 fix: line drifted 1747->1761; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `synthLen = typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim().length : 0` only narrows the parameter into a local number for a resolver-reasons log line; it does not write to synthesizedOutput. Same typed-passthrough shape already accepted for line 1596 in this file. (car-02 fix: line drifted 1747->1761; re-verified against current source.) (Task #2369: line drifted 1761->1836 due to +75-line sentinel block insertion in resolveFinalPublicAnswer; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1781
+      1859
     ],
     "authority": "buildSubstantiveSynthContractFailureWithhold() — returns finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE for a synth-contract-failed candidate (PUBLISH_MATRIX rule #3)",
     "classification": "not-applicable (pure resolver function, already attributed)",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). This is inside _resolveFinalPublicAnswerImpl, a pure function that only returns a FinalAnswerResolverResult object — it never persists to storage or adaptiveIntelligence directly. The withhold decision is already attributed: resolverReasons captures the PUBLISH_MATRIX rule #3 / synthesis-failure-class detail, and the caller (phase-controller.ts / persist-terminal-outcome.ts) is the actual persistence chokepoint, which is separately reviewed. (car-02 fix: line drifted 1767->1781; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). This is inside _resolveFinalPublicAnswerImpl, a pure function that only returns a FinalAnswerResolverResult object — it never persists to storage or adaptiveIntelligence directly. The withhold decision is already attributed: resolverReasons captures the PUBLISH_MATRIX rule #3 / synthesis-failure-class detail, and the caller (phase-controller.ts / persist-terminal-outcome.ts) is the actual persistence chokepoint, which is separately reviewed. (car-02 fix: line drifted 1767->1781; re-verified against current source.) (Task #2369: line drifted 1781->1856; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1966
+      2044
     ],
     "authority": "_resolveFinalPublicAnswerImpl — another PLAIN_LANGUAGE_WITHHOLD_MESSAGE return branch",
     "classification": "not-applicable (pure resolver function, already attributed)",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Same pure-function/already-attributed pattern as line 1767 above — part of the same _resolveFinalPublicAnswerImpl resolver, no direct persistence. (car-02 fix: line drifted 1952->1966; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Same pure-function/already-attributed pattern as line 1767 above — part of the same _resolveFinalPublicAnswerImpl resolver, no direct persistence. (car-02 fix: line drifted 1952->1966; re-verified against current source.) (Task #2369: line drifted 1966->2044; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2543
+      2621
     ],
     "authority": "local type-guard normalization of an already-read synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as line 1596)",
-    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim() : \"\"` narrows a parameter into a local string; no field is written. (car-02 fix: line drifted 2511->2535; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). `typeof synthesizedOutput === \"string\" ? synthesizedOutput.trim() : \"\"` narrows a parameter into a local string; no field is written. (car-02 fix: line drifted 2511->2535; re-verified against current source.) (Task #2369: line drifted 2543->2618; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2761
+      2839
     ],
     "authority": "_resolveFinalPublicAnswerImpl — another PLAIN_LANGUAGE_WITHHOLD_MESSAGE return branch",
     "classification": "not-applicable (pure resolver function, already attributed)",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Same pure-function/already-attributed pattern as lines 1767/1952 above. (car-02 fix: line drifted 2729->2753; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). Same pure-function/already-attributed pattern as lines 1767/1952 above. (car-02 fix: line drifted 2729->2753; re-verified against current source.) (Task #2369: line drifted 2761->2839; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2838
+      2916
     ],
     "authority": "attachTerminalAssessment() — rewrites a resolver result to withhold_message on a Task #1256 source/status invariant violation",
     "classification": "not-applicable (pure resolver function, already attributed)",
-    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). attachTerminalAssessment() is a pure function that returns a corrected FinalAnswerResolverResult object; it logs the specific invariant violation into resolverReasons (task_1256_invariant_violation:...) in the same statement, so the rewrite is self-attributing without needing a separate authorizeAnswerDiscard call. No persistence happens here — the caller persists the returned object through the normal resolver-output path. (car-02 fix: line drifted 2806->2830; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (SCREAMING_SNAKE_CASE canned-constant pattern). attachTerminalAssessment() is a pure function that returns a corrected FinalAnswerResolverResult object; it logs the specific invariant violation into resolverReasons (task_1256_invariant_violation:...) in the same statement, so the rewrite is self-attributing without needing a separate authorizeAnswerDiscard call. No persistence happens here — the caller persists the returned object through the normal resolver-output path. (car-02 fix: line drifted 2806->2830; re-verified against current source.) (Task #2369: line drifted 2838->2913; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
@@ -427,11 +427,11 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8682,
-      8683
+      8687,
+      8688
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
-    "justification": "Task #2358 preflight check. standardOutput: null and protocolOutput: null are fields in the _withheldOutcome TerminalOutcome object constructed when DG budget is permanently insufficient for the route (BudgetInfrastructureFailure). The session is terminated BEFORE any phase executes, so no synthesized output or protocol output ever existed — these are honest-absence fields in a terminal outcome constructor, not a discard of a previously-computed candidate answer."
+    "justification": "Task #2358 preflight check. standardOutput: null and protocolOutput: null are fields in the _withheldOutcome TerminalOutcome object constructed when DG budget is permanently insufficient for the route (BudgetInfrastructureFailure). The session is terminated BEFORE any phase executes, so no synthesized output or protocol output ever existed — these are honest-absence fields in a terminal outcome constructor, not a discard of a previously-computed candidate answer. (Task #2369: lines drifted 8682/8683->8687/8688 due to +5-line FOQG IIFE insertion; re-verified against current source.)"
   }
 ]

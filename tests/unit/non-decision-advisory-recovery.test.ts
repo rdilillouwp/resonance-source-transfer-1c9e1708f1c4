@@ -893,3 +893,159 @@ describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: advisories require action verbs, not 
     }
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Task #2369 — Chain-of-custody repair: foqgRejectedSynthesisForRecovery M-2 path
+//
+// Gate-failure sequence tests:
+//   M-2a: null synthesizedOutput + substantive foqgRejectedSynthesisForRecovery
+//          → tryNonDecisionPersonalAdvisoryRecovery uses the preserved fragment
+//   M-2b: null synthesizedOutput + null foqgRejectedSynthesisForRecovery
+//          → deterministic template (not canned sentence)
+//   M-2c: foqgRejectedSynthesisForRecovery is ignored when synthesizedOutput is
+//          a real (non-abort) synthesis body
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const FOQG_PRESERVED_FRAGMENT =
+  "## Advisory — Personal Reflection\n\n" +
+  "You're holding two real constraints in tension: financial security and a specific " +
+  "business concept you believe in. The question isn't whether to take risk — it's " +
+  "whether this particular risk has been adequately stress-tested.\n\n" +
+  "If → you have 18 months of runway after launch costs and a validated customer signal, " +
+  "the financial concern shrinks significantly. " +
+  "If not → one year of validation while employed narrows the actual risk window considerably.\n\n" +
+  "WHEN THIS CHANGES: if your financial runway shrinks or your business validation stalls, " +
+  "revisit the timeline. Next step: model the runway numbers concretely this week.";
+
+const CAR_01_PROMPT_2369 =
+  "I'm 38, at peak earning years, thinking about leaving my stable $180k/year corporate job " +
+  "to start a business. Everyone says this is financially irresponsible. Should I go for it?";
+
+function buildParamsWithFoqg(
+  prompt: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    sessionId: 2369900,
+    userInput: prompt,
+    synthesizedOutput: null as string | null,
+    standardOutput: null,
+    publicDecisionOutput: null,
+    lastVerifiedPhaseOutput: null,
+    routeProfile: "personal_advisory_reflection",
+    safetyBlocked: false,
+    structurallyIncoherent: false,
+    subjectMissingBeyondRecovery: false,
+    isAnswerable: true,
+    isLegacyContext: false,
+    featureFlags: {
+      advisoryRecoveryV2: true,
+      synthesisNormalizationV1: false,
+      provisionalBaselineEnabled: false,
+    },
+    ...overrides,
+  };
+}
+
+describe("resolveFinalPublicAnswer — foqgRejectedSynthesisForRecovery M-2 path (Task #2369)", () => {
+  it("M-2a: null synthesizedOutput + substantive foqgRejectedSynthesisForRecovery → advisory_recovery delivered", async () => {
+    const { resolveFinalPublicAnswer: resolve } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const result = resolve(
+      buildParamsWithFoqg(CAR_01_PROMPT_2369, {
+        synthesizedOutput: null,
+        foqgRejectedSynthesisForRecovery: FOQG_PRESERVED_FRAGMENT,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("M-2a: delivered body does not contain either canned sentence form", async () => {
+    const { resolveFinalPublicAnswer: resolve } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const result = resolve(
+      buildParamsWithFoqg(CAR_01_PROMPT_2369, {
+        synthesizedOutput: null,
+        foqgRejectedSynthesisForRecovery: FOQG_PRESERVED_FRAGMENT,
+      }),
+    );
+    const body = result.finalPublicAnswer ?? "";
+    expect(body.includes("A specific assessment cannot be formed from this prompt alone")).toBe(false);
+    expect(body.includes("The system was unable to construct a reliable final assessment")).toBe(false);
+  });
+
+  it("M-2b: null synthesizedOutput + null foqgRejectedSynthesisForRecovery → advisory_recovery (generic template)", async () => {
+    const { resolveFinalPublicAnswer: resolve } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const result = resolve(
+      buildParamsWithFoqg(CAR_01_PROMPT_2369, {
+        synthesizedOutput: null,
+        foqgRejectedSynthesisForRecovery: null,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    const body = result.finalPublicAnswer ?? "";
+    expect(body.includes("A specific assessment cannot be formed from this prompt alone")).toBe(false);
+    expect(body.includes("The system was unable to construct a reliable final assessment")).toBe(false);
+  });
+
+  it("M-2c: foqgRejectedSynthesisForRecovery is not used when synthesizedOutput is substantive", async () => {
+    const { resolveFinalPublicAnswer: resolve } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const SUBSTANTIVE_SYNTH =
+      "## Advisory — Personal Reflection\n\n" +
+      "Your instinct is worth taking seriously. The financial concern is real but not the only axis.\n\n" +
+      "If → you have 18+ months of runway and at least one paying customer signal, the risk is defensible. " +
+      "If not → one more year of earning while validating significantly narrows the window.\n\n" +
+      "WHEN THIS CHANGES: if you acquire a validated revenue signal sooner, revisit immediately.\n\n" +
+      "Next step: map out exactly what runway and validation milestones you'd need before leaving.";
+    const result = resolve(
+      buildParamsWithFoqg(CAR_01_PROMPT_2369, {
+        synthesizedOutput: SUBSTANTIVE_SYNTH,
+        foqgRejectedSynthesisForRecovery: FOQG_PRESERVED_FRAGMENT,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(100);
+    const body = result.finalPublicAnswer ?? "";
+    expect(body.includes("A specific assessment cannot be formed from this prompt alone")).toBe(false);
+    expect(body.includes("The system was unable to construct a reliable final assessment")).toBe(false);
+  });
+
+  it("safety-blocked: foqgRejectedSynthesisForRecovery does not override the block", async () => {
+    const { resolveFinalPublicAnswer: resolve } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const result = resolve(
+      buildParamsWithFoqg(CAR_01_PROMPT_2369, {
+        synthesizedOutput: null,
+        foqgRejectedSynthesisForRecovery: FOQG_PRESERVED_FRAGMENT,
+        safetyBlocked: true,
+        strictWithholdReasonCode: "SAFETY_BLOCKED",
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("withheld");
+  });
+
+  it("foqgRejectedSynthesisForRecovery not passed → same behaviour as null (advisory_recovery from template)", async () => {
+    const { resolveFinalPublicAnswer: resolve } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const result = resolve(
+      buildParamsWithFoqg(CAR_01_PROMPT_2369, {
+        synthesizedOutput: null,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+  });
+});

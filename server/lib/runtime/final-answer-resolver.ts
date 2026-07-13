@@ -930,6 +930,74 @@ export function resolveFinalPublicAnswer(
   params: ResolveFinalPublicAnswerParams,
 ): FinalAnswerResolverResult {
   const result = _resolveFinalPublicAnswerImpl(params);
+
+  // Task #2369 — Terminal sentinel: detect the canned fallback sentence
+  // reaching a delivered result on a safe PAR advisory session. After the
+  // chain-of-custody repair (Steps 3 + 4) this path should never fire for
+  // correctly-routed sessions; the sentinel is defense-in-depth for edge
+  // cases where foqgRejectedSynthesisForRecovery is null AND a decision
+  // shape was detected AND pickBottomLine had no grounded content.
+  const _CANNED_SENTINEL_PATTERNS = [
+    "A specific assessment cannot be formed from this prompt alone",
+    "The system was unable to construct a reliable final assessment from the available recovery state",
+  ] as const;
+  const _hasCannedSentinel =
+    result.resolvedOutputStatus === "delivered" &&
+    result.finalPublicAnswer != null &&
+    _CANNED_SENTINEL_PATTERNS.some(s =>
+      (result.finalPublicAnswer ?? "").includes(s),
+    );
+  if (
+    _hasCannedSentinel &&
+    !params.safetyBlocked &&
+    !params.structurallyIncoherent &&
+    !params.strictWithholdReasonCode &&
+    isNonDecisionAdvisoryFamilyString(
+      (typeof params.lockedRouteFamily === "string" && params.lockedRouteFamily.length > 0
+        ? params.lockedRouteFamily
+        : params.routeProfile) ?? "",
+    )
+  ) {
+    const _sentinelFrag =
+      typeof params.foqgRejectedSynthesisForRecovery === "string" &&
+      params.foqgRejectedSynthesisForRecovery.trim().length > 0
+        ? params.foqgRejectedSynthesisForRecovery
+        : null;
+    const _sentinelBody = buildNonDecisionPersonalAdvisoryBody(
+      params.userInput || "",
+      _sentinelFrag,
+      params.mergedCapabilityDocument ?? null,
+    );
+    if (
+      _sentinelBody.trim().length >= 300 &&
+      !_CANNED_SENTINEL_PATTERNS.some(s => _sentinelBody.includes(s))
+    ) {
+      const _sentinelArtifact = tagArtifact(
+        _sentinelBody,
+        "user_final_answer",
+        "advisory_recovery",
+      );
+      return {
+        ...result,
+        finalPublicAnswer: _sentinelBody,
+        finalPublicAnswerSource: "advisory_recovery",
+        finalPublicAnswerClass: "user_final_answer",
+        resolvedOutputStatus: "delivered",
+        selectedArtifact: _sentinelArtifact,
+        resolverReasons: [
+          ...(result.resolverReasons ?? []),
+          "terminal_sentinel_recovery",
+        ],
+        synthesisFailureClass:
+          result.synthesisFailureClass ?? params.synthesisFailureClass ?? null,
+        synthesisFailureDetail:
+          result.synthesisFailureDetail ??
+          params.synthesisFailureDetail ??
+          null,
+      };
+    }
+  }
+
   // Task #1250 — when the resolver impl POSITIVELY established its own
   // synthesisFailureClass (e.g. the substantive-synth candidate-contract
   // pre-check at L1404 fired with `structural_candidate_invalid` for a
@@ -1592,9 +1660,19 @@ function _resolveFinalPublicAnswerImpl(
       return null;
     }
 
+    // Task #2369 (Chain-of-Custody) — use preserved FOQG-rejected synthesis
+    // via M-2 path when synthesizedOutput is null. For FOQG-hardlocked PAR
+    // sessions the synthesis was substantive but blocked from direct delivery;
+    // foqgRejectedSynthesisForRecovery carries the safety-verified text so
+    // buildNonDecisionPersonalAdvisoryBody uses it (M-2 path, >100 chars)
+    // rather than generating generic template copy.
+    const _ndSynthFragment =
+      typeof synthesizedOutput === "string" && synthesizedOutput.trim().length > 0
+        ? synthesizedOutput
+        : (foqgRejectedSynthesisForRecovery ?? null);
     let body = buildNonDecisionPersonalAdvisoryBody(
       userInput || "",
-      typeof synthesizedOutput === "string" ? synthesizedOutput : null,
+      _ndSynthFragment,
       // Task #2216 (Slice 4/4) — composite-aware fallback consumption. Gated
       // inside the builder on flag + activeSet.isComposite; null/non-composite
       // ⇒ byte-for-byte identical to today.

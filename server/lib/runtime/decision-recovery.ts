@@ -493,8 +493,10 @@ function pickBottomLine(
     }
     return capSentence(`${lean}${shapeHint}.`);
   }
-  // No grounded content — return honest insufficient-signal statement.
-  return "A specific assessment cannot be formed from this prompt alone; additional context about the situation would be needed.";
+  // No grounded content — return honest system-state statement.
+  // Task #2369: wording updated; the terminal sentinel in resolveFinalPublicAnswer
+  // detects this string and attempts non-decision advisory recovery before delivery.
+  return "The system was unable to construct a reliable final assessment from the available recovery state.";
 }
 
 function pickLean(ctx: RecoveryContext, _shape: DecisionShape | null): string {

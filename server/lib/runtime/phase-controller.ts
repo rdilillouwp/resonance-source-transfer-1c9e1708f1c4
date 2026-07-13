@@ -6310,19 +6310,24 @@ Return ONLY the question text, nothing else.`,
       }
       console.log(`[TASK854] Session ${sessionId}: releasing as ADVISORY — reason=${publicationDecision?.reasonCode}, source=${gateFailAdvisorySource}, missingFields=${publicationDecision?.missingCertificateFields.join(",")}`);
     }
-    // Wave 4 (Bug 4) — when FOQG hardlocked a PAR session that HAS real
-    // synthesis content, thread the FOQG-rejected synthesis into the resolver's
-    // advisory recovery as CONTEXT ONLY (preBakedDecisionFrame), never as a
-    // delivery candidate. synthesizedOutput stays null in the resolver call
-    // below so FOQG's rejection is not bypassed. Salvage uses the same pattern
-    // as the advisoryDelivered path above.
-    const _foqgRejectedSynthForRecovery = isFoqgHardlockedWithContent
-      ? (trySalvageFailedSynthesis(
-          deliverySession?.synthesizedOutput ?? null,
-          true,
-          { detectAdversarialContent, checkHasFalseAuthority },
-        )?.preBakedDecisionFrame ?? null)
-      : null;
+    // Task #2369 (Chain-of-Custody Repair): preserve FOQG-rejected synthesis
+    // as delivery-INELIGIBLE but recovery-ELIGIBLE context. Previously only
+    // preBakedDecisionFrame was extracted via trySalvageFailedSynthesis(),
+    // which returned null for PAR advisory prose lacking decision-section
+    // markers, silently destroying the synthesis reference and leaving
+    // recovery with no substantive content. The fix passes the full
+    // safety-verified text so tryAdvisoryRecovery (decision-shaped prompts)
+    // and tryNonDecisionPersonalAdvisoryRecovery (non-decision prompts) both
+    // receive real analysis rather than template copy.
+    // synthesizedOutput stays null below — FOQG's delivery rejection is
+    // never bypassed; this field is recovery context only.
+    const _foqgRejectedSynthForRecovery: string | null = (() => {
+      if (!isFoqgHardlockedWithContent) return null;
+      const raw = (deliverySession?.synthesizedOutput as string | null | undefined) ?? null;
+      if (!raw || raw.trim().length < 50) return null;
+      if (detectAdversarialContent(raw).detected || checkHasFalseAuthority(raw)) return null;
+      return raw;
+    })();
     // gateFailResolved is built AFTER the atomic decision so the delivered
     // final-public-answer can never be the advisory payload while the
     // publication-state row says "withheld". Either both happen or neither.

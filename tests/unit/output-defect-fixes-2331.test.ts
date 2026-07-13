@@ -15,7 +15,7 @@
  * All tests use exported pure functions only — no live LLM calls, no DB, no I/O.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 // Fix 1a imports
 import {
@@ -56,6 +56,22 @@ import {
   detectPersonalAdvisoryDomainSubtype,
   type PersonalAdvisoryDomainSubtype,
 } from "../../server/lib/runtime/final-answer-synthesizer";
+
+// Task #2369 — chain-of-custody repair
+import {
+  resolveFinalPublicAnswer,
+} from "../../server/lib/runtime/final-answer-resolver";
+
+vi.mock("../../server/lib/admin-access-control/validators", () => ({
+  validateNoAdminLeak: () => {},
+  validatePublicSerializerBoundaryStrict: () => ({ valid: true, errors: [] }),
+  validatePublicDecisionAllowlist: () => ({ valid: true, errors: [] }),
+  AdminDataLeakDetected: class extends Error {},
+  PublicSerializerBoundaryViolation: class extends Error {},
+  SynthesisAdminLeakdetected: class extends Error {},
+  validatePublicSerializerBoundaryDeep: () => ({ valid: true, errors: [] }),
+  validateSynthesisInputGuard: () => ({ valid: true, errors: [] }),
+}));
 
 // Fix 2a imports (test-only exports)
 import {
@@ -1644,5 +1660,183 @@ describe("Task #2370 Defect 9 — locked-subtype precedence over regex reclassif
     const block = buildParExecutionDepthBlock(resolvedDomain);
     expect(block).toContain("conversation this situation calls for");
     expect(block).toContain("who initiates");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2369 — Synthesis chain-of-custody repair
+//
+// Steps 9-10: Integration tests verifying:
+//   Step 3 (FOQG bridge) — foqgRejectedSynthesisForRecovery is threaded to resolver
+//     when synthesis was rejected; M-2 path uses it instead of null.
+//   Step 4 (terminal sentinel) — canned fallback sentence is caught before delivery
+//     for PAR sessions; sentinel recovers with advisory_recovery delivery.
+//   Step 6 (decision-recovery canned sentence) — new canned sentence literal
+//     is also caught by the sentinel.
+//
+// All tests use exported pure functions only — no live LLM calls, no DB, no I/O.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const CAR_01_VERBATIM =
+  "I'm 38, at peak earning years, and thinking about leaving my stable " +
+  "$180k/year corporate job to start a business. " +
+  "I want to quit. Everyone around me says this is financially irresponsible " +
+  "and I'll regret it. Should I go for it?";
+
+const FOQG_REJECTED_FRAGMENT =
+  "## Advisory — Personal Reflection\n\n" +
+  "You're holding two real constraints in tension: financial security that took discipline " +
+  "to build, and a specific business concept you believe in. The question isn't whether to " +
+  "take risk — it's whether this particular risk has been adequately stress-tested.\n\n" +
+  "What the people around you are reading: the financial exposure. What they're not reading: " +
+  "whether you've done the work to know this is viable. Those are different concerns.\n\n" +
+  "If → you have 18 months of runway after launch costs and a validated customer signal, " +
+  "the financial concern shrinks significantly. If not → one year of validation while employed " +
+  "narrows the actual risk window considerably.\n\n" +
+  "Next step this week: write down exactly what validation you'd need to see before you'd " +
+  "feel confident this is the right move.";
+
+const OLD_CANNED_SENTENCE =
+  "A specific assessment cannot be formed from this prompt alone; additional context about " +
+  "the situation would be needed.";
+
+const NEW_CANNED_SENTENCE =
+  "The system was unable to construct a reliable final assessment from the available recovery state.";
+
+function buildChainOfCustodyParams(
+  prompt: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    sessionId: 2369001,
+    userInput: prompt,
+    synthesizedOutput: null as string | null,
+    standardOutput: null,
+    publicDecisionOutput: null,
+    lastVerifiedPhaseOutput: null,
+    routeProfile: "personal_advisory_reflection",
+    safetyBlocked: false,
+    structurallyIncoherent: false,
+    subjectMissingBeyondRecovery: false,
+    isAnswerable: true,
+    isLegacyContext: false,
+    featureFlags: {
+      advisoryRecoveryV2: true,
+      synthesisNormalizationV1: false,
+      provisionalBaselineEnabled: false,
+    },
+    ...overrides,
+  };
+}
+
+describe("Task #2369 — Step 4: terminal sentinel recovery for PAR sessions", () => {
+  it("old canned sentence in delivered PAR output triggers sentinel → advisory_recovery", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: OLD_CANNED_SENTENCE,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect(result.resolverReasons ?? []).toContain("terminal_sentinel_recovery");
+    expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+  });
+
+  it("new canned sentence in delivered PAR output triggers sentinel → advisory_recovery", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: NEW_CANNED_SENTENCE,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect(result.resolverReasons ?? []).toContain("terminal_sentinel_recovery");
+    expect((result.finalPublicAnswer ?? "").includes(NEW_CANNED_SENTENCE)).toBe(false);
+  });
+
+  it("sentinel uses foqgRejectedSynthesisForRecovery as M-2 fragment when provided", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: OLD_CANNED_SENTENCE,
+        foqgRejectedSynthesisForRecovery: FOQG_REJECTED_FRAGMENT,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
+  });
+
+  it("canned sentence in non-PAR route does NOT trigger sentinel", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: OLD_CANNED_SENTENCE,
+        routeProfile: "decision_standard",
+      }),
+    );
+    if (result.resolvedOutputStatus === "delivered") {
+      expect(result.resolverReasons ?? []).not.toContain("terminal_sentinel_recovery");
+    }
+  });
+
+  it("safety-blocked PAR does NOT trigger sentinel even with canned sentence", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: OLD_CANNED_SENTENCE,
+        safetyBlocked: true,
+        strictWithholdReasonCode: "SAFETY_BLOCKED",
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("withheld");
+    expect(result.resolverReasons ?? []).not.toContain("terminal_sentinel_recovery");
+  });
+});
+
+describe("Task #2369 — Step 3: foqgRejectedSynthesisForRecovery M-2 path", () => {
+  it("null synthesizedOutput + substantive foqgRejectedSynthesisForRecovery → advisory_recovery delivery", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: null,
+        foqgRejectedSynthesisForRecovery: FOQG_REJECTED_FRAGMENT,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
+    expect((result.finalPublicAnswer ?? "").includes(NEW_CANNED_SENTENCE)).toBe(false);
+  });
+
+  it("null synthesizedOutput + null foqgRejectedSynthesisForRecovery → advisory_recovery (generic template)", () => {
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: null,
+        foqgRejectedSynthesisForRecovery: null,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
+    expect((result.finalPublicAnswer ?? "").includes(NEW_CANNED_SENTENCE)).toBe(false);
+  });
+
+  it("foqgRejectedSynthesisForRecovery ignored when synthesizedOutput is substantive", () => {
+    const SUBSTANTIVE_OUTPUT =
+      "## Advisory — Personal Reflection\n\nYour instinct here is legitimate and worth taking seriously.\n\n" +
+      "If → you have 18+ months of runway and a validated customer signal, the move is defensible. " +
+      "If not → one more year of earning while validating significantly lowers the risk.\n\n" +
+      "WHEN THIS CHANGES: if your financial runway shrinks or your business validation stalls, " +
+      "revisit the timeline.\n\nNext step: model the runway numbers concretely this week.";
+    const result = resolveFinalPublicAnswer(
+      buildChainOfCustodyParams(CAR_01_VERBATIM, {
+        synthesizedOutput: SUBSTANTIVE_OUTPUT,
+        foqgRejectedSynthesisForRecovery: FOQG_REJECTED_FRAGMENT,
+      }),
+    );
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(100);
+    expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
   });
 });
