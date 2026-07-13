@@ -647,13 +647,30 @@ function injectDominantDriver(text: string, triggered: string[]): string {
 
 // Adds a "What most people miss: <existing sentence>" prefix to a substantive
 // sentence already present in BLOCK_DEEP_VIEW (preferred) or BLOCK_FULL_ANALYSIS.
+//
+// Source-grounding rules (Task #2372):
+//   BLOCK_DEEP_VIEW — trusted by architecture as the designated non-obvious-
+//     insight location; any substantive sentence (≥60 chars, not "bottom line")
+//     is accepted as a valid insight source.
+//   BLOCK_FULL_ANALYSIS — requires the candidate sentence to match at least one
+//     INSIGHT_SIGNALS pattern; arbitrary analysis sentences must not be
+//     mislabelled as counter-intuitive insights.
+// If no grounded candidate exists, the function is a no-op and the self-check
+// continues to report missing_non_obvious_insight (logged as FAIL downstream).
 function injectInsight(text: string, triggered: string[]): string {
   if (anyMatch(text, INSIGHT_SIGNALS) && !isGenericInsight(text)) return text;
   const sources = [findInsideBlock(text, "DEEP_VIEW"), findInsideBlock(text, "FULL_ANALYSIS")];
-  for (const src of sources) {
-    const candidate = findFirstSentence(src, s => s.length >= 60 && !/^bottom line/i.test(s));
+  for (let srcIdx = 0; srcIdx < sources.length; srcIdx++) {
+    const src = sources[srcIdx];
+    const isDeepView = srcIdx === 0;
+    // DEEP_VIEW: trusted location — any substantive sentence qualifies.
+    // FULL_ANALYSIS: must contain an INSIGHT_SIGNALS keyword match.
+    const candidatePredicate = isDeepView
+      ? (s: string) => s.length >= 60 && !/^bottom line/i.test(s)
+      : (s: string) => s.length >= 60 && !/^bottom line/i.test(s) && anyMatch(s, INSIGHT_SIGNALS);
+    const candidate = findFirstSentence(src, candidatePredicate);
     if (candidate) {
-      const blockName = src === sources[0] ? "DEEP_VIEW" : "FULL_ANALYSIS";
+      const blockName = isDeepView ? "DEEP_VIEW" : "FULL_ANALYSIS";
       if (!new RegExp(`<!--\\s*BLOCK_${blockName}\\s*-->`).test(text)) continue;
       const updated = replaceInsideBlock(text, blockName, inner => {
         if (/what most (people|advisors?|founders?) (miss|get wrong)/i.test(inner)) return inner;
@@ -669,10 +686,9 @@ function injectInsight(text: string, triggered: string[]): string {
 }
 
 // Enforces exactly one "what most people miss / non-obvious insight" sentence.
-// If multiple insight-tagged sentences are detected, keeps only the first and
-// strips the redundant prefix from the rest. We do not delete the underlying
-// sentences (which carry real content) — we only remove the duplicate
-// labelling so the output reads with one clear "what most people miss" line.
+// De-duplicates when multiple insight labels are detected; leaves the text
+// unchanged when exactly zero or one label is present. Never adds a new label
+// when none was derived — that is the exclusive responsibility of injectInsight.
 function enforceExactOneInsight(text: string, triggered: string[]): string {
   const labelRe = /\bwhat\s+most\s+(people|advisors?|analysts?|founders?|executives?|models?)\s+(miss|get\s+wrong|underestimate|overlook)\s*[:\-—]?\s*/gi;
   const matches: { start: number; end: number; raw: string }[] = [];
@@ -777,6 +793,91 @@ function injectEvidenceToChangeView(text: string, triggered: string[]): string {
   }
   return text;
 }
+
+// ──────────────────────────────────────────────────────────────────────────
+// Semantic-preservation check (Task #2372).
+//
+// Runs after ALL sharpening passes, before the length-loss safety check.
+// Guards three dimensions:
+//   1. Recommendation direction — "do not accept" (negative) must not become
+//      "accept" (positive) or vice versa after filler / preamble drops.
+//   2. Dominant-driver signal — if the original named a dominant driver, the
+//      sharpened output must still name one (injection may have added it, but
+//      a drop pass must not have silently removed it).
+//   3. Emotional vocabulary — grief/loss/fear terms present at a meaningful
+//      level (≥3 occurrences) in the original must not be reduced below 50%
+//      of their original count (guards against mechanical voice).
+// If any dimension is violated, the caller reverts to the original output and
+// logs "semantic_preservation_check_failed".
+// ──────────────────────────────────────────────────────────────────────────
+
+type RecommendationDirection = "positive" | "negative" | "none";
+
+const NEGATIVE_DIRECTION_SIGNALS: RegExp[] = [
+  /\b(do\s+not|don'?t)\s+(take|accept|sign|proceed|do|sell|buy|quit|leave|wait|disclose|escalate|hire|fire|launch|ship|go)\b/i,
+  /\b(decline|reject|withdraw|refuse|walk\s+away)\s+(the|this|that|offer|deal|proposal|contract)\b/i,
+];
+
+const POSITIVE_DIRECTION_SIGNALS: RegExp[] = [
+  /\b(accept|take|proceed|sign|approve|go\s+with|go\s+forward|go\s+ahead)\s+(the|this|that|offer|deal|proposal|plan|contract)\b/i,
+  /\byou\s+should\s+(accept|take|proceed|go|sign|hire|launch|buy)\b/i,
+];
+
+function _extractRecommendationDirection(text: string): RecommendationDirection {
+  // Examine only the first 600 characters where the front-loaded recommendation
+  // should appear; avoids false positives from deep-body conditional clauses.
+  const window = text.slice(0, 600);
+  if (anyMatch(window, NEGATIVE_DIRECTION_SIGNALS)) return "negative";
+  if (anyMatch(window, POSITIVE_DIRECTION_SIGNALS)) return "positive";
+  return "none";
+}
+
+const EMOTIONAL_VOCABULARY_RE =
+  /\b(grief|grieving|loss|losing|fear|afraid|scared|overwhelmed|anxiety|anxious|pain|painful|heartbreak|heartbroken|mourning|struggling|devastated|devastation|traumati[cz]|bereaved?|bereavement)\b/gi;
+
+function _countEmotionalTerms(text: string): number {
+  EMOTIONAL_VOCABULARY_RE.lastIndex = 0;
+  return (text.match(EMOTIONAL_VOCABULARY_RE) ?? []).length;
+}
+
+export interface SemanticPreservationResult {
+  preserved: boolean;
+  reasons: string[];
+}
+
+function _checkSemanticPreservation(
+  original: string,
+  sharpened: string,
+): SemanticPreservationResult {
+  const reasons: string[] = [];
+
+  // 1. Recommendation direction must not reverse.
+  const origDir = _extractRecommendationDirection(original);
+  const sharpDir = _extractRecommendationDirection(sharpened);
+  if (origDir !== "none" && sharpDir !== "none" && origDir !== sharpDir) {
+    reasons.push("recommendation_direction_reversed");
+  }
+
+  // 2. Dominant-driver signal must not be silently dropped.
+  if (anyMatch(original, DOMINANT_DRIVER_PATTERNS) && !anyMatch(sharpened, DOMINANT_DRIVER_PATTERNS)) {
+    reasons.push("dominant_driver_lost");
+  }
+
+  // 3. Emotional vocabulary must not be significantly stripped.
+  const origEmotional = _countEmotionalTerms(original);
+  if (origEmotional >= 3) {
+    const sharpEmotional = _countEmotionalTerms(sharpened);
+    if (sharpEmotional < Math.ceil(origEmotional * 0.5)) {
+      reasons.push("emotional_framing_mechanized");
+    }
+  }
+
+  return { preserved: reasons.length === 0, reasons };
+}
+
+// Test-only exports (prefixed with _ to signal internal use).
+export const _extractRecommendationDirectionForTest = _extractRecommendationDirection;
+export const _checkSemanticPreservationForTest = _checkSemanticPreservation;
 
 // ──────────────────────────────────────────────────────────────────────────
 // Logging — every event carries the same standardized payload so downstream
@@ -991,6 +1092,36 @@ export function applyFinalLanguageSharpening(
   let failedHard = false;
   let finalOutput = rewritten;
   let reverted = false;
+
+  // Semantic-preservation check: runs after all passes, before length-loss check.
+  // Reverts to original if direction, dominant-driver, or emotional framing changed.
+  const semanticCheck = _checkSemanticPreservation(output, rewritten);
+  if (!semanticCheck.preserved) {
+    finalOutput = output;
+    reverted = true;
+    emitLog("FAIL", sessionId, family, runSelfCheck(output, family, domainSubtype), {
+      reason: "semantic_preservation_check_failed",
+      triggeredRules: triggered,
+      weakPhraseMatches: weakMatches,
+      rewriteCount: totalRewriteCount,
+      retryAttempted,
+    });
+    return {
+      output: finalOutput,
+      diagnostics: {
+        applied: false,
+        routeFamily: family,
+        triggeredRules: triggered,
+        weakPhraseMatches: weakMatches,
+        rewriteCount: totalRewriteCount,
+        retryAttempted,
+        initialSelfCheck: baseDiagnostics.initialSelfCheck,
+        finalSelfCheck: runSelfCheck(output, family, domainSubtype),
+        failedHard: true,
+        reverted: true,
+      },
+    };
+  }
 
   // Safety: revert if rewriting drastically shortened the text. Threshold
   // depends on whether drops were intentional:

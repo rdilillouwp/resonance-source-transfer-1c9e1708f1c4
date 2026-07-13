@@ -21,6 +21,8 @@ import {
   resolveRouteFamily,
   INSTITUTIONAL_PHRASE_REWRITES,
   FILLER_PHRASE_PATTERNS,
+  _extractRecommendationDirectionForTest,
+  _checkSemanticPreservationForTest,
 } from "../../server/lib/runtime/final-language-sharpening";
 
 const STRONG_DECISION_BODY = `<!-- BLOCK_EXECUTIVE_BRIEF -->
@@ -575,5 +577,248 @@ describe("before/after illustrative comparison", () => {
     // After rewrite, both densities must be lower (or zero).
     expect(after.institutionalDensity).toBeLessThanOrEqual(before.institutionalDensity);
     expect(after.fillerDensity).toBeLessThanOrEqual(before.fillerDensity);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+// Source-grounding checks and semantic preservation (Task #2372)
+// ─────────────────────────────────────────────────────────────────────────
+describe("source-grounding: injectInsight (Task #2372)", () => {
+  // Body with FULL_ANALYSIS only — sentence has no INSIGHT_SIGNALS keyword.
+  // injectInsight must skip rather than label it "What most people miss:".
+  const FULL_ANALYSIS_ONLY_NO_SIGNAL = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+Decline the offer.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+BOTTOM LINE: Decline the offer.
+
+WHAT MATTERS MOST
+- The dominant driver is the compensation gap and zero runway.
+
+WHEN THE ANSWER CHANGES
+A signed grant agreement above 0.6% reverses the conclusion.
+<!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+The negotiations have been productive and both parties are aligned on core principles.
+The timeline appears reasonable given the circumstances and the stakeholders are engaged.
+<!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+High on direction.
+<!-- /BLOCK_CONFIDENCE -->`;
+
+  test("injectInsight does not fire when FULL_ANALYSIS has no insight-signal sentence and DEEP_VIEW absent", () => {
+    const r = applyFinalLanguageSharpening({
+      output: FULL_ANALYSIS_ONLY_NO_SIGNAL,
+      routeProfile: "decision",
+      isHighStakesPrompt: true,
+    });
+    // Must NOT inject a fabricated "What most people miss:" label
+    expect(r.output).not.toMatch(/what most (people|advisors?) (miss|get wrong)/i);
+    expect(r.diagnostics.triggeredRules).not.toContain("inject_insight");
+  });
+
+  // Body where existing INSIGHT_SIGNALS match is generic ("many factors"), so the
+  // early-return guard does NOT block, and FULL_ANALYSIS sentence with a real
+  // insight keyword ("hidden risk") qualifies under the updated predicate.
+  // injectInsight SHOULD fire from the FULL_ANALYSIS path.
+  const FULL_ANALYSIS_WITH_SIGNAL_GENERIC_EXISTING = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+Decline the offer.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+BOTTOM LINE: Decline the offer.
+
+WHAT MATTERS MOST
+- The dominant driver is the compensation gap and zero runway.
+- What most people miss: there are many factors to consider here.
+
+WHEN THE ANSWER CHANGES
+A signed grant above 0.6% reverses the conclusion.
+<!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+The hidden risk is that verbal equity grants are almost never honored in stress scenarios, creating an asymmetric disadvantage for every non-founding employee who accepts this deal.
+<!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+High on direction.
+<!-- /BLOCK_CONFIDENCE -->`;
+
+  test("injectInsight fires from FULL_ANALYSIS when existing insight is generic and sentence has insight signal", () => {
+    // The existing insight ("what most people miss: there are many factors") matches
+    // INSIGHT_SIGNALS but isGenericInsight=true ("many factors") → early-return guard
+    // evaluates to false → proceeds to inject.
+    // FULL_ANALYSIS sentence contains "hidden risk" → matches INSIGHT_SIGNALS → qualifies.
+    const r = applyFinalLanguageSharpening({
+      output: FULL_ANALYSIS_WITH_SIGNAL_GENERIC_EXISTING,
+      routeProfile: "decision",
+      isHighStakesPrompt: true,
+    });
+    expect(r.diagnostics.triggeredRules).toContain("inject_insight");
+  });
+
+  // Body with DEEP_VIEW containing a substantive sentence (no keyword match needed).
+  // DEEP_VIEW is architecturally trusted; injection must fire regardless.
+  const DEEP_VIEW_SUBSTANTIVE = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+Decline the offer.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+BOTTOM LINE: Decline the offer.
+
+WHAT MATTERS MOST
+- The dominant driver is the compensation gap and zero runway.
+
+WHEN THE ANSWER CHANGES
+A signed grant above 0.6% reverses the conclusion.
+<!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+The cap table position remains secondary to runway and obligation coverage.
+<!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+High on direction.
+<!-- /BLOCK_CONFIDENCE -->
+<!-- BLOCK_DEEP_VIEW -->
+Early-stage hires who accept verbal equity promises without signed documentation systematically absorb all downside while the founding team retains all option value.
+<!-- /BLOCK_DEEP_VIEW -->`;
+
+  test("injectInsight fires when DEEP_VIEW has a substantive sentence (trusted by architecture)", () => {
+    const r = applyFinalLanguageSharpening({
+      output: DEEP_VIEW_SUBSTANTIVE,
+      routeProfile: "decision",
+      isHighStakesPrompt: true,
+    });
+    // DEEP_VIEW sentence qualifies regardless of keyword match
+    expect(r.output).toMatch(/what most (people|advisors?) (miss|get wrong)/i);
+    expect(r.diagnostics.triggeredRules).toContain("inject_insight");
+  });
+});
+
+describe("semantic preservation: emotional language (Task #2372)", () => {
+  test("grief and emotional vocabulary is preserved through sharpening passes", () => {
+    const emotionalBody = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+The grief you are experiencing is real and the fear is legitimate.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+WHAT MATTERS MOST
+- The pain of loss does not follow a schedule. Grief and anxiety arrive in waves.
+- Feeling overwhelmed is not weakness. Fear of the unknown is appropriate here.
+<!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+At the end of the day, in light of the fact that you are struggling with heartbreak,
+it is important to recognize that grief does not have a timeline. Due to the fact that
+you are mourning a significant loss, in order to find peace, allow yourself to feel
+the fear and pain without judgment. This is a complex issue with many factors.
+<!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+It depends on the person and their experience of loss.
+<!-- /BLOCK_CONFIDENCE -->
+<!-- BLOCK_DEEP_VIEW -->
+The experience of grief and loss is deeply personal. Fear, heartbreak and anxiety
+are not signs of weakness — they are the price of having loved deeply.
+<!-- /BLOCK_DEEP_VIEW -->`;
+
+    const r = applyFinalLanguageSharpening({
+      output: emotionalBody,
+      routeProfile: "personal_advisory_reflection",
+      domainSubtype: "grief_loss",
+    });
+    // Emotional terms that were NOT in filler patterns must be preserved
+    expect(r.output).toMatch(/grief/i);
+    expect(r.output).toMatch(/fear/i);
+    expect(r.output).toMatch(/loss/i);
+    // Output must not be reverted due to emotional stripping
+    expect(r.diagnostics.reverted).toBe(false);
+  });
+});
+
+describe("semantic preservation: _checkSemanticPreservationForTest (Task #2372)", () => {
+  test("detects recommendation direction reversal", () => {
+    const original = "Do not accept the offer. The compensation gap is too large.";
+    // Sharpened version accidentally lost the negation (fabricated flip)
+    const sharpened = "Accept the offer. The compensation gap is too large.";
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    expect(result.preserved).toBe(false);
+    expect(result.reasons).toContain("recommendation_direction_reversed");
+  });
+
+  test("passes when recommendation direction is consistently negative", () => {
+    const original = "Decline the offer. The equity grant lacks documentation.";
+    const sharpened = "Decline the offer. The equity grant lacks an enforceable floor.";
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    expect(result.preserved).toBe(true);
+  });
+
+  test("passes when neither original nor sharpened has a detected direction", () => {
+    const original = "This question has multiple dimensions that need consideration.".repeat(5);
+    const sharpened = "This question has multiple dimensions.".repeat(5);
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    // origDir=none, sharpDir=none → no direction check triggered
+    expect(result.preserved).toBe(true);
+  });
+
+  test("detects dominant driver loss", () => {
+    const original = "The dominant driver here is the cash runway. You should decline.";
+    // Sharpened version lost the dominant driver phrase
+    const sharpened = "You should decline. The runway situation is difficult.";
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    expect(result.preserved).toBe(false);
+    expect(result.reasons).toContain("dominant_driver_lost");
+  });
+
+  test("passes when dominant driver is preserved across sharpening", () => {
+    const original = "The dominant driver here is the cash runway. You should decline.";
+    const sharpened = "You should decline. The dominant driver is the cash runway.";
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    expect(result.reasons).not.toContain("dominant_driver_lost");
+  });
+
+  test("detects emotional framing mechanized (3+ terms stripped below 50%)", () => {
+    const original =
+      "Your grief is real. The fear of uncertainty is overwhelming. " +
+      "The pain of loss and anxiety about the future are natural responses. " +
+      "Grief does not follow a schedule.";
+    // Sharpened removed emotional terms (mechanical voice)
+    const sharpened = "Loss is difficult. Moving forward takes time. Consider your options.";
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    expect(result.preserved).toBe(false);
+    expect(result.reasons).toContain("emotional_framing_mechanized");
+  });
+
+  test("passes when emotional framing is substantially preserved", () => {
+    const original =
+      "Your grief is real. The fear of uncertainty is overwhelming. " +
+      "The pain of loss and anxiety about the future are natural responses.";
+    const sharpened =
+      "Your grief is real. The fear of uncertainty is overwhelming. " +
+      "The pain of loss is a natural response.";
+    const result = _checkSemanticPreservationForTest(original, sharpened);
+    expect(result.reasons).not.toContain("emotional_framing_mechanized");
+  });
+});
+
+describe("_extractRecommendationDirectionForTest (Task #2372)", () => {
+  test("detects negative direction from 'do not accept'", () => {
+    const text = "Do not accept the offer. The gap is too large.";
+    expect(_extractRecommendationDirectionForTest(text)).toBe("negative");
+  });
+
+  test("detects negative direction from 'decline the offer'", () => {
+    const text = "Decline the offer. The equity story is unstable.";
+    expect(_extractRecommendationDirectionForTest(text)).toBe("negative");
+  });
+
+  test("detects positive direction from 'you should accept'", () => {
+    const text = "You should accept the offer. The terms are favorable.";
+    expect(_extractRecommendationDirectionForTest(text)).toBe("positive");
+  });
+
+  test("returns none when no clear direction in first 600 chars", () => {
+    const text = "There are many factors to weigh. The situation has tradeoffs. ".repeat(4);
+    expect(_extractRecommendationDirectionForTest(text)).toBe("none");
+  });
+
+  test("ignores direction signals beyond 600 characters", () => {
+    const preamble = "There are many factors here. ".repeat(22); // >600 chars
+    const text = preamble + "Decline the offer.";
+    // Direction signal is past the 600-char window — must return "none"
+    expect(preamble.length).toBeGreaterThan(600);
+    expect(_extractRecommendationDirectionForTest(text)).toBe("none");
   });
 });
