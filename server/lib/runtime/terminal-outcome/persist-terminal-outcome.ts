@@ -1047,12 +1047,38 @@ export async function persistTerminalOutcome(
   }
 
   // Task #1170 — runtime integrity assertions for the output pipeline.
-  // Run the five-assertion battery against the SANITIZED outcome and the
+  // Run the six-assertion battery against the SANITIZED outcome and the
   // exact body + persistence mode that will hit the DB. In dev/staging
   // this throws on any violation; in production it logs at error level
-  // and proceeds (so users still get a response). Sessions tagged
-  // hasBypassBug=true are skipped — historical-reprocessing migrations
-  // (Task #1168) must not trigger noise.
+  // and returns the violations without throwing.
+  //
+  // Task #2374 — fail-closed enforcement. The return value is now captured
+  // and checked unconditionally. Any violation causes this function to
+  // throw regardless of NODE_ENV, so invalid states are NEVER persisted.
+  //
+  // Fail-closed coverage (all 6 A-codes):
+  //   A1 — gate metadata missing: completed-with-errors state lacks the
+  //        selection audit trail needed to confirm the advisory label is
+  //        correct; presenting it as normal success would mislead callers.
+  //   A2 — body/state inconsistency: publication state inconsistent with
+  //        the final body (e.g. certified with canned body, advisory with
+  //        empty body). Persisting this would corrupt audit trails.
+  //   A3 — substantive candidate lost without reason: policy withhold
+  //        fired but suppressedCandidates is null; the body is permanently
+  //        unrecoverable if this state reaches the DB.
+  //   A4 — selected-source/body mismatch: chosenSource disagrees with
+  //        synthesizedOutputMode; the synth column would be overwritten
+  //        with a body that does not come from synthesis.
+  //   A5 — failed envelope drift: failed publication state without the
+  //        canonical failure envelope body. Persisting this leaves the
+  //        session in an undefined state for the delivery layer.
+  //   A6 — V1/V2 mirror disagreement: the V1 mirror fields diverge from
+  //        the V2 body at the persist boundary — the resolver's computed
+  //        answer changed substantively during persistence.
+  //
+  // hasBypassBug=true sessions are exempted by enforcePipelineInvariants
+  // itself (result.skipped=true); the fail-closed guard does not fire for
+  // those sessions.
   //
   // SINGLE HOOK POINT — task plan §2 mentioned wiring the assertion in
   // both the persistence layer AND a "resolver self-recurse path".
@@ -1066,7 +1092,7 @@ export async function persistTerminalOutcome(
   // directly to the storage layer, the build-time
   // check-terminal-writer-uniqueness guard will fail and force the
   // assertion to be wired into that new path.
-  enforcePipelineInvariants(
+  const _pipelineResult = enforcePipelineInvariants(
     sanitizedOutcome,
     {
       synthesizedOutputMode,
@@ -1083,15 +1109,38 @@ export async function persistTerminalOutcome(
     },
     "persistTerminalOutcome",
   );
+  // Task #2374 — throw on any returned violation in ALL environments.
+  // In dev/staging enforcePipelineInvariants already threw above (the
+  // code here is unreachable in those environments). In production it
+  // returned the violations without throwing. We now throw unconditionally
+  // so no invalid terminal state can reach the DB in any environment.
+  if (!_pipelineResult.skipped && _pipelineResult.violations.length > 0) {
+    const _violationSummary = _pipelineResult.violations
+      .map((v) => `${v.code}: ${v.detail}`)
+      .join(" | ");
+    throw new Error(
+      `[persistTerminalOutcome] TERMINAL_INVARIANT_FAIL_CLOSED (session=${outcome.sessionId}): ` +
+      `${_pipelineResult.violations.length} pipeline invariant violation(s) — ` +
+      `refusing to persist invalid terminal state. ${_violationSummary}`,
+    );
+  }
 
   // Task #1255 §6 — runtime V1↔V2 disagreement invariant. Every mirror
   // dict that leaves this chokepoint MUST satisfy
   // mirror.finalPublicAnswer === mirror.terminalOutcome.finalAnswer.
-  // Throws in dev/test, logs P0 in production.
-  assertV1MirrorMatchesV2(
+  // Throws in dev/test. Task #2374: in production, capture the false-
+  // return and fail closed so a contradictory mirror is never persisted.
+  const _v1MirrorOk = assertV1MirrorMatchesV2(
     mirror,
     `persistTerminalOutcome:session=${outcome.sessionId}`,
   );
+  if (!_v1MirrorOk) {
+    throw new Error(
+      `[persistTerminalOutcome] TERMINAL_INVARIANT_FAIL_CLOSED (session=${outcome.sessionId}): ` +
+      `V1↔V2 mirror disagreement — refusing to persist contradictory mirror state. ` +
+      `mirror.finalPublicAnswer and mirror.terminalOutcome.finalAnswer do not agree.`,
+    );
+  }
 
   // Task #1257 §8 — source-label invariants. Throws in dev/test; in
   // production the helper logs a P0 line and returns the violation —

@@ -82,20 +82,20 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1388
+      1437
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
-    "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum. (Recorded lines reduced from [1374,1380] to [1378] \u2014 only the finalPublicAnswer:null literal at 1378 matches the scanner's assignment pattern; the neighboring withholdReason line assigns a named constant, not a null/\"\" literal, so it was never a second match.) (Task #2366: line drifted 1378->1388; re-verified against current source.)"
+    "justification": "Fixed in this task. Before the fix, this branch unilaterally set finalPublicAnswer=null and withholdReason=GATE_FAILURE_WITHHOLD_REASON purely on the basis of validateOutputContract()/attemptOutputContractRepair() failing, with no call into the canonical contract. authorizeAnswerDiscard('repair_drift', 'persist-terminal-outcome:output-contract-repair-failed', ...) is now called immediately before the null-out, so this discard is attributable through the same single checkpoint as the 3 originally-named modules. This is the one genuinely new bypass site the exhaustive audit surfaced beyond the audit document's confirmed minimum. (Recorded lines reduced from [1374,1380] to [1378] \u2014 only the finalPublicAnswer:null literal at 1378 matches the scanner's assignment pattern; the neighboring withholdReason line assigns a named constant, not a null/\"\" literal, so it was never a second match.) (Task #2366: line drifted 1378->1388; re-verified against current source.) (Task #2374: line drifted 1388->1437 due to ~49-line net addition in the fail-closed enforcement block; re-verified against current source \u2014 authorizeAnswerDiscard call at lines 1428-1432 confirmed in window 1397-1442.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1804
+      1853
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
-    "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer \u2014 it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required. (Line drifted from 1796 to 1794; re-verified against current source.) (Task #2366: line drifted 1794->1804; re-verified against current source.)"
+    "justification": "This assignment runs inside _applyInvariantReroute, which mirrors a (publicationState, causes) correction that was already computed by checkPublicationStateInvariants()/the canonical publication-state invariant enforcer \u2014 it does not itself decide to discard a good candidate body on new criteria; it propagates an already-failed publication state into a consistent mirror shape. Read for context; no change required. (Line drifted from 1796 to 1794; re-verified against current source.) (Task #2366: line drifted 1794->1804; re-verified against current source.) (Task #2374: line drifted 1804->1853 due to ~49-line net addition in the fail-closed enforcement block; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts",
@@ -400,11 +400,11 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1106
+      1155
     ],
     "authority": "assertSourceLabelInvariants() call-site \u2014 local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
-    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary only selects which already-computed value (outcome.protocolOutput or outcome.standardOutput) to pass as the synthesizedOutput argument into assertSourceLabelInvariants(), a read-only validation helper (see fail-CLOSED comment above) that never persists. No field is discarded or written here. (Task #2366: line drifted 1096->1106; re-verified against current source.)"
+    "justification": "Task #2322 broadened-detection sweep (ternary pattern). This ternary only selects which already-computed value (outcome.protocolOutput or outcome.standardOutput) to pass as the synthesizedOutput argument into assertSourceLabelInvariants(), a read-only validation helper (see fail-CLOSED comment above) that never persists. No field is discarded or written here. (Task #2366: line drifted 1096->1106; re-verified against current source.) (Task #2374: line drifted 1106->1155 due to fail-closed enforcement block expansion; re-verified against current source.)"
   },
   {
     "file": "server/lib/runtime/terminal-outcome/view-projector.ts",

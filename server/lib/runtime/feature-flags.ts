@@ -408,6 +408,24 @@ export const featureFlags = {
    * Task #2235 (WS7 flag triage) — default OFF confirmed: presentation
    * optimization (adds an LLM call per decision session), not a
    * guarantee path; OFF produces longer but equally truthful output.
+   *
+   * Deployment decision (Task #2374):
+   *   Current state: OFF — intentional, pending quality evidence.
+   *   Rationale: adds one LLM call per decision session for a presentation
+   *   improvement (shorter output), not a correctness guarantee. Aggressive
+   *   compression risks discarding supporting evidence — WHY section,
+   *   IF section, key caveats — that users rely on to trust the
+   *   recommendation.
+   *   Conditions for activation:
+   *     1. Manual review of ≥20 compressed session samples confirms no
+   *        substantive information loss: decision statement, key evidence,
+   *        caveats, and action items must all survive compression intact.
+   *     2. A/B measurement shows ≥5% improvement in a user engagement
+   *        metric (e.g. time-on-result, copy action) on decision sessions
+   *        with compressed vs uncompressed output.
+   *     3. Compressed output consistently lands in 200–450 words without
+   *        truncating the WHY or IF sections.
+   *   Activation: set DECISION_COMPRESSION_V1=1.
    */
   get decisionCompressionV1(): boolean {
     return readBoolEnv("DECISION_COMPRESSION_V1", false);
@@ -583,6 +601,21 @@ export const featureFlags = {
    * Task #2235 (WS7 flag triage) — default OFF confirmed: model-cost
    * escalation policy (o3 substitution), not a guarantee path; labels
    * remain truthful either way.
+   *
+   * Deployment decision (Task #2374):
+   *   Current state: OFF — intentional, pending cost-evidence justification.
+   *   Rationale: o3 carries a substantial cost multiplier over the default
+   *   model. Enabling without benchmark evidence of a quality ceiling for
+   *   HIGH-tier sessions would increase per-session cost with no confirmed
+   *   quality return.
+   *   Conditions for activation:
+   *     1. Benchmark evidence that HIGH-tier sessions with o3 outperform the
+   *        default model by ≥5% on RESONANCE track-1 scoring criteria.
+   *     2. Per-session cost budget for HIGH-tier has been explicitly approved
+   *        by the operator (cost-impact analysis required before enabling).
+   *     3. At least 10% of live sessions are classified as HIGH by the
+   *        Governor, confirming the escalation has meaningful coverage.
+   *   Activation: set REASONING_ESCALATION_ENABLED=1.
    */
   get reasoningEscalationEnabled(): boolean {
     return readBoolEnv("REASONING_ESCALATION_ENABLED", false);
@@ -761,6 +794,24 @@ export const benchKillSwitches = {
  *
  * Kill switch: SYNTHESIS_RECOVERY_PROACTIVE=0 (or unset) keeps existing
  * breach-only behavior. Enable with SYNTHESIS_RECOVERY_PROACTIVE=1.
+ *
+ * Deployment decision (Task #2374):
+ *   Current state: OFF ("off" mode) — intentional, pending shadow evidence.
+ *   The breach-only recovery path already activates on BREACH_OUTPUT_COLLAPSE.
+ *   The proactive path extends activation to near-breach sessions (output
+ *   750–1500 chars) without a confirmed quality issue, at the cost of a
+ *   second synthesis attempt per affected session.
+ *   Conditions for activation:
+ *     1. Shadow mode first: set SYNTHESIS_RECOVERY_PROACTIVE_MODE=shadow and
+ *        SYNTHESIS_RECOVERY_PROACTIVE_SHADOW_SAMPLE_RATE=0.05. Collect ≥200
+ *        sessions and confirm recovered candidates outperform incumbents.
+ *     2. Benchmark evidence of ≥15% output quality improvement (track-1
+ *        scoring) for near-breach sessions when proactive recovery runs.
+ *     3. Near-breach sessions are ≤20% of total sessions, keeping the cost
+ *        multiplier below 1.2× baseline.
+ *   Staged activation: shadow mode first, then enforce.
+ *   Activation: set SYNTHESIS_RECOVERY_PROACTIVE_MODE=shadow, then
+ *   SYNTHESIS_RECOVERY_PROACTIVE_MODE=enforce once shadow evidence is collected.
  *
  * @deprecated Use getSynthesisRecoveryMode() instead. This function is
  * preserved for backward-compatibility call sites while the migration to

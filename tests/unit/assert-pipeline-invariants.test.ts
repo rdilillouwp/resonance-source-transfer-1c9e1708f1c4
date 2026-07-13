@@ -1,11 +1,15 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // RUNTIME INTEGRITY ASSERTIONS — unit suite (Task #1170)
 //
-// Covers each of the five output-pipeline assertions with one PASS and
+// Covers each of the six output-pipeline assertions with one PASS and
 // one FAIL fixture, plus the composite enforcement contract:
 //   - hasBypassBug=true short-circuits.
 //   - non-production violations throw PipelineInvariantViolationError.
-//   - production violations log + return without throwing.
+//   - production violations are logged by enforcePipelineInvariants and
+//     returned without throwing (function-level contract — unchanged).
+//   - Task #2374: persistTerminalOutcome now adds a fail-closed guard on
+//     top: any returned violation causes persistTerminalOutcome to throw,
+//     so invalid states are rejected in ALL environments.
 //   - the persistence layer invokes enforcePipelineInvariants on every
 //     write (composite end-to-end test through persistTerminalOutcome).
 // ═══════════════════════════════════════════════════════════════════════════
@@ -569,7 +573,7 @@ describe("persistTerminalOutcome composite invariant gate", () => {
   // write proceeds. This protects on-call from a single bad row taking
   // down the persistence path even when multiple invariants fail at the
   // same time.
-  it("production logs every violation and proceeds when multiple invariants fail at once", async () => {
+  it("enforcePipelineInvariants itself: production logs each violation and returns without throwing (function-level contract, unchanged by Task #2374)", async () => {
     process.env.NODE_ENV = "production";
     const errCalls: unknown[][] = [];
     const origErr = console.error;
@@ -600,5 +604,54 @@ describe("persistTerminalOutcome composite invariant gate", () => {
     } finally {
       console.error = origErr;
     }
+  });
+
+  // Task #2374 — production fail-closed regression tests.
+  // persistTerminalOutcome now throws on any returned violation in
+  // production. Invalid terminal states must never reach the DB in any
+  // environment.
+
+  it("production: persistTerminalOutcome rejects write when violations present — TERMINAL_INVARIANT_FAIL_CLOSED (Task #2374)", async () => {
+    process.env.NODE_ENV = "production";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const calls: unknown[] = [];
+    const fakeStorage = {
+      persistTerminalTruthAtomic: async (payload: unknown) => { calls.push(payload); },
+      tryClaimFinalization: async () => true,
+      clearFinalizationClaim: async () => {},
+      mergeRoutingDecisionTrace: async () => {},
+      reclaimStaleFinalization: async () => 0,
+      getSession: async () => null,
+    } as unknown as Parameters<typeof persistTerminalOutcome>[0];
+
+    await expect(
+      persistTerminalOutcome(fakeStorage, baseOutcome({ truthIntegrityMetadata: null })),
+    ).rejects.toThrow("TERMINAL_INVARIANT_FAIL_CLOSED");
+
+    // Storage must not have been reached — the fail-closed guard fired before the write.
+    expect(calls).toEqual([]);
+  });
+
+  it("production: persistTerminalOutcome with hasBypassBug=true still reaches storage (exemption preserved)", async () => {
+    process.env.NODE_ENV = "production";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    let calls = 0;
+    const fakeStorage = {
+      persistTerminalTruthAtomic: async () => { calls += 1; },
+      tryClaimFinalization: async () => true,
+      clearFinalizationClaim: async () => {},
+      mergeRoutingDecisionTrace: async () => {},
+      reclaimStaleFinalization: async () => 0,
+      getSession: async () => null,
+    } as unknown as Parameters<typeof persistTerminalOutcome>[0];
+
+    // hasBypassBug=true: enforcePipelineInvariants skips and returns
+    // violations=[]; the fail-closed guard does not fire.
+    const broken = baseOutcome({ truthIntegrityMetadata: null, hasBypassBug: true });
+    const result = await persistTerminalOutcome(fakeStorage, broken);
+    expect(calls).toBe(1);
+    expect(result.sessionId).toBe(999);
   });
 });

@@ -18,6 +18,27 @@
 //   - Adding new event types is out of scope for #1267 Phase 1.
 //   - Reading from this module to drive control flow is out of scope.
 //     Behavior changes belong in the Phase 2 fix task.
+//
+// DEPLOYMENT DECISION (Task #2374):
+//   Current state: OFF (PERF_INSTRUMENTATION_1267 unset) — intentional.
+//   Rationale: emits structured JSON at high frequency (one line per
+//   synthesis attempt, one per phase, one per session aggregate). Under
+//   production load this can produce 50–200 log lines per session. The
+//   investigation question this data was designed to answer (#1264 —
+//   "why do some sessions take >12 min wall-clock?") has since been
+//   resolved by the retry-storm and lock-contention fixes.
+//   Conditions for re-activation:
+//     1. A new concrete investigation question is open that this data
+//        would directly answer (instrumentation must have a stated
+//        consumer, not run indefinitely).
+//     2. Production log-aggregation pipeline has confirmed capacity to
+//        ingest the additional volume without storage or cost spike
+//        (verify via load test with ≥50 concurrent sessions).
+//     3. [PERF-1267] log querying infrastructure (grep/structured search)
+//        is in place so data is reachable to the operations team.
+//   Activation: set PERF_INSTRUMENTATION_1267=1.
+//   Removal condition: once the named investigation is resolved, remove
+//   this module and its call sites rather than leaving it off indefinitely.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const TRUTHY = new Set(["1", "true", "on", "yes"]);
