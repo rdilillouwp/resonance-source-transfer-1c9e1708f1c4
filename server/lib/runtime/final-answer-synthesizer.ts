@@ -9138,6 +9138,40 @@ function _isSubstantiveForShellRepair(output: string): boolean {
 /** Exported for unit testing only — do not call from production paths. */
 export const _isSubstantiveForShellRepairForTest = _isSubstantiveForShellRepair;
 
+/**
+ * Injects missing canonical HTML-comment shell markers around existing content
+ * so that downstream validation (`allBlocksPresent`) passes without model re-invocation.
+ *
+ * Strategy:
+ * - All 5 blocks absent → content is wrapped inside BLOCK_FULL_ANALYSIS; the
+ *   remaining 4 required blocks receive empty stubs above/below.
+ * - Partial (some blocks absent) → empty stubs for the missing blocks are appended
+ *   to the existing content, preserving existing block positions.
+ *
+ * The resulting string is guaranteed to contain all 5 required opening block markers.
+ */
+function _injectCanonicalShellMarkers(output: string, missingBlockNames: string[]): string {
+  if (missingBlockNames.length === 5) {
+    return [
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->",
+      "<!-- /BLOCK_EXECUTIVE_BRIEF -->",
+      "<!-- BLOCK_CORE_READ -->",
+      "<!-- /BLOCK_CORE_READ -->",
+      "<!-- BLOCK_FULL_ANALYSIS -->",
+      output,
+      "<!-- /BLOCK_FULL_ANALYSIS -->",
+      "<!-- BLOCK_CONFIDENCE -->",
+      "<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->",
+      "<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+  }
+  const stubs = missingBlockNames.map(b => `<!-- ${b} -->\n<!-- /${b} -->`).join("\n");
+  return output + "\n" + stubs;
+}
+/** Exported for unit testing only — do not call from production paths. */
+export const _injectCanonicalShellMarkersForTest = _injectCanonicalShellMarkers;
+
 async function applyFinalIntentGuard(
   result: SynthesisResult,
   userInput: string,
@@ -9415,13 +9449,14 @@ async function applyFinalIntentGuard(
     const allBlocksPresent = hasBlockExecutiveBrief && hasBlockCoreRead && hasBlockFullAnalysis && hasBlockConfidence && hasBlockDeepView;
 
     if (!allBlocksPresent) {
-      const missingBlocks = [
+      const _missingBlockNames = [
         !hasBlockExecutiveBrief ? "BLOCK_EXECUTIVE_BRIEF" : null,
         !hasBlockCoreRead ? "BLOCK_CORE_READ" : null,
         !hasBlockFullAnalysis ? "BLOCK_FULL_ANALYSIS" : null,
         !hasBlockConfidence ? "BLOCK_CONFIDENCE" : null,
         !hasBlockDeepView ? "BLOCK_DEEP_VIEW" : null,
-      ].filter(Boolean).join(", ");
+      ].filter((b): b is string => b !== null);
+      const missingBlocks = _missingBlockNames.join(", ");
       console.log(`[CANONICAL-SHELL] VALIDATION FAILURE — output missing required block markers: ${missingBlocks}`);
       if (haveSnapshot) {
         // Task #989: snapshot exists, so a clear conclusion + action +
@@ -9437,15 +9472,17 @@ async function applyFinalIntentGuard(
         };
       } else if (_isSubstantiveForShellRepair(output)) {
         // Task #2371 — Defect 4: missing shell markers on a substantive output are a
-        // formatting blemish, not a semantic quality failure. Suppress the qualityPass
-        // flip so the synthesis ladder does not trigger full resynthesis for a strong
-        // first-pass answer that only omitted HTML-comment delimiters.
-        // Mirrors the haveSnapshot suppression path above.
-        console.log(`[CANONICAL-SHELL] Substantive output (len=${output.length}) — suppressing qualityPass flip for missing blocks: ${missingBlocks}`);
+        // formatting blemish, not a semantic quality failure. Inject the canonical
+        // marker structure deterministically around the existing content rather than
+        // triggering full resynthesis for a strong first-pass answer that only
+        // omitted HTML-comment delimiters.
+        const _repairedOutput = _injectCanonicalShellMarkers(output, _missingBlockNames);
+        console.log(`[CANONICAL-SHELL] Substantive output (len=${output.length}) — deterministic shell repair applied for missing blocks: ${missingBlocks}; repaired len=${_repairedOutput.length}`);
         currentResult = {
           ...currentResult,
-          canonicalShellValid: false,
-          synthesisFailureReason: currentResult.synthesisFailureReason ?? `Canonical shell blocks missing (substantive content preserved): ${missingBlocks}`,
+          synthesizedOutput: _repairedOutput,
+          canonicalShellValid: true,
+          synthesisFailureReason: currentResult.synthesisFailureReason ?? `Canonical shell blocks repaired deterministically (was missing): ${missingBlocks}`,
         };
       } else {
         currentResult = {

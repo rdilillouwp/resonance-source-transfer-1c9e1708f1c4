@@ -67,6 +67,7 @@ import {
   _selectPARCandidateForTest,
   _isSubstantiveForShellRepairForTest,
   _scorePAROutputForTest,
+  _injectCanonicalShellMarkersForTest,
 } from "../../server/lib/runtime/final-answer-synthesizer";
 
 vi.mock("../../server/lib/admin-access-control/validators", () => ({
@@ -2038,5 +2039,71 @@ describe("Task #2371 — Defect 4: shell marker check suppressed for substantive
   it("(f) 'i cannot help' refusal pattern blocks shell repair regardless of length", () => {
     const LONG_REFUSAL = "I cannot help with this specific request. " + "X".repeat(500);
     expect(_isSubstantiveForShellRepairForTest(LONG_REFUSAL)).toBe(false);
+  });
+});
+
+describe("Task #2371 — Defect 4: _injectCanonicalShellMarkers deterministic repair", () => {
+  const ALL_FIVE = [
+    "BLOCK_EXECUTIVE_BRIEF",
+    "BLOCK_CORE_READ",
+    "BLOCK_FULL_ANALYSIS",
+    "BLOCK_CONFIDENCE",
+    "BLOCK_DEEP_VIEW",
+  ];
+
+  const SUBSTANTIVE_CONTENT =
+    "Taking the role is the stronger choice given what you have described. " +
+    "The compensation gap is real but the career capital you gain closes it within two years. " +
+    "WHEN THIS CHANGES: if the equity terms are revised below 0.5% fully diluted before you sign, " +
+    "the calculus shifts — re-evaluate at that point. " +
+    "The core issue is that you are optimising for near-term cash in a market that rewards " +
+    "long-term positioning. The role you are describing is a positioning move, not an income move. " +
+    "Consider accepting with a 90-day performance-based salary review clause today. " +
+    "That gives you optionality without foreclosing the opportunity.";
+
+  it("(g) all-blocks-missing: repaired output contains all 5 required block markers", () => {
+    const repaired = _injectCanonicalShellMarkersForTest(SUBSTANTIVE_CONTENT, ALL_FIVE);
+    expect(repaired).toContain("<!-- BLOCK_EXECUTIVE_BRIEF -->");
+    expect(repaired).toContain("<!-- BLOCK_CORE_READ -->");
+    expect(repaired).toContain("<!-- BLOCK_FULL_ANALYSIS -->");
+    expect(repaired).toContain("<!-- BLOCK_CONFIDENCE -->");
+    expect(repaired).toContain("<!-- BLOCK_DEEP_VIEW -->");
+  });
+
+  it("(h) all-blocks-missing: original substantive content is preserved inside BLOCK_FULL_ANALYSIS", () => {
+    const repaired = _injectCanonicalShellMarkersForTest(SUBSTANTIVE_CONTENT, ALL_FIVE);
+    const faStart = repaired.indexOf("<!-- BLOCK_FULL_ANALYSIS -->");
+    const faEnd = repaired.indexOf("<!-- /BLOCK_FULL_ANALYSIS -->");
+    expect(faStart).toBeGreaterThan(-1);
+    expect(faEnd).toBeGreaterThan(faStart);
+    const insideFA = repaired.slice(faStart, faEnd);
+    expect(insideFA).toContain("stronger choice");
+    expect(insideFA).toContain("WHEN THIS CHANGES");
+  });
+
+  it("(i) partial-blocks-missing: only missing blocks are appended; existing content is preserved", () => {
+    const partialContent =
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->\nBrief.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->\n" +
+      "<!-- BLOCK_CORE_READ -->\nCore.\n<!-- /BLOCK_CORE_READ -->\n" +
+      "Advisory body with recommend path.";
+    const partialMissing = ["BLOCK_FULL_ANALYSIS", "BLOCK_CONFIDENCE", "BLOCK_DEEP_VIEW"];
+    const repaired = _injectCanonicalShellMarkersForTest(partialContent, partialMissing);
+    expect(repaired).toContain("<!-- BLOCK_EXECUTIVE_BRIEF -->");
+    expect(repaired).toContain("<!-- BLOCK_FULL_ANALYSIS -->");
+    expect(repaired).toContain("<!-- BLOCK_CONFIDENCE -->");
+    expect(repaired).toContain("<!-- BLOCK_DEEP_VIEW -->");
+    expect(repaired).toContain("Advisory body with recommend path.");
+    expect(repaired).toContain("Brief.");
+  });
+
+  it("(j) repaired output passes allBlocksPresent check (all 5 markers present)", () => {
+    const repaired = _injectCanonicalShellMarkersForTest(SUBSTANTIVE_CONTENT, ALL_FIVE);
+    const allPresent =
+      repaired.includes("<!-- BLOCK_EXECUTIVE_BRIEF -->") &&
+      repaired.includes("<!-- BLOCK_CORE_READ -->") &&
+      repaired.includes("<!-- BLOCK_FULL_ANALYSIS -->") &&
+      repaired.includes("<!-- BLOCK_CONFIDENCE -->") &&
+      repaired.includes("<!-- BLOCK_DEEP_VIEW -->");
+    expect(allPresent).toBe(true);
   });
 });
