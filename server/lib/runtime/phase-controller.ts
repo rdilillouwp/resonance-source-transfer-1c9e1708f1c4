@@ -179,6 +179,7 @@ import {
   type ToneClassificationResult,
 } from "./tone-classifier";
 import { OPENAI_MINI_MODEL } from "./providers/model-defaults";
+import { buildFoqgRejectedCandidate } from "../../../shared/synthesis-candidate";
 
 // Task #2238: derive the LayerPresence.layer1EvidenceVerified flag consumed by
 // evaluateTerminalCertificationContract's Layer 1 fail-on-false guard (added by
@@ -6321,12 +6322,11 @@ Return ONLY the question text, nothing else.`,
     // receive real analysis rather than template copy.
     // synthesizedOutput stays null below — FOQG's delivery rejection is
     // never bypassed; this field is recovery context only.
-    const _foqgRejectedSynthCandidate: import("../../../shared/synthesis-candidate").SynthesisCandidateRecord | null = (() => {
+    const _foqgRejectedSynthCandidate = (() => {
       if (!isFoqgHardlockedWithContent) return null;
       const raw = (deliverySession?.synthesizedOutput as string | null | undefined) ?? null;
       if (!raw || raw.trim().length < 50) return null;
       if (detectAdversarialContent(raw).detected || checkHasFalseAuthority(raw)) return null;
-      const { buildFoqgRejectedCandidate } = require("../../../shared/synthesis-candidate");
       return buildFoqgRejectedCandidate(raw, "foqg_delivery_exclusion");
     })();
     // gateFailResolved is built AFTER the atomic decision so the delivered
@@ -6386,7 +6386,8 @@ Return ONLY the question text, nothing else.`,
           lastVerifiedPhaseOutput: gateFailRescueLookup?.body ?? null,
           // Wave 4 (Bug 4) — FOQG-rejected synthesis as advisory-recovery
           // context only (synthesizedOutput above stays null).
-          foqgRejectedSynthesisForRecovery: _foqgRejectedSynthForRecovery,
+          foqgRejectedSynthesisForRecovery: _foqgRejectedSynthCandidate?.text ?? null,
+          synthesisCandidates: _foqgRejectedSynthCandidate ? [_foqgRejectedSynthCandidate] : [],
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();

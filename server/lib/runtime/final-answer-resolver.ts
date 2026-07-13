@@ -536,7 +536,10 @@ export function containsNonDeliverableArtifact(text: string): string | null {
 
 // Emit a structured log event for resolver decisions.
 function emitResolverEvent(
-  event: "FINAL_PUBLIC_ANSWER_RESOLVED" | "FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED",
+  event:
+    | "FINAL_PUBLIC_ANSWER_RESOLVED"
+    | "FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED"
+    | "TERMINAL_SENTINEL_ALL_CANDIDATES_UNUSABLE",
   details: Record<string, unknown>,
 ): void {
   console.log(JSON.stringify({ event, timestamp: new Date().toISOString(), ...details }));
@@ -917,6 +920,16 @@ export interface ResolveFinalPublicAnswerParams {
    * is weakened — the consumption is a bounded, markup-free additive disclosure.
    */
   mergedCapabilityDocument?: MergedCapabilityDocument | null;
+  /**
+   * Task #2369 — typed synthesis candidate provenance set. Each entry carries
+   * text, delivery eligibility, recovery eligibility, quality state, and
+   * rejection reasons, structurally separating FOQG "delivery exclusion"
+   * (policy) from "content destruction" (null). The resolver prefers the
+   * first recovery-eligible candidate over the legacy
+   * foqgRejectedSynthesisForRecovery string. Callers supply at most one entry
+   * per gate that preserves synthesis for recovery while barring delivery.
+   */
+  synthesisCandidates?: SynthesisCandidateRecord[];
 }
 
 /**
@@ -959,11 +972,26 @@ export function resolveFinalPublicAnswer(
         : params.routeProfile) ?? "",
     )
   ) {
+    const _bestCandidate =
+      (params.synthesisCandidates ?? []).find(
+        c => c.recoveryEligible && c.text.trim().length >= 50,
+      ) ?? null;
     const _sentinelFrag =
-      typeof params.foqgRejectedSynthesisForRecovery === "string" &&
-      params.foqgRejectedSynthesisForRecovery.trim().length > 0
+      _bestCandidate?.text ??
+      (typeof params.foqgRejectedSynthesisForRecovery === "string" &&
+       params.foqgRejectedSynthesisForRecovery.trim().length > 0
         ? params.foqgRejectedSynthesisForRecovery
-        : null;
+        : null);
+    if (!_sentinelFrag) {
+      emitResolverEvent("TERMINAL_SENTINEL_ALL_CANDIDATES_UNUSABLE", {
+        sessionId: params.sessionId,
+        candidateCount: (params.synthesisCandidates ?? []).length,
+        reasons:
+          (params.synthesisCandidates ?? [])
+            .map(c => `${c.sourceLabel}:${c.qualityState}:${c.rejectionReasons.join(",")}`)
+            .join("; ") || "no_candidates_supplied",
+      });
+    }
     const _sentinelBody = buildNonDecisionPersonalAdvisoryBody(
       params.userInput || "",
       _sentinelFrag,
@@ -1288,6 +1316,8 @@ function _resolveFinalPublicAnswerImpl(
     lastVerifiedPhaseOutput,
     // Wave 4 (Bug 4) — FOQG-rejected synthesis used as advisory-recovery context only.
     foqgRejectedSynthesisForRecovery = null,
+    // Task #2369 — typed candidate provenance set; preferred over raw string field.
+    synthesisCandidates = [] as SynthesisCandidateRecord[],
     // Task #2216 (Slice 4/4) — merged capability document for composite-aware
     // fallback consumption. Null/undefined for every non-composite session.
     mergedCapabilityDocument = null,
@@ -1664,13 +1694,14 @@ function _resolveFinalPublicAnswerImpl(
     // Task #2369 (Chain-of-Custody) — use preserved FOQG-rejected synthesis
     // via M-2 path when synthesizedOutput is null. For FOQG-hardlocked PAR
     // sessions the synthesis was substantive but blocked from direct delivery;
-    // foqgRejectedSynthesisForRecovery carries the safety-verified text so
-    // buildNonDecisionPersonalAdvisoryBody uses it (M-2 path, >100 chars)
-    // rather than generating generic template copy.
+    // synthesisCandidates (typed) or foqgRejectedSynthesisForRecovery (legacy)
+    // carries the safety-verified text so buildNonDecisionPersonalAdvisoryBody
+    // uses it (M-2 path, >100 chars) rather than generating generic template copy.
     const _ndSynthFragment =
       typeof synthesizedOutput === "string" && synthesizedOutput.trim().length > 0
         ? synthesizedOutput
-        : (foqgRejectedSynthesisForRecovery ?? null);
+        : (synthesisCandidates.find(c => c.recoveryEligible && c.text.trim().length > 0)?.text
+           ?? (foqgRejectedSynthesisForRecovery ?? null));
     let body = buildNonDecisionPersonalAdvisoryBody(
       userInput || "",
       _ndSynthFragment,
