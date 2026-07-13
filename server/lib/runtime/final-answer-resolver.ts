@@ -80,6 +80,7 @@ import {
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/source-precedence";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
 import { isNonDecisionAdvisoryFamilyString, isStaleEthicsRouteProfileOverride, resolveRouteProfilePrecedence, resolveCanonicalRouteAuthority } from "./phase-classification";
+import type { SynthesisCandidateRecord } from "../../../shared/synthesis-candidate";
 import type {
   MergedCapabilityDocument,
   MergedCapabilityTension,

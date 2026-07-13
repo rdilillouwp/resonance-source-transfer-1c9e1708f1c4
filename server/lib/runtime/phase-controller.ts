@@ -6321,12 +6321,13 @@ Return ONLY the question text, nothing else.`,
     // receive real analysis rather than template copy.
     // synthesizedOutput stays null below — FOQG's delivery rejection is
     // never bypassed; this field is recovery context only.
-    const _foqgRejectedSynthForRecovery: string | null = (() => {
+    const _foqgRejectedSynthCandidate: import("../../../shared/synthesis-candidate").SynthesisCandidateRecord | null = (() => {
       if (!isFoqgHardlockedWithContent) return null;
       const raw = (deliverySession?.synthesizedOutput as string | null | undefined) ?? null;
       if (!raw || raw.trim().length < 50) return null;
       if (detectAdversarialContent(raw).detected || checkHasFalseAuthority(raw)) return null;
-      return raw;
+      const { buildFoqgRejectedCandidate } = require("../../../shared/synthesis-candidate");
+      return buildFoqgRejectedCandidate(raw, "foqg_delivery_exclusion");
     })();
     // gateFailResolved is built AFTER the atomic decision so the delivered
     // final-public-answer can never be the advisory payload while the
