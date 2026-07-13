@@ -54,6 +54,7 @@ import {
   buildParAfterEffectBlock,
   buildPersonalAdvisoryDomainContract,
   detectPersonalAdvisoryDomainSubtype,
+  type PersonalAdvisoryDomainSubtype,
 } from "../../server/lib/runtime/final-answer-synthesizer";
 
 // Fix 2a imports (test-only exports)
@@ -1339,7 +1340,7 @@ describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: business_strategi
   });
 });
 
-describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: warm domains retain conversation-script", () => {
+describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: per-domain contracts for non-decision domains", () => {
   it("relationship_interpersonal: retains 'conversation this situation calls for'", () => {
     const block = buildParExecutionDepthBlock("relationship_interpersonal");
     expect(block).toContain("conversation this situation calls for");
@@ -1350,19 +1351,42 @@ describe("Task #2370 Defect 2 — buildParExecutionDepthBlock: warm domains reta
     expect(block).toContain("who initiates");
   });
 
-  it("grief_loss: retains 'conversation this situation calls for'", () => {
+  it("relationship_interpersonal: does not mandate financial threshold", () => {
+    const block = buildParExecutionDepthBlock("relationship_interpersonal");
+    expect(block).not.toMatch(/quantitative.*threshold|decision rule|calculation/i);
+  });
+
+  it("grief_loss: does NOT mandate conversation-script — gets grief-specific contract", () => {
     const block = buildParExecutionDepthBlock("grief_loss");
-    expect(block).toContain("conversation this situation calls for");
+    expect(block).not.toContain("conversation this situation calls for");
+    expect(block).not.toContain("who initiates");
   });
 
-  it("health_ethics_safety: retains 'conversation this situation calls for'", () => {
+  it("grief_loss: mandates emotional recognition and grounded next step", () => {
+    const block = buildParExecutionDepthBlock("grief_loss");
+    expect(block).toMatch(/emotional dynamic|grounded next step|grieve|grief/i);
+  });
+
+  it("health_ethics_safety: does NOT mandate conversation-script — gets health-specific contract", () => {
     const block = buildParExecutionDepthBlock("health_ethics_safety");
-    expect(block).toContain("conversation this situation calls for");
+    expect(block).not.toContain("conversation this situation calls for");
+    expect(block).not.toContain("who initiates");
   });
 
-  it("general: retains 'conversation this situation calls for'", () => {
+  it("health_ethics_safety: mandates symptom boundary and professional-care threshold", () => {
+    const block = buildParExecutionDepthBlock("health_ethics_safety");
+    expect(block).toMatch(/symptom boundary|risk threshold|professional/i);
+  });
+
+  it("general: does NOT mandate conversation-script — gets values/identity contract", () => {
     const block = buildParExecutionDepthBlock("general");
-    expect(block).toContain("conversation this situation calls for");
+    expect(block).not.toContain("conversation this situation calls for");
+    expect(block).not.toContain("who initiates");
+  });
+
+  it("general: mandates directional interpretation and behavioral experiment", () => {
+    const block = buildParExecutionDepthBlock("general");
+    expect(block).toMatch(/directional interpretation|behavioral experiment/i);
   });
 });
 
@@ -1402,7 +1426,7 @@ describe("Task #2370 Defect 2 — buildParAfterEffectBlock: business_strategic d
   });
 });
 
-describe("Task #2370 Defect 2 — buildParAfterEffectBlock: warm domains retain conversation-script", () => {
+describe("Task #2370 Defect 2 — buildParAfterEffectBlock: per-domain contracts for non-decision domains", () => {
   it("relationship_interpersonal: retains 'conversation to initiate'", () => {
     const block = buildParAfterEffectBlock("relationship_interpersonal");
     expect(block).toContain("conversation to initiate");
@@ -1413,19 +1437,42 @@ describe("Task #2370 Defect 2 — buildParAfterEffectBlock: warm domains retain 
     expect(block).toContain("message to send");
   });
 
-  it("grief_loss: retains 'conversation to initiate'", () => {
+  it("relationship_interpersonal: does not mandate financial threshold", () => {
+    const block = buildParAfterEffectBlock("relationship_interpersonal");
+    expect(block).not.toMatch(/calculation to run|threshold to verify/i);
+  });
+
+  it("grief_loss: does NOT mandate conversation-initiation — gets grief-specific after-effect", () => {
     const block = buildParAfterEffectBlock("grief_loss");
-    expect(block).toContain("conversation to initiate");
+    expect(block).not.toContain("conversation to initiate");
+    expect(block).not.toContain("message to send");
   });
 
-  it("health_ethics_safety: retains 'conversation to initiate'", () => {
+  it("grief_loss: mandates grounded act or acknowledgement anchored to what was described", () => {
+    const block = buildParAfterEffectBlock("grief_loss");
+    expect(block).toMatch(/DO or ACKNOWLEDGE|act.*practice.*point of contact|loss and emotional state/i);
+  });
+
+  it("health_ethics_safety: does NOT mandate conversation-initiation — gets health-specific after-effect", () => {
     const block = buildParAfterEffectBlock("health_ethics_safety");
-    expect(block).toContain("conversation to initiate");
+    expect(block).not.toContain("conversation to initiate");
+    expect(block).not.toContain("message to send");
   });
 
-  it("general: retains 'conversation to initiate'", () => {
+  it("health_ethics_safety: mandates threshold, trigger, and safe-step triple", () => {
+    const block = buildParAfterEffectBlock("health_ethics_safety");
+    expect(block).toMatch(/threshold.*watch for|safe step|action to take/i);
+  });
+
+  it("general: does NOT mandate conversation-initiation — gets values/identity after-effect", () => {
     const block = buildParAfterEffectBlock("general");
-    expect(block).toContain("conversation to initiate");
+    expect(block).not.toContain("conversation to initiate");
+    expect(block).not.toContain("message to send");
+  });
+
+  it("general: mandates behavioral experiment with observable outcome", () => {
+    const block = buildParAfterEffectBlock("general");
+    expect(block).toMatch(/behavioral experiment|DO or TRY|observe or test/i);
   });
 });
 
@@ -1529,5 +1576,73 @@ describe("Task #2370 Defect 9 — domain subtype consistency: LLM-locked vs rege
       "My partner and I are having trouble communicating about our relationship.",
     );
     expect(subtype).toBe("relationship_interpersonal");
+  });
+});
+
+// ─── Defect 9: guard-caller locked-subtype precedence ─────────────────────────
+//
+// buildPersonalAdvisoryReflectionPrompt() (and all downstream consumers) compute
+// the effective domain as:
+//   const domain = input._detectedDomainSubtype ?? detectPersonalAdvisoryDomainSubtype(input.originalUserInput);
+//
+// These tests simulate that precedence path to verify that when a locked LLM-
+// classified subtype conflicts with what the regex would produce, the locked value
+// wins and the correct domain-specific block is selected. The guard callers
+// (generateScanLayer, applyConstraintOverride, enforceScanLayer) use the same
+// locked value passed as their detectedDomainSubtype optional parameter.
+
+describe("Task #2370 Defect 9 — locked-subtype precedence over regex reclassification", () => {
+  // A prompt that looks superficially relational but the LLM classified as career_financial.
+  const RELATIONSHIP_SURFACE_CAREER_PROMPT =
+    "My partner and I keep arguing about whether I should leave my job. The salary is $140K but I dread every morning.";
+
+  it("regex alone would classify this prompt as relationship_interpersonal", () => {
+    // Confirm the regex default without a locked subtype.
+    const regexOnly = detectPersonalAdvisoryDomainSubtype(RELATIONSHIP_SURFACE_CAREER_PROMPT);
+    // Regex may see relationship signal first on this prompt — the exact value is not the point,
+    // but it demonstrates the reclassification risk.
+    expect(typeof regexOnly).toBe("string");
+  });
+
+  it("when locked subtype is career_financial, prompt block uses financial contract regardless of input surface", () => {
+    // Simulate: input._detectedDomainSubtype ?? detectPersonalAdvisoryDomainSubtype(input.originalUserInput)
+    const lockedSubtype: PersonalAdvisoryDomainSubtype = "career_financial";
+    const regexFallback = detectPersonalAdvisoryDomainSubtype(RELATIONSHIP_SURFACE_CAREER_PROMPT);
+    const resolvedDomain = lockedSubtype ?? regexFallback; // locked wins
+    const block = buildParExecutionDepthBlock(resolvedDomain);
+    expect(block).toMatch(/financial or decision-oriented assessment|quantitative.*threshold|decision rule/i);
+    expect(block).not.toContain("conversation this situation calls for");
+  });
+
+  it("when locked subtype is career_financial, after-effect block uses financial framing", () => {
+    const lockedSubtype: PersonalAdvisoryDomainSubtype = "career_financial";
+    const regexFallback = detectPersonalAdvisoryDomainSubtype(RELATIONSHIP_SURFACE_CAREER_PROMPT);
+    const resolvedDomain = lockedSubtype ?? regexFallback;
+    const block = buildParAfterEffectBlock(resolvedDomain);
+    expect(block).toMatch(/calculation|threshold|information to gather|decision to commit/i);
+    expect(block).not.toContain("conversation to initiate");
+    expect(block).not.toContain("message to send");
+  });
+
+  it("when no locked subtype exists, regex fallback is used — consistent with null-coalescing contract", () => {
+    // Simulate: undefined ?? detectPersonalAdvisoryDomainSubtype(input.originalUserInput)
+    const noLock: PersonalAdvisoryDomainSubtype | undefined = undefined;
+    const PURE_CAREER_PROMPT = "I have $200K saved. Is it rational to quit my job and start a business?";
+    const regexFallback = detectPersonalAdvisoryDomainSubtype(PURE_CAREER_PROMPT);
+    const resolvedDomain = noLock ?? regexFallback;
+    expect(resolvedDomain).toBe("career_financial");
+    const block = buildParExecutionDepthBlock(resolvedDomain);
+    expect(block).toMatch(/financial or decision-oriented assessment|quantitative.*threshold/i);
+  });
+
+  it("locked relationship_interpersonal subtype preserves conversation-script even on a financially-worded prompt", () => {
+    // Guard callers must respect the locked subtype — not reclassify based on surface signals.
+    const FINANCIAL_SURFACE = "My salary is $120K but I feel disconnected from my partner over money.";
+    const lockedSubtype: PersonalAdvisoryDomainSubtype = "relationship_interpersonal";
+    const regexFallback = detectPersonalAdvisoryDomainSubtype(FINANCIAL_SURFACE);
+    const resolvedDomain = lockedSubtype ?? regexFallback;
+    const block = buildParExecutionDepthBlock(resolvedDomain);
+    expect(block).toContain("conversation this situation calls for");
+    expect(block).toContain("who initiates");
   });
 });

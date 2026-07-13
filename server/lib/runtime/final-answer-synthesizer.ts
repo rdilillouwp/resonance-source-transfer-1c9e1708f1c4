@@ -3961,16 +3961,38 @@ Failure to use the four exact section headers above will cause this synthesis to
  * Exported for unit testing; consumed via buildPersonalAdvisoryReflectionPrompt.
  */
 export function buildParExecutionDepthBlock(domain: PersonalAdvisoryDomainSubtype): string {
-  const _isDecisionDomain = domain === "career_financial" || domain === "business_strategic";
-  if (_isDecisionDomain) {
+  // Decision domains: financial/decision contract — no conversation-script mandate.
+  if (domain === "career_financial" || domain === "business_strategic") {
     return `EXECUTION DEPTH REQUIREMENT (MANDATORY): The response must contain execution-level content, not structural labels. Three things are required:
 1. State the primary quantitative or qualitative threshold, calculation, or decision rule derived from the analysis. Not "consider the numbers" — the actual figure, ratio, condition, or boundary that follows from the specific facts described.
 2. Name the specific trigger or condition that would change the recommendation — the exact circumstance, threshold, or new information that reverses the direction. State it concretely, not as a category.
 3. The extended analysis content (beyond the four CORE_READ fields) must be substantively situation-specific. Generic observations about the topic in general do not satisfy this requirement. Every paragraph must be grounded in what was actually described.`;
   }
-  return `EXECUTION DEPTH REQUIREMENT (MANDATORY): The response must contain execution-level content, not structural labels. Three things are required:
+  // Relationship/interpersonal domain: interpersonal conversation-script contract (unchanged).
+  if (domain === "relationship_interpersonal") {
+    return `EXECUTION DEPTH REQUIREMENT (MANDATORY): The response must contain execution-level content, not structural labels. Three things are required:
 1. Write the actual words or opening sentences the person could say in the conversation this situation calls for. Not "have a conversation about X" — the literal opening lines specific to what was described (e.g., "I want to be direct about something I've been sitting with..." or the equivalent for this situation). Make them fit this person's exact context.
 2. Name specific logistics: who initiates, in what setting, at what point in time, and what the sequence of concrete steps looks like in this person's actual life — not in the abstract.
+3. The extended analysis content (beyond the four CORE_READ fields) must be substantively situation-specific. Generic observations about the topic in general do not satisfy this requirement. Every paragraph must be grounded in what was actually described.`;
+  }
+  // Grief/loss domain: emotional recognition and grounded next-step contract.
+  if (domain === "grief_loss") {
+    return `EXECUTION DEPTH REQUIREMENT (MANDATORY): The response must contain execution-level content, not structural labels. Three things are required:
+1. Name the specific emotional dynamic that is actually present — not grief in general, but the particular quality of this person's experience (e.g. the ambiguity, the timing, the relationship to the loss) and what that means for how they move through it.
+2. Describe a concrete grounded next step: something the person can do or acknowledge in the next 24–48 hours that meets them where they are. Not "allow yourself to grieve" — a specific act, practice, or point of contact that fits this person's actual situation.
+3. The extended analysis content (beyond the four CORE_READ fields) must be substantively situation-specific. Generic observations about grief in general do not satisfy this requirement. Every paragraph must be grounded in what was actually described.`;
+  }
+  // Health/ethics/safety domain: symptom boundary, professional-care threshold, safe actions contract.
+  if (domain === "health_ethics_safety") {
+    return `EXECUTION DEPTH REQUIREMENT (MANDATORY): The response must contain execution-level content, not structural labels. Three things are required:
+1. State the specific symptom boundary, risk threshold, or condition that would change the answer — not "consult a professional" in the abstract, but the concrete sign or threshold that triggers that step.
+2. Name at least one safe, specific action the person can take now, before any professional involvement — something grounded in their actual described situation, not generic wellness advice.
+3. The extended analysis content (beyond the four CORE_READ fields) must be substantively situation-specific. Generic health or safety observations do not satisfy this requirement. Every paragraph must be grounded in what was actually described.`;
+  }
+  // General / values / identity domains: directional interpretation and behavioral experiment contract.
+  return `EXECUTION DEPTH REQUIREMENT (MANDATORY): The response must contain execution-level content, not structural labels. Three things are required:
+1. Name a specific directional interpretation: what this situation, pattern, or tension points toward — not as a judgment but as an observable direction in the person's own account. State it precisely.
+2. Describe a behavioral experiment the person could try in the next 24–48 hours: a concrete, specific action that would produce new information about which direction is right — something small enough to be reversible but specific enough to matter.
 3. The extended analysis content (beyond the four CORE_READ fields) must be substantively situation-specific. Generic observations about the topic in general do not satisfy this requirement. Every paragraph must be grounded in what was actually described.`;
 }
 
@@ -3985,11 +4007,24 @@ export function buildParExecutionDepthBlock(domain: PersonalAdvisoryDomainSubtyp
  * Exported for unit testing; consumed via buildPersonalAdvisoryReflectionPrompt.
  */
 export function buildParAfterEffectBlock(domain: PersonalAdvisoryDomainSubtype): string {
-  const _isDecisionDomain = domain === "career_financial" || domain === "business_strategic";
-  if (_isDecisionDomain) {
+  // Decision domains: financial/decision after-effect — no conversation-initiation mandate.
+  if (domain === "career_financial" || domain === "business_strategic") {
     return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO in the next 24–48 hours — concrete enough to start without further clarification. Not "think about what you want" or "consider your options." The actual move: the specific calculation to run, the exact threshold to verify, the concrete information to gather, or the decision to commit to — name it explicitly with the relevant figure or condition.`;
   }
-  return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO in the next 24–48 hours — concrete enough to start without further clarification. Not "think about what you want" or "consider your options." The actual move: the exact message to send (write it out), the conversation to initiate (give the opening line), or the decision to make and act on (name it and commit to it).`;
+  // Relationship/interpersonal domain: conversation-initiation after-effect (unchanged).
+  if (domain === "relationship_interpersonal") {
+    return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO in the next 24–48 hours — concrete enough to start without further clarification. Not "think about what you want" or "consider your options." The actual move: the exact message to send (write it out), the conversation to initiate (give the opening line), or the decision to make and act on (name it and commit to it).`;
+  }
+  // Grief/loss domain: grounded act or acknowledgement after-effect.
+  if (domain === "grief_loss") {
+    return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO or ACKNOWLEDGE in the next 24–48 hours — concrete enough to act on without further clarification. Not "allow yourself to grieve" or "be patient with yourself." The actual move: the specific act, practice, or point of contact that fits this person's loss and emotional state — name it explicitly and anchor it to what they described.`;
+  }
+  // Health/ethics/safety domain: threshold, trigger, and safe-action after-effect.
+  if (domain === "health_ethics_safety") {
+    return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO in the next 24–48 hours — concrete enough to act on without further clarification. Not "monitor your symptoms" or "consult a professional" in the abstract. The actual move: the specific threshold to watch for, the action to take if that threshold is crossed, and one safe step to take now — name all three explicitly.`;
+  }
+  // General / values / identity domains: behavioral experiment after-effect.
+  return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO or TRY in the next 24–48 hours — concrete enough to act on without further clarification. Not "reflect on your values" or "think about what matters." The actual move: the specific behavioral experiment to run, the exact thing to observe or test, and what outcome would tell them something useful — name it explicitly and anchor it to what they described.`;
 }
 
 function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
