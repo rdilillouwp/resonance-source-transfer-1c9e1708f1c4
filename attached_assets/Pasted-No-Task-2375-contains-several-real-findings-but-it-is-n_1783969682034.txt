@@ -1,0 +1,408 @@
+No. Task #2375 contains several real findings, but it is not a clean or complete fix. Parts of it are benchmark-shaped patches, one phase-gate calculation is mathematically inconsistent, and the largest common failure signal—every session being prematurely terminal-locked—is not actually owned or repaired.
+
+What #2375 correctly proves
+
+These findings are legitimate:
+
+* The low-confidence override changes decision_ethics_tradeoff to personal_advisory_reflection after another component has already built a decision-oriented route.
+* That can leave route execution and the locked route family describing different contracts.
+* The phase gate is evaluating a route containing psychological phases that cannot complete for the prompt.
+* PAR prompts are explicitly required to emit the four visible section labels.
+* Decision delivery requires a structured publicDecisionOutput, not merely substantive synthesis.
+* Every listed benchmark session ended degraded and reported skippedDueToPreLock=true.
+
+Those are real defects.
+
+But the proposed remedies do not consistently repair the underlying architecture.
+
+Defect in the proposed routing fix
+
+The task proposes:
+
+When a prompt contains savings or a dollar amount plus quit|leave|resign|retire, prevent the PAR override and keep decision_ethics_tradeoff.
+
+That is a fixture-shaped routing rule, not a structural correction.
+
+car-01 is not an ethics question. It is a personal career and financial decision. The current PAR career contract already contains:
+
+* Ranked direction.
+* Explicit tradeoffs.
+* Conditional reversal.
+* Arithmetic requirements.
+* Financial unknowns.
+* Go/no-go thresholds.
+
+The code is already capable of treating it as personal_advisory_reflection with a career_financial subtype.
+
+The actual structural bug is:
+
+Governor builds one route
+→ later route-family logic changes the authoritative family
+→ route is not rebuilt or reconciled
+
+The task instead says:
+
+For this recognizable benchmark pattern,
+prevent the later family change.
+
+That may restore the old benchmark format, but it leaves the architectural contradiction alive for every other prompt where the post-governor family changes.
+
+Correct routing fix
+
+After the authoritative lockedRouteFamily is established, the runtime must enforce one of these:
+
+1. Build the phase route only after the family is locked; or
+2. Recompute/reconcile the phase route whenever a post-governor override changes the family.
+
+Required invariant:
+
+lockedRouteFamily
+routeProfile
+phaseRoute
+delivery contract
+delivery-gate contract
+
+must all describe the same route authority before phase execution begins.
+
+A financial regex exclusion can be retained only if product policy genuinely says that money-plus-career-transition prompts belong to decision_ethics_tradeoff. It must not substitute for route reconciliation.
+
+The proposed phase denominator is mathematically wrong
+
+The task says:
+
+* Count psych_1–psych_5 as ineligible.
+* Count psych_6–psych_10 as cascade-blocked.
+* Subtract all ten from the denominator.
+
+But the current numerator already counts phase_skipped_psych_irrelevant as completed:
+
+l.action === "phase_skipped_psych_irrelevant"
+
+The reported numerator of 13 includes:
+
+* 8 passed phases.
+* 5 skipped psych phases.
+
+If the task subtracts those same five skipped phases from the denominator while leaving them in the numerator, it gives them double credit:
+
+Numerator: 8 passed + 5 skipped = 13
+Denominator: 24 − 5 skipped − 5 blocked = 14
+Ratio: 13/14 = 92.9%
+
+That is not a reachable-phase completion ratio.
+
+A consistent calculation must choose one model.
+
+Model A — Intentional skip counts as completed
+
+Numerator:
+passed + intentional skips
+Denominator:
+all eligible route phases, including intentionally skipped phases
+
+Then only genuinely unreachable cascade-blocked phases are removed.
+
+For this session:
+
+13 / 19 = 68.4%
+
+That still fails 70%.
+
+Model B — Intentional skip is removed from eligibility
+
+Numerator:
+actually passed eligible phases
+Denominator:
+total route − intentional ineligible − structurally unreachable
+
+For this session:
+
+8 / 14 = 57.1%
+
+That also fails.
+
+The proposed 13/14 result mixes both models and artificially passes the session.
+
+The deeper resolution is not denominator arithmetic alone. The 24-phase route should never have existed after the route authority became PAR.
+
+Correct phase-gate work
+
+The task must first repair route coherence.
+
+Then phase eligibility should be represented before execution through a route plan containing states such as:
+
+planned_eligible
+planned_ineligible
+dispatched
+passed
+failed
+skipped_inapplicable
+blocked_by_failed_prerequisite
+not_reached_due_terminal_gate
+
+Do not infer all of those from audit absence after execution.
+
+The gate must distinguish:
+
+* Inapplicable phase.
+* Phase blocked because its prerequisite failed.
+* Phase not executed because finalization started early.
+* Phase omitted by coherent route planning.
+
+Those are not interchangeable.
+
+The PAR header fix is incomplete
+
+The task proposes requiring one direct sentence before:
+
+WHAT THIS IS REALLY ABOUT
+
+That improves the opener, but it does not address the underlying output problem.
+
+The contract still mandates four visible labels in every PAR answer. The output remains document-like and verbose.
+
+More importantly, the task states that the benchmark collector reads synthesizedOutput, while users may receive finalPublicAnswer or an advisory-recovery body.
+
+That means the benchmark may not be scoring the exact answer delivered to the user.
+
+That is a benchmark validity defect.
+
+Required benchmark correction
+
+Every benchmark record must capture separately:
+
+raw synthesizedOutput
+resolved finalPublicAnswer
+persisted terminal answer
+actual API/UI answer body
+selected source/provenance
+
+The official score must use the body actually delivered through the production-equivalent API.
+
+Raw synthesis can be scored diagnostically, but it must not silently stand in for the final product.
+
+Until this is fixed, changes in recovery, final selection, or persistence can improve the user-facing answer without being measured—or degrade it while the benchmark scores a different body.
+
+That deserves its own task and is absent from #2375.
+
+The ethics step is not an implementation plan
+
+Step 4 says:
+
+Investigate and fix whichever cause is confirmed.
+
+That is not a scoped fix. It is unfinished diagnosis embedded in a build task.
+
+Worse, the task identifies:
+
+persist-terminal-outcome.ts
+
+as the Writer A location that sets terminalStateLocked=true, but that file is not in ownership.
+
+The task also says:
+
+DOWNSTREAM SWEEP: NO
+
+Therefore, if the premature lock is created in persist-terminal-outcome.ts, the task is prohibited from repairing it.
+
+That is internally contradictory.
+
+The common pre-lock failure is larger than the task admits
+
+All seven sessions show:
+
+completed_with_errors
+degraded
+DEGRADED_DECISION
+terminalStateLocked=true
+finalization_gate_applied:
+  skippedDueToPreLock=true
+  reason=task2313_terminal_already_locked_by_writer_a
+
+That is the strongest common signal in the entire report.
+
+Routing does not explain why all seven sessions are pre-locked.
+
+The car override does not affect eth-02, eth-03, or the relationship fixtures.
+
+The psych denominator does not affect every fixture.
+
+The visible PAR headers do not explain terminal locking.
+
+The truly universal defect is:
+
+Writer A commits and locks a degraded terminal outcome
+→ finalization gate arrives later
+→ gate cannot adjudicate or repair it
+→ every fixture remains degraded
+
+Task #2375 calls this out for eth-02, but the session data says it is happening to all seven.
+
+That must be treated as its own structural problem.
+
+Missing task: Terminal Lock Ordering Repair
+
+This is required in addition to #2369 and the valid portions of #2375.
+
+What & Why
+
+persistTerminalOutcome() or another Writer A path sets terminalStateLocked=true before the finalization gate has completed its adjudication. The finalization gate then reports:
+
+skippedDueToPreLock=true
+reason=task2313_terminal_already_locked_by_writer_a
+
+A write-once terminal lock is being acquired by a provisional or degraded writer before the final referee has run.
+
+Required invariant
+
+No writer may set terminalStateLocked=true
+until all required delivery, integrity, finalization, and publication gates
+have either passed or produced the explicit terminal outcome being locked.
+
+A degraded provisional result can be stored, but it must not acquire the canonical terminal lock unless it is the final adjudicated outcome.
+
+Required changes
+
+Audit every writer of:
+
+terminalStateLocked
+terminal_state
+output_status
+publication_state
+finalAnswer
+
+Classify writes as:
+
+* Provisional.
+* Recovery candidate.
+* Referee decision.
+* Canonical terminal commit.
+
+Only the canonical commit authority may set the lock.
+
+If Writer A needs idempotency protection before final adjudication, give it a separate field such as:
+
+terminalWriteClaimed
+finalizationInProgress
+provisionalOutcomeVersion
+
+Do not use terminalStateLocked for both “someone began writing” and “the final truth is immutable.”
+
+The finalization gate must be able to adjudicate a provisional degraded outcome rather than skipping because it is already locked.
+
+Required proof
+
+For all seven fixtures:
+
+Writer A provisional write
+→ finalization gate executes
+→ delivery/integrity outcome is evaluated
+→ canonical terminal answer selected
+→ terminalStateLocked set exactly once
+
+No fixture may show skippedDueToPreLock=true unless it entered finalization already terminal from a legitimate earlier completed request.
+
+Missing task: Decision Structured-Output Authority
+
+The ethics field failure also requires a defined fix, not just investigation.
+
+The decision synthesis contract contains DECISION: requirements, but delivery validates publicDecisionOutput.
+
+Those are not necessarily the same artifact.
+
+A 4,359-character synthesis can contain meaningful prose and still fail because the structured output builder did not produce:
+
+decision
+why
+primaryRisk
+nextAction
+
+The task must trace the static construction path from synthesis to publicDecisionOutput and establish one authority.
+
+Required invariant:
+
+A decision-route synthesis that passes semantic validation
+must deterministically produce a structured publicDecisionOutput
+or fail at the construction boundary with an explicit reason.
+
+Do not rely on the LLM voluntarily placing visible headers and then separately hope another parser reconstructs the fields.
+
+Use either:
+
+* A schema-constrained model response; or
+* A deterministic structured projection from canonical synthesis fields.
+
+Visible prose formatting and machine-required fields should not be the same contract.
+
+Where #2375 fits in the complete repair set
+
+Keep Task #2369
+
+It fixes answer destruction after synthesis.
+
+Split #2375 into three corrected tasks
+
+A. Route Authority Reconciliation
+
+Not merely the $180k + quit regex.
+
+Fix:
+
+Governor route
+post-governor family override
+locked family
+phase route
+delivery contract
+
+so they cannot disagree.
+
+B. Reachable Phase Planning and Gate Accounting
+
+Do not use the proposed double-counted numerator/denominator.
+
+Create a coherent eligibility plan and use consistent accounting.
+
+C. PAR Presentation Contract
+
+Make direct prose lead the answer and move mandatory labels out of visible user prose where possible.
+
+If enforcement requires labels, keep them as internal markers or strip them during final rendering rather than forcing document headers into the answer.
+
+Add Terminal Lock Ordering Repair
+
+This is the all-seven-fixture defect currently under-scoped as an ethics investigation.
+
+Add Decision Structured-Output Authority
+
+This fixes eth-03 and any decision session where prose exists but machine-required fields do not.
+
+Add Benchmark Delivered-Answer Fidelity
+
+Score the actual production-delivered answer, while retaining raw synthesis as a diagnostic artifact.
+
+Direct judgment
+
+Task #2375 is not ready to execute as written.
+
+It has four major problems:
+
+1. The routing fix is benchmark-specific and does not repair route-authority contradiction.
+2. The denominator fix double-counts skipped phases.
+3. The ethics step asks for investigation without owning the file most likely responsible.
+4. It misses the fact that premature terminal locking is the only reported condition shared by all seven sessions.
+
+The correct overall task set is now:
+
+1. #2369 — Synthesis Chain-of-Custody Repair
+2. Route Authority Reconciliation
+3. Reachable Phase Planning and Consistent Gate Accounting
+4. Terminal Lock Ordering Repair
+5. Decision Structured-Output Authority
+6. PAR Presentation/Rendering Contract Repair
+7. Benchmark Delivered-Answer Fidelity
+8. Then the previously identified successful-output quality work:
+    * Non-destructive gate selection.
+    * Semantic-safe sharpening.
+    * Single final-answer authority and persistence purity.
+
+So no, #2375 should not be accepted as the universal regression fix. It contains useful evidence, but its implementation plan would likely improve the benchmark fixture while preserving the architectural conditions that created the regression.

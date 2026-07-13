@@ -1,0 +1,110 @@
+I would make it a separate foundational task, not add it to #2376.
+
+Here’s why.
+
+#2376 has one responsibility
+
+It establishes execution authority.
+
+It answers:
+
+* What route are we on?
+* Which phases run?
+* Which contracts are active?
+* Which capabilities are required?
+* Which policy governs this session?
+
+It should not know how to perform financial analysis, medical reasoning, legal reasoning, or relationship analysis. If you start putting domain intelligence into the execution-plan task, you’ll recreate the coupling you’re trying to eliminate.
+
+⸻
+
+The financial capability is a different architectural layer
+
+Think of it like this:
+
+2376
+Execution Plan
+        ↓
+Route = PAR
+Subtype = Career/Financial
+Required Capability = Financial Decision Model
+        ↓
+Financial Decision Model executes
+        ↓
+Produces structured financial artifact
+        ↓
+Synthesis uses artifact
+        ↓
+Selector
+        ↓
+Publication
+
+That’s clean separation of concerns.
+
+⸻
+
+I would modify #2376 slightly
+
+I would not add financial calculations to it.
+
+I would add something like:
+
+requiredCapabilities: [
+    "financial_decision_model"
+]
+
+or
+
+requiredArtifacts: [
+    "financial_decision_model"
+]
+
+so the execution plan can activate domain engines.
+
+That is the correct place for the dependency.
+
+⸻
+
+Then create a new architectural task
+
+Something like:
+
+Structured Domain Analysis Engine — Financial Decision Model
+
+Its purpose would be:
+
+* Build structured financial facts before prose.
+* Perform scenario analysis.
+* Calculate runway.
+* Calculate reserves.
+* Calculate affordability.
+* Calculate decision thresholds.
+* Expose assumptions.
+* Identify missing variables.
+* Feed the synthesis engine.
+
+The prose engine then stops inventing financial reasoning because it already has a verified financial artifact.
+
+⸻
+
+I actually think this expands beyond finance
+
+Once I realized this, it clicked that finance is just the first domain.
+
+The architecture should eventually have a family of structured analysis engines, for example:
+
+* Financial Decision Model — runway, reserves, affordability, scenarios.
+* Relationship Analysis Model — stakeholders, attachment dynamics, communication paths, repair strategies.
+* Health Risk Model — symptoms, red flags, uncertainty, escalation thresholds (not diagnosis).
+* Business Strategy Model — constraints, risks, alternatives, tradeoffs.
+* Ethical Decision Model — values in tension, affected parties, reversibility, downstream consequences.
+
+The execution plan shouldn’t perform these analyses—it should simply declare which one(s) are required.
+
+My recommendation
+
+* Keep #2376 focused on execution authority.
+* Modify #2376 to include requiredCapabilities or requiredArtifacts.
+* Create a separate foundational task for the Financial Decision Model.
+
+I actually think this Financial Decision Model belongs in the same architectural tier as the Artifact Graph and Single Selector. It’s not a benchmark patch—it’s a missing capability in the runtime that improves any career or financial advisory session, not just car-01.

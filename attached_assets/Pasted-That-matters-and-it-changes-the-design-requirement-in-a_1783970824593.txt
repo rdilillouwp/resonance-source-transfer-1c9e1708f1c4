@@ -1,0 +1,172 @@
+That matters, and it changes the design requirement in an important way.
+
+The quantitative grounding capability must support two operating modes:
+
+1. Best-effort mode with current evidence
+
+The system must still run when the user provides no additional profile answers and does not answer follow-up questions.
+
+In that mode, it should:
+
+* Use all known facts from the prompt.
+* Use existing profile data when available.
+* Distinguish known facts from assumptions.
+* Build bounded scenarios instead of pretending to know one exact answer.
+* State which missing inputs materially affect the result.
+* Produce a usable recommendation anyway.
+* Explain what would change the recommendation.
+
+For example, with only:
+
+Age: 38
+Savings: $180,000
+Goal: quit and travel for one year
+
+it should still calculate scenario bands:
+
+Lean scenario
+Expected scenario
+High-spend scenario
+Protected re-entry reserve
+Remaining capital under each case
+
+It must not stop with:
+
+“I need more information.”
+
+The answer can be conditional without being evasive.
+
+2. Enriched mode with profile and follow-up data
+
+When the user has answered profile questions or follow-ups, the engine should replace assumptions with user-supplied facts.
+
+Examples:
+
+* Monthly fixed expenses.
+* Debt payments.
+* Dependents.
+* Health-insurance cost.
+* Expected travel budget.
+* Minimum untouched reserve.
+* Desired post-travel runway.
+* Income replacement expectations.
+* Risk tolerance.
+
+That should increase confidence and narrow the scenarios, but it should not activate an entirely different reasoning path.
+
+The same model should run in both cases.
+
+The key architectural rule
+
+Follow-up questions are an evidence enrichment mechanism, not a prerequisite for execution.
+
+The system should never equate:
+
+Missing optional profile data
+
+with:
+
+Prompt is unanswerable
+
+That distinction is especially important given the current false fallback behavior.
+
+The execution plan should encode this
+
+The planning object should include something like:
+
+evidenceMode: "best_effort" | "enriched";
+availableEvidence: {
+  promptFacts: string[];
+  profileFacts: string[];
+  followUpFacts: string[];
+};
+missingMaterialInputs: {
+  field: string;
+  impact: "low" | "medium" | "high";
+  canProceedWithout: boolean;
+}[];
+
+And quantitative grounding should include:
+
+inputCompleteness:
+  | "sufficient_for_direct_calculation"
+  | "sufficient_for_scenario_model"
+  | "insufficient_for_quantitative_claim";
+
+For most advisory questions, the middle state should be enough to proceed.
+
+Required behavior when inputs are missing
+
+The engine should use a hierarchy:
+
+User-provided fact
+→ profile fact
+→ follow-up answer
+→ transparent bounded assumption
+→ scenario range
+
+It should never silently invent a value.
+
+Each assumption must be visible and replaceable.
+
+Example:
+
+Because you did not provide monthly spending, I modeled three cases:
+$4,000, $7,000, and $10,000 per month.
+
+That is grounded, useful, and honest.
+
+Follow-up questions should improve precision, not block delivery
+
+The system can still ask:
+
+“What are your monthly fixed expenses and expected travel budget?”
+
+But it should ask that after giving the best available answer, or as an optional precision step.
+
+A strong response pattern would be:
+
+Bottom line
+Current scenario analysis
+What assumptions were used
+What would change the result
+Optional questions to tighten the estimate
+
+Not:
+
+I cannot assess this until you answer five questions.
+
+Profile data should be treated as evidence with provenance
+
+Every profile answer should carry:
+
+* Field name.
+* Value.
+* When it was supplied.
+* Whether it is current.
+* Confidence or staleness.
+* Whether the user explicitly confirmed it for this session.
+
+A stale profile answer should not silently override a newer prompt statement.
+
+Priority should be:
+
+Current prompt
+→ current follow-up response
+→ current confirmed profile
+→ older profile
+→ assumption
+
+The invariant you need
+
+A session must remain executable without profile answers or follow-up responses unless a genuine safety, legal, or logical hard stop makes an answer impossible.
+
+And:
+
+Missing optional data may reduce confidence or widen scenarios, but it may not trigger a false “insufficient context” fallback when a bounded answer is possible.
+
+So yes, I understand the requirement:
+
+* Profiles and follow-ups enrich grounding.
+* They do not gate execution.
+* The system must still produce a substantive, scenario-based answer from the information already available.

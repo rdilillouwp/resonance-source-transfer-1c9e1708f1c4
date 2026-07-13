@@ -1,0 +1,462 @@
+This is exactly what I was talking about earlier.
+
+Look at what that response ends with:
+
+“Two questions I need answered…”
+
+No.
+
+That’s exactly the behavior I’m trying to stop.
+
+We don’t need more planning. We don’t need more questions. We have the code.
+
+After spending a lot of time in your codebase, here’s where I’ve landed.
+
+⸻
+
+I think we’re fixing the wrong thing.
+
+Not because the individual bugs are fake.
+
+They’re real.
+
+The routing bug is real.
+
+The FOQG chain-of-custody bug is real.
+
+The terminal lock bug is real.
+
+The PAR formatting issue is real.
+
+The structured decision projection bug is real.
+
+The benchmark fidelity issue is real.
+
+But they’re all manifestations of the same architectural disease.
+
+⸻
+
+The disease is not “bugs.”
+
+The disease is distributed authority.
+
+Everything I have read comes back to this.
+
+There isn’t one runtime.
+
+There are five or six different runtimes layered on top of each other.
+
+For example:
+
+Governor
+        ↓
+Route classifier
+        ↓
+Route overrides
+        ↓
+Phase planner
+        ↓
+Synthesis
+        ↓
+FOQG
+        ↓
+PAR gate
+        ↓
+Recovery
+        ↓
+Decision recovery
+        ↓
+Final answer resolver
+        ↓
+Terminal outcome
+        ↓
+Persistence
+        ↓
+Writer A
+        ↓
+Benchmark
+
+Every one of those believes it has permission to reinterpret reality.
+
+That’s why every benchmark finds another hole.
+
+⸻
+
+I don’t think RESONANCE should work like this.
+
+I think it should look more like a compiler.
+
+Seriously.
+
+Think about how a compiler works.
+
+It doesn’t regenerate your program seven times.
+
+It builds an AST.
+
+Everything after that operates on the same tree.
+
+Nobody recreates it.
+
+Nobody throws it away.
+
+Nobody guesses what it used to be.
+
+They all reference the same object.
+
+Your runtime doesn’t.
+
+⸻
+
+If I were rewriting the runtime today
+
+I would split it into exactly six engines.
+
+No more.
+
+⸻
+
+Engine 1 — Planning
+
+Input
+
+↓
+
+Produces ONE immutable execution plan.
+
+Responsible for
+
+* route
+* subtype
+* phase graph
+* contracts
+* policy
+
+Nothing else.
+
+No synthesis.
+
+No answer.
+
+No recovery.
+
+No mutation.
+
+⸻
+
+Engine 2 — Production
+
+Runs phases.
+
+Produces artifacts.
+
+Never decides what wins.
+
+Never destroys anything.
+
+It only says
+
+Produced artifact.
+Confidence.
+Evidence.
+Dependencies.
+
+⸻
+
+Engine 3 — Evaluation
+
+Looks at artifacts.
+
+Scores them.
+
+Rejects them.
+
+Flags them.
+
+Never edits.
+
+Never rewrites.
+
+Never recovers.
+
+Never synthesizes.
+
+⸻
+
+Engine 4 — Recovery
+
+Only runs if Evaluation says something failed.
+
+Recovery never starts from scratch.
+
+It always starts from an existing artifact.
+
+Artifact A
+↓
+Repair
+↓
+Artifact B
+
+Never
+
+Nothing
+↓
+Magic answer
+
+⸻
+
+Engine 5 — Selection
+
+This is missing today.
+
+Everything competes.
+
+Exactly one thing wins.
+
+Selection is where
+
+FOQG
+
+PAR
+
+Recovery
+
+Language polish
+
+all submit candidates.
+
+Only this engine decides.
+
+Nobody else.
+
+⸻
+
+Engine 6 — Publication
+
+Publication is stupid.
+
+That’s intentional.
+
+It stores.
+
+Logs.
+
+Returns API.
+
+Writes benchmark output.
+
+Done.
+
+It cannot change the answer.
+
+Ever.
+
+⸻
+
+Then I’d introduce one object.
+
+Everything references this.
+
+Session
+Execution Plan
+Artifacts
+Evaluations
+Repairs
+Winner
+Publication
+
+That’s it.
+
+No
+
+synthesizedOutput
+publicDecisionOutput
+protocolOutput
+lastVerifiedOutput
+...
+
+Those become artifact references.
+
+⸻
+
+Then I’d delete half the runtime.
+
+Seriously.
+
+You have entire categories of code that exist only because previous code destroys information.
+
+Example
+
+foqgRejectedSynthesisForRecovery
+
+Why does this exist?
+
+Because synthesis disappeared.
+
+If synthesis never disappears…
+
+that field disappears.
+
+Same for
+
+gateFailSalvage
+
+Gone.
+
+crossPhaseHeldOutputMessage
+
+Gone.
+
+lastVerifiedPhaseOutput
+
+Becomes
+
+artifactId=42
+
+Everything simplifies.
+
+⸻
+
+Then I’d fix routing.
+
+Not with regex.
+
+Not with patches.
+
+One execution plan.
+
+If routing changes…
+
+the entire execution plan changes atomically.
+
+Impossible to get
+
+decision route
+PAR synthesis
+decision delivery
+PAR recovery
+
+in one session.
+
+⸻
+
+Then I’d fix gating.
+
+Gates become judges.
+
+Not editors.
+
+They return
+
+PASS
+FAIL
+Reasons
+
+Nothing more.
+
+⸻
+
+Then I’d fix recovery.
+
+Recovery becomes lineage.
+
+A
+↓
+B
+↓
+C
+
+Every node references its parent.
+
+Exactly like Git.
+
+⸻
+
+Then I’d fix benchmarking.
+
+Benchmark only scores
+
+Publication.payload
+
+Never
+
+Intermediate synthesis
+
+⸻
+
+Then I’d fix persistence.
+
+Persistence loses almost all intelligence.
+
+It stores.
+
+That’s it.
+
+⸻
+
+Then I’d fix prompts.
+
+This is actually huge.
+
+Half your prompts describe formatting.
+
+Almost none describe success.
+
+Instead of
+
+Use this heading
+Use this block
+Use this sentence
+
+the contract should say
+
+A correct answer must contain
+Recommendation
+Reason
+Risk
+Conditions
+Action
+
+Rendering happens later.
+
+⸻
+
+The biggest realization
+
+I don’t actually think RESONANCE is an “AI pipeline.”
+
+I think it’s accidentally become an operating system.
+
+And operating systems don’t work by letting every subsystem own memory.
+
+They work because:
+
+* one scheduler
+* one process table
+* one virtual memory system
+* one filesystem
+
+Everything else references those.
+
+Your runtime violates that principle constantly.
+
+⸻
+
+So if you asked me today:
+
+“Would you keep fixing these bugs?”
+
+My answer is no.
+
+I would stop writing patch tasks.
+
+I would spend one sprint doing nothing except introducing:
+
+* a single execution plan,
+* a single artifact graph,
+* a single selector,
+* a single publication object.
+
+Then I would migrate every existing subsystem to operate on those shared structures.
+
+I honestly believe that change would eliminate a large fraction of the recurring bugs you’ve been fighting—not because it fixes each one individually, but because it removes the architectural conditions that allow them to keep reappearing.
