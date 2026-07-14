@@ -4150,6 +4150,20 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
+        // Task #2391 — QGE artifact consumption gate (structured_model, primary synthesis path).
+        if (_qgArtifact2377?.level === "structured_model" && synthResult?.synthesizedOutput && (synthLockedRouteFamily === "career_financial" || synthLockedRouteFamily === "business_strategic")) {
+          try {
+            const { validateQGEArtifactConsumption: _qgeCk2391 } = await import("./advisory/advisory-obligation-validator");
+            const _qgeCr2391 = _qgeCk2391(synthResult.synthesizedOutput, _qgArtifact2377);
+            if (!_qgeCr2391.pass) {
+              console.warn(JSON.stringify({ event: "qge_artifact_consumption_failed", sessionId, lockedRouteFamily: synthLockedRouteFamily, qgeLevel: _qgArtifact2377.level, failureReasons: _qgeCr2391.failureReasons }));
+              synthResult = { ...synthResult, deliveryEligible: false, qualityPass: false, synthesisFailureReason: `QGE artifact not consumed: ${_qgeCr2391.failureReasons[0] ?? "artifact_consumption_failed"}` };
+            }
+          } catch (_qgeErr2391: unknown) {
+            console.warn(`[QG][2391] Session ${sessionId}: consumption check failed (non-fatal):`, _qgeErr2391 instanceof Error ? _qgeErr2391.message : String(_qgeErr2391));
+          }
+        }
+
         // AUDIT-APPROVED (scope-creep remediation, Jun 2026): For decision_ethics_tradeoff
         // sessions, the synthesis LLM occasionally produces a canned "no usable answer" envelope
         // (stochastic refusal on career/financial advisory prompts). When detected, retry synthesis
@@ -4237,6 +4251,19 @@ Return ONLY the question text, nothing else.`,
                       `[QG][2377] Session ${sessionId}: retry claim gate failed (non-fatal):`,
                       _cgErrRetry2377 instanceof Error ? _cgErrRetry2377.message : String(_cgErrRetry2377),
                     );
+                  }
+                }
+                // Task #2391 — QGE artifact consumption gate (structured_model, canned-envelope retry path).
+                if (_qgArtifact2377?.level === "structured_model" && synthResult?.synthesizedOutput && (synthLockedRouteFamily === "career_financial" || synthLockedRouteFamily === "business_strategic")) {
+                  try {
+                    const { validateQGEArtifactConsumption: _qgeCkR2391 } = await import("./advisory/advisory-obligation-validator");
+                    const _qgeCrR2391 = _qgeCkR2391(synthResult.synthesizedOutput, _qgArtifact2377);
+                    if (!_qgeCrR2391.pass) {
+                      console.warn(JSON.stringify({ event: "qge_artifact_consumption_failed_retry", sessionId, lockedRouteFamily: synthLockedRouteFamily, qgeLevel: _qgArtifact2377.level, failureReasons: _qgeCrR2391.failureReasons }));
+                      synthResult = { ...synthResult, deliveryEligible: false, qualityPass: false, synthesisFailureReason: `QGE artifact not consumed (retry): ${_qgeCrR2391.failureReasons[0] ?? "artifact_consumption_failed"}` };
+                    }
+                  } catch (_qgeErrR2391: unknown) {
+                    console.warn(`[QG][2391] Session ${sessionId}: retry consumption check failed (non-fatal):`, _qgeErrR2391 instanceof Error ? _qgeErrR2391.message : String(_qgeErrR2391));
                   }
                 }
                 console.log(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry succeeded for ${synthLockedRouteFamily} (Task #1968/#2157)`);

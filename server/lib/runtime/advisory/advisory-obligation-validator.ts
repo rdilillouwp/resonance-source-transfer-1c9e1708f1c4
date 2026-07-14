@@ -8,6 +8,7 @@
  */
 
 import type { AdvisoryPromptObligations, AdvisoryReasoningOperation } from "./prompt-obligation-extractor";
+import type { QuantitativeGroundingArtifact } from "../types";
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -230,4 +231,124 @@ export function validateAdvisoryObligations(
     genericSubstitutionDetected,
     repairInstructions,
   };
+}
+
+// ─── Task #2391 — QGE artifact consumption validation ─────────────────────────
+
+/**
+ * The result of a QGE artifact consumption check. `pass` is true when the
+ * candidate demonstrates genuine use of the structured_model artifact. When
+ * false, `failureReasons` names each specific unsatisfied obligation so the
+ * PC gate can log and mark `deliveryEligible: false`.
+ */
+export interface QGEArtifactConsumptionResult {
+  pass: boolean;
+  failureReasons: string[];
+}
+
+// Monetary patterns: bare integer string, comma-formatted, k-abbreviated, m-abbreviated.
+function _qgeValueAppearsInOutput(value: number, text: string): boolean {
+  const bare = Math.round(value).toString();
+  if (text.includes(bare)) return true;
+  const comma = value.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  if (text.includes(comma)) return true;
+  if (value >= 1000 && value < 1_000_000) {
+    const k = Math.round(value / 1000);
+    if (text.toLowerCase().includes(`${k}k`) || text.includes(`${k},000`)) return true;
+  }
+  if (value >= 1_000_000) {
+    const m = Math.round(value / 1_000_000);
+    if (text.toLowerCase().includes(`${m}m`)) return true;
+  }
+  return false;
+}
+
+const _QGE_THRESHOLD_SIGNALS_2391 = [
+  "if monthly spend",
+  "if spend exceeds",
+  "if burn exceeds",
+  "if costs exceed",
+  "monthly burn exceeds",
+  "burn rate exceeds",
+  "go/no-go",
+  "go no-go",
+  "threshold",
+  "does not support",
+  "math doesn't support",
+  "math does not support",
+  "break even",
+  "tipping point",
+  "cannot support",
+  "won't support",
+  "will not support",
+];
+
+/**
+ * Task #2391 — Verifies that a synthesis candidate genuinely consumes the QGE
+ * structured_model artifact. Returns `pass: true` vacuously when no
+ * structured_model artifact is present.
+ *
+ * Three obligations must be met:
+ *   A. At least one artifact-derived user monetary value appears in the output.
+ *   B. At least one scenario name (lean/expected/high_spend) or its computed
+ *      output value appears in the output.
+ *   C. A go/no-go threshold or conditional limit is expressed.
+ */
+export function validateQGEArtifactConsumption(
+  candidate: string,
+  artifact: QuantitativeGroundingArtifact | null | undefined,
+): QGEArtifactConsumptionResult {
+  if (!artifact || artifact.level !== "structured_model") {
+    return { pass: true, failureReasons: [] };
+  }
+
+  const lower = candidate.toLowerCase();
+  const failureReasons: string[] = [];
+
+  // A. At least one user-sourced USD fact value must appear in the candidate.
+  const userUsdFacts = artifact.facts.filter(f => f.source === "user" && f.unit === "USD");
+  if (userUsdFacts.length > 0) {
+    const factAppearsInOutput = userUsdFacts.some(f => _qgeValueAppearsInOutput(f.value, candidate));
+    if (!factAppearsInOutput) {
+      const expected = userUsdFacts
+        .slice(0, 3)
+        .map(f => `$${f.value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`)
+        .join(", ");
+      failureReasons.push(
+        `ARTIFACT_VALUE_ABSENT: Output does not reference any artifact-derived monetary value. ` +
+        `Expected at least one of: ${expected}.`,
+      );
+    }
+  }
+
+  // B. At least one scenario name or scenario output value must appear.
+  if (artifact.scenarios.length > 0) {
+    const scenarioNameAppears = artifact.scenarios.some(s => lower.includes(s.name.toLowerCase()));
+    const scenarioOutputAppears = artifact.scenarios.some(s =>
+      Object.values(s.outputs).some(v => _qgeValueAppearsInOutput(v as number, candidate)),
+    );
+    if (!scenarioNameAppears && !scenarioOutputAppears) {
+      const names = artifact.scenarios.map(s => s.name).join(", ");
+      failureReasons.push(
+        `SCENARIO_ABSENT: Output does not reference any scenario band (${names}) ` +
+        `or their calculated results. Name at least one scenario and its output.`,
+      );
+    }
+  }
+
+  // C. A threshold or go/no-go conditional must appear.
+  const thresholdSignalFound = _QGE_THRESHOLD_SIGNALS_2391.some(sig => lower.includes(sig));
+  const artifactThresholdNumerics = artifact.thresholds.flatMap(t =>
+    (t.condition.match(/\$[\d,]+/g) || []),
+  );
+  const artifactThresholdFound = artifactThresholdNumerics.some(n => candidate.includes(n));
+  if (!thresholdSignalFound && !artifactThresholdFound) {
+    failureReasons.push(
+      `THRESHOLD_ABSENT: Output does not state a go/no-go threshold or conditional limit ` +
+      `derived from the artifact. Required: a concrete condition like "if monthly spend ` +
+      `exceeds $X, the math does not support this timeline."`,
+    );
+  }
+
+  return { pass: failureReasons.length === 0, failureReasons };
 }

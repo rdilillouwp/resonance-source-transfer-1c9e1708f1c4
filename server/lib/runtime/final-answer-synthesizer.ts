@@ -423,6 +423,13 @@ export interface SynthesisResult {
    * `canonicalSynthesizedOutput` for administrative review and certification.
    */
   canonicalOutput?: string;
+  /**
+   * Task #2391 — Set false when the candidate fails the QGE artifact consumption
+   * check (structured_model artifact present but not genuinely used). A candidate
+   * with deliveryEligible: false must not win selection regardless of fluency.
+   * Absent or true means the candidate passed or the check was not applicable.
+   */
+  deliveryEligible?: boolean;
 }
 
 // ── Task #1769: Prompt-composition manifest ───────────────────────────────────
@@ -3480,6 +3487,7 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
 
   const _qgBlock2377 = _buildQGContextBlock2377(input.quantitativeGroundingArtifact);
+  const _qgeObBlock2391 = _buildQGEObligationBlock2391(input.quantitativeGroundingArtifact, input.lockedRouteFamily);
   return `${documentStructureAnchor}${_assGoverningPreamble1576}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -3499,7 +3507,7 @@ ${_contentSection1576}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
-${interactionBlock}${_qgBlock2377 ? "\n\n" + _qgBlock2377 + "\n" : ""}
+${interactionBlock}${_qgBlock2377 ? "\n\n" + _qgBlock2377 + "\n" : ""}${_qgeObBlock2391 ? "\n" + _qgeObBlock2391 + "\n" : ""}
 CONSTRAINT DOMINANCE LOCK (MANDATORY — ALL 8 RULES):
 
 RULE 1 — CONSTRAINT EXTRACTION:
@@ -12583,4 +12591,84 @@ export function projectDecisionStructuredOutput(prose: string): {
     `NEXT 3 ACTIONS:\n${nextAction}`,
   ].join("\n\n");
   return { projected, missingFields: [] };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2391 — QGE Obligation Block for structured_model artifact
+//
+// Injected into the synthesis prompt for career_financial and business_strategic
+// sessions when the QGE artifact level is "structured_model". The block names the
+// five specific obligations the synthesizer must satisfy: artifact value,
+// scenario result, declared assumption, go/no-go threshold, and sensitivity
+// variable. Downstream, validateQGEArtifactConsumption (advisory-obligation-
+// validator.ts) enforces these obligations on the produced candidate and marks
+// deliveryEligible: false if any are unmet.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _buildQGEObligationBlock2391(
+  artifact: QuantitativeGroundingArtifact | null | undefined,
+  lockedRouteFamily: string | null | undefined,
+): string {
+  if (!artifact || artifact.level !== "structured_model") return "";
+  if (
+    lockedRouteFamily !== "career_financial" &&
+    lockedRouteFamily !== "business_strategic"
+  ) return "";
+
+  const userDollarFacts = artifact.facts.filter(
+    f => f.source === "user" && f.unit === "USD",
+  );
+  const factLine =
+    userDollarFacts.length > 0
+      ? userDollarFacts
+          .slice(0, 3)
+          .map(f => `$${f.value.toLocaleString("en-US", { maximumFractionDigits: 0 })} (${f.name})`)
+          .join(", ")
+      : "(extract from quantitative grounding context above)";
+
+  const scenarioLine =
+    artifact.scenarios.length > 0
+      ? artifact.scenarios
+          .slice(0, 3)
+          .map(s => {
+            const key = Object.keys(s.outputs)[0];
+            const val =
+              key && typeof s.outputs[key] === "number"
+                ? `: $${Math.round(s.outputs[key]).toLocaleString("en-US")}`
+                : "";
+            return `${s.name}${val}`;
+          })
+          .join(", ")
+      : "(lean / expected / high_spend — from quantitative grounding context above)";
+
+  const highSens = artifact.assumptions.filter(a => a.sensitivity === "high");
+  const assumptionLine =
+    highSens.length > 0
+      ? highSens
+          .slice(0, 2)
+          .map(
+            a =>
+              `${a.name} ($${a.value.toLocaleString("en-US", { maximumFractionDigits: 0 })}/mo — ${a.reason.slice(0, 80)})`,
+          )
+          .join("; ")
+      : "(use a key assumption from the quantitative grounding model above)";
+
+  const sensitivityVar = highSens.length > 0 ? highSens[0].name : "monthly spending rate";
+
+  return [
+    `QGE ARTIFACT CONSUMPTION OBLIGATION (MANDATORY — structured_model artifact present, ${lockedRouteFamily}):`,
+    `The quantitative grounding model above has pre-computed scenarios for this prompt. Your synthesis MUST:`,
+    ``,
+    `1. REFERENCE THE ARTIFACT VALUE: Use the specific monetary value(s) from the model — ${factLine}. Do not paraphrase or omit the numbers.`,
+    ``,
+    `2. NAME A SCENARIO RESULT: State at least one named scenario band and its computed output — ${scenarioLine}. A statement like "under the lean scenario, $X remains" satisfies this.`,
+    ``,
+    `3. DECLARE AN ASSUMPTION: Explicitly identify at least one value as an assumption (not a fact stated by the user). High-sensitivity: ${assumptionLine}.`,
+    ``,
+    `4. STATE A GO/NO-GO THRESHOLD: Derive a specific conditional threshold — the number or condition at which the recommendation changes. Format: "if monthly spend exceeds $X, the math does not support this timeline."`,
+    ``,
+    `5. IDENTIFY THE SENSITIVITY VARIABLE: Name the single input whose change would most alter the result. Primary: ${sensitivityVar}.`,
+    ``,
+    `Failure to reference the artifact values, name a scenario result, declare an assumption, and state a threshold will cause this synthesis to be rejected.`,
+  ].join("\n");
 }
