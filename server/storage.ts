@@ -127,6 +127,9 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type SessionReceipt, type InsertSessionReceipt,
   phasePrerequisiteProxies,
   type PhasePrerequisiteProxy,
+  publicationRecords,
+  type PublicationRecord,
+  type InsertPublicationRecord,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum, notExists } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -1448,6 +1451,30 @@ export interface IStorage {
     capturedGeneration: number,
     log: Pick<AuditLog, "action"> & Partial<Omit<AuditLog, "id" | "createdAt" | "sessionId">>
   ): Promise<{ written: boolean }>;
+
+  // Task #2392: Durable publication record store.
+  // These three methods replace the in-memory Map in
+  // server/lib/runtime/publication.ts so publication records survive process
+  // restarts and can be queried for audit and provenance purposes.
+
+  /**
+   * Inserts a new active publication record for the session.
+   * Throws when the DB unique constraint is violated (session already has an
+   * active record or the same publication_version already exists).
+   */
+  createPublicationRecord(data: InsertPublicationRecord): Promise<PublicationRecord>;
+
+  /**
+   * Returns the single active publication record for the session, or null when
+   * no publication has been written yet.
+   */
+  getActivePublicationRecord(sessionId: number): Promise<PublicationRecord | null>;
+
+  /**
+   * Marks the active publication record for the session as inactive (is_active = false).
+   * No-op when there is no active record.  Used when a corrected version is being issued.
+   */
+  deactivatePublicationRecord(sessionId: number): Promise<void>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -9199,6 +9226,33 @@ export class DatabaseStorage implements IStorage {
     await db.update(organizations)
       .set({ allowShareCertifiedRecords: allow })
       .where(eq(organizations.id, orgId));
+  }
+
+  // ── Task #2392: Durable publication record store ───────────────────────────
+
+  async createPublicationRecord(data: InsertPublicationRecord): Promise<PublicationRecord> {
+    const result = await db.insert(publicationRecords).values(data).returning();
+    return result[0];
+  }
+
+  async getActivePublicationRecord(sessionId: number): Promise<PublicationRecord | null> {
+    const result = await db.select()
+      .from(publicationRecords)
+      .where(and(
+        eq(publicationRecords.sessionId, sessionId),
+        eq(publicationRecords.isActive, true),
+      ))
+      .limit(1);
+    return result[0] ?? null;
+  }
+
+  async deactivatePublicationRecord(sessionId: number): Promise<void> {
+    await db.update(publicationRecords)
+      .set({ isActive: false })
+      .where(and(
+        eq(publicationRecords.sessionId, sessionId),
+        eq(publicationRecords.isActive, true),
+      ));
   }
 }
 

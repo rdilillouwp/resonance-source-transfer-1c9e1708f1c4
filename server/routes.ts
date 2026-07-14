@@ -10410,7 +10410,7 @@ Rules:
       const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
       // Task #2386: create publication first — it is the delivery authority for answer bytes.
       const { publishFromSession } = await import("./lib/runtime/publication");
-      const publication = publishFromSession(session);
+      const publication = await publishFromSession(session);
       const [publicResponse, artifactDocument] = await Promise.all([
         buildPublicResponseForSession(sessionId),
         buildArtifactDocumentForSession(sessionId),

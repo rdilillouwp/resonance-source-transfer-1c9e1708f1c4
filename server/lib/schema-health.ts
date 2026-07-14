@@ -128,6 +128,8 @@ const REQUIRED_TABLES = [
   "session_receipts",
   // Task #2359: Idempotent proxy table (migration 0092)
   "phase_prerequisite_proxies",
+  // Task #2392: Durable publication record (migration 0093)
+  "publication_records",
 ];
 
 // ─── Critical columns whose absence would break core runtime paths ─────────

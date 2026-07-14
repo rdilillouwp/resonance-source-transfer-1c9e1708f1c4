@@ -3089,3 +3089,43 @@ export const phasePrerequisiteProxies = pgTable("phase_prerequisite_proxies", {
 export const insertPhasePrerequisiteProxySchema = createInsertSchema(phasePrerequisiteProxies).omit({ id: true, createdAt: true });
 export type PhasePrerequisiteProxy = typeof phasePrerequisiteProxies.$inferSelect;
 export type InsertPhasePrerequisiteProxy = z.infer<typeof insertPhasePrerequisiteProxySchema>;
+
+// Task #2392: Durable publication record.
+// Replaces the in-memory Map in server/lib/runtime/publication.ts with a
+// DB-backed table so publication records survive process restarts and can be
+// queried for audit and provenance purposes.
+//
+// UNIQUENESS GUARANTEES (enforced by migration 0093):
+//   1. pub_records_session_version_unique — UNIQUE (session_id, publication_version).
+//      Prevents duplicate version numbers per session.
+//   2. pub_records_one_active_per_session — partial unique index on session_id
+//      WHERE is_active = TRUE.  Only one active publication per session at a time.
+//
+// Mapping to SessionPublication fields:
+//   publication_id         → SessionPublication.publicationId
+//   selected_artifact_id   → SessionPublication.answerId
+//   rendered_body          → SessionPublication.content / benchmarkPayload
+//   publication_transforms → SessionPublication.provenance (stored as JSONB)
+//   published_at           → SessionPublication.deliveredAt
+export const publicationRecords = pgTable("publication_records", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
+  publicationId: text("publication_id").notNull(),
+  selectedArtifactId: text("selected_artifact_id"),
+  internalBodyHash: text("internal_body_hash"),
+  renderedBody: text("rendered_body").notNull(),
+  renderedBodyHash: text("rendered_body_hash"),
+  publicationTransforms: jsonb("publication_transforms").$type<Record<string, unknown>>(),
+  publicationState: text("publication_state"),
+  publishedAt: timestamp("published_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  publicationVersion: integer("publication_version").notNull().default(1),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  sessionVersionUnique: uniqueIndex("pub_records_session_version_unique").on(table.sessionId, table.publicationVersion),
+  sessionIdIdx: index("idx_publication_records_session_id").on(table.sessionId),
+}));
+
+export const insertPublicationRecordSchema = createInsertSchema(publicationRecords).omit({ id: true, createdAt: true });
+export type PublicationRecord = typeof publicationRecords.$inferSelect;
+export type InsertPublicationRecord = z.infer<typeof insertPublicationRecordSchema>;
