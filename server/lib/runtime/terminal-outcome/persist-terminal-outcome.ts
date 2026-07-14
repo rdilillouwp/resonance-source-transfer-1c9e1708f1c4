@@ -690,18 +690,29 @@ export async function persistTerminalOutcome(
     });
   };
 
-  // Task #2385 — Single Answer Selector.
-  // When an artifact graph is present, run the canonical selector before
-  // sanitization so the selected content becomes the authoritative finalAnswer.
-  // The selector ranks all eligible artifacts by DEFAULT_SELECTION_POLICY
-  // (language_sharpening > recovery > synthesis > pre_baked > phase_output)
-  // and transitions the winner to status "selected" in the in-memory graph.
-  // Returns null when no eligible artifact exists (e.g. withhold / failed
-  // paths with only foqg_rejected / held artifacts); in that case the existing
-  // outcome.finalAnswer is preserved unchanged — no regression for those paths.
-  if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0) {
+  // Task #2385 — Single Answer Selector: mandatory primary selection path.
+  // selectCanonicalAnswer() is the sole authority for final answer content
+  // whenever an artifact graph is available (all sessions using Task #2384
+  // synthesis).  The graph is always present for live sessions; it is absent
+  // only for legacy pre-2384 sessions and synthetic infrastructure-withhold
+  // paths that never ran synthesis.
+  //
+  // Returns null only when no eligible artifact passes the policy filters
+  // (e.g. withhold / failed paths whose only artifacts are foqg_rejected or
+  // held).  In that case outcome.finalAnswer is preserved — no regression for
+  // withheld / failed terminal states whose answer is intentionally null.
+  //
+  // Sanitization (stripUserSourcedInferredLabels / sanitizePublicOutput) runs
+  // AFTER this block; it performs safety processing only (strips BLOCK_*
+  // markers and inferred-label prefixes), it does NOT alter the semantic
+  // content chosen by the selector.  This ordering is intentional: the selector
+  // picks the winner from unsanitized candidates so that safety processing
+  // always covers the final selected content, not just each individual
+  // candidate before selection.
+  const _graphForSelection = options?.artifactGraph ?? null;
+  if (_graphForSelection !== null) {
     const _selectorResult = selectCanonicalAnswer(
-      options.artifactGraph,
+      _graphForSelection,
       DEFAULT_SELECTION_POLICY,
       outcome.sessionId,
     );

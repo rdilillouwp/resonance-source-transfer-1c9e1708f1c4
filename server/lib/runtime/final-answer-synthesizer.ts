@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   withArtifactGraphTracking,
+  appendArtifact,
   appendArtifactToCurrentGraph,
   updateArtifactStatusInCurrentGraph,
   getCurrentArtifactGraph,
@@ -11105,6 +11106,20 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
               synthesizedOutput: _parSelect.selected,
             };
             primaryGateUsedLLMExpansion = !gateOutcome.usedFallback; // B-3: true = real LLM, not deterministic fallback
+            // Task #2385 — Submit PAR gate winner to the artifact graph as a
+            // "recovery" candidate so selectCanonicalAnswer() in
+            // persist-terminal-outcome.ts can evaluate it alongside the primary
+            // synthesis artifact.  DEFAULT_SELECTION_POLICY ranks recovery above
+            // synthesis, so the gate-improved output will be preferred.
+            if (_parSelect.selected && _parSelect.selected.trim().length >= 50) {
+              appendArtifact(_implArtifactGraph, {
+                producer: "recovery",
+                content: _parSelect.selected,
+                status: "produced",
+                reason: "par_gate_candidate_selected",
+                planId: "par_quality_gate",
+              });
+            }
           }
           // When original wins, gatedResult stays as-is and primaryGateUsedLLMExpansion stays false.
         }
@@ -11175,6 +11190,19 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
                 );
                 if (!_retryParSelect.originalWon) {
                   _retryGated = { ...retryResult, synthesizedOutput: _retryParSelect.selected };
+                  // Task #2385 — Submit retry PAR gate winner to the retry artifact graph.
+                  // _retryArtifactGraph is merged into _implArtifactGraph only when the
+                  // retry is adopted (line ~11218), so the recovery artifact reaches the
+                  // selector only when the retry actually replaces the primary output.
+                  if (_retryParSelect.selected && _retryParSelect.selected.trim().length >= 50) {
+                    appendArtifact(_retryArtifactGraph, {
+                      producer: "recovery",
+                      content: _retryParSelect.selected,
+                      status: "produced",
+                      reason: "par_gate_retry_candidate_selected",
+                      planId: "par_quality_gate_retry",
+                    });
+                  }
                 }
               }
             }

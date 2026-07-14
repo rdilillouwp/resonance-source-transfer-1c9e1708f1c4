@@ -262,4 +262,25 @@ describe("selectCanonicalAnswer — Task #2385", () => {
     expect(sharpeningRejected!.reason).toBe("lower_policy_rank");
   });
 
+  // T9: Selected content is returned byte-for-byte unchanged — proves the
+  // selector does not modify answer content (no downstream mutation invariant).
+  it("T9: selected content is returned exactly as submitted — no modification", () => {
+    const graph = createArtifactGraph(200);
+    const exactContent = "Exact content \u2014 must be returned byte-for-byte by the selector without any modification whatsoever.";
+    const id = appendArtifact(graph, {
+      producer: "synthesis",
+      content: exactContent,
+      status: "produced",
+      planId: "plan-200",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY);
+
+    expect(result).not.toBeNull();
+    expect(result!.artifactId).toBe(id);
+    // Content identity check — selector must return the exact same string reference / value.
+    expect(result!.content).toBe(exactContent);
+    expect(result!.content.length).toBe(exactContent.length);
+  });
+
 });
