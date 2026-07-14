@@ -2183,6 +2183,37 @@ function _resolveFinalPublicAnswerImpl(
       candidatesEvaluated,
       candidatesRejected,
     };
+    // Task #2388 — Submit the FAR-selected final body to the artifact graph.
+    // Synthesis, decision-output, and verified-phase paths pre-select their
+    // winner internally via returnDelivered but never submitted it, causing
+    // selectCanonicalAnswer() in persistTerminalOutcome to find no eligible
+    // artifact and emit SELECTOR_NULL_ON_SUBSTANTIVE_SESSION.  Submitting
+    // here closes the graph-coverage gap for every path that flows through
+    // returnDelivered.  advisory_recovery is excluded — it is already handled
+    // by the post-impl submission block (lines 1050-1063).
+    if (params.artifactGraph != null && text.trim().length >= 50) {
+      if (
+        source === "canonical_synthesized_output" ||
+        source === "plain_text_synthesized_output" ||
+        source === "validated_public_decision_output"
+      ) {
+        appendArtifact(params.artifactGraph, {
+          producer: "synthesis",
+          content: text,
+          status: "produced",
+          reason: `far_selected:${source}`,
+          planId: "resolver_submission",
+        });
+      } else if (source === "verified_phase_output") {
+        appendArtifact(params.artifactGraph, {
+          producer: "phase_output",
+          content: text,
+          status: "produced",
+          reason: "far_selected:verified_phase_output",
+          planId: "resolver_submission",
+        });
+      }
+    }
     return attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput });
   }
 

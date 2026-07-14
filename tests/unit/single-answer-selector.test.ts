@@ -333,6 +333,80 @@ describe("selectCanonicalAnswer — Task #2385", () => {
     expect(synthesisRejected!.reason).toBe("lower_policy_rank");
   });
 
+  // T12: FAR synthesis path — FAR submits "synthesis:produced" for a
+  // canonical_synthesized_output winner; selector resolves to it, closing
+  // the SELECTOR_NULL_ON_SUBSTANTIVE_SESSION graph-coverage gap.
+  //
+  // Simulates the Task #2388 fix: when returnDelivered fires with a synthesis
+  // source and an artifactGraph present, FAR appends the final body as
+  // "synthesis:produced".  The selector must find and return it.
+  it("T12: FAR synthesis submission (canonical_synthesized_output path) → selector resolves non-null", () => {
+    const graph = createArtifactGraph(400);
+
+    // Simulate the FAS-submitted foqg_rejected synthesis (no eligible artifact before FAR runs).
+    appendArtifact(graph, {
+      producer: "synthesis",
+      content: "F".repeat(300),
+      status: "foqg_rejected",
+      reason: "primary_quality_gate_failed",
+      planId: "plan-fas-400",
+    });
+
+    // Simulate what FAR's returnDelivered now does for canonical_synthesized_output.
+    const farBody = "G".repeat(250);
+    const farArtifactId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: farBody,
+      status: "produced",
+      reason: "far_selected:canonical_synthesized_output",
+      planId: "resolver_submission",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 400);
+
+    // Selector must find the FAR-submitted artifact (only eligible "produced" one).
+    expect(result).not.toBeNull();
+    expect(result!.artifactId).toBe(farArtifactId);
+    expect(result!.content).toBe(farBody);
+    expect(result!.selectionReason).toBe("only_viable_candidate");
+
+    // The foqg_rejected artifact must be in the reject list.
+    const foqgEntry = result!.rejectedCandidates.find(r => r.reason.startsWith("ineligible_status:foqg_rejected"));
+    expect(foqgEntry).toBeDefined();
+  });
+
+  // T13: FAR verified-phase path — FAR submits "phase_output:produced" for a
+  // verified_phase_output winner (synthesizedOutput was empty/canned so no
+  // "produced" synthesis artifact exists).  Selector must pick the phase artifact.
+  //
+  // Simulates the Task #2388 fix for the verified_phase_output path: previously
+  // no "produced" artifact was in the graph → SELECTOR_NULL fired.
+  it("T13: FAR verified-phase submission (verified_phase_output path) → selector resolves non-null", () => {
+    const graph = createArtifactGraph(401);
+
+    // Empty graph mirrors what happens when synthesizedOutput is absent/canned:
+    // FAS submitted nothing with "produced" status.
+
+    // Simulate what FAR's returnDelivered now does for verified_phase_output.
+    const phaseBody = "H".repeat(400);
+    const phaseArtifactId = appendArtifact(graph, {
+      producer: "phase_output",
+      content: phaseBody,
+      status: "produced",
+      reason: "far_selected:verified_phase_output",
+      planId: "resolver_submission",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 401);
+
+    // Selector must find the FAR-submitted phase artifact.
+    expect(result).not.toBeNull();
+    expect(result!.artifactId).toBe(phaseArtifactId);
+    expect(result!.content).toBe(phaseBody);
+    expect(result!.selectionReason).toBe("only_viable_candidate");
+    expect(result!.rejectedCandidates).toHaveLength(0);
+  });
+
   // T11: Post-selector sanitizers are non-semantic on clean advisory content.
   // Proves the semantic-preservation contract: for content that contains no
   // BLOCK_* safety markers and no "inferred estimate:" labels, both
