@@ -9891,7 +9891,7 @@ async function applyFinalIntentGuard(
           content: sharpening.output,
           status: "produced",
           parentArtifactId: _sharpeningParent?.artifactId,
-          planId: "untracked",
+          planId: String(sessionId ?? "untracked"),
         });
       }
       _completeStep(sessionId ?? null, "language_sharpening");

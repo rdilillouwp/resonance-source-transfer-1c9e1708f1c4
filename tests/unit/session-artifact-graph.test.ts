@@ -215,6 +215,102 @@ describe("Session Artifact Graph — Task #2384", () => {
     expect(result).toBeNull();
   });
 
+  // T9: Held-output flow — simulates the crossPhaseHeldOutputMessage write-site pattern.
+  // Verifies that getArtifactsByStatus("held") returns the same content that
+  // crossPhaseHeldOutputMessage would have carried, confirming structural equivalence.
+  it("T9: held-output artifact is structural replacement for crossPhaseHeldOutputMessage", () => {
+    const graph = createArtifactGraph(77);
+    const SESSION_ID = 77;
+
+    // Simulate synthesis producing output (would come from FAS via withArtifactGraphTracking).
+    const synthId = appendArtifact(graph, {
+      sessionId: SESSION_ID,
+      producer: "synthesis",
+      content: "Primary synthesis body — ready for delivery",
+      status: "produced",
+      planId: String(SESSION_ID),
+    });
+
+    // Simulate the cross-phase referee deciding to withhold: the held message text
+    // is what would be stored in crossPhaseHeldOutputMessage in phase-controller.ts.
+    const heldMessage = "Your request cannot be delivered because of a cross-phase contradiction (R1_RULE, R2_RULE).";
+    appendArtifact(graph, {
+      sessionId: SESSION_ID,
+      producer: "synthesis",
+      content: heldMessage,
+      status: "held",
+      reason: "R1_RULE, R2_RULE",
+      planId: String(SESSION_ID),
+    });
+
+    // Verify: getArtifactsByStatus("held") is the canonical replacement read.
+    const heldArtifacts = getArtifactsByStatus(graph, "held");
+    expect(heldArtifacts).toHaveLength(1);
+    expect(heldArtifacts[0].content).toBe(heldMessage);
+    expect(heldArtifacts[0].reason).toBe("R1_RULE, R2_RULE");
+    expect(heldArtifacts[0].producer).toBe("synthesis");
+
+    // The primary synthesis artifact should still be "produced" — held is a separate node.
+    expect(getArtifactsByStatus(graph, "produced")).toHaveLength(1);
+    expect(getArtifactsByStatus(graph, "produced")[0].artifactId).toBe(synthId);
+  });
+
+  // T10: FOQG rejection + recovery lineage — simulates the foqgRejectedSynthesisForRecovery
+  // write-site pattern. Verifies multi-step flow: synthesis → foqg_rejected → recovery,
+  // with parentArtifactId linking the recovery artifact to the rejected ancestor.
+  it("T10: foqg_rejected → recovery lineage is structural replacement for foqgRejectedSynthesisForRecovery", () => {
+    const graph = createArtifactGraph(88);
+    const SESSION_ID = 88;
+
+    // Step 1: synthesis produces output.
+    const initialSynthId = appendArtifact(graph, {
+      sessionId: SESSION_ID,
+      producer: "synthesis",
+      content: "Initial synthesis body that failed the FOQG quality gate",
+      status: "produced",
+      planId: String(SESSION_ID),
+    });
+
+    // Step 2: FOQG delivery gate rejects the synthesis.
+    // This mirrors the _foqgRejectedSynthCandidate write-site in phase-controller.ts.
+    updateArtifactStatus(graph, initialSynthId, "foqg_rejected", "foqg_delivery_exclusion");
+
+    // Confirm rejection is visible — this is what foqgRejectedSynthesisForRecovery carried.
+    const rejectedArtifacts = getArtifactsByStatus(graph, "foqg_rejected");
+    expect(rejectedArtifacts).toHaveLength(1);
+    expect(rejectedArtifacts[0].content).toBe("Initial synthesis body that failed the FOQG quality gate");
+    expect(rejectedArtifacts[0].reason).toBe("foqg_delivery_exclusion");
+
+    // Step 3: recovery run produces a new artifact linked to the rejected ancestor.
+    const recoveredContent = "Recovery synthesis body produced after FOQG rejection";
+    const recoveryId = appendArtifact(graph, {
+      sessionId: SESSION_ID,
+      producer: "recovery",
+      content: recoveredContent,
+      status: "produced",
+      parentArtifactId: initialSynthId,
+      planId: String(SESSION_ID),
+    });
+
+    // Recovery artifact must link back to the rejected ancestor.
+    const recovery = getArtifactById(graph, recoveryId);
+    expect(recovery).not.toBeNull();
+    expect(recovery!.parentArtifactId).toBe(initialSynthId);
+    expect(recovery!.producer).toBe("recovery");
+    expect(recovery!.content).toBe(recoveredContent);
+
+    // Lineage chain: foqg_rejected root → recovery leaf, ordered root-first.
+    const lineage = getArtifactLineage(graph, recoveryId);
+    expect(lineage).toHaveLength(2);
+    expect(lineage[0].artifactId).toBe(initialSynthId);
+    expect(lineage[0].status).toBe("foqg_rejected");
+    expect(lineage[1].artifactId).toBe(recoveryId);
+    expect(lineage[1].status).toBe("produced");
+
+    // Original rejected artifact content is still readable via lineage — no data loss.
+    expect(lineage[0].content).toBe("Initial synthesis body that failed the FOQG quality gate");
+  });
+
   // T8: Cycle safety — getArtifactLineage guards against circular parentArtifactId refs.
   it("T8: getArtifactLineage is cycle-safe", () => {
     const graph = createArtifactGraph(99);

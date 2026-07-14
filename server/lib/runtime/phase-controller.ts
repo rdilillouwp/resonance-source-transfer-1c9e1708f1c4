@@ -31,7 +31,8 @@ import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-fa
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
-import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection, AdversarialInputAssessment, AdversarialCategory, PlannedPhase, SessionExecutionPlan } from "./types";
+import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection, AdversarialInputAssessment, AdversarialCategory, PlannedPhase, SessionExecutionPlan, ArtifactGraph } from "./types";
+import { appendArtifact } from "./artifact-graph";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
@@ -1047,6 +1048,10 @@ export async function finalizeSession(
   // of whether synthesis ran.
   let _synthDriftResult: import("./governing-state-drift").GoverningStateDriftResult | null = null;
   let _driftMeta: Record<string, unknown> | null = null;
+  // Task #2384 — artifact graph captured from synthesis so post-synthesis write
+  // sites (cross-phase held output, FOQG-rejected candidate) can append
+  // artifacts without threading the graph through every call-site parameter.
+  let _pc2384ArtifactGraph: ArtifactGraph | null = null;
 
   // Task #1026 — universal tier-evidence capture so every finalized run
   // emits a `runtime_attribution_records` row when the flag is ON,
@@ -4348,6 +4353,11 @@ Return ONLY the question text, nothing else.`,
         // the canonical write, this stamp ensures it survives any persist-gate branch.
         ...(synthResult.artifactGraph ? { artifactGraph: synthResult.artifactGraph } : {}),
       };
+      // Task #2384 — capture graph reference for post-synthesis write sites.
+      // Assigned here (inside the synthesis block where synthResult is in scope)
+      // into the outer-scope variable so the held-output and FOQG-rejected
+      // branches below can append artifacts without a separate DB read.
+      _pc2384ArtifactGraph = (synthResult.artifactGraph as ArtifactGraph | undefined) ?? null;
       await patchAdaptiveIntelligence(sessionId, _synthStampPayload).catch(async (stampErr: unknown) => {
         const stampErrMsg = stampErr instanceof Error ? stampErr.message : String(stampErr);
         console.warn(
@@ -5889,6 +5899,21 @@ Return ONLY the question text, nothing else.`,
       // delivery-gate-failed branch to render as the user-visible payload.
       const heldStr = refereeMod.renderHeldOutputMessage(refereeOutcome);
       crossPhaseHeldOutputMessage = heldStr;
+      // Task #2384 — mirror held output to the artifact graph so
+      // getArtifactsByStatus("held") is the canonical replacement for
+      // reading crossPhaseHeldOutputMessage from adaptive_intelligence.
+      if (_pc2384ArtifactGraph && heldStr.length > 0) {
+        appendArtifact(_pc2384ArtifactGraph, {
+          sessionId,
+          producer: "synthesis",
+          content: heldStr,
+          status: "held",
+          reason: refereeOutcome.action.kind === "withhold"
+            ? refereeOutcome.action.blockingVerdicts.map(v => v.ruleId).join(", ")
+            : undefined,
+          planId: String(sessionId),
+        });
+      }
       const ruleIds = refereeOutcome.action.kind === "withhold"
         ? refereeOutcome.action.blockingVerdicts.map(v => v.ruleId).join(", ")
         : refereeOutcome.firings.filter(f => f.disposition === "escalated").map(f => f.ruleId).join(", ");
@@ -6614,6 +6639,19 @@ Return ONLY the question text, nothing else.`,
       if (detectAdversarialContent(raw).detected || checkHasFalseAuthority(raw)) return null;
       return buildFoqgRejectedCandidate(raw, "foqg_delivery_exclusion");
     })();
+    // Task #2384 — mirror FOQG-rejected synthesis to the artifact graph so
+    // getArtifactsByStatus("foqg_rejected") is the canonical replacement for
+    // reading foqgRejectedSynthesisForRecovery from adaptive_intelligence.
+    if (_foqgRejectedSynthCandidate?.text && _pc2384ArtifactGraph) {
+      appendArtifact(_pc2384ArtifactGraph, {
+        sessionId,
+        producer: "synthesis",
+        content: _foqgRejectedSynthCandidate.text,
+        status: "foqg_rejected",
+        reason: "foqg_delivery_exclusion",
+        planId: String(sessionId),
+      });
+    }
     // gateFailResolved is built AFTER the atomic decision so the delivered
     // final-public-answer can never be the advisory payload while the
     // publication-state row says "withheld". Either both happen or neither.
