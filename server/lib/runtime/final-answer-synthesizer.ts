@@ -99,6 +99,8 @@ import {
   renderAdvisoryObligations,
   type AdvisoryPromptObligations,
 } from "./advisory/prompt-obligation-extractor";
+import type { QuantitativeGroundingArtifact } from "./types";
+import { formatQuantitativeGroundingContext as _formatQGContext2377 } from "./quantitative-grounding-engine";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -235,6 +237,13 @@ export interface SynthesisInput {
    * sessions — no obligation block is injected in that case.
    */
   advisoryPromptObligations?: AdvisoryPromptObligations | null;
+  /**
+   * Task #2377 — Quantitative grounding artifact produced by the QG engine before
+   * synthesis. When non-null, synthesis must cite calculations by label and ground
+   * quantitative claims in the artifact. Null/absent means no QG phase ran
+   * (level=none) and synthesis behavior is unchanged.
+   */
+  quantitativeGroundingArtifact?: QuantitativeGroundingArtifact | null;
 }
 
 /**
@@ -3413,6 +3422,7 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `${buildSupportingEvidenceBlock(_activeAss1576)}${structuralHintsBlock}`
     : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
 
+  const _qgBlock2377 = _buildQGContextBlock2377(input.quantitativeGroundingArtifact);
   return `${documentStructureAnchor}${_assGoverningPreamble1576}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -3432,7 +3442,7 @@ ${_contentSection1576}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
-${interactionBlock}
+${interactionBlock}${_qgBlock2377 ? "\n\n" + _qgBlock2377 + "\n" : ""}
 CONSTRAINT DOMINANCE LOCK (MANDATORY — ALL 8 RULES):
 
 RULE 1 — CONSTRAINT EXTRACTION:
@@ -12223,4 +12233,15 @@ export async function synthesizeRecoveryScenario(params: {
     console.error(`[RECOVERY-SCENARIO-B] Synthesis failed for "${scenarioBOption}": ${msg}`);
     return `[Scenario B synthesis for "${scenarioBOption}" failed: ${msg}. Resubmit to retry.]`;
   }
+}
+
+// Task #2377 — QG context block builder for buildSynthesisPrompt injection.
+// Declared as a function declaration (not arrow) so it is hoisted and callable
+// from buildSynthesisPrompt earlier in the file. Returns an empty string when
+// no artifact is present or when the artifact level is "none".
+function _buildQGContextBlock2377(
+  artifact: QuantitativeGroundingArtifact | null | undefined,
+): string {
+  if (!artifact || artifact.level === "none") return "";
+  return _formatQGContext2377(artifact);
 }

@@ -10,7 +10,7 @@
  */
 
 import { createHash, randomUUID } from "crypto";
-import type { SessionExecutionPlan, PlannedPhase, RoutePolicy } from "./types";
+import type { SessionExecutionPlan, PlannedPhase, RoutePolicy, QuantitativeGroundingPlan } from "./types";
 
 // ── Internal helpers ────────────────────────────────────────────────────────
 
@@ -37,9 +37,19 @@ function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string 
     phaseRoute: plan.phaseRoute,
     routePolicy: plan.routePolicy,
     createdAt: plan.createdAt,
+    quantitativeGroundingLevel: plan.quantitativeGrounding?.level ?? "none",
+    quantitativeGroundingDomain: plan.quantitativeGrounding?.domain ?? "general",
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
+
+const _DEFAULT_QG_PLAN: QuantitativeGroundingPlan = Object.freeze({
+  level: "none" as const,
+  domain: "general" as const,
+  evidenceMode: "best_effort" as const,
+  detectedFactNames: Object.freeze([]) as readonly string[] as string[],
+  missingInputs: Object.freeze([]) as readonly string[] as string[],
+});
 
 // ── Public API ───────────────────────────────────────────────────────────────
 
@@ -60,6 +70,8 @@ export function buildAndSealExecutionPlan(args: {
   domainSubtype?: string | null;
   phaseRoute?: readonly string[];
   phaseEligibility?: readonly PlannedPhase[];
+  /** Task #2377: Optional planning-time QG classification. Defaults to level:none when absent. */
+  quantitativeGrounding?: QuantitativeGroundingPlan | null;
 }): SessionExecutionPlan {
   const now = new Date().toISOString();
   const isDecision = args.isDecisionRoute;
@@ -86,6 +98,7 @@ export function buildAndSealExecutionPlan(args: {
     routePolicy: Object.freeze(routePolicy),
     createdAt: now,
     sealedAt: now,
+    quantitativeGrounding: args.quantitativeGrounding ?? _DEFAULT_QG_PLAN,
   };
 
   const plan: SessionExecutionPlan = Object.freeze({

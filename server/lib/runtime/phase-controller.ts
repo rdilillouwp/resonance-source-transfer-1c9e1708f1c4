@@ -3541,6 +3541,45 @@ Return ONLY the question text, nothing else.`,
         }
       }
 
+      // Task #2377 — Quantitative Grounding Phase (pre-synthesis).
+      // Runs before the synthesis ladder when the prompt has a material quantitative
+      // dependency. Produces a QuantitativeGroundingArtifact that synthesis must cite
+      // rather than re-perform arithmetic. Non-fatal: any exception leaves
+      // _qgArtifact2377 null and synthesis proceeds unchanged.
+      let _qgArtifact2377: import("./types").QuantitativeGroundingArtifact | null = null;
+      try {
+        const {
+          classifyQuantitativeGrounding: _classifyQG2377,
+          runQuantitativeGroundingPhase: _runQG2377,
+        } = await import("./quantitative-grounding-engine");
+        const _qgPlan2377 = _classifyQG2377(synthOriginalInput);
+        if (_qgPlan2377.level !== "none") {
+          _qgArtifact2377 = _runQG2377({ prompt: synthOriginalInput, plan: _qgPlan2377 });
+          storage.createAuditLog({
+            sessionId,
+            action: "quantitative_grounding_phase_completed",
+            details: {
+              level: _qgPlan2377.level,
+              domain: _qgPlan2377.domain,
+              factCount: _qgArtifact2377.facts.length,
+              scenarioCount: _qgArtifact2377.scenarios.length,
+              calculationCount: _qgArtifact2377.calculations.length,
+              inputCompleteness: _qgArtifact2377.inputCompleteness,
+            },
+          }).catch((e: unknown) =>
+            console.warn(
+              `[QG] quantitative_grounding audit log failed for session ${sessionId}:`,
+              e instanceof Error ? e.message : String(e),
+            ),
+          );
+        }
+      } catch (_qgErr2377: unknown) {
+        console.warn(
+          `[QG][2377] Session ${sessionId}: quantitative grounding phase failed (non-fatal):`,
+          _qgErr2377 instanceof Error ? _qgErr2377.message : String(_qgErr2377),
+        );
+      }
+
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       // synthesis_started is emitted immediately so the watchdog attributes this stage correctly
@@ -3853,9 +3892,29 @@ Return ONLY the question text, nothing else.`,
           hasSourceDocument: _synthHasSourceDocument,
           // P3: psych hypothesis context for PAR sessions.
           psychHypothesisContext: _psychHypCtx2046,
+          quantitativeGroundingArtifact: _qgArtifact2377,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
+        // Task #2377 — Quantitative claim enforcement gate (deterministic, non-fatal).
+        if (_qgArtifact2377 && synthResult?.synthesizedOutput) {
+          try {
+            const { enforceQuantitativeClaimGate: _claimGate2377 } =
+              await import("./quantitative-claim-gate");
+            const _corrected2377 = _claimGate2377(
+              synthResult.synthesizedOutput,
+              _qgArtifact2377,
+            );
+            if (_corrected2377 !== synthResult.synthesizedOutput) {
+              synthResult = { ...synthResult, synthesizedOutput: _corrected2377 };
+            }
+          } catch (_cgErr2377: unknown) {
+            console.warn(
+              `[QG][2377] Session ${sessionId}: claim gate failed (non-fatal):`,
+              _cgErr2377 instanceof Error ? _cgErr2377.message : String(_cgErr2377),
+            );
+          }
+        }
 
         // AUDIT-APPROVED (scope-creep remediation, Jun 2026): For decision_ethics_tradeoff
         // sessions, the synthesis LLM occasionally produces a canned "no usable answer" envelope
@@ -3903,10 +3962,30 @@ Return ONLY the question text, nothing else.`,
                 hasSourceDocument: _synthHasSourceDocument,
                 // P3: psych hypothesis context threaded to retry path.
                 psychHypothesisContext: _psychHypCtx2046,
+                quantitativeGroundingArtifact: _qgArtifact2377,
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 synthResult = _retryCollected1968.result;
                 synthProviderReceipts = _retryCollected1968.providerReceipts;
+                // Task #2377 — Claim gate on canned-envelope retry result.
+                if (_qgArtifact2377 && synthResult?.synthesizedOutput) {
+                  try {
+                    const { enforceQuantitativeClaimGate: _claimGateRetry2377 } =
+                      await import("./quantitative-claim-gate");
+                    const _correctedRetry2377 = _claimGateRetry2377(
+                      synthResult.synthesizedOutput,
+                      _qgArtifact2377,
+                    );
+                    if (_correctedRetry2377 !== synthResult.synthesizedOutput) {
+                      synthResult = { ...synthResult, synthesizedOutput: _correctedRetry2377 };
+                    }
+                  } catch (_cgErrRetry2377: unknown) {
+                    console.warn(
+                      `[QG][2377] Session ${sessionId}: retry claim gate failed (non-fatal):`,
+                      _cgErrRetry2377 instanceof Error ? _cgErrRetry2377.message : String(_cgErrRetry2377),
+                    );
+                  }
+                }
                 console.log(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry succeeded for ${synthLockedRouteFamily} (Task #1968/#2157)`);
               }
             }

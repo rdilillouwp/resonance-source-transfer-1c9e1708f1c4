@@ -476,4 +476,96 @@ export interface SessionExecutionPlan {
   sealedAt: string;
   /** SHA-256 hex digest of canonical plan content for integrity verification. */
   planHash: string;
+  /**
+   * Task #2377 — Planning-time quantitative grounding classification.
+   * Sealed into the plan at route-lock; consumed by phase-controller.ts to
+   * decide whether to run the QG phase before synthesis.
+   */
+  quantitativeGrounding: QuantitativeGroundingPlan;
+}
+
+// ── Task #2377 — Quantitative Grounding Engine types ─────────────────────────
+
+export type QuantitativeGroundingLevel =
+  | "none"
+  | "simple_calculation"
+  | "structured_model";
+
+export type QuantitativeGroundingDomain =
+  | "financial"
+  | "time_capacity"
+  | "risk_probability"
+  | "business"
+  | "health_numeric"
+  | "general";
+
+export type QuantitativeEvidenceMode = "best_effort" | "enriched";
+
+export type QuantitativeInputCompleteness =
+  | "sufficient_for_direct_calculation"
+  | "sufficient_for_scenario_model"
+  | "insufficient_for_quantitative_claim";
+
+/** A numeric fact extracted from the user prompt or derived from other facts. */
+export interface QuantitativeFact {
+  name: string;
+  value: number;
+  unit?: string;
+  source: "user" | "derived" | "assumption";
+  promptLocation?: string;
+}
+
+/** A transparent bounded assumption used when prompt facts are incomplete. */
+export interface QuantitativeAssumption {
+  name: string;
+  value: number;
+  unit?: string;
+  reason: string;
+  sensitivity: "low" | "medium" | "high";
+}
+
+/** A named calculation with inputs, formula, and result. */
+export interface QuantitativeCalculation {
+  label: string;
+  formula: string;
+  inputs: Record<string, number>;
+  result: number;
+  unit?: string;
+}
+
+/** A named scenario covering a distinct assumption-set and its outputs. */
+export interface QuantitativeScenario {
+  name: string;
+  assumptions: string[];
+  outputs: Record<string, number>;
+}
+
+/** A go/no-go threshold derived from the grounding calculations. */
+export interface QuantitativeThreshold {
+  condition: string;
+  interpretation: string;
+}
+
+/** Full artifact produced by the Quantitative Grounding Engine before synthesis. */
+export interface QuantitativeGroundingArtifact {
+  level: QuantitativeGroundingLevel;
+  domain: QuantitativeGroundingDomain;
+  evidenceMode: QuantitativeEvidenceMode;
+  facts: QuantitativeFact[];
+  assumptions: QuantitativeAssumption[];
+  calculations: QuantitativeCalculation[];
+  scenarios: QuantitativeScenario[];
+  thresholds: QuantitativeThreshold[];
+  missingInputs: string[];
+  limitations: string[];
+  inputCompleteness: QuantitativeInputCompleteness;
+}
+
+/** Planning-time classification of quantitative grounding need, sealed into SessionExecutionPlan. */
+export interface QuantitativeGroundingPlan {
+  level: QuantitativeGroundingLevel;
+  domain: QuantitativeGroundingDomain;
+  evidenceMode: QuantitativeEvidenceMode;
+  detectedFactNames: string[];
+  missingInputs: string[];
 }

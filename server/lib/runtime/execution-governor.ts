@@ -2343,3 +2343,6 @@ export function maybeAdaptiveRoutingProfile(
 // Consumers import plan helpers from here so they don't need to know about
 // session-execution-plan.ts directly.
 export { buildAndSealExecutionPlan, validateExecutionPlanHash, createLegacyExecutionPlanAdapter } from "./session-execution-plan";
+// Task #2377 — planning-time classifier re-exported so phase-controller and
+// routes.ts both import from a single known location (execution-governor.ts).
+export { classifyQuantitativeGrounding } from "./quantitative-grounding-engine";
