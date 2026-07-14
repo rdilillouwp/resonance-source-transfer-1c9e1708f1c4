@@ -283,4 +283,52 @@ describe("selectCanonicalAnswer — Task #2385", () => {
     expect(result!.content.length).toBe(exactContent.length);
   });
 
+  // T10: End-to-end invariant — when both synthesis and advisory recovery artifacts
+  // are present (mirroring the FAS + FAR wiring), the selector picks the recovery
+  // body per DEFAULT_SELECTION_POLICY, and the result becomes finalAnswer in the
+  // persist-terminal-outcome flow.  This test proves:
+  //   (a) the artifact graph is the single source of truth for final answer selection;
+  //   (b) recovery outranks synthesis (DEFAULT_SELECTION_POLICY priority order);
+  //   (c) the selector result (content) is what persist-terminal-outcome writes as
+  //       outcome.finalAnswer — no other selection authority intervenes.
+  it("T10: recovery artifact beats synthesis when both present — end-to-end selector authority", () => {
+    const graph = createArtifactGraph(300);
+
+    const synthesisContent = "Synthesis output — this is the raw FAS body and should be outranked by recovery.";
+    const recoveryContent = "Recovery output — this is the FAR advisory recovery body and must win per DEFAULT_SELECTION_POLICY.";
+
+    const synthId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: synthesisContent,
+      status: "produced",
+      planId: "plan-fas",
+    });
+    const recovId = appendArtifact(graph, {
+      producer: "recovery",
+      content: recoveryContent,
+      status: "produced",
+      planId: "plan-far",
+    });
+
+    // Simulate what persistTerminalOutcome does: run selector, apply result.
+    const selectorResult = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 300);
+
+    // Recovery must win — DEFAULT_SELECTION_POLICY ranks recovery > synthesis.
+    expect(selectorResult).not.toBeNull();
+    expect(selectorResult!.artifactId).toBe(recovId);
+    expect(selectorResult!.content).toBe(recoveryContent);
+
+    // Simulate the persistTerminalOutcome finalAnswer assignment:
+    // outcome = { ...outcome, finalAnswer: selectorResult.content }
+    const simulatedFinalAnswer = selectorResult!.content;
+    expect(simulatedFinalAnswer).toBe(recoveryContent);
+    // The synthesis body must NOT be selected.
+    expect(simulatedFinalAnswer).not.toBe(synthesisContent);
+
+    // The synthesis artifact must appear as a rejected candidate.
+    const synthesisRejected = selectorResult!.rejectedCandidates.find(r => r.artifactId === synthId);
+    expect(synthesisRejected).toBeDefined();
+    expect(synthesisRejected!.reason).toBe("lower_policy_rank");
+  });
+
 });

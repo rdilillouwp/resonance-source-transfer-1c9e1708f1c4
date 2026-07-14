@@ -5603,6 +5603,9 @@ Return ONLY the question text, nothing else.`,
             | null
             | undefined) ?? null,
           synthesisFailureDetail: (preAdesAI.synthesisFailureDetail as string | null | undefined) ?? null,
+          // Task #2385 — thread the artifact graph so FAR can submit advisory
+          // recovery candidates for canonical selection in persistTerminalOutcome.
+          artifactGraph: _pc2384ArtifactGraph,
         });
         // Task #2322 — route this discard through the canonical block-reason
         // contract. ADES enforcement already decided (above) that
@@ -6761,6 +6764,9 @@ Return ONLY the question text, nothing else.`,
           // Task #2384 replacement read: foqg_rejected content sourced from artifact graph.
           foqgRejectedSynthesisForRecovery: (_pc2384ArtifactGraph ? getArtifactsByStatus(_pc2384ArtifactGraph, "foqg_rejected")[0]?.content ?? null : null) ?? _foqgRejectedSynthCandidate?.text ?? null,
           synthesisCandidates: _foqgRejectedSynthCandidate ? [_foqgRejectedSynthCandidate] : [],
+          // Task #2385 — thread the artifact graph so FAR can submit advisory
+          // recovery candidates for canonical selection in persistTerminalOutcome.
+          artifactGraph: _pc2384ArtifactGraph,
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
@@ -7089,6 +7095,9 @@ Return ONLY the question text, nothing else.`,
       | null
       | undefined) ?? null,
     synthesisFailureDetail: (deliveryAI.synthesisFailureDetail as string | null | undefined) ?? null,
+    // Task #2385 — thread the artifact graph so FAR can submit advisory
+    // recovery candidates for canonical selection in persistTerminalOutcome.
+    artifactGraph: _pc2384ArtifactGraph,
   });
   const finalPublicAnswer = resolvedAnswer.finalPublicAnswer;
   const finalPublicAnswerSource = resolvedAnswer.finalPublicAnswerSource;

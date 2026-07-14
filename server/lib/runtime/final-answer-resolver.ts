@@ -1045,8 +1045,8 @@ export function resolveFinalPublicAnswer(
   // appendArtifactToCurrentGraph at synthesis time).  The resolver submits
   // only advisory recovery bodies it computed independently, making them
   // visible to selectCanonicalAnswer() in persistTerminalOutcome.
-  // DOWNSTREAM SWEEP: NO — phase-controller.ts (the only caller) will not pass
-  // artifactGraph until a future wiring task; this submission is inert until then.
+  // Wired: all three phase-controller.ts resolveFinalPublicAnswer call sites
+  // now pass _pc2384ArtifactGraph so this submission is active for all sessions.
   if (
     params.artifactGraph != null &&
     result.finalPublicAnswerClass === "user_final_answer" &&
