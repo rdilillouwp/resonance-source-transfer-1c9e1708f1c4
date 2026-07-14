@@ -4178,6 +4178,9 @@ Return ONLY the question text, nothing else.`,
         // are susceptible to the same stochastic synthesis refusal pattern on financial advisory
         // prompts (e.g., car-01). Retry ensures a substantive analysis is produced rather than
         // falling through to the advisory recovery template.
+        // Task #2393 — Track whether the retry slot is consumed by canned-envelope detection.
+        // If the slot is still available after canned-envelope check, coverage repair may use it.
+        let _cannedEnvelopeRetryUsed2393 = false;
         if (
           (synthLockedRouteFamily === "decision_ethics_tradeoff" ||
             synthLockedRouteFamily === "personal_advisory_reflection" ||
@@ -4195,6 +4198,7 @@ Return ONLY the question text, nothing else.`,
                 reason: "canned_envelope_detected",
                 totalRetries: 1,
               }));
+              _cannedEnvelopeRetryUsed2393 = true;
               const _retryCollected1968 = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
                 originalUserInput: _1701SynthInput,
                 phaseOutputs: synthPhaseOutputsWithDiscard,
@@ -4275,6 +4279,187 @@ Return ONLY the question text, nothing else.`,
             }
           } catch (_cannedRetryErr1968: unknown) {
             console.warn(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry failed (non-fatal):`, _cannedRetryErr1968 instanceof Error ? _cannedRetryErr1968.message : String(_cannedRetryErr1968));
+          }
+        }
+
+        // Task #2393 — Semantic candidate coverage and stability.
+        // Runs after the canned-envelope retry block so _cannedEnvelopeRetryUsed2393
+        // accurately reflects whether the retry slot has already been consumed.
+        // When the current synthesis output fails to address the central dilemma
+        // (e.g., a generic answer wins without engaging the stated relationship
+        // distinction on rel-01), and a retry slot is available, this block
+        // triggers a deterministic coverage repair retry with a targeted directive.
+        // Fails open on both retry exhaustion and internal evaluator errors.
+        if (
+          synthResult?.synthesizedOutput &&
+          (synthLockedRouteFamily === "personal_advisory_reflection" ||
+            synthLockedRouteFamily === "decision_ethics_tradeoff" ||
+            synthLockedRouteFamily === "career_financial" ||
+            synthLockedRouteFamily === "business_strategic")
+        ) {
+          try {
+            const {
+              evaluatePromptCoverage: _evalCov2393,
+              buildCoverageDirective: _buildDir2393,
+            } = await import("./advisory/advisory-obligation-validator");
+            const { extractAdvisoryPromptObligations: _extractObl2393 } =
+              await import("./advisory/prompt-obligation-extractor");
+
+            const _rawInput2393 = (synthOriginalInput as string | undefined) ?? "";
+            const _obligations2393 =
+              _rawInput2393.length > 0
+                ? _extractObl2393(_rawInput2393, synthLockedRouteFamily ?? "")
+                : null;
+
+            if (_obligations2393 && _obligations2393.requiredDistinctions.length > 0) {
+              const _cov2393 = _evalCov2393(
+                synthResult.synthesizedOutput,
+                _obligations2393,
+              );
+
+              if (!_cov2393.explicitQuestionAnswered || !_cov2393.centralDilemmaAddressed) {
+                console.warn(
+                  JSON.stringify({
+                    event: "coverage_gap_detected",
+                    sessionId,
+                    lockedRouteFamily: synthLockedRouteFamily,
+                    explicitQuestionAnswered: _cov2393.explicitQuestionAnswered,
+                    centralDilemmaAddressed: _cov2393.centralDilemmaAddressed,
+                    unresolvedFacts: _cov2393.unresolvedFacts,
+                  }),
+                );
+
+                if (!_cannedEnvelopeRetryUsed2393) {
+                  // Retry slot available — attempt coverage repair.
+                  // The directive is injected via gateFailureHint (DET prompt
+                  // builder) and via a prepended required-distinction entry
+                  // (PAR obligation renderer), so both route families receive it.
+                  _cannedEnvelopeRetryUsed2393 = true;
+                  const _directive2393 = _buildDir2393(_cov2393, _obligations2393);
+                  const _repairDistinction2393 =
+                    `COVERAGE REPAIR REQUIRED: ${_obligations2393.requiredDistinctions[0]}. ` +
+                    "Your previous answer did not distinguish these as separate decisions.";
+                  const _repairObligations2393 = {
+                    ..._obligations2393,
+                    requiredDistinctions: [
+                      _repairDistinction2393,
+                      ..._obligations2393.requiredDistinctions,
+                    ],
+                  };
+
+                  try {
+                    const _repairCollected2393 = await withSynthesisReceiptCollection(() =>
+                      synthesizeFinalAnswer({
+                        originalUserInput: _1701SynthInput,
+                        phaseOutputs: synthPhaseOutputsWithDiscard,
+                        standardOutput: synthStandard,
+                        routeProfile: synthRouteProfile,
+                        mergedCapabilityDocument: _mergedCapDoc2215 ?? undefined,
+                        lockedRouteFamily: synthLockedRouteFamily,
+                        authoritativeSynthesisState: _synthASSState,
+                        cognitiveMode: _1701CognitiveMode,
+                        integrityScore: 0,
+                        totalRetries: 2,
+                        completionStatus: "completed",
+                        phaseCount: synthPhaseRoute.length,
+                        interactionSignal,
+                        governorTier: synthGovernorTier,
+                        adesRecovery: synthAdesRecovery,
+                        outputStatus:
+                          (synthSession?.outputStatus as string | null) ?? null,
+                        sessionTerminalClass:
+                          (synthCurrentAI.terminalClass as string | null) ?? null,
+                        warmStartArtifacts: _t905WarmArtifacts,
+                        hasSourceDocument: _synthHasSourceDocument,
+                        psychHypothesisContext: _psychHypCtx2046,
+                        quantitativeGroundingArtifact: _qgArtifact2377,
+                        emotionalContext: _ecCtx2378,
+                        hasMemoryContext: _ecHasMem2378,
+                        _artifactPlanId:
+                          (
+                            synthCurrentAI.executionPlan as Record<
+                              string,
+                              unknown
+                            > | null
+                          )?.planId as string | undefined ?? String(sessionId),
+                        advisoryPromptObligations: _repairObligations2393,
+                        gateFailureHint: _directive2393,
+                      }),
+                    );
+
+                    if (_repairCollected2393.result?.synthesizedOutput) {
+                      const _repairedCov2393 = _evalCov2393(
+                        _repairCollected2393.result.synthesizedOutput,
+                        _obligations2393,
+                      );
+
+                      if (
+                        _repairedCov2393.explicitQuestionAnswered &&
+                        _repairedCov2393.centralDilemmaAddressed
+                      ) {
+                        // Repair passed — merge artifact graphs and promote result.
+                        const _priorGraph2393 = synthResult.artifactGraph;
+                        synthResult = _repairCollected2393.result;
+                        if (_priorGraph2393 && synthResult.artifactGraph) {
+                          synthResult.artifactGraph.artifacts.unshift(
+                            ..._priorGraph2393.artifacts,
+                          );
+                        }
+                        synthProviderReceipts = _repairCollected2393.providerReceipts;
+                        console.log(
+                          JSON.stringify({
+                            event: "coverage_repair_succeeded",
+                            sessionId,
+                            lockedRouteFamily: synthLockedRouteFamily,
+                          }),
+                        );
+                      } else {
+                        // Repair produced output but coverage still fails — fail open.
+                        console.warn(
+                          JSON.stringify({
+                            event: "coverage_repair_failed_open",
+                            sessionId,
+                            lockedRouteFamily: synthLockedRouteFamily,
+                            repairedExplicitQuestionAnswered:
+                              _repairedCov2393.explicitQuestionAnswered,
+                            repairedCentralDilemmaAddressed:
+                              _repairedCov2393.centralDilemmaAddressed,
+                          }),
+                        );
+                      }
+                    }
+                  } catch (_repairErr2393: unknown) {
+                    console.warn(
+                      `[COVERAGE][2393] Session ${sessionId}: repair retry failed (non-fatal):`,
+                      _repairErr2393 instanceof Error
+                        ? _repairErr2393.message
+                        : String(_repairErr2393),
+                    );
+                  }
+                } else {
+                  // Retry slot already consumed by canned-envelope retry — fail closed.
+                  synthResult = {
+                    ...synthResult,
+                    deliveryEligible: false,
+                    synthesisFailureReason: "coverage_gap_no_retry_slot",
+                  };
+                  console.warn(
+                    JSON.stringify({
+                      event: "coverage_gap_no_retry_slot",
+                      sessionId,
+                      lockedRouteFamily: synthLockedRouteFamily,
+                    }),
+                  );
+                }
+              }
+            }
+          } catch (_covErr2393: unknown) {
+            console.warn(
+              `[COVERAGE][2393] Session ${sessionId}: coverage check failed (non-fatal):`,
+              _covErr2393 instanceof Error
+                ? _covErr2393.message
+                : String(_covErr2393),
+            );
           }
         }
 

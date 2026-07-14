@@ -693,6 +693,37 @@ export function isSynthesisFailureClass(value: unknown): value is SynthesisFailu
 }
 
 /**
+ * Task #2393 — Semantic coverage record.
+ *
+ * Produced by `evaluatePromptCoverage` (advisory-obligation-validator.ts)
+ * for every synthesis candidate before selector entry. A candidate that
+ * fails `explicitQuestionAnswered` or `centralDilemmaAddressed` is routed
+ * to the coverage repair pass before submission, or marked with
+ * `deliveryEligible: false` when no repair slot remains.
+ */
+export interface PromptQuestionCoverage {
+  /** True when the candidate directly engages with the user's primary question. */
+  explicitQuestionAnswered: boolean;
+  /**
+   * True when the candidate addresses the central dilemma as a distinct
+   * issue — not just mentioning the topic generically. For prompts with
+   * required distinctions this means the answer names the specific
+   * distinguishing concepts, not treats them as a single process.
+   */
+  centralDilemmaAddressed: boolean;
+  /** Fact texts from materialFacts whose content was referenced in the candidate. */
+  keyFactsUsed: string[];
+  /** Fact texts from critical materialFacts that the candidate does not reference. */
+  unresolvedFacts: string[];
+  /** True when the candidate contains a recommendation or directional lean. */
+  recommendationPresent: boolean;
+  /** True when reasoning references specific facts, not just generic topic commentary. */
+  reasoningSpecificToFacts: boolean;
+  /** True when the candidate closes with a concrete actionable next step. */
+  concreteNextActionPresent: boolean;
+}
+
+/**
  * Task #1231 — `WITHHELD_MISSING_CORE_OUTPUT` attribution invariant.
  *
  * Every persisted record whose `publicationReasonCode` is

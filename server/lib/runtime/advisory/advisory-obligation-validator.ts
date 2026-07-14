@@ -9,6 +9,7 @@
 
 import type { AdvisoryPromptObligations, AdvisoryReasoningOperation } from "./prompt-obligation-extractor";
 import type { QuantitativeGroundingArtifact } from "../types";
+import type { PromptQuestionCoverage } from "@shared/synthesis-failure";
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -561,4 +562,191 @@ export function validateQGEArtifactConsumption(
   }
 
   return { pass: failureReasons.length === 0, failureReasons };
+}
+
+// ─── Task #2393 — Semantic Coverage Evaluator ─────────────────────────────────
+
+const _COVERAGE_STOPWORDS_2393 = new Set([
+  "the", "a", "an", "and", "or", "but", "if", "of", "to", "for", "on", "in",
+  "is", "it", "with", "as", "by", "at", "be", "are", "was", "were", "this",
+  "that", "from", "into", "than", "then", "there", "their", "they", "them",
+  "what", "when", "where", "which", "who", "how", "why", "you", "your",
+  "we", "our", "us", "my", "do", "does", "did", "should", "would", "could",
+  "can", "may", "have", "has", "had", "been", "about", "over", "such",
+  "some", "any", "not", "very", "much", "more", "less", "also", "only",
+  "just", "even", "still", "ever", "while", "before", "after",
+]);
+
+function _tokenizeCoverage2393(text: string): string[] {
+  const cleaned = text.toLowerCase().replace(/[^a-z0-9\s]/g, " ");
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const t of tokens) {
+    if (t.length < 4) continue;
+    if (_COVERAGE_STOPWORDS_2393.has(t)) continue;
+    if (seen.has(t)) continue;
+    seen.add(t);
+    out.push(t);
+  }
+  return out;
+}
+
+const _COVERAGE_RECOMMENDATION_RX_2393: RegExp[] = [
+  /\bi\s+(lean|recommend|suggest|advise)\b/i,
+  /\bi\s+would\s+(recommend|suggest|advise|encourage)\b/i,
+  /\byou\s+should\b/i,
+  /\bmy\s+recommendation\b/i,
+  /\bthe\s+best\s+(path|approach|step|option|course)\b/i,
+  /\b(strongly|highly)\s*recommend\b/i,
+  /\bconsider\s+(starting|beginning|taking|having|reaching)\b/i,
+];
+
+const _COVERAGE_ACTION_RX_2393: RegExp[] = [
+  /\bstart\s+(by|with)\b/i,
+  /\bfirst\s+step\b/i,
+  /\bthis\s+week\b/i,
+  /\breach\s+out\s+to\b/i,
+  /\bhave\s+a\s+(conversation|talk|discussion)\b/i,
+  /\bwrite\s+(down|a\s+letter)\b/i,
+  /\bschedule\s+a\b/i,
+  /\bnext\s+(step|action|move)\b/i,
+  /\bbegin\s+by\b/i,
+  /\btake\s+(a|the)\s+step\b/i,
+  /\b(today|now),?\s+(?:start|begin|try|consider)\b/i,
+];
+
+/**
+ * Deterministic semantic coverage evaluator — Task #2393.
+ *
+ * Checks whether a synthesis candidate addresses the user's explicit
+ * question and central dilemma using the obligations extracted by
+ * `extractAdvisoryPromptObligations`. No LLM calls.
+ *
+ * A candidate that fails `explicitQuestionAnswered` or
+ * `centralDilemmaAddressed` should be routed to the coverage repair pass.
+ */
+export function evaluatePromptCoverage(
+  candidate: string,
+  obligations: AdvisoryPromptObligations,
+): PromptQuestionCoverage {
+  const lower = candidate.toLowerCase();
+
+  // 1. explicitQuestionAnswered — primary-question keyword coverage
+  let explicitQuestionAnswered: boolean;
+  const pqTokens = _tokenizeCoverage2393(obligations.primaryQuestion);
+  if (obligations.primaryQuestion.length < 10 || pqTokens.length === 0) {
+    explicitQuestionAnswered = true;
+  } else {
+    const pqHits = pqTokens.filter(t => lower.includes(t)).length;
+    explicitQuestionAnswered = pqHits >= Math.min(2, pqTokens.length);
+  }
+
+  // 2. centralDilemmaAddressed — reuses isDistinctionPresent from the
+  //    obligation validator. A distinction is "present" when the candidate
+  //    contains at least half the multi-word concept terms extracted from
+  //    the "Distinguish X from Y" phrasing. A generic answer that mentions
+  //    the topic without the specific framing (e.g. "restored trust") will
+  //    fail this check.
+  const centralDilemmaAddressed =
+    obligations.requiredDistinctions.length === 0
+      ? true
+      : isDistinctionPresent(obligations.requiredDistinctions[0], lower);
+
+  // 3. keyFactsUsed / unresolvedFacts — token-level match on material fact text
+  const keyFactsUsed: string[] = [];
+  const unresolvedFacts: string[] = [];
+  for (const fact of obligations.materialFacts) {
+    const factTokens = _tokenizeCoverage2393(fact.text);
+    const matched =
+      factTokens.length > 0 && factTokens.some(t => lower.includes(t));
+    if (matched) {
+      keyFactsUsed.push(fact.text);
+    } else if (fact.critical) {
+      unresolvedFacts.push(fact.text);
+    }
+  }
+
+  // 4. recommendationPresent
+  const recommendationPresent = _COVERAGE_RECOMMENDATION_RX_2393.some(rx =>
+    rx.test(candidate),
+  );
+
+  // 5. reasoningSpecificToFacts — if there are material facts, at least one
+  //    critical fact must be "materially used" (appears near a causal connector
+  //    or in an arithmetic context). When there are no material facts, the
+  //    central dilemma addressed check stands in as the specificity signal.
+  let reasoningSpecificToFacts: boolean;
+  if (obligations.materialFacts.length > 0) {
+    reasoningSpecificToFacts = obligations.materialFacts
+      .filter(f => f.critical)
+      .some(f => isMateriallyUsed(f.text, candidate));
+  } else {
+    reasoningSpecificToFacts = centralDilemmaAddressed;
+  }
+
+  // 6. concreteNextActionPresent
+  const concreteNextActionPresent = _COVERAGE_ACTION_RX_2393.some(rx =>
+    rx.test(candidate),
+  );
+
+  return {
+    explicitQuestionAnswered,
+    centralDilemmaAddressed,
+    keyFactsUsed,
+    unresolvedFacts,
+    recommendationPresent,
+    reasoningSpecificToFacts,
+    concreteNextActionPresent,
+  };
+}
+
+/**
+ * Build a targeted coverage directive for the repair retry prompt.
+ *
+ * The directive names the specific unaddressed dilemma elements (from the
+ * obligations object) so the repair retry synthesis call can correct the
+ * gap. Injected as `gateFailureHint` and as a prepended required-distinction
+ * entry, ensuring coverage across DET and PAR prompt builders.
+ *
+ * Deterministic — no LLM calls.
+ */
+export function buildCoverageDirective(
+  coverage: PromptQuestionCoverage,
+  obligations: AdvisoryPromptObligations,
+): string {
+  const lines: string[] = [
+    "COVERAGE GAP — Your previous answer did not address the central dilemma.",
+    "",
+  ];
+
+  if (!coverage.centralDilemmaAddressed && obligations.requiredDistinctions.length > 0) {
+    lines.push(`REQUIRED: ${obligations.requiredDistinctions[0]}`);
+    if (obligations.requiredDistinctions.length > 1) {
+      lines.push(`ALSO REQUIRED: ${obligations.requiredDistinctions[1]}`);
+    }
+    lines.push("");
+    lines.push(
+      "These concepts MUST be addressed as DISTINCT items — not as a single combined process.",
+    );
+  }
+
+  if (!coverage.explicitQuestionAnswered && obligations.primaryQuestion.length >= 10) {
+    lines.push("");
+    lines.push(`PRIMARY QUESTION NOT ANSWERED: ${obligations.primaryQuestion}`);
+  }
+
+  if (coverage.unresolvedFacts.length > 0) {
+    lines.push("");
+    lines.push(
+      `UNADDRESSED FACTS: ${coverage.unresolvedFacts.join(", ")} — these must appear with causal reasoning.`,
+    );
+  }
+
+  lines.push("");
+  lines.push(
+    "A generic answer that mentions the topic without engaging the specific dilemma is a failed answer.",
+  );
+
+  return lines.join("\n");
 }

@@ -1,0 +1,261 @@
+/**
+ * Task #2393 — Semantic Coverage and Stability: unit tests for
+ * evaluatePromptCoverage and buildCoverageDirective.
+ *
+ * T1: Pass — candidate names specific scenario facts and addresses the
+ *     dilemma with the required distinction phrase present.
+ * T2: Fail centralDilemmaAddressed — generic candidate covers the topic
+ *     but never uses the distinguishing concept phrase from the obligation.
+ * T3: Fail explicitQuestionAnswered — candidate has no keyword overlap
+ *     with the primary question.
+ * T4: keyFactsUsed and unresolvedFacts — fact token matching.
+ * T5: buildCoverageDirective — output includes the required distinction
+ *     text and a coverage gap header.
+ * T6: No-obligation short-circuit — evaluator returns all-pass when the
+ *     obligation object carries no distinctions and no material facts.
+ * T7: recommendationPresent — detected via pattern.
+ * T8: concreteNextActionPresent — detected via pattern.
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  evaluatePromptCoverage,
+  buildCoverageDirective,
+} from "../../../server/lib/runtime/advisory/advisory-obligation-validator";
+import type { AdvisoryPromptObligations } from "../../../server/lib/runtime/advisory/prompt-obligation-extractor";
+
+// ─── Shared fixtures ──────────────────────────────────────────────────────────
+
+const BETRAYAL_OBLIGATIONS: AdvisoryPromptObligations = {
+  primaryQuestion:
+    "Should I forgive my best friend who kept a secret from me for 15 years?",
+  materialFacts: [
+    { id: "dur_0", kind: "duration", text: "15 years", critical: true },
+  ],
+  reasoningOperations: [
+    "causal_analysis",
+    "relationship_state_analysis",
+    "accountability_analysis",
+  ],
+  requiredDistinctions: [
+    "Distinguish internal forgiveness from restored trust — these are separate decisions with separate timelines",
+    "Distinguish apology given from accountability demonstrated — name which this situation has and what the difference means here",
+  ],
+  requiredCalculations: [],
+  missingInformationToAcknowledge: [],
+};
+
+const EMPTY_OBLIGATIONS: AdvisoryPromptObligations = {
+  primaryQuestion: "",
+  materialFacts: [],
+  reasoningOperations: [],
+  requiredDistinctions: [],
+  requiredCalculations: [],
+  missingInformationToAcknowledge: [],
+};
+
+// ─── T1: Specific candidate passes all key checks ────────────────────────────
+
+describe("evaluatePromptCoverage — passing candidate", () => {
+  it("T1: candidate that names the specific dilemma and addresses both concepts passes coverage", () => {
+    const specificCandidate = `
+Internal forgiveness and restored trust are separate decisions with different timelines.
+Forgiving your friend means releasing the resentment that has been weighing you down — that
+decision belongs entirely to you and does not require their participation. Restored trust, by
+contrast, requires demonstrated accountability over time, not just an apology. Given the
+15-year friendship, the question is not whether to forgive — it is whether the accountability
+demonstrated (if any) warrants restored access to closeness and confidence.
+
+I lean toward treating these as two separate tracks: begin the internal forgiveness work now
+because carrying resentment over 15 years is a burden on you alone. On the accountability
+track, have a direct conversation that names what was kept from you and asks what they
+believe changed. You should be able to observe whether accountability is demonstrated before
+deciding on restored trust. Start by writing down the specific harm the secret caused — that
+clarity will guide the conversation.
+    `.trim();
+
+    const coverage = evaluatePromptCoverage(specificCandidate, BETRAYAL_OBLIGATIONS);
+
+    expect(coverage.centralDilemmaAddressed).toBe(true);
+    expect(coverage.explicitQuestionAnswered).toBe(true);
+    expect(coverage.keyFactsUsed).toContain("15 years");
+    expect(coverage.unresolvedFacts).toHaveLength(0);
+    expect(coverage.recommendationPresent).toBe(true);
+    expect(coverage.concreteNextActionPresent).toBe(true);
+  });
+});
+
+// ─── T2: Generic candidate fails centralDilemmaAddressed ─────────────────────
+
+describe("evaluatePromptCoverage — generic candidate", () => {
+  it("T2: generic candidate that covers the topic but not the dilemma fails centralDilemmaAddressed", () => {
+    const genericCandidate = `
+Forgiveness is a deeply personal journey and looks different for everyone. When someone we care
+about hurts us, it is natural to feel betrayed and confused. Healing often begins with
+acknowledging your feelings and giving yourself permission to grieve the loss of the trust you
+had. Trust takes time to rebuild and requires consistent effort from both sides of the relationship.
+
+Consider having an open conversation with your friend where you set healthy boundaries and share
+how their actions made you feel. Only you can decide whether this friendship is worth the effort of
+rebuilding, but approaching it with self-compassion is key. Everyone's journey is different, and
+there is no right answer to whether or how quickly to forgive.
+    `.trim();
+
+    const coverage = evaluatePromptCoverage(genericCandidate, BETRAYAL_OBLIGATIONS);
+
+    expect(coverage.centralDilemmaAddressed).toBe(false);
+  });
+});
+
+// ─── T3: explicitQuestionAnswered — no keyword overlap ────────────────────────
+
+describe("evaluatePromptCoverage — explicitQuestionAnswered", () => {
+  it("T3: candidate with no keywords from primary question fails explicitQuestionAnswered", () => {
+    const obligations: AdvisoryPromptObligations = {
+      ...EMPTY_OBLIGATIONS,
+      primaryQuestion: "Should I forgive my best friend who betrayed my trust?",
+    };
+
+    const unrelatedCandidate =
+      "The capital of France is Paris. The Eiffel Tower was built in 1889. " +
+      "Many tourists visit each year and enjoy the local cuisine and architecture. ".repeat(10);
+
+    const coverage = evaluatePromptCoverage(unrelatedCandidate, obligations);
+
+    expect(coverage.explicitQuestionAnswered).toBe(false);
+  });
+
+  it("T3b: candidate with 2+ question keywords passes explicitQuestionAnswered", () => {
+    const obligations: AdvisoryPromptObligations = {
+      ...EMPTY_OBLIGATIONS,
+      primaryQuestion: "Should I forgive my best friend who betrayed my trust?",
+    };
+
+    const relevantCandidate =
+      "Forgiving a friend who betrayed you is one of the hardest decisions you will face. " +
+      "The question of whether to forgive hinges on what forgiveness means to you personally. ".repeat(5);
+
+    const coverage = evaluatePromptCoverage(relevantCandidate, obligations);
+
+    expect(coverage.explicitQuestionAnswered).toBe(true);
+  });
+});
+
+// ─── T4: keyFactsUsed and unresolvedFacts ────────────────────────────────────
+
+describe("evaluatePromptCoverage — material fact tracking", () => {
+  it("T4: mentions '15 years' → appears in keyFactsUsed and not in unresolvedFacts", () => {
+    const candidateWithFact =
+      "After 15 years of friendship, the trust breach changes the calculation significantly. " +
+      "Restored trust requires demonstrated accountability, not just an apology. ".repeat(3);
+
+    const coverage = evaluatePromptCoverage(candidateWithFact, BETRAYAL_OBLIGATIONS);
+
+    expect(coverage.keyFactsUsed).toContain("15 years");
+    expect(coverage.unresolvedFacts).not.toContain("15 years");
+  });
+
+  it("T4b: omitting '15 years' → appears in unresolvedFacts", () => {
+    const candidateWithoutFact =
+      "Forgiveness and restored trust are separate decisions. " +
+      "Internal forgiveness is a personal process that belongs to you alone. ".repeat(5);
+
+    const coverage = evaluatePromptCoverage(candidateWithoutFact, BETRAYAL_OBLIGATIONS);
+
+    expect(coverage.unresolvedFacts).toContain("15 years");
+    expect(coverage.keyFactsUsed).not.toContain("15 years");
+  });
+});
+
+// ─── T5: buildCoverageDirective output ───────────────────────────────────────
+
+describe("buildCoverageDirective", () => {
+  it("T5: directive includes coverage gap header and first required distinction text", () => {
+    const failingCoverage = evaluatePromptCoverage(
+      "Forgiveness is a personal journey. Trust takes time to rebuild.",
+      BETRAYAL_OBLIGATIONS,
+    );
+
+    const directive = buildCoverageDirective(failingCoverage, BETRAYAL_OBLIGATIONS);
+
+    expect(directive).toContain("COVERAGE GAP");
+    expect(directive).toContain("Distinguish internal forgiveness from restored trust");
+    expect(directive).toContain("DISTINCT");
+  });
+
+  it("T5b: directive includes second required distinction when present", () => {
+    const failingCoverage = evaluatePromptCoverage(
+      "Forgiveness is a personal journey. Trust takes time to rebuild.",
+      BETRAYAL_OBLIGATIONS,
+    );
+
+    const directive = buildCoverageDirective(failingCoverage, BETRAYAL_OBLIGATIONS);
+
+    expect(directive).toContain("Distinguish apology given from accountability demonstrated");
+  });
+});
+
+// ─── T6: No-obligation short-circuit ─────────────────────────────────────────
+
+describe("evaluatePromptCoverage — empty obligations", () => {
+  it("T6: when obligations carry no distinctions and no material facts, evaluator returns all-pass", () => {
+    const anyCandidate =
+      "This is a general answer with no specific obligations to check against. ".repeat(5);
+
+    const coverage = evaluatePromptCoverage(anyCandidate, EMPTY_OBLIGATIONS);
+
+    expect(coverage.centralDilemmaAddressed).toBe(true);
+    expect(coverage.explicitQuestionAnswered).toBe(true);
+    expect(coverage.keyFactsUsed).toHaveLength(0);
+    expect(coverage.unresolvedFacts).toHaveLength(0);
+  });
+});
+
+// ─── T7: recommendationPresent ────────────────────────────────────────────────
+
+describe("evaluatePromptCoverage — recommendation detection", () => {
+  it("T7: candidate with 'I lean' pattern sets recommendationPresent:true", () => {
+    const candidate =
+      "I lean toward forgiving your friend and treating restored trust as a separate decision. " +
+      "Internal forgiveness and restored trust are separate decisions with different timelines. ".repeat(3);
+
+    const coverage = evaluatePromptCoverage(candidate, BETRAYAL_OBLIGATIONS);
+
+    expect(coverage.recommendationPresent).toBe(true);
+  });
+
+  it("T7b: candidate with no recommendation pattern sets recommendationPresent:false", () => {
+    const candidate =
+      "Some people choose to forgive. Others choose not to. " +
+      "Restored trust and forgiveness are sometimes discussed together. ".repeat(5);
+
+    const coverage = evaluatePromptCoverage(candidate, EMPTY_OBLIGATIONS);
+
+    expect(coverage.recommendationPresent).toBe(false);
+  });
+});
+
+// ─── T8: concreteNextActionPresent ────────────────────────────────────────────
+
+describe("evaluatePromptCoverage — concrete action detection", () => {
+  it("T8: candidate with 'start by' pattern sets concreteNextActionPresent:true", () => {
+    const candidate =
+      "Internal forgiveness and restored trust are separate decisions. " +
+      "Start by writing down the specific harm the secret caused — " +
+      "that clarity will guide your conversation. ".repeat(3);
+
+    const coverage = evaluatePromptCoverage(candidate, EMPTY_OBLIGATIONS);
+
+    expect(coverage.concreteNextActionPresent).toBe(true);
+  });
+
+  it("T8b: candidate with no action pattern sets concreteNextActionPresent:false", () => {
+    const candidate =
+      "Forgiveness is a complex emotional process. " +
+      "Trust is built over time through consistent behavior. ".repeat(5);
+
+    const coverage = evaluatePromptCoverage(candidate, EMPTY_OBLIGATIONS);
+
+    expect(coverage.concreteNextActionPresent).toBe(false);
+  });
+});
