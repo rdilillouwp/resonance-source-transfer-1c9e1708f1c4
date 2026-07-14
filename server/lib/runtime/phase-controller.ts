@@ -4288,6 +4288,19 @@ Return ONLY the question text, nothing else.`,
         } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: synthesis duration record failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
       }
 
+      // Task #2391 — Hard delivery block: QGE artifact consumption gate.
+      // If both the primary synthesis path and the canned-envelope retry path
+      // failed artifact consumption, do not mark synthesis as succeeded.
+      // Throw here to route to the synthesis recovery ladder for a valid output.
+      if (synthResult?.deliveryEligible === false) {
+        throw new Error(
+          `[QGE-2391][phase-controller] Session ${sessionId}: synthesis candidate ` +
+          `failed QGE artifact consumption gate — ` +
+          `${synthResult.synthesisFailureReason ?? "artifact_consumption_failed"}. ` +
+          `Routing to synthesis recovery ladder.`,
+        );
+      }
+
       _synthSucceeded = true;
 
 

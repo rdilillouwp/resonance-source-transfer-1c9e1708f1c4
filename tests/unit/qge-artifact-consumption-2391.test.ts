@@ -14,6 +14,7 @@
 import { describe, it, expect } from "vitest";
 import {
   validateQGEArtifactConsumption,
+  enforceQGEDeliveryEligibility,
   type QGEArtifactConsumptionResult,
 } from "../../server/lib/runtime/advisory/advisory-obligation-validator";
 import type { QuantitativeGroundingArtifact } from "../../server/lib/runtime/types";
@@ -218,5 +219,212 @@ describe("validateQGEArtifactConsumption", () => {
       "$180,000 in savings. If monthly spend exceeds $10,000 the math does not support this.";
     const result = validateQGEArtifactConsumption(output, artifactNoScenarios);
     expect(result.pass).toBe(true);
+  });
+
+  // ─── 8. Check D — boundary-safe number matching ──────────────────────────────
+
+  it("does NOT falsely pass when candidate has $1,500,000 but artifact only has $150,000", () => {
+    // The bare-integer match for 150000 must not fire inside "1500000"
+    const artifact: QuantitativeGroundingArtifact = {
+      ...buildStructuredModelArtifact(),
+      facts: [{ name: "savings", value: 150000, unit: "USD", source: "user" }],
+      scenarios: [
+        { name: "lean", outputs: { remaining: 100000, monthly: 4000 } },
+      ],
+    } as unknown as QuantitativeGroundingArtifact;
+    // Candidate only references $1,500,000 — not $150,000 — should fail Check A
+    const output =
+      "With $1,500,000 you have a lean scenario and $100,000 remaining. " +
+      "If monthly spend exceeds $10,000 the math does not support this.";
+    const result = validateQGEArtifactConsumption(output, artifact);
+    // $1,500,000 ≠ $150,000 with strict boundary; $100,000 is in scenario outputs (lean.remaining)
+    // Check A should FAIL because $150,000 is not present in output with strict boundaries
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.join(" ")).toMatch(/ARTIFACT_VALUE_ABSENT/);
+  });
+
+  it("does NOT falsely pass when candidate has 150k but artifact only has 50k", () => {
+    // The k-abbreviated match for 50k must not fire inside "150k"
+    const artifact: QuantitativeGroundingArtifact = {
+      ...buildStructuredModelArtifact(),
+      facts: [{ name: "savings", value: 50000, unit: "USD", source: "user" }],
+      scenarios: [
+        { name: "lean", outputs: { remaining: 30000 } },
+      ],
+    } as unknown as QuantitativeGroundingArtifact;
+    // Candidate says $150k but artifact only has $50k; "150k" must NOT match "50k"
+    const output =
+      "With $150k on hand the lean scenario shows $30,000 remaining. " +
+      "If burn exceeds $10,000 the plan does not support this timeline.";
+    const result = validateQGEArtifactConsumption(output, artifact);
+    // Check A should FAIL — $50,000 does not appear; $150k has a "1" digit immediately before "50k"
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.join(" ")).toMatch(/ARTIFACT_VALUE_ABSENT/);
+  });
+
+  // ─── 9. Check D — unsupported material number ────────────────────────────────
+
+  it("fails Check D when candidate introduces a hallucinated dollar figure", () => {
+    // All artifact values: facts=[180000], scenarios=[126000,4500,90000,7500,36000,12000], thresholds=[10000]
+    // Candidate introduces $750,000 — not in artifact and not a derivation of any artifact value
+    const output =
+      "With $180,000 saved, the lean scenario leaves $126,000 remaining. " +
+      "Under the expected band you retain $90,000. " +
+      "Given typical market conditions a $750,000 outcome is very achievable. " +
+      "If monthly spend exceeds $10,000 the math does not support this timeline.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.join(" ")).toMatch(/UNSUPPORTED_NUMBER/);
+  });
+
+  it("passes Check D when all candidate dollar figures are artifact-derived", () => {
+    // $180,000 (fact), $126,000 (scenario output), $4,500 (scenario output), $10,000 (threshold)
+    const output =
+      "With $180,000 in savings, the lean scenario leaves $126,000 after twelve months " +
+      "at a $4,500/month burn rate. If monthly spend exceeds $10,000, the math does not support this.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(true);
+    expect(result.failureReasons).toHaveLength(0);
+  });
+
+  it("passes Check D for a value that is a common temporal derivation", () => {
+    // $54,000 = $4,500 × 12 months — artifact has monthly_spend=4500 in lean scenario
+    const output =
+      "With $180,000 saved and lean spending of $4,500/month, over twelve months " +
+      "that is $54,000 in total expenses. The lean scenario leaves $126,000 remaining. " +
+      "If monthly spend exceeds $10,000 the math does not support this timeline.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    // $54,000 = 4500 × 12 — within derivation multiples; should pass Check D
+    expect(result.pass).toBe(true);
+  });
+
+  // ─── 10. Check E — recommendation direction alignment ───────────────────────
+
+  it("fails Check E when candidate makes an unconditional positive assertion against all-negative thresholds", () => {
+    // Artifact threshold interpretation: "timeline does not support the plan" (negative)
+    // Candidate says "plan is viable" without qualification
+    const output =
+      "With $180,000 saved, the lean scenario leaves $126,000 remaining at $4,500/month. " +
+      "This plan is viable and you should move forward. " +
+      "If monthly spend exceeds $10,000 the math does not support this timeline.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.join(" ")).toMatch(/DIRECTION_CONFLICT/);
+  });
+
+  it("passes Check E when candidate makes a conditional positive assertion", () => {
+    // Candidate qualifies its recommendation; no unconditional positive
+    const output =
+      "With $180,000 saved, the lean scenario leaves $126,000 at $4,500/month. " +
+      "Under lean assumptions this is workable, but the expected band ($7,500/month) leaves " +
+      "only $90,000 — a thinner buffer. If monthly spend exceeds $10,000 the math does not " +
+      "support this timeline.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(true);
+  });
+
+  it("passes Check E vacuously when artifact has no thresholds", () => {
+    const artifactNoThresholds: QuantitativeGroundingArtifact = {
+      ...buildStructuredModelArtifact(),
+      thresholds: [],
+    } as unknown as QuantitativeGroundingArtifact;
+    // Even with unqualified positive language, no thresholds means no direction to conflict with.
+    // "break even" satisfies Check C so the test isolates Check E; $126,000 satisfies B; $180,000 satisfies A.
+    const output =
+      "$180,000 in savings means the lean scenario leaves $126,000. " +
+      "The break even point is well within reach. This plan is viable.";
+    const result = validateQGEArtifactConsumption(output, artifactNoThresholds);
+    expect(result.pass).toBe(true);
+  });
+
+  it("passes Check E when artifact has mixed positive/negative thresholds", () => {
+    // Check E only fires when ALL thresholds are negative; mixed thresholds are not "all negative"
+    const mixedArtifact: QuantitativeGroundingArtifact = {
+      ...buildStructuredModelArtifact(),
+      thresholds: [
+        { condition: "if monthly spend < $6,000", interpretation: "this timeline works well" },
+        { condition: "if monthly spend exceeds $10,000", interpretation: "timeline does not support the plan" },
+      ],
+    } as unknown as QuantitativeGroundingArtifact;
+    const output =
+      "$180,000 in savings. Lean scenario leaves $126,000 at $4,500/month. This plan is viable. " +
+      "If monthly spend exceeds $10,000 the math does not support this.";
+    const result = validateQGEArtifactConsumption(output, mixedArtifact);
+    // Not all thresholds negative → Check E does not fire
+    expect(result.failureReasons.join(" ")).not.toMatch(/DIRECTION_CONFLICT/);
+  });
+});
+
+// ─── enforceQGEDeliveryEligibility — hard delivery block ─────────────────────
+
+describe("enforceQGEDeliveryEligibility", () => {
+  it("throws [QGE-2391] when deliveryEligible is false", () => {
+    expect(() =>
+      enforceQGEDeliveryEligibility(
+        { deliveryEligible: false, synthesisFailureReason: "ARTIFACT_VALUE_ABSENT: no monetary value found" },
+        "session-test-123",
+      ),
+    ).toThrow(/\[QGE-2391\]/);
+  });
+
+  it("throw message contains the synthesisFailureReason", () => {
+    const reason = "SCENARIO_ABSENT: no scenario name or output referenced";
+    let thrown: Error | null = null;
+    try {
+      enforceQGEDeliveryEligibility({ deliveryEligible: false, synthesisFailureReason: reason }, 999);
+    } catch (e) {
+      thrown = e as Error;
+    }
+    expect(thrown).not.toBeNull();
+    expect(thrown!.message).toContain(reason);
+    expect(thrown!.message).toContain("999");
+  });
+
+  it("does not throw when deliveryEligible is undefined", () => {
+    expect(() =>
+      enforceQGEDeliveryEligibility({ deliveryEligible: undefined }, "session-abc"),
+    ).not.toThrow();
+  });
+
+  it("does not throw when deliveryEligible is true", () => {
+    expect(() =>
+      enforceQGEDeliveryEligibility({ deliveryEligible: true }, "session-abc"),
+    ).not.toThrow();
+  });
+
+  it("falls back to 'artifact_consumption_failed' when synthesisFailureReason is absent", () => {
+    let thrown: Error | null = null;
+    try {
+      enforceQGEDeliveryEligibility({ deliveryEligible: false }, "s1");
+    } catch (e) {
+      thrown = e as Error;
+    }
+    expect(thrown).not.toBeNull();
+    expect(thrown!.message).toContain("artifact_consumption_failed");
+  });
+
+  it("proves fluent qualitative-only candidate is non-deliverable end-to-end", () => {
+    // 1. Run the validator on a fluent qualitative candidate against a structured_model artifact.
+    const artifact = buildStructuredModelArtifact();
+    const fluentQualitativeCandidate =
+      "You have a strong savings cushion that gives you real options. " +
+      "A year off could provide valuable career clarity. " +
+      "Be thoughtful about your burn rate and make sure you have a re-entry plan.";
+    const validatorResult = validateQGEArtifactConsumption(fluentQualitativeCandidate, artifact);
+
+    // 2. Validator must fail — the candidate is purely qualitative.
+    expect(validatorResult.pass).toBe(false);
+    expect(validatorResult.failureReasons.length).toBeGreaterThan(0);
+
+    // 3. Simulate PC stamping deliveryEligible: false on the SynthesisResult.
+    const stampedResult: { deliveryEligible: boolean; synthesisFailureReason: string } = {
+      deliveryEligible: false,
+      synthesisFailureReason: validatorResult.failureReasons[0],
+    };
+
+    // 4. The delivery block must throw — proving the candidate cannot be selected for delivery.
+    expect(() => enforceQGEDeliveryEligibility(stampedResult, "session-e2e-proof")).toThrow(
+      /\[QGE-2391\]/,
+    );
   });
 });

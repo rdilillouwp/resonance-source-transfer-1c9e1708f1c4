@@ -246,19 +246,105 @@ export interface QGEArtifactConsumptionResult {
   failureReasons: string[];
 }
 
-// Monetary patterns: bare integer string, comma-formatted, k-abbreviated, m-abbreviated.
+/**
+ * Throws when the synthesis result has been marked delivery-ineligible by the
+ * QGE artifact consumption gate. Called (or mirrored) from phase-controller
+ * before committing synthesis as succeeded, routing to the synthesis recovery
+ * ladder when the candidate failed artifact consumption on both primary and
+ * canned-envelope retry paths.
+ */
+export function enforceQGEDeliveryEligibility(
+  synthResult: { deliveryEligible?: boolean; synthesisFailureReason?: string },
+  sessionId: string | number,
+): void {
+  if (synthResult.deliveryEligible === false) {
+    throw new Error(
+      `[QGE-2391][phase-controller] Session ${String(sessionId)}: synthesis candidate ` +
+      `failed QGE artifact consumption gate — ` +
+      `${synthResult.synthesisFailureReason ?? "artifact_consumption_failed"}. ` +
+      `Routing to synthesis recovery ladder.`,
+    );
+  }
+}
+
+// Monetary matcher: requires digit-free boundaries to prevent collisions such as
+// "150000" matching in "1500000" and "50k" matching in "150k".
 function _qgeValueAppearsInOutput(value: number, text: string): boolean {
-  const bare = Math.round(value).toString();
-  if (text.includes(bare)) return true;
+  const rounded = Math.round(value);
+  // Bare integer with non-digit lookaround
+  const barePat = new RegExp(`(?<!\\d)${rounded}(?!\\d)`);
+  if (barePat.test(text)) return true;
+  // Comma-formatted: comma separators prevent cross-value substring collision
   const comma = value.toLocaleString("en-US", { maximumFractionDigits: 0 });
   if (text.includes(comma)) return true;
+  // k-abbreviated with non-digit lookaround (prevents "50k" matching "150k")
   if (value >= 1000 && value < 1_000_000) {
     const k = Math.round(value / 1000);
-    if (text.toLowerCase().includes(`${k}k`) || text.includes(`${k},000`)) return true;
+    const kPat = new RegExp(`(?<!\\d)${k}k(?!\\d)`, "i");
+    if (kPat.test(text)) return true;
+    const k000Pat = new RegExp(`(?<!\\d)${k},000(?!\\d)`);
+    if (k000Pat.test(text)) return true;
   }
+  // m-abbreviated with non-digit lookaround
   if (value >= 1_000_000) {
     const m = Math.round(value / 1_000_000);
-    if (text.toLowerCase().includes(`${m}m`)) return true;
+    const mPat = new RegExp(`(?<!\\d)${m}m(?!\\d)`, "i");
+    if (mPat.test(text)) return true;
+  }
+  return false;
+}
+
+// Collects all artifact-provided numeric values: facts, scenario outputs, threshold
+// condition numerics. Used by Check D to determine which dollar figures are grounded.
+function _collectArtifactValues(artifact: QuantitativeGroundingArtifact): number[] {
+  const values: number[] = [];
+  for (const f of artifact.facts) values.push(f.value);
+  for (const s of artifact.scenarios) {
+    for (const v of Object.values(s.outputs)) {
+      if (typeof v === "number") values.push(v);
+    }
+  }
+  for (const t of artifact.thresholds) {
+    const nums = t.condition.match(/[\d,]+/g) ?? [];
+    for (const n of nums) {
+      const parsed = parseFloat(n.replace(/,/g, ""));
+      if (!isNaN(parsed) && parsed > 0) values.push(parsed);
+    }
+  }
+  return values;
+}
+
+// Extracts significant dollar figures (≥ $1,000) from candidate text.
+function _extractSignificantDollarAmounts(text: string): number[] {
+  const matches = [...text.matchAll(/\$\s*([\d,]+(?:\.\d+)?)\s*(k|m)?(?!\d)/gi)];
+  return matches
+    .map(m => {
+      let v = parseFloat(m[1].replace(/,/g, ""));
+      const suffix = m[2]?.toLowerCase();
+      if (suffix === "k") v *= 1000;
+      else if (suffix === "m") v *= 1_000_000;
+      return v;
+    })
+    .filter(v => v >= 1000);
+}
+
+// Returns true if a candidate dollar figure can be traced to an artifact value:
+// direct match within ±10%, or a time-series derivation (monthly_rate × N months)
+// where the source value is plausibly a monthly rate (< $25,000). Large principals
+// are intentionally excluded from derivation to prevent hallucinated figures from
+// being "matched" via arbitrary multiples of large artifact values.
+function _candidateValueTraceable(candidateVal: number, artifactValues: number[]): boolean {
+  for (const av of artifactValues) {
+    if (av <= 0) continue;
+    // Direct match with ±10% tolerance
+    if (Math.abs(candidateVal - av) / av <= 0.10) return true;
+    // Time-series derivation: only applied to plausible monthly rates (< $25,000)
+    if (av < 25_000) {
+      for (const mult of [2, 3, 6, 12, 18, 24, 36]) {
+        const derived = av * mult;
+        if (Math.abs(candidateVal - derived) / derived <= 0.05) return true;
+      }
+    }
   }
   return false;
 }
@@ -281,6 +367,21 @@ const _QGE_THRESHOLD_SIGNALS_2391 = [
   "cannot support",
   "won't support",
   "will not support",
+  "not sustainable",
+  "not viable",
+];
+
+// Unconditional positive viability assertions that conflict with all-negative artifact thresholds.
+const _QGE_UNQUALIFIED_POSITIVE_2391 = [
+  "this is viable",
+  "plan is viable",
+  "plan is feasible",
+  "this is feasible",
+  "this works out",
+  "will work out",
+  "proceed with confidence",
+  "confidently proceed",
+  "strongly recommend proceeding",
 ];
 
 /**
@@ -288,11 +389,15 @@ const _QGE_THRESHOLD_SIGNALS_2391 = [
  * structured_model artifact. Returns `pass: true` vacuously when no
  * structured_model artifact is present.
  *
- * Three obligations must be met:
+ * Five obligations must be met:
  *   A. At least one artifact-derived user monetary value appears in the output.
  *   B. At least one scenario name (lean/expected/high_spend) or its computed
  *      output value appears in the output.
  *   C. A go/no-go threshold or conditional limit is expressed.
+ *   D. No material dollar figure (≥ $1,000) is introduced that cannot be traced
+ *      to any artifact-provided value or common temporal derivation thereof.
+ *   E. If all artifact thresholds express a negative verdict (plan not supported),
+ *      the candidate must not make an unconditional positive viability assertion.
  */
 export function validateQGEArtifactConsumption(
   candidate: string,
@@ -339,7 +444,7 @@ export function validateQGEArtifactConsumption(
   // C. A threshold or go/no-go conditional must appear.
   const thresholdSignalFound = _QGE_THRESHOLD_SIGNALS_2391.some(sig => lower.includes(sig));
   const artifactThresholdNumerics = artifact.thresholds.flatMap(t =>
-    (t.condition.match(/\$[\d,]+/g) || []),
+    (t.condition.match(/\$[\d,]+/g) ?? []),
   );
   const artifactThresholdFound = artifactThresholdNumerics.some(n => candidate.includes(n));
   if (!thresholdSignalFound && !artifactThresholdFound) {
@@ -348,6 +453,40 @@ export function validateQGEArtifactConsumption(
       `derived from the artifact. Required: a concrete condition like "if monthly spend ` +
       `exceeds $X, the math does not support this timeline."`,
     );
+  }
+
+  // D. No material dollar figure (≥ $1,000) may appear that cannot be traced to an
+  //    artifact value or common derivation. Only the first unrecognized figure is flagged.
+  const artifactValues = _collectArtifactValues(artifact);
+  if (artifactValues.length > 0) {
+    const candidateAmounts = _extractSignificantDollarAmounts(candidate);
+    for (const candidateVal of candidateAmounts) {
+      if (!_candidateValueTraceable(candidateVal, artifactValues)) {
+        failureReasons.push(
+          `UNSUPPORTED_NUMBER: Candidate introduces ` +
+          `$${candidateVal.toLocaleString("en-US", { maximumFractionDigits: 0 })} ` +
+          `which cannot be traced to any artifact-provided value or reasonable derivation. ` +
+          `Only reference artifact-grounded figures.`,
+        );
+        break;
+      }
+    }
+  }
+
+  // E. If all artifact thresholds express a negative verdict (plan not financially
+  //    supported), the candidate must not make an unconditional positive assertion.
+  const negSignals = ["not support", "cannot support", "does not support", "not viable", "not sustainable"];
+  if (
+    artifact.thresholds.length > 0 &&
+    artifact.thresholds.every(t => negSignals.some(sig => t.interpretation.toLowerCase().includes(sig)))
+  ) {
+    const hasUnqualifiedPositive = _QGE_UNQUALIFIED_POSITIVE_2391.some(p => lower.includes(p));
+    if (hasUnqualifiedPositive) {
+      failureReasons.push(
+        `DIRECTION_CONFLICT: Artifact thresholds indicate the plan is not financially ` +
+        `supported, but candidate makes an unconditional positive viability assertion.`,
+      );
+    }
   }
 
   return { pass: failureReasons.length === 0, failureReasons };
