@@ -4335,6 +4335,43 @@ Return ONLY the question text, nothing else.`,
         );
       }
 
+      // Task #2390 — Natural public answer rendering.
+      // Converts the structured synthesis body (with BLOCK markers and visible
+      // section header labels) into natural flowing prose for the public-facing
+      // answer. Runs after all synthesis mutations (claim gate, canned-envelope
+      // retry, tail cleanup), before the DB write. Fail-open: any failure or
+      // preservation rejection leaves synthesizedOutput unchanged.
+      const _canonicalOutput2390 = synthResult.synthesizedOutput;
+      try {
+        const { renderNaturalPublicAnswer, validatePublicRenderPreservation } =
+          await import("./output/natural-public-renderer");
+        const _rendered2390 = renderNaturalPublicAnswer(_canonicalOutput2390);
+        const _preservation2390 = validatePublicRenderPreservation(
+          _canonicalOutput2390,
+          _rendered2390,
+        );
+        if (_preservation2390.pass) {
+          synthResult = {
+            ...synthResult,
+            synthesizedOutput: _rendered2390,
+            renderedPublicOutput: _rendered2390,
+            canonicalOutput: _canonicalOutput2390,
+          };
+        } else {
+          console.warn(
+            `[RENDER-2390] Session ${sessionId}: preservation check failed — ` +
+              `missing=[${_preservation2390.missing.join(",")}]; keeping canonical`,
+          );
+        }
+      } catch (_renderErr2390: unknown) {
+        console.warn(
+          `[RENDER-2390] Session ${sessionId}: renderer failed (non-fatal): ` +
+            (_renderErr2390 instanceof Error
+              ? _renderErr2390.message
+              : String(_renderErr2390)),
+        );
+      }
+
       // Task #1250 — non-empty write assertion guarding the main synth
       // write site. An empty synthesizedOutput here would silently bypass
       // the resolver's substantive-synth candidate-contract gate (whose
@@ -4403,6 +4440,12 @@ Return ONLY the question text, nothing else.`,
         // applyFinalizationGate runs; fire-and-forget in persistTerminalOutcome is
         // the canonical write, this stamp ensures it survives any persist-gate branch.
         ...(synthResult.artifactGraph ? { artifactGraph: synthResult.artifactGraph } : {}),
+        // Task #2390 — preserve canonical (structured) body for audit, certification,
+        // and proof-chain. Only set when the renderer successfully produced prose and
+        // replaced synthesizedOutput; null/absent when no rendering occurred.
+        ...(_canonicalOutput2390 !== synthResult.synthesizedOutput
+          ? { canonicalSynthesizedOutput: _canonicalOutput2390 }
+          : {}),
       };
       // Task #2384 — capture graph reference for post-synthesis write sites.
       // Assigned here (inside the synthesis block where synthResult is in scope)

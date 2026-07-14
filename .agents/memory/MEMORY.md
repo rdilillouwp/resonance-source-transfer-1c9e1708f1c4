@@ -135,3 +135,4 @@
 - [car-01 routing: decision_ethics not career_financial](car01-routing-finding.md) — car-01 (session 33073) routed to decision_ethics_tradeoff; career_financial contract never ran; financial analysis gap is partly a routing bug
 - [PAR gate audit: 7-perspective pre-implementation risks](par-gate-7perspective-audit.md) — expansion-output loop, two-location repairNakedEstimates, 5 breaking tests, failsafe must stay permissive, deployment flag required
 - [PAR gate deployment flag: PAR_QUALITY_GATE_ENFORCEMENT_V2](par-gate-deployment-flag.md) — gate hardening must be off until obligation model (#2368) is merged; flag enables staged release
+- [Natural public renderer wiring pattern](natural-public-renderer-wiring.md) — renderer runs in phase-controller after tail cleanup, fail-open try/catch; canonical body in _synthStampPayload; audit JSON needs --write + line remaps on every insertion

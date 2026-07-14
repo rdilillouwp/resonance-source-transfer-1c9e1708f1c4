@@ -406,6 +406,22 @@ export interface SynthesisResult {
    * Stored in `adaptive_intelligence.artifactGraph` by persist-terminal-outcome.ts.
    */
   artifactGraph?: ArtifactGraph;
+  /**
+   * Task #2390 — Natural prose rendering of the public answer.
+   * Set after `renderNaturalPublicAnswer` runs and preservation passes.
+   * When present, this is the version delivered to users (no structural
+   * section headers). When absent or preservation failed, `synthesizedOutput`
+   * is the canonical fallback.
+   */
+  renderedPublicOutput?: string;
+  /**
+   * Task #2390 — Canonical structured body preserved for audit and proof-chain.
+   * Retains the original BLOCK-marked structured synthesis body that was
+   * produced by the synthesizer, before the public rendering step replaced
+   * `synthesizedOutput` with prose. Stored in `adaptive_intelligence` under
+   * `canonicalSynthesizedOutput` for administrative review and certification.
+   */
+  canonicalOutput?: string;
 }
 
 // ── Task #1769: Prompt-composition manifest ───────────────────────────────────
