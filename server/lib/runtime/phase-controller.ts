@@ -32,7 +32,7 @@ import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection, AdversarialInputAssessment, AdversarialCategory, PlannedPhase, SessionExecutionPlan, ArtifactGraph } from "./types";
-import { appendArtifact, updateArtifactStatus } from "./artifact-graph";
+import { appendArtifact, updateArtifactStatus, getArtifactsByStatus } from "./artifact-graph";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
@@ -6597,6 +6597,14 @@ Return ONLY the question text, nothing else.`,
             true,
             _gateFailSalvageFns,
           );
+          // Task #2384 — wire preBakedDecisionFrame into the artifact graph so
+          // getArtifactsByStatus(graph,"produced").find(a=>a.producer==="pre_baked")
+          // is the canonical read path replacing the legacy preBakedDecisionFrame field.
+          if (_pc2384ArtifactGraph && _gateFailSalvage?.preBakedDecisionFrame) {
+            appendArtifact(_pc2384ArtifactGraph, { sessionId, producer: "pre_baked",
+              content: _gateFailSalvage.preBakedDecisionFrame, status: "produced",
+              reason: "trySalvageFailedSynthesis_gate_fail", planId: _pc2384PlanId });
+          }
           const outcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             decisionShape: shape,
@@ -6750,7 +6758,8 @@ Return ONLY the question text, nothing else.`,
           lastVerifiedPhaseOutput: gateFailRescueLookup?.body ?? null,
           // Wave 4 (Bug 4) — FOQG-rejected synthesis as advisory-recovery
           // context only (synthesizedOutput above stays null).
-          foqgRejectedSynthesisForRecovery: _foqgRejectedSynthCandidate?.text ?? null,
+          // Task #2384 replacement read: foqg_rejected content sourced from artifact graph.
+          foqgRejectedSynthesisForRecovery: (_pc2384ArtifactGraph ? getArtifactsByStatus(_pc2384ArtifactGraph, "foqg_rejected")[0]?.content ?? null : null) ?? _foqgRejectedSynthCandidate?.text ?? null,
           synthesisCandidates: _foqgRejectedSynthCandidate ? [_foqgRejectedSynthCandidate] : [],
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
