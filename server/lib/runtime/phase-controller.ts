@@ -4079,6 +4079,8 @@ Return ONLY the question text, nothing else.`,
           // Task #2378 — Emotional context baseline (mandatory synthesis layer).
           emotionalContext: _ecCtx2378,
           hasMemoryContext: _ecHasMem2378,
+          // Task #2384 — plan reference so every artifact node is traceable to its session.
+          _artifactPlanId: String(sessionId),
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -4152,6 +4154,8 @@ Return ONLY the question text, nothing else.`,
                 // Task #2378 — thread emotional context to canned-envelope retry.
                 emotionalContext: _ecCtx2378,
                 hasMemoryContext: _ecHasMem2378,
+                // Task #2384 — plan reference for retry artifact (same session).
+                _artifactPlanId: String(sessionId),
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 synthResult = _retryCollected1968.result;
@@ -4333,6 +4337,12 @@ Return ONLY the question text, nothing else.`,
         ...(synthResult.decisionStackDetail
           ? { decisionStackDetail: synthResult.decisionStackDetail }
           : {}),
+        // Task #2384 — persist the artifact graph (versioned ledger of every answer
+        // representation produced, rejected, or sharpened during this synthesis run).
+        // Written here so the graph is available in adaptive_intelligence before
+        // applyFinalizationGate runs; fire-and-forget in persistTerminalOutcome is
+        // the canonical write, this stamp ensures it survives any persist-gate branch.
+        ...(synthResult.artifactGraph ? { artifactGraph: synthResult.artifactGraph } : {}),
       };
       await patchAdaptiveIntelligence(sessionId, _synthStampPayload).catch(async (stampErr: unknown) => {
         const stampErrMsg = stampErr instanceof Error ? stampErr.message : String(stampErr);

@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
   withArtifactGraphTracking,
   appendArtifactToCurrentGraph,
+  updateArtifactStatusInCurrentGraph,
+  getCurrentArtifactGraph,
 } from "./artifact-graph";
 import type { ArtifactGraph } from "./types";
 import { callOpenAI } from "./providers/openai";
@@ -9878,10 +9880,17 @@ async function applyFinalIntentGuard(
       if (sharpening.output && sharpening.output !== currentResult.synthesizedOutput) {
         currentResult = { ...currentResult, synthesizedOutput: sharpening.output };
         // Task #2384 — track the sharpening-produced artifact in the session graph.
+        // Set parentArtifactId to the most recent "produced" synthesis artifact so the
+        // lineage chain (synthesis → language_sharpening) is preserved for traceability.
+        const _sharpeningGraph = getCurrentArtifactGraph();
+        const _sharpeningParent = _sharpeningGraph?.artifacts
+          .filter(a => a.producer === "synthesis" && a.status === "produced")
+          .pop();
         appendArtifactToCurrentGraph({
           producer: "language_sharpening",
           content: sharpening.output,
           status: "produced",
+          parentArtifactId: _sharpeningParent?.artifactId,
           planId: "untracked",
         });
       }
@@ -11710,16 +11719,23 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         return step1Result;
       }
     }
-    // Task #2384 — primary synthesis fell through quality gate; record the rejected
-    // candidate as foqg_rejected so recovery artifacts can reference it via parentArtifactId.
+    // Task #2384 — primary synthesis fell through quality gate.  Record the candidate
+    // using the two-step lifecycle: append as "produced" first (so it has an artifactId),
+    // then immediately update to "foqg_rejected" so gate state is tracked on one node.
     if (_primaryForHint?.output) {
-      appendArtifactToCurrentGraph({
+      const _foqgArtifactId = appendArtifactToCurrentGraph({
         producer: "synthesis",
         content: _primaryForHint.output,
-        status: "foqg_rejected",
-        reason: lastFailureReason ?? "primary_quality_gate_failed",
+        status: "produced",
         planId: input._artifactPlanId ?? "untracked",
       });
+      if (_foqgArtifactId) {
+        updateArtifactStatusInCurrentGraph(
+          _foqgArtifactId,
+          "foqg_rejected",
+          lastFailureReason ?? "primary_quality_gate_failed",
+        );
+      }
     }
     if (primary && !_primaryTokensCounted) totalPrompt += primary.tokens.prompt;
     if (primary && !_primaryTokensCounted) totalCompletion += primary.tokens.completion;
