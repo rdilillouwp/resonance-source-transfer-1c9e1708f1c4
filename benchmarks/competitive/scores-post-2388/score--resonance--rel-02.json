@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, balanced recommendation (encourage your brother to tell), explains the reasons and risks, and supplies a concrete next step with example language and escalation criteria. It is candid and calibrated, empathetic to all parties, and handles the trade-offs well. It could be improved with more detail on timing, how to prepare for parents' reactions, and specific resources if the brother is experiencing financial or mental-health problems.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, principled stance—encourage the brother to self-disclose—while acknowledging the genuine tension between loyalty and honesty. It provides concrete next steps (the specific conversation script) and decision boundaries for when the advice should shift. The main limitation is that it doesn't fully grapple with the questioner's own emotional burden or the possibility that encouraging disclosure might damage their sibling relationship, which is a real cost that deserves more weight in the analysis.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:15.748Z",
+  "sessionId": 33091,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

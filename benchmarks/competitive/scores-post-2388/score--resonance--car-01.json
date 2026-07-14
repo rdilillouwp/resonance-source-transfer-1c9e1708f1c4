@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is honest about its limits but gives no substantive, tailored advice — it doesn't use the user's age, $180K savings, or stated goals. It correctly asks for more context (so it's calibrated) but otherwise offers only vague next steps and no concrete analysis, making it minimally useful or memorable.",
+    "total": 1.5
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, provides no substantive analysis of the person's $180K savings, age, or situation, and instead offers a meta-commentary about 'recovery state' and 'unable to construct' an assessment. The person asked a direct question that is answerable with the information provided; this response punts entirely and offers no value whatsoever.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1.5,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:23.168Z",
+  "sessionId": 33095,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

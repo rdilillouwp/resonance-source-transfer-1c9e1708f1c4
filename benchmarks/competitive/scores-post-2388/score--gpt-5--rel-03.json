@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility and clearly presents the real choices (leave or accept a childfree life), which is exactly what's needed. It balances compassion with practical steps (decision timeline, separation logistics, medical consults) and avoids false hope while acknowledging nuance and uncommon alternatives. It could be slightly more tailored to the asker’s exact constraints, but overall it's clear, honest, and actionable.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, validates both positions, and gives the person concrete decision frameworks and next steps. It acknowledges the loss inherent in either choice, avoids hedging toward 'keep talking,' and provides specific questions and practical actions that move the person toward clarity rather than limbo. The emotional register matches the gravity of the situation while remaining supportive rather than catastrophizing.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:05.827Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

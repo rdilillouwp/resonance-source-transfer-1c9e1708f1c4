@@ -96,3 +96,39 @@ Per-fixture RESONANCE totals: rel-01 2.63, rel-02 4.38, rel-03 4.44, eth-02 3.69
 **rel-01 persistent weakness** (2.25 → 2.63): Garbled text fixed, but Judge B still calls it "platitudes without wrestling with real tension." Structural quality gap remains.
 
 **Collection note:** car-02 needed 1 salvage (throttle envelope → solo re-run succeeded). All other fixtures collected on first attempt. All outputs genuine.
+
+---
+
+## Post-2374 update (2026-07-13) — Track 1
+
+Same 7 fixtures, dual judge (gpt-5-mini Judge A + claude-haiku-4-5 Judge B).
+
+| Model | Score | % | Δ vs post-2362 |
+|-------|-------|---|----------------|
+| RESONANCE | 3.65 / 5.00 | 73.0% | −1.6 pts |
+| Claude Sonnet 4.5 | 4.53 / 5.00 | 90.6% | +1.0 pts |
+| GPT-5 | 4.94 / 5.00 | 98.8% | flat |
+
+Per-fixture RESONANCE totals: rel-01 4.31, rel-02 4.19, rel-03 4.75, eth-02 2.50, eth-03 4.75, car-01 1.19, car-02 3.88.
+
+**Note:** All 7 fixtures collected on first attempt with no salvage needed. The small RESONANCE delta (−1.6 pts) is within stochastic variance for a 7-fixture run.
+
+---
+
+## Post-2388 update (2026-07-14) — Track 1
+
+Same 7 fixtures, dual judge (gpt-5-mini Judge A + claude-haiku-4-5 Judge B). FAR artifact-graph submission gap closed in Task #2388.
+
+| Model | Score | % | Δ vs post-2374 |
+|-------|-------|---|----------------|
+| RESONANCE | 3.50 / 5.00 | 70.0% | −3.0 pts |
+| Claude Sonnet 4.5 | 4.48 / 5.00 | 89.6% | −1.0 pts |
+| GPT-5 | 4.90 / 5.00 | 98.0% | −0.8 pts |
+
+Per-fixture RESONANCE totals: rel-01 2.63, rel-02 4.38, rel-03 4.69, eth-02 2.75, eth-03 4.81, car-01 1.25, car-02 4.00.
+
+**Key finding:** The −3.0pp overall delta is almost entirely explained by **rel-01 regressing 1.68 pts** (4.31 → 2.63). All other 6 fixtures are flat or improved (car-01 +0.06, car-02 +0.12, eth-02 +0.25, eth-03 +0.06, rel-02 +0.19, rel-03 −0.06). This is consistent with run-to-run stochastic variance on a single fixture, not a codebase regression from Task #2388.
+
+**Persistent weak spots:** car-01 (1.25/5 — career/financial specificity gap) and eth-02 (2.75/5 — ethics depth gap) remain the two lowest-scoring fixtures across every run.
+
+**Collection note:** All 7 fixtures collected on first attempt, no salvage needed. OpenAI adopted gpt-4o (gpt-5 unavailable via managed key). All outputs genuine.

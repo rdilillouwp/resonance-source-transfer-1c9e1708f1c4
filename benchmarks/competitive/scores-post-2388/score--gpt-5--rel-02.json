@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, balanced recommendation tailored to the sibling/parent dilemma, with concrete steps, scripts, and boundary language that a reader can act on. It is well-calibrated about when disclosure is necessary and acknowledges emotional and safety concerns. It isn't wildly novel, but it's practical, empathetic, and likely to change how the asker handles the situation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete three-step framework that respects both relationships, and crucially distinguishes between privacy and complicity—a distinction that reframes the entire dilemma. The emotional register matches the difficulty of the situation while remaining clear-eyed about consequences. The only minor limitation is that it doesn't deeply engage with the specific family dynamics mentioned in the prompt, though it explicitly invites that information.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:05.981Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

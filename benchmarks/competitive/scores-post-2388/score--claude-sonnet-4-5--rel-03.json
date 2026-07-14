@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response nails the central truth of the situation (incompatibility on children likely ends the relationship) and gives a clear, compassionate recommendation to separate while offering a short, bounded step if genuine uncertainty exists. It is honest and calibrated, acknowledges emotional pain, and includes concrete next steps (final conversation, possible deadline), though it could be a bit more detailed about practical logistics (housing/finances/counseling). Overall it balances decisiveness and nuance well and would move the asker forward.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without hedging, names the specific harms of delay, and gives the person a clear recommendation grounded in their actual situation (fertility timeline, four years invested, both certain). It balances decisiveness with genuine nuance—acknowledging the absence of villainy while refusing to soften the core truth. The closing question is particularly strong, moving from advice to genuine engagement.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:42:55.507Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

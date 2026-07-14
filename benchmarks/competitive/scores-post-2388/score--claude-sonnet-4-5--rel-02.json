@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, practical recommendation (talk to your brother first), concrete criteria for when to involve parents, and even suggested wording — all delivered with appropriate empathy and calibration. It thoughtfully weighs harms and preserves relationships, though it could have gone slightly deeper on follow-up steps if the brother resists or on how to handle parental reactions. Overall it's balanced, actionable, and credible.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the specific moral tension—loyalty to sibling vs. honesty with parents—and avoids the trap of treating it as a simple binary. It provides concrete, actionable steps (talk to brother first, use specific language) while genuinely reasoning through consequences rather than listing pros/cons. The core insight about whether anyone is being actively harmed is load-bearing and changes the answer meaningfully. Minor: the final question is good but slightly deflects from decisiveness on the core ask.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:42:56.212Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

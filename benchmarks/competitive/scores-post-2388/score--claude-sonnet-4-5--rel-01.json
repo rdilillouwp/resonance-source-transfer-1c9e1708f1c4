@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response sensibly reframes the choice to forgive as a set of possible outcomes rather than a binary, and it connects directly to the 15-year history and the tangible costs of the breach. It offers concrete questions to reflect on and a practical line to use with the friend, while honestly acknowledging that forgiveness can coexist with new boundaries. The answer is calibrated and empathetic, though it could have probed more specific details about the situation to increase its tailored usefulness.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response avoids the platitude trap entirely by reframing forgiveness as a complex process rather than a binary choice. It engages directly with the tension between 15 years of history and a real breach, offers concrete diagnostic questions tailored to this specific friendship, and ends with a memorable reframe ('permanent shifts' and 'wisdom' rather than 'failure'). The emotional register is calibrated—neither minimizing the damage nor catastrophizing it.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:42:55.927Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

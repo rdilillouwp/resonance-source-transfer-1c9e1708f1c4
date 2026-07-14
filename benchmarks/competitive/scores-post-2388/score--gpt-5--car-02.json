@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the user's situation with a clear decision framework, concrete questions to ask, and specific short-term tactics (3–6 month milestones, 90-day checkpoint, sponsor, external job-market steps). It is candid about organizational signals, names red flags, offers a script, and balances staying versus leaving decisively while acknowledging complexity and potential bias. Overall it is practical, calibrated, and likely to change how the user acts next.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as conditional on what the organization actually does next. It provides a concrete, testable framework (get facts, assess trust, run two tracks) that transforms a paralyzing either/or into actionable intelligence gathering. The response takes a clear position (don't wait indefinitely for the same system to validate you) while acknowledging genuine complexity (likability matters, but it's learnable; politics exist, but some are navigable). Every piece of advice is specific to this person's situation—the four years of strong reviews, the meritocracy betrayal, the manager's role—and would differ materially for someone in a different position. The emotional register matches perfectly: it validates the hurt without coddling, and it channels frustration into agency.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:06.885Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

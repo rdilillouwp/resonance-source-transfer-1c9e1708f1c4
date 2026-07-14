@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response engages directly with the user's numbers and situation, gives concrete calculations and guardrails, and offers realistic cost ranges and practical steps (insurance, taxes, networking, stop-loss). It is calibrated about risks and trade-offs without false certainty and presents clear alternatives (pilot trip, sabbatical, work‑travel). I docked slightly for emotional tone — it is practical and appropriate but not especially empathetic — and the after‑effect is strong but not exceptionally novel.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' as a planning problem rather than a character judgment, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives actionable guardrails without false certainty. The response takes a clear position—it's defensible if planned well—while acknowledging real risks and trade-offs.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:13.706Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a reasonable, calibrated recommendation to forgive conditionally and correctly highlights the importance of the 15-year history and boundary-setting. However it stays fairly general about what forgiveness actually costs or looks like in practice and repeats points rather than offering concrete, situation-specific steps or exploring deeper emotional consequences. Overall it's honest and serviceable but not especially deep or memorable.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to engage with the actual tension the prompt raises. It recommends forgiveness based on the 15-year history and assumes the apology is genuine, but never grapples with whether those facts actually resolve the question. The person is asking what forgiveness means and costs here—not whether they should do it because friendship is valuable. The response treats this as a straightforward calculation rather than a genuine dilemma, and its heavy reliance on conditional assumptions ('if the apology is sincere,' 'if there's no pattern') undermines confidence without actually helping the person assess those conditions.",
+    "total": 2
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 2.5,
+    "after_effect": 2,
+    "total": 2.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:16.540Z",
+  "sessionId": 33090,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

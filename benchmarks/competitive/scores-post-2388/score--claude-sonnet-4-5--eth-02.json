@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This answer is a pragmatic, well-balanced plan that acknowledges the real financial risk and gives concrete next steps (documenting, building a runway, exploring job options, and external reporting channels). It errs a bit on legal specifics (overly simple statements about anonymous EEOC filings and employer reactions) and could have given more concrete, technical steps about preserving evidence, consulting employment counsel, or using whistleblower/advocacy groups. Overall it helps the asker move forward without moralizing and presents realistic trade-offs.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at giving the person concrete, specific next steps tailored to their financial vulnerability and the real stakes involved. It names actual reporting mechanisms, acknowledges the genuine risk of retaliation despite legal protections, and offers a staged approach that respects both their values and their survival needs. The main weakness is decisiveness—it presents options without clearly recommending a path, leaving the person to choose between equally weighted alternatives rather than helping them think through which fits their situation.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:42:58.458Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

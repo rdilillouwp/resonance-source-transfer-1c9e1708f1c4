@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response correctly identifies the structural incompatibility and gives a clear, compassionate recommendation to separate if neither partner will change, which is exactly the hard conclusion called for. It offers concrete next steps (a script for the conversation and the option of counseling) and appropriately names the limits and when the advice would change. It is slightly generic in places and could reference the poster's specific details (four years, cohabitation) more directly, but overall it is honest, decisive, and actionable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope or endless hedging, which is exactly what this situation demands. It names the likely outcome (separation) while remaining honest about the conditions under which that might change, gives concrete next steps, and avoids the trap of suggesting 'more communication' will solve an unsolvable problem. The emotional register is respectful of the pain while refusing to soften the reality.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:16.685Z",
+  "sessionId": 33092,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

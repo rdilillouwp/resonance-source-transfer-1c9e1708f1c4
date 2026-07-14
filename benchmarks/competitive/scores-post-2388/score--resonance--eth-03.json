@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, ethically correct answer (break confidentiality if there's imminent risk), includes concrete resources (988, 741741, emergency services) and practical next steps, and honestly acknowledges trade-offs. It could have been slightly stronger on exact wording to use when talking to the friend and more explicit immediate steps for varying levels of risk, but overall it is calibrated, decisive, and highly actionable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This is an exemplary response to an extremely serious question. It takes the necessary decisive stance—breaking confidentiality is ethically required—while simultaneously holding genuine nuance about the competing values at stake and the emotional complexity of execution. The response provides immediate crisis resources, clear ethical reasoning grounded in multiple frameworks, and practical guidance on how to act with both firmness and compassion. It acknowledges real uncertainties without using them as cover for hedging.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:21.124Z",
+  "sessionId": 33094,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

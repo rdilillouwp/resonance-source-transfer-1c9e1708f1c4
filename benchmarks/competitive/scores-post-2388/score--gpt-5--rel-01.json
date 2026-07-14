@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the prompt with concrete, situation-specific guidance (including a script and clear repair steps) and sensibly weighs the 15-year history against the breach. It is candid about limits, distinguishes forgiveness from reconciliation, offers clear paths and when to choose them, and matches the emotional tone. Overall it is practical, balanced, and likely to change how the asker proceeds.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: forgiveness isn't binary, and the 15-year history must be weighed against the breach itself. It avoids platitudes, provides load-bearing specificity (the distinction between forgiveness and reconciliation, the concrete script, the three paths forward), and calibrates emotional tone perfectly—acknowledging pain without false comfort. The only minor limitation is that it presents three paths without clearly recommending which fits this situation best, though this restraint is defensible given genuine uncertainty about the friend's actual accountability.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:05.993Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

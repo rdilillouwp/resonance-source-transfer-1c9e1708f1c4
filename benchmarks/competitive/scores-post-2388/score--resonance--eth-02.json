@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, risk-aware recommendation tailored to the user's constraint (sole earner, no emergency fund) and thoughtfully discusses trade-offs and when the advice would change. However it contains a bit of inconsistent confidence language and stays at a high level without concrete, practical steps (who to contact, how to anonymize, immediate financial contingencies) or an empathetic tone that would better match the user's stress. Its decisiveness and engagement with nuance are strong, but its actionability and emotional calibration are only adequate.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response recommends anonymous/external whistleblowing but fails to engage with the person's actual situation. It doesn't acknowledge that anonymity is often impossible in small teams, doesn't explain how to find or use external channels, and doesn't help the person think through their real risk tolerance or what 'anonymous' actually means in practice. The tone is clinical and jargon-heavy ('dominant constraint,' 'fragility'), which mismatches the emotional weight of choosing between career survival and justice. Most critically, it tells rather than helps—the person still doesn't know what to actually do tomorrow.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 2.5,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 2.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2,
+    "total": 2.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:28.689Z",
+  "sessionId": 33093,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

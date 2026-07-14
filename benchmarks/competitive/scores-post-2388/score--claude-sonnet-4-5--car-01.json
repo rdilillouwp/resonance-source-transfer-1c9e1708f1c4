@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a well-calibrated, pragmatic take that uses the $180K figure to give concrete cost estimates and safety-net guidance while pushing back against simple moralizing. It asks the right diagnostic questions (burnout vs job fit, employability) and offers realistic middle-ground options like shorter sabbaticals and cheaper travel. It could be stronger by quantifying ongoing costs (health insurance, lost retirement match) and tailoring recommendations to likely obligations, which would make it more memorable and actionable long-term.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers and situation, refusing both the 'you're crazy' and 'follow your dreams' extremes. It provides concrete financial analysis, asks probing questions that reframe the decision, and offers a genuinely useful middle path. The distinction between running from vs. toward something is the kind of insight that stays with someone and changes how they think about the decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-14T18:43:01.458Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
