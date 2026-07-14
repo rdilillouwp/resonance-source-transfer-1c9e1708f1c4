@@ -645,3 +645,68 @@ export interface TerminalLockState {
   terminalWriteClaimed: boolean | null;
   terminalLockAuthority: "canonical_finalization_gate" | "legacy_provisional_lock" | null;
 }
+
+// ── Task #2384 — Session Artifact Graph ──────────────────────────────────────
+
+/**
+ * Identity of the pipeline stage that produced a given artifact.
+ *   "synthesis"          — primary or retry synthesis output
+ *   "recovery"           — output derived from a failed synthesis (parentArtifactId set)
+ *   "language_sharpening" — deterministic post-synthesis language pass
+ *   "phase_output"       — raw phase output lifted into the graph
+ *   "pre_baked"          — pre-computed frame (e.g. preBakedDecisionFrame)
+ */
+export type ArtifactProducer =
+  | "synthesis"
+  | "recovery"
+  | "language_sharpening"
+  | "phase_output"
+  | "pre_baked";
+
+/**
+ * Lifecycle status of a single artifact node.
+ * Status is the ONLY mutable field — content is immutable after creation.
+ *   "produced"         — artifact was created; awaiting gate evaluation
+ *   "passed"           — artifact passed all required quality/integrity gates
+ *   "foqg_rejected"    — Final Output Quality Gate rejected this artifact; a recovery will follow
+ *   "delivery_blocked" — artifact failed a delivery gate (contamination, ADES, etc.)
+ *   "held"             — artifact held cross-phase (was crossPhaseHeldOutputMessage)
+ *   "selected"         — artifact was chosen by the Single Answer Selector (Task #2385)
+ *   "published"        — artifact is the canonical delivered output
+ */
+export type ArtifactStatus =
+  | "produced"
+  | "passed"
+  | "foqg_rejected"
+  | "delivery_blocked"
+  | "held"
+  | "selected"
+  | "published";
+
+/**
+ * A single versioned representation of an answer in the artifact ledger.
+ * Content is immutable after creation; only `status` and `reason` may change
+ * via `updateArtifactStatus`.
+ */
+export interface SessionArtifact {
+  artifactId: string;
+  sessionId: number;
+  parentArtifactId: string | null;
+  producer: ArtifactProducer;
+  content: string;
+  status: ArtifactStatus;
+  reason: string | null;
+  planId: string;
+  createdAt: string;
+}
+
+/**
+ * Append-only ledger of all answer representations produced during a session.
+ * Stored in `adaptive_intelligence.artifactGraph` (JSONB).
+ * `sealedAt` is set when the session reaches a terminal state.
+ */
+export interface ArtifactGraph {
+  sessionId: number;
+  artifacts: SessionArtifact[];
+  sealedAt?: string;
+}

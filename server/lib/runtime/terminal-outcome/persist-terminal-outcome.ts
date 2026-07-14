@@ -25,6 +25,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { IStorage } from "../../../storage";
+import type { ArtifactGraph } from "../types";
 import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import {
   publicationStateToDeliveryState,
@@ -483,8 +484,22 @@ export interface PersistTerminalOutcomeResult {
 export async function persistTerminalOutcome(
   storage: IStorage,
   outcome: TerminalOutcome,
+  options?: { artifactGraph?: ArtifactGraph },
 ): Promise<PersistTerminalOutcomeResult> {
   assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
+
+  // Task #2384 — persist artifact graph to adaptive_intelligence.artifactGraph.
+  // Fire-and-forget; never blocks the terminal outcome write path.
+  if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0) {
+    void storage.updateSessionAdaptiveIntelligence(outcome.sessionId, {
+      artifactGraph: options.artifactGraph,
+    }).catch((err: unknown) => {
+      console.warn(
+        `[persistTerminalOutcome] artifact graph storage failed (non-fatal): ` +
+        `session=${outcome.sessionId} error=${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+  }
 
   // WHY logic contradiction downgrade gate.
   // When enforceWhyLogicCorrectness exhausted all correction passes with valid=false,

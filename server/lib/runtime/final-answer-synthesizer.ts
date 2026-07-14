@@ -1,4 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  withArtifactGraphTracking,
+  appendArtifactToCurrentGraph,
+} from "./artifact-graph";
+import type { ArtifactGraph } from "./types";
 import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult, SynthesisJsonResponseFormat, ModelMessage } from "./providers/openai";
 import { PROVIDER_DEFAULT_MODELS } from "./providers";
@@ -262,6 +267,12 @@ export interface SynthesisInput {
    * Defaults to false when absent (safe — applies the stricter contract).
    */
   hasMemoryContext?: boolean;
+  /**
+   * Task #2384 — Optional plan identifier threaded from the execution plan.
+   * Stored as the `planId` field on every artifact node appended to the session's
+   * ArtifactGraph during synthesis.  Absent on sessions predating Task #2384.
+   */
+  _artifactPlanId?: string | null;
 }
 
 /**
@@ -384,6 +395,14 @@ export interface SynthesisResult {
    * admin session review. Never surfaces in public API responses.
    */
   decisionStackDetail?: string;
+  /**
+   * Task #2384 — Artifact graph built during this synthesis call.
+   * Present when `synthesizeFinalAnswer` was invoked (always populated via
+   * `withArtifactGraphTracking`).  Contains every answer representation
+   * produced, rejected, or sharpened during the synthesis pipeline.
+   * Stored in `adaptive_intelligence.artifactGraph` by persist-terminal-outcome.ts.
+   */
+  artifactGraph?: ArtifactGraph;
 }
 
 // ── Task #1769: Prompt-composition manifest ───────────────────────────────────
@@ -9858,6 +9877,13 @@ async function applyFinalIntentGuard(
       });
       if (sharpening.output && sharpening.output !== currentResult.synthesizedOutput) {
         currentResult = { ...currentResult, synthesizedOutput: sharpening.output };
+        // Task #2384 — track the sharpening-produced artifact in the session graph.
+        appendArtifactToCurrentGraph({
+          producer: "language_sharpening",
+          content: sharpening.output,
+          status: "produced",
+          planId: "untracked",
+        });
       }
       _completeStep(sessionId ?? null, "language_sharpening");
     } catch (err) {
@@ -11015,7 +11041,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     : { ..._inputWithCleanPhases, authoritativeSynthesisState: _preResolved };
 
   try {
-    const result = await _synthesizeFinalAnswerImpl(_dispatchInput);
+    // Task #2384 — wrap _synthesizeFinalAnswerImpl in ArtifactGraph tracking so
+    // that nested calls (applyFinalIntentGuard, language sharpening, etc.) can
+    // append artifact nodes without threading the graph through every parameter.
+    const _sessionIdForGraph = _dispatchInput.sessionId ?? 0;
+    const { result, artifactGraph: _implArtifactGraph } = await withArtifactGraphTracking(
+      _sessionIdForGraph,
+      () => _synthesizeFinalAnswerImpl(_dispatchInput),
+    );
     // Task #1283 — Personal advisory structural quality gate + expansion pass.
     // Fires only for `personal_advisory_reflection` route. When the output is
     // missing conditional reasoning, a decision boundary, or a concrete next
@@ -11230,7 +11263,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       input.sessionId,
       buildPromptCompositionManifest(_dispatchInput),
     );
-    return finalResult;
+    return { ...finalResult, artifactGraph: _implArtifactGraph };
   } catch (err) {
     if (isPerfInstrumentation1267Enabled()) {
       recordSynthSummary({
@@ -11572,6 +11605,14 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       }
       // ─────────────────────────────────────────────────────────────────────────
 
+      // Task #2384 — record primary synthesis output as an artifact before the
+      // intent guard (applyFinalIntentGuard) can produce sharpened derivatives.
+      appendArtifactToCurrentGraph({
+        producer: "synthesis",
+        content: _tiGateBodyFinal,
+        status: "produced",
+        planId: input._artifactPlanId ?? "untracked",
+      });
       const step1Result = await applyFinalIntentGuard({
         synthesizedOutput: _tiGateBodyFinal,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -11668,6 +11709,17 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       } else {
         return step1Result;
       }
+    }
+    // Task #2384 — primary synthesis fell through quality gate; record the rejected
+    // candidate as foqg_rejected so recovery artifacts can reference it via parentArtifactId.
+    if (_primaryForHint?.output) {
+      appendArtifactToCurrentGraph({
+        producer: "synthesis",
+        content: _primaryForHint.output,
+        status: "foqg_rejected",
+        reason: lastFailureReason ?? "primary_quality_gate_failed",
+        planId: input._artifactPlanId ?? "untracked",
+      });
     }
     if (primary && !_primaryTokensCounted) totalPrompt += primary.tokens.prompt;
     if (primary && !_primaryTokensCounted) totalCompletion += primary.tokens.completion;
