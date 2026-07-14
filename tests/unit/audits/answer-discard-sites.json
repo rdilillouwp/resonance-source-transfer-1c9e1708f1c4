@@ -110,11 +110,11 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      4809,
-      5396,
-      5395,
-      6471,
-      6470
+      4961,
+      5548,
+      5547,
+      6623,
+      6622
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -123,7 +123,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5429
+      5581
     ],
     "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -132,7 +132,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      1939
+      2091
     ],
     "authority": "phase-gate-hard-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -141,7 +141,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2868
+      3020
     ],
     "authority": "synthesis-artifact-gate-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -150,7 +150,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      499
+      626
     ],
     "authority": "resolveCanonicalFinalPublicAnswer() withhold-message return branch",
     "classification": "not-applicable (dead code, zero production callers)",
@@ -159,7 +159,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      4922
+      5074
     ],
     "authority": "emergency synthesis-contract floor guard \u2014 local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -274,7 +274,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8344
+      8496
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -283,7 +283,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8448
+      8600
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -292,7 +292,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8470
+      8622
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -301,7 +301,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8507
+      8659
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -427,8 +427,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8813,
-      8812
+      8965,
+      8964
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",

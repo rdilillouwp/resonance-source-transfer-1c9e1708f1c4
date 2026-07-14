@@ -699,6 +699,37 @@ export const featureFlags = {
   get parQualityGateEnforcementV2(): boolean {
     return readBoolEnv("PAR_QUALITY_GATE_ENFORCEMENT_V2", false);
   },
+  /**
+   * PHASE_GATE_REACHABLE_DENOMINATOR_V1 — Task #2383 kill switch.
+   *
+   * Gates the plan-aware reachable phase gate denominator. When ON, the
+   * hard-phase-gate (70% threshold) evaluates against only the "reachable"
+   * phases declared in the sealed SessionExecutionPlan.phaseEligibility:
+   *  - Phases with eligibility === "inapplicable" (e.g. psych phases on a
+   *    non-psych route) are excluded from the denominator.
+   *  - Cascade-blocked phases (every prerequisitePhaseId is inapplicable)
+   *    are also excluded — they could never have run because their
+   *    prerequisite was itself excluded.
+   *
+   * When OFF (or when no executionPlan is available), the gate falls back to
+   * the prior finalizeTotalRoutePhases denominator (phaseRoute length minus
+   * DOMAIN_HARD_EXCLUSIONS ineligibles), preserving byte-identical behavior.
+   *
+   * Audit events always include both the old and new denominator values for
+   * comparison, regardless of which is active.
+   *
+   * **Default ON.** Inapplicable psych phases inflating the denominator is a
+   * correctness defect, not a presentation choice — a route that correctly
+   * skips psych phases should not be penalized by counting them as failures.
+   * Kill switch: set `PHASE_GATE_REACHABLE_DENOMINATOR_V1=0` to revert to
+   * the prior denominator without a redeploy.
+   *
+   * Non-cached: re-read on every access so operators can flip the switch at
+   * runtime without a process restart.
+   */
+  get phaseGateReachableDenominatorV1(): boolean {
+    return readBoolEnv("PHASE_GATE_REACHABLE_DENOMINATOR_V1", true);
+  },
 };
 
 /**

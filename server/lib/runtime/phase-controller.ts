@@ -31,7 +31,7 @@ import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-fa
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
-import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection, AdversarialInputAssessment, AdversarialCategory } from "./types";
+import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection, AdversarialInputAssessment, AdversarialCategory, PlannedPhase, SessionExecutionPlan } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
@@ -223,6 +223,133 @@ export function deriveLayer1EvidenceVerified(
     (groundingCoverage.user_stated_claims ?? 0) > 0;
 
   return !solelyUserStatedPass;
+}
+
+// ── Task #2383 — Reachable Phase Gate Denominator ────────────────────────────
+
+/**
+ * Computes plan-aware reachable gate counts for the hard-phase-gate.
+ *
+ * Pure function — no storage calls, no external I/O. Uses the sealed
+ * SessionExecutionPlan.phaseEligibility to exclude:
+ *  - inapplicable phases (declared by the planner as non-dispatchable for
+ *    this route, e.g. psych phases on a non-psych route).
+ *  - cascade-blocked phases (every prerequisitePhaseId is inapplicable —
+ *    they could never have run because their prerequisite was excluded).
+ *
+ * Numerator model:
+ *  - phase_passed → always counts for any reachable phase.
+ *  - phase_skipped_irrelevant | phase_skipped_sufficiency |
+ *    route_contamination_blocked → counts (runtime-determined skips).
+ *  - phase_skipped_psych_irrelevant AND eligibility === "optional" → counts
+ *    (optional phase correctly handled by psych gate).
+ *  - phase_skipped_psych_irrelevant AND eligibility === "required" → does NOT
+ *    count (required phase that was psych-skipped is incomplete work).
+ *
+ * The function always computes both old and reachable values so the
+ * hard_phase_gate_failed audit event can carry both for comparison.
+ * The `flagOn` parameter controls which pair drives the actual gate check.
+ *
+ * Empty phaseEligibility → falls back to old values unchanged (safe default
+ * for sessions without an ExecutionPlan or on plan-build failure).
+ */
+export function computeReachableGateCounts(params: {
+  phaseEligibility: readonly PlannedPhase[];
+  executedLogs: Array<{ action: string; details?: Record<string, unknown> | null }>;
+  oldNumerator: number;
+  oldDenominator: number;
+  flagOn: boolean;
+}): {
+  /** Effective numerator used for gate check (flagOn ? reachable : old) */
+  gateNumerator: number;
+  /** Effective denominator used for gate check (flagOn ? reachable : old) */
+  gateDenominator: number;
+  /** Reachable numerator, always computed (for audit event comparison) */
+  reachableNumerator: number;
+  /** Reachable denominator, always computed (for audit event comparison) */
+  reachableDenominator: number;
+  /** Count of inapplicable phases excluded from the denominator */
+  inapplicableCount: number;
+  /** Count of cascade-blocked phases excluded from the denominator */
+  cascadeBlockedCount: number;
+} {
+  const { phaseEligibility, executedLogs, oldNumerator, oldDenominator, flagOn } = params;
+
+  if (phaseEligibility.length === 0) {
+    return {
+      gateNumerator: oldNumerator,
+      gateDenominator: oldDenominator,
+      reachableNumerator: oldNumerator,
+      reachableDenominator: oldDenominator,
+      inapplicableCount: 0,
+      cascadeBlockedCount: 0,
+    };
+  }
+
+  const inapplicableIds = new Set<string>(
+    phaseEligibility
+      .filter(p => p.eligibility === "inapplicable")
+      .map(p => p.phaseId),
+  );
+
+  const cascadeBlockedIds = new Set<string>();
+  for (const p of phaseEligibility) {
+    if (
+      p.eligibility !== "inapplicable" &&
+      p.prerequisitePhaseIds.length > 0 &&
+      p.prerequisitePhaseIds.every(reqId => inapplicableIds.has(reqId))
+    ) {
+      cascadeBlockedIds.add(p.phaseId);
+    }
+  }
+
+  const reachablePhaseList = phaseEligibility.filter(
+    p => !inapplicableIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
+  );
+  const reachableDenominator = Math.max(1, reachablePhaseList.length);
+
+  const _passedIds = new Set<string>(
+    executedLogs
+      .filter(l => l.action === "phase_passed")
+      .map(l => l.details?.phaseId as string | undefined)
+      .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
+  );
+  const _otherSkipIds = new Set<string>(
+    executedLogs
+      .filter(
+        l =>
+          l.action === "phase_skipped_irrelevant" ||
+          l.action === "phase_skipped_sufficiency" ||
+          l.action === "route_contamination_blocked",
+      )
+      .map(l => l.details?.phaseId as string | undefined)
+      .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
+  );
+  const _psychSkipIds = new Set<string>(
+    executedLogs
+      .filter(l => l.action === "phase_skipped_psych_irrelevant")
+      .map(l => l.details?.phaseId as string | undefined)
+      .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
+  );
+
+  let reachableCompleted = 0;
+  for (const rp of reachablePhaseList) {
+    if (_passedIds.has(rp.phaseId) || _otherSkipIds.has(rp.phaseId)) {
+      reachableCompleted++;
+    } else if (_psychSkipIds.has(rp.phaseId) && rp.eligibility === "optional") {
+      reachableCompleted++;
+    }
+  }
+  const reachableNumerator = reachableCompleted;
+
+  return {
+    gateNumerator: flagOn ? reachableNumerator : oldNumerator,
+    gateDenominator: flagOn ? reachableDenominator : oldDenominator,
+    reachableNumerator,
+    reachableDenominator,
+    inapplicableCount: inapplicableIds.size,
+    cascadeBlockedCount: cascadeBlockedIds.size,
+  };
 }
 
 // ── Task #1403 — Parallel phase group dispatch ────────────────────────────────
@@ -1140,14 +1267,31 @@ export async function finalizeSession(
     // explicitly non-guarantee-affecting at this site by design; do not mistake it
     // for a fail-open. Integrity failures are caught by the dedicated integrity
     // gate, which uses the measured resolverIntegrityScore.
+
+    // Task #2383 — Reachable denominator gate. Compute plan-aware reachable
+    // counts using the sealed ExecutionPlan phaseEligibility (inapplicable
+    // psych phases + cascade-blocked dependents are excluded from denominator).
+    // Falls back to old computation when flag is OFF or plan is unavailable
+    // (empty phaseEligibility → computeReachableGateCounts returns old values).
+    const _planForGate = (_finalizeAdaptive.executionPlan as SessionExecutionPlan | null) ?? null;
+    const _reachableGateCounts = computeReachableGateCounts({
+      phaseEligibility: _planForGate?.phaseEligibility ?? [],
+      executedLogs,
+      oldNumerator: finalizePassedPhaseCount,
+      oldDenominator: finalizeTotalRoutePhases,
+      flagOn: featureFlags.phaseGateReachableDenominatorV1,
+    });
+    const gatePassedPhaseCount = _reachableGateCounts.gateNumerator;
+    const gateTotalRoutePhases = _reachableGateCounts.gateDenominator;
+
     const phaseGateState = getHardWithholdState({
-      passedPhaseCount: finalizePassedPhaseCount,
-      totalRoutePhases: finalizeTotalRoutePhases,
+      passedPhaseCount: gatePassedPhaseCount,
+      totalRoutePhases: gateTotalRoutePhases,
       integrityScore: 100,
     });
 
     if (phaseGateState.isHardWithheld && phaseGateState.terminalClass === "FAILED_PHASE_GATE") {
-      console.error(`[PHASE-GATE] Session ${sessionId}: FAILED_PHASE_GATE — ${finalizePassedPhaseCount}/${finalizeTotalRoutePhases} phases passed (threshold=${Math.round(PHASE_COMPLETION_THRESHOLD * 100)}%)`);
+      console.error(`[PHASE-GATE] Session ${sessionId}: FAILED_PHASE_GATE — ${gatePassedPhaseCount}/${gateTotalRoutePhases} phases passed (threshold=${Math.round(PHASE_COMPLETION_THRESHOLD * 100)}%) [old: ${finalizePassedPhaseCount}/${finalizeTotalRoutePhases}]`);
 
       // ── Task #1062: idempotency guard + recovery-attempt cap ───────────────
       // The advisory-recovery branch below historically wrote
@@ -1238,14 +1382,22 @@ export async function finalizeSession(
       const capExhausted = priorPhaseGateFailures >= MAX_PHASE_GATE_RECOVERY_ATTEMPTS;
 
       await logSessionEventDeduped(sessionId, "hard_phase_gate_failed", {
-        passedPhaseCount: finalizePassedPhaseCount,
-        totalRoutePhases: finalizeTotalRoutePhases,
+        passedPhaseCount: gatePassedPhaseCount,
+        totalRoutePhases: gateTotalRoutePhases,
         phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
         threshold: PHASE_COMPLETION_THRESHOLD,
         reasonDetail: phaseGateState.reasonDetail,
         priorPhaseGateFailures,
         priorAdvisoryRecoveries,
         cap: MAX_PHASE_GATE_RECOVERY_ATTEMPTS,
+        // Task #2383: both denominator values for comparison in operator queries
+        oldPassedPhaseCount: finalizePassedPhaseCount,
+        oldTotalRoutePhases: finalizeTotalRoutePhases,
+        reachableNumerator: _reachableGateCounts.reachableNumerator,
+        reachableDenominator: _reachableGateCounts.reachableDenominator,
+        inapplicablePhaseCount: _reachableGateCounts.inapplicableCount,
+        cascadeBlockedPhaseCount: _reachableGateCounts.cascadeBlockedCount,
+        reachableDenominatorActive: featureFlags.phaseGateReachableDenominatorV1,
       });
 
       // (Increment counter was here, but now it's done atomically above)

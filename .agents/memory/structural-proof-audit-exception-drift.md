@@ -19,6 +19,25 @@ Any time `npx tsx scripts/audits/route-profile-precedence-scan.ts --write` is ru
 4. For synthesizer entries with `display-report-or-non-enforcement` category: these drift frequently; update line numbers only, preserve the note.
 5. For `precedence-pattern-not-regex-recognized` entries: these may multiply (one old site becoming two new sites); add separate exception for each.
 
+## Multi-zone shift when there are multiple insertions in the same file
+
+When a task makes TWO insertions into the same file at different positions (e.g., a new function at line 231 and a gate block expansion at line 1131), there are TWO distinct shift zones:
+- Lines after only the first insertion: +N₁ shift
+- Lines after both insertions: +N₁ + N₂ shift
+
+The Python remap script must be conditional (not a uniform offset):
+```python
+def shift(line):
+    if line > SECOND_INSERT_OLD_LINE:
+        return line + N1 + N2
+    elif line > FIRST_INSERT_OLD_LINE:
+        return line + N1
+    else:
+        return line
+```
+
+The "run --write and review" output from the route-profile-precedence test is the definitive ground truth — cross-check 2-3 specific OLD→NEW pairs to verify your shift arithmetic before bulk-remapping the answer-discard-sites.json.
+
 ## answer-discard-sites.json drift
 
 The answer-discard-sites.json also references synthesizer line numbers. After code insertions:
