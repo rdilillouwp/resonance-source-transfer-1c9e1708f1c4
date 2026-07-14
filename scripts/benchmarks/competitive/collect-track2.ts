@@ -520,9 +520,15 @@ async function pollResonanceSession(
       // canonicalRaw previously read from pubResp.synthesizedOutput / finalPublicAnswer
       // which are absent from the { publicResponse, artifactDocument } response shape
       // and always evaluated to "". fetchSessionRawSynthesis is the authoritative path.
+      // Task #2386: publication.benchmarkPayload is the P0 source — use it when present.
+      // Falls back to the existing P1/P2 chain for pre-publication or legacy sessions.
       const resolvedAnswer: string =
-        typeof pr.presentation?.resolvedPublicAnswer === "string" ? pr.presentation.resolvedPublicAnswer
-        : typeof pr.answer === "string" ? pr.answer
+        typeof pubResp?.publication?.benchmarkPayload === "string" && pubResp.publication.benchmarkPayload.trim().length > 0
+          ? pubResp.publication.benchmarkPayload
+        : typeof pr.presentation?.resolvedPublicAnswer === "string" && pr.presentation.resolvedPublicAnswer.trim().length > 0
+          ? pr.presentation.resolvedPublicAnswer
+        : typeof pr.answer === "string"
+          ? pr.answer
         : "";
       // Task #2380: raw synthesis comes from DB (not from the public-response endpoint).
       // fetchSessionRawSynthesis also returns delivery chain recovery info for semantic provenance.
@@ -532,13 +538,18 @@ async function pollResonanceSession(
       // Task #2380: deliveredAnswer and semantic answerSource provide typed provenance.
       const deliveredAnswer: string | null = resolvedAnswer.length > 0 ? resolvedAnswer : null;
       // Semantic answerSource: maps the delivery chain stage to a canonical label.
-      // "final_public_answer"     — normal completion, no recovery/reclassification.
-      // "advisory_recovery_body"  — advisory recovery was triggered.
-      // "reclassified_synthesis"  — synthesis reclassified post-finalization.
-      // "public_response_fallback"— only pr.answer available (no resolvedPublicAnswer).
-      // "noCleanOutput"           — no deliverable answer; run excluded from scoring.
+      // "publication_benchmark_payload" — canonical publication object present (Task #2386).
+      // "final_public_answer"           — normal completion, no recovery/reclassification.
+      // "advisory_recovery_body"        — advisory recovery was triggered.
+      // "reclassified_synthesis"        — synthesis reclassified post-finalization.
+      // "public_response_fallback"      — only pr.answer available (no resolvedPublicAnswer).
+      // "noCleanOutput"                 — no deliverable answer; run excluded from scoring.
       const answerSource: string | null = (() => {
         if (resolvedAnswer.length === 0) return "noCleanOutput";
+        // P0: publication engine ran and provided the scored form.
+        if (typeof pubResp?.publication?.benchmarkPayload === "string" && pubResp.publication.benchmarkPayload.trim().length > 0) {
+          return "publication_benchmark_payload";
+        }
         if (synthInfo.recovered) {
           const rb = synthInfo.recoveredBy ?? "";
           if (rb.toLowerCase().includes("advisory")) return "advisory_recovery_body";

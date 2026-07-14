@@ -789,3 +789,60 @@ export interface SelectedAnswer {
    */
   rejectedCandidates: { artifactId: string; reason: string }[];
 }
+
+// ── Task #2386 — Publication Object ──────────────────────────────────────────
+
+/**
+ * Immutable record of how and why a specific artifact was selected and
+ * published as the canonical session answer.
+ */
+export interface AnswerProvenance {
+  /** artifactId of the winning artifact in the session artifact graph. */
+  selectedArtifactId: string;
+  /**
+   * Ordered list of artifactIds representing the lineage of the selected
+   * artifact (root → intermediate transforms → winner).
+   */
+  artifactLineage: string[];
+  /** Machine-readable reason the selector chose this artifact. */
+  selectionReason: string;
+  /**
+   * Ordered list of deterministic post-selection transformations applied
+   * before publication.  Language sharpening is the only currently registered
+   * transformation.  Transformations that alter content are a contract
+   * violation — content is immutable after selection.
+   */
+  transformations: { type: "language_sharpening"; description: string }[];
+}
+
+/**
+ * Single canonical "what was delivered" record for a session.
+ * Written once at publication time via `publishAnswer()` and never mutated.
+ *
+ * Invariants enforced by `publishAnswer()`:
+ *   1. `content === selectedAnswer.content` — no downstream modification.
+ *   2. `benchmarkPayload === content` — benchmark reads the same bytes.
+ *   3. Write-once per session — a second call for the same sessionId throws.
+ */
+export interface SessionPublication {
+  /** Random UUID assigned at publication time. */
+  publicationId: string;
+  sessionId: number;
+  /** artifactId of the winning artifact.  Matches `provenance.selectedArtifactId`. */
+  answerId: string;
+  /**
+   * The immutable canonical answer body.  Byte-identical to the artifact
+   * content at selection time — no component downstream of this object
+   * may modify it.
+   */
+  content: string;
+  provenance: AnswerProvenance;
+  /** ISO-8601 timestamp of the moment `publishAnswer()` was called. */
+  deliveredAt: string;
+  /**
+   * The bytes that benchmark collectors must read.  Always `=== content`.
+   * Named separately so the benchmark contract is explicit and not dependent
+   * on callers knowing that `content` is the correct field.
+   */
+  benchmarkPayload: string;
+}

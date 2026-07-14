@@ -1,21 +1,21 @@
 [
   {
     "file": "server/routes.ts",
-    "line": 13198,
+    "line": 13203,
     "column": 72,
     "name": "routeProfile",
     "context": "const phraseClass = (routeDetails?.profile as string) || session.routeProfile || \"unknown\";",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2386: line drifted 13198->13203 due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.)"
   },
   {
     "file": "server/routes.ts",
-    "line": 21186,
+    "line": 21191,
     "column": 46,
     "name": "routeProfile",
     "context": "const routeProfile = structured.header.routeProfile;",
     "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 21159->21186 due to executionPlan param/plan-block insertions; re-verified against current source.)"
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2376: line drifted 21159->21186 due to executionPlan param/plan-block insertions; re-verified against current source.) (Task #2386: line drifted 21186->21191 due to +5-line publication-endpoint insertion in routes.ts; re-verified against current source.)"
   },
   {
     "file": "server/storage.ts",

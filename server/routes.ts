@@ -10415,7 +10415,12 @@ Rules:
       if (!publicResponse) {
         return res.status(503).json({ message: "PublicResponse unavailable" });
       }
-      return res.json({ publicResponse, artifactDocument });
+      // Task #2386: publication = rendered answer (resolvedPublicAnswer if resolution applied, else answer).
+      const { publishFromSession } = await import("./lib/runtime/publication");
+      const pres = publicResponse.presentation;
+      const deliveredAnswer = pres != null && pres.resolutionApplied ? pres.resolvedPublicAnswer : (publicResponse.answer ?? null);
+      const publication = publishFromSession(session, deliveredAnswer);
+      return res.json({ publicResponse, artifactDocument, publication });
     } catch (err) {
       logApiError(req, err, "public-response");
       return res.status(500).json({ message: "Failed to assemble public response" });

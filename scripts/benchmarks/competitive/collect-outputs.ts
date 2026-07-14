@@ -348,6 +348,12 @@ type ExtractCleanOutputResult = CleanOutputExtracted | NoCleanOutput;
 function extractCleanPublicOutput(pubResp: any): ExtractCleanOutputResult {
   const pr = pubResp?.publicResponse ?? {};
 
+  // Priority 0: publication.benchmarkPayload — canonical publication object (Task #2386).
+  // This is the authoritative scored form when the publication engine has run.
+  if (typeof pubResp?.publication?.benchmarkPayload === "string" && pubResp.publication.benchmarkPayload.trim().length > 0) {
+    return { valid: true, output: pubResp.publication.benchmarkPayload };
+  }
+
   // Priority 1: presentation.resolvedPublicAnswer — the final sharpened public answer
   if (typeof pr.presentation?.resolvedPublicAnswer === "string" && pr.presentation.resolvedPublicAnswer.trim().length > 0) {
     return { valid: true, output: pr.presentation.resolvedPublicAnswer };
@@ -517,13 +523,17 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
         let deliveredAnswer: string | null;
         // answerSourceRaw: API field that provided the delivered answer (intermediate
         // classification, used below to compute the semantic answerSource label).
-        let answerSourceRaw: "final_public_answer_field" | "public_response_fallback" | "decision_output_fallback" | "noCleanOutput";
+        // Task #2386: added "publication_benchmark_payload" as the P0 source label.
+        let answerSourceRaw: "publication_benchmark_payload" | "final_public_answer_field" | "public_response_fallback" | "decision_output_fallback" | "noCleanOutput";
         if (extracted.valid) {
           output = extracted.output;
           deliveredAnswer = extracted.output;
-          // Mirror extractCleanPublicOutput priority order to determine provenance field
+          // Mirror extractCleanPublicOutput priority order to determine provenance field.
+          // P0 check must come before all others — same precedence as extractCleanPublicOutput.
           const _pr = pubResp?.publicResponse ?? {};
-          if (typeof _pr.presentation?.resolvedPublicAnswer === "string" && _pr.presentation.resolvedPublicAnswer.trim().length > 0) {
+          if (typeof pubResp?.publication?.benchmarkPayload === "string" && pubResp.publication.benchmarkPayload.trim().length > 0) {
+            answerSourceRaw = "publication_benchmark_payload";
+          } else if (typeof _pr.presentation?.resolvedPublicAnswer === "string" && _pr.presentation.resolvedPublicAnswer.trim().length > 0) {
             answerSourceRaw = "final_public_answer_field";
           } else if (typeof _pr.answer === "string" && _pr.answer.trim().length > 0) {
             answerSourceRaw = "public_response_fallback";
