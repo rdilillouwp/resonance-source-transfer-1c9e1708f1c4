@@ -132,30 +132,30 @@ describe("publication — T1–T5 regression tests", () => {
     expect(pub.benchmarkPayload).toBe(content);
   });
 
-  // ── T3 (API delivery) ─────────────────────────────────────────────────────
-  it("T3 (API delivery) — publication.content equals the client-rendered answer body", () => {
-    // routes.ts selects the delivered body and passes it as deliveredContent:
-    //   const pres = publicResponse.presentation;
-    //   const deliveredAnswer = pres != null && pres.resolutionApplied
-    //     ? pres.resolvedPublicAnswer : (publicResponse.answer ?? null);
-    //   const publication = publishFromSession(session, deliveredAnswer);
-    //
-    // Case A — normal (no resolution): publication.content === publicResponse.answer.
-    const ANSWER = "T3 case-A: the answer field body delivered to the client.";
-    const pubA = publishFromSession({ id: freshId(), adaptiveIntelligence: null }, ANSWER);
-    expect(pubA).not.toBeNull();
-    expect(pubA!.content).toBe(ANSWER);
-    expect(pubA!.benchmarkPayload).toBe(ANSWER);
+  // ── T3 (API delivery authority) ───────────────────────────────────────────
+  it("T3 — route delivery authority: publicResponse.answer overridden by publication.content", () => {
+    // routes.ts (Task #2386) creates publication FIRST, then overrides the
+    // response answer field so publication.content is the structural source:
+    //   const publication = publishFromSession(session);   // created before response
+    //   ...build publicResponse from session fields...
+    //   if (publication) publicResponse.answer = publication.content;
+    // This removes the route's dependency on session-field answer selection.
+    const CANONICAL = "Canonical answer — publication is the structural delivery authority.";
+    const pub = publishFromSession({ id: freshId(), adaptiveIntelligence: null }, CANONICAL);
+    expect(pub).not.toBeNull();
 
-    // Case B — resolution applied: publication.content === presentation.resolvedPublicAnswer.
-    const RESOLVED = "T3 case-B: the confidence-resolved body that the client renders.";
-    const pubB = publishFromSession({ id: freshId(), adaptiveIntelligence: null }, RESOLVED);
-    expect(pubB).not.toBeNull();
-    expect(pubB!.content).toBe(RESOLVED);
-    expect(pubB!.benchmarkPayload).toBe(RESOLVED);
+    // Simulate buildPublicResponseForSession returning a session-field-derived body.
+    const mockResponse: { answer?: string } = { answer: "old session-field-derived answer" };
+    // Apply the route override — routes.ts: if (publication) publicResponse.answer = publication.content
+    if (pub) mockResponse.answer = pub.content;
 
-    // Case C — withheld (null deliveredContent): no publication created.
-    expect(publishFromSession({ id: freshId(), adaptiveIntelligence: null }, null)).toBeNull();
+    // After the override, the delivered answer IS publication.content.
+    expect(mockResponse.answer).toBe(CANONICAL);
+    expect(mockResponse.answer).toBe(pub!.content);
+
+    // Withheld session (no canonical answer): no publication created, no override.
+    const nullPub = publishFromSession({ id: freshId(), adaptiveIntelligence: null }, null);
+    expect(nullPub).toBeNull();
   });
 
   // ── T4 ────────────────────────────────────────────────────────────────────

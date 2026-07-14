@@ -10408,6 +10408,9 @@ Rules:
       // truth exercised by the E2E validation suites.
       const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
       const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
+      // Task #2386: create publication first — it is the delivery authority for answer bytes.
+      const { publishFromSession } = await import("./lib/runtime/publication");
+      const publication = publishFromSession(session);
       const [publicResponse, artifactDocument] = await Promise.all([
         buildPublicResponseForSession(sessionId),
         buildArtifactDocumentForSession(sessionId),
@@ -10415,11 +10418,8 @@ Rules:
       if (!publicResponse) {
         return res.status(503).json({ message: "PublicResponse unavailable" });
       }
-      // Task #2386: publication = rendered answer (resolvedPublicAnswer if resolution applied, else answer).
-      const { publishFromSession } = await import("./lib/runtime/publication");
-      const pres = publicResponse.presentation;
-      const deliveredAnswer = pres != null && pres.resolutionApplied ? pres.resolvedPublicAnswer : (publicResponse.answer ?? null);
-      const publication = publishFromSession(session, deliveredAnswer);
+      // Override publicResponse.answer: publication is the structural delivery authority.
+      if (publication) publicResponse.answer = publication.content;
       return res.json({ publicResponse, artifactDocument, publication });
     } catch (err) {
       logApiError(req, err, "public-response");

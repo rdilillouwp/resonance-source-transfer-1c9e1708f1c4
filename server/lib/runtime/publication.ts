@@ -37,6 +37,12 @@ import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 // ── In-process store ──────────────────────────────────────────────────────────
 // Write-once per session (key = sessionId).  Capped at MAX_PUBLICATION_STORE_ENTRIES
 // to prevent unbounded memory growth; oldest entry is evicted when at capacity.
+//
+// KNOWN LIMITATION: write-once is enforced only within a single process lifetime.
+// After process restart or Map eviction the same session may be re-published.
+// Durable write-once requires a DB-backed column (e.g. sessions.publication_content)
+// with a unique constraint — deferred because it requires a migration task outside
+// this module's current ownership scope.
 const MAX_PUBLICATION_STORE_ENTRIES = 10_000;
 const _publicationStore = new Map<number, SessionPublication>();
 
@@ -111,11 +117,16 @@ export function getPublication(sessionId: number): SessionPublication | null {
  * Returns the existing publication when one has already been created.
  * Otherwise constructs and stores a new one.
  *
- * When `deliveredContent` is provided (the actual gated answer from
- * `publicResponse.answer`), it is used directly — this makes
- * `publication.content` structurally equal to the delivered answer body.
- * When omitted, falls back to `getCanonicalFinalAnswer(ai)` (used by
- * legacy callers that don't yet pass the gated answer through).
+ * PRIMARY USAGE (routes.ts): call WITHOUT `deliveredContent` BEFORE building
+ * the `publicResponse` object.  Publication is derived from
+ * `getCanonicalFinalAnswer(ai)`.  After `publicResponse` is built, the route
+ * overrides its answer field:
+ *   `if (publication) publicResponse.answer = publication.content;`
+ * This makes `publication.content` the structural delivery authority — the
+ * client receives `publication.content` as the answer body.
+ *
+ * When `deliveredContent` is provided it is used directly (explicit override;
+ * useful for testing and callers that have already resolved the answer).
  *
  * Returns `null` when:
  *   - `deliveredContent` is null/empty (withheld session).
