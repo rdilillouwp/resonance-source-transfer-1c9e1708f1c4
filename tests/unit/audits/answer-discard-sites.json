@@ -82,7 +82,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1493
+      1531
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
@@ -91,7 +91,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1910
+      1948
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
@@ -393,7 +393,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1063
+      1101
     ],
     "authority": "V1 finalPublicAnswer compatibility-mirror write \u2014 finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
     "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1804)",
@@ -402,7 +402,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1211
+      1249
     ],
     "authority": "assertSourceLabelInvariants() call-site \u2014 local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",

@@ -1,0 +1,177 @@
+The reviewer is partly right, and the response defending the implementation is overstating completion.
+
+The correct choice is not A. The current implementation is an incremental selector overlay, not yet a true single-answer authority.
+
+Finding 1 — Legacy fallback
+
+The defense is only valid if the fallback can return nothing except explicit non-answer terminal envelopes such as:
+
+* Safety refusal.
+* Genuine withhold.
+* Infrastructure failure.
+* Clarification-required state.
+
+If selectCanonicalAnswer() returns null and persistence falls back to a substantive outcome.finalAnswer previously selected by FAR, then FAR remains a second answer authority.
+
+That violates the architecture even if the selector usually overrides it.
+
+The correct rule is:
+
+Selector returns a winning substantive artifact
+→ persist that winner
+Selector returns no eligible substantive artifact
+→ persist an explicit typed non-answer outcome
+Never:
+selector returns null
+→ publish an independently selected substantive legacy answer
+
+So the fallback does not necessarily need to be removed, but it must be narrowed and typed. It cannot remain a general answer fallback.
+
+Finding 2 — FAR still performs selection
+
+This is the reviewer’s strongest and most legitimate finding.
+
+If FAR still:
+
+* Chooses between synthesis and recovery.
+* Prefers verified-phase output.
+* Constructs and returns the final advisory answer.
+* Rejects some candidates before the graph sees them.
+* Sends only its already-selected result into the artifact graph.
+
+then the graph is not selecting among all candidates. It is selecting among preselected winners from other selectors.
+
+That is hierarchical selection, not one selection authority.
+
+The phrase:
+
+“selectCanonicalAnswer() implemented as the single selector authority”
+
+is therefore inaccurate unless every substantive alternative is submitted before FAR chooses among them.
+
+This does not mean dozens of files must all change immediately. The critical conversion can be bounded inside FAR:
+
+Existing FAR branch generates candidate
+→ submit candidate with metadata
+→ do not choose it as final
+→ continue collecting candidates
+→ canonical selector chooses once
+
+FAR can remain responsible for generating recovery candidates. It just cannot retain final-choice authority.
+
+Finding 3 — Post-selector sanitization
+
+The reviewer is too rigid if it demands literal byte identity under all circumstances.
+
+Post-selector publication processing is acceptable when it is:
+
+* Deterministic.
+* Non-semantic.
+* Applied equally to all selected artifacts.
+* Recorded as a publication transform.
+* Proven not to change recommendations, facts, qualifications, or meaning.
+
+Removing internal safety labels or system-only markers can legitimately happen after selection.
+
+But a code comment saying the sanitizers are non-semantic is not proof. Tests need to establish the contract.
+
+The architecture should distinguish:
+
+selectedArtifact.body
+
+from:
+
+publishedPayload.body
+
+with recorded lineage:
+
+{
+  selectedArtifactId,
+  publicationTransforms: [
+    "sanitizePublicOutput",
+    "stripUserSourcedInferredLabels"
+  ],
+  selectedBodyHash,
+  publishedBodyHash
+}
+
+The key invariant is semantic identity, not necessarily byte identity.
+
+No post-selector function may:
+
+* Add or remove a recommendation.
+* Change confidence.
+* Change decision direction.
+* Add qualifications.
+* Replace the selected answer.
+* Fall back to another substantive body.
+
+Correct decision
+
+Choose a corrected version of Option C, but do not call the current task fully complete.
+
+Ship it only as:
+
+Selector foundation / migration stage implemented
+
+Then immediately complete the remaining authority migration in a focused follow-up.
+
+The current work can be accepted as an incremental foundation if:
+
+1. The claim that it is already the “single authority” is removed.
+2. The legacy fallback is restricted to typed non-answer outcomes.
+3. Every substantive FAR path is scheduled for conversion to candidate submission.
+4. Post-selector sanitization receives semantic-preservation tests and provenance logging.
+5. No new answer-selection logic may be added outside the canonical selector.
+
+The required follow-up scope
+
+The next implementation should do exactly this:
+
+FAR synthesis candidate
+FAR decision-recovery candidate
+FAR advisory-recovery candidate
+FAR verified-phase candidate
+FAR deterministic fallback candidate
+FAR withheld/failure envelope
+        ↓
+submit all as typed artifacts
+        ↓
+selectCanonicalAnswer()
+        ↓
+deterministic publication sanitization
+        ↓
+persistence
+
+The selector should never return null ambiguously. It should return a typed result:
+
+type CanonicalSelectionResult =
+  | {
+      kind: "substantive_winner";
+      artifactId: string;
+      body: string;
+      reason: string;
+    }
+  | {
+      kind: "non_answer_terminal";
+      outcome:
+        | "safety_refusal"
+        | "strict_withhold"
+        | "clarification_required"
+        | "execution_failure";
+      body: string;
+      reason: string;
+    };
+
+That eliminates the dangerous meaning of:
+
+null = let some old subsystem decide
+
+Bottom line
+
+* Finding 1: Partially valid. The fallback may remain only for typed non-answer outcomes, not substantive legacy selection.
+* Finding 2: Valid. The current implementation is not yet a true single selector while FAR preselects answers.
+* Finding 3: Overstated. Post-selector non-semantic sanitization is acceptable, but it needs enforced semantic-preservation and provenance—not merely a comment.
+* Option A: Reject.
+* Option B: Too loosely framed.
+* Option C: Correct only if the current work is labeled an incremental migration, not completion of single-authority selection.

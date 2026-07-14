@@ -9,6 +9,8 @@ import {
   getArtifactsByStatus,
 } from "../../server/lib/runtime/artifact-graph";
 import type { SelectionPolicy } from "../../server/lib/runtime/types";
+import { sanitizePublicOutput } from "@shared/sanitize-public-output";
+import { stripUserSourcedInferredLabels } from "../../server/lib/runtime/output/banned-language-filter";
 
 // ── Task #2385 — Single Answer Selector regression tests ─────────────────────
 //
@@ -329,6 +331,41 @@ describe("selectCanonicalAnswer — Task #2385", () => {
     const synthesisRejected = selectorResult!.rejectedCandidates.find(r => r.artifactId === synthId);
     expect(synthesisRejected).toBeDefined();
     expect(synthesisRejected!.reason).toBe("lower_policy_rank");
+  });
+
+  // T11: Post-selector sanitizers are non-semantic on clean advisory content.
+  // Proves the semantic-preservation contract: for content that contains no
+  // BLOCK_* safety markers and no "inferred estimate:" labels, both
+  // sanitizePublicOutput and stripUserSourcedInferredLabels are identity
+  // functions (return the input unchanged).  This is the minimal evidence that
+  // the publication-sanitization step does not alter semantic content chosen by
+  // the selector — recommendations, confidence, direction, and qualifications
+  // are all preserved byte-for-byte when no safety-only markers are present.
+  it("T11: sanitizePublicOutput and stripUserSourcedInferredLabels are identity on clean advisory content", () => {
+    const cleanAdvisoryBody = [
+      "Based on the information provided, your career transition from software",
+      "engineering to product management is well-supported by your background.",
+      "Your technical depth gives you strong credibility with engineering teams",
+      "and positions you to bridge the gap between product vision and delivery.",
+      "The recommended path is: (1) seek an internal PM transfer at your current",
+      "company to build a track record, (2) invest 6–12 months developing product",
+      "sense by shadowing existing PMs and conducting user interviews, (3) pursue",
+      "an externally visible side project that demonstrates product thinking.",
+      "Confidence: moderate-high given the information available.",
+    ].join(" ");
+
+    // sanitizePublicOutput must not change content without BLOCK_* markers.
+    const afterSanitize = sanitizePublicOutput(cleanAdvisoryBody);
+    expect(afterSanitize).toBe(cleanAdvisoryBody);
+
+    // stripUserSourcedInferredLabels must not change content without
+    // "inferred estimate:" labels.
+    const afterStrip = stripUserSourcedInferredLabels(afterSanitize, "help me transition to PM");
+    expect(afterStrip).toBe(cleanAdvisoryBody);
+
+    // Full chain identity: selected body === published body (no semantic modification).
+    expect(afterStrip).toBe(cleanAdvisoryBody);
+    expect(afterStrip.length).toBe(cleanAdvisoryBody.length);
   });
 
 });

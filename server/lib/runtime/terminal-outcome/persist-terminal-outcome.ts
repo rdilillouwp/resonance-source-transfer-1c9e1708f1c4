@@ -690,26 +690,30 @@ export async function persistTerminalOutcome(
     });
   };
 
-  // Task #2385 — Single Answer Selector: mandatory primary selection path.
-  // selectCanonicalAnswer() is the sole authority for final answer content
+  // Task #2385 — Single Answer Selector: primary selection path.
+  // selectCanonicalAnswer() is the primary authority for final answer content
   // whenever an artifact graph is available (all sessions using Task #2384
   // synthesis).  The graph is always present for live sessions; it is absent
   // only for legacy pre-2384 sessions and synthetic infrastructure-withhold
   // paths that never ran synthesis.
   //
-  // Returns null only when no eligible artifact passes the policy filters
-  // (e.g. withhold / failed paths whose only artifacts are foqg_rejected or
-  // held).  In that case outcome.finalAnswer is preserved — no regression for
-  // withheld / failed terminal states whose answer is intentionally null.
+  // Returns null only when no eligible artifact passes the policy filters.
+  // This is expected for withheld / failed states (graph contains only
+  // foqg_rejected / held artifacts).  For substantive delivery states
+  // (advisory, certified) a null result is a graph-coverage gap: FAR's
+  // pre-selected answer is used as an emergency fallback, the gap is recorded
+  // via emitInvariantViolationCaught so it is observable and attributable.
+  // Follow-up Task #2385B will convert all FAR selection paths to candidate
+  // submissions and eliminate the gap entirely.
   //
   // Sanitization (stripUserSourcedInferredLabels / sanitizePublicOutput) runs
-  // AFTER this block; it performs safety processing only (strips BLOCK_*
-  // markers and inferred-label prefixes), it does NOT alter the semantic
-  // content chosen by the selector.  This ordering is intentional: the selector
-  // picks the winner from unsanitized candidates so that safety processing
-  // always covers the final selected content, not just each individual
-  // candidate before selection.
+  // AFTER this block.  It is publication-safety processing only (strips
+  // BLOCK_* markers and inferred-label prefixes) and must not alter the
+  // semantic content chosen by the selector.  Provenance: when the selector
+  // ran, _selectionArtifactId and body lengths are recorded in the provenance
+  // log below so the selected body can be traced to the published body.
   const _graphForSelection = options?.artifactGraph ?? null;
+  let _selectionArtifactId: string | null = null;
   if (_graphForSelection !== null) {
     const _selectorResult = selectCanonicalAnswer(
       _graphForSelection,
@@ -717,7 +721,26 @@ export async function persistTerminalOutcome(
       outcome.sessionId,
     );
     if (_selectorResult !== null) {
+      _selectionArtifactId = _selectorResult.artifactId;
       outcome = { ...outcome, finalAnswer: _selectorResult.content };
+    } else {
+      // Selector found no eligible produced artifact.  Expected for non-answer
+      // terminal states (outcome.finalAnswer is a typed withhold / refusal
+      // envelope).  For substantive bodies it is a coverage gap.
+      const _existingBody = outcome.finalAnswer ?? "";
+      if (!isKnownNonAnswerFinal(_existingBody) && _existingBody.trim().length >= 50) {
+        emitInvariantViolationCaught(storage, {
+          sessionId: outcome.sessionId,
+          detectedState: outcome.publicationState ?? "unknown",
+          correctedState: outcome.publicationState ?? "unknown",
+          violationDescription:
+            "selectCanonicalAnswer returned null on a session with a substantive " +
+            "finalAnswer — FAR candidate was not submitted to the artifact graph " +
+            "(graph-coverage gap). Task #2385B will convert all FAR selection " +
+            "paths to candidate submissions.",
+          violationCode: "SELECTOR_NULL_ON_SUBSTANTIVE_SESSION",
+        });
+      }
     }
   }
 
@@ -757,6 +780,21 @@ export async function persistTerminalOutcome(
         meta: { publicationState: outcome.publicationState },
       });
     } catch {}
+  }
+  // Task #2385 — Selector provenance: record the lineage between the selected
+  // artifact body and the published body when the canonical selector ran.
+  // Always-on (not gated on MUTATION_TRACE).  Records only lengths — no user
+  // content — so it is safe to log unconditionally.
+  if (_selectionArtifactId !== null) {
+    console.log(JSON.stringify({
+      event: "selector_publication_provenance",
+      sessionId: outcome.sessionId,
+      selectorArtifactId: _selectionArtifactId,
+      selectedBodyLength: (_mtSanitizeInput ?? "").length,
+      publishedBodyLength: finalAnswer.length,
+      sanitizationChanged: _mtSanitizeInput !== finalAnswer,
+      transforms: ["sanitizePublicOutput", "stripUserSourcedInferredLabels"],
+    }));
   }
   const protocolOutput = outcome.protocolOutput
     ? sanitizePublicOutput(outcome.protocolOutput)

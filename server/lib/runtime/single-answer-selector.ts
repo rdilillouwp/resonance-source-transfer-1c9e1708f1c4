@@ -83,8 +83,13 @@ export const DEFAULT_SELECTION_POLICY: SelectionPolicy = {
  *   6. Return `SelectedAnswer` with winner content + full provenance.
  *
  * Returns `null` when no eligible artifact exists (e.g. all candidates are
- * `foqg_rejected` or the graph is empty).  The caller is responsible for
- * falling back to the previous `outcome.finalAnswer` in that case.
+ * `foqg_rejected` or the graph is empty).  When null is returned the caller
+ * must persist an explicit typed non-answer envelope (withheld / failed /
+ * safety-blocked).  The caller MUST NOT fall back to a pre-selected substantive
+ * answer from a parallel selection authority — that would violate the single-
+ * authority invariant.  A substantive fallback is a graph-coverage gap and
+ * must be recorded via the SELECTOR_NULL_ON_SUBSTANTIVE_SESSION invariant
+ * violation event.
  *
  * @param graph     The session's artifact graph, populated by upstream producers.
  * @param policy    Ranking and filtering policy.  Pass `DEFAULT_SELECTION_POLICY`
