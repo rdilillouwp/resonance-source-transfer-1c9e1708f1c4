@@ -110,6 +110,7 @@ import {
 } from "./advisory/prompt-obligation-extractor";
 import type { QuantitativeGroundingArtifact } from "./types";
 import { formatQuantitativeGroundingContext as _formatQGContext2377 } from "./quantitative-grounding-engine";
+import { evaluatePromptCoverage as _evalPromptCoverage2393 } from "./advisory/advisory-obligation-validator";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -11118,6 +11119,38 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           // The candidate wins only when it demonstrably improves the original without
           // losing substantive length. Deterministic fallback candidates (usedFallback=true)
           // are last-resort: original wins unless candidate beats it by ≥2 points.
+          //
+          // Task #2393 — Coverage pre-filter: evaluate each candidate against the user's
+          // stated dilemma and explicit question before the score-based selector runs.
+          // A coverage-passing candidate is preferred over a coverage-failing one even
+          // when PAR scoring would otherwise pick the other. This is a deterministic,
+          // zero-LLM gate applied at candidate-assembly time, not post-synthesis.
+          let _covOrigPasses2393 = true;
+          let _covCandPasses2393 = true;
+          if (
+            input.advisoryPromptObligations?.requiredDistinctions &&
+            input.advisoryPromptObligations.requiredDistinctions.length > 0 &&
+            gateOutcome.output
+          ) {
+            const _origCov2393 = _evalPromptCoverage2393(
+              result.synthesizedOutput ?? "",
+              input.advisoryPromptObligations,
+            );
+            const _candCov2393 = _evalPromptCoverage2393(
+              gateOutcome.output,
+              input.advisoryPromptObligations,
+            );
+            _covOrigPasses2393 = _origCov2393.centralDilemmaAddressed && _origCov2393.explicitQuestionAnswered;
+            _covCandPasses2393 = _candCov2393.centralDilemmaAddressed && _candCov2393.explicitQuestionAnswered;
+            if (_covOrigPasses2393 !== _covCandPasses2393) {
+              console.log(JSON.stringify({
+                event: "coverage_pre_filter",
+                sessionId: input.sessionId,
+                originalPasses: _covOrigPasses2393,
+                candidatePasses: _covCandPasses2393,
+              }));
+            }
+          }
           const _parSelect = _selectPARCandidate(
             result.synthesizedOutput!,
             gateOutcome.output,
@@ -11125,10 +11158,32 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             input.originalUserInput || "",
             input.sessionId,
           );
-          if (!_parSelect.originalWon) {
+          // Task #2393 — Coverage override: when coverage disagrees with the PAR score,
+          // the coverage-passing candidate wins. Fail-open: when both pass or both fail
+          // coverage, the PAR score result stands.
+          const _covOverride2393 =
+            (!_covOrigPasses2393 && _covCandPasses2393 && _parSelect.originalWon) ||
+            (!_covCandPasses2393 && _covOrigPasses2393 && !_parSelect.originalWon);
+          const _effParSelect2393 = _covOverride2393
+            ? {
+                selected: _parSelect.originalWon
+                  ? gateOutcome.output
+                  : (result.synthesizedOutput ?? ""),
+                reason: `${_parSelect.reason} [coverage_override_2393]`,
+                originalWon: !_parSelect.originalWon,
+              }
+            : _parSelect;
+          if (_covOverride2393) {
+            console.log(JSON.stringify({
+              event: "coverage_override",
+              sessionId: input.sessionId,
+              flipToCandidate: !_effParSelect2393.originalWon,
+            }));
+          }
+          if (!_effParSelect2393.originalWon) {
             gatedResult = {
               ...result,
-              synthesizedOutput: _parSelect.selected,
+              synthesizedOutput: _effParSelect2393.selected,
             };
             primaryGateUsedLLMExpansion = !gateOutcome.usedFallback; // B-3: true = real LLM, not deterministic fallback
             // Task #2385 — Submit PAR gate winner to the artifact graph as a
@@ -11136,10 +11191,10 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             // persist-terminal-outcome.ts can evaluate it alongside the primary
             // synthesis artifact.  DEFAULT_SELECTION_POLICY ranks recovery above
             // synthesis, so the gate-improved output will be preferred.
-            if (_parSelect.selected && _parSelect.selected.trim().length >= 50) {
+            if (_effParSelect2393.selected && _effParSelect2393.selected.trim().length >= 50) {
               appendArtifact(_implArtifactGraph, {
                 producer: "recovery",
-                content: _parSelect.selected,
+                content: _effParSelect2393.selected,
                 status: "produced",
                 reason: "par_gate_candidate_selected",
                 planId: "par_quality_gate",
@@ -11206,6 +11261,26 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
               _retryExpansionAttempted = retryGateOutcome.expansionAttempted; // B-3
               if (retryGateOutcome.expansionAttempted) {
                 // Task #2371 — Defect 3: apply comparative selection on retry path too.
+                // Task #2393 — Coverage pre-filter (retry path): mirrors primary path;
+                // coverage-passing retry candidate is preferred over coverage-failing one.
+                let _retryCovOrigPasses2393 = true;
+                let _retryCovCandPasses2393 = true;
+                if (
+                  _dispatchInput.advisoryPromptObligations?.requiredDistinctions &&
+                  _dispatchInput.advisoryPromptObligations.requiredDistinctions.length > 0 &&
+                  retryGateOutcome.output
+                ) {
+                  const _retryOrigCov2393 = _evalPromptCoverage2393(
+                    retryResult.synthesizedOutput ?? "",
+                    _dispatchInput.advisoryPromptObligations,
+                  );
+                  const _retryCandCov2393 = _evalPromptCoverage2393(
+                    retryGateOutcome.output,
+                    _dispatchInput.advisoryPromptObligations,
+                  );
+                  _retryCovOrigPasses2393 = _retryOrigCov2393.centralDilemmaAddressed && _retryOrigCov2393.explicitQuestionAnswered;
+                  _retryCovCandPasses2393 = _retryCandCov2393.centralDilemmaAddressed && _retryCandCov2393.explicitQuestionAnswered;
+                }
                 const _retryParSelect = _selectPARCandidate(
                   retryResult.synthesizedOutput!,
                   retryGateOutcome.output,
@@ -11213,16 +11288,29 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
                   _dispatchInput.originalUserInput || "",
                   _dispatchInput.sessionId,
                 );
-                if (!_retryParSelect.originalWon) {
-                  _retryGated = { ...retryResult, synthesizedOutput: _retryParSelect.selected };
+                // Task #2393 — Coverage override on retry path.
+                const _retryCovOverride2393 =
+                  (!_retryCovOrigPasses2393 && _retryCovCandPasses2393 && _retryParSelect.originalWon) ||
+                  (!_retryCovCandPasses2393 && _retryCovOrigPasses2393 && !_retryParSelect.originalWon);
+                const _effRetryParSelect2393 = _retryCovOverride2393
+                  ? {
+                      selected: _retryParSelect.originalWon
+                        ? retryGateOutcome.output
+                        : (retryResult.synthesizedOutput ?? ""),
+                      reason: `${_retryParSelect.reason} [coverage_override_2393]`,
+                      originalWon: !_retryParSelect.originalWon,
+                    }
+                  : _retryParSelect;
+                if (!_effRetryParSelect2393.originalWon) {
+                  _retryGated = { ...retryResult, synthesizedOutput: _effRetryParSelect2393.selected };
                   // Task #2385 — Submit retry PAR gate winner to the retry artifact graph.
                   // _retryArtifactGraph is merged into _implArtifactGraph only when the
                   // retry is adopted (line ~11218), so the recovery artifact reaches the
                   // selector only when the retry actually replaces the primary output.
-                  if (_retryParSelect.selected && _retryParSelect.selected.trim().length >= 50) {
+                  if (_effRetryParSelect2393.selected && _effRetryParSelect2393.selected.trim().length >= 50) {
                     appendArtifact(_retryArtifactGraph, {
                       producer: "recovery",
-                      content: _retryParSelect.selected,
+                      content: _effRetryParSelect2393.selected,
                       status: "produced",
                       reason: "par_gate_retry_candidate_selected",
                       planId: "par_quality_gate_retry",

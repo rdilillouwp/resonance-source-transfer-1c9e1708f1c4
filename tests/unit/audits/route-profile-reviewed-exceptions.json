@@ -154,7 +154,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11412,
+    "line": 11500,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -163,7 +163,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4587,
+    "line": 4588,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -172,7 +172,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 4719,
+    "line": 4720,
     "column": 29,
     "name": "routeProfile",
     "context": "const fallbackId = (input.routeProfile || \"\").toLowerCase();",
@@ -181,7 +181,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11102,
+    "line": 11103,
     "column": 37,
     "name": "routeProfile",
     "context": "const routeProfileId = (input.routeProfile || \"\").toLowerCase();",
@@ -190,7 +190,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11191,
+    "line": 11246,
     "column": 52,
     "name": "routeProfile",
     "context": "const routeProfileId = (_dispatchInput.routeProfile || \"\").toLowerCase();",
@@ -199,7 +199,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 11465,
+    "line": 11553,
     "column": 12,
     "name": "routeProfile",
     "context": "switch ((routeProfile || \"\").toLowerCase()) {",
@@ -424,7 +424,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 9450,
+    "line": 9459,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",
@@ -469,7 +469,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3374,
+    "line": 3375,
     "column": 40,
     "name": "routeProfile",
     "context": "mapRouteProfileToRouteFamily(input.routeProfile);",
@@ -478,7 +478,7 @@
   },
   {
     "file": "server/lib/runtime/final-answer-synthesizer.ts",
-    "line": 3736,
+    "line": 3737,
     "column": 20,
     "name": "routeProfile",
     "context": "const routeId = (routeProfile || \"\").toLowerCase();",

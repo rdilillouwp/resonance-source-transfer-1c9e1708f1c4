@@ -4493,9 +4493,18 @@ Return ONLY the question text, nothing else.`,
                         );
                       } else {
                         // Repair produced output but coverage still fails — fail open.
+                        // Attach coverageGapDetected:true so downstream observers can
+                        // triage traceability without blocking delivery.
+                        synthResult = {
+                          ...synthResult,
+                          synthesisFailureReason:
+                            synthResult.synthesisFailureReason ??
+                            "coverage_gap_detected: explicit question or central dilemma not addressed after repair",
+                        };
                         console.warn(
                           JSON.stringify({
                             event: "coverage_repair_failed_open",
+                            coverageGapDetected: true,
                             sessionId,
                             lockedRouteFamily: synthLockedRouteFamily,
                             repairedExplicitQuestionAnswered:

@@ -326,3 +326,103 @@ describe("evaluatePromptCoverage — concrete action detection", () => {
     expect(coverage.concreteNextActionPresent).toBe(false);
   });
 });
+
+// ─── T17–T19: Pre-selector tiebreaker integration ─────────────────────────────
+// These tests validate the three-branch decision logic that the coverage pre-filter
+// inside synthesizeFinalAnswer() uses when comparing a gate candidate (expansion)
+// against the original synthesis output before calling _selectPARCandidate():
+//
+//   • Generic fails + Specific passes → specific candidate wins (T17)
+//   • Both pass  → coverage cannot narrow the choice; PAR score decides (T18)
+//   • Both fail  → coverage cannot narrow the choice; PAR score decides (T19)
+
+// Helper: mirrors the pre-selector gate in synthesizeFinalAnswer —
+// a candidate "passes" when it addresses both the central dilemma and
+// the explicit question. This is the exact predicate the FAS pre-filter
+// uses to decide whether coverage overrides the PAR score tiebreaker.
+function coveragePasses(cov: ReturnType<typeof evaluatePromptCoverage>): boolean {
+  return cov.centralDilemmaAddressed && cov.explicitQuestionAnswered;
+}
+
+describe("evaluatePromptCoverage — pre-selector tiebreaker integration (Task #2393)", () => {
+  it("T17: pre-selector — specific candidate survives, generic candidate is blocked", () => {
+    const obligations = BETRAYAL_OBLIGATIONS;
+
+    // Generic candidate — topic-adjacent but never addresses the required
+    // distinction between internal forgiveness and restored trust.
+    const genericCandidate =
+      "Consider speaking openly with your friend about how this made you feel. " +
+      "Relationships take work and forgiveness is a personal journey. " +
+      "There is no single right answer for everyone in this situation. ".repeat(4);
+
+    // Specific candidate — addresses both required distinctions explicitly.
+    const specificCandidate =
+      "Internal forgiveness and restored trust are separate decisions with different timelines. " +
+      "Forgiving your friend is a release of resentment that belongs to you alone; " +
+      "restored trust requires demonstrated accountability — not just an apology given. " +
+      "Given 15 years of friendship, begin the internal forgiveness work now, then have a " +
+      "direct conversation to observe whether accountability is demonstrated before deciding " +
+      "on restored trust. Start by writing down the specific harm caused — that clarity guides the talk.";
+
+    const genericCoverage = evaluatePromptCoverage(genericCandidate, obligations);
+    const specificCoverage = evaluatePromptCoverage(specificCandidate, obligations);
+
+    // The pre-selector blocks the generic candidate.
+    expect(coveragePasses(genericCoverage)).toBe(false);
+    // The pre-selector passes the specific candidate.
+    expect(coveragePasses(specificCoverage)).toBe(true);
+
+    // Tiebreaker: specific wins when generic fails and specific passes.
+    const specificShouldWin = !coveragePasses(genericCoverage) && coveragePasses(specificCoverage);
+    expect(specificShouldWin).toBe(true);
+  });
+
+  it("T18: pre-selector — both candidates pass, PAR score decides (coverage does not narrow)", () => {
+    const obligations = BETRAYAL_OBLIGATIONS;
+
+    const candidateA =
+      "Internal forgiveness and restored trust are separate decisions with separate timelines. " +
+      "Forgiving your friend releases the resentment you are carrying; that decision is yours alone. " +
+      "Restored trust requires demonstrated accountability over time, not only an apology given. " +
+      "Start by writing down the specific harm the secret caused — that clarity will guide your talk.";
+
+    const candidateB =
+      "Distinguishing internal forgiveness from restored trust reveals that these are separate " +
+      "decisions: the apology given does not automatically mean accountability demonstrated. " +
+      "After 15 years, begin releasing the resentment that is a burden on you alone, then " +
+      "observe whether your friend demonstrates changed behaviour before deciding on closeness.";
+
+    const coverageA = evaluatePromptCoverage(candidateA, obligations);
+    const coverageB = evaluatePromptCoverage(candidateB, obligations);
+
+    // Both pass — coverage cannot act as tiebreaker; PAR score decides.
+    expect(coveragePasses(coverageA)).toBe(true);
+    expect(coveragePasses(coverageB)).toBe(true);
+
+    const coverageCannotNarrow = coveragePasses(coverageA) && coveragePasses(coverageB);
+    expect(coverageCannotNarrow).toBe(true);
+  });
+
+  it("T19: pre-selector — both candidates fail, PAR score decides (fail-open, no blocking)", () => {
+    const obligations = BETRAYAL_OBLIGATIONS;
+
+    const candidateA =
+      "Consider speaking openly about your feelings. " +
+      "Relationships require work and patience. ".repeat(5);
+
+    const candidateB =
+      "Trust is built over time through consistent behavior. " +
+      "Communication is important in healing relationships. ".repeat(5);
+
+    const coverageA = evaluatePromptCoverage(candidateA, obligations);
+    const coverageB = evaluatePromptCoverage(candidateB, obligations);
+
+    // Both fail — pre-selector cannot narrow the choice; PAR score decides (fail-open).
+    expect(coveragePasses(coverageA)).toBe(false);
+    expect(coveragePasses(coverageB)).toBe(false);
+
+    // Neither candidate is blocked; selection defers to PAR score.
+    const failOpenFallback = !coveragePasses(coverageA) && !coveragePasses(coverageB);
+    expect(failOpenFallback).toBe(true);
+  });
+});
