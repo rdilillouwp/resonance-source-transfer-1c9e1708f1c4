@@ -965,12 +965,20 @@ export async function persistTerminalOutcome(
   }
 
   // Governance contract fields (Task #1048 / Task #1031 / Task #1034):
-  // Every V2 write stamps the canonical InternalTerminalState, marks the
-  // record terminal-locked (write-once immutability invariant), and
-  // captures the governance stamp timestamp. Doing this inside the V2
-  // mirror — rather than in a post-write patch on a single caller —
-  // ensures every V2 caller (persistCanonicalTerminalState, v2RouteTerminal,
-  // and any future caller) writes the same governance fields atomically.
+  // Every V2 write stamps the canonical InternalTerminalState and captures
+  // the governance stamp timestamp.
+  //
+  // Task #2379 — Terminal Lock Ordering Repair:
+  // This function (persistTerminalOutcome) is called by BOTH Writer A
+  // (phase-controller direct path) AND Writer B (finalization gate via
+  // persistCanonicalTerminalState). It must NOT acquire the canonical
+  // terminal lock — that is the finalization gate's exclusive authority.
+  // We stamp terminalWriteClaimed=true (non-locking idempotency sentinel)
+  // so duplicate provisional writes are blocked, while leaving
+  // terminalStateLocked=false so the finalization gate can run unimpeded.
+  // The canonical lock (terminalStateLocked=true, authority:
+  // "canonical_finalization_gate") is set by persistCanonicalTerminalState
+  // after this call returns. See finalization-gate.ts Task #2379 block.
   const v2InternalTerminalState =
     outcome.publicationState === "certified" ? "VALID_DECISION" :
     outcome.publicationState === "advisory" ? "DEGRADED_DECISION" :
@@ -1009,7 +1017,8 @@ export async function persistTerminalOutcome(
     validationResult: outcome.validationResult,
     // Governance contract fields — see comment block above.
     terminalState: v2InternalTerminalState,
-    terminalStateLocked: true,
+    // Task #2379: non-locking idempotency sentinel — does NOT acquire the canonical lock.
+    terminalWriteClaimed: true,
     governanceContractStampedAt: new Date().toISOString(),
   };
   if (protocolOutput) {
@@ -1438,7 +1447,8 @@ export async function persistTerminalOutcome(
         withholdReason: GATE_FAILURE_WITHHOLD_REASON,
         deliveryState: "withheld",
         terminalState: "FAILED",
-        terminalStateLocked: true,
+        // Task #2379: non-locking idempotency sentinel — does NOT acquire the canonical lock.
+        terminalWriteClaimed: true,
         governanceContractStampedAt: new Date().toISOString(),
         outputContractGateFailure: {
           failedAssertions: gateResult.failedAssertions,

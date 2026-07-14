@@ -557,6 +557,9 @@ export async function persistCanonicalTerminalState(
   //      HARDLOCK record with hardlockJustification, which the V2 writer
   //      cannot reproduce from inside its own dispatch.
   //   2. The session is already terminal-locked (terminalStateLocked).
+  //      After Task #2379: terminalStateLocked=true here means either the canonical
+  //      finalization gate already ran (authority: "canonical_finalization_gate") or
+  //      this is a legacy session locked by the old Writer A provisional path.
   //      The legacy path enforces the write-once lock and returns the
   //      existing canonical record unchanged.
   if (isTerminalOutcomeV2Enabled()) {
@@ -2386,6 +2389,39 @@ export async function persistCanonicalTerminalState(
           },
         });
       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
+      // Task #2379 — Canonical terminal lock acquisition (V2 path).
+      // persistTerminalOutcome (called above) set terminalWriteClaimed=true
+      // (non-locking idempotency sentinel). Now acquire the canonical lock so
+      // the finalization gate will not re-run on this session.
+      // Non-fatal: if this write fails the outcome is already persisted; the
+      // session will fall back to legacy lock behavior on next entry.
+      try {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          terminalStateLocked: true,
+          terminalLockAuthority: "canonical_finalization_gate",
+        });
+        try {
+          await storage.createAuditLog({
+            sessionId,
+            action: "canonical_terminal_lock_acquired",
+            details: {
+              producingGate: "persistCanonicalTerminalState_v2",
+              outcome: _actualPersistedPub,
+              terminalState: v2Internal,
+            },
+          });
+        } catch (_t2379AuditErr: unknown) {
+          console.warn(
+            `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired audit write failed (non-fatal): ` +
+            `${_t2379AuditErr instanceof Error ? _t2379AuditErr.message : String(_t2379AuditErr)}`,
+          );
+        }
+      } catch (_t2379LockErr: unknown) {
+        console.warn(
+          `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical lock write failed (non-fatal): ` +
+          `${_t2379LockErr instanceof Error ? _t2379LockErr.message : String(_t2379LockErr)}`,
+        );
+      }
       return {
         terminalState: v2Internal,
         publicationState: _actualPersistedPub,
@@ -2616,6 +2652,8 @@ export async function persistCanonicalTerminalState(
       publicationReasonCode: hardlockReceipt.publicationReasonCode,
       synthValidationState: hardlockReceipt.synthValidationState,
       terminalStateLocked: true,
+      // Task #2379: identify the canonical authority on the legacy HARDLOCK path.
+      terminalLockAuthority: "canonical_finalization_gate",
       hardlockJustification,
       governanceContractStampedAt: new Date().toISOString(),
       governanceContractViolation: {
@@ -2626,6 +2664,23 @@ export async function persistCanonicalTerminalState(
       },
       ...extra,
     });
+    // Task #2379 — emit canonical lock acquisition event on legacy HARDLOCK path.
+    try {
+      await storage.createAuditLog({
+        sessionId,
+        action: "canonical_terminal_lock_acquired",
+        details: {
+          producingGate: "persistCanonicalTerminalState_legacy_hardlock",
+          outcome: hardlockReceipt.publicationState,
+          terminalState: "HARDLOCK",
+        },
+      });
+    } catch (_t2379HlAuditErr: unknown) {
+      console.warn(
+        `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (hardlock) audit write failed (non-fatal): ` +
+        `${_t2379HlAuditErr instanceof Error ? _t2379HlAuditErr.message : String(_t2379HlAuditErr)}`,
+      );
+    }
     return { terminalState: "HARDLOCK", publicationState: hardlockReceipt.publicationState };
   }
 
@@ -2745,9 +2800,28 @@ export async function persistCanonicalTerminalState(
         }
       : {}),
     terminalStateLocked: true,
+    // Task #2379: identify the canonical authority on the legacy success path.
+    terminalLockAuthority: "canonical_finalization_gate",
     governanceContractStampedAt: new Date().toISOString(),
     ...extra,
   });
+  // Task #2379 — emit canonical lock acquisition event on legacy success path.
+  try {
+    await storage.createAuditLog({
+      sessionId,
+      action: "canonical_terminal_lock_acquired",
+      details: {
+        producingGate: "persistCanonicalTerminalState_legacy_success",
+        outcome: receipt?.publicationState ?? derivedPublic,
+        terminalState: derivedTerminal,
+      },
+    });
+  } catch (_t2379SucAuditErr: unknown) {
+    console.warn(
+      `[FINALIZATION-GATE][TASK2379] session=${sessionId}: canonical_terminal_lock_acquired (success) audit write failed (non-fatal): ` +
+      `${_t2379SucAuditErr instanceof Error ? _t2379SucAuditErr.message : String(_t2379SucAuditErr)}`,
+    );
+  }
   return { terminalState: derivedTerminal, publicationState: receipt?.publicationState ?? derivedPublic };
 }
 
@@ -3448,12 +3522,12 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     };
   }
 
-  // Task #2313: Single-writer terminal state enforcement (computeFinalizationGate entry).
+  // Task #2313 / Task #2379: Single-writer terminal state enforcement (computeFinalizationGate entry).
   //
   // computeFinalizationGate is called from two sites:
-  //   1. gatedAtomicFinalize (routes.ts ~line 615) — pre-finalize snapshot, called AFTER
-  //      Writer A (phase-controller → persistTerminalOutcome) has already set
-  //      terminalStateLocked=true and written the authoritative terminal state.
+  //   1. gatedAtomicFinalize (routes.ts ~line 615) — pre-finalize snapshot called AFTER
+  //      applyFinalizationGate has run. Post-Task #2379: terminalStateLocked=true is set
+  //      by the finalization gate (canonical_finalization_gate authority) not by Writer A.
   //   2. applyFinalizationGate (finalization-gate.ts) — Writer B's terminal write path;
   //      applyFinalizationGate has its own early-return guard but calling computeFinalizationGate
   //      must also be safe if that guard is ever bypassed.
@@ -4419,30 +4493,41 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     }
   }
 
-  // Task #2313: Single-writer terminal state enforcement.
+  // Task #2313 / Task #2379: Single-writer terminal state enforcement.
   //
-  // Writer A (phase-controller → persistTerminalOutcome) sets terminalStateLocked=true
-  // when it writes the authoritative terminal state for the session.
+  // Task #2379 repair: Writer A (phase-controller → persistTerminalOutcome) now sets
+  // terminalWriteClaimed=true (non-locking idempotency sentinel) instead of
+  // terminalStateLocked=true. The canonical lock (terminalStateLocked=true) is
+  // acquired EXCLUSIVELY by this gate (applyFinalizationGate → persistCanonicalTerminalState)
+  // after all required gates have produced an adjudicated outcome, with
+  // terminalLockAuthority: "canonical_finalization_gate".
+  //
+  // When terminalStateLocked=true is observed here, it means either:
+  //   a) This gate already ran in a prior call (canonical_finalization_gate authority) — idempotent skip.
+  //   b) Legacy session created before Task #2379: Writer A held the lock; honor it without
+  //      re-adjudicating (terminalLockAuthority absent or "legacy_provisional_lock").
   //
   // Writer B is this function (applyFinalizationGate), called from gatedAtomicFinalize
   // in routes.ts after atomicFinalizeSession transitions the session to "completed".
-  // When Writer A has already locked, Writer B must NOT call computeFinalizationGate —
-  // because computeFinalizationGate itself contains persistCanonicalTerminalState calls
-  // (ADES delivery-gate withhold path at lines 3620/3643, hardlocked path at line 3132)
-  // that would each trigger governance_contract_lock_violation.
+  // When terminalStateLocked=true, do NOT call computeFinalizationGate —
+  // computeFinalizationGate contains persistCanonicalTerminalState call sites
+  // (ADES delivery-gate withhold path, hardlocked path) that would each trigger
+  // governance_contract_lock_violation on an already-locked session.
   //
   // Contract on the early-return path:
   //   - ALL terminal writes (persistCanonicalTerminalState, legacyWriteFinalizationStatusColumns)
-  //     are skipped — Writer A owns the lock.
+  //     are skipped — the lock holder's outcome stands.
   //   - finalization_gate_applied audit log IS written (observability preserved).
   //   - The returned FinalizationResult uses the session's existing final/output status
-  //     (already set by Writer A) so the caller's log line is accurate.
+  //     so the caller's log line is accurate.
   //
   // Note: sessionAI was read at line 4013 above — no extra DB round-trip needed.
   if (sessionAI.terminalStateLocked === true) {
+    const _lockAuthority = (sessionAI as Record<string, unknown>).terminalLockAuthority as string | null | undefined;
     console.info(
-      `[FINALIZATION-GATE][TASK2313] session=${sessionId}: terminal state already locked by primary writer ` +
-      `(terminalState=${String(sessionAI.terminalState ?? "unknown")}) — ` +
+      `[FINALIZATION-GATE][TASK2313] session=${sessionId}: terminal state already locked ` +
+      `(authority=${String(_lockAuthority ?? "legacy_or_unknown")}, ` +
+      `terminalState=${String(sessionAI.terminalState ?? "unknown")}) — ` +
       `skipping computeFinalizationGate and all terminal writes; writing finalization_gate_applied for observability.`,
     );
     try {
@@ -4453,7 +4538,10 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
           skippedDueToPreLock: true,
           lockedTerminalState: (sessionAI.terminalState as string | null) ?? null,
           lockedPublicationState: ((sessionAI as Record<string, unknown>)["publicationState"] as string | null) ?? null,
-          reason: "task2313_terminal_already_locked_by_writer_a",
+          reason: _lockAuthority === "canonical_finalization_gate"
+            ? "canonical_finalization_gate_lock_idempotent"
+            : "legacy_provisional_lock_or_unknown",
+          terminalLockAuthority: _lockAuthority ?? null,
           existingFinalStatus: existingFinalStatus ?? null,
           existingOutputStatus: existingOutputStatus ?? null,
         },

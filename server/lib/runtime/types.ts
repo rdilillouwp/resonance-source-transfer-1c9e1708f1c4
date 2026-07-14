@@ -621,3 +621,27 @@ export function mergeEvidence<T>(values: EvidenceValue<T>[]): EvidenceValue<T> {
   }
   return best;
 }
+
+// ── Task #2379 — Terminal Lock Ordering Repair ──────────────────────────────
+
+/**
+ * Terminal lock authority fields stored in the `adaptiveIntelligence` JSONB column.
+ *
+ * `terminalWriteClaimed` — non-locking idempotency sentinel written by Writer A
+ * (persist-terminal-outcome.ts) when it commits a provisional or degraded outcome
+ * BEFORE the finalization gate runs. Setting this field does NOT prevent the
+ * finalization gate from running — it only prevents duplicate provisional writes.
+ * Sessions with `terminalWriteClaimed=true` and `terminalStateLocked=false` are in
+ * the expected "provisional write complete, awaiting finalization gate" state.
+ *
+ * `terminalLockAuthority` — identifies which authority acquired `terminalStateLocked=true`.
+ *   "canonical_finalization_gate": set by `persistCanonicalTerminalState` after all
+ *     required gates ran and produced an adjudicated outcome.
+ *   "legacy_provisional_lock": set by the old Writer A path before Task #2379 deployed;
+ *     these sessions must not be re-adjudicated.
+ *   Absent on sessions where `terminalStateLocked` was never set.
+ */
+export interface TerminalLockState {
+  terminalWriteClaimed: boolean | null;
+  terminalLockAuthority: "canonical_finalization_gate" | "legacy_provisional_lock" | null;
+}

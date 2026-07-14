@@ -909,7 +909,7 @@
     "column": 76,
     "name": "routeProfile",
     "bucket": "guarded",
-    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" · \" + (sess.routeProfile || \"full\");"
+    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" \u00b7 \" + (sess.routeProfile || \"full\");"
   },
   {
     "file": "server/routes.ts",
@@ -2841,7 +2841,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 791,
+    "line": 794,
     "column": 19,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2849,7 +2849,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 936,
+    "line": 939,
     "column": 28,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -2857,7 +2857,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4080,
+    "line": 4154,
     "column": 39,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -4061,7 +4061,7 @@
     "column": 94,
     "name": "routeProfile",
     "bucket": "unguarded",
-    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,"
+    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,"
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
