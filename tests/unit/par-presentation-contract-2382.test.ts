@@ -8,6 +8,9 @@
  *   T1 — NOT open with a section label (OPENING REQUIREMENT present and explicit).
  *   T2 — Still include all four canonical section labels (enforcement gates pass).
  *   T3 — Begin with a direct position statement, not a section label.
+ *   T4 — OPENING REQUIREMENT appears before the first canonical label in the
+ *          contract text (ordering guard — prevents a future reorder from silently
+ *          delivering the prohibition after the labels themselves).
  *
  * These tests operate on the contract text returned by
  * buildPersonalAdvisoryDomainContract, not on LLM output.  They verify that
@@ -103,6 +106,17 @@ describe("T3 — contract instructs model to open with a direct position stateme
   );
 
   it.each(ALL_DOMAINS)(
+    "domain %s: contract contains explicit 'first line must be direct answer or position' instruction",
+    (domain) => {
+      const contract = buildPersonalAdvisoryDomainContract(domain);
+      expect(
+        contract,
+        `domain "${domain}": contract must contain 'The first line of your response must be your direct answer or position'`,
+      ).toContain("The first line of your response must be your direct answer or position");
+    },
+  );
+
+  it.each(ALL_DOMAINS)(
     "domain %s: contract places section labels as inline paragraph headers, not document openers",
     (domain) => {
       const contract = buildPersonalAdvisoryDomainContract(domain);
@@ -110,6 +124,43 @@ describe("T3 — contract instructs model to open with a direct position stateme
         contract,
         `domain "${domain}": contract must describe section labels as inline paragraph headers`,
       ).toContain("inline paragraph header");
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// T4: OPENING REQUIREMENT block precedes the mandatory section-header listing
+//
+// The canonical label strings can legitimately appear earlier in the contract
+// as references inside bullet-point requirements (e.g. "BLOCK_CORE_READ
+// WHAT THIS IS REALLY ABOUT must commit to…").  What matters is that the
+// "OPENING REQUIREMENT" prohibition block appears before the "REQUIRED
+// BLOCK_CORE_READ SECTION HEADERS" listing — the part of the contract that
+// the model uses to place headers in its output.  This ordering ensures the
+// model reads the prohibition before it reads the placement instructions.
+// ---------------------------------------------------------------------------
+
+const REQUIRED_HEADERS_MARKER = "REQUIRED BLOCK_CORE_READ SECTION HEADERS";
+
+describe("T4 — OPENING REQUIREMENT instruction precedes the mandatory headers listing in contract text", () => {
+  it.each(ALL_DOMAINS)(
+    "domain %s: OPENING REQUIREMENT position < REQUIRED BLOCK_CORE_READ SECTION HEADERS position",
+    (domain) => {
+      const contract = buildPersonalAdvisoryDomainContract(domain);
+
+      const openingReqPos = contract.indexOf("OPENING REQUIREMENT");
+      expect(openingReqPos, `domain "${domain}": OPENING REQUIREMENT not found`).toBeGreaterThanOrEqual(0);
+
+      const headersListingPos = contract.indexOf(REQUIRED_HEADERS_MARKER);
+      expect(
+        headersListingPos,
+        `domain "${domain}": "${REQUIRED_HEADERS_MARKER}" marker not found`,
+      ).toBeGreaterThanOrEqual(0);
+
+      expect(
+        openingReqPos,
+        `domain "${domain}": OPENING REQUIREMENT (pos ${openingReqPos}) must appear before the headers listing (pos ${headersListingPos})`,
+      ).toBeLessThan(headersListingPos);
     },
   );
 });
