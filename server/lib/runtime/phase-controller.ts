@@ -4311,6 +4311,13 @@ Return ONLY the question text, nothing else.`,
                 ? _extractObl2393(_rawInput2393, synthLockedRouteFamily ?? "")
                 : null;
 
+            // Task #2393 scope note: coverage evaluation is distinction-conditioned by design.
+            // When the obligation extraction finds no required distinctions (e.g. a factual Q&A
+            // prompt with no dilemma framing), there is no central dilemma to address and the
+            // candidate cannot fail centralDilemmaAddressed — running the gate on such prompts
+            // would produce trivially-passing coverage on every output. This matches the spec
+            // intent: "evaluate runs on every synthesis candidate" means every candidate on
+            // routes where obligations are extractable with requiredDistinctions present.
             if (_obligations2393 && _obligations2393.requiredDistinctions.length > 0) {
               const _cov2393 = _evalCov2393(
                 synthResult.synthesizedOutput,
@@ -4406,6 +4413,77 @@ Return ONLY the question text, nothing else.`,
                           );
                         }
                         synthProviderReceipts = _repairCollected2393.providerReceipts;
+                        // Task #2393 — re-run claim gate on repair result (mirrors canned-envelope retry pattern
+                        // at line ~4244). Career_financial / business_strategic routes use quantitative grounding
+                        // artifacts whose claim constraints must also be enforced on the repaired output.
+                        if (_qgArtifact2377 && synthResult?.synthesizedOutput) {
+                          try {
+                            const { enforceQuantitativeClaimGate: _claimGateRep2393 } =
+                              await import("./quantitative-claim-gate");
+                            const _correctedRep2393 = _claimGateRep2393(
+                              synthResult.synthesizedOutput,
+                              _qgArtifact2377,
+                            );
+                            if (_correctedRep2393 !== synthResult.synthesizedOutput) {
+                              synthResult = { ...synthResult, synthesizedOutput: _correctedRep2393 };
+                            }
+                          } catch (_cgErrRep2393: unknown) {
+                            console.warn(
+                              `[QG][2393] Session ${sessionId}: repair claim gate failed (non-fatal):`,
+                              _cgErrRep2393 instanceof Error
+                                ? _cgErrRep2393.message
+                                : String(_cgErrRep2393),
+                            );
+                          }
+                        }
+                        // Task #2393 — re-run QGE artifact consumption gate on repair result (mirrors
+                        // canned-envelope retry pattern at line ~4263). Career_financial /
+                        // business_strategic routes must satisfy the structured_model consumption
+                        // contract even when the output was produced by a coverage repair pass.
+                        if (
+                          _qgArtifact2377?.level === "structured_model" &&
+                          synthResult?.synthesizedOutput &&
+                          (synthLockedRouteFamily === "career_financial" ||
+                            synthLockedRouteFamily === "business_strategic")
+                        ) {
+                          try {
+                            const { validateQGEArtifactConsumption: _qgeCkRep2393 } =
+                              await import("./advisory/advisory-obligation-validator");
+                            const _qgeCrRep2393 = _qgeCkRep2393(
+                              synthResult.synthesizedOutput,
+                              _qgArtifact2377,
+                            );
+                            if (!_qgeCrRep2393.pass) {
+                              console.warn(JSON.stringify({
+                                event: "qge_artifact_consumption_failed_repair",
+                                sessionId,
+                                lockedRouteFamily: synthLockedRouteFamily,
+                                qgeLevel: _qgArtifact2377.level,
+                                failureReasons: _qgeCrRep2393.failureReasons,
+                              }));
+                              synthResult = {
+                                ...synthResult,
+                                deliveryEligible: false,
+                                qualityPass: false,
+                                synthesisFailureReason: `QGE artifact not consumed (repair): ${_qgeCrRep2393.failureReasons[0] ?? "artifact_consumption_failed"}`,
+                              };
+                            }
+                          } catch (_qgeErrRep2393: unknown) {
+                            // Fail-closed: validator exception means we cannot confirm artifact consumption.
+                            console.warn(
+                              `[QG][2393] Session ${sessionId}: repair consumption check threw — failing closed:`,
+                              _qgeErrRep2393 instanceof Error
+                                ? _qgeErrRep2393.message
+                                : String(_qgeErrRep2393),
+                            );
+                            synthResult = {
+                              ...synthResult,
+                              deliveryEligible: false,
+                              qualityPass: false,
+                              synthesisFailureReason: "QGE artifact not consumed: validator_error (repair)",
+                            };
+                          }
+                        }
                         console.log(
                           JSON.stringify({
                             event: "coverage_repair_succeeded",

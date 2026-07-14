@@ -235,6 +235,73 @@ describe("evaluatePromptCoverage — recommendation detection", () => {
   });
 });
 
+// ─── T14–T16: repair-trigger flow ────────────────────────────────────────────
+//
+// These tests verify that the repair-trigger decision logic in phase-controller.ts
+// is correct. They exercise the evaluator/directive at the unit level:
+//   T14 — coverage fail → buildCoverageDirective produces a non-empty directive
+//          (the repair path would proceed if a retry slot is available).
+//   T15 — candidate "repaired" with distinction text present passes coverage
+//          (simulates the repair → pass → promotion path).
+//   T16 — coverage still fails on a second-generic candidate
+//          (simulates the fail-open / no-retry-slot path that sets deliveryEligible:false).
+
+describe("evaluatePromptCoverage — repair-trigger flow", () => {
+  it("T14: coverage failure on generic candidate generates a non-empty repair directive", () => {
+    const genericCandidate =
+      "Forgiveness is important in any close relationship. Trust takes time to " +
+      "rebuild through consistent effort. Consider what matters most to you. ".repeat(4);
+
+    const coverage = evaluatePromptCoverage(genericCandidate, BETRAYAL_OBLIGATIONS);
+
+    // Coverage fails — this triggers repair in phase-controller.ts (slot permitting).
+    expect(coverage.centralDilemmaAddressed).toBe(false);
+
+    const directive = buildCoverageDirective(coverage, BETRAYAL_OBLIGATIONS);
+
+    // A non-empty directive signals the repair retry would be launched.
+    expect(directive.length).toBeGreaterThan(10);
+    expect(directive).toContain("COVERAGE GAP");
+    expect(directive).toContain("Distinguish");
+  });
+
+  it("T15: candidate enriched with the required distinction passes coverage (repair-success path)", () => {
+    // Simulates what a successful coverage-repair retry should produce:
+    // the synthesizer received the directive and explicitly addressed the distinction.
+    const repairedCandidate = [
+      "Forgiveness and restored trust are separate decisions — internal forgiveness is",
+      "a release you perform for yourself, while restored trust requires demonstrated",
+      "accountability over time.",
+      "Your 15-year friendship changes the stakes of the accountability question significantly.",
+      "I lean toward beginning the internal forgiveness work first so you release the",
+      "resentment you carry, then having a direct conversation to assess accountability.",
+      "Start by writing down what specifically was kept from you and for how long.",
+    ].join(" ");
+
+    const coverage = evaluatePromptCoverage(repairedCandidate, BETRAYAL_OBLIGATIONS);
+
+    // Coverage passes → repair result is promoted as the selected candidate.
+    expect(coverage.centralDilemmaAddressed).toBe(true);
+    expect(coverage.explicitQuestionAnswered).toBe(true);
+  });
+
+  it("T16: coverage still fails on a still-generic second candidate (fail-open / no-retry-slot path)", () => {
+    // Simulates repair retry that produced another generic output, OR the
+    // no-retry-slot path (slot already consumed by canned-envelope). In both
+    // cases, coverage correctly remains false so phase-controller.ts can apply
+    // its fail-open (use original) or fail-closed (deliveryEligible:false) policy.
+    const stillGenericCandidate =
+      "Consider speaking openly about your feelings. Relationships require work. " +
+      "There is no single right answer for everyone. ".repeat(4);
+
+    const coverage = evaluatePromptCoverage(stillGenericCandidate, BETRAYAL_OBLIGATIONS);
+
+    expect(coverage.centralDilemmaAddressed).toBe(false);
+    // Evaluator correctly signals the gap — phase-controller.ts uses this to
+    // decide fail-open (repair exhausted) or deliveryEligible:false (no slot).
+  });
+});
+
 // ─── T8: concreteNextActionPresent ────────────────────────────────────────────
 
 describe("evaluatePromptCoverage — concrete action detection", () => {
