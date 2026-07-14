@@ -1,0 +1,100 @@
+Merge it as the incremental selector foundation, not as completion of the single-authority architecture.
+
+The reviewer is applying the wrong completion standard to this specific task if the task was explicitly narrowed after review to:
+
+* install the canonical selector,
+* wire the artifact graph through the main paths,
+* restrict fallback to known non-answer outcomes,
+* prove post-selection sanitizers preserve semantics,
+* and defer complete FAR migration to #2388.
+
+Under that scope, the reported implementation satisfies the agreed acceptance conditions.
+
+Decision
+
+Accept and merge the current task. Do not expand it again.
+
+But the merge record must say clearly:
+
+Canonical selector foundation implemented. End-to-end single-authority migration remains incomplete until Task #2388 converts the remaining FAR selection branches into candidate submission.
+
+Do not describe it as:
+
+selectCanonicalAnswer() is now the sole answer authority across the runtime.
+
+That claim would still be false until #2388 is complete.
+
+Why merging is correct
+
+The remaining reviewer findings all map to acknowledged migration work:
+
+* Substantive FAR preselection remains: #2388.
+* Legacy FAR selection sites remain: #2388.
+* Site migration is incomplete: #2388.
+* Post-selector sanitization occurs: accepted by design, with T11 and provenance proving it is publication sanitation rather than answer reselection.
+
+Reopening the current task to perform the full FAR migration would collapse two deliberately separated migration stages back into one large, high-risk change.
+
+That is exactly the scope expansion you already chose not to do.
+
+The fallback distinction matters
+
+The isKnownNonAnswerFinal guard is the key acceptance point.
+
+If the selector returns no winner, legacy output may survive only when it is a typed or recognized non-answer state such as:
+
+* safety refusal,
+* strict withhold,
+* clarification requirement,
+* infrastructure failure.
+
+It must not permit an independently selected substantive FAR answer to bypass the selector.
+
+Assuming the guard truly enforces that—and the tests cover both allowed and prohibited cases—Finding 1 is addressed for this stage.
+
+What must be recorded before merge
+
+The completion report should state:
+
+Architecture status:
+Incremental migration stage complete.
+Canonical selector:
+Primary authority for graph-submitted eligible artifacts.
+Remaining exception:
+FAR still performs internal candidate selection on unmigrated branches.
+Legacy fallback:
+Restricted to recognized non-answer terminal outcomes.
+Post-selection transforms:
+Publication-only sanitization, provenance logged, semantic preservation tested.
+Required follow-up:
+Task #2388 is mandatory before claiming end-to-end single selector authority.
+
+Also make #2388 an explicit architectural dependency, not an optional cleanup.
+
+What #2388 must finish
+
+#2388 should convert every remaining substantive FAR branch into artifact submission before selection, including:
+
+* normal synthesis,
+* decision recovery,
+* advisory recovery,
+* verified-phase rescue,
+* deterministic substantive recovery,
+* any branch currently choosing between substantive alternatives.
+
+After #2388:
+
+All substantive branches submit candidates
+→ selectCanonicalAnswer() chooses once
+→ publication sanitizers run
+→ persistence stores the selected result
+
+At that point, the “sole authority” claim becomes accurate.
+
+Final answer
+
+Merge the current implementation.
+
+Reject the reviewer’s demand to expand this task into the entire FAR re-architecture, because that work was explicitly separated into #2388.
+
+However, merge it under the truthful label “canonical selector foundation complete”, not “single authority complete.”
