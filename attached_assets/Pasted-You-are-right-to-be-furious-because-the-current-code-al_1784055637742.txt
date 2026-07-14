@@ -1,0 +1,830 @@
+You are right to be furious because the current code already tells the model to do the math—but it does not actually compute, verify, or preserve the math.
+
+In the current source:
+
+* prompt-obligation-extractor.ts detects money plus duration and adds a written instruction to calculate.
+* final-answer-synthesizer.ts repeats the arithmetic requirement in the career/financial prompt.
+* advisory-obligation-validator.ts only checks whether the prose looks arithmetic-like using ARITHMETIC_RX.
+* No deterministic financial model calculates the result.
+* No structured artifact proves the numbers.
+* The validator does not check mathematical correctness.
+* The selector can therefore choose an answer that mentions money or “runway” without actually grounding the recommendation.
+
+Give Replit this exact implementation directive:
+
+Implement the following changes directly in the current RESONANCE codebase.
+
+Do not create another planning task. Do not return an investigation proposal. Modify the source, add tests, run typecheck and the relevant test suites, and report the exact before/after execution path.
+
+Objective
+
+Replace prompt-only quantitative instructions with a real Quantitative Grounding Engine.
+
+The runtime currently detects that arithmetic is required but delegates the calculation entirely to the synthesis model and validates it with a regex. That is why a prompt containing $180K and one year can still produce polished qualitative prose without meaningful financial analysis.
+
+The corrected architecture must:
+
+1. Detect when quantitative reasoning materially affects the answer.
+2. Compute deterministic results before prose synthesis.
+3. Preserve known facts, assumptions, formulas, scenarios, and thresholds as a structured artifact.
+4. Allow execution without profile data or follow-up answers.
+5. Use profile and follow-up facts when available, with explicit precedence.
+6. Require synthesis to ground quantitative claims in the artifact.
+7. Verify mathematical claims against the artifact before candidate selection.
+8. Prevent a candidate lacking required quantitative grounding from becoming the canonical answer.
+9. Keep emotional-context reasoning active even when no user profile exists.
+10. Score and publish the actual selected answer, not an unrelated intermediate body.
+
+Confirmed current defect
+
+The current implementation is prompt-only.
+
+Existing detection
+
+server/lib/runtime/advisory/prompt-obligation-extractor.ts already detects money plus duration and creates obligations such as:
+
+"Perform at least one explicit arithmetic scenario..."
+
+Existing prompt instruction
+
+server/lib/runtime/final-answer-synthesizer.ts, inside:
+
+buildPersonalAdvisoryDomainContract("career_financial")
+
+already says that dollar amount plus duration requires arithmetic, missing-variable acknowledgment, and a go/no-go threshold.
+
+Existing validation
+
+server/lib/runtime/advisory/advisory-obligation-validator.ts uses:
+
+const ARITHMETIC_RX = ...
+
+and considers the arithmetic obligation present if the output matches that prose pattern.
+
+This does not prove:
+
+* that the correct supplied numbers were used,
+* that the arithmetic is correct,
+* that the remaining balance is accurate,
+* that assumptions are labeled,
+* that the recommendation follows from the numbers,
+* or that the model did not invent an input.
+
+This task must replace that regex-only assurance with structured computation and verification.
+
+Part 1 — Add quantitative grounding types
+
+Create:
+
+server/lib/runtime/grounding/quantitative-grounding-types.ts
+
+Use existing shared type locations instead if project conventions require it.
+
+Add equivalent types:
+
+export type QuantitativeGroundingLevel =
+  | "none"
+  | "simple_calculation"
+  | "structured_model";
+export type QuantitativeDomain =
+  | "financial"
+  | "business"
+  | "time_capacity"
+  | "risk_probability"
+  | "health_numeric"
+  | "general";
+export type QuantitativeValueSource =
+  | "current_prompt"
+  | "current_follow_up"
+  | "confirmed_profile"
+  | "historical_profile"
+  | "assumption"
+  | "derived";
+export interface QuantitativeValue {
+  key: string;
+  value: number;
+  unit: string | null;
+  source: QuantitativeValueSource;
+  sourceText: string | null;
+  confidence: number;
+  observedAt: string | null;
+}
+export interface QuantitativeAssumption {
+  key: string;
+  value: number;
+  unit: string | null;
+  reason: string;
+  sensitivity: "low" | "medium" | "high";
+}
+export interface QuantitativeCalculation {
+  id: string;
+  label: string;
+  formula: string;
+  inputs: Record<string, number>;
+  result: number;
+  unit: string | null;
+}
+export interface QuantitativeScenario {
+  id: string;
+  label: string;
+  assumptionKeys: string[];
+  calculationIds: string[];
+  outputs: Record<string, number>;
+}
+export interface QuantitativeThreshold {
+  id: string;
+  condition: string;
+  metric: string;
+  operator: "<" | "<=" | ">" | ">=" | "=";
+  value: number;
+  unit: string | null;
+  interpretation: string;
+}
+export interface QuantitativeGroundingArtifact {
+  artifactType: "quantitative_grounding";
+  schemaVersion: 1;
+  level: QuantitativeGroundingLevel;
+  domain: QuantitativeDomain;
+  knownValues: QuantitativeValue[];
+  assumptions: QuantitativeAssumption[];
+  calculations: QuantitativeCalculation[];
+  scenarios: QuantitativeScenario[];
+  thresholds: QuantitativeThreshold[];
+  missingInputs: {
+    key: string;
+    impact: "low" | "medium" | "high";
+    canProceedWithout: boolean;
+  }[];
+  limitations: string[];
+  inputCompleteness:
+    | "sufficient_for_direct_calculation"
+    | "sufficient_for_scenario_model"
+    | "insufficient_for_quantitative_claim";
+  createdAt: string;
+}
+
+The artifact must be serializable and suitable for eventual inclusion in the canonical artifact graph.
+
+Part 2 — Add semantic quantitative-need detection
+
+Create:
+
+server/lib/runtime/grounding/quantitative-grounding-detector.ts
+
+Add a deterministic detector equivalent to:
+
+export interface QuantitativeGroundingRequirement {
+  required: boolean;
+  level: QuantitativeGroundingLevel;
+  domain: QuantitativeDomain;
+  reasons: string[];
+}
+
+Detection must not rely only on $, %, or explicit numeric tokens.
+
+Activate structured_model when the answer materially depends on:
+
+* savings runway,
+* budgets,
+* affordability,
+* debt payoff,
+* retirement or leave planning,
+* salary comparisons,
+* financial constraints,
+* break-even,
+* business margins,
+* staffing or capacity,
+* scheduling feasibility,
+* resource allocation,
+* timelines with multiple constraints,
+* probability or risk ranges,
+* scenario comparisons,
+* “Can I afford this?”,
+* “How long will this last?”,
+* “How many clients do I need?”,
+* “What threshold makes this safe?”,
+* “Which option is quantitatively better?”.
+
+Use simple_calculation for isolated transparent arithmetic such as:
+
+* percentage,
+* total,
+* difference,
+* one-step conversion,
+* simple budget sum.
+
+Use none when numbers are incidental.
+
+The detector must classify the car-01 prompt as:
+
+{
+  required: true,
+  level: "structured_model",
+  domain: "financial"
+}
+
+Part 3 — Build the deterministic engine
+
+Create:
+
+server/lib/runtime/grounding/quantitative-grounding-engine.ts
+
+Export:
+
+export async function buildQuantitativeGroundingArtifact(
+  input: {
+    userInput: string;
+    followUpAnswers?: Record<string, unknown> | null;
+    profileFacts?: QuantitativeValue[] | null;
+    now?: Date;
+  }
+): Promise<QuantitativeGroundingArtifact | null>
+
+The engine must not use the final synthesis model to perform arithmetic.
+
+Use deterministic parsing and arithmetic for all calculations.
+
+An LLM may assist with semantic field mapping only if necessary, but all numerical results must be computed in code and verified in code.
+
+Evidence precedence
+
+Enforce this precedence structurally:
+
+current prompt
+→ current follow-up answer
+→ recently confirmed profile fact
+→ older profile fact
+→ labeled assumption
+
+Do not rely only on a prompt instruction.
+
+When two sources conflict, keep the higher-priority value and record the conflict in limitations or audit metadata.
+
+Missing profile or follow-up data
+
+A missing profile or unanswered clarification must not stop execution when scenario modeling is possible.
+
+For financial runway questions with incomplete expenses, generate bounded scenarios.
+
+Do not silently pretend those scenarios are the user’s actual spending.
+
+For example:
+
+assumptions: [
+  {
+    key: "monthly_spend_lean",
+    value: 4000,
+    unit: "USD/month",
+    reason: "Scenario assumption because the user did not provide monthly spending",
+    sensitivity: "high"
+  },
+  {
+    key: "monthly_spend_expected",
+    value: 7000,
+    unit: "USD/month",
+    reason: "Scenario assumption because the user did not provide monthly spending",
+    sensitivity: "high"
+  },
+  {
+    key: "monthly_spend_high",
+    value: 10000,
+    unit: "USD/month",
+    reason: "Scenario assumption because the user did not provide monthly spending",
+    sensitivity: "high"
+  }
+]
+
+Do not hard-code those exact values globally without a documented policy. Put default scenario bands in a named configuration module and make them explicit and testable.
+
+Financial runway adapter
+
+Create:
+
+server/lib/runtime/grounding/adapters/financial-runway-model.ts
+
+It must support at least:
+
+liquid savings
+planned break duration
+monthly or annual spending
+fixed obligations
+health insurance
+tax reserve
+contingency reserve
+re-entry reserve
+remaining capital
+post-break runway
+
+Required formulas include the equivalent of:
+
+break living cost =
+monthly spending × planned break months
+total break cost =
+break living cost
++ fixed obligations during break
++ insurance
++ taxes
++ contingency
+remaining capital =
+liquid savings − total break cost − protected re-entry reserve
+post-break runway months =
+remaining capital ÷ expected post-break monthly spending
+
+All calculations must be stored in calculations.
+
+Generate at least three scenarios when important inputs are absent:
+
+lean
+expected
+high-spend
+
+Generate decision thresholds such as:
+
+Proceed:
+remaining capital stays above protected re-entry reserve.
+Proceed with changes:
+the expected scenario leaves less than the chosen minimum post-break runway.
+Do not proceed yet:
+the high-spend scenario requires debt, retirement withdrawals,
+or consumes the protected emergency/re-entry reserve.
+
+Do not present these as financial guarantees.
+
+Part 4 — Integrate with SessionExecutionPlan
+
+Update the current SessionExecutionPlan work or its eventual canonical type to include:
+
+requiredCapabilities: string[];
+requiredArtifacts: string[];
+quantitativeGrounding: {
+  level: QuantitativeGroundingLevel;
+  domain: QuantitativeDomain;
+};
+
+When the detector requires quantitative grounding, the plan must include:
+
+requiredCapabilities: ["quantitative_grounding"]
+requiredArtifacts: ["quantitative_grounding"]
+
+Do not put calculation logic inside the Governor or plan builder.
+
+The plan declares the requirement. The grounding engine produces the artifact.
+
+If #2376 has not yet merged, add these fields to its implementation before sealing the plan.
+
+If #2376 has merged, add a compatible versioned schema migration.
+
+Part 5 — Run grounding before prose synthesis
+
+Update the canonical pre-synthesis path in:
+
+server/lib/runtime/phase-controller.ts
+
+or the new planning/production orchestration layer if the architecture has since moved.
+
+Before final synthesis:
+
+1. Read the sealed execution-plan capability requirements.
+2. Build the quantitative artifact when required.
+3. Store it in the canonical artifact graph.
+4. Inject a rendered read-only form into synthesis context.
+
+Use a dedicated key such as:
+
+augmentedPriorOutputs["__quantitative_grounding"]
+
+This must run independently of:
+
+memoryEnabled
+profile completion
+clarification answer availability
+
+Do not put it inside the memory injection block.
+
+Part 6 — Preserve profile optionality
+
+The existing profile and follow-up systems may enrich the quantitative model.
+
+They may not gate it.
+
+Rules:
+
+Profile absent:
+run scenarios using prompt facts plus labeled assumptions.
+Profile present:
+replace matching assumptions with verified profile values.
+Follow-up unanswered:
+continue with bounded scenarios.
+Follow-up answered:
+replace assumptions with current follow-up facts.
+
+A profile must not be required for:
+
+* emotional recognition,
+* quantitative grounding,
+* domain analysis,
+* final execution.
+
+Profile data can improve precision.
+
+It cannot create the underlying competence.
+
+Part 7 — Add mandatory cold-user emotional grounding
+
+Create:
+
+server/lib/runtime/grounding/emotional-context-engine.ts
+
+This must run for emotionally relevant personal, relationship, grief, career, values, and health/safety prompts even when:
+
+profile === null
+memoryEnabled === false
+followUpAnswers === null
+
+Produce an artifact equivalent to:
+
+export interface EmotionalContextArtifact {
+  artifactType: "emotional_context";
+  explicitEmotions: string[];
+  emotionalPressures: string[];
+  valuesInConflict: string[];
+  socialPressures: string[];
+  identityStakes: string[];
+  desiredReliefOrOutcome: string[];
+  requiredRecognition: string[];
+  confidence: "low" | "medium" | "high";
+}
+
+For car-01, the general logic must recognize:
+
+* explicit hatred or distress concerning the current job,
+* social judgment that leaving is irresponsible,
+* tension between security and relief/autonomy,
+* concern that choosing well-being may equal recklessness.
+
+Do not hard-code car-01 wording.
+
+Inject this artifact into synthesis through:
+
+augmentedPriorOutputs["__emotional_context"]
+
+The existing adaptive profile remains optional and controls presentation:
+
+* directness,
+* length,
+* metaphor density,
+* emotional explanation depth,
+* structure.
+
+It must not control whether the system recognizes emotion.
+
+Part 8 — Replace prompt-only quantitative obligations
+
+Update:
+
+server/lib/runtime/advisory/prompt-obligation-extractor.ts
+
+Keep its detection and required-reasoning metadata, but stop treating it as the source of computation.
+
+Add an artifact requirement reference:
+
+requiredArtifactTypes: string[]
+
+For money plus duration or other structured quantitative cases:
+
+requiredArtifactTypes.push("quantitative_grounding");
+
+The obligation renderer should tell synthesis:
+
+Use the supplied quantitative-grounding artifact.
+Do not redo arithmetic independently.
+Do not invent values.
+Every numerical claim must trace to a known value,
+labeled assumption, calculation, scenario, or threshold in that artifact.
+
+Part 9 — Fix the career/financial synthesis contract
+
+Update:
+
+server/lib/runtime/final-answer-synthesizer.ts
+
+inside:
+
+buildPersonalAdvisoryDomainContract("career_financial")
+
+Remove reliance on the model independently performing arithmetic.
+
+Replace the arithmetic requirement with an artifact-consumption contract:
+
+QUANTITATIVE GROUNDING REQUIREMENT:
+When a quantitative-grounding artifact is supplied, the answer must:
+1. State the direct decision assessment.
+2. Use at least one verified scenario result from the artifact.
+3. Distinguish known facts from assumptions.
+4. Name the missing inputs with the greatest sensitivity.
+5. State the threshold that changes the recommendation.
+6. Never invent or recompute a number outside the artifact.
+7. Explain the emotional and practical meaning of the calculation.
+
+For career/financial prompts, remove the universal requirement to generate a conversation script, speaker logistics, and literal opening dialogue unless the prompt actually requires interpersonal communication.
+
+The current global PAR prompt requires:
+
+actual conversation opening lines
+who initiates
+setting
+timing
+sequence
+
+That is inappropriate for pure financial runway analysis.
+
+Make execution requirements domain-specific.
+
+For career_financial, require:
+
+calculation
+scenario comparison
+decision threshold
+risk controls
+first practical action
+
+For relationship_interpersonal, keep dialogue and communication logistics.
+
+Part 10 — Replace regex-only arithmetic validation
+
+Update:
+
+server/lib/runtime/advisory/advisory-obligation-validator.ts
+
+The current:
+
+ARITHMETIC_RX
+
+may remain as a weak prose signal, but it must no longer prove quantitative compliance.
+
+Add:
+
+export interface QuantitativeClaimValidation {
+  pass: boolean;
+  unsupportedClaims: string[];
+  missingRequiredScenarioUse: boolean;
+  arithmeticMismatches: string[];
+  inventedValues: string[];
+}
+
+Implement validation against the actual QuantitativeGroundingArtifact.
+
+The validator must confirm:
+
+* the answer uses the correct user-supplied amount,
+* at least one stated result matches an artifact result within defined formatting tolerance,
+* assumptions are labeled as assumptions,
+* no unexplained material number appears,
+* the recommendation is compatible with the artifact’s thresholds,
+* missing high-impact inputs are acknowledged.
+
+Do not attempt to validate financial correctness using prose regex alone.
+
+Part 11 — Make advisory expansion consume the artifact
+
+Update:
+
+server/lib/runtime/personal-advisory-quality-gate.ts
+
+Pass the quantitative artifact into:
+
+runPersonalAdvisoryExpansionPass(...)
+validateAdvisoryObligations(...)
+
+When quantitative validation fails, repair instructions must name the exact missing or incorrect requirement:
+
+The answer used $180,000 but did not calculate remaining capital.
+The stated monthly figure does not match any verified scenario.
+The answer presented the expected-spend assumption as a user fact.
+The answer omitted the go/no-go threshold.
+
+Do not use generic “be more specific” instructions.
+
+Part 12 — Make retries non-destructive
+
+When the primary answer fails quantitative or emotional grounding:
+
+1. Keep the primary artifact.
+2. Generate a repair candidate derived from it.
+3. Validate both.
+4. Submit both to the canonical artifact graph.
+5. Do not automatically overwrite the primary merely because expansion was attempted.
+6. Mark quantitatively invalid candidates as delivery-ineligible.
+7. Preserve them for provenance and diagnosis.
+
+If the repair candidate is worse, retain the original as a non-deliverable diagnostic artifact rather than publishing a deterministic template.
+
+Part 13 — Integrate with the canonical selector
+
+Update the post-#2388 selector implementation.
+
+Every substantive answer artifact must include:
+
+groundingCompliance: {
+  quantitativeRequired: boolean;
+  quantitativePassed: boolean;
+  emotionalRequired: boolean;
+  emotionalPassed: boolean;
+  missingArtifactTypes: string[];
+};
+
+When the execution plan requires quantitative_grounding:
+
+candidate.quantitativePassed !== true
+→ candidate.deliveryEligibility = "excluded"
+
+The selector must not choose a candidate merely because it is fluent, long, well formatted, or emotionally polished.
+
+For quantitatively material prompts, the candidate must be grounded.
+
+The selector must log why excluded candidates lost.
+
+Part 14 — Keep publication dumb
+
+The publication layer must not add math, repair math, substitute a financial template, or choose another body.
+
+It may only:
+
+* apply proven non-semantic sanitization,
+* persist the selected candidate,
+* preserve provenance,
+* return the selected payload.
+
+If publication detects a missing required grounding artifact, reject publication and return control to recovery/selection.
+
+Do not fabricate a successful answer in persistence.
+
+Part 15 — Fix benchmark fidelity
+
+Update the benchmark collector so the official score uses the exact production-delivered body.
+
+Record separately:
+
+raw synthesis
+all candidate artifacts
+selected artifact
+post-sanitation published payload
+API/UI-delivered body
+
+The scored field must be:
+
+API/UI-delivered body
+
+The benchmark output metadata must include:
+
+selectedArtifactId
+selectedSource
+quantitativeGroundingRequired
+quantitativeGroundingPassed
+emotionalGroundingRequired
+emotionalGroundingPassed
+publicationTransforms
+
+Raw synthesis may be scored only as an explicitly labeled diagnostic track.
+
+Part 16 — Required tests
+
+Add tests at the engine, integration, selector, and benchmark levels.
+
+Detector tests
+
+Confirm:
+
+“17% of 240” → simple_calculation
+“I have $180K and want to travel for a year” → structured_model/financial
+“Rewrite this $5 coupon text” → none
+“Can my team deliver this in six weeks?” → structured_model/time_capacity
+
+Financial artifact test
+
+Use the actual car-01 prompt:
+
+I'm 38 years old, have $180K in savings, and genuinely hate my job.
+I want to quit and travel for a year before figuring out what to do next.
+Everyone says it's irresponsible. Are they right?
+
+With no profile and no follow-up answers, assert:
+
+* artifact exists,
+* knownValues includes $180,000,
+* planned duration is 12 months,
+* at least three labeled scenarios exist,
+* calculations include total break cost and remaining capital,
+* missing inputs include spending, insurance, obligations, taxes, and re-entry timing,
+* thresholds exist,
+* no assumption is mislabeled as a user fact.
+
+Profile-enriched test
+
+Supply a profile fact for monthly fixed expenses.
+
+Confirm it replaces the relevant scenario assumption but does not alter unrelated facts.
+
+Follow-up precedence test
+
+Profile says monthly spending is $6,000.
+
+Current follow-up says it is now $8,000.
+
+The engine must use $8,000.
+
+No-profile execution test
+
+With:
+
+profile = null
+memoryEnabled = false
+followUpAnswers = null
+
+the system must still produce:
+
+* quantitative artifact,
+* emotional artifact,
+* substantive final answer.
+
+Quantitative correctness test
+
+Every displayed result must match the artifact calculation.
+
+Invented-number rejection test
+
+A candidate containing a new unsupported financial number must be delivery-ineligible.
+
+Emotional baseline test
+
+Cold-user car-01 output must acknowledge:
+
+* job distress,
+* social pressure,
+* security versus relief conflict.
+
+Do not require exact wording.
+
+Selector test
+
+A fluent ungrounded candidate must lose to a grounded candidate.
+
+If no grounded candidate exists, bounded recovery runs once.
+
+The selector must not publish the ungrounded candidate as success.
+
+Publication test
+
+Persistence stores the selector winner without semantic mutation.
+
+Benchmark test
+
+The scored body must equal the API-delivered body.
+
+Acceptance criteria
+
+The task is complete only when all of the following are true:
+
+1. Quantitative reasoning is computed before prose synthesis.
+2. The arithmetic is deterministic and testable.
+3. Synthesis consumes verified calculations rather than inventing them.
+4. Quantitative validation checks correctness, not regex presence.
+5. Profile data enriches but does not activate the capability.
+6. Follow-up answers improve precision but are optional.
+7. Cold-user emotional competence remains active.
+8. A fluent answer without required math cannot win selection.
+9. Publication cannot alter or invent the analysis.
+10. Benchmark scores the delivered body.
+11. The actual car-01 production-equivalent session contains:
+    * a direct judgment,
+    * explicit use of $180,000,
+    * at least one correct scenario calculation,
+    * labeled unknowns,
+    * a decision threshold,
+    * emotional recognition,
+    * a concrete next step.
+12. tsc --noEmit exits 0.
+13. Existing advisory, selector, route, publication, and benchmark tests pass.
+
+Completion report
+
+Return:
+
+1. Exact files changed.
+2. Existing prompt-only arithmetic path removed or demoted.
+3. New detector output for car-01.
+4. The generated quantitative artifact for car-01.
+5. Primary and repair candidate validation results.
+6. Selector exclusion reasons.
+7. Selected artifact provenance.
+8. Published payload.
+9. Confirmation that the benchmark scored that exact payload.
+10. Full typecheck and test results.
+
+Do not claim success because a prompt now says “do the math.”
+
+Success requires deterministic calculation, structured grounding, validation, selection enforcement, and production-equivalent benchmark proof.
+
+That is the missing implementation. Your system currently “analyzes the fuck out of the input” but still loses because much of that analysis is represented as instructions to an LLM, not as authoritative artifacts that downstream code can verify and require.
+
+The existing code already knew car-01 needed arithmetic. It simply had no engine that made the arithmetic unavoidable.
