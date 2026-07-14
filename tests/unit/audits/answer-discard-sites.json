@@ -113,8 +113,8 @@
       4992,
       5579,
       5578,
-      6692,
-      6691
+      6709,
+      6708
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -274,7 +274,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8565
+      8582
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -284,7 +284,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8669
+      8686
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -294,7 +294,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8691
+      8708
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -303,7 +303,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8728
+      8745
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -429,8 +429,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9034,
-      9033
+      9051,
+      9050
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",

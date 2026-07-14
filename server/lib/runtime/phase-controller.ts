@@ -32,7 +32,7 @@ import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection, AdversarialInputAssessment, AdversarialCategory, PlannedPhase, SessionExecutionPlan, ArtifactGraph } from "./types";
-import { appendArtifact } from "./artifact-graph";
+import { appendArtifact, updateArtifactStatus } from "./artifact-graph";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
@@ -6655,14 +6655,31 @@ Return ONLY the question text, nothing else.`,
     // getArtifactsByStatus("foqg_rejected") is the canonical replacement for
     // reading foqgRejectedSynthesisForRecovery from adaptive_intelligence.
     if (_foqgRejectedSynthCandidate?.text && _pc2384ArtifactGraph) {
-      appendArtifact(_pc2384ArtifactGraph, {
-        sessionId,
-        producer: "synthesis",
-        content: _foqgRejectedSynthCandidate.text,
-        status: "foqg_rejected",
-        reason: "foqg_delivery_exclusion",
-        planId: _pc2384PlanId,
-      });
+      // Gates update artifact status — find the most recent "produced" artifact
+      // (the synthesis output the FOQG delivery gate is rejecting) and transition
+      // its status in-place instead of appending a duplicate node for the same content.
+      const _foqgExistingProduced = _pc2384ArtifactGraph.artifacts
+        .filter(a => a.status === "produced")
+        .pop();
+      if (_foqgExistingProduced) {
+        updateArtifactStatus(
+          _pc2384ArtifactGraph,
+          _foqgExistingProduced.artifactId,
+          "foqg_rejected",
+          "foqg_delivery_exclusion",
+        );
+      } else {
+        // Safety fallback: no existing produced artifact found (should not occur in
+        // normal flow — synthesis always appends a "produced" node before returning).
+        appendArtifact(_pc2384ArtifactGraph, {
+          sessionId,
+          producer: "synthesis",
+          content: _foqgRejectedSynthCandidate.text,
+          status: "foqg_rejected",
+          reason: "foqg_delivery_exclusion",
+          planId: _pc2384PlanId,
+        });
+      }
       // Task #2384 durability — fire-and-forget re-persist so the "foqg_rejected"
       // artifact node is durable even if execution exits before persistTerminalOutcome.
       patchAdaptiveIntelligence(sessionId, { artifactGraph: _pc2384ArtifactGraph }).catch((e: unknown) => {

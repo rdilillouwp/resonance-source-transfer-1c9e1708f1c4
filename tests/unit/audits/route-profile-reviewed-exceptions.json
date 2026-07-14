@@ -424,7 +424,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 9006,
+    "line": 9023,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",

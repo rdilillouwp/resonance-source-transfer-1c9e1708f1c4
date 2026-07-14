@@ -311,6 +311,96 @@ describe("Session Artifact Graph — Task #2384", () => {
     expect(lineage[0].content).toBe("Initial synthesis body that failed the FOQG quality gate");
   });
 
+  // T11: Recovery → sharpening lineage — the language-sharpening parent resolution
+  // must include recovery artifacts (producer: "recovery"), not only synthesis artifacts.
+  // Mirrors the sharpening parent filter at final-answer-synthesizer.ts line ~9890.
+  it("T11: sharpening parent resolution includes recovery artifacts for correct lineage", () => {
+    const graph = createArtifactGraph(111);
+
+    // Step 1: Initial synthesis fails FOQG — status updated in-place.
+    const initialSynthId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: "Initial synthesis output that failed FOQG quality gate",
+      status: "produced",
+      planId: "plan-111",
+    });
+    updateArtifactStatus(graph, initialSynthId, "foqg_rejected", "quality_gate_failed");
+
+    // Step 2: Recovery produces a new artifact linked to the rejected ancestor.
+    const recoveryId = appendArtifact(graph, {
+      producer: "recovery",
+      content: "Recovery synthesis output",
+      status: "produced",
+      parentArtifactId: initialSynthId,
+      planId: "plan-111",
+    });
+
+    // Step 3: Language sharpening resolves its parent using the broadened filter
+    // (producer: "synthesis" OR producer: "recovery") && status: "produced".
+    // Without including "recovery", sharpeningParent would be undefined and
+    // parentArtifactId would be undefined — breaking lineage on this path.
+    const sharpeningParent = graph.artifacts
+      .filter(a => (a.producer === "synthesis" || a.producer === "recovery") && a.status === "produced")
+      .pop();
+
+    expect(sharpeningParent).not.toBeUndefined();
+    expect(sharpeningParent!.artifactId).toBe(recoveryId);
+    expect(sharpeningParent!.producer).toBe("recovery");
+
+    // Step 4: Sharpening artifact linked to the recovery parent.
+    const sharpeningId = appendArtifact(graph, {
+      producer: "language_sharpening",
+      content: "Sharpened recovery output",
+      status: "produced",
+      parentArtifactId: sharpeningParent!.artifactId,
+      planId: "plan-111",
+    });
+
+    // Lineage chain: foqg_rejected → recovery → language_sharpening (root-first).
+    const lineage = getArtifactLineage(graph, sharpeningId);
+    expect(lineage).toHaveLength(3);
+    expect(lineage[0].artifactId).toBe(initialSynthId);
+    expect(lineage[0].status).toBe("foqg_rejected");
+    expect(lineage[1].artifactId).toBe(recoveryId);
+    expect(lineage[1].producer).toBe("recovery");
+    expect(lineage[2].artifactId).toBe(sharpeningId);
+    expect(lineage[2].producer).toBe("language_sharpening");
+  });
+
+  // T12: FOQG delivery gate updates an existing produced artifact in-place — no duplicate node.
+  // Mirrors the PC FOQG block: find most recent "produced", call updateArtifactStatus
+  // instead of appending a fresh foqg_rejected node for the same content.
+  it("T12: FOQG delivery gate updates existing produced artifact status without duplicate", () => {
+    const graph = createArtifactGraph(112);
+
+    // FAS synthesis produced this artifact (captured into _pc2384ArtifactGraph in PC).
+    const synthId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: "Synthesis output body ready for delivery",
+      status: "produced",
+      planId: "plan-112",
+    });
+
+    expect(getArtifactsByStatus(graph, "produced")).toHaveLength(1);
+    expect(graph.artifacts).toHaveLength(1);
+
+    // PC FOQG delivery block: find most recent "produced" artifact and update in-place.
+    const existingProduced = graph.artifacts.filter(a => a.status === "produced").pop();
+    expect(existingProduced).not.toBeUndefined();
+    expect(existingProduced!.artifactId).toBe(synthId);
+
+    updateArtifactStatus(graph, existingProduced!.artifactId, "foqg_rejected", "foqg_delivery_exclusion");
+
+    // Status updated on the SAME node — no duplicate artifact appended.
+    expect(graph.artifacts).toHaveLength(1);
+    expect(getArtifactsByStatus(graph, "produced")).toHaveLength(0);
+    const rejected = getArtifactsByStatus(graph, "foqg_rejected");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].artifactId).toBe(synthId);
+    expect(rejected[0].content).toBe("Synthesis output body ready for delivery");
+    expect(rejected[0].reason).toBe("foqg_delivery_exclusion");
+  });
+
   // T8: Cycle safety — getArtifactLineage guards against circular parentArtifactId refs.
   it("T8: getArtifactLineage is cycle-safe", () => {
     const graph = createArtifactGraph(99);

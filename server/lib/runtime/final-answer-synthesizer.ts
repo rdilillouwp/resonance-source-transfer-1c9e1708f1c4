@@ -9884,7 +9884,7 @@ async function applyFinalIntentGuard(
         // lineage chain (synthesis → language_sharpening) is preserved for traceability.
         const _sharpeningGraph = getCurrentArtifactGraph();
         const _sharpeningParent = _sharpeningGraph?.artifacts
-          .filter(a => a.producer === "synthesis" && a.status === "produced")
+          .filter(a => (a.producer === "synthesis" || a.producer === "recovery") && a.status === "produced")
           .pop();
         appendArtifactToCurrentGraph({
           producer: "language_sharpening",
