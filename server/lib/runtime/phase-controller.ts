@@ -4170,7 +4170,14 @@ Return ONLY the question text, nothing else.`,
                   ?.planId as string | undefined ?? String(sessionId),
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
+                // Task #2384 — append-only ledger: capture prior graph BEFORE replacing
+                // synthResult so the initial synthesis artifacts are not discarded.
+                const _cannedPriorGraph1968 = synthResult?.artifactGraph;
                 synthResult = _retryCollected1968.result;
+                // Merge prior artifacts into retry graph (initial attempt chronologically first).
+                if (_cannedPriorGraph1968 && synthResult.artifactGraph) {
+                  synthResult.artifactGraph.artifacts.unshift(..._cannedPriorGraph1968.artifacts);
+                }
                 synthProviderReceipts = _retryCollected1968.providerReceipts;
                 // Task #2377 — Claim gate on canned-envelope retry result.
                 if (_qgArtifact2377 && synthResult?.synthesizedOutput) {

@@ -9312,6 +9312,7 @@ async function applyFinalIntentGuard(
   lockedRouteFamily?: string | null,
   domainSubtype?: string | null,
   safetyReferralSeverity?: SafetyReferralSeverity,
+  artifactPlanId?: string | null,
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
 
@@ -9891,7 +9892,7 @@ async function applyFinalIntentGuard(
           content: sharpening.output,
           status: "produced",
           parentArtifactId: _sharpeningParent?.artifactId,
-          planId: String(sessionId ?? "untracked"),
+          planId: artifactPlanId ?? String(sessionId ?? "untracked"),
         });
       }
       _completeStep(sessionId ?? null, "language_sharpening");
@@ -11664,7 +11665,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity, input._artifactPlanId ?? null);
       // ADES recovery: scenario_split — Scenario A is the gate-chosen output; generate Scenario B and combine.
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
@@ -11945,7 +11946,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity, input._artifactPlanId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -12099,7 +12100,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity, input._artifactPlanId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -12202,7 +12203,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity, input._artifactPlanId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -12277,7 +12278,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered: synthTelemetry.overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily, input._detectedDomainSubtype ?? null, input._safetyReferralSeverity, input._artifactPlanId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
