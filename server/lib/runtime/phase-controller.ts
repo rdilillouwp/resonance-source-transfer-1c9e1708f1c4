@@ -1052,6 +1052,9 @@ export async function finalizeSession(
   // sites (cross-phase held output, FOQG-rejected candidate) can append
   // artifacts without threading the graph through every call-site parameter.
   let _pc2384ArtifactGraph: ArtifactGraph | null = null;
+  // planId derived at synthesis capture from the first FAS-appended artifact
+  // (which carries the real execution-plan planId); falls back to String(sessionId).
+  let _pc2384PlanId: string = String(sessionId);
 
   // Task #1026 — universal tier-evidence capture so every finalized run
   // emits a `runtime_attribution_records` row when the flag is ON,
@@ -4358,6 +4361,10 @@ Return ONLY the question text, nothing else.`,
       // into the outer-scope variable so the held-output and FOQG-rejected
       // branches below can append artifacts without a separate DB read.
       _pc2384ArtifactGraph = (synthResult.artifactGraph as ArtifactGraph | undefined) ?? null;
+      // Derive planId from the first FAS-appended artifact; it carries the
+      // execution-plan planId set inside _synthesizeFinalAnswerImpl. Falls
+      // back to String(sessionId) when no artifacts were produced.
+      _pc2384PlanId = _pc2384ArtifactGraph?.artifacts[0]?.planId ?? String(sessionId);
       await patchAdaptiveIntelligence(sessionId, _synthStampPayload).catch(async (stampErr: unknown) => {
         const stampErrMsg = stampErr instanceof Error ? stampErr.message : String(stampErr);
         console.warn(
@@ -5911,7 +5918,12 @@ Return ONLY the question text, nothing else.`,
           reason: refereeOutcome.action.kind === "withhold"
             ? refereeOutcome.action.blockingVerdicts.map(v => v.ruleId).join(", ")
             : undefined,
-          planId: String(sessionId),
+          planId: _pc2384PlanId,
+        });
+        // Task #2384 durability — fire-and-forget re-persist so the "held" artifact
+        // node is durable even if execution exits before persistTerminalOutcome runs.
+        patchAdaptiveIntelligence(sessionId, { artifactGraph: _pc2384ArtifactGraph }).catch((e: unknown) => {
+          console.warn(`[PC][ARTIFACT-PERSIST][HELD] Session ${sessionId}: artifact graph re-persist failed: ${e instanceof Error ? e.message : String(e)}`);
         });
       }
       const ruleIds = refereeOutcome.action.kind === "withhold"
@@ -6649,7 +6661,12 @@ Return ONLY the question text, nothing else.`,
         content: _foqgRejectedSynthCandidate.text,
         status: "foqg_rejected",
         reason: "foqg_delivery_exclusion",
-        planId: String(sessionId),
+        planId: _pc2384PlanId,
+      });
+      // Task #2384 durability — fire-and-forget re-persist so the "foqg_rejected"
+      // artifact node is durable even if execution exits before persistTerminalOutcome.
+      patchAdaptiveIntelligence(sessionId, { artifactGraph: _pc2384ArtifactGraph }).catch((e: unknown) => {
+        console.warn(`[PC][ARTIFACT-PERSIST][FOQG] Session ${sessionId}: artifact graph re-persist failed: ${e instanceof Error ? e.message : String(e)}`);
       });
     }
     // gateFailResolved is built AFTER the atomic decision so the delivered

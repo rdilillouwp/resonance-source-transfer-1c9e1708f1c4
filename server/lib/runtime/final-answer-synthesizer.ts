@@ -11129,7 +11129,19 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         // an already-coherent primary output.
         const _preRetrySnapshot = gatedResult;
         try {
-          const retryResult = await _synthesizeFinalAnswerImpl(_dispatchInput);
+          // Task #2384 — wrap the specificity-retry call in its own tracking context
+          // so appendArtifactToCurrentGraph calls inside the retry are not no-ops.
+          // Retry artifacts are merged into _implArtifactGraph so the final graph
+          // returned from synthesizeFinalAnswer contains complete lineage regardless
+          // of whether _shouldAdoptRetryCandidate ultimately picks the retry output.
+          const { result: retryResult, artifactGraph: _retryArtifactGraph } =
+            await withArtifactGraphTracking(
+              _sessionIdForGraph,
+              () => _synthesizeFinalAnswerImpl(_dispatchInput),
+            );
+          for (const retryArtifact of _retryArtifactGraph.artifacts) {
+            _implArtifactGraph.artifacts.push(retryArtifact);
+          }
           // Task #1576 CR3 — Re-apply personal-advisory structural post-pass on the retry
           // result to avoid quality regression on that route when specificity retry fires.
           // Mirrors the primary path (lines ~7951-7979) so the same gate runs in both cases.
