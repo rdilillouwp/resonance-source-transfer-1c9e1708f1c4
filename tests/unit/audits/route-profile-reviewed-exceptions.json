@@ -424,7 +424,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 8748,
+    "line": 8753,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",
@@ -460,7 +460,7 @@
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
-    "line": 150,
+    "line": 153,
     "column": 58,
     "name": "routeProfile",
     "context": ": (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0)",
@@ -469,7 +469,7 @@
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
-    "line": 151,
+    "line": 154,
     "column": 18,
     "name": "routeProfile",
     "context": "? args.routeProfile",
@@ -478,7 +478,7 @@
   },
   {
     "file": "server/lib/runtime/session-execution-plan.ts",
-    "line": 162,
+    "line": 165,
     "column": 58,
     "name": "routeProfile",
     "context": ": (typeof args.routeProfile === \"string\" && args.routeProfile.length > 0)",

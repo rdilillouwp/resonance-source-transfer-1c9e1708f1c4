@@ -877,7 +877,7 @@ async function _runStructuredModelLLM(
     role: "system",
     content: `You are a quantitative analyst. Given a user's question and extracted numeric facts, produce a precise JSON quantitative grounding artifact. Respond with ONLY a JSON object (no markdown, no explanation) matching this exact structure:
 
-{"facts":[{"name":string,"value":number,"unit":string|null,"source":"user"|"inferred"}],"assumptions":[{"name":string,"value":number,"unit":string|null,"reason":string,"sensitivity":"high"|"medium"|"low"}],"calculations":[{"label":string,"formula":string,"inputs":{"key":number},"result":number,"unit":string|null}],"scenarios":[{"name":string,"assumptions":string[],"outputs":{"key":number}}],"thresholds":[{"condition":string,"interpretation":string}],"missingInputs":string[],"limitations":string[],"inputCompleteness":"insufficient_for_quantitative_claim"|"sufficient_for_scenario_model"|"sufficient_for_deterministic_result"}
+{"facts":[{"name":string,"value":number,"unit":string|null,"source":"user"|"derived"|"assumption"}],"assumptions":[{"name":string,"value":number,"unit":string|null,"reason":string,"sensitivity":"high"|"medium"|"low"}],"calculations":[{"label":string,"formula":string,"inputs":{"key":number},"result":number,"unit":string|null}],"scenarios":[{"name":string,"assumptions":string[],"outputs":{"key":number}}],"thresholds":[{"condition":string,"interpretation":string}],"missingInputs":string[],"limitations":string[],"inputCompleteness":"insufficient_for_quantitative_claim"|"sufficient_for_scenario_model"|"sufficient_for_direct_calculation"}
 
 Rules: only use numeric facts stated in the prompt or profileFacts; label every assumption with sensitivity; produce exactly 3 named scenarios; every calculation must have a traceable formula; list all missing named variables.`,
   };
@@ -893,7 +893,7 @@ Rules: only use numeric facts stated in the prompt or profileFacts; label every 
 
   const safeArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
   const safeCompleteness = (v: unknown): QuantitativeInputCompleteness =>
-    v === "sufficient_for_deterministic_result" || v === "sufficient_for_scenario_model"
+    v === "sufficient_for_direct_calculation" || v === "sufficient_for_scenario_model"
       ? (v as QuantitativeInputCompleteness)
       : deterministicBase.inputCompleteness ?? "insufficient_for_quantitative_claim";
 

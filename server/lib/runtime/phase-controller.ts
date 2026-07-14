@@ -3554,7 +3554,8 @@ Return ONLY the question text, nothing else.`,
         const _ep2377 = _sealedEP2377?.quantitativeGrounding ?? null;
         // Produce the artifact only when the sealed plan identifies a quantitative grounding need.
         if (_ep2377 && _ep2377.level !== "none") {
-          _qgArtifact2377 = await _runQG2377({ prompt: synthOriginalInput, plan: _ep2377 });
+          const _profileFacts2377 = (synthAIForTier.quantitativeProfileFacts as Record<string, number> | null | undefined) ?? undefined;
+          _qgArtifact2377 = await _runQG2377({ prompt: synthOriginalInput, plan: _ep2377, profileFacts: _profileFacts2377 });
           storage.createAuditLog({
             sessionId,
             action: "quantitative_grounding_phase_completed",
@@ -3572,6 +3573,10 @@ Return ONLY the question text, nothing else.`,
               e instanceof Error ? e.message : String(e),
             ),
           );
+          await patchAdaptiveIntelligence(sessionId, {
+            quantitativeGroundingArtifact: _qgArtifact2377,
+            quantitativeGroundingPlanHash: (_sealedEP2377 as { planHash?: string } | null | undefined)?.planHash ?? null,
+          }).catch((e: unknown) => console.warn(`[QG] artifact persist failed for session ${sessionId}:`, e instanceof Error ? e.message : String(e)));
         }
       } catch (_qgErr2377: unknown) {
         console.warn(

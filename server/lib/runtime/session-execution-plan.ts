@@ -39,6 +39,9 @@ function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string 
     createdAt: plan.createdAt,
     quantitativeGroundingLevel: plan.quantitativeGrounding?.level ?? "none",
     quantitativeGroundingDomain: plan.quantitativeGrounding?.domain ?? "general",
+    quantitativeGroundingEvidenceMode: plan.quantitativeGrounding?.evidenceMode ?? "best_effort",
+    quantitativeGroundingDetectedFactNames: JSON.stringify(plan.quantitativeGrounding?.detectedFactNames ?? []),
+    quantitativeGroundingMissingInputs: JSON.stringify(plan.quantitativeGrounding?.missingInputs ?? []),
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
