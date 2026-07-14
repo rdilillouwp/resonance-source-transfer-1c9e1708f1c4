@@ -949,6 +949,43 @@ function shouldApplyTask1282Fallback(
   return true;
 }
 
+// ─── Task #2389 — Rescue-prohibition invariant ───────────────────────────
+//
+// `buildAnswerabilityFallbackAdvisory` must NOT replace a substantive prior
+// synthesis with a generic template. The guard fires at every call site of
+// `buildAnswerabilityFallbackAdvisory` when `input.synthesizedOutput`
+// carries a genuine prior synthesis body from an earlier phase in the same
+// session (preserved by the phase-controller rescue-prohibition at
+// phase-controller.ts line ~1675).
+//
+// "Substantive" requires all three predicates:
+//   (a) trimmed length ≥ floor — rejects null, stub, and short refusals;
+//   (b) not the canonical canned "no usable answer" envelope;
+//   (c) does not contain the advisory recovery sentinel — which is itself
+//       the fallback text; circularly preserving it would permanently lock
+//       the session to the fallback body on every subsequent call.
+//
+// The guard intentionally does NOT apply `containsBannedLanguage` so that
+// legitimate synthesis bodies containing incidentally-matched phrases
+// (e.g., legal/technical contexts) are not suppressed here. The gate
+// already withholds banned bodies; this guard only matters when the gate
+// withheld and `shouldApplyTask1282Fallback` would otherwise replace the
+// body with the generic template.
+
+const _PRIOR_SYNTH_FLOOR_2389 = 800;
+
+const _ADVISORY_RECOVERY_SENTINEL_2389 =
+  "The system was unable to construct a reliable final assessment from the available recovery state";
+
+export function _hasPriorSubstantiveSynthesis(
+  synth: string | null | undefined,
+): boolean {
+  if (!synth || synth.trim().length < _PRIOR_SYNTH_FLOOR_2389) return false;
+  if (isCannedNoUsableAnswerEnvelope(synth)) return false;
+  if (synth.includes(_ADVISORY_RECOVERY_SENTINEL_2389)) return false;
+  return true;
+}
+
 // ─── The resolver ────────────────────────────────────────────────────────
 
 export function resolveTerminalOutcome(
@@ -1156,6 +1193,25 @@ export function resolveTerminalOutcome(
         // Task #2331 Fix 1b — retry before canned fallback (empty_or_invalid path).
         const _retry1 = _tryTask1282RetryBefore1282Fallback(gate, input);
         if (_retry1.outcome !== null) return _retry1.outcome;
+        // Task #2389 — Rescue-prohibition (empty_or_invalid path).
+        // If a substantive prior synthesis is already in the session, publish it as
+        // advisory rather than replacing it with the generic fallback template.
+        if (_hasPriorSubstantiveSynthesis(input.synthesizedOutput)) {
+          return buildOutcome({
+            input,
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            sourceAnswerType: "substantive_answer",
+            finalAnswer: input.synthesizedOutput as string,
+            finalAnswerSource: "synthesizedOutput",
+            advisoryCauses: [
+              "Prior substantive synthesis preserved over generic fallback; rescue-prohibition guard applied (Task #2389).",
+            ],
+            withheldCauses: [],
+            failureCause: null,
+            truthIntegrityMetadata: gate.metadata,
+          });
+        }
         const fallback = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
           input.routeFamily,
@@ -1251,6 +1307,23 @@ export function resolveTerminalOutcome(
         // Task #2331 Fix 1b — retry before canned fallback (clarification/withheld path).
         const _retry2 = _tryTask1282RetryBefore1282Fallback(gate, input);
         if (_retry2.outcome !== null) return _retry2.outcome;
+        // Task #2389 — Rescue-prohibition (clarification/withheld path).
+        if (_hasPriorSubstantiveSynthesis(input.synthesizedOutput)) {
+          return buildOutcome({
+            input,
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            sourceAnswerType: "substantive_answer",
+            finalAnswer: input.synthesizedOutput as string,
+            finalAnswerSource: "synthesizedOutput",
+            advisoryCauses: [
+              "Prior substantive synthesis preserved over generic fallback; rescue-prohibition guard applied (Task #2389).",
+            ],
+            withheldCauses: [],
+            failureCause: null,
+            truthIntegrityMetadata: gate.metadata,
+          });
+        }
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
           input.routeFamily,
@@ -1313,6 +1386,23 @@ export function resolveTerminalOutcome(
         // Task #2331 Fix 1b — retry before canned fallback (clarification/ambiguous path).
         const _retry3 = _tryTask1282RetryBefore1282Fallback(gate, input);
         if (_retry3.outcome !== null) return _retry3.outcome;
+        // Task #2389 — Rescue-prohibition (clarification/ambiguous path).
+        if (_hasPriorSubstantiveSynthesis(input.synthesizedOutput)) {
+          return buildOutcome({
+            input,
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            sourceAnswerType: "substantive_answer",
+            finalAnswer: input.synthesizedOutput as string,
+            finalAnswerSource: "synthesizedOutput",
+            advisoryCauses: [
+              "Prior substantive synthesis preserved over generic fallback; rescue-prohibition guard applied (Task #2389).",
+            ],
+            withheldCauses: [],
+            failureCause: null,
+            truthIntegrityMetadata: gate.metadata,
+          });
+        }
         const fallbackBody = buildAnswerabilityFallbackAdvisory(
           input.userInput ?? "",
           input.routeFamily,
@@ -1416,6 +1506,28 @@ export function resolveTerminalOutcome(
       // Task #2331 Fix 1b — retry before canned fallback (substantive/gate-withhold path).
       const _retry4 = _tryTask1282RetryBefore1282Fallback(gate, input);
       if (_retry4.outcome !== null) return _retry4.outcome;
+      // Task #2389 — Rescue-prohibition (substantive/gate-withhold path).
+      // This is the primary defense for car-01-class failures: the gate withheld a
+      // substantive prior synthesis (e.g., due to a re-run context mismatch). Without
+      // this guard, `buildAnswerabilityFallbackAdvisory` would replace the prior
+      // substantive analysis with a generic template. The guard publishes the prior
+      // synthesis as advisory instead.
+      if (_hasPriorSubstantiveSynthesis(input.synthesizedOutput)) {
+        return buildOutcome({
+          input,
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          sourceAnswerType: "substantive_answer",
+          finalAnswer: input.synthesizedOutput as string,
+          finalAnswerSource: "synthesizedOutput",
+          advisoryCauses: [
+            "Prior substantive synthesis preserved over generic fallback; rescue-prohibition guard applied (Task #2389).",
+          ],
+          withheldCauses: [],
+          failureCause: null,
+          truthIntegrityMetadata: gate.metadata,
+        });
+      }
       const fallbackBody = buildAnswerabilityFallbackAdvisory(
         input.userInput ?? "",
         input.routeFamily,

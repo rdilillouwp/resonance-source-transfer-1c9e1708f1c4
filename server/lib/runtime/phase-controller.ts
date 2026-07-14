@@ -1668,9 +1668,44 @@ export async function finalizeSession(
         // Only overwrite when advisoryRendered is substantive (≥300 chars) — if the
         // recovered artifact is short, preserve whatever synthesizedOutput was already
         // written (e.g. a pre-planted fixture value or prior recovery output).
+        //
+        // Task #2389 — Rescue-prohibition: do not overwrite a substantive prior
+        // synthesis with the advisory recovery template. If the session DB already
+        // holds a genuine synthesis body (≥800 chars, not a canned envelope, not the
+        // advisory sentinel text), preserve it so the resolver can publish it as
+        // advisory. Only write `advisoryRendered` when the prior body is absent,
+        // canned, or the sentinel itself.
+        let _advisoryToStore2389 = advisoryRendered;
         try {
-          if (advisoryRendered.length >= 300) {
-            await storage.updateSessionSynthesizedOutput(sessionId, advisoryRendered);
+          const _RESCUE_FLOOR_2389 = 800;
+          const _ADVISORY_SENTINEL_2389 =
+            "The system was unable to construct a reliable final assessment from the available recovery state";
+          const { isCannedNoUsableAnswerEnvelope: _isCannedCheck2389 } =
+            await import("@shared/source-precedence");
+          const _priorSynth2389 = preFinalizeSession?.synthesizedOutput ?? "";
+          const _priorIsSubstantive2389 =
+            _priorSynth2389.trim().length >= _RESCUE_FLOOR_2389 &&
+            !_isCannedCheck2389(_priorSynth2389) &&
+            !_priorSynth2389.includes(_ADVISORY_SENTINEL_2389);
+          if (_priorIsSubstantive2389) {
+            _advisoryToStore2389 = _priorSynth2389;
+            await logSessionEvent(sessionId, "advisory_recovery_synthesis_preserved_2389", {
+              priorSynthLength: _priorSynth2389.length,
+              advisoryRenderedLength: advisoryRendered.length,
+              reason: "rescue_prohibition_prior_substantive_synthesis_preserved",
+            });
+          }
+        } catch (_rescueCheckErr2389: unknown) {
+          console.warn(
+            `[TASK2389] Session ${sessionId}: rescue-prohibition check failed (non-fatal):`,
+            _rescueCheckErr2389 instanceof Error
+              ? _rescueCheckErr2389.message
+              : String(_rescueCheckErr2389),
+          );
+        }
+        try {
+          if (_advisoryToStore2389.length >= 300) {
+            await storage.updateSessionSynthesizedOutput(sessionId, _advisoryToStore2389);
           }
         } catch (synthOutErr) {
           console.error(`[TASK995] Session ${sessionId}: phase-gate advisory synthesizedOutput write failed —`,
@@ -4123,9 +4158,15 @@ Return ONLY the question text, nothing else.`,
         // Task #2157 (P5 / BUG-04) — Extend canned-envelope retry to personal_advisory_reflection.
         // PAR sessions see the same stochastic synthesis refusal pattern as DET. Both routes
         // produce structured outputs that warrant a retry rather than immediate fallthrough.
+        // Task #2389 — Extend to career_financial and business_strategic. Both route families
+        // are susceptible to the same stochastic synthesis refusal pattern on financial advisory
+        // prompts (e.g., car-01). Retry ensures a substantive analysis is produced rather than
+        // falling through to the advisory recovery template.
         if (
           (synthLockedRouteFamily === "decision_ethics_tradeoff" ||
-            synthLockedRouteFamily === "personal_advisory_reflection") &&
+            synthLockedRouteFamily === "personal_advisory_reflection" ||
+            synthLockedRouteFamily === "career_financial" ||
+            synthLockedRouteFamily === "business_strategic") &&
           synthResult
         ) {
           try {

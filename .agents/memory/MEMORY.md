@@ -1,3 +1,4 @@
+- [Advisory Recovery Rescue-Prohibition Pattern](advisory-recovery-rescue-prohibition.md) — advisory-recovery template can silently overwrite prior synthesis in DB; every new advisory-recovery write path needs a rescue-prohibition guard (floor 800 chars)
 - [Publication delivery answer field](publication-delivery-answer-field.md) — PublicResponse has two answer fields; use presentation.resolvedPublicAnswer when resolutionApplied, else answer; finalRendered is a phantom field
 - [Delivery-gate decision-route test families](delivery-gate-decision-route-test-families.md) — only strategic_decision/personal_decision/decision_ethics_tradeoff trigger _isDecisionRoute=true; career_financial does not
 - [Replit Publish + Drizzle migration runner race](replit-publish-drizzle-migration-race.md) — Publish schema diff runs BEFORE app starts; all migration DDL must be IF NOT EXISTS or production crash-loops
