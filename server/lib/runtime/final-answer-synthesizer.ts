@@ -11614,12 +11614,19 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
       }
       // ─────────────────────────────────────────────────────────────────────────
 
-      // Task #2384 — record primary synthesis output as an artifact before the
-      // intent guard (applyFinalIntentGuard) can produce sharpened derivatives.
+      // Task #2384 — record primary synthesis output as an artifact.  If a prior attempt
+      // was foqg_rejected, this succeeding attempt is a "recovery" artifact linked to
+      // the rejected ancestor by parentArtifactId, making the quality-gate retry lineage
+      // explicit in the graph without requiring a separate "recovery" node.
+      const _preSynthGraph = getCurrentArtifactGraph();
+      const _lastRejected = _preSynthGraph?.artifacts
+        .filter(a => a.status === "foqg_rejected")
+        .pop();
       appendArtifactToCurrentGraph({
-        producer: "synthesis",
+        producer: _lastRejected ? "recovery" : "synthesis",
         content: _tiGateBodyFinal,
         status: "produced",
+        parentArtifactId: _lastRejected?.artifactId,
         planId: input._artifactPlanId ?? "untracked",
       });
       const step1Result = await applyFinalIntentGuard({

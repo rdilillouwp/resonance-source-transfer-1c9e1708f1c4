@@ -34,8 +34,8 @@
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
       677,
-      2933,
-      2949
+      2940,
+      2956
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -54,8 +54,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4016,
-      4104
+      4023,
+      4111
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -110,11 +110,11 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      4971,
-      5558,
-      5557,
-      6633,
-      6632
+      4975,
+      5562,
+      5561,
+      6637,
+      6636
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -123,7 +123,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5591
+      5595
     ],
     "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -159,7 +159,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5084
+      5088
     ],
     "authority": "emergency synthesis-contract floor guard \u2014 local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -274,7 +274,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8506
+      8510
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -283,7 +283,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8610
+      8614
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -292,7 +292,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8632
+      8636
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -301,7 +301,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8669
+      8673
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -382,7 +382,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3001
+      3008
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -427,8 +427,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      8975,
-      8974
+      8979,
+      8978
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",

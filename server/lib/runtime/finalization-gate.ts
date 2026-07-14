@@ -2,7 +2,7 @@ import { storage } from "../../storage";
 import { logSessionEvent } from "./audit-logger";
 import { isSynthesisRecoveryProactive, getSynthesisRecoveryMode, getSynthesisRecoveryShadowSampleRate, featureFlags } from "./feature-flags";
 import { selectBestPublicationCandidate, buildRecoveryQualityDimensions } from "./output/recovery-candidate-selector";
-import type { RecoveryCandidate } from "./types";
+import type { ArtifactGraph, RecoveryCandidate } from "./types";
 // Decision-logic V2-only readers (sole-authority on terminalOutcome).
 type _V2Env = { finalAnswer?: string | null; sourceAnswerType?: string | null; publicationState?: string | null } | null | undefined;
 const _readV2 = (ai: Record<string, unknown> | null | undefined, key: keyof Exclude<_V2Env, null | undefined>): string | null => {
@@ -2339,7 +2339,14 @@ export async function persistCanonicalTerminalState(
       // are non-empty, or advisory → failed when body is < 300 chars). The
       // returned publicationState reflects the ACTUAL bytes written to the DB,
       // which must be used for all downstream state references.
-      const _persistResult = await persistTerminalOutcome(storage, aligned);
+      const _persistResult = await persistTerminalOutcome(storage, aligned, {
+        // Task #2384 — thread the session artifact graph into the canonical terminal
+        // outcome write.  The synthesis stamp (phase-controller _synthStampPayload)
+        // writes the graph to adaptiveIntelligence before applyFinalizationGate runs,
+        // so callers that have sessionAI include it in `extra`; this ensures
+        // persistTerminalOutcome uses the live graph when available.
+        artifactGraph: extra.artifactGraph as ArtifactGraph | undefined,
+      });
       const _actualPersistedPub = _persistResult.publicationState;
 
       // Task #1334 — emit PUBLICATION_STATE_TRANSITION after successful persist.
@@ -4919,9 +4926,12 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   // C-3: Thread extractionFailed into persistCanonicalTerminalState's extra so
   // the aligned outcome carries the flag to assertCanonicalPublicationStateTuple
   // at the persistence write boundary.
+  // Task #2384 — carry the session artifact graph (written to adaptiveIntelligence by the
+  // synthesis stamp before applyFinalizationGate runs) into persistCanonicalTerminalState
+  // via extra so that persistTerminalOutcome receives and durably writes it.
   const _finalExtra = extractionFailed
-    ? { ..._hardlockExtra, extractionFailed: true as const }
-    : _hardlockExtra;
+    ? { ..._hardlockExtra, extractionFailed: true as const, artifactGraph: sessionAI.artifactGraph }
+    : { ..._hardlockExtra, artifactGraph: sessionAI.artifactGraph };
 
   // C-3: Durable persistence of trust_extraction_failed marker.
   // Writing the marker before the terminal-state write ensures any future

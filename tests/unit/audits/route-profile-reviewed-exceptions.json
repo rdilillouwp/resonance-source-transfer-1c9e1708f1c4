@@ -271,7 +271,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4154,
+    "line": 4161,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
@@ -424,7 +424,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 8947,
+    "line": 8951,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",

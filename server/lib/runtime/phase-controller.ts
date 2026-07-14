@@ -4079,8 +4079,11 @@ Return ONLY the question text, nothing else.`,
           // Task #2378 — Emotional context baseline (mandatory synthesis layer).
           emotionalContext: _ecCtx2378,
           hasMemoryContext: _ecHasMem2378,
-          // Task #2384 — plan reference so every artifact node is traceable to its session.
-          _artifactPlanId: String(sessionId),
+          // Task #2384 — plan reference: use the actual execution plan's planId when
+          // available so every artifact node is traceable to the governing plan UUID;
+          // fall back to String(sessionId) for pre-2384 sessions without a plan.
+          _artifactPlanId: (synthCurrentAI.executionPlan as Record<string, unknown> | null)
+            ?.planId as string | undefined ?? String(sessionId),
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -4154,8 +4157,9 @@ Return ONLY the question text, nothing else.`,
                 // Task #2378 — thread emotional context to canned-envelope retry.
                 emotionalContext: _ecCtx2378,
                 hasMemoryContext: _ecHasMem2378,
-                // Task #2384 — plan reference for retry artifact (same session).
-                _artifactPlanId: String(sessionId),
+                // Task #2384 — plan reference for retry artifact (same session / same plan).
+                _artifactPlanId: (synthCurrentAI.executionPlan as Record<string, unknown> | null)
+                  ?.planId as string | undefined ?? String(sessionId),
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 synthResult = _retryCollected1968.result;
