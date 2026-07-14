@@ -6665,9 +6665,9 @@ Return ONLY the question text, nothing else.`,
       // Gates update artifact status — find the most recent "produced" artifact
       // (the synthesis output the FOQG delivery gate is rejecting) and transition
       // its status in-place instead of appending a duplicate node for the same content.
-      const _foqgExistingProduced = _pc2384ArtifactGraph.artifacts
-        .filter(a => a.status === "produced")
-        .pop();
+      const _foqgExistingProduced = _pc2384ArtifactGraph.artifacts.find(
+        a => a.status === "produced" && a.content === _foqgRejectedSynthCandidate.text,
+      ) ?? _pc2384ArtifactGraph.artifacts.filter(a => a.status === "produced").pop();
       if (_foqgExistingProduced) {
         updateArtifactStatus(
           _pc2384ArtifactGraph,

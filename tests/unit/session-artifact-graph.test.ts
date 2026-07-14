@@ -429,4 +429,45 @@ describe("Session Artifact Graph — Task #2384", () => {
     expect(lineage.length).toBeLessThanOrEqual(2);
   });
 
+  // T13: Regression — "retry generated but not adopted" + FOQG rejection.
+  // When a specificity retry ran but was NOT adopted (primary remains active),
+  // only the primary artifact should be present. FOQG content-match must mark
+  // the primary artifact as foqg_rejected, not any non-selected retry artifact.
+  it("T13: FOQG content-match targets primary artifact when retry was not adopted", () => {
+    const graph = createArtifactGraph(99);
+
+    // Only the primary synthesis artifact exists (retry not adopted = not merged).
+    const primaryId = appendArtifact(graph, {
+      sessionId: 99,
+      producer: "synthesis",
+      content: "Primary output selected for delivery",
+      status: "produced",
+      planId: "plan-99",
+    });
+
+    // FOQG is rejecting the primary output — simulate content-match gate logic.
+    const rejectedText = "Primary output selected for delivery";
+    const targetArtifact =
+      graph.artifacts.find(
+        a => a.status === "produced" && a.content === rejectedText,
+      ) ?? graph.artifacts.filter(a => a.status === "produced").pop();
+
+    expect(targetArtifact).toBeDefined();
+    expect(targetArtifact!.artifactId).toBe(primaryId);
+
+    updateArtifactStatus(
+      graph,
+      targetArtifact!.artifactId,
+      "foqg_rejected",
+      "foqg_delivery_exclusion",
+    );
+
+    // Primary artifact transitioned; no produced artifacts remain.
+    const rejected = getArtifactsByStatus(graph, "foqg_rejected");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].artifactId).toBe(primaryId);
+    expect(rejected[0].content).toBe(rejectedText);
+    expect(graph.artifacts.filter(a => a.status === "produced")).toHaveLength(0);
+  });
+
 });

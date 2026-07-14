@@ -11132,17 +11132,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         try {
           // Task #2384 — wrap the specificity-retry call in its own tracking context
           // so appendArtifactToCurrentGraph calls inside the retry are not no-ops.
-          // Retry artifacts are merged into _implArtifactGraph so the final graph
-          // returned from synthesizeFinalAnswer contains complete lineage regardless
-          // of whether _shouldAdoptRetryCandidate ultimately picks the retry output.
+          // Retry artifacts are merged into _implArtifactGraph ONLY when the retry
+          // is adopted (see else-branch below) so FOQG gate targeting via
+          // filter(status==="produced") always resolves to the active output artifact.
           const { result: retryResult, artifactGraph: _retryArtifactGraph } =
             await withArtifactGraphTracking(
               _sessionIdForGraph,
               () => _synthesizeFinalAnswerImpl(_dispatchInput),
             );
-          for (const retryArtifact of _retryArtifactGraph.artifacts) {
-            _implArtifactGraph.artifacts.push(retryArtifact);
-          }
           // Task #1576 CR3 — Re-apply personal-advisory structural post-pass on the retry
           // result to avoid quality regression on that route when specificity retry fires.
           // Mirrors the primary path (lines ~7951-7979) so the same gate runs in both cases.
@@ -11201,6 +11198,11 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             // adoption gate (empty/boilerplate/contaminated/non-specific/too-short).
           } else {
             gatedResult = _retryGated;
+            // Task #2384 — merge retry artifacts only on adoption: keeps FOQG identity
+            // unambiguous (filter-by-produced always finds the active output artifact).
+            for (const retryArtifact of _retryArtifactGraph.artifacts) {
+              _implArtifactGraph.artifacts.push(retryArtifact);
+            }
             if (_retryExpansionAttempted && !_retryUsedFallback) {
               console.log(
                 `[ASS] session ${_dispatchInput.sessionId ?? "?"}: specificity_retry_replaced_primary_with_retry_llm_expansion`,
