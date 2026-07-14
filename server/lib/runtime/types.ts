@@ -415,3 +415,65 @@ export interface RecoveryCandidate {
   hardBlockerCount: number;
   qualityDimensions: CandidateQualityDimensions;
 }
+
+// ── Task #2376 — Session Execution Plan ─────────────────────────────────────
+
+/** Eligibility record for a single phase within a SessionExecutionPlan. */
+export interface PlannedPhase {
+  /** Phase identifier (e.g. "phase_1", "phase_24"). */
+  phaseId: string;
+  /** Whether this phase must run, may run, or is excluded for this session. */
+  eligibility: "required" | "optional" | "inapplicable";
+  /** Phase IDs that must complete before this phase may begin. */
+  prerequisitePhaseIds: readonly string[];
+  /** Human-readable reason for inapplicable status (null when eligible). */
+  exclusionReason: string | null;
+}
+
+/** Synthesis and certification policy derived from the resolved route family. */
+export interface RoutePolicy {
+  synthesisPolicy: "single_shot" | "bounded_retry" | "full_ladder";
+  certificationEligible: boolean;
+  advisoryRecoveryEnabled: boolean;
+}
+
+/**
+ * Immutable, hash-verified execution plan for a session.
+ *
+ * Built by the governor after route locking and persisted to
+ * adaptive_intelligence.executionPlan. All downstream enforcement consumers
+ * MUST call resolveCanonicalRouteAuthority({ executionPlan }) instead of
+ * reading lockedRouteFamily / domainFamily / routeProfile directly.
+ */
+export interface SessionExecutionPlan {
+  /** Unique plan identifier (UUID v4). */
+  planId: string;
+  /** Schema version. Always 1. */
+  schemaVersion: 1;
+  /** The session this plan was built for. */
+  sessionId: number;
+  /** Sealed route family — single authority for all downstream enforcement. */
+  lockedRouteFamily: string;
+  /** Canonical effectiveFamily from resolver (may differ from lockedRouteFamily for legacy adapters). */
+  effectiveFamily: string | null;
+  /** Whether this is a decision-route session. */
+  isDecisionRoute: boolean;
+  /** Whether this is a personal_advisory_reflection session. */
+  isPersonalAdvisory: boolean;
+  /** Authority source recorded by the canonical resolver. */
+  routeAuthoritySource: string;
+  /** Domain subtype (e.g. "career_financial", "ethics_tradeoff") or null. */
+  domainSubtype: string | null;
+  /** Ordered list of phase IDs in planned execution order. */
+  phaseRoute: readonly string[];
+  /** Per-phase eligibility records. */
+  phaseEligibility: readonly PlannedPhase[];
+  /** Route-level synthesis and certification policy. */
+  routePolicy: RoutePolicy;
+  /** ISO 8601 timestamp when the plan was constructed. */
+  createdAt: string;
+  /** ISO 8601 timestamp when the plan was sealed and frozen. */
+  sealedAt: string;
+  /** SHA-256 hex digest of canonical plan content for integrity verification. */
+  planHash: string;
+}

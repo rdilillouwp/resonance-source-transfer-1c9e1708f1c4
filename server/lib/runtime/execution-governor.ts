@@ -2338,3 +2338,8 @@ export function maybeAdaptiveRoutingProfile(
   return _selectAdaptiveRoutingProfile(c.complexity);
 }
 
+
+// ── Task #2376 — Session Execution Plan re-exports ──────────────────────────
+// Consumers import plan helpers from here so they don't need to know about
+// session-execution-plan.ts directly.
+export { buildAndSealExecutionPlan, validateExecutionPlanHash, createLegacyExecutionPlanAdapter } from "./session-execution-plan";

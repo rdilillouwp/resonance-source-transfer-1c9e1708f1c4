@@ -2938,6 +2938,7 @@ Return ONLY the question text, nothing else.`,
       lockedRouteFamily: synthCurrentAI.lockedRouteFamily as string | null | undefined,
       isDecisionSession: synthCurrentAI.isDecisionSession === true,
       sessionId,
+      executionPlan: (synthCurrentAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
     });
     const synthIsDecisionSession = _synthRouteAuth.isDecisionRoute;
 
@@ -5014,6 +5015,7 @@ Return ONLY the question text, nothing else.`,
       lockedRouteFamily: preAdesAI.lockedRouteFamily as string | null | undefined,
       isDecisionSession: preAdesAI.isDecisionSession === true,
       sessionId,
+      executionPlan: (preAdesAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
     }).isDecisionRoute;
 
     const { runAdesEnforcement, classifyDecisionMode } = await import("./absolute-decision-enforcer");
@@ -5419,6 +5421,7 @@ Return ONLY the question text, nothing else.`,
     lockedRouteFamily: typeof deliveryAI.lockedRouteFamily === "string" ? deliveryAI.lockedRouteFamily : null,
     isDecisionSession: deliveryAI.isDecisionSession === true,
     sessionId,
+    executionPlan: (deliveryAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   }).isDecisionRoute;
   let deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
   // Wave 3A: set to true in the FOQG withhold handler so the isFoqgHardlockedWithContent
@@ -7188,6 +7191,7 @@ Return ONLY the question text, nothing else.`,
         lockedRouteFamily: preGateAI.lockedRouteFamily as string | null | undefined,
         isDecisionSession: preGateAI.isDecisionSession === true,
         sessionId,
+        executionPlan: (preGateAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
       }).isDecisionRoute;
       if (isDecisionForPreGate && preGateAI.publicDecisionOutput) {
         const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
@@ -7693,6 +7697,7 @@ Return ONLY the question text, nothing else.`,
             lockedRouteFamily: evidenceGateAI.lockedRouteFamily as string | null | undefined,
             isDecisionSession: evidenceGateAI.isDecisionSession === true,
             sessionId,
+            executionPlan: (evidenceGateAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
           }).isDecisionRoute;
 
           if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
@@ -7774,6 +7779,7 @@ Return ONLY the question text, nothing else.`,
             lockedRouteFamily: convergedAI.lockedRouteFamily as string | null | undefined,
             isDecisionSession: convergedAI.isDecisionSession === true,
             sessionId,
+            executionPlan: (convergedAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
           }).isDecisionRoute;
           const certificateRequired = isDecisionSession && terminalResult.terminalState === DecisionTerminalState.VALID_DECISION;
 
@@ -8242,6 +8248,7 @@ async function runTerminalConvergence(
     lockedRouteFamily: ai.lockedRouteFamily as string | null | undefined,
     isDecisionSession: ai.isDecisionSession === true,
     sessionId,
+    executionPlan: (ai.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   }).isDecisionRoute;
   if (!tcIsDecisionSession && !integrity.unrecoverableCorruption) {
     const synth = session.synthesizedOutput || session.standardOutput;
@@ -11275,6 +11282,7 @@ async function advanceSessionInner(
     domainFamily: _ctxDomainFamilyRaw,
     sessionId: sessionId,
     consumerName: "phase-controller_ctxDomainFamily",
+    executionPlan: (sessionAIForDomain.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   });
   const ctxDomainFamily: string | undefined = _ctxRouteAuth.effectiveFamily ?? undefined;
   // Task #2356: reconcile stored effective family against freshly resolved authority.
@@ -12264,6 +12272,7 @@ async function advanceSessionInner(
     routeProfile: typeof _emptyOutputAI.routeProfile === "string" ? _emptyOutputAI.routeProfile : null,
     consumerName: "empty_output_enforcement_gate",
     sessionId,
+    executionPlan: (_emptyOutputAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   });
 
   // Invariant assertion: a phase that claims "passed" MUST have a non-null output.
@@ -12341,6 +12350,7 @@ async function advanceSessionInner(
           routeProfile: typeof spineAI.routeProfile === "string" ? spineAI.routeProfile : null,
           consumerName: "spine_enforcement_gate",
           sessionId,
+          executionPlan: (spineAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
         });
         // Task #1397: enforce entity grounding strictly ONLY when the current phase is in
         // the evidence/credibility set (9, 10, 15, 16, 17) AND the session is on the
@@ -12748,6 +12758,7 @@ async function advanceSessionInner(
           routeProfile: typeof semAI.routeProfile === "string" ? semAI.routeProfile : null,
           consumerName: "semantic_enforcement_gate",
           sessionId,
+          executionPlan: (semAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
         });
 
         // Task #1984: Detect and log PAR optional synthesis phase for audit trail.
@@ -12869,6 +12880,7 @@ async function advanceSessionInner(
         lockedRouteFamily: pdAI.lockedRouteFamily as string | null | undefined,
         isDecisionSession: pdAI.isDecisionSession === true,
         sessionId,
+        executionPlan: (pdAI.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
       }).isDecisionRoute;
       if (pdIsDecision) {
         try {

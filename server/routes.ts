@@ -15294,6 +15294,31 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           lockedRouteFamilySignals: _classifierResult?.matchedSignals ?? [],
         });
 
+        // Task #2376 — Build and seal the session execution plan immediately after
+        // route locking. The plan captures the immutable route policy and phase route
+        // at seal time; downstream consumers read it from adaptiveIntelligence.executionPlan.
+        try {
+          const { buildAndSealExecutionPlan: _buildPlan } = await import("./lib/runtime/execution-governor");
+          const _executionPlan = _buildPlan({
+            sessionId: session.id,
+            lockedRouteFamily: _lockedRouteFamilySealed,
+            effectiveFamily: _govDomainFamilyCapture ?? _lockedRouteFamilySealed,
+            isDecisionRoute: _lockedRouteFamilySealed.includes("decision"),
+            isPersonalAdvisory: _lockedRouteFamilySealed === "personal_advisory_reflection",
+            routeAuthoritySource: "lockedRouteFamily",
+            domainSubtype: _govDomainFamilyCapture ?? null,
+            phaseRoute: (detected as { phaseIds?: string[] } | undefined)?.phaseIds ?? [],
+          });
+          await storage.updateSessionAdaptiveIntelligence(session.id, {
+            executionPlan: _executionPlan as unknown as Record<string, unknown>,
+          });
+        } catch (_epErr: unknown) {
+          console.warn(
+            `[ROUTE-AUDIT] Session ${session.id}: execution plan build failed (non-fatal):`,
+            _epErr instanceof Error ? _epErr.message : String(_epErr),
+          );
+        }
+
         // Emit durable audit event when the LLM was invoked (low confidence, fallback, or ambiguity)
         // or when keyword confidence is below the old fallback threshold. Using _llmWasInvoked as the
         // gate (rather than a hardcoded score threshold) covers all three invocation reasons:

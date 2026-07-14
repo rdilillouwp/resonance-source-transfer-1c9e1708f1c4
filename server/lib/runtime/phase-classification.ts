@@ -1,3 +1,6 @@
+import { validateExecutionPlanHash } from "./session-execution-plan";
+import type { SessionExecutionPlan } from "./types";
+
 export type PhaseClassification = "REQUIRED_ENFORCEMENT_PHASE" | "OPTIONAL_ENHANCEMENT_PHASE";
 
 export type SelectionMode =
@@ -325,7 +328,7 @@ export interface CanonicalRouteAuthority {
    * - "fallback": none of the above signals available; defaulted to non-decision
    * - "none": no signal available and isDecisionSession=false
    */
-  source: "lockedRouteFamily" | "domainFamily_classifier" | "routeProfile_derived" | "isDecisionSession_flag" | "fallback" | "none";
+  source: "lockedRouteFamily" | "domainFamily_classifier" | "routeProfile_derived" | "isDecisionSession_flag" | "fallback" | "none" | "execution_plan";
   /** True when lockedRouteFamily is non-decision but isDecisionSession=true (stale flag),
    *  OR when lockedRouteFamily and domainFamily are both present and disagree (Task #2356). */
   conflictDetected: boolean;
@@ -345,7 +348,7 @@ export interface CanonicalRouteAuthority {
    * Precise authority source. More specific than `source`; use for persistence
    * and new callers. "unclassified" means no authoritative signal was available.
    */
-  routeAuthoritySource: "lockedRouteFamily" | "domainFamily_classifier" | "routeProfile_derived" | "isDecisionSession_flag" | "unclassified";
+  routeAuthoritySource: "lockedRouteFamily" | "domainFamily_classifier" | "routeProfile_derived" | "isDecisionSession_flag" | "unclassified" | "execution_plan";
   /** Schema version. Always "v1". Persisted to adaptive_intelligence for auditability. */
   routeAuthorityVersion: "v1";
   /**
@@ -416,7 +419,37 @@ export function resolveCanonicalRouteAuthority(args: {
   consumerName?: string;
   /** Task #2356: raw domain classifier output; contributes to effectiveFamily when lock is absent. */
   domainFamily?: string | null;
+  /**
+   * Task #2376: sealed execution plan. When present and hash-valid, the plan is
+   * the EXCLUSIVE authority — all fallback chain signals are bypassed entirely.
+   */
+  executionPlan?: SessionExecutionPlan | null;
 }): CanonicalRouteAuthority {
+  // Task #2376: plan-exclusive fast path.
+  // When a sealed plan is present and its hash validates, it is the single
+  // source of truth. No fallback signals are consulted.
+  if (args.executionPlan != null) {
+    if (validateExecutionPlanHash(args.executionPlan)) {
+      const plan = args.executionPlan;
+      return {
+        isDecisionRoute: plan.isDecisionRoute,
+        isPersonalAdvisory: plan.isPersonalAdvisory,
+        effectiveFamily: plan.effectiveFamily,
+        source: "execution_plan",
+        conflictDetected: false,
+        conflictDetail: null,
+        resolvedRouteProfile: (typeof args.routeProfile === "string" && args.routeProfile.length > 0) ? args.routeProfile : null,
+        questionShape: (typeof args.questionShape === "string" && args.questionShape.length > 0) ? args.questionShape : null,
+        consumerName: (typeof args.consumerName === "string" && args.consumerName.length > 0) ? args.consumerName : null,
+        resolvedViaRouteProfile: false,
+        routeAuthoritySource: "execution_plan",
+        routeAuthorityVersion: "v1",
+        domainFamily: plan.domainSubtype ?? null,
+        rejectedFamily: null,
+      };
+    }
+  }
+
   const { lockedRouteFamily, isDecisionSession, routeProfile, questionShape, sessionId, consumerName, domainFamily } = args;
 
   const resolvedRouteProfile = (typeof routeProfile === "string" && routeProfile.length > 0) ? routeProfile : null;

@@ -4207,6 +4207,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     lockedRouteFamily: ai.lockedRouteFamily as string | null | undefined,
     isDecisionSession: ai.isDecisionSession === true,
     sessionId,
+    executionPlan: (ai.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   }).isDecisionRoute;
   const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);
   const hasFallbackOutput = hasSynthesizedOutput || hasStandardOutput;

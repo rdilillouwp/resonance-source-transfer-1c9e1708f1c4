@@ -1600,8 +1600,9 @@ export async function buildSnapshotFromSession(
     routeProfile: (input.routeProfile ?? (session?.routeProfile as string | null | undefined)) ?? null,
     sessionId,
     consumerName: "crossPhaseContradictionReferee.buildSnapshotFromSession",
+    executionPlan: (ai.executionPlan ?? null) as import("./types").SessionExecutionPlan | null,
   });
-  const lockedToNonDecisionRoute = canonicalRouteAuthority.source === "lockedRouteFamily"
+  const lockedToNonDecisionRoute = (canonicalRouteAuthority.source === "lockedRouteFamily" || canonicalRouteAuthority.source === "execution_plan")
     && !canonicalRouteAuthority.isDecisionRoute;
   const certificateApplicable = !!decisionState && !!decisionState.sessionId
     && terminalState === "VALID_DECISION"
