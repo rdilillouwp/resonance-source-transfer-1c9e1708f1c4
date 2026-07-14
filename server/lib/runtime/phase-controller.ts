@@ -11190,7 +11190,7 @@ async function advanceSessionInner(
   // Runs for every personal/relational/career/grief/values/health-ethics session
   // regardless of profile or memory state. Non-blocking. Deterministic — no LLM.
   try {
-    const { isEmotionalContextRoute: _isEcRoute2378, buildEmotionalContext: _buildEc2378, formatEmotionalContextBlock: _fmtEc2378 } =
+    const { isEmotionalContextRoute: _isEcRoute2378, buildEmotionalContext: _buildEc2378 } =
       await import("./emotional-context");
     const _ecPhaseSnap2378 = await getCachedSession(sessionId);
     const _ecPhaseAI2378 = (_ecPhaseSnap2378?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -11198,9 +11198,13 @@ async function advanceSessionInner(
     const _ecPhasePlan2378 = _ecPhaseAI2378.executionPlan as import("./types").SessionExecutionPlan | null | undefined;
     const _ecPhaseDomainSubtype2378 = _ecPhasePlan2378?.domainSubtype ?? null;
     if (_isEcRoute2378(_ecPhaseRouteFamily2378, _ecPhaseDomainSubtype2378)) {
-      const _ecPhaseCtx2378 = _buildEc2378(userInput, _ecPhaseRouteFamily2378, _ecPhaseDomainSubtype2378);
-      const _ecPhaseHasMem2378 = !!augmentedPriorOutputs["__memory_context"];
-      augmentedPriorOutputs["__emotional_context"] = _fmtEc2378(_ecPhaseCtx2378, _ecPhaseHasMem2378);
+      // Inject the raw EmotionalContext artifact as JSON — the structured
+      // artifact (not a formatted presentation block) so downstream phases
+      // and the synthesizer receive the full typed contract and can format
+      // it themselves as needed.
+      augmentedPriorOutputs["__emotional_context"] = JSON.stringify(
+        _buildEc2378(userInput, _ecPhaseRouteFamily2378, _ecPhaseDomainSubtype2378),
+      );
     }
   } catch (_ecPhaseErr2378: unknown) {
     console.error(

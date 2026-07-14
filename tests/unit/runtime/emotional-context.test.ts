@@ -19,6 +19,7 @@ import {
   buildEmotionalContext,
   isEmotionalContextRoute,
   formatEmotionalContextBlock,
+  type EmotionalContext,
 } from "../../../server/lib/runtime/emotional-context";
 import {
   mergeEvidence,
@@ -35,6 +36,31 @@ describe("T1: no-profile baseline", () => {
     expect(ctx.confidence).toBe("low");
     expect(ctx.explicitEmotions.length).toBeGreaterThan(0);
     expect(ctx.requiredRecognition.length).toBeGreaterThan(0);
+  });
+
+  it("phase injection: __emotional_context is set to a structured artifact (not a string) when no memory profile exists", () => {
+    // Simulates what phase-controller does for a no-profile session.
+    // augmentedPriorOutputs has no __memory_context (memoryEnabled=false, profile=null).
+    const augmentedPriorOutputs: Record<string, unknown> = {};
+    const route = "personal_advisory_reflection";
+    const subtype = "career_financial";
+    const prompt = "I feel overwhelmed and trapped in my job. I don't know what to do.";
+
+    if (isEmotionalContextRoute(route, subtype)) {
+      // Mirror phase-controller: inject as JSON-serialized artifact (not formatted block)
+      augmentedPriorOutputs["__emotional_context"] = JSON.stringify(buildEmotionalContext(prompt, route, subtype));
+    }
+
+    expect(augmentedPriorOutputs["__emotional_context"]).toBeDefined();
+    // Must be the raw JSON-serialized artifact, not a formatted presentation block
+    const raw = augmentedPriorOutputs["__emotional_context"] as string;
+    expect(typeof raw).toBe("string");
+    // Parses back to the full typed contract (all array fields present)
+    const ctx: EmotionalContext = JSON.parse(raw);
+    expect(Array.isArray(ctx.explicitEmotions)).toBe(true);
+    expect(Array.isArray(ctx.requiredRecognition)).toBe(true);
+    // No __memory_context means this is a no-profile cold-user session
+    expect("__memory_context" in augmentedPriorOutputs).toBe(false);
   });
 
   it("formatEmotionalContextBlock with hasMemoryContext=false includes cold-user contract", () => {

@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import type { MemoryEntry } from "@shared/schema";
+import { mergeEvidence, type EvidenceValue } from "./runtime/types";
 
 export async function checkMembership(inviteCodeId: number): Promise<boolean> {
   return storage.checkMembershipByInviteCode(inviteCodeId);
@@ -153,7 +154,10 @@ export async function extractMemoryEntries(
   }
 }
 
-export async function getCalibrationContext(inviteCodeId: number): Promise<string | null> {
+export async function getCalibrationContext(
+  inviteCodeId: number,
+  promptEvidenceHints?: Record<string, EvidenceValue<string>>,
+): Promise<string | null> {
   try {
     const invite = await storage.getInviteCodeById(inviteCodeId);
     if (!invite || !invite.adaptiveCalibrationEnabled) return null;
@@ -182,7 +186,22 @@ export async function getCalibrationContext(inviteCodeId: number): Promise<strin
       `- Secondary contexts: ${(profile.contextSecondary || []).join(", ") || "none"}`,
       `- Work type: ${profile.workType || "not specified"}`,
       `- Cross-context gap: ${profile.crossContextGap}`,
-      `- User goal: ${profile.userGoalText || "not specified"}`,
+      (() => {
+        // Evidence precedence (Task #2378): current-prompt facts outrank confirmed profile.
+        // If the caller supplies a userGoal hint from the current prompt, merge and let it win.
+        if (promptEvidenceHints?.userGoal && profile.userGoalText) {
+          const profileGoalEv: EvidenceValue<string> = {
+            value: profile.userGoalText,
+            source: "confirmed_profile",
+            confidence: 0.8,
+          };
+          const resolved = mergeEvidence([promptEvidenceHints.userGoal, profileGoalEv]);
+          if (resolved.source !== "confirmed_profile") {
+            return `- User goal: ${resolved.value} [current-prompt override — profile value "${profile.userGoalText}" is stale]`;
+          }
+        }
+        return `- User goal: ${profile.userGoalText || "not specified"}`;
+      })(),
       "",
     ];
 
@@ -228,11 +247,14 @@ export async function getCalibrationContext(inviteCodeId: number): Promise<strin
   }
 }
 
-export async function getMemoryContext(inviteCodeId: number): Promise<string | null> {
+export async function getMemoryContext(
+  inviteCodeId: number,
+  promptEvidenceHints?: Record<string, EvidenceValue<string>>,
+): Promise<string | null> {
   try {
     const entries = await storage.getMemoryEntries(inviteCodeId, true);
 
-    const calibrationContext = await getCalibrationContext(inviteCodeId);
+    const calibrationContext = await getCalibrationContext(inviteCodeId, promptEvidenceHints);
 
     const highImpact = entries
       .filter(e => e.impactScore >= 0.4 && e.category !== "calibration_profile")

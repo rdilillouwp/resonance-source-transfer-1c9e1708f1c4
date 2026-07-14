@@ -50,7 +50,7 @@ export interface EmotionalContext {
   desiredReliefOrOutcome: string[];
   emotionalRisks: string[];
   requiredRecognition: string[];
-  confidence: "low" | "high";
+  confidence: "low" | "medium" | "high";
 }
 
 // ── Pattern banks ──────────────────────────────────────────────────────────
