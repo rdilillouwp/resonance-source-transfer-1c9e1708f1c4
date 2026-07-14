@@ -213,9 +213,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17573,
-      17585,
-      17590
+      17575,
+      17587,
+      17592
     ],
     "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -224,8 +224,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18008,
-      19180
+      18010,
+      19182
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard \u2014 console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -234,8 +234,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18096,
-      20187
+      18098,
+      20189
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -244,9 +244,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18323,
-      18335,
-      19354
+      18325,
+      18337,
+      19356
     ],
     "authority": "quality-source ternary reads \u2014 `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -255,7 +255,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20204
+      20206
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",

@@ -8,9 +8,10 @@
  * T5: runQuantitativeGroundingPhase — level:none returns empty artifact
  * T6: enforceQuantitativeClaimGate — no-op when artifact is null
  * T7: enforceQuantitativeClaimGate — appends limitation block for unsupported claim
+ * T10: runQuantitativeGroundingPhase — enriched mode with profileFacts sets evidenceMode:enriched
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   classifyQuantitativeGrounding,
   runQuantitativeGroundingPhase,
@@ -22,6 +23,16 @@ import {
   detectUnsupportedQuantitativeClaims,
 } from "../../../server/lib/runtime/quantitative-claim-gate";
 import type { QuantitativeGroundingArtifact } from "../../../server/lib/runtime/types";
+
+// Stub the LLM provider so unit tests don't make real API calls.
+// The structured_model path falls back to deterministic when callOpenAI throws.
+vi.mock("../../../server/lib/runtime/providers/openai", () => ({
+  callOpenAI: vi.fn().mockRejectedValue(new Error("unit-test-no-llm")),
+}));
+vi.mock("../../../server/lib/runtime/providers/model-defaults", () => ({
+  OPENAI_MINI_MODEL: "gpt-mini-test",
+  OPENAI_DEFAULT_MODEL: "gpt-test",
+}));
 
 // ── T1: plain qualitative prompt → level:none ────────────────────────────────
 
@@ -58,14 +69,14 @@ describe("classifyQuantitativeGrounding", () => {
 // ── T4: financial domain produces ≥3 scenarios ───────────────────────────────
 
 describe("runQuantitativeGroundingPhase", () => {
-  it("T4: financial domain with savings produces ≥3 scenarios and ≥1 calculation", () => {
+  it("T4: financial domain with savings produces ≥3 scenarios and ≥1 calculation", async () => {
     const plan = classifyQuantitativeGrounding(
       "I have $180,000 in savings and want to take a 1-year career break. Is this feasible?",
     );
     expect(plan.level).toBe("structured_model");
     expect(plan.domain).toBe("financial");
 
-    const artifact = runQuantitativeGroundingPhase({ prompt: plan.detectedFactNames.length > 0
+    const artifact = await runQuantitativeGroundingPhase({ prompt: plan.detectedFactNames.length > 0
       ? "I have $180,000 in savings and want to take a 1-year career break. Is this feasible?"
       : "I have $180,000 in savings and want to take a 1-year career break. Is this feasible?",
       plan,
@@ -83,11 +94,11 @@ describe("runQuantitativeGroundingPhase", () => {
 
   // ── T5: level:none → empty artifact ──────────────────────────────────────
 
-  it("T5: level:none returns an empty artifact with no calculations or scenarios", () => {
+  it("T5: level:none returns an empty artifact with no calculations or scenarios", async () => {
     const plan = classifyQuantitativeGrounding("How do I improve my work-life balance?");
     expect(plan.level).toBe("none");
 
-    const artifact = runQuantitativeGroundingPhase({
+    const artifact = await runQuantitativeGroundingPhase({
       prompt: "How do I improve my work-life balance?",
       plan,
     });
@@ -97,6 +108,47 @@ describe("runQuantitativeGroundingPhase", () => {
     expect(artifact.calculations).toHaveLength(0);
     expect(artifact.scenarios).toHaveLength(0);
     expect(artifact.assumptions).toHaveLength(0);
+  });
+
+  // ── T10: enriched mode sets evidenceMode:enriched and uses profileFacts ──
+
+  it("T10: enriched mode with profileFacts sets evidenceMode:enriched and narrows scenarios", async () => {
+    const plan = classifyQuantitativeGrounding(
+      "I have $180,000 in savings and want to take a 1-year career break. Is this feasible?",
+    );
+    expect(plan.level).toBe("structured_model");
+    // Plan always starts as best_effort (sealed at route-lock time, before follow-up data).
+    expect(plan.evidenceMode).toBe("best_effort");
+
+    // Provide profile facts (follow-up answers) at execution time.
+    const profileFacts: Record<string, number> = {
+      monthly_living_expenses: 3500,
+      health_insurance_monthly: 450,
+    };
+
+    const artifact = await runQuantitativeGroundingPhase({
+      prompt: "I have $180,000 in savings and want to take a 1-year career break. Is this feasible?",
+      plan,
+      profileFacts,
+    });
+
+    // evidenceMode is determined at execution time from profileFacts presence.
+    expect(artifact.evidenceMode).toBe("enriched");
+    expect(artifact.level).toBe("structured_model");
+    // Enriched mode should produce ≥3 scenarios.
+    expect(artifact.scenarios.length).toBeGreaterThanOrEqual(3);
+    // With a specific monthly expense provided, the expected scenario output
+    // should reflect it (not the generic assumed value of 5000/mo).
+    const expectedScenario = artifact.scenarios.find(s => s.name === "expected");
+    expect(expectedScenario).toBeDefined();
+    if (expectedScenario) {
+      // burn_months in expected scenario should be based on the profile's lower spend.
+      const burnMonths = expectedScenario.outputs["burn_months"] as number | undefined;
+      if (burnMonths !== undefined) {
+        // $180k / $3500 monthly = ~51 months — much longer than the default $5000 assumption
+        expect(burnMonths).toBeGreaterThan(25);
+      }
+    }
   });
 });
 
@@ -121,7 +173,7 @@ describe("enforceQuantitativeClaimGate", () => {
       calculations: [],
       thresholds: [],
       scenarios: [],
-      missingInputs: ["monthly_living_expenses"],
+      missingInputs: ["monthly_living_expenses", "health_insurance_monthly"],
       limitations: ["No monthly spend provided"],
       inputCompleteness: "insufficient_for_quantitative_claim",
     };

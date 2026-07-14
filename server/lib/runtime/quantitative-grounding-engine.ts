@@ -23,6 +23,7 @@ import type {
   QuantitativeScenario,
   QuantitativeThreshold,
 } from "./types";
+import type { ModelMessage } from "./providers/openai";
 
 // ── Classifier patterns ──────────────────────────────────────────────────────
 
@@ -851,21 +852,92 @@ export function classifyQuantitativeGrounding(prompt: string): QuantitativeGroun
 }
 
 /**
+ * Structured LLM call for structured_model mode.
+ * Uses schema-constrained JSON output to produce a QuantitativeGroundingArtifact with
+ * full fact provenance, explicit named assumptions, scenario arithmetic, and threshold logic.
+ * Falls back to the caller's deterministic base on any error — non-throwing.
+ */
+async function _runStructuredModelLLM(
+  prompt: string,
+  facts: QuantitativeFact[],
+  domain: QuantitativeGroundingDomain,
+  profileFacts: Record<string, number> | undefined,
+  evidenceMode: "best_effort" | "enriched",
+  deterministicBase: QuantitativeGroundingArtifact,
+): Promise<QuantitativeGroundingArtifact> {
+  const { callOpenAI } = await import("./providers/openai");
+  const { OPENAI_MINI_MODEL } = await import("./providers/model-defaults");
+
+  const factsJson = JSON.stringify(facts.map(f => ({ name: f.name, value: f.value, unit: f.unit ?? null, source: f.source })));
+  const profileJson = profileFacts && Object.keys(profileFacts).length > 0
+    ? JSON.stringify(profileFacts)
+    : null;
+
+  const systemMsg: ModelMessage = {
+    role: "system",
+    content: `You are a quantitative analyst. Given a user's question and extracted numeric facts, produce a precise JSON quantitative grounding artifact. Respond with ONLY a JSON object (no markdown, no explanation) matching this exact structure:
+
+{"facts":[{"name":string,"value":number,"unit":string|null,"source":"user"|"inferred"}],"assumptions":[{"name":string,"value":number,"unit":string|null,"reason":string,"sensitivity":"high"|"medium"|"low"}],"calculations":[{"label":string,"formula":string,"inputs":{"key":number},"result":number,"unit":string|null}],"scenarios":[{"name":string,"assumptions":string[],"outputs":{"key":number}}],"thresholds":[{"condition":string,"interpretation":string}],"missingInputs":string[],"limitations":string[],"inputCompleteness":"insufficient_for_quantitative_claim"|"sufficient_for_scenario_model"|"sufficient_for_deterministic_result"}
+
+Rules: only use numeric facts stated in the prompt or profileFacts; label every assumption with sensitivity; produce exactly 3 named scenarios; every calculation must have a traceable formula; list all missing named variables.`,
+  };
+
+  const profileLine = profileJson ? `\nProfile-supplied facts (enriched mode): ${profileJson}` : "";
+  const userMsg: ModelMessage = {
+    role: "user",
+    content: `User question: ${prompt}\n\nDeterministically extracted facts: ${factsJson}\nDomain: ${domain}${profileLine}`,
+  };
+
+  const llmResult = await callOpenAI([systemMsg, userMsg], OPENAI_MINI_MODEL, 2048);
+  const parsed = JSON.parse(llmResult.output) as Record<string, unknown>;
+
+  const safeArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  const safeCompleteness = (v: unknown): QuantitativeInputCompleteness =>
+    v === "sufficient_for_deterministic_result" || v === "sufficient_for_scenario_model"
+      ? (v as QuantitativeInputCompleteness)
+      : deterministicBase.inputCompleteness ?? "insufficient_for_quantitative_claim";
+
+  return {
+    level: "structured_model",
+    domain,
+    evidenceMode,
+    facts: safeArray<QuantitativeFact>(parsed.facts).length > 0
+      ? safeArray<QuantitativeFact>(parsed.facts)
+      : facts,
+    assumptions: safeArray<QuantitativeAssumption>(parsed.assumptions),
+    calculations: safeArray<QuantitativeCalculation>(parsed.calculations),
+    scenarios: safeArray<QuantitativeScenario>(parsed.scenarios).length >= 3
+      ? safeArray<QuantitativeScenario>(parsed.scenarios)
+      : deterministicBase.scenarios,
+    thresholds: safeArray<QuantitativeThreshold>(parsed.thresholds),
+    missingInputs: safeArray<string>(parsed.missingInputs),
+    limitations: safeArray<string>(parsed.limitations),
+    inputCompleteness: safeCompleteness(parsed.inputCompleteness),
+  };
+}
+
+/**
  * Run the quantitative grounding production phase.
  * Called by phase-controller.ts before final synthesis when plan.level !== "none".
  *
- * In best_effort mode: deterministic fact extraction + domain adapter (no LLM).
- * In enriched mode: same pipeline, but profileFacts supplied by caller narrow the assumptions.
+ * In best_effort mode: deterministic fact extraction + domain adapter; for structured_model,
+ * a structured LLM call augments the deterministic base (LLM is the primary path,
+ * deterministic is the non-fatal fallback).
+ * In enriched mode: profileFacts supplied by caller narrow assumptions and scenarios.
  *
  * Non-throwing: exceptions must be caught by the caller; artifact is null on failure.
  */
-export function runQuantitativeGroundingPhase(args: {
+export async function runQuantitativeGroundingPhase(args: {
   prompt: string;
   plan: QuantitativeGroundingPlan;
   profileFacts?: Record<string, number>;
-}): QuantitativeGroundingArtifact {
+}): Promise<QuantitativeGroundingArtifact> {
   const { prompt, plan, profileFacts } = args;
-  const { level, domain, evidenceMode } = plan;
+  const { level, domain } = plan;
+
+  // Determine evidence mode from execution-time data availability, not sealed plan value.
+  const evidenceMode: "best_effort" | "enriched" =
+    profileFacts && Object.keys(profileFacts).length > 0 ? "enriched" : "best_effort";
 
   if (level === "none") {
     return {
@@ -889,6 +961,7 @@ export function runQuantitativeGroundingPhase(args: {
     return _runSimpleCalculation(prompt, facts);
   }
 
+  // structured_model: build deterministic base from domain adapter, then attempt LLM augmentation.
   const inputCompleteness = _computeInputCompleteness(facts, domain);
 
   let partialArtifact: PartialArtifact;
@@ -912,13 +985,25 @@ export function runQuantitativeGroundingPhase(args: {
       break;
   }
 
-  return {
+  const deterministicArtifact: QuantitativeGroundingArtifact = {
     level,
     domain,
     evidenceMode,
     inputCompleteness,
     ...partialArtifact,
   };
+
+  // Attempt structured LLM call for richer provenance, formulas, and named scenario arithmetic.
+  // Falls through to deterministic base on any error (non-fatal).
+  try {
+    return await _runStructuredModelLLM(prompt, facts, domain, profileFacts, evidenceMode, deterministicArtifact);
+  } catch (_llmErr: unknown) {
+    console.warn(
+      `[QG] structured_model LLM call failed — using deterministic fallback:`,
+      _llmErr instanceof Error ? _llmErr.message : String(_llmErr),
+    );
+    return deterministicArtifact;
+  }
 }
 
 /**

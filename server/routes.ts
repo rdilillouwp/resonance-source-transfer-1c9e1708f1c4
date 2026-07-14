@@ -15298,7 +15298,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // route locking. The plan captures the immutable route policy and phase route
         // at seal time; downstream consumers read it from adaptiveIntelligence.executionPlan.
         try {
-          const { buildAndSealExecutionPlan: _buildPlan } = await import("./lib/runtime/execution-governor");
+          const { buildAndSealExecutionPlan: _buildPlan, classifyQuantitativeGrounding: _classifyQGPlan } = await import("./lib/runtime/execution-governor");
+          const _qgPlanForSeal = (() => { try { return _classifyQGPlan(typeof input === "string" ? input : ""); } catch { return undefined; } })();
           const _executionPlan = _buildPlan({
             sessionId: session.id,
             lockedRouteFamily: _lockedRouteFamilySealed,
@@ -15308,6 +15309,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             routeAuthoritySource: "lockedRouteFamily",
             domainSubtype: _govDomainFamilyCapture ?? null,
             phaseRoute: (detected as { phaseIds?: string[] } | undefined)?.phaseIds ?? [],
+            quantitativeGrounding: _qgPlanForSeal,
           });
           await storage.updateSessionAdaptiveIntelligence(session.id, {
             executionPlan: _executionPlan as unknown as Record<string, unknown>,

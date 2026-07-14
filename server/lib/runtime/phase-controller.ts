@@ -3548,19 +3548,19 @@ Return ONLY the question text, nothing else.`,
       // _qgArtifact2377 null and synthesis proceeds unchanged.
       let _qgArtifact2377: import("./types").QuantitativeGroundingArtifact | null = null;
       try {
-        const {
-          classifyQuantitativeGrounding: _classifyQG2377,
-          runQuantitativeGroundingPhase: _runQG2377,
-        } = await import("./quantitative-grounding-engine");
-        const _qgPlan2377 = _classifyQG2377(synthOriginalInput);
-        if (_qgPlan2377.level !== "none") {
-          _qgArtifact2377 = _runQG2377({ prompt: synthOriginalInput, plan: _qgPlan2377 });
+        const { runQuantitativeGroundingPhase: _runQG2377 } = await import("./quantitative-grounding-engine");
+        // Consume the sealed execution plan — never re-classify at runtime.
+        const _sealedEP2377 = synthAIForTier?.executionPlan as import("./types").SessionExecutionPlan | null | undefined;
+        const _ep2377 = _sealedEP2377?.quantitativeGrounding ?? null;
+        // Produce the artifact only when the sealed plan identifies a quantitative grounding need.
+        if (_ep2377 && _ep2377.level !== "none") {
+          _qgArtifact2377 = await _runQG2377({ prompt: synthOriginalInput, plan: _ep2377 });
           storage.createAuditLog({
             sessionId,
             action: "quantitative_grounding_phase_completed",
             details: {
-              level: _qgPlan2377.level,
-              domain: _qgPlan2377.domain,
+              level: _ep2377.level,
+              domain: _ep2377.domain,
               factCount: _qgArtifact2377.facts.length,
               scenarioCount: _qgArtifact2377.scenarios.length,
               calculationCount: _qgArtifact2377.calculations.length,
