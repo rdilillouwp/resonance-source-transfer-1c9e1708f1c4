@@ -16,6 +16,7 @@ import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 import { resolveCanonicalRouteAuthority } from "./phase-classification";
 import { truthIntegrityGate, authorizeAnswerDiscard } from "@shared/truth-integrity";
 import { isMutationTraceEnabled, recordMutationTrace, diffSectionHeaders } from "./mutation-tracer";
+import { renderNaturalPublicAnswer, validatePublicRenderPreservation } from "./output/natural-public-renderer";
 
 // Task #856: AsyncLocalStorage-backed receipt aggregator. Every callSynthesis
 // invocation pushes its providerRequestId into the active context's array,
@@ -11331,6 +11332,39 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       input.sessionId,
       buildPromptCompositionManifest(_dispatchInput),
     );
+
+    // Task #2390 — Natural public answer rendering at candidate-construction time.
+    // Runs on finalResult immediately after applySynthesisCandidateContract so the
+    // returned SynthesisResult carries both the canonical (BLOCK-marked) body and
+    // the rendered (flowing prose) body before phase-controller ever sees the result.
+    // Fail-open: any error or preservation failure returns the unmodified result.
+    const _fas2390Canonical = finalResult.synthesizedOutput;
+    if (_fas2390Canonical && _fas2390Canonical.trim().length > 0) {
+      try {
+        const _fas2390Rendered = renderNaturalPublicAnswer(_fas2390Canonical);
+        const _fas2390Preservation = validatePublicRenderPreservation(
+          _fas2390Canonical,
+          _fas2390Rendered,
+        );
+        if (_fas2390Preservation.pass) {
+          return {
+            ...finalResult,
+            artifactGraph: _implArtifactGraph,
+            renderedPublicOutput: _fas2390Rendered,
+            canonicalOutput: _fas2390Canonical,
+          };
+        }
+        console.warn(
+          `[RENDER-2390] Session ${input.sessionId ?? "?"}: preservation check failed — ` +
+            `missing=[${_fas2390Preservation.missing.join(",")}]; keeping canonical`,
+        );
+      } catch (_fas2390Err: unknown) {
+        console.warn(
+          `[RENDER-2390] Session ${input.sessionId ?? "?"}: renderer failed (non-fatal): ` +
+            (_fas2390Err instanceof Error ? _fas2390Err.message : String(_fas2390Err)),
+        );
+      }
+    }
     return { ...finalResult, artifactGraph: _implArtifactGraph };
   } catch (err) {
     if (isPerfInstrumentation1267Enabled()) {

@@ -4336,40 +4336,17 @@ Return ONLY the question text, nothing else.`,
       }
 
       // Task #2390 — Natural public answer rendering.
-      // Converts the structured synthesis body (with BLOCK markers and visible
-      // section header labels) into natural flowing prose for the public-facing
-      // answer. Runs after all synthesis mutations (claim gate, canned-envelope
-      // retry, tail cleanup), before the DB write. Fail-open: any failure or
-      // preservation rejection leaves synthesizedOutput unchanged.
-      const _canonicalOutput2390 = synthResult.synthesizedOutput;
-      try {
-        const { renderNaturalPublicAnswer, validatePublicRenderPreservation } =
-          await import("./output/natural-public-renderer");
-        const _rendered2390 = renderNaturalPublicAnswer(_canonicalOutput2390);
-        const _preservation2390 = validatePublicRenderPreservation(
-          _canonicalOutput2390,
-          _rendered2390,
-        );
-        if (_preservation2390.pass) {
-          synthResult = {
-            ...synthResult,
-            synthesizedOutput: _rendered2390,
-            renderedPublicOutput: _rendered2390,
-            canonicalOutput: _canonicalOutput2390,
-          };
-        } else {
-          console.warn(
-            `[RENDER-2390] Session ${sessionId}: preservation check failed — ` +
-              `missing=[${_preservation2390.missing.join(",")}]; keeping canonical`,
-          );
-        }
-      } catch (_renderErr2390: unknown) {
-        console.warn(
-          `[RENDER-2390] Session ${sessionId}: renderer failed (non-fatal): ` +
-            (_renderErr2390 instanceof Error
-              ? _renderErr2390.message
-              : String(_renderErr2390)),
-        );
+      // The renderer ran inside synthesizeFinalAnswer at candidate-construction time.
+      // SynthesisResult carries pre-computed renderedPublicOutput (prose) and
+      // canonicalOutput (BLOCK-marked body) when rendering succeeded.
+      // Use them here: replace synthesizedOutput with prose for the DB write,
+      // and capture the canonical for the audit stamp below.
+      const _canonicalOutput2390 = synthResult.canonicalOutput ?? synthResult.synthesizedOutput;
+      if (synthResult.renderedPublicOutput) {
+        synthResult = {
+          ...synthResult,
+          synthesizedOutput: synthResult.renderedPublicOutput,
+        };
       }
 
       // Task #1250 — non-empty write assertion guarding the main synth
