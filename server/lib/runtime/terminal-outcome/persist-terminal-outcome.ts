@@ -63,6 +63,7 @@ import {
 import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } from "@shared/session-state-machine";
 import { FINALIZATION_INSTANCE_ID } from "../execution-context";
 import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
+import { selectCanonicalAnswer, DEFAULT_SELECTION_POLICY } from "../single-answer-selector";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -688,6 +689,26 @@ export async function persistTerminalOutcome(
       timestamp: new Date().toISOString(),
     });
   };
+
+  // Task #2385 — Single Answer Selector.
+  // When an artifact graph is present, run the canonical selector before
+  // sanitization so the selected content becomes the authoritative finalAnswer.
+  // The selector ranks all eligible artifacts by DEFAULT_SELECTION_POLICY
+  // (language_sharpening > recovery > synthesis > pre_baked > phase_output)
+  // and transitions the winner to status "selected" in the in-memory graph.
+  // Returns null when no eligible artifact exists (e.g. withhold / failed
+  // paths with only foqg_rejected / held artifacts); in that case the existing
+  // outcome.finalAnswer is preserved unchanged — no regression for those paths.
+  if (options?.artifactGraph && options.artifactGraph.artifacts.length > 0) {
+    const _selectorResult = selectCanonicalAnswer(
+      options.artifactGraph,
+      DEFAULT_SELECTION_POLICY,
+      outcome.sessionId,
+    );
+    if (_selectorResult !== null) {
+      outcome = { ...outcome, finalAnswer: _selectorResult.content };
+    }
+  }
 
   // Defense-in-depth sanitize every user-facing string in the outcome.
   // The resolver already sanitized the body, but a hand-built outcome

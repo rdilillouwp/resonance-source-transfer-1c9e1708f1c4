@@ -415,12 +415,12 @@
   },
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 972,
+    "line": 985,
     "column": 18,
     "name": "routeProfile",
     "context": ": params.routeProfile) ?? \"\",",
     "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2369 terminal sentinel. This is the fallback arm of an inline precedence-resolution ternary: `(typeof params.lockedRouteFamily === \"string\" && params.lockedRouteFamily.length > 0 ? params.lockedRouteFamily : params.routeProfile) ?? \"\"`. lockedRouteFamily is checked first and takes priority; params.routeProfile is reached only when lockedRouteFamily is absent. The scanner sees only the `: params.routeProfile)` arm and cannot recognize the preceding ternary as a lockedRouteFamily-takes-precedence guard, so it classifies this as an unguarded read. (Task #2369 repair: line drifted 958->972 due to +1 import, +3 emitResolverEvent union expansion, +11 interface field.)"
+    "note": "Task #2369 terminal sentinel. This is the fallback arm of an inline precedence-resolution ternary: `(typeof params.lockedRouteFamily === \"string\" && params.lockedRouteFamily.length > 0 ? params.lockedRouteFamily : params.routeProfile) ?? \"\"`. lockedRouteFamily is checked first and takes priority; params.routeProfile is reached only when lockedRouteFamily is absent. The scanner sees only the `: params.routeProfile)` arm and cannot recognize the preceding ternary as a lockedRouteFamily-takes-precedence guard, so it classifies this as an unguarded read. (Task #2369 repair: line drifted 958->972 due to +1 import, +3 emitResolverEvent union expansion, +11 interface field.) (Task #2385 repair: line drifted 972->985 due to +2 import lines + +11 interface JSDoc+field.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",

@@ -1,0 +1,265 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import {
+  selectCanonicalAnswer,
+  DEFAULT_SELECTION_POLICY,
+} from "../../server/lib/runtime/single-answer-selector";
+import {
+  createArtifactGraph,
+  appendArtifact,
+  getArtifactsByStatus,
+} from "../../server/lib/runtime/artifact-graph";
+import type { SelectionPolicy } from "../../server/lib/runtime/types";
+
+// ── Task #2385 — Single Answer Selector regression tests ─────────────────────
+//
+// These tests exercise selectCanonicalAnswer() in isolation using in-memory
+// ArtifactGraph objects — no I/O, no DB, no synthesizer calls.
+//
+// Test coverage:
+//   T1: Two candidates → higher-ranked producer wins (language_sharpening > synthesis).
+//   T2: Content is unchanged after selection (immutability guarantee).
+//   T3: Audit event (canonical_answer_selected) is emitted with winner + rejects.
+//   T4: Single candidate still runs through selector (no bypass).
+//   T5: foqg_rejected + recovery → recovery wins over rejected synthesis.
+
+vi.mock("../../server/lib/runtime/audit-logger", () => ({
+  logSessionEvent: vi.fn().mockResolvedValue(undefined),
+}));
+
+const LONG_ENOUGH = "A".repeat(60);
+const SHARPENED   = "S".repeat(70);
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("selectCanonicalAnswer — Task #2385", () => {
+
+  // T1: Two candidates (synthesis + language_sharpening); sharpening wins by policy.
+  it("T1: language_sharpening wins over synthesis when both are eligible", () => {
+    const graph = createArtifactGraph(100);
+
+    appendArtifact(graph, {
+      producer: "synthesis",
+      content: LONG_ENOUGH,
+      status: "produced",
+      planId: "plan-100",
+    });
+    appendArtifact(graph, {
+      producer: "language_sharpening",
+      content: SHARPENED,
+      status: "produced",
+      planId: "plan-100",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 100);
+
+    expect(result).not.toBeNull();
+    expect(result!.content).toBe(SHARPENED);
+    expect(result!.selectionReason).toBe("language_sharpening_preferred");
+    // The losing synthesis artifact is recorded in rejectedCandidates.
+    expect(result!.rejectedCandidates).toHaveLength(1);
+    expect(result!.rejectedCandidates[0].reason).toBe("lower_policy_rank");
+  });
+
+  // T2: Content is immutable after selection — winner.content must equal the
+  // original artifact content byte-for-byte; updateArtifactStatus may only
+  // change status, not content.
+  it("T2: returned content is identical to the original artifact content (immutability)", () => {
+    const graph = createArtifactGraph(101);
+    const originalContent = "The original synthesis output body — exactly 80+ characters long here.";
+
+    const id = appendArtifact(graph, {
+      producer: "synthesis",
+      content: originalContent,
+      status: "produced",
+      planId: "plan-101",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 101);
+
+    expect(result).not.toBeNull();
+    expect(result!.content).toBe(originalContent);
+    expect(result!.artifactId).toBe(id);
+
+    // Status transitions to "selected" in the graph; content is unchanged.
+    const selected = getArtifactsByStatus(graph, "selected");
+    expect(selected).toHaveLength(1);
+    expect(selected[0].content).toBe(originalContent);
+    expect(selected[0].artifactId).toBe(id);
+  });
+
+  // T3: canonical_answer_selected audit event is emitted with winner and reject info.
+  it("T3: audit event emitted with winner producer, content length, and rejected candidates", async () => {
+    const { logSessionEvent } = await import("../../server/lib/runtime/audit-logger");
+
+    const graph = createArtifactGraph(102);
+
+    appendArtifact(graph, {
+      producer: "synthesis",
+      content: "A".repeat(55),
+      status: "foqg_rejected",
+      planId: "plan-102",
+    });
+    appendArtifact(graph, {
+      producer: "recovery",
+      content: "B".repeat(80),
+      status: "produced",
+      planId: "plan-102",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 102);
+    expect(result).not.toBeNull();
+
+    // Flush the fire-and-forget promise so the mock records it.
+    await Promise.resolve();
+
+    expect(logSessionEvent).toHaveBeenCalledWith(
+      102,
+      "canonical_answer_selected",
+      expect.objectContaining({
+        winnerProducer: "recovery",
+        selectionReason: "only_viable_candidate",
+        eligibleCount: 1,
+        totalArtifacts: 2,
+        rejectedCount: 1,
+      }),
+    );
+  });
+
+  // T4: Single candidate still runs through the selector — no short-circuit bypass.
+  it("T4: single eligible candidate is selected with reason only_viable_candidate", () => {
+    const graph = createArtifactGraph(103);
+
+    const id = appendArtifact(graph, {
+      producer: "synthesis",
+      content: "C".repeat(90),
+      status: "produced",
+      planId: "plan-103",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY);
+
+    expect(result).not.toBeNull();
+    expect(result!.artifactId).toBe(id);
+    expect(result!.selectionReason).toBe("only_viable_candidate");
+    expect(result!.rejectedCandidates).toHaveLength(0);
+  });
+
+  // T5: foqg_rejected synthesis + recovery artifact → recovery wins; foqg_rejected
+  // is recorded in rejectedCandidates with ineligible_status:foqg_rejected reason.
+  it("T5: recovery wins over foqg_rejected synthesis; rejection reason is recorded", () => {
+    const graph = createArtifactGraph(104);
+
+    const rejectedId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: "D".repeat(200),
+      status: "foqg_rejected",
+      reason: "quality_gate_failed",
+      planId: "plan-104",
+    });
+
+    const recoveryId = appendArtifact(graph, {
+      producer: "recovery",
+      content: "E".repeat(150),
+      status: "produced",
+      parentArtifactId: rejectedId,
+      planId: "plan-104",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY, 104);
+
+    expect(result).not.toBeNull();
+    expect(result!.artifactId).toBe(recoveryId);
+    expect(result!.selectionReason).toBe("only_viable_candidate");
+
+    // The foqg_rejected artifact is recorded in rejects.
+    const foqgReject = result!.rejectedCandidates.find(r => r.artifactId === rejectedId);
+    expect(foqgReject).toBeDefined();
+    expect(foqgReject!.reason).toBe("ineligible_status:foqg_rejected");
+
+    // Graph status: recovery artifact is now "selected"; foqg_rejected is unchanged.
+    const selected = getArtifactsByStatus(graph, "selected");
+    expect(selected).toHaveLength(1);
+    expect(selected[0].artifactId).toBe(recoveryId);
+
+    const stillRejected = getArtifactsByStatus(graph, "foqg_rejected");
+    expect(stillRejected).toHaveLength(1);
+    expect(stillRejected[0].artifactId).toBe(rejectedId);
+  });
+
+  // T6: Empty graph returns null — no eligible candidates, no crash.
+  it("T6: empty graph returns null without throwing", () => {
+    const graph = createArtifactGraph(105);
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY);
+    expect(result).toBeNull();
+  });
+
+  // T7: Content below minContentLength is rejected (floor enforcement).
+  it("T7: artifact below minContentLength is rejected regardless of status", () => {
+    const shortContent = "Too short";
+    const longContent  = "L".repeat(60);
+
+    const graph = createArtifactGraph(106);
+
+    const shortId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: shortContent,
+      status: "produced",
+      planId: "plan-106",
+    });
+    const longId = appendArtifact(graph, {
+      producer: "recovery",
+      content: longContent,
+      status: "produced",
+      planId: "plan-106",
+    });
+
+    const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY);
+
+    expect(result).not.toBeNull();
+    // Recovery wins because synthesis was too short (both are same-status;
+    // recovery ranks higher in producerPriority anyway).
+    expect(result!.artifactId).toBe(longId);
+
+    const shortRejected = result!.rejectedCandidates.find(r => r.artifactId === shortId);
+    expect(shortRejected).toBeDefined();
+    expect(shortRejected!.reason).toContain("below_min_content_length");
+  });
+
+  // T8: Custom policy overrides DEFAULT_SELECTION_POLICY producer preference.
+  it("T8: custom policy producerPriority overrides default ranking", () => {
+    const customPolicy: SelectionPolicy = {
+      eligibleStatuses: ["produced"],
+      // Synthesis ranks first in this custom policy (reversed from default).
+      producerPriority: ["synthesis", "language_sharpening"],
+      minContentLength: 10,
+    };
+
+    const graph = createArtifactGraph(107);
+
+    const sharpeningId = appendArtifact(graph, {
+      producer: "language_sharpening",
+      content: "Sharpened output here — long enough",
+      status: "produced",
+      planId: "plan-107",
+    });
+    const synthId = appendArtifact(graph, {
+      producer: "synthesis",
+      content: "Synthesis output here — also long enough",
+      status: "produced",
+      planId: "plan-107",
+    });
+
+    const result = selectCanonicalAnswer(graph, customPolicy);
+
+    expect(result).not.toBeNull();
+    // Synthesis wins because the custom policy puts it first.
+    expect(result!.artifactId).toBe(synthId);
+
+    const sharpeningRejected = result!.rejectedCandidates.find(r => r.artifactId === sharpeningId);
+    expect(sharpeningRejected).toBeDefined();
+    expect(sharpeningRejected!.reason).toBe("lower_policy_rank");
+  });
+
+});

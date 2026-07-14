@@ -710,3 +710,82 @@ export interface ArtifactGraph {
   artifacts: SessionArtifact[];
   sealedAt?: string;
 }
+
+// ── Task #2385 — Single Answer Selector ──────────────────────────────────────
+
+/**
+ * Reason the selector chose the winning artifact over all other candidates.
+ * Recorded in `SelectedAnswer.selectionReason` and the
+ * `canonical_answer_selected` audit event for full provenance.
+ *
+ *   "only_viable_candidate"           — exactly one eligible artifact; selector
+ *                                       still ran (never bypassed).
+ *   "highest_ranked_by_policy"        — winner beat peers by status then
+ *                                       producer priority in the policy.
+ *   "recovery_preferred_over_synthesis" — a recovery artifact outranked the
+ *                                         primary synthesis artifact.
+ *   "language_sharpening_preferred"   — the language-sharpening artifact is
+ *                                       highest-ranked (preferred form).
+ */
+export type SelectionReason =
+  | "only_viable_candidate"
+  | "highest_ranked_by_policy"
+  | "recovery_preferred_over_synthesis"
+  | "language_sharpening_preferred";
+
+/**
+ * Policy governing how `selectCanonicalAnswer()` ranks and filters candidates.
+ * Passed to the selector at every call site; `DEFAULT_SELECTION_POLICY` is the
+ * standard value used by `persistTerminalOutcome`.
+ */
+export interface SelectionPolicy {
+  /**
+   * Artifact statuses that are eligible for delivery, in preference order.
+   * Artifacts whose `status` does NOT appear here are unconditionally rejected
+   * and recorded in `SelectedAnswer.rejectedCandidates`.
+   * Statuses such as `"foqg_rejected"`, `"delivery_blocked"`, `"held"`,
+   * `"selected"`, and `"published"` are always ineligible regardless of policy.
+   */
+  eligibleStatuses: ArtifactStatus[];
+  /**
+   * Producer-type preference used to break ties when multiple artifacts share
+   * the same eligible status.  Lower index wins.  Producers absent from this
+   * list are ranked last (after all listed producers).
+   */
+  producerPriority: ArtifactProducer[];
+  /**
+   * Minimum trimmed content length (chars) an artifact must have to be
+   * considered deliverable.  Artifacts below this floor are rejected regardless
+   * of status or producer.
+   */
+  minContentLength: number;
+}
+
+/**
+ * The single canonical answer returned by `selectCanonicalAnswer()`.
+ * Content is immutable after selection — no component downstream of the
+ * selector may modify it.  Persistence stores `content` verbatim.
+ */
+export interface SelectedAnswer {
+  /** `artifactId` of the winning `SessionArtifact` in the graph. */
+  artifactId: string;
+  /**
+   * The immutable content of the winning artifact.
+   * `persistTerminalOutcome` stores this as `finalAnswer` without further
+   * semantic modification (sanitization of BLOCK_* markers is the only
+   * deterministic post-processing that may run downstream).
+   */
+  content: string;
+  /** Why this artifact was chosen over all evaluated candidates. */
+  selectionReason: SelectionReason;
+  /** The policy used to rank and filter candidates during this call. */
+  policy: SelectionPolicy;
+  /**
+   * All artifacts evaluated but not selected, each with a specific
+   * machine-readable rejection reason.  Includes:
+   *   - Artifacts with ineligible statuses (`ineligible_status:<status>`).
+   *   - Artifacts below the content floor (`below_min_content_length:<N><M>`).
+   *   - Eligible artifacts that ranked lower than the winner (`lower_policy_rank`).
+   */
+  rejectedCandidates: { artifactId: string; reason: string }[];
+}

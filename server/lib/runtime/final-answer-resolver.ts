@@ -85,6 +85,8 @@ import type {
   MergedCapabilityDocument,
   MergedCapabilityTension,
 } from "./merged-capability-document";
+import type { ArtifactGraph } from "./types";
+import { appendArtifact } from "./artifact-graph";
 
 // ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
 //
@@ -930,6 +932,17 @@ export interface ResolveFinalPublicAnswerParams {
    * per gate that preserves synthesis for recovery while barring delivery.
    */
   synthesisCandidates?: SynthesisCandidateRecord[];
+  /**
+   * Task #2385 — optional artifact graph for the session.  When supplied, the
+   * resolver submits advisory recovery bodies it computed (i.e. bodies NOT
+   * already in the graph from FAS) so that `selectCanonicalAnswer()` in
+   * `persistTerminalOutcome` can evaluate all candidates from a single
+   * authority.  The primary synthesis body is already submitted by FAS via
+   * `appendArtifactToCurrentGraph`; no duplicate submission is made for it.
+   * Callers that do not pass this field see no behavior change (submission is
+   * a no-op when undefined).
+   */
+  artifactGraph?: ArtifactGraph | null;
 }
 
 /**
@@ -1025,6 +1038,28 @@ export function resolveFinalPublicAnswer(
           null,
       };
     }
+  }
+
+  // Task #2385 — Submit advisory recovery output to the artifact graph.
+  // The primary synthesis body is already in the graph from FAS (via
+  // appendArtifactToCurrentGraph at synthesis time).  The resolver submits
+  // only advisory recovery bodies it computed independently, making them
+  // visible to selectCanonicalAnswer() in persistTerminalOutcome.
+  // DOWNSTREAM SWEEP: NO — phase-controller.ts (the only caller) will not pass
+  // artifactGraph until a future wiring task; this submission is inert until then.
+  if (
+    params.artifactGraph != null &&
+    result.finalPublicAnswerClass === "user_final_answer" &&
+    result.finalPublicAnswerSource === "advisory_recovery" &&
+    result.finalPublicAnswer.trim().length >= 50
+  ) {
+    appendArtifact(params.artifactGraph, {
+      producer: "recovery",
+      content: result.finalPublicAnswer,
+      status: "produced",
+      reason: "resolver_advisory_recovery",
+      planId: "resolver_submission",
+    });
   }
 
   // Task #1250 — when the resolver impl POSITIVELY established its own

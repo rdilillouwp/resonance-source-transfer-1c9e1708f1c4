@@ -82,7 +82,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1461
+      1482
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
@@ -91,7 +91,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1878
+      1899
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
@@ -312,7 +312,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1871
+      1906
     ],
     "authority": "buildSubstantiveSynthContractFailureWithhold() \u2014 local type-guard measuring the existing synthesizedOutput's length",
     "classification": "not-applicable (typed passthrough, same class as line 1596)",
@@ -321,7 +321,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1891
+      1926
     ],
     "authority": "buildSubstantiveSynthContractFailureWithhold() \u2014 returns finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE for a synth-contract-failed candidate (PUBLISH_MATRIX rule #3)",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -330,7 +330,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2076
+      2111
     ],
     "authority": "_resolveFinalPublicAnswerImpl \u2014 another PLAIN_LANGUAGE_WITHHOLD_MESSAGE return branch",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -339,7 +339,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2653
+      2688
     ],
     "authority": "local type-guard normalization of an already-read synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as line 1596)",
@@ -348,7 +348,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2871
+      2906
     ],
     "authority": "_resolveFinalPublicAnswerImpl \u2014 another PLAIN_LANGUAGE_WITHHOLD_MESSAGE return branch",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -357,7 +357,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2948
+      2983
     ],
     "authority": "attachTerminalAssessment() \u2014 rewrites a resolver result to withhold_message on a Task #1256 source/status invariant violation",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -393,7 +393,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1031
+      1052
     ],
     "authority": "V1 finalPublicAnswer compatibility-mirror write \u2014 finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
     "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1804)",
@@ -402,7 +402,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1179
+      1200
     ],
     "authority": "assertSourceLabelInvariants() call-site \u2014 local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
