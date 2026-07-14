@@ -65,6 +65,14 @@ export interface DeliveryGateResult {
   deliveryState: DeliveryState;
   structuralFailureReason: string | null;
   warnings: string[];
+  /**
+   * Task #2381 — Set when the gate passed via structured-output projection
+   * (publicDecisionOutput lacked required fields but synthesizedOutput provided
+   * them). Callers may persist this value as the authoritative publicDecisionOutput
+   * to ensure downstream answer-selection uses the structured fields rather than
+   * the LOCKED_FAILURE_RESPONSE sentinel.
+   */
+  projectedPublicDecisionOutput?: string;
 }
 
 export interface DeliveryPayload {
@@ -296,6 +304,72 @@ function containsEthicsRefusal(output: string): string | null {
   return matched;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2381 — Inline structured-output projection helpers.
+//
+// When publicDecisionOutput carries the LOCKED_FAILURE_RESPONSE sentinel
+// (state-extraction failure in serializePublicDecisionOutput) but
+// synthesizedOutput is a substantive body with recognisable section headers,
+// these helpers project the four required delivery-gate fields from the prose
+// so delivery is not blocked.
+//
+// Kept inline (not imported from final-answer-synthesizer.ts) to preserve this
+// module's pure-function, zero-import-side-effect contract.
+// The canonical exported version lives in final-answer-synthesizer.ts as
+// `projectDecisionStructuredOutput`.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _GATE_PROJ_DECISION: RegExp[] = [
+  /^DECISION:/im, /^Decision:/im, /^Decision\s*$/im,
+  /^THE DECISION:/im, /^##\s*Decision/im, /^\*\*Decision\*\*/im,
+  /^BOTTOM LINE:/im,
+];
+const _GATE_PROJ_WHY: RegExp[] = [
+  /^RATIONALE/im, /^Why this is the right call\s*$/im,
+  /^WHY THIS IS THE RIGHT CALL/im, /^##\s*Why/im,
+  /^\*\*Why\*\*/im, /^Why:/im, /^WHY THIS MATTERS:/im,
+];
+const _GATE_PROJ_RISK: RegExp[] = [
+  /^PRIMARY FAILURE CONDITION:/im, /^PRIMARY RISK:/im,
+  /^Primary Risk:/im, /^Main risk\s*$/im,
+  /^##\s*Risk/im, /^\*\*Risk\*\*/im, /^Risk:/im,
+];
+const _GATE_PROJ_ACTION: RegExp[] = [
+  /^NEXT 3 ACTIONS:/im, /^What to do next\s*$/im,
+  /^Next\s*(?:Step|Action):/im, /^##\s*Next\s*(?:Step|Action)/im,
+  /^\*\*Next\s*(?:Step|Action)\*\*/im, /^Action:/im,
+];
+
+function _gateExtractField(prose: string, headers: RegExp[], maxChars = 800): string | null {
+  for (const pat of headers) {
+    pat.lastIndex = 0;
+    const m = pat.exec(prose);
+    if (!m || m.index === undefined) continue;
+    const after = prose.slice(m.index + m[0].length);
+    const leadMatch = after.match(/^[:\s]*/);
+    const body = after.slice(leadMatch ? leadMatch[0].length : 0);
+    const sectionBreak = body.search(/\n\n(?=[A-Z]{2}|##|\*\*)/);
+    const raw = (sectionBreak === -1 ? body : body.slice(0, sectionBreak)).trim();
+    if (raw.length > 10) return raw.slice(0, maxChars);
+  }
+  return null;
+}
+
+function _gateProjectDecisionOutput(prose: string): string | null {
+  if (!prose || prose.trim().length < 50) return null;
+  const d = _gateExtractField(prose, _GATE_PROJ_DECISION);
+  const w = _gateExtractField(prose, _GATE_PROJ_WHY);
+  const r = _gateExtractField(prose, _GATE_PROJ_RISK);
+  const a = _gateExtractField(prose, _GATE_PROJ_ACTION);
+  if (!d || !w || !r || !a) return null;
+  return [
+    `DECISION:\n${d}`,
+    `RATIONALE\n${w}`,
+    `PRIMARY RISK:\n${r}`,
+    `NEXT 3 ACTIONS:\n${a}`,
+  ].join("\n\n");
+}
+
 /**
  * Task #2168 — Gate responsibility audit: delivery gate is the FIRST structural
  * gate in the publication pipeline. Its sole responsibility is to determine
@@ -414,6 +488,8 @@ export function runDeliveryGate(params: {
     consumerName: "runDeliveryGate",
   });
   const _isDecisionRoute = _gateCanonical.isDecisionRoute;
+  // Task #2381 — Hoisted so the final return (outside both branches) can include it.
+  let _projectedDecisionOutput: string | undefined;
 
   if (_isDecisionRoute) {
     // Decision sessions MUST have a structured publicDecisionOutput.
@@ -427,18 +503,45 @@ export function runDeliveryGate(params: {
       };
     }
     const fieldCheck = hasRequiredDecisionFields(params.publicDecisionOutput);
+    // Task #2381 — Structured-output projection fallback.
+    // When publicDecisionOutput carries the LOCKED_FAILURE_RESPONSE sentinel
+    // (serializePublicDecisionOutput failed to extract state from synthesis prose)
+    // but synthesizedOutput is substantive and has recognisable section headers,
+    // project the four required fields from synthesizedOutput before blocking.
+    // This prevents eth-03 / decision_ethics_tradeoff sessions (and any other
+    // decision route where state extraction fails) from being hard-blocked as
+    // failed_structural when substantive content IS present.
+    let _effectiveDecisionOutput = params.publicDecisionOutput;
     if (!fieldCheck.passed) {
-      return {
-        passed: false,
-        deliveryState: "failed_structural",
-        structuralFailureReason: `Decision output missing required fields: ${fieldCheck.missingFields.join(", ")}`,
-        warnings,
-      };
+      const _synthForProj = params.synthesizedOutput;
+      const _hasSubstantiveSynth =
+        typeof _synthForProj === "string" && _synthForProj.trim().length > 100;
+      if (_hasSubstantiveSynth) {
+        const _proj = _gateProjectDecisionOutput(_synthForProj as string);
+        if (_proj) {
+          const _projFieldCheck = hasRequiredDecisionFields(_proj);
+          if (_projFieldCheck.passed) {
+            _effectiveDecisionOutput = _proj;
+            _projectedDecisionOutput = _proj;
+            warnings.push(
+              `structured_projection_applied: publicDecisionOutput lacked [${fieldCheck.missingFields.join(",")}]; projected from synthesizedOutput (${(_synthForProj as string).length} chars → ${_proj.length} chars)`,
+            );
+          }
+        }
+      }
+      if (!_projectedDecisionOutput) {
+        return {
+          passed: false,
+          deliveryState: "failed_structural",
+          structuralFailureReason: `Decision output missing required fields: ${fieldCheck.missingFields.join(", ")}${_hasSubstantiveSynth ? " (structured_projection_failed)" : ""}`,
+          warnings,
+        };
+      }
     }
 
     // Task #607: ADES diagnostic leak check on decision output — blocks delivery if internal
     // enforcement state strings appear in the public-facing output.
-    const decisionLeakPattern = containsAdesDiagnosticLeak(params.publicDecisionOutput);
+    const decisionLeakPattern = containsAdesDiagnosticLeak(_effectiveDecisionOutput as string);
     if (decisionLeakPattern) {
       return {
         passed: false,
@@ -450,7 +553,7 @@ export function runDeliveryGate(params: {
 
     // TASK #613: Non-deliverable enforcement artifact check — blocks ADES hard-fail
     // strings and other enforcement diagnostic artifacts from being delivered as answers.
-    const nonDeliverablePattern = containsNonDeliverableArtifactPattern(params.publicDecisionOutput);
+    const nonDeliverablePattern = containsNonDeliverableArtifactPattern(_effectiveDecisionOutput as string);
     if (nonDeliverablePattern) {
       return {
         passed: false,
@@ -471,7 +574,7 @@ export function runDeliveryGate(params: {
       ? params.lockedRouteFamily === "decision_ethics_tradeoff"
       : params.routeProfile === "decision_ethics_tradeoff";
     if (isEthicsRoute) {
-      const ethicsRefusalPattern = containsEthicsRefusal(params.publicDecisionOutput);
+      const ethicsRefusalPattern = containsEthicsRefusal(_effectiveDecisionOutput as string);
       if (ethicsRefusalPattern) {
         return {
           passed: false,
@@ -530,5 +633,8 @@ export function runDeliveryGate(params: {
     deliveryState: "delivered",
     structuralFailureReason: null,
     warnings,
+    ...(typeof _projectedDecisionOutput === "string"
+      ? { projectedPublicDecisionOutput: _projectedDecisionOutput }
+      : {}),
   };
 }

@@ -1,3 +1,4 @@
+- [Delivery-gate decision-route test families](delivery-gate-decision-route-test-families.md) — only strategic_decision/personal_decision/decision_ethics_tradeoff trigger _isDecisionRoute=true; career_financial does not
 - [Replit Publish + Drizzle migration runner race](replit-publish-drizzle-migration-race.md) — Publish schema diff runs BEFORE app starts; all migration DDL must be IF NOT EXISTS or production crash-loops
 - [grounded_certified fully removed — 3-state world restored](grounded-certified-removal.md) — validation phase IS the grounding mechanism; new terminal states must never bypass it; see file for full removal checklist
 - [Test branch-attribution must be empirically verified, not eyeballed](test-branch-attribution-verification.md) — a test can pass while silently hitting the wrong gate in a multi-branch predicate; add an inline assertion on the intermediate helper to self-prove which branch fired

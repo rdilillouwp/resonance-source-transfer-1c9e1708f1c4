@@ -12331,3 +12331,88 @@ function _buildQGContextBlock2377(
   if (!artifact || artifact.level === "none") return "";
   return _formatQGContext2377(artifact);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #2381 — Decision Structured-Output Projector
+//
+// Pure, synchronous projector: given decision-route synthesis prose, locates
+// the four required delivery-gate fields (decision, why, primaryRisk,
+// nextAction) and builds a compact publicDecisionOutput string whose headers
+// satisfy `hasRequiredDecisionFields` in delivery-gate.ts. Returns null when
+// any required field cannot be located — projection is all-or-nothing.
+//
+// Called by delivery-gate.ts (inline copy kept there to avoid importing this
+// large module) when publicDecisionOutput carries the LOCKED_FAILURE_RESPONSE
+// sentinel (state-extraction failure) but synthesizedOutput is substantive.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _PROJ2381_DECISION_HDRS: RegExp[] = [
+  /^DECISION:/im, /^Decision:/im, /^Decision\s*$/im,
+  /^THE DECISION:/im, /^##\s*Decision/im, /^\*\*Decision\*\*/im,
+  /^BOTTOM LINE:/im,
+];
+const _PROJ2381_WHY_HDRS: RegExp[] = [
+  /^RATIONALE/im, /^Why this is the right call\s*$/im,
+  /^WHY THIS IS THE RIGHT CALL/im, /^##\s*Why/im,
+  /^\*\*Why\*\*/im, /^Why:/im, /^WHY THIS MATTERS:/im,
+];
+const _PROJ2381_RISK_HDRS: RegExp[] = [
+  /^PRIMARY FAILURE CONDITION:/im, /^PRIMARY RISK:/im,
+  /^Primary Risk:/im, /^Main risk\s*$/im,
+  /^##\s*Risk/im, /^\*\*Risk\*\*/im, /^Risk:/im,
+];
+const _PROJ2381_ACTION_HDRS: RegExp[] = [
+  /^NEXT 3 ACTIONS:/im, /^What to do next\s*$/im,
+  /^Next\s*(?:Step|Action):/im, /^##\s*Next\s*(?:Step|Action)/im,
+  /^\*\*Next\s*(?:Step|Action)\*\*/im, /^Action:/im,
+];
+
+function _proj2381ExtractField(prose: string, headers: RegExp[], maxChars = 800): string | null {
+  for (const pat of headers) {
+    pat.lastIndex = 0;
+    const m = pat.exec(prose);
+    if (!m || m.index === undefined) continue;
+    const after = prose.slice(m.index + m[0].length);
+    const leadMatch = after.match(/^[:\s]*/);
+    const body = after.slice(leadMatch ? leadMatch[0].length : 0);
+    const sectionBreak = body.search(/\n\n(?=[A-Z]{2}|##|\*\*)/);
+    const raw = (sectionBreak === -1 ? body : body.slice(0, sectionBreak)).trim();
+    if (raw.length > 10) return raw.slice(0, maxChars);
+  }
+  return null;
+}
+
+/**
+ * Task #2381 — Deterministic decision structured-output projector.
+ *
+ * Extracts the four required delivery-gate fields from synthesis prose and
+ * formats them with headers that pass `hasRequiredDecisionFields` in
+ * delivery-gate.ts. Returns null when any required field cannot be found
+ * (projection is all-or-nothing — no partial output is emitted).
+ *
+ * The delivery gate keeps an inline copy of this logic to avoid importing
+ * this large module. Keep the two implementations in sync when patterns change.
+ */
+export function projectDecisionStructuredOutput(prose: string): {
+  projected: string;
+  missingFields: string[];
+} | null {
+  if (!prose || prose.trim().length < 50) return null;
+  const decision = _proj2381ExtractField(prose, _PROJ2381_DECISION_HDRS);
+  const why = _proj2381ExtractField(prose, _PROJ2381_WHY_HDRS);
+  const primaryRisk = _proj2381ExtractField(prose, _PROJ2381_RISK_HDRS);
+  const nextAction = _proj2381ExtractField(prose, _PROJ2381_ACTION_HDRS);
+  const missingFields: string[] = [];
+  if (!decision) missingFields.push("decision");
+  if (!why) missingFields.push("why");
+  if (!primaryRisk) missingFields.push("primaryRisk");
+  if (!nextAction) missingFields.push("nextAction");
+  if (missingFields.length > 0) return null;
+  const projected = [
+    `DECISION:\n${decision}`,
+    `RATIONALE\n${why}`,
+    `PRIMARY RISK:\n${primaryRisk}`,
+    `NEXT 3 ACTIONS:\n${nextAction}`,
+  ].join("\n\n");
+  return { projected, missingFields: [] };
+}

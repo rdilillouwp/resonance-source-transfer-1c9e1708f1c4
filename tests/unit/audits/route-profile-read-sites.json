@@ -909,7 +909,7 @@
     "column": 76,
     "name": "routeProfile",
     "bucket": "guarded",
-    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" \u00b7 \" + (sess.routeProfile || \"full\");"
+    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" · \" + (sess.routeProfile || \"full\");"
   },
   {
     "file": "server/routes.ts",
@@ -1889,7 +1889,7 @@
   },
   {
     "file": "server/lib/runtime/delivery-gate.ts",
-    "line": 334,
+    "line": 408,
     "column": 3,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1897,7 +1897,7 @@
   },
   {
     "file": "server/lib/runtime/delivery-gate.ts",
-    "line": 413,
+    "line": 487,
     "column": 5,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1905,7 +1905,7 @@
   },
   {
     "file": "server/lib/runtime/delivery-gate.ts",
-    "line": 413,
+    "line": 487,
     "column": 26,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -1913,7 +1913,7 @@
   },
   {
     "file": "server/lib/runtime/delivery-gate.ts",
-    "line": 472,
+    "line": 575,
     "column": 16,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -1921,7 +1921,7 @@
   },
   {
     "file": "server/lib/runtime/delivery-gate.ts",
-    "line": 514,
+    "line": 617,
     "column": 16,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -4061,7 +4061,7 @@
     "column": 94,
     "name": "routeProfile",
     "bucket": "unguarded",
-    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,"
+    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,"
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
