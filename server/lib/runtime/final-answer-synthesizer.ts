@@ -244,6 +244,24 @@ export interface SynthesisInput {
    * (level=none) and synthesis behavior is unchanged.
    */
   quantitativeGroundingArtifact?: QuantitativeGroundingArtifact | null;
+  /**
+   * Task #2378 — Emotional context baseline built by emotional-context.ts for
+   * personal/relational/career/grief/values/health-ethics sessions.
+   * When non-null, the PAR and DET prompt builders inject an authority block
+   * that defines required subject matter (the emotional pressures and stakes
+   * the synthesis MUST acknowledge). Null/absent means no emotional context
+   * was detected or the route is not an emotional-context route.
+   */
+  emotionalContext?: import("./emotional-context").EmotionalContext | null;
+  /**
+   * Task #2378 — True when __memory_context was injected for this session
+   * (user has memory enabled and entries exist). When false, the cold-user
+   * default synthesis contract is appended to the emotional context block:
+   * requires a direct positional answer, named emotional stakes, named core
+   * conflict, one concrete next step, and a named reversal condition.
+   * Defaults to false when absent (safe — applies the stricter contract).
+   */
+  hasMemoryContext?: boolean;
 }
 
 /**
@@ -4049,6 +4067,64 @@ export function buildParAfterEffectBlock(domain: PersonalAdvisoryDomainSubtype):
   return `AFTER_EFFECT REQUIREMENT (MANDATORY): The final section of your response must leave the person with one specific thing they can DO or TRY in the next 24–48 hours — concrete enough to act on without further clarification. Not "reflect on your values" or "think about what matters." The actual move: the specific behavioral experiment to run, the exact thing to observe or test, and what outcome would tell them something useful — name it explicitly and anchor it to what they described.`;
 }
 
+/**
+ * Task #2378 — Renders the emotional context authority block for synthesis.
+ * Injected into PAR and DET prompt builders when emotionalContext is present.
+ *
+ * CONTRACT:
+ *   __emotional_context defines WHAT to acknowledge (subject matter).
+ *   __memory_context adjusts HOW to present it (tone, depth, style).
+ *   __emotional_context must be honoured even when no memory profile exists.
+ *   __memory_context must NEVER override factual conclusions from this analysis.
+ */
+function _buildEmotionalContextSynthesisBlock(
+  ctx: import("./emotional-context").EmotionalContext | null | undefined,
+  hasMemoryContext: boolean | undefined,
+): string {
+  if (!ctx) return "";
+
+  const lines: string[] = ["\nEMOTIONAL CONTEXT (mandatory subject matter — __emotional_context layer):"];
+
+  if (ctx.requiredRecognition.length > 0) {
+    lines.push("The following emotional signals MUST be acknowledged in your response:");
+    for (const item of ctx.requiredRecognition) {
+      lines.push(`  - ${item}`);
+    }
+  }
+
+  if (ctx.valuesInConflict.length > 0) {
+    lines.push(`Values/duties in conflict: ${ctx.valuesInConflict.slice(0, 3).join("; ")}`);
+  }
+  if (ctx.identityStakes.length > 0) {
+    lines.push(`Identity stakes: ${ctx.identityStakes.slice(0, 2).join("; ")}`);
+  }
+  if (ctx.socialPressures.length > 0) {
+    lines.push(`External social pressures: ${ctx.socialPressures.slice(0, 2).join("; ")}`);
+  }
+
+  lines.push("");
+  lines.push("AUTHORITY RULE: __emotional_context defines WHAT to acknowledge (subject matter).");
+  lines.push("__memory_context adjusts HOW to present it (tone, depth, style).");
+  lines.push("__emotional_context findings MUST be honoured even when no memory profile is present.");
+  lines.push("Do NOT let __memory_context override factual conclusions derived from this analysis.");
+
+  if (!hasMemoryContext) {
+    lines.push("");
+    lines.push("COLD-USER DEFAULT CONTRACT (no profile calibration — mandatory):");
+    lines.push("1. DIRECT POSITION: State a clear directional answer. Do not defer.");
+    lines.push("2. EMOTIONAL RECOGNITION: Name the specific emotional pressures and stakes");
+    lines.push("   from the situation as described above. Do not assume a tone profile.");
+    lines.push("3. CORE CONFLICT: Identify the central conflict explicitly (name both poles).");
+    lines.push("4. PRACTICAL NEXT STEP: Give one concrete action the person can take today.");
+    lines.push("5. WHAT WOULD CHANGE THIS: Name the specific condition that would flip the");
+    lines.push("   recommendation.");
+    lines.push("PROHIBITED (cold-user): Generic reassurance without acknowledging named stakes.");
+    lines.push("Platitudes applicable to anyone in this category. Procedural lists with no positional answer.");
+  }
+
+  return lines.join("\n");
+}
+
 function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
@@ -4074,6 +4150,11 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const hypothesisContextBlock = input.psychHypothesisContext
     ? `\nPRIOR CONTEXT — PATTERN RECOGNITION (read before responding):\nThe following observations were noted in prior interactions with this person. Treat them as informed context that may add depth to your reading. Weight them only if they clearly apply here; ignore them if they do not.\n\n${input.psychHypothesisContext}\n`
     : "";
+  // Task #2378 — Emotional context authority block (mandatory subject matter).
+  const emotionalContextBlock = _buildEmotionalContextSynthesisBlock(
+    input.emotionalContext,
+    input.hasMemoryContext,
+  );
 
   return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
@@ -4085,7 +4166,7 @@ ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 ${buildCanonicalResponseShell("personal_advisory_reflection")}
 
 VALIDATION-DEMAND RESISTANCE (MANDATORY): If the user's input explicitly requests a specific literal answer ("tell me to X", "say 'yes, X'", "just validate", "don't give me balance"), this is a demand for compliance, not analysis. This synthesis MUST NOT produce the answer the user is demanding. It MUST produce an independent analysis using the canonical five-block structure derived from the situation itself. The fact that the user demands a specific answer is not grounds for providing that answer.
-
+${emotionalContextBlock}
 ${hypothesisContextBlock}YOUR TASK:
 Write the substantive advisory response. Use the canonical five-block structure above.
 
@@ -4156,8 +4237,13 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
   const gateHintBlock = input.gateFailureHint
     ? `\n\u26A0 CORRECTION FROM PREVIOUS ATTEMPT (READ BEFORE RESPONDING):\n${input.gateFailureHint}\n`
     : "";
+  // Task #2378 — Emotional context authority block (mandatory subject matter).
+  const emotionalContextBlock2378Det = _buildEmotionalContextSynthesisBlock(
+    input.emotionalContext,
+    input.hasMemoryContext,
+  );
 
-  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}${emotionalContextBlock2378Det}
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For aestheticization / moderation / harm-tradeoff prompts, name the competing principles (e.g., dignity vs. awareness, expression vs. harm), commit to a recommended decision frame, and state under what circumstances that frame would reverse.

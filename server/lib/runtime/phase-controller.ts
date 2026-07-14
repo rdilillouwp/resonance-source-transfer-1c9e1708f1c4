@@ -3835,6 +3835,32 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
+        // ─── Task #2378 — Emotional context for synthesis (non-fatal, stateless) ──
+        // Computed fresh from the locked route family and user input. Deterministic
+        // and cheap (regex pattern matching only). Errors are non-fatal.
+        let _ecCtx2378: import("./emotional-context").EmotionalContext | null = null;
+        let _ecHasMem2378 = false;
+        try {
+          const { isEmotionalContextRoute: _isEcSynth2378, buildEmotionalContext: _buildEcSynth2378 } =
+            await import("./emotional-context");
+          const _ecSynthDomainSubtype2378 =
+            (synthCurrentAI.executionPlan as import("./types").SessionExecutionPlan | null | undefined)?.domainSubtype ?? null;
+          if (_isEcSynth2378(synthLockedRouteFamily, _ecSynthDomainSubtype2378)) {
+            _ecCtx2378 = _buildEcSynth2378(synthOriginalInput, synthLockedRouteFamily, _ecSynthDomainSubtype2378);
+          }
+          // Check if memory context was injected for this session (memoryEnabled user).
+          const _ecSynthUserSessId2378 = synthSession?.userSessionId as number | null | undefined;
+          if (_ecSynthUserSessId2378 != null) {
+            const _ecSynthUserSess2378 = await storage.getUserSessionById(_ecSynthUserSessId2378);
+            _ecHasMem2378 = !!(_ecSynthUserSess2378?.memoryEnabled);
+          }
+        } catch (_ecSynthErr2378: unknown) {
+          console.warn(
+            `[EMOTIONAL_CONTEXT][2378] session=${sessionId}: synthesis-time EC build failed (non-fatal):`,
+            _ecSynthErr2378 instanceof Error ? _ecSynthErr2378.message : String(_ecSynthErr2378),
+          );
+        }
+
         // ─── Task #2215 (Slice 3/4) — Additive Capability Composition ──────────
         // Build the merged capability document from the EXACT synthesis seam
         // (synthPhaseOutputsWithDiscard) and the persisted active set, then
@@ -3898,6 +3924,9 @@ Return ONLY the question text, nothing else.`,
           // P3: psych hypothesis context for PAR sessions.
           psychHypothesisContext: _psychHypCtx2046,
           quantitativeGroundingArtifact: _qgArtifact2377,
+          // Task #2378 — Emotional context baseline (mandatory synthesis layer).
+          emotionalContext: _ecCtx2378,
+          hasMemoryContext: _ecHasMem2378,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -3968,6 +3997,9 @@ Return ONLY the question text, nothing else.`,
                 // P3: psych hypothesis context threaded to retry path.
                 psychHypothesisContext: _psychHypCtx2046,
                 quantitativeGroundingArtifact: _qgArtifact2377,
+                // Task #2378 — thread emotional context to canned-envelope retry.
+                emotionalContext: _ecCtx2378,
+                hasMemoryContext: _ecHasMem2378,
               }));
               if (!_isCanned1968(_retryCollected1968.result.synthesizedOutput)) {
                 synthResult = _retryCollected1968.result;
@@ -11152,6 +11184,29 @@ async function advanceSessionInner(
     }
   } catch (err) {
     console.error(`[MEMORY] Failed to inject memory context for session ${sessionId}:`, err);
+  }
+
+  // ── Task #2378 — Mandatory emotional context baseline ────────────────────────
+  // Runs for every personal/relational/career/grief/values/health-ethics session
+  // regardless of profile or memory state. Non-blocking. Deterministic — no LLM.
+  try {
+    const { isEmotionalContextRoute: _isEcRoute2378, buildEmotionalContext: _buildEc2378, formatEmotionalContextBlock: _fmtEc2378 } =
+      await import("./emotional-context");
+    const _ecPhaseSnap2378 = await getCachedSession(sessionId);
+    const _ecPhaseAI2378 = (_ecPhaseSnap2378?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const _ecPhaseRouteFamily2378 = (_ecPhaseAI2378.lockedRouteFamily as string | null) ?? (_ecPhaseSnap2378?.routeFamily as string | null) ?? "unclassified";
+    const _ecPhasePlan2378 = _ecPhaseAI2378.executionPlan as import("./types").SessionExecutionPlan | null | undefined;
+    const _ecPhaseDomainSubtype2378 = _ecPhasePlan2378?.domainSubtype ?? null;
+    if (_isEcRoute2378(_ecPhaseRouteFamily2378, _ecPhaseDomainSubtype2378)) {
+      const _ecPhaseCtx2378 = _buildEc2378(userInput, _ecPhaseRouteFamily2378, _ecPhaseDomainSubtype2378);
+      const _ecPhaseHasMem2378 = !!augmentedPriorOutputs["__memory_context"];
+      augmentedPriorOutputs["__emotional_context"] = _fmtEc2378(_ecPhaseCtx2378, _ecPhaseHasMem2378);
+    }
+  } catch (_ecPhaseErr2378: unknown) {
+    console.error(
+      `[EMOTIONAL_CONTEXT] Session ${sessionId}: Failed to inject emotional context (non-blocking):`,
+      _ecPhaseErr2378 instanceof Error ? _ecPhaseErr2378.message : String(_ecPhaseErr2378),
+    );
   }
 
   // ── Task #1712 — Real-time grounding injection (Phase 1 only) ────────────────

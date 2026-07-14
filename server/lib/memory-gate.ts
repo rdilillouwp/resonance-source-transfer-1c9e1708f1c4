@@ -280,6 +280,7 @@ export async function getMemoryContext(inviteCodeId: number): Promise<string | n
       }
 
       sections.push("NOTE: Use memory context to enhance analysis. Do not let it override direct evidence from current input.");
+      sections.push("EVIDENCE PRECEDENCE (Task #2378): Current-prompt evidence outranks historical profile on every factual claim. Memory calibration adjusts presentation style and depth only — it must never change the factual conclusions of the analysis.");
     }
 
     return sections.join("\n");

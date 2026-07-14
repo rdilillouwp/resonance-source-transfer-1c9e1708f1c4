@@ -569,3 +569,55 @@ export interface QuantitativeGroundingPlan {
   detectedFactNames: string[];
   missingInputs: string[];
 }
+
+// ── Task #2378 — Evidence priority types ─────────────────────────────────
+
+/**
+ * Ordered provenance tiers for conflicting evidence values.
+ * Lower index = higher priority (current_prompt beats confirmed_profile, etc.).
+ */
+export type EvidencePriority =
+  | "current_prompt"
+  | "current_follow_up"
+  | "confirmed_profile"
+  | "historical_profile"
+  | "assumption";
+
+/**
+ * A typed value with its provenance tier and confidence score.
+ * Used to resolve conflicts when the same fact is available from multiple
+ * sources (e.g., current prompt vs. historical profile).
+ */
+export interface EvidenceValue<T> {
+  value: T;
+  source: EvidencePriority;
+  observedAt?: string;
+  confidence: number;
+}
+
+const _EVIDENCE_PRIORITY_ORDER: readonly EvidencePriority[] = [
+  "current_prompt",
+  "current_follow_up",
+  "confirmed_profile",
+  "historical_profile",
+  "assumption",
+];
+
+/**
+ * Returns the highest-priority EvidenceValue from a non-empty array.
+ * When two values share the same priority tier, the first in the array wins.
+ * Throws if the array is empty.
+ */
+export function mergeEvidence<T>(values: EvidenceValue<T>[]): EvidenceValue<T> {
+  if (values.length === 0) {
+    throw new Error("mergeEvidence: requires at least one value");
+  }
+  let best = values[0];
+  for (let i = 1; i < values.length; i++) {
+    const candidate = values[i];
+    const bestIdx = _EVIDENCE_PRIORITY_ORDER.indexOf(best.source);
+    const candidateIdx = _EVIDENCE_PRIORITY_ORDER.indexOf(candidate.source);
+    if (candidateIdx < bestIdx) best = candidate;
+  }
+  return best;
+}
