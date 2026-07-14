@@ -371,6 +371,48 @@ const _QGE_THRESHOLD_SIGNALS_2391 = [
   "not viable",
 ];
 
+// Assumption declaration signals — the candidate must name at least one explicit
+// assumption (something the analysis depends on but the user did not assert as fact).
+const _QGE_ASSUMPTION_SIGNALS_2391 = [
+  "assuming",
+  "assumption:",
+  "key assumption",
+  "primary assumption",
+  "main assumption",
+  "one assumption",
+  "assumes that",
+  "our assumption",
+  "the assumption is",
+  "working assumption",
+  "this assumes",
+  "we assume",
+];
+
+// Sensitivity signals — the candidate must identify what input would most change the
+// result (the most sensitive variable in the financial model).
+const _QGE_SENSITIVITY_SIGNALS_2391 = [
+  "most sensitive",
+  "most critical variable",
+  "would most change",
+  "most impact on",
+  "most impact if",
+  "main driver",
+  "key driver",
+  "biggest driver",
+  "primary driver",
+  "most important variable",
+  "most important assumption",
+  "most influential",
+  "sensitive to",
+  "most depends on",
+  "changes most",
+  "single biggest",
+  "most likely to change",
+  "most significant variable",
+  "biggest risk",
+  "biggest factor",
+];
+
 // Unconditional positive viability assertions that conflict with all-negative artifact thresholds.
 const _QGE_UNQUALIFIED_POSITIVE_2391 = [
   "this is viable",
@@ -389,7 +431,7 @@ const _QGE_UNQUALIFIED_POSITIVE_2391 = [
  * structured_model artifact. Returns `pass: true` vacuously when no
  * structured_model artifact is present.
  *
- * Five obligations must be met:
+ * Seven obligations must be met:
  *   A. At least one artifact-derived user monetary value appears in the output.
  *   B. At least one scenario name (lean/expected/high_spend) or its computed
  *      output value appears in the output.
@@ -398,6 +440,10 @@ const _QGE_UNQUALIFIED_POSITIVE_2391 = [
  *      to any artifact-provided value or common temporal derivation thereof.
  *   E. If all artifact thresholds express a negative verdict (plan not supported),
  *      the candidate must not make an unconditional positive viability assertion.
+ *   F. At least one material assumption must be stated explicitly as an assumption
+ *      (not just restating a user-supplied fact).
+ *   G. The candidate must identify what input would most change the result
+ *      (the most sensitive variable in the financial model).
  */
 export function validateQGEArtifactConsumption(
   candidate: string,
@@ -487,6 +533,31 @@ export function validateQGEArtifactConsumption(
         `supported, but candidate makes an unconditional positive viability assertion.`,
       );
     }
+  }
+
+  // F. The candidate must declare at least one explicit assumption (not just restate
+  //    a user-supplied fact). Synthesis that omits assumptions cannot be verified and
+  //    produces false precision — the reader cannot tell which conclusions are robust
+  //    vs. contingent on unstated conditions.
+  const assumptionFound = _QGE_ASSUMPTION_SIGNALS_2391.some(sig => lower.includes(sig));
+  if (!assumptionFound) {
+    failureReasons.push(
+      `ASSUMPTION_ABSENT: Output does not declare any explicit assumption. ` +
+      `Required: at least one statement of the form "Assuming [X]..." or ` +
+      `"Key assumption: [X]" that names an unstated dependency the conclusion rests on.`,
+    );
+  }
+
+  // G. The candidate must identify what input would most change the result —
+  //    the sensitivity variable. Without this, the user cannot tell which factor
+  //    to monitor or reconsider when their situation changes.
+  const sensitivityFound = _QGE_SENSITIVITY_SIGNALS_2391.some(sig => lower.includes(sig));
+  if (!sensitivityFound) {
+    failureReasons.push(
+      `SENSITIVITY_ABSENT: Output does not identify what input would most change the ` +
+      `result. Required: a statement naming the most sensitive variable in the model ` +
+      `(e.g., "Your monthly savings rate is the key driver of this timeline.").`,
+    );
   }
 
   return { pass: failureReasons.length === 0, failureReasons };

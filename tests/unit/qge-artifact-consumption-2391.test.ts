@@ -52,9 +52,8 @@ describe("validateQGEArtifactConsumption", () => {
       "With $180,000 in savings, the lean scenario leaves $126,000 remaining after a year " +
       "at $4,500 per month. Under the expected scenario ($7,500/mo), you retain $90,000 — " +
       "a meaningful but thinner buffer. If monthly spend exceeds $10,000, the math does not " +
-      "support this timeline: you would exhaust savings before the year ends. The primary " +
-      "sensitivity variable is your actual monthly living expenses, which is currently an " +
-      "assumption, not a confirmed figure.";
+      "support this timeline. Assuming your other expenses remain stable throughout the year. " +
+      "Your monthly spending rate is the key driver of this outcome.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
     expect(result.failureReasons).toHaveLength(0);
@@ -64,7 +63,9 @@ describe("validateQGEArtifactConsumption", () => {
     const output =
       "Your $180k savings funds a lean scenario leaving $126k remaining. " +
       "The lean band shows $126,000 remaining. " +
-      "If monthly spend exceeds $10,000 you hit the threshold.";
+      "If monthly spend exceeds $10,000 you hit the threshold. " +
+      "Assuming your income and non-modeled expenses remain stable. " +
+      "Your monthly spending is the key driver of how long savings last.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
     expect(result.failureReasons).toHaveLength(0);
@@ -73,8 +74,9 @@ describe("validateQGEArtifactConsumption", () => {
   it("passes when scenario output value appears even without scenario name", () => {
     const output =
       "At $180,000 saved, a reasonable mid-range projection leaves $90,000 remaining " +
-      "at the end of twelve months. This assumes $7,500/month in expenses — that assumption " +
-      "changes everything. If burn exceeds $10,000, the plan fails.";
+      "at the end of twelve months. This assumes $7,500/month in expenses — that changes " +
+      "everything. If burn exceeds $10,000, the plan fails. " +
+      "Your monthly expenses are the key driver of how long your savings hold.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
   });
@@ -164,7 +166,9 @@ describe("validateQGEArtifactConsumption", () => {
   it("accepts 'go/no-go' as a valid threshold signal", () => {
     const output =
       "With $180,000 saved, the lean scenario leaves $126,000 remaining. " +
-      "The go/no-go decision hinges on whether your monthly spend stays below the model's baseline.";
+      "The go/no-go decision hinges on whether your monthly spend stays below the model's baseline. " +
+      "Assuming your income remains consistent through the period. " +
+      "Your actual monthly spending is the key driver of this analysis.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
   });
@@ -172,7 +176,9 @@ describe("validateQGEArtifactConsumption", () => {
   it("accepts 'threshold' keyword as a valid threshold signal", () => {
     const output =
       "$180,000 in savings. Under the lean scenario, $126k remains. " +
-      "The threshold here is your actual monthly cost relative to the model's assumption.";
+      "The threshold here is your actual monthly cost. " +
+      "Assuming the lean cost estimate holds, the plan is workable. " +
+      "Your spending rate is the key driver of the outcome.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
   });
@@ -200,10 +206,12 @@ describe("validateQGEArtifactConsumption", () => {
       ...buildStructuredModelArtifact(),
       facts: [],
     } as unknown as QuantitativeGroundingArtifact;
-    // Only obligations B and C need to be satisfied
+    // Only obligations B, C, F, G need to be satisfied (A vacuously passes)
     const output =
       "Under the lean scenario $126,000 remains after the year. " +
-      "If monthly burn exceeds $10,000 the plan is not viable.";
+      "If monthly burn exceeds $10,000 the plan is not viable. " +
+      "Assuming your living costs stay within the lean band. " +
+      "Your monthly spending is the key driver of sustainability.";
     const result = validateQGEArtifactConsumption(output, artifactNoFacts);
     expect(result.pass).toBe(true);
   });
@@ -215,8 +223,11 @@ describe("validateQGEArtifactConsumption", () => {
       ...buildStructuredModelArtifact(),
       scenarios: [],
     } as unknown as QuantitativeGroundingArtifact;
+    // A, C, F, G must be satisfied; B vacuously passes
     const output =
-      "$180,000 in savings. If monthly spend exceeds $10,000 the math does not support this.";
+      "$180,000 in savings. If monthly spend exceeds $10,000 the math does not support this. " +
+      "Assuming your other costs remain flat. " +
+      "Your monthly expenses are the key driver of how long savings last.";
     const result = validateQGEArtifactConsumption(output, artifactNoScenarios);
     expect(result.pass).toBe(true);
   });
@@ -281,7 +292,9 @@ describe("validateQGEArtifactConsumption", () => {
     // $180,000 (fact), $126,000 (scenario output), $4,500 (scenario output), $10,000 (threshold)
     const output =
       "With $180,000 in savings, the lean scenario leaves $126,000 after twelve months " +
-      "at a $4,500/month burn rate. If monthly spend exceeds $10,000, the math does not support this.";
+      "at a $4,500/month burn rate. If monthly spend exceeds $10,000, the math does not support this. " +
+      "Assuming your living costs stay near the lean rate. " +
+      "Your monthly burn rate is the key driver of how long savings hold.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
     expect(result.failureReasons).toHaveLength(0);
@@ -292,7 +305,9 @@ describe("validateQGEArtifactConsumption", () => {
     const output =
       "With $180,000 saved and lean spending of $4,500/month, over twelve months " +
       "that is $54,000 in total expenses. The lean scenario leaves $126,000 remaining. " +
-      "If monthly spend exceeds $10,000 the math does not support this timeline.";
+      "If monthly spend exceeds $10,000 the math does not support this timeline. " +
+      "Assuming your spending stays close to the lean estimate. " +
+      "Your monthly spending rate is the key driver of the result.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     // $54,000 = 4500 × 12 — within derivation multiples; should pass Check D
     expect(result.pass).toBe(true);
@@ -316,9 +331,9 @@ describe("validateQGEArtifactConsumption", () => {
     // Candidate qualifies its recommendation; no unconditional positive
     const output =
       "With $180,000 saved, the lean scenario leaves $126,000 at $4,500/month. " +
-      "Under lean assumptions this is workable, but the expected band ($7,500/month) leaves " +
-      "only $90,000 — a thinner buffer. If monthly spend exceeds $10,000 the math does not " +
-      "support this timeline.";
+      "Assuming your expenses stay near $7,500/month, the expected band leaves only $90,000 — " +
+      "a thinner buffer. If monthly spend exceeds $10,000 the math does not support this timeline. " +
+      "Your actual monthly expenses are the key driver of the outcome.";
     const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
     expect(result.pass).toBe(true);
   });
@@ -330,9 +345,12 @@ describe("validateQGEArtifactConsumption", () => {
     } as unknown as QuantitativeGroundingArtifact;
     // Even with unqualified positive language, no thresholds means no direction to conflict with.
     // "break even" satisfies Check C so the test isolates Check E; $126,000 satisfies B; $180,000 satisfies A.
+    // Assumption (F) and sensitivity (G) must also be satisfied.
     const output =
       "$180,000 in savings means the lean scenario leaves $126,000. " +
-      "The break even point is well within reach. This plan is viable.";
+      "The break even point is well within reach. This plan is viable. " +
+      "Assuming your spending stays within the lean band. " +
+      "Your monthly expenses are the biggest factor in the outcome.";
     const result = validateQGEArtifactConsumption(output, artifactNoThresholds);
     expect(result.pass).toBe(true);
   });
@@ -401,6 +419,96 @@ describe("enforceQGEDeliveryEligibility", () => {
     }
     expect(thrown).not.toBeNull();
     expect(thrown!.message).toContain("artifact_consumption_failed");
+  });
+
+  // ─── Check F — assumption declaration ────────────────────────────────────────
+
+  it("passes Check F when output contains an explicit assumption signal", () => {
+    const output =
+      "With $180,000 in savings, the lean scenario leaves $126,000 at $4,500/month. " +
+      "If monthly spend exceeds $10,000 the math does not support this. " +
+      "Assuming your living expenses remain close to the lean estimate. " +
+      "Your monthly costs are the key driver of the outcome.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(true);
+    expect(result.failureReasons.join(" ")).not.toMatch(/ASSUMPTION_ABSENT/);
+  });
+
+  it("fails Check F (ASSUMPTION_ABSENT) when output has no assumption signal", () => {
+    const output =
+      "With $180,000 in savings, the lean scenario leaves $126,000 at $4,500/month. " +
+      "If monthly spend exceeds $10,000 the math does not support this. " +
+      "Your monthly costs are the key driver of the outcome.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.join(" ")).toMatch(/ASSUMPTION_ABSENT/);
+  });
+
+  // ─── Check G — sensitivity variable ──────────────────────────────────────────
+
+  it("passes Check G when output identifies the key sensitivity variable", () => {
+    const output =
+      "With $180,000 in savings, the lean scenario leaves $126,000 at $4,500/month. " +
+      "If monthly spend exceeds $10,000 the math does not support this. " +
+      "Assuming your living expenses remain near the lean estimate. " +
+      "Your monthly spending is the most sensitive variable in this model.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(true);
+    expect(result.failureReasons.join(" ")).not.toMatch(/SENSITIVITY_ABSENT/);
+  });
+
+  it("fails Check G (SENSITIVITY_ABSENT) when output names no sensitivity variable", () => {
+    const output =
+      "With $180,000 in savings, the lean scenario leaves $126,000 at $4,500/month. " +
+      "If monthly spend exceeds $10,000 the math does not support this. " +
+      "Assuming your living expenses remain stable — this is the core premise.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.join(" ")).toMatch(/SENSITIVITY_ABSENT/);
+  });
+
+  it("fails with both ASSUMPTION_ABSENT and SENSITIVITY_ABSENT when both are missing", () => {
+    const output =
+      "With $180,000 in savings, the lean scenario leaves $126,000 at $4,500/month. " +
+      "If monthly spend exceeds $10,000 the math does not support this.";
+    const result = validateQGEArtifactConsumption(output, buildStructuredModelArtifact());
+    expect(result.pass).toBe(false);
+    const combined = result.failureReasons.join(" ");
+    expect(combined).toMatch(/ASSUMPTION_ABSENT/);
+    expect(combined).toMatch(/SENSITIVITY_ABSENT/);
+  });
+
+  // ─── Recovery-path integration — QGE behaviour on recovered body ─────────────
+
+  it("recovery-path: compliant body passes QGE validation (would not emit recovery_failed audit)", () => {
+    const compliantRecoveredBody =
+      "With $180,000 in savings, the lean scenario leaves $126,000 remaining at $4,500/month. " +
+      "Assuming your living costs stay within the lean estimate throughout the period. " +
+      "If monthly spend exceeds $10,000 the math does not support this timeline. " +
+      "Your actual monthly spending is the key driver of how quickly savings deplete.";
+    const result = validateQGEArtifactConsumption(
+      compliantRecoveredBody,
+      buildStructuredModelArtifact(),
+    );
+    expect(result.pass).toBe(true);
+    expect(result.failureReasons).toHaveLength(0);
+  });
+
+  it("recovery-path: qualitative-only body fails QGE validation (would emit recovery_failed audit)", () => {
+    const qualitativeRecoveredBody =
+      "You have a strong financial foundation here. " +
+      "Taking a career break is a reasonable decision given your current position. " +
+      "Make sure you plan for re-entry and manage your burn rate carefully.";
+    const result = validateQGEArtifactConsumption(
+      qualitativeRecoveredBody,
+      buildStructuredModelArtifact(),
+    );
+    expect(result.pass).toBe(false);
+    expect(result.failureReasons.length).toBeGreaterThan(0);
+    // The recovery-path check in PC is audit-only and non-throwing; the body would still be written.
+    // This test confirms the validator correctly identifies the non-compliant body.
+    const combined = result.failureReasons.join(" ");
+    expect(combined).toMatch(/ARTIFACT_VALUE_ABSENT|SCENARIO_ABSENT|ASSUMPTION_ABSENT/);
   });
 
   it("proves fluent qualitative-only candidate is non-deliverable end-to-end", () => {

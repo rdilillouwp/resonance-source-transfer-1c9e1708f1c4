@@ -5129,6 +5129,30 @@ Return ONLY the question text, nothing else.`,
             `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: recovery SUCCEEDED via ${_r2Result.recoveredSource} — ` +
             `bodyLen=${_r2Result.recoveredBody.length}; emergency boilerplate skipped`,
           );
+          // [QGE-2391] Validate recovery body for QGE artifact consumption (audit-only; non-throwing).
+          // _qgArtifact2377 is scoped inside the synthesis try-block; read from adaptive intelligence instead.
+          const _r2QGAArtifact2391 = (postSynthAI.quantitativeGroundingArtifact as import("./types").QuantitativeGroundingArtifact | null | undefined) ?? null;
+          if (_r2QGAArtifact2391) {
+            const { validateQGEArtifactConsumption: _qgeCkR2R_2391 } = await import("./advisory/advisory-obligation-validator");
+            const _r2QGECheck = _qgeCkR2R_2391(
+              _r2Result.recoveredBody,
+              _r2QGAArtifact2391,
+            );
+            if (!_r2QGECheck.pass) {
+              await storage.createAuditLog({
+                sessionId,
+                action: "qge_artifact_consumption_recovery_failed",
+                details: {
+                  reasons: _r2QGECheck.failureReasons,
+                  recoveredSource: _r2Result.recoveredSource,
+                  routeFamily: (postSynthAI.lockedRouteFamily as string | null) ?? null,
+                },
+              }).catch((e: unknown) => console.warn(
+                `[QGE-2391][R2] Session ${sessionId}: qge_artifact_consumption_recovery_failed write failed:`,
+                e instanceof Error ? e.message : String(e),
+              ));
+            }
+          }
           await storage.updateSessionSynthesizedOutput(sessionId, _r2Result.recoveredBody);
           await patchAdaptiveIntelligence(sessionId, {
             recoverySucceeded: true,
