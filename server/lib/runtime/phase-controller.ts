@@ -4160,7 +4160,9 @@ Return ONLY the question text, nothing else.`,
               synthResult = { ...synthResult, deliveryEligible: false, qualityPass: false, synthesisFailureReason: `QGE artifact not consumed: ${_qgeCr2391.failureReasons[0] ?? "artifact_consumption_failed"}` };
             }
           } catch (_qgeErr2391: unknown) {
-            console.warn(`[QG][2391] Session ${sessionId}: consumption check failed (non-fatal):`, _qgeErr2391 instanceof Error ? _qgeErr2391.message : String(_qgeErr2391));
+            // Fail-closed: validator exception means we cannot confirm artifact consumption.
+            console.warn(`[QG][2391] Session ${sessionId}: consumption check threw — failing closed:`, _qgeErr2391 instanceof Error ? _qgeErr2391.message : String(_qgeErr2391));
+            synthResult = { ...synthResult, deliveryEligible: false, qualityPass: false, synthesisFailureReason: "QGE artifact not consumed: validator_error" };
           }
         }
 
@@ -4263,7 +4265,9 @@ Return ONLY the question text, nothing else.`,
                       synthResult = { ...synthResult, deliveryEligible: false, qualityPass: false, synthesisFailureReason: `QGE artifact not consumed (retry): ${_qgeCrR2391.failureReasons[0] ?? "artifact_consumption_failed"}` };
                     }
                   } catch (_qgeErrR2391: unknown) {
-                    console.warn(`[QG][2391] Session ${sessionId}: retry consumption check failed (non-fatal):`, _qgeErrR2391 instanceof Error ? _qgeErrR2391.message : String(_qgeErrR2391));
+                    // Fail-closed: validator exception means we cannot confirm artifact consumption.
+                    console.warn(`[QG][2391] Session ${sessionId}: retry consumption check threw — failing closed:`, _qgeErrR2391 instanceof Error ? _qgeErrR2391.message : String(_qgeErrR2391));
+                    synthResult = { ...synthResult, deliveryEligible: false, qualityPass: false, synthesisFailureReason: "QGE artifact not consumed: validator_error (retry)" };
                   }
                 }
                 console.log(`[SYNTHESIS] Session ${sessionId}: canned-envelope retry succeeded for ${synthLockedRouteFamily} (Task #1968/#2157)`);
@@ -5129,10 +5133,15 @@ Return ONLY the question text, nothing else.`,
             `[SYNTHESIS-CONTRACT][R2] Session ${sessionId}: recovery SUCCEEDED via ${_r2Result.recoveredSource} — ` +
             `bodyLen=${_r2Result.recoveredBody.length}; emergency boilerplate skipped`,
           );
-          // [QGE-2391] Validate recovery body for QGE artifact consumption (audit-only; non-throwing).
+          // [QGE-2391] Validate recovery body for QGE artifact consumption (hard-fail; throws on failure).
           // _qgArtifact2377 is scoped inside the synthesis try-block; read from adaptive intelligence instead.
+          // If QGE fails, throw so the outer _r2Err catch intercepts and falls through to emergency boilerplate.
+          const _r2LockedRouteFamily2391 = (postSynthAI.lockedRouteFamily as string | null) ?? (postSynthSession?.routeFamily as string | null) ?? null;
           const _r2QGAArtifact2391 = (postSynthAI.quantitativeGroundingArtifact as import("./types").QuantitativeGroundingArtifact | null | undefined) ?? null;
-          if (_r2QGAArtifact2391) {
+          if (
+            _r2QGAArtifact2391?.level === "structured_model" &&
+            (_r2LockedRouteFamily2391 === "career_financial" || _r2LockedRouteFamily2391 === "business_strategic")
+          ) {
             const { validateQGEArtifactConsumption: _qgeCkR2R_2391 } = await import("./advisory/advisory-obligation-validator");
             const _r2QGECheck = _qgeCkR2R_2391(
               _r2Result.recoveredBody,
@@ -5145,12 +5154,17 @@ Return ONLY the question text, nothing else.`,
                 details: {
                   reasons: _r2QGECheck.failureReasons,
                   recoveredSource: _r2Result.recoveredSource,
-                  routeFamily: (postSynthAI.lockedRouteFamily as string | null) ?? null,
+                  routeFamily: _r2LockedRouteFamily2391,
                 },
               }).catch((e: unknown) => console.warn(
                 `[QGE-2391][R2] Session ${sessionId}: qge_artifact_consumption_recovery_failed write failed:`,
                 e instanceof Error ? e.message : String(e),
               ));
+              throw new Error(
+                `[QGE-2391][R2] Session ${sessionId}: recovery body failed QGE artifact consumption gate — ` +
+                `${_r2QGECheck.failureReasons[0] ?? "artifact_consumption_failed"}. ` +
+                `Rejecting recovery candidate; falling through to emergency boilerplate.`,
+              );
             }
           }
           await storage.updateSessionSynthesizedOutput(sessionId, _r2Result.recoveredBody);
