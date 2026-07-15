@@ -4330,7 +4330,7 @@ Return ONLY the question text, nothing else.`,
                 synthResult.synthesizedOutput,
                 _obligations2393,
               );
-              // Diagnostic: log evaluation result so we can see if gate passes without firing
+              // Diagnostic: log evaluation result to see if gate passes without firing
               console.log(JSON.stringify({
                 event: "coverage_gate_result",
                 sessionId,
