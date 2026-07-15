@@ -1,0 +1,545 @@
+The explanation is partly correct, but the proposed “one parameter check” is another fixture-shaped patch. Do not approve it as written.
+
+I verified the current code contains this exact policy:
+
+export const LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES = {
+  personal_advisory_reflection: {
+    maxCalls: 8,
+    maxTimeMs: 120_000,
+  },
+};
+
+getDGExecutionBudget() applies that cap whenever lockedRouteFamily is personal_advisory_reflection, regardless of:
+
+* classifier confidence,
+* ambiguity,
+* number of planned phases,
+* required capabilities,
+* required synthesis work,
+* or whether eight calls can actually complete the execution plan.
+
+server/routes.ts then terminates the execution loop when the resolved budget is exceeded unless adaptiveIntelligence.isDecisionSession is true.
+
+So yes: a session routed to PAR can be assigned a route containing far more work than its eight-call budget permits, and the runtime can terminate before synthesis.
+
+But the real defect is broader:
+
+RESONANCE seals execution plans that are impossible to complete under the budget assigned to them.
+
+Changing only low-confidence PAR sessions to use a larger budget would fix these two fixtures while leaving the same architectural defect available through:
+
+* confident PAR classification,
+* composite routes,
+* expanded capability plans,
+* retries,
+* provider failures consuming extra calls,
+* future phase additions,
+* or disagreement between isDecisionSession and the locked route.
+
+The runtime needs a budget-feasibility invariant, not another classification exception.
+
+Give Replit this:
+
+Implement a production fix for impossible execution-plan budgeting and premature generic rescue.
+
+Do not implement only:
+
+if (
+  lockedRouteFamily === "personal_advisory_reflection" &&
+  routeConfidence < someThreshold
+) {
+  useNormalBudget();
+}
+
+That is a fixture-shaped bypass. It leaves the underlying architecture capable of sealing plans that cannot reach synthesis.
+
+Verified current defect
+
+In:
+
+server/lib/runtime/execution-governor.ts
+
+the runtime defines:
+
+export const LOCKED_ROUTE_FAMILY_DG_BUDGET_OVERRIDES = {
+  personal_advisory_reflection: {
+    maxCalls: 8,
+    maxTimeMs: 120_000,
+  },
+};
+
+getDGExecutionBudget() applies this override whenever:
+
+lockedRouteFamily === "personal_advisory_reflection"
+
+regardless of:
+
+* route-classification confidence,
+* classification ambiguity,
+* total planned phases,
+* mandatory phase count,
+* required capabilities,
+* synthesis reservation,
+* expected retry demand,
+* or whether the execution plan is feasible within eight calls.
+
+In:
+
+server/routes.ts
+
+the runtime calls:
+
+getDGExecutionBudget(...)
+checkBudgetExceededWithResolvedBudget(...)
+
+and breaks the execution loop when the budget is exceeded unless:
+
+adaptiveIntelligence.isDecisionSession === true
+
+This creates an incoherent state:
+
+sealed execution plan requires more model calls than the assigned budget
+→ budget terminates phase execution
+→ synthesis never receives sufficient inputs or never runs
+→ generic advisory recovery publishes
+→ benchmark receives a canned non-answer
+
+The current failures on car-01 and eth-02 are manifestations of this structural defect.
+
+Required invariant
+
+A SessionExecutionPlan must never be sealed or executed when its assigned budget cannot reach a terminal answer.
+
+The runtime must guarantee:
+
+budget >= mandatory pre-synthesis work
+        + one protected synthesis attempt
+        + one protected validation/repair allowance when required
+        + one protected terminal selection/publication allowance
+
+Optional analysis phases may be removed or skipped to fit a budget.
+
+Mandatory answer-production capacity may not be consumed by optional analysis.
+
+Part 1 — Add an explicit execution cost model
+
+Update the canonical SessionExecutionPlan type.
+
+Add equivalent fields:
+
+export interface ExecutionCostEstimate {
+  mandatoryPreSynthesisCalls: number;
+  optionalPreSynthesisCalls: number;
+  reservedSynthesisCalls: number;
+  reservedRepairCalls: number;
+  reservedTerminalCalls: number;
+  minimumRequiredCalls: number;
+  projectedMaximumCalls: number;
+  estimatedMinimumTimeMs: number;
+  estimatedMaximumTimeMs: number;
+}
+export interface ExecutionBudgetAllocation {
+  maxCalls: number;
+  maxTimeMs: number;
+  reserved: {
+    synthesisCalls: number;
+    repairCalls: number;
+    terminalCalls: number;
+  };
+  source:
+    | "tier"
+    | "route_override"
+    | "plan_feasibility_floor"
+    | "express";
+  routeOverrideRequested: boolean;
+  routeOverrideApplied: boolean;
+  raisedForFeasibility: boolean;
+}
+
+Store these fields in the sealed execution plan.
+
+Do not recompute them independently in routes.ts.
+
+Part 2 — Mark phase criticality
+
+Every planned phase must be classified as one of:
+
+type PhaseCriticality =
+  | "mandatory_pre_synthesis"
+  | "optional_enrichment"
+  | "mandatory_synthesis"
+  | "conditional_repair"
+  | "mandatory_terminal";
+
+Add this metadata to the phase registry or canonical phase-plan entries.
+
+Examples:
+
+route authority / core problem modeling:
+mandatory_pre_synthesis
+quantitative grounding when required by plan:
+mandatory_pre_synthesis
+optional psychological shadow analysis:
+optional_enrichment
+final synthesis:
+mandatory_synthesis
+repair pass:
+conditional_repair
+canonical selection and terminal persistence:
+mandatory_terminal
+
+Do not infer criticality using phase-number ranges at runtime.
+
+Part 3 — Calculate plan feasibility before sealing
+
+In the SessionExecutionPlan builder, after the final route and phase graph are known:
+
+1. Count mandatory model-call work.
+2. Count optional model-call work.
+3. Reserve at least one synthesis call.
+4. Reserve repair capacity when the active contracts permit or require repair.
+5. Reserve terminal-selection/publication capacity if those operations consume model calls.
+6. Calculate the minimum feasible call budget.
+7. Compare it with the proposed tier or route-family budget.
+
+Equivalent logic:
+
+const minimumRequiredCalls =
+  mandatoryPreSynthesisCalls +
+  reservedSynthesisCalls +
+  reservedRepairCalls +
+  reservedTerminalCalls;
+
+The plan must not seal with:
+
+allocatedBudget.maxCalls < minimumRequiredCalls
+
+Part 4 — Replace the unconditional PAR cap
+
+Do not delete the PAR efficiency policy completely.
+
+Replace the unconditional hard cap with a soft route preference:
+
+const preferredParBudget = {
+  maxCalls: 8,
+  maxTimeMs: 120_000,
+};
+
+Then resolve:
+
+const finalMaxCalls = Math.max(
+  preferredParBudget.maxCalls,
+  executionCostEstimate.minimumRequiredCalls,
+);
+
+Likewise, ensure the time budget is sufficient for mandatory phases and synthesis.
+
+The final budget must be bounded by a documented absolute safety ceiling, but it may not be lower than the feasible minimum.
+
+Record when the route preference was raised:
+
+raisedForFeasibility: true
+source: "plan_feasibility_floor"
+
+This rule applies to every route, not just PAR.
+
+Part 5 — Reserve synthesis capacity during execution
+
+Update the phase-execution loop in:
+
+server/routes.ts
+
+Do not permit optional enrichment phases to consume calls reserved for synthesis and terminal delivery.
+
+Before dispatching an optional phase, calculate:
+
+remainingCalls =
+  allocatedBudget.maxCalls - modelCallCount;
+protectedRemainingCalls =
+  reservedSynthesisCalls +
+  reservedRepairCalls +
+  reservedTerminalCalls;
+
+If:
+
+remainingCalls <= protectedRemainingCalls
+
+then skip remaining optional enrichment phases and proceed to synthesis.
+
+Audit:
+
+optional_phase_skipped_for_answer_reserve
+
+with:
+
+{
+  phaseId,
+  remainingCalls,
+  protectedRemainingCalls,
+  mandatoryWorkRemaining
+}
+
+Do not terminate the entire execution loop merely because optional phases cannot run.
+
+Part 6 — Separate budget exhaustion from terminal answer production
+
+The existing behavior:
+
+budget exceeded
+→ break execution loop
+
+is unsafe.
+
+Replace it with:
+
+optional budget exhausted
+→ skip optional work and enter synthesis
+mandatory pre-synthesis budget unexpectedly exhausted
+→ record plan-feasibility violation
+→ use best available structured artifacts
+→ run protected synthesis attempt
+synthesis reserve exhausted due provider/retry anomaly
+→ run deterministic bounded recovery from existing artifacts
+→ never claim the user provided insufficient context unless that is actually true
+
+A budget event must not directly select or publish a canned answer.
+
+Part 7 — Remove stale isDecisionSession budget authority
+
+Current enforcement exempts sessions when:
+
+adaptiveIntelligence.isDecisionSession
+
+is true.
+
+That boolean can disagree with:
+
+* locked route family,
+* domain subtype,
+* active contracts,
+* or the sealed execution plan.
+
+Budget behavior must use the sealed plan only.
+
+Replace:
+
+budgetDecisionExempt = !!adaptiveIntelligence.isDecisionSession
+
+with plan-derived policy:
+
+executionPlan.budgetPolicy.allowMandatoryCompletionBeyondSoftLimit
+
+All routes must be allowed to complete mandatory answer production.
+
+No route needs a blanket exemption from an absolute safety ceiling.
+
+Part 8 — Repair route/budget coherence
+
+For car-01 and eth-02, capture and test:
+
+classifier candidate family
+classifier confidence
+ambiguity flag
+override or hint source
+locked route family
+domain subtype
+active capabilities
+planned phases
+phase criticality
+minimum required calls
+preferred route budget
+final allocated budget
+
+The system may legitimately route a career or ethics question through a personal-advisory delivery family if that is the intended ontology.
+
+But whichever route is selected must contain the required domain capabilities:
+
+For car-01:
+
+career_financial
+quantitative_grounding
+personal_advisory delivery
+
+For eth-02:
+
+ethics / workplace decision analysis
+competing-values analysis
+personal consequence analysis where relevant
+
+Do not solve this only by forcing fixture-specific route labels.
+
+Fix capability composition and budget feasibility.
+
+Part 9 — Protect existing substantive artifacts from generic rescue
+
+Before selecting the generic body:
+
+“The system was unable to construct a reliable final assessment
+from the available recovery state.”
+
+the runtime must prove all of the following:
+
+no safe substantive synthesis candidate exists
+no safe rejected synthesis can be repaired
+no substantive verified phase output exists
+no quantitative or decision artifact can support bounded synthesis
+no protected synthesis attempt remains
+
+Add a typed rescue trigger:
+
+export interface RescueTriggerEvidence {
+  reason:
+    | "provider_unavailable"
+    | "all_candidates_unsafe"
+    | "all_candidates_empty"
+    | "mandatory_artifacts_missing"
+    | "execution_invariant_violation";
+  candidateInventory: {
+    artifactId: string;
+    source: string;
+    bodyLength: number;
+    validationStatus: string;
+    deliveryEligibility: string;
+    exclusionReason: string | null;
+  }[];
+  mandatoryArtifactsPresent: string[];
+  mandatoryArtifactsMissing: string[];
+  synthesisAttemptsUsed: number;
+  synthesisAttemptsRemaining: number;
+}
+
+Generic rescue is prohibited without this evidence.
+
+A budget exhaustion flag alone is not sufficient.
+
+Part 10 — Add invariant telemetry
+
+Add audit events:
+
+execution_plan_cost_estimated
+execution_budget_allocated
+execution_budget_raised_for_feasibility
+optional_phase_skipped_for_answer_reserve
+mandatory_answer_reserve_entered
+plan_budget_invariant_violated
+generic_rescue_considered
+generic_rescue_selected
+generic_rescue_blocked_substantive_candidate_exists
+
+Every generic_rescue_selected event must include the complete typed rescue evidence.
+
+Part 11 — Regression tests
+
+Impossible-plan rejection
+
+Construct a plan with:
+
+12 mandatory calls
+8-call preferred route cap
+
+Assert that the final allocation is at least 12 plus required synthesis/terminal reserve.
+
+Optional-phase shedding
+
+Construct:
+
+8-call budget
+4 mandatory pre-synthesis calls
+2 optional calls
+1 synthesis call
+1 terminal call
+
+Assert that optional work is skipped when needed and synthesis still runs.
+
+car-01 production-equivalent regression
+
+Run the actual fixture.
+
+Assert:
+
+QGE artifact exists
+synthesis is attempted
+a substantive candidate is submitted
+generic rescue is not selected
+the delivered output uses $180,000
+the output contains a scenario or threshold from the QGE artifact
+
+eth-02 production-equivalent regression
+
+Run the actual fixture.
+
+Assert:
+
+ethics capability is active
+synthesis is attempted
+the answer addresses reporting pay discrimination
+the answer weighs competing values and practical risks
+generic rescue is not selected
+
+confident PAR long-plan test
+
+A confidently classified PAR session whose mandatory plan exceeds eight calls must also receive a feasible budget.
+
+This proves the fix is not limited to low-confidence fixtures.
+
+low-confidence non-PAR test
+
+A low-confidence session on another route must receive the same plan-feasibility protection.
+
+hard absolute ceiling test
+
+The runtime must still stop runaway execution at a documented absolute ceiling, while preserving deterministic recovery from existing artifacts.
+
+Acceptance criteria
+
+This task is complete only when:
+
+1. No execution plan can seal with an allocated budget below its mandatory completion cost.
+2. Synthesis and terminal delivery capacity are explicitly reserved.
+3. Optional phases are shed before answer production is sacrificed.
+4. PAR’s eight-call policy is a soft preference, not an impossible hard cap.
+5. Budget behavior comes from the sealed execution plan, not stale route booleans.
+6. Generic rescue cannot publish merely because the phase loop hit a budget.
+7. car-01 produces a substantive QGE-backed answer.
+8. eth-02 produces a substantive ethics answer.
+9. Confident PAR sessions are also protected.
+10. Typecheck and all existing governor, route, synthesis, selector, recovery, and benchmark tests pass.
+
+Completion report
+
+Return:
+
+1. Exact files changed.
+2. Old budget resolution for car-01 and eth-02.
+3. Their sealed phase counts and mandatory cost.
+4. Old and new allocated budgets.
+5. Optional phases skipped, if any.
+6. Proof synthesis capacity was reserved.
+7. Candidate inventory before selection.
+8. Rescue-trigger evidence.
+9. Final delivered outputs.
+10. Full typecheck and test results.
+
+Do not report completion because the low-confidence PAR cap was bypassed.
+
+Completion requires a universal invariant: every sealed execution plan has enough protected capacity to produce and publish an answer.
+
+What this means in plain English
+
+You have repeatedly fixed the places where good answers were thrown away.
+
+This failure occurs earlier:
+
+The system plans too much work
+→ assigns itself too little fuel
+→ spends the fuel analyzing
+→ reaches the answer-writing stage empty
+→ publishes an apology
+
+That is why it feels like the same withholding problem keeps returning. From the user’s perspective it is the same outcome. Internally, it is a different path to the same failure.
+
+The permanent fix is:
+
+The system may never spend the calls required to answer on optional analysis.
+
+And no, 100% forever across stochastic judges is not a realistic literal guarantee. But zero canned answers on valid benchmark prompts absolutely should be a hard invariant, and this architecture can enforce that.
