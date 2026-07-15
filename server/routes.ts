@@ -16456,6 +16456,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                               isComposite: _activeCapabilitySet?.isComposite,
                             });
                             if ((_govAdapt.adaptation.added.length > 0 || _govAdapt.adaptation.removed.length > 0) && _govAdapt.approved && _govAdapt.newRoute) {
+                              // Task #2398 — feasibility guard before mutating liveRoute (IIFE parallel-dispatch path).
+                              // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
+                              const _parPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+                              let _parAdaptFeasible = true;
+                              if (_parPlanAlloc?.raisedForFeasibility && _govAdapt.adaptation.added.length > 0) {
+                                const _parFeasResult = evaluateRouteAdaptationFeasibility({
+                                  callsConsumed: completedIds.size,
+                                  resolvedMaxCalls: _parPlanAlloc.maxCalls,
+                                  synthesisCallsReserved: _parPlanAlloc.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
+                                  addedPhaseIds: _govAdapt.adaptation.added,
+                                });
+                                _parAdaptFeasible = _parFeasResult.feasible;
+                                if (!_parFeasResult.feasible) {
+                                  console.warn(`[GOVERNOR] Session ${session.id}: route_adaptation_rejected_for_feasibility — ${_parFeasResult.reason}`);
+                                  await storage.createAuditLog({
+                                    sessionId: session.id,
+                                    action: "route_adaptation_rejected_for_feasibility",
+                                    details: { addedPhaseIds: _govAdapt.adaptation.added, reason: _parFeasResult.reason, callsRequiredByAddedPhases: _parFeasResult.callsRequiredByAddedPhases, callsConsumed: completedIds.size, resolvedMaxCalls: _parPlanAlloc.maxCalls, parallelDispatch: true },
+                                  });
+                                }
+                              }
+                              if (_parAdaptFeasible) {
                               liveRoute = _govAdapt.newRoute;
                               // Task #1915 — trace mid-run escalation (IIFE parallel-dispatch path)
                               if (_govAdapt.midRunEscalation?.fired) {
@@ -16471,6 +16493,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                                 action: "route_adaptation",
                                 details: { trigger: _gPhaseId, added: _govAdapt.adaptation.added, removed: _govAdapt.adaptation.removed, reasons: _govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: _govAdapt.authority, parallelDispatch: true },
                               });
+                              }
                             }
                           }
                         }
@@ -16610,6 +16633,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 }
                 if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                   if (govAdapt.approved && govAdapt.newRoute) {
+                    // Task #2398 — feasibility guard before mutating liveRoute (IIFE main-run sequential path).
+                    // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
+                    const _mainPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+                    let _mainAdaptFeasible = true;
+                    if (_mainPlanAlloc?.raisedForFeasibility && govAdapt.adaptation.added.length > 0) {
+                      const _mainFeasResult = evaluateRouteAdaptationFeasibility({
+                        callsConsumed: completedIds.size,
+                        resolvedMaxCalls: _mainPlanAlloc.maxCalls,
+                        synthesisCallsReserved: _mainPlanAlloc.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
+                        addedPhaseIds: govAdapt.adaptation.added,
+                      });
+                      _mainAdaptFeasible = _mainFeasResult.feasible;
+                      if (!_mainFeasResult.feasible) {
+                        console.warn(`[GOVERNOR] Session ${session.id}: route_adaptation_rejected_for_feasibility — ${_mainFeasResult.reason}`);
+                        await storage.createAuditLog({
+                          sessionId: session.id,
+                          action: "route_adaptation_rejected_for_feasibility",
+                          details: { addedPhaseIds: govAdapt.adaptation.added, reason: _mainFeasResult.reason, callsRequiredByAddedPhases: _mainFeasResult.callsRequiredByAddedPhases, callsConsumed: completedIds.size, resolvedMaxCalls: _mainPlanAlloc.maxCalls },
+                        });
+                      }
+                    }
+                    if (_mainAdaptFeasible) {
                     liveRoute = govAdapt.newRoute;
                     // Task #1915 — trace mid-run escalation (IIFE main-run path)
                     if (govAdapt.midRunEscalation?.fired) {
@@ -16642,6 +16687,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                           routeCompatibility: "suppressed",
                         },
                       }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary main (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
+                    }
                     }
                   } else {
                     console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
@@ -17556,6 +17602,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   }
                   if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                     if (govAdapt.approved && govAdapt.newRoute) {
+                      // Task #2398 — feasibility guard before mutating liveRoute (IIFE comparison-run path).
+                      // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
+                      const _compPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+                      let _compAdaptFeasible = true;
+                      if (_compPlanAlloc?.raisedForFeasibility && govAdapt.adaptation.added.length > 0) {
+                        const _compFeasResult = evaluateRouteAdaptationFeasibility({
+                          callsConsumed: completedIds.size,
+                          resolvedMaxCalls: _compPlanAlloc.maxCalls,
+                          synthesisCallsReserved: _compPlanAlloc.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
+                          addedPhaseIds: govAdapt.adaptation.added,
+                        });
+                        _compAdaptFeasible = _compFeasResult.feasible;
+                        if (!_compFeasResult.feasible) {
+                          console.warn(`[GOVERNOR] Session ${currentSid}: route_adaptation_rejected_for_feasibility — ${_compFeasResult.reason}`);
+                          await storage.createAuditLog({
+                            sessionId: currentSid,
+                            action: "route_adaptation_rejected_for_feasibility",
+                            details: { addedPhaseIds: govAdapt.adaptation.added, reason: _compFeasResult.reason, callsRequiredByAddedPhases: _compFeasResult.callsRequiredByAddedPhases, callsConsumed: completedIds.size, resolvedMaxCalls: _compPlanAlloc.maxCalls, sessionType: "comparison" },
+                          });
+                        }
+                      }
+                      if (_compAdaptFeasible) {
                       liveRoute = govAdapt.newRoute;
                       // Task #1915 — trace mid-run escalation (IIFE comparison-run path)
                       if (govAdapt.midRunEscalation?.fired) {
@@ -17586,6 +17654,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                             sessionType: "comparison",
                           },
                         }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary comparison (session ${currentSid}):`, e instanceof Error ? e.message : String(e)));
+                      }
                       }
                     } else {
                       console.log(`[GOVERNOR] Session ${currentSid}: Comp route adaptation REJECTED — ${govAdapt.reason}`);
