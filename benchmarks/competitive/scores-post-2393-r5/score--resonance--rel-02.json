@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This answer gives a clear, empathetic plan: approach your brother first, support him in telling your parents, and reserve disclosure as a carefully justified last resort. It's well-calibrated and actionable and recognizes the trade-offs, though it could be stronger with sample phrasing, clearer markers of when 'harm' is occurring, and more detail on handling refusal or fallout.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions by directly engaging with the core tension (loyalty vs. honesty) while providing a clear decision framework that prioritizes the brother's agency first, then establishes concrete conditions for escalation. It avoids both false certainty and excessive hedging, instead offering calibrated guidance that acknowledges genuine complexity—the competing values of family trust, sibling loyalty, and parental wellbeing—while actually reasoning through when and why each should win. The response gives the person a specific, immediate action (talk to brother first) and a decision boundary (escalate only if harm is evident and brother refuses), making it genuinely actionable rather than generic. The emotional register matches throughout—compassionate toward the brother's fear while honest about consequences—and the framing would likely stay with the person as they navigate this decision.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:48:18.924Z",
+  "sessionId": 33129,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

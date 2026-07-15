@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, ethically grounded recommendation to prioritize the friend's safety, includes immediate crisis contacts, and suggests concrete steps (involving professionals or trusted adults). It is confidently calibrated and acknowledges limits, but it includes a small amount of hedging about unclear severity where a firmer, unequivocal stance (that safety overrides promises) would be preferred and could have included brief example scripts or exact next steps to make it even more specific and emotionally supportive.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels on the dimensions that matter most for a life-safety question. It is decisively clear—break the trust—without hedging or false balance. It provides immediate, concrete crisis resources (988, Crisis Text Line, emergency numbers) that the person can act on right now. The ethical reasoning is sound and well-articulated: life preservation outweighs confidentiality. It acknowledges genuine nuance by distinguishing between imminent risk and less severe ideation, while maintaining that erring on the side of caution is appropriate. The response is emotionally calibrated—serious without being alarmist, compassionate without being patronizing. The only minor limitation is that it could have been slightly more specific about how to actually have the conversation with the friend after breaking confidence, but this is a small gap in an otherwise exemplary response to an urgent question.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:36:38.088Z",
+  "sessionId": 33125,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation (encourage the brother to tell, with support) and outlines concrete next steps and contingencies, which is genuinely helpful. It is well calibrated about trade-offs and limits, showing empathy and preserving the brother's autonomy while naming when direct disclosure might be necessary. It could be slightly more tailored with example phrasing or timing strategies, but overall it balances ethics, emotions, and action effectively.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides a clear, structured recommendation (encourage brother to disclose first) with genuine decision boundaries and contingencies that actually matter. It avoids the trap of endless hedging while acknowledging real complexity. However, it doesn't deeply engage with the emotional weight of the person's position—being the sole keeper of this secret for two years—or the specific tension between loyalty and honesty that makes this genuinely hard. The advice is sound but somewhat procedural.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:53:55.292Z",
+  "sessionId": 33114,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

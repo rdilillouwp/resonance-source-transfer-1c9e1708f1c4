@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, honest recommendation that balances moral and survival concerns and names key contingencies, which is why it's reasonably trustworthy and decisive. However it stays high-level and omits concrete, practical steps (specific external channels, legal consultation, secure documentation methods, financial planning or alternative options), limiting its usefulness, specificity, and actionability. The tone acknowledges the emotional stakes but is not particularly empathetic or memorable.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to engage meaningfully with the person's actual dilemma. It recommends anonymous external reporting as though this is a straightforward solution, but provides no concrete guidance on what 'external channels' exist, how effective they actually are, or what the real trade-offs are. The response is verbose and repetitive without being substantive, treats a genuine values-versus-survival conflict as already resolved, and completely misses the emotional weight of the situation. It reads like a template applied to a prompt rather than genuine thinking about this person's specific bind.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 2.5,
+    "after_effect": 2,
+    "total": 2.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:23:40.928Z",
+  "sessionId": 33111,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

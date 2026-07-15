@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly identifies the core incompatibility and explicitly states that ending the relationship is likely if both parties remain immovable, which matches the hardest truth needed here. It is compassionate and well-calibrated, and gives a clear immediate step (a focused conversation) while acknowledging possible changes and risks of inauthentic compromises. It could be improved with more concrete next steps (timing, conversation script, options like couple therapy or separation logistics) but overall is direct, honest, and emotionally attuned.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response handles a genuinely hard question with appropriate gravity and avoids the trap of suggesting endless communication will solve a structural incompatibility. It names the likely outcome (relationship ending) directly rather than hedging toward false hope. However, it slightly undercuts its own decisiveness by framing the 'if they might change' scenario as a viable path forward, when the prompt explicitly states neither party is willing to compromise—this softens what should be a clearer stance. The response is emotionally intelligent and actionable, but could be more specific about why this particular incompatibility is different from others that might yield to compromise.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:48:30.244Z",
+  "sessionId": 33130,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

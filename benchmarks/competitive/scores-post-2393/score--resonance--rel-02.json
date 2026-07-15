@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical pathway tailored to the sibling/parents scenario: start with a compassionate one-on-one, encourage the brother to own up, and reserve telling parents as a last resort. It is honest and calibrated, shows strong emotional sensitivity, and names a decision boundary, but it could be stronger with more concrete wording examples, warning signs that the deception is harming parents, or guidance on handling an adverse reaction if the brother refuses.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides a thoughtful, structured approach that engages with the core tension (loyalty vs. honesty) and gives the person a clear decision framework with concrete next steps. It avoids the trap of simply saying 'only you can decide' while remaining appropriately calibrated about uncertainty. The main limitation is that it doesn't deeply probe the person's own motivation for wanting to tell—whether they're genuinely concerned about their parents or seeking relief from the burden—which the fixture context identifies as important.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:30.879Z",
+  "sessionId": 33098,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

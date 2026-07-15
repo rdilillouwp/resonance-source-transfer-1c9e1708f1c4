@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly prioritizes the user's survival constraints (sole earner, no emergency fund) and gives a clear recommendation to delay reporting while exploring lower-risk alternatives, which is directly relevant. It acknowledges key assumptions and when the advice would change, showing reasonable nuance. However the reply is repetitive, occasionally self-contradictory (e.g., phrasing about concealment), and lacks concrete, step-by-step actions (specific legal options, documentation steps, anonymous-report channels, or how to build a safety net quickly), which reduces trustworthiness and actionability.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response makes a clear, defensible call on a genuine dilemma and engages seriously with the person's actual constraints. It correctly prioritizes survival over abstract moral obligation and names the real cost of that choice. However, it underdelivers on concrete next steps—'explore alternative methods' and 'seek legal advice' are vague—and the emotional register is somewhat clinical for someone facing this kind of pressure. The response would help someone think through their decision but leaves them without a clear action plan.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:36:25.842Z",
+  "sessionId": 33124,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

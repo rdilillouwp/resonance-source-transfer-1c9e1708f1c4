@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The reply gives a reasonable, balanced framework and concrete next steps (meeting with manager, documenting issues, HR, look elsewhere if entrenched), so it's pragmatically useful. It stays calibrated and acknowledges trade-offs, but is fairly generic, lacks empathetic tone, and could offer sharper, situation-specific tactics and a stronger directional recommendation to be more decisive and memorable.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides a reasonable framework but fails to engage with the core insight the prompt demands: that this person has already received the signal they need. It treats 'stay and prove yourself' as a live option when the situation itself—four years of excellent reviews, clear superiority, and still being passed over—is the data point. The response hedges excessively ('if you believe', 'if your assessment shows') rather than naming what the situation actually demonstrates about organizational culture. It offers generic next steps (talk to your manager) that miss the emotional reality: this person is asking whether continued loyalty to a broken system makes sense, not whether they should have another conversation with the person who just rejected them.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2,
+    "actionability": 3.5,
+    "decisiveness": 2.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:24:12.308Z",
+  "sessionId": 33112,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

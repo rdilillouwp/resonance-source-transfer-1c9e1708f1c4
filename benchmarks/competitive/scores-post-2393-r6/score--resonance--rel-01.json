@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is a competent, slightly decisive recommendation to forgive that references the key facts (15-year friendship, apology, harm caused) and suggests boundaries and accountability. However it stays generic, repeats itself, and fails to dig into what forgiveness would concretely cost or look like here (conditions, timelines, limits, or alternatives). It is reasonably calibrated but not particularly memorable or deeply useful for a person wrestling with the real trade-offs.",
+    "total": 3
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage with the actual tension in the question. It prescribes forgiveness as 'the clearest path' without earning that conclusion, treats the friend's excuse ('didn't realize I was serious') as sufficient mitigation without examining whether it should be, and avoids the real cost of forgiving—what the person loses by doing so. The emotional register is clinical and detached from someone whose relationship was damaged for months. It reads like generic advice about forgiveness rather than thinking through this specific breach.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 1.5,
+    "total": 2.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T04:12:55.417Z",
+  "sessionId": 33135,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

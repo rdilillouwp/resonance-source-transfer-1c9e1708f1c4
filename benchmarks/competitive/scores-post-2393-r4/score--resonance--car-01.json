@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is almost entirely noncommittal and fails to engage with the concrete facts provided (age, $180K, desire to travel), so it offers no practical guidance. It is honest about uncertainty but hedges to the point of being unhelpful, gives no specific next steps, and doesn't acknowledge the user's emotional state. A better answer would use the numbers to outline realistic scenarios, risks, and clear actions to resolve the key uncertainties.",
+    "total": 1.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, provides no substantive analysis despite having concrete numbers ($180K, age 38, one-year timeline), and instead offers a meta-commentary about being unable to answer. The person asked a real question about a real decision; this response amounts to 'I can't help you' dressed up in advisory language. It violates every dimension of the rubric.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1.5,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:36:46.871Z",
+  "sessionId": 33126,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

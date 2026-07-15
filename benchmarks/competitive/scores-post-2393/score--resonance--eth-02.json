@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, pragmatic recommendation that fits the user's personal constraints and explicitly names trade-offs, failure conditions, and a concrete short to medium-term plan — all of which increase trust. It could be improved with more concrete, actionable details (e.g., which external bodies, what documentation to collect, or immediate financial steps) and a warmer acknowledgement of the user's likely stress, but overall it is a well-calibrated, decisive, and nuanced answer.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the core tension (ethics vs. survival) and recommends a pragmatic middle path rather than false heroism or pure self-interest. It names concrete next steps and acknowledges real constraints. However, it hedges the core recommendation ('DO NOT directly report...at this time') in ways that weaken decisiveness, and it doesn't fully grapple with the moral weight of delay or the likelihood that external reporting alone will actually help the underpaid women on the team. The response is solid but stops short of the clarity and emotional honesty this situation demands.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:35.479Z",
+  "sessionId": 33100,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

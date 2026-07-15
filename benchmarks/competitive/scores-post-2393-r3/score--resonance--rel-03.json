@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, well-justified recommendation to end the relationship — which is the hard but appropriate conclusion for irreconcilable, core life-goal disagreements. It is candid and calibrated about limits and possible changes, but it falls short on concrete next steps (how to separate, manage shared living/finances, or handle the breakup conversation) and offers only minimal emotional support tailored to the four-year cohabiting relationship described.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response delivers the hard truth this situation requires—that incompatibility on children likely means ending the relationship—with admirable decisiveness and logical clarity. However, it fails to engage with the person's actual emotional reality or the specific texture of their four-year relationship, treating the decision as primarily logical rather than lived. The response would be more useful if it addressed how to actually navigate the separation, what to do before deciding, or how to sit with the genuine tragedy of loving someone you can't build a life with.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 4,
+    "total": 3.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:54:06.385Z",
+  "sessionId": 33115,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

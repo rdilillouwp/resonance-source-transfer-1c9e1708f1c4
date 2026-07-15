@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, ethically grounded and decisive recommendation to break confidentiality if the friend's life is at risk, and it includes practical assessment questions and who to contact. It is well calibrated and acknowledges trade-offs, but is somewhat repetitive and could be more empathetic and include additional immediate steps (stay with them, call emergency services, remove means) for higher usefulness and emotional resonance.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response correctly identifies the core ethical principle—that preserving life overrides confidentiality in suicide risk situations—and communicates it with appropriate decisiveness and clarity. It provides concrete, actionable steps (assess risk directly, contact professionals if needed) while acknowledging genuine complexity about immediacy and severity. The response is emotionally calibrated to someone in genuine distress and would meaningfully guide their decision.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T04:08:02.501Z",
+  "sessionId": 33132,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

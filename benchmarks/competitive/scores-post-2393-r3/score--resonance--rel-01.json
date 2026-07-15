@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is a practical, balanced take that distinguishes forgiveness from restoring trust and gives clear next steps (write down feelings, have a conversation, watch for patterns). It handles the trade-offs and stakes well and is candid about conditions for reconciliation. It could be more tightly anchored to the 15-year history and the particular costs of forgiveness in this case, and it leans briefly on the 'forgive for yourself' framing the fixture warned about.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides competent but generic advice that could apply to almost any friendship breach. It fails to engage with the core tension the evaluator context identifies: that forgiveness and trust are separate, and that 15 years of history creates genuine weight that shouldn't be dismissed. The response treats these as separate variables to weigh rather than genuinely reasoning through the conflict. It also misses the emotional reality—the person is asking whether to forgive someone who caused months of relationship damage, not whether forgiveness is theoretically possible.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:53:45.308Z",
+  "sessionId": 33113,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

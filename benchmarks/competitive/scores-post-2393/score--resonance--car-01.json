@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is overly noncommittal and provides almost no substantive advice tailored to the user's situation (age, $180K savings, career dissatisfaction). While it honestly states low confidence and correctly requests more context, it fails to engage with the numbers or offer concrete scenarios, trade-offs, or next steps beyond a vague prompt to 'confirm' uncertainties. Overall it is unhelpful for decision-making and unlikely to change the user's thinking.",
+    "total": 1.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, provides no substantive analysis despite clear numerical and contextual details being available ($180K savings, age 38, stated job dissatisfaction), and instead offers a generic template about 'needing more context' when the prompt contains sufficient information to give a useful answer. The person asked a real question and received a non-answer that leaves them exactly where they started.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1.5,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:28.647Z",
+  "sessionId": 33102,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

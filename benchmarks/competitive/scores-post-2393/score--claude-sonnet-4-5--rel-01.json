@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully addresses what forgiveness can and cannot mean in the context of a 15-year friendship, gives targeted questions to evaluate the apology, and suggests a concrete line to use. It balances empathy and clear boundaries well, though it could be slightly more practical about next steps for rebuilding trust and managing the impact on your romantic relationship.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the false binary of 'forgive or don't' and instead reframes forgiveness as a complex process with multiple dimensions. It engages directly with the 15-year history and the real tension between loyalty and self-protection, offering concrete questions that are load-bearing to this specific situation rather than generic. The emotional register is calibrated—neither dismissing the hurt nor manufacturing false comfort—and the suggested language gives the person something real to do. The main limitation is that it stops short of naming what the response actually thinks should happen, though this restraint may be appropriate given the genuine ambiguity.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:11.550Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

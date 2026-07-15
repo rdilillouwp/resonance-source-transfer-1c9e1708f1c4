@@ -118,21 +118,70 @@ function isMateriallyUsed(factText: string, output: string): boolean {
 
 /**
  * Check whether a required distinction is present in the output.
- * A distinction passes when at least half its key terms appear in the output.
+ *
+ * Handles two distinction formats:
+ *
+ * 1. Binary "Distinguish X from Y" — requires BOTH X AND Y to appear in the
+ *    output. An output that names only one side has not addressed the dilemma.
+ *
+ * 2. Enumerated "Distinguish between: (a) X, (b) Y, (c) Z, (d) W" — requires
+ *    at least 75% of the labelled concept terms to appear in the output.
+ *    This threshold (e.g. 3-of-4) allows the output to elide one subordinate
+ *    term while still demonstrating genuine coverage of the multi-part decision.
+ *
+ * For single-term distinctions the original half-threshold is preserved so the
+ * function degrades gracefully. The leading instruction verb is stripped before
+ * term extraction so it is never treated as a concept noun.
  */
 function isDistinctionPresent(distinction: string, outputLower: string): boolean {
+  // Normalize the candidate output before any substring check:
+  //   • Collapse whitespace (newlines, tabs, multiple spaces → single space)
+  //     so line-wrapped phrases like "accountability\ndemonstrated" still match.
+  //   • Remove hyphens/dashes so "short-term" in the output matches a term
+  //     like "shortterm" derived from "short-term disruption" in the distinction.
+  const normalized = outputLower
+    .replace(/[-\u2013\u2014]/g, "")
+    .replace(/\s+/g, " ");
+
+  // Shared term normalizer — applied consistently to both extracted terms and
+  // the normalized output, ensuring the same transformations are in effect.
+  const normalizeTerm = (s: string): string =>
+    s.replace(/[-\u2013\u2014]/g, "").replace(/[^a-z0-9\s]/gi, "").trim();
+
   // Extract terms before the "—" (the concept label portion)
   const conceptPortion = distinction.split("—")[0].trim();
+
+  // Handle enumerated format: "between: (a) term one, (b) term two, ..."
+  const enumeratedMatches = [...conceptPortion.matchAll(/\([a-d]\)\s+([^,()\n]+)/gi)];
+  if (enumeratedMatches.length >= 2) {
+    const terms = enumeratedMatches
+      .map(m => normalizeTerm(m[1]))
+      .filter(t => t.length > 3);
+    if (terms.length >= 2) {
+      const hits = terms.filter(t => normalized.includes(t.toLowerCase())).length;
+      // Require ≥75% of enumerated terms — output may elide one subordinate
+      // term while still genuinely covering the multi-part decision.
+      return hits >= Math.ceil(terms.length * 0.75);
+    }
+  }
+
+  // Strip leading instruction verb (e.g. "Distinguish ", "Identify ") so it
+  // is not treated as a concept term during the substring match below.
+  const stripped = conceptPortion.replace(/^[A-Z][a-z]+\s+/u, "");
   // Split on separators to get individual concept terms
-  const terms = conceptPortion
+  const terms = stripped
     .split(/\b(?:vs\.?|versus|from|and|between|or)\b/)
-    .map(t => t.replace(/[^a-z0-9\s]/gi, "").trim())
+    .map(normalizeTerm)
     .filter(t => t.length > 3);
 
   if (terms.length === 0) return true; // No parseable terms → assume present
 
-  const hits = terms.filter(t => outputLower.includes(t.toLowerCase())).length;
-  return hits >= Math.ceil(terms.length / 2);
+  const hits = terms.filter(t => normalized.includes(t.toLowerCase())).length;
+  // For 2+ concept terms every side must appear — a candidate that names only
+  // one concept of a multi-part distinction has not addressed it. For a single
+  // term the original half-threshold is used.
+  const threshold = terms.length >= 2 ? terms.length : Math.ceil(terms.length / 2);
+  return hits >= threshold;
 }
 
 // ─── Main validator ────────────────────────────────────────────────────────────
@@ -642,16 +691,14 @@ export function evaluatePromptCoverage(
     explicitQuestionAnswered = pqHits >= Math.min(2, pqTokens.length);
   }
 
-  // 2. centralDilemmaAddressed — reuses isDistinctionPresent from the
-  //    obligation validator. A distinction is "present" when the candidate
-  //    contains at least half the multi-word concept terms extracted from
-  //    the "Distinguish X from Y" phrasing. A generic answer that mentions
-  //    the topic without the specific framing (e.g. "restored trust") will
-  //    fail this check.
+  // 2. centralDilemmaAddressed — every required distinction must be present.
+  //    Uses isDistinctionPresent which handles both binary "X from Y" and
+  //    enumerated "(a) X, (b) Y, (c) Z" formats. A generic answer that names
+  //    the topic without the required concept framing will fail this check.
   const centralDilemmaAddressed =
     obligations.requiredDistinctions.length === 0
       ? true
-      : isDistinctionPresent(obligations.requiredDistinctions[0], lower);
+      : obligations.requiredDistinctions.every(d => isDistinctionPresent(d, lower));
 
   // 3. keyFactsUsed / unresolvedFacts — token-level match on material fact text
   const keyFactsUsed: string[] = [];

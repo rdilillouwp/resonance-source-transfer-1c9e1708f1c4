@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This answer is empathetic, well-calibrated, and gives concrete, situation-specific steps (questions to ask, repair behaviors, scripts, and options). It decisively recommends conditional forgiveness tied to accountability and outlines what that accountability looks like, which fits the fixture's emphasis on costs and meaning. It could have dug a bit deeper into the psychological meaning of forgiveness and the long-term trade-offs for a 15-year relationship, but overall it is practical, nuanced, and trustworthy.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: that the question isn't whether to forgive but what forgiveness means and costs. It avoids platitudes, distinguishes forgiveness from reconciliation, and makes impact-over-intent clear without being preachy. The framework (key distinctions, questions, what repair looks like, paths forward) is tailored to this specific breach and 15-year history, with a concrete script that would actually help someone navigate the conversation. The response is decisive about what sincere repair requires while appropriately leaving the final choice to the person.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:22.201Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

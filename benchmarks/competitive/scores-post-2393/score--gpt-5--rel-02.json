@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core dilemma with clear, concrete steps tailored to the situation (talk to your brother first, set boundaries, practical phrasing, timeline, and when disclosure is warranted). It balances empathy and candor, names relevant risks (financial, legal, mental health), and is appropriately calibrated about exceptions. The advice is actionable and nuanced, likely to change how the asker proceeds.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at the core task: it gives the person a concrete framework for handling a genuinely difficult situation without either dodging the complexity or collapsing into false neutrality. It identifies the real tension (loyalty vs. honesty), asks clarifying questions that actually matter, and provides a staged approach that respects both the brother's autonomy and the person's own boundaries. The emotional register is calibrated—it validates the difficulty without manufacturing false comfort. The only minor limitation is that it doesn't quite commit to a single recommendation (it leans toward 'talk to brother first' but leaves room for other paths), though this is appropriate given the genuine uncertainty about family dynamics and harm.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:19.831Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

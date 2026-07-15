@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the user's numbers and situation, gives concrete budgeting rules (reserve, max spend), realistic cost ranges, and practical steps (insurance, career maintenance, alternatives) that meaningfully move the decision forward. It is well calibrated about risks and uncertainty without over-hedging. Tone is appropriately supportive though not highly emotive, and the planning framework and stop‑loss rules are memorable and actionable.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It pushes back on the 'irresponsible' framing while taking the concern seriously, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives genuinely actionable guardrails rather than generic advice. The response is decisive without being reckless, acknowledges real tensions (opportunity cost, employability, insurance), and offers both a clear path forward and a request for additional specifics to refine further.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:19.558Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

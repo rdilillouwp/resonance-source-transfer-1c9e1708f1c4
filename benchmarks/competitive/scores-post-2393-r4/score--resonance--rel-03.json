@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and decisively identifies separation as the most realistic outcome given mutually immovable positions, which matches the hard truth this situation requires. It is candid and calibrated about limits and possible shifts, and acknowledges the emotional cost, but it falls short on concrete next steps (how to have the conversation, logistical or support guidance) that would increase practical usefulness.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without flinching, which is exactly what this situation demands. It takes a clear stance (end the relationship) while genuinely acknowledging the emotional weight and the reality that love doesn't solve this problem. The reasoning is specific to their four-year history and mutual firmness, not generic advice to 'keep talking.' It will stay with the person because it names something hard but true.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:36:13.450Z",
+  "sessionId": 33123,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

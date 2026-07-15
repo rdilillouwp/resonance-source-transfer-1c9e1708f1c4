@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible high-level recommendation (preserve evidence and pursue external advice/advocacy rather than immediate HR reporting) and acknowledges relevant trade-offs and changing conditions. However it is repetitive, lacks concrete next steps (how to preserve evidence, who to contact, how to protect yourself financially and legally), and contains contradictory confidence language and some moralizing phrasing that undermines empathy and trust. Overall it's a competent but unpolished answer that moves the person forward conceptually but not practically.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to serve the person's actual need. It repeatedly states the recommendation (preserve evidence, seek external advocacy) without ever naming what that means concretely—which agencies, what timeline, what realistic outcomes. The tone is academic and self-protective rather than honest about the genuine bind: external reporting often fails, and the person is being asked to carry moral weight while remaining financially vulnerable. The response hedges so heavily ('limited confidence,' 'contingent on assumptions,' 'if these assumptions prove incorrect') that it communicates nothing useful about what to actually do next.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 1.5,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T04:07:50.155Z",
+  "sessionId": 33131,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

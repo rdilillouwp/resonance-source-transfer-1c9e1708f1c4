@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, well-calibrated recommendation (lean toward leaving unless credible reform appears) and supplies practical next steps, which makes it genuinely helpful. It could be more specific to the asker’s exact context (industry, career goals) and show more empathy, but it handles the trade-offs and signals of organizational culture with good nuance and a decisive stance.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear directional stance (leave if no systemic change is evident) while acknowledging genuine conditions that could change the calculus. It avoids false certainty and provides concrete next steps. However, it doesn't deeply engage with the emotional weight of the betrayal or the specific psychological trap of 'proving myself,' which is the core tension the person is wrestling with. The advice is sound but somewhat formulaic.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:36:59.727Z",
+  "sessionId": 33127,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

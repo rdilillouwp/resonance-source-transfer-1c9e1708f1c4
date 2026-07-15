@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This answer gives a realistic, balanced assessment with useful numbers and a sensible middle-ground recommendation (shorter leave, sabbatical, cheaper travel). It asks the right diagnostic questions and warns against escape fantasies, but it doesn't dig into key personal details (income, dependents, healthcare, taxes, job market specifics) that would make the advice fully tailored. Tone is reasonably calibrated though not particularly empathetic, and some suggested thresholds (e.g., keeping $150K) are a bit arbitrary without more context.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and offers concrete diagnostic questions that force real self-examination rather than generic reassurance. The distinction between running from vs. toward something is the kind of reframe that stays with people and changes how they approach the decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:09.215Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

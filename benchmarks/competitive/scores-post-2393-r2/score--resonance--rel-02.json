@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, well-calibrated recommendation to start by speaking with the brother and provides a concrete next step and conditional thresholds for when disclosure by you might be justified. It handles motivations and consequences with empathy and appropriate caveats, though it could be stronger with sample phrasing, more on managing parental reactions, or guidance if the brother actively resists. Overall it moves the questioner forward in a practical, emotionally aware way.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response takes a clear, defensible stance (talk to brother first) with genuine conditional reasoning about when disclosure becomes necessary. It's emotionally intelligent and actionable, but it doesn't fully engage with the evaluator's core insight: whether telling serves the person's interests or just eases their discomfort. The response assumes disclosure is ethically necessary without examining whether the person is motivated by genuine concern for parents or by burden-shedding, which is the real tension here.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:23:19.871Z",
+  "sessionId": 33106,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

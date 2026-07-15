@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is almost entirely non-substantive: it refuses to engage the clear numeric facts and lived trade-offs in the prompt and offers only generic hedging. It provides no practical analysis of the $180K, age, obligations, or how a year of travel would affect options, so it neither helps nor guides the user. A useful reply would have asked a few targeted follow-ups and sketched concrete scenarios and thresholds for proceeding.",
+    "total": 1
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, provides no substantive analysis despite clear numbers and context being provided ($180K savings, age 38, job dissatisfaction, one-year timeline), and instead retreats into meta-commentary about needing more information. The person gave specific details; the response treats them as insufficient without explaining what's actually missing. It offers no direction, no framework, no reframe—only procedural hedging that leaves the person exactly where they started.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T04:08:15.443Z",
+  "sessionId": 33133,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the key decision (stay vs leave) with a clear, justified stance and a practical framework tied to the asker’s situation (four years, strong reviews). It gives concrete questions, timelines, scripts, and red flags while acknowledging ambiguity, bias risk, and emotional impact — all of which make it both credible and highly actionable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person faces—whether to stay and prove themselves or leave—by reframing the decision as contingent on specific, observable signals rather than leaving it open-ended. It provides concrete, load-bearing actions (the debrief questions, the two-track plan, the 90-day checkpoint) that are only possible because the response understands the specific dynamics of being passed over despite merit. The emotional register is calibrated: it validates the hurt without false comfort, then immediately pivots to agency and leverage. The response takes a clear directional stance ('if you get vagueness, don't spend another cycle proving what you've already proven') while acknowledging genuine complexity about organizational politics, bias, and the real possibility that staying could work if conditions are met.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:24.696Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, defensible recommendation (delay formal reporting while preparing contingencies) that fits the worker's sole-earner/no-emergency-fund constraint and lists practical next steps (evidence gathering, legal advice, anonymous/external reporting, job search). It is candid about trade-offs and when the recommendation would change, which strengthens its credibility. Weaknesses: it lacks empathic language and more concrete, step-by-step tactics (specific legal resources, savings targets, safe ways to collect evidence) and includes a slightly contradictory admonition about complicity that could confuse the reader.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to deliver genuine help on a values-vs-survival dilemma. It opens with a strong claim ('delay formal reporting') but then immediately undermines itself by stating 'concealment converts an institutional failure into personal complicity' — which contradicts the recommendation and creates confusion rather than clarity. The response is repetitive, verbose, and lacks the specificity needed to actually guide this person's decision. It offers generic contingencies (build savings, find new job) without engaging the real tension: whether delay is ethically defensible, what timeline matters, or how to think about complicity. The emotional register is clinical and detached from the genuine moral weight of the situation.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 2.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:54:20.250Z",
+  "sessionId": 33116,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

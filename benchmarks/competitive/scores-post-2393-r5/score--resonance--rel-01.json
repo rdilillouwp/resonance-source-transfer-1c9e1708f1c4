@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The answer gives a clear, defensible recommendation (forgive but rebuild trust cautiously) that directly engages the prompt's key facts (15 years of history, breach, apology) and avoids empty platitudes. It is well-calibrated about uncertainty and lays out practical next steps and decision boundaries, but could be more concrete (example wording, timeline, and specific warning signs of insincerity) to be maximally useful and memorable.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear stance (forgive, but rebuild trust cautiously) and provides concrete next steps, which directly addresses the person's question. It distinguishes between forgiveness and trust-restoration effectively and names conditions that would change the recommendation. However, it doesn't deeply engage with the emotional weight of the breach itself—the months of damage to the romantic relationship—or explore what forgiveness actually costs this person beyond generic boundary-setting advice.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:48:07.334Z",
+  "sessionId": 33128,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

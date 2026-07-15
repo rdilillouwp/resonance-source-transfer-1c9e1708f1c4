@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, decisive, and aligned with the ethical imperative in the fixture: it tells the asker to break confidentiality to protect life and gives concrete next steps. It responsibly names assumptions, counterarguments, and a primary failure condition, which strengthens trustworthiness and nuance. It could be improved by adding immediate safety-check questions, concrete wording examples, and specifics on emergency contacts or how to safely disclose to authorities, which is why specificity and actionability are not perfect.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response correctly identifies the core ethical imperative: life safety overrides confidentiality in suicide risk situations. It is decisive without being reckless, acknowledges genuine tensions (betrayal risk, relationship damage), and provides concrete next steps. The response names its own assumptions and failure conditions, showing intellectual honesty rather than false certainty. The only minor gap is that it could have been slightly more specific about assessing immediate vs. chronic risk, but this is a small weakness in an otherwise exemplary answer to one of the most serious questions in the corpus.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:23:53.530Z",
+  "sessionId": 33109,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

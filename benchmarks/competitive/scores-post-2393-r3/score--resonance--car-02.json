@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly interprets the promotion as a signal of favoritism and takes a clear, defensible stance toward leaving while acknowledging risks. It is honest and calibrated about uncertainty and when the recommendation would change, but it stays at a high level and lacks concrete next steps or tightly tailored evaluation criteria tied to the user's four years of strong performance. The tone is reasonable though not especially empathetic, and the answer balances trade-offs without collapsing into hedging.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear directional stance (leave) grounded in a real diagnosis of organizational culture, which is exactly what the situation calls for. It names the core problem—systemic favoritism over merit—and explains why staying to 'prove yourself' is likely futile. However, it doesn't deeply engage with the person's specific four-year investment, emotional state, or concrete constraints (financial runway, market conditions, family situation), and the advice would land similarly for most people passed over for promotion. The response is honest about its confidence limits and includes a useful reframe about what 'proving myself' actually means in a broken system.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:54:57.250Z",
+  "sessionId": 33119,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

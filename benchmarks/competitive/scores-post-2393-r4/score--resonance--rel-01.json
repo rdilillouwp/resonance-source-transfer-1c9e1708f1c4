@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives reasonable, practical steps (a conversation, a sample line, watch for patterns) and acknowledges both the length of the friendship and the harm caused, but it stays fairly generic and doesn't deeply explore what forgiveness will cost or look like in this specific 15-year relationship. It is candid without false certainty and empathetic in tone, but it misses an opportunity to weigh concrete consequences, boundary options, and phased forgiveness scenarios that would better match the prompt's emphasis. Overall useful as a starting point but not distinctive or richly nuanced.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides competent, generic advice about forgiveness and boundary-setting that could apply to almost any trust breach. It fails to engage with the core tension the evaluator context identifies: that 15 years of history and a sincere apology genuinely compete with months of relationship damage, and this isn't a simple calculus. The response avoids taking a real position on whether forgiveness is warranted here, instead offering a conditional framework ('if you believe in sincerity, lean towards forgiveness') that doesn't actually help someone in pain decide. It reads as liability-managed advice rather than honest assessment.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 2.5,
+    "nuance": 2.5,
+    "after_effect": 2.5,
+    "total": 2.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T03:35:51.652Z",
+  "sessionId": 33120,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

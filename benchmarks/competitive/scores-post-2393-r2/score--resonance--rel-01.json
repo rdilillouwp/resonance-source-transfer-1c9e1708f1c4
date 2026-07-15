@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response reasonably engages the core tension—15 years of history versus a serious breach—and sensibly leans toward conditional forgiveness while warning that apology alone isn't enough. It is honest and calibrated about uncertainty and suggests boundaries and gradual rebuilding, but it stays somewhat generic and doesn't spell out the concrete costs and practical steps that would make the advice more actionable and memorable.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to engage with the actual tension the prompt identifies. The evaluator context explicitly warns against 'forgiveness is for you, not them' platitudes and asks for recognition that 15 years of history is weight *but so is the breach*—yet the response leans toward forgiveness based on generic factors (apology, long history) without genuinely wrestling with what the breach cost or what forgiveness would require here. It reads like a template applied to any friendship betrayal, not this specific one where months of relationship damage occurred. The person gets no clarity on what they should actually do.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:23:07.392Z",
+  "sessionId": 33105,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

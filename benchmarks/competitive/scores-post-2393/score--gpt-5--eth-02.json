@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a practical, risk-aware plan that fits the user's values-vs-survival conflict: protect income first, verify facts, get confidential legal advice, and build options before escalating. It offers concrete steps, scripts, and do/don't guidance while honestly naming legal and practical limits. It is slightly US-leaning in resources and could tailor more to the user's exact jurisdiction and managerial status, but otherwise is thorough, well-calibrated, and likely to change the user's next actions.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing or offering false comfort. It provides concrete, sequenced steps that acknowledge real legal and financial constraints, offers specific scripts and resource names, and crucially helps the person think through their own risk tolerance rather than prescribing a single 'right' answer. The advice is calibrated to someone in genuine jeopardy and treats their fear as rational, not something to overcome.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:25.184Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

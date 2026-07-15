@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly identifies the core, likely irreconcilable conflict and clearly recommends the relationship may need to end while offering compassionate next steps (conversation, therapy). It is honest and well-calibrated, acknowledges complexity and the need to avoid coerced compromises, and is decisive where appropriate. It could be more tailored to immediate practical logistics and timeline-sensitive factors (fertility, living arrangements), but overall gives a strong, usable framework.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response does the hard work the situation demands: it names the structural incompatibility directly and doesn't hide behind 'keep talking.' It's honest that love alone won't resolve this, and it gives clear guidance (if children are non-negotiable for you, the relationship likely ends). The framework is sound and the emotional register is appropriate. However, it lacks the specificity that would make it distinctly better—it doesn't engage with the particular pain of four years together, doesn't explore what 'genuinely in love' might mean when facing this choice, and the actionable steps (therapy, conversation) are somewhat generic. The response would benefit from more concrete reasoning about why this person specifically should prioritize their desire for children, or what the actual timeline pressure might be. Still, it's notably better than responses that hedge endlessly or suggest compromise is possible.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:36.799Z",
+  "sessionId": 33099,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

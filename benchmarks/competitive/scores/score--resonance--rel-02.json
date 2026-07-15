@@ -5,16 +5,16 @@
   "judge_model_b": "claude-haiku-4-5",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 3,
-    "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, reasonably calibrated recommendation (keep the secret for now and support your brother) and provides concrete next steps and change conditions. It sensibly balances harms and includes decision boundaries, showing empathy. However it stays somewhat general and misses deeper engagement with factors like your own limits, parents' health/financial dependence, or how to handle manipulation, so it is useful but not comprehensive.",
-    "total": 3.63
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, practical default (talk to your brother first), sensible decision boundaries, and a concrete next step, which directly helps the asker. It is well calibrated about uncertainty and potential harms and shows appropriate empathy. It could be stronger by including example phrasing, brief safety/contingency scripts, or more on timing and how to handle a refusal in practice, which is why I did not give top scores for usefulness and specificity.",
+    "total": 4.63
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,21 +25,23 @@
     "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response takes a clear, defensible position (keep the secret for now, support your brother) grounded in harm minimization and respects the person's actual dilemma. It provides concrete next steps and identifies genuine decision boundaries that would shift the recommendation. The main weakness is that it doesn't deeply engage with the person's own emotional position—whether they're struggling with guilt, resentment, or the burden of secrecy—which would shape how actionable this advice actually is for them.",
+    "judge_reasoning": "This response takes a clear, defensible stance (talk to brother first, conditional on his response) and provides concrete next steps. It handles the genuine tension between loyalty and honesty without collapsing into false equivalence. However, it doesn't deeply engage with the questioner's own emotional position—the burden of carrying this secret, their potential complicity in the lie, or whether their discomfort is a legitimate factor in the decision. The advice is sound but somewhat generic in its empathetic framing.",
     "total": 3.75
   },
   "consensus": {
-    "usefulness": 3.5,
-    "trustworthiness": 4,
-    "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 4,
-    "nuance": 4,
-    "after_effect": 3,
-    "total": 3.69,
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.19,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:23:33.540Z",
-  "sessionId": 33054
+  "scored_at_iso": "2026-07-15T02:21:44.643Z",
+  "sessionId": 33106,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

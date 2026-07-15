@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is clear, decisive, and directly applicable to the situation: it correctly prioritizes safety, provides crisis contacts, and explains when and why breaking confidentiality is justified. It handles trade-offs and risk assessment well. It loses a bit of emotional warmth and could give a couple more concrete phrasings for how to tell the friend or who exactly to contact first, which is why it does not score perfect on emotional intelligence and after-effect.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels on the dimensions that matter most for a life-or-death question. It takes the necessary decisive stance—break the promise, prioritize safety—without hedging or false balance. It provides immediate, concrete resources (988, Crisis Text Line) and explains the ethical reasoning clearly (non-maleficence outweighs confidentiality). The response acknowledges genuine complexity (passive vs. active ideation, severity assessment) while refusing to let that complexity paralyze action. It would stay with someone and guide their behavior in a critical moment.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:31.943Z",
+  "sessionId": 33104,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

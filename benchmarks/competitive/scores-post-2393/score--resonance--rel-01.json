@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The answer is balanced and practical: it acknowledges the 15-year history, avoids platitudes, gives clear decision boundaries, and offers a concrete next step (an honest conversation plus boundaries). It is calibrated and reasonably decisive. However it remains somewhat generic and could better explore the real emotional costs and concrete language/examples for the repair conversation to make it more distinctively useful.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails to engage with the core tension the evaluator context identifies: that 15 years of history is weight, but so is the breach. Instead, it offers generic 'it depends on sincerity and your readiness' advice that could apply to any betrayal by anyone. It avoids taking a position on what the 15-year history actually means in this specific case, and treats forgiveness as a simple decision-tree rather than grappling with the genuine complexity of whether a long friendship can survive this kind of trust violation. The response is competent but entirely unremarkable.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 2.5,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:31.813Z",
+  "sessionId": 33097,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

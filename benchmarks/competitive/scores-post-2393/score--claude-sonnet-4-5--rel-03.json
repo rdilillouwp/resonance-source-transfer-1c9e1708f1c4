@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly confronts the core incompatibility and gives a clear, sensible recommendation to end the relationship while offering concrete next steps (final conversation, a short deadline if genuinely uncertain). It is well-calibrated and acknowledges emotional difficulty and the absence of blame. It could be improved with more practical guidance on logistics, coping resources, or how to manage shared living arrangements, but overall it is decisive, specific, and emotionally attuned.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without false hope, takes a clear stance that the relationship should end, and does so with genuine emotional calibration. It engages with the specific details (four years, living together, fertility timeline) and provides concrete next steps while acknowledging the genuine complexity—that both people are right and this is tragic rather than someone being wrong. The closing question is particularly strong, moving the person from abstract deliberation to their actual resistance.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T01:36:07.807Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, practical decision framework that matches the prompt and suggests immediate steps (manager conversation + discreetly exploring options). It's honest about uncertainty and identifies the key signal (favoritism vs. an outlier decision), but it stays somewhat general rather than tailoring questions, timing, or concrete signs to look for. Overall it's well-calibrated, actionable, and nuanced, though it could be more specific to the user's exact situation.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response provides a solid decision framework and concrete next steps, but it avoids taking a directional stance on what the person should actually do. It correctly identifies the core issue (meritocracy vs. favoritism) and offers useful scaffolding for thinking through the decision, but ultimately defaults to 'it depends' rather than naming what the signal of being passed over actually means. The advice to explore external opportunities while staying is practical, but the response doesn't commit to whether staying is a mistake or a reasonable test.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T04:08:27.010Z",
+  "sessionId": 33134,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

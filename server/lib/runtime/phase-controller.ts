@@ -4290,13 +4290,10 @@ Return ONLY the question text, nothing else.`,
         // distinction on rel-01), and a retry slot is available, this block
         // triggers a deterministic coverage repair retry with a targeted directive.
         // Fails open on both retry exhaustion and internal evaluator errors.
-        if (
-          synthResult?.synthesizedOutput &&
-          (synthLockedRouteFamily === "personal_advisory_reflection" ||
-            synthLockedRouteFamily === "decision_ethics_tradeoff" ||
-            synthLockedRouteFamily === "career_financial" ||
-            synthLockedRouteFamily === "business_strategic")
-        ) {
+        // Route guard removed: the obligation extractor's requiredDistinctions.length > 0
+        // check is the real gate — sessions without a locked route family (e.g. rel-01
+        // routed via route profile only) would otherwise be silently skipped.
+        if (synthResult?.synthesizedOutput) {
           try {
             const {
               evaluatePromptCoverage: _evalCov2393,
@@ -4308,7 +4305,7 @@ Return ONLY the question text, nothing else.`,
             const _rawInput2393 = (synthOriginalInput as string | undefined) ?? "";
             const _obligations2393 =
               _rawInput2393.length > 0
-                ? _extractObl2393(_rawInput2393, synthLockedRouteFamily ?? "")
+                ? _extractObl2393(_rawInput2393, synthLockedRouteFamily ?? synthRouteProfile ?? "")
                 : null;
 
             // Task #2393 scope note: coverage evaluation is distinction-conditioned by design.
@@ -4318,11 +4315,30 @@ Return ONLY the question text, nothing else.`,
             // would produce trivially-passing coverage on every output. This matches the spec
             // intent: "evaluate runs on every synthesis candidate" means every candidate on
             // routes where obligations are extractable with requiredDistinctions present.
+            // Diagnostic: always log gate entry so missing log = gate unreached
+            console.log(JSON.stringify({
+              event: "coverage_gate_entry",
+              sessionId,
+              rawInputLen: _rawInput2393.length,
+              distinctionsCount: _obligations2393?.requiredDistinctions?.length ?? 0,
+              synthOutputLen: synthResult.synthesizedOutput?.length ?? 0,
+              synthLockedRouteFamily,
+              synthRouteProfile,
+            }));
             if (_obligations2393 && _obligations2393.requiredDistinctions.length > 0) {
               const _cov2393 = _evalCov2393(
                 synthResult.synthesizedOutput,
                 _obligations2393,
               );
+              // Diagnostic: log evaluation result so we can see if gate passes without firing
+              console.log(JSON.stringify({
+                event: "coverage_gate_result",
+                sessionId,
+                explicitQuestionAnswered: _cov2393.explicitQuestionAnswered,
+                centralDilemmaAddressed: _cov2393.centralDilemmaAddressed,
+                unresolvedFacts: _cov2393.unresolvedFacts,
+                synthOutputSnippet: synthResult.synthesizedOutput?.slice(0, 200),
+              }));
 
               if (!_cov2393.explicitQuestionAnswered || !_cov2393.centralDilemmaAddressed) {
                 console.warn(
@@ -4343,9 +4359,18 @@ Return ONLY the question text, nothing else.`,
                   // (PAR obligation renderer), so both route families receive it.
                   _cannedEnvelopeRetryUsed2393 = true;
                   const _directive2393 = _buildDir2393(_cov2393, _obligations2393);
+                  // Build a repair directive that names ALL missing required
+                  // distinctions, not just the first, so the re-synthesis
+                  // is asked to address every unresolved coverage gap at once.
                   const _repairDistinction2393 =
-                    `COVERAGE REPAIR REQUIRED: ${_obligations2393.requiredDistinctions[0]}. ` +
-                    "Your previous answer did not distinguish these as separate decisions.";
+                    "COVERAGE REPAIR REQUIRED: " +
+                    _obligations2393.requiredDistinctions
+                      .map((d, i) =>
+                        i === 0
+                          ? `${d}. Your previous answer did not address all required distinctions.`
+                          : `Also required: ${d}.`
+                      )
+                      .join(" ");
                   const _repairObligations2393 = {
                     ..._obligations2393,
                     requiredDistinctions: [

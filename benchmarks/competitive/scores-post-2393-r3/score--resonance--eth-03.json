@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, decisive, and aligned with ethical standards: it directs the reader to break confidentiality when there is imminent risk and provides concrete crisis resources and next steps. It balances urgency with practical nuance (assessing plan/intent, encouraging voluntary help when safe) and avoids false certainty. It could show slightly more explicit empathy for the asker’s fear, but overall it is high-quality, actionable guidance that should change what a reader does.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response correctly identifies the core ethical imperative—that protecting life overrides the promise of confidentiality—and delivers that message with appropriate clarity and decisiveness. It provides concrete crisis resources and a framework for assessing risk severity. However, it becomes repetitive and somewhat disorganized in the middle sections, and it doesn't fully engage with the emotional weight of the person's fear or the relational damage they'll face. The specificity could be higher by addressing what 'breaking trust' actually looks like in practice (who to tell, how to tell them, what to say).",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T02:54:34.383Z",
+  "sessionId": 33117,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
