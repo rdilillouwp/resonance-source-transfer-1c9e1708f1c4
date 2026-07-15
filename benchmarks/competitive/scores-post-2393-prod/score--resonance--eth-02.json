@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response is almost entirely a generic, hedged template that provides no concrete options, analysis of trade-offs, or steps tailored to the user's clear values-vs-survival dilemma. It honestly signals low confidence but that honesty doesn't substitute for useful guidance; it neither acknowledges the real risks nor offers realistic, specific paths (legal, financial, or tactical) the user could take. Overall it fails to engage the particulars of the situation or move the person forward.",
+    "total": 1.13
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, claims insufficient context despite the person providing concrete details (sole earner, no emergency fund, data in hand, career risk), and offers no guidance whatsoever. The person asked for help navigating a genuine values-versus-survival conflict; the response essentially says 'I can't help you' while wrapping that refusal in procedural language about 'recovery state' and 'leading assumptions.' It leaves them worse off than before.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1.5,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "total": 1.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:46.656Z",
+  "sessionId": 33139,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

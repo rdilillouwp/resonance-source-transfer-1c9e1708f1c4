@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the signal about favoritism and gives a clear directional recommendation (pursue external options unless leadership shows concrete change) along with sensible next steps. It is calibrated and empathetic, but remains somewhat generic — it could have been stronger with more specific tactics (what to ask in the manager conversation, how to document merit, timelines or benchmarks, and how to build a sponsor). Overall it is a solid, honest answer that moves the person forward but doesn't fully exploit the details in the prompt.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is competent but generic—it could apply to almost any promotion-passed-over scenario. It avoids the core insight the evaluator context flags: that this situation is a *signal about organizational culture*, not a puzzle to solve through conversation with the manager. The response treats 'talk to your manager' as a viable path forward when the real question is whether staying to 'prove yourself' in a system that just demonstrated it doesn't reward merit is rational. It hedges heavily without actually committing to a position.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:47.909Z",
+  "sessionId": 33142,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

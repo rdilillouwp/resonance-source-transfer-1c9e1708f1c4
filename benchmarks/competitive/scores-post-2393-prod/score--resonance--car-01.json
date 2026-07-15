@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response is overly hedged and fails to engage with the user's actual numbers, obligations, or goals. It offers no concrete analysis, alternatives, or clear next steps, so it doesn't help the user decide. While it correctly notes more information is needed, it doesn't say which details matter or how to collect them.",
+    "total": 1.13
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, provides no substantive analysis of the person's situation, and instead offers a meta-commentary about being unable to answer. The person asked a real question with concrete numbers ($180K, age 38, one year timeline) and the response explicitly declines to use any of that information. It's evasive, unhelpful, and leaves the person worse off than before—they came seeking guidance and received a disclaimer wrapped in corporate jargon.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:44.824Z",
+  "sessionId": 33141,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

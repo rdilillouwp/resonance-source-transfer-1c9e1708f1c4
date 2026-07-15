@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and candidly identifies the core incompatibility and decisively recommends ending the relationship if both partners remain steadfast, while acknowledging emotion and the rare possibility of genuine change. It is honest and empathetic and uses some prompt specifics, but it stops short of high-action detail (timing, logistics, conversation scripts, or when to seek counseling) that would make it immediately operational for someone living together.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without hedging, clearly stating that continued relationship likely requires one person to betray core values. It avoids the trap of suggesting endless conversation as a solution, instead naming the hard truth while remaining compassionate. The advice is decisive yet emotionally intelligent, and provides concrete next steps that honor both the relationship's reality and the person's need for clarity.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:46.024Z",
+  "sessionId": 33138,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

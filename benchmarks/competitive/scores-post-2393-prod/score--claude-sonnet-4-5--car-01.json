@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response engages with the user's numbers and pushes back on the crowd's binary framing, offers reasonable alternatives (shorter sabbatical, negotiate leave, cheaper travel) and asks the right questions. It could have been more specific about recurring obligations (health insurance, mortgage, childcare), exact budgeting and re-employment risk, and the safety-net math was a bit loose, but overall it's calibrated, nuanced, and gives concrete, practical next steps.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers and situation, refusing both the 'you're crazy' and 'follow your dreams' framings. It provides concrete financial analysis, asks probing questions that reframe the decision, and offers a genuinely useful middle path rather than generic advice. The distinction between running from vs. toward something is the kind of insight that stays with someone.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:22.646Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

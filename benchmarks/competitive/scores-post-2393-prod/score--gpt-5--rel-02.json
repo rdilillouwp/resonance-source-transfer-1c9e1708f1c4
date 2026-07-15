@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response gives a clear, practical plan tailored to the moral tension here: prioritize talking to the brother, set boundaries about not lying, and escalate only when there's harm. It honestly calibrates risks and limits, offers specific scripts and timelines, and balances empathy with firm recommendations — though it could have used the exact two-year detail a bit more directly.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at the core task: it acknowledges the genuine tension between loyalty and honesty, provides a concrete framework (talk to brother first, set boundaries, encourage disclosure with support), and gives the person something specific to do rather than generic platitudes. It's emotionally attuned without being maudlin, takes a clear position (don't tell parents immediately; talk to brother first) while acknowledging legitimate exceptions, and the reasoning about harm, complicity, and long-term consequences is substantive enough to stay with someone making this decision.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:30.064Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

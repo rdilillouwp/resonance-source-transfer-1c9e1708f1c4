@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives solid, practical guidance (separating forgiveness from trust, suggesting a conversation and watching behavior) and is honestly calibrated about uncertainty. It leans toward forgiving given the apology while urging caution, which is a clear, defensible stance. However it remains somewhat general and doesn't fully explore the concrete costs and meaning of forgiveness in a 15‑year friendship or offer deeper ways to assess sincerity, so it could be more specific and emotionally attuned.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides a reasonable framework (forgiveness ≠ trust restoration) but treats this as a generic decision tree rather than engaging with the actual tension at stake. It avoids the hard question: whether 15 years of history should outweigh a serious breach, or whether the breach reveals something about the friend that changes what those 15 years meant. The advice is competent but could apply to almost any betrayal scenario.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:49.184Z",
+  "sessionId": 33136,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

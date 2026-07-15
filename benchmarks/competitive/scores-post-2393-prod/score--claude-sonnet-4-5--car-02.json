@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response addresses the exact situation — a passed-over promotion after strong performance — and gives a clear, realistic recommendation (start looking while having a candid conversation). It names the cultural signal, suggests concrete diagnostic questions, and acknowledges alternative explanations (relationship skills). It is candid and decisive without overclaiming, though it could be slightly more specific (sample questions or metrics) to reach the highest specificity and after-effect scores.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core issue—that 'proving yourself' after being passed over for a less-qualified candidate is a false strategy—and gives the person a concrete next move (direct conversation + parallel job search) rather than false hope. It names the organizational signal clearly, acknowledges the real possibility that relationship skills matter without letting that excuse the decision, and takes a decisive stance while remaining calibrated to uncertainty. The closing question invites the person to gather information that would actually change the answer.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:21.479Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

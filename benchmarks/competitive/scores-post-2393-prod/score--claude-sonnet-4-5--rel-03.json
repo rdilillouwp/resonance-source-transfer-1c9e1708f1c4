@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is direct, candid, and tailored to the situation (four years, cohabiting, fertility timeline) and correctly identifies the structural incompatibility. It gives clear next steps (a final conversation, a possible deadline, and an explicit recommendation to end the relationship) while acknowledging the emotional difficulty and that neither party is to blame. It could be slightly more actionable about practical follow-up (logistics, support resources, or counseling if desired), which is why usefulness and after-effect are strong but not perfect.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the structural incompatibility without hedging toward false hope, names the specific harms of delay, and gives the person concrete next steps while acknowledging the genuine pain of losing someone you love. It takes a clear stance—end the relationship—while respecting both partners' positions, and the closing question invites real self-examination rather than false comfort.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:22.188Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

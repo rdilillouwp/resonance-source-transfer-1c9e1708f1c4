@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives a pragmatic, balanced plan that acknowledges the person's financial vulnerability and lists concrete steps (documenting, building runway, external reporting routes). It errs toward caution in places and offers reasonable mid-path tactics, but it glosses over some legal and procedural nuances and could provide more tailored risk analysis and additional options (e.g., consulting an employment lawyer, collective action, anonymization strategies). Overall it's helpful and empathetic, but not deeply authoritative or memorable.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at giving the person concrete, tailored options and acknowledges the real tension between ethics and survival without moralizing. It names specific agencies, protective steps, and middle paths. The main weakness is decisiveness—it presents options without helping the person think through which fits their actual risk tolerance, leaving the hardest choice unmade. The response is honest about retaliation risks while noting legal protections, and the closing question invites the person to clarify their own timeline, which is smart but slightly defers the harder work of helping them decide.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:22.225Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

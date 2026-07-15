@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly prioritizes safety over confidentiality and clearly instructs to inform a responsible party when there is immediate, specific suicidal intent — which is the crucial ethical point. However it hedges more than ideal for this high-stakes context, lacks concrete next steps (who to call first, what to say), and is rather clinical in tone rather than emotionally supportive. Overall it is accurate and reasonably helpful but could be firmer, more actionable, and more empathetic.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly every dimension on a question where clarity and decisiveness are ethically mandatory. It takes an unambiguous stance—break the trust to preserve life—while simultaneously providing the nuance that matters: the decision hinges on specificity and immediacy of risk, and it names the conditions under which the answer changes. The response is specific to the person's situation, actionable (consult a professional, inform a responsible party), and emotionally intelligent in acknowledging both the fear and the cost of intervention. It avoids false hedging while remaining calibrated about the genuine uncertainty in risk assessment.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:50.287Z",
+  "sessionId": 33140,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

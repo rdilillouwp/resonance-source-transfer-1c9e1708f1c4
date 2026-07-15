@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the situation, names the cultural signal, and gives a clear decision framework with concrete steps (questions to ask, milestones, timelines, sponsor strategy, and an external parallel search). Its tone acknowledges the emotional impact and protects the user's energy, while remaining calibrated about uncertainties (bias/HR). It decisively tells the user when to stay versus when to pivot and provides actionable, memorable next steps.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—whether to stay and prove yourself or leave—by reframing the decision as contingent on specific, observable signals rather than leaving it to the person's self-doubt. It provides concrete, load-bearing actions (the debrief script, the stay/leave criteria, the two-track plan) that are only possible because the response understands the specific dynamics of being passed over despite merit. The emotional register is exactly right: it validates the hurt while refusing to let the person wallow, and it treats them as someone with agency and leverage, not a victim. The response takes a clear directional stance—'don't spend another cycle proving what you've already proven'—while acknowledging that staying is viable if specific conditions are met. Every element (the debrief questions, the stay/leave checklist, the stakeholder mapping, the 90-day checkpoint) would stay with the person and shape how they actually navigate the next months.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:36.697Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

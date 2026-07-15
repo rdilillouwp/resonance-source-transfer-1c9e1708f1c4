@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the user's survival vs values conflict with concrete, prioritized steps that match their sole-earner, no-cushion situation. It balances legal and practical advice, gives specific actions (data checks, legal consult, discreet job-search, scripts) and names real risks and deadlines without false certainty. The tone is empathetic and pragmatic, and the recommended sequence (stabilize finances, then pursue safer internal or legal routes) is a clear, defensible position.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It names concrete options with real costs, provides jurisdiction-specific legal guidance, and gives the person actual leverage-building strategies (job search, emergency fund, internal channels) before forcing a binary choice. The scripts, resource links, and risk-management framework are load-bearing and specific to this situation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:38.439Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

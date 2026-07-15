@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the core incompatibility, clearly explains realistic options, and gives concrete next steps (decision timeline, counseling, logistics, medical consult). It is candid without being callous, acknowledges complexity (fertility, alternative parenting forms) and warns against common traps. It could have referenced the asker’s exact timeline (four years) more explicitly, but overall it is decisive, empathetic, and practically useful.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly every dimension. It directly names the structural incompatibility without hedging toward false hope, takes a clear stance that one of two paths must be chosen, and provides concrete questions and action steps tailored to this specific dilemma. The emotional register is calibrated—acknowledging grief without false comfort—and the reasoning holds genuine nuance by exploring what each choice actually means rather than listing pros/cons mechanically. The only minor gap is that it could have engaged more deeply with the person's specific timeline or age (which affects urgency), but this is a small limitation in an otherwise exemplary response.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:33.876Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives a clear, practical recommendation (encourage your brother to tell the parents) and explains why, while noting when that advice should change. It is empathetic and actionable, but not highly tailored — it lacks concrete wording, timing strategies, or deeper assessment of parental personalities/cultural context. Overall it is a sensible, balanced answer though not richly specific.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response takes a clear, defensible position (talk to brother first, escalate only if he refuses) that directly addresses the core tension between loyalty and honesty. It provides concrete next steps and acknowledges the decision boundary where the recommendation would shift. The main limitation is that it doesn't deeply engage with whether the person's own discomfort at carrying the secret should factor into the decision, or whether there are scenarios where immediate parental disclosure serves the family better than giving the brother indefinite veto power.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T06:29:40.972Z",
+  "sessionId": 33137,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
