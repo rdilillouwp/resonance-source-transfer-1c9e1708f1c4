@@ -201,3 +201,12 @@ export function isPhaseMandatoryPreSynthesis(phaseId: string): boolean {
   if (!entry) return true; // fail-closed: unknown = mandatory
   return entry.criticality === "mandatory_pre_synthesis";
 }
+
+/**
+ * Returns true when the phase ID has a registered cost record.
+ * Used by computeRouteCostEstimate to identify unresolved phase IDs without
+ * triggering the unknown-phase console.error from getPhaseExecutionCost.
+ */
+export function isKnownPhase(phaseId: string): boolean {
+  return PHASE_COST_REGISTRY[phaseId] !== undefined;
+}

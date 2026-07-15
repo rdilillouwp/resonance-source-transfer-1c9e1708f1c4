@@ -547,6 +547,13 @@ export interface SessionExecutionPlan {
    * Lets DG consumers check the flag without re-reading the env.
    */
   budgetPolicy?: { featureEnabled: boolean } | null;
+  /**
+   * Task #2396 — Phase IDs that were present in the route but absent from the
+   * cost registry at seal time.  Each was counted as mandatory_pre_synthesis
+   * (fail-closed).  Non-empty means the plan has unresolved cost entries;
+   * a `phase_cost_missing` audit event is emitted at the plan-seal site.
+   */
+  phasesCostUnresolved?: readonly string[];
 }
 
 // ── Task #2396 — Execution budget & rescue types ─────────────────────────────
@@ -576,6 +583,12 @@ export interface ExecutionCostEstimate {
   projectedTotalModelCalls: number;
   /** Projected total wall-clock time including optional phases and retries. */
   projectedTotalTimeMs: number;
+  /**
+   * Phase IDs present in the route but absent from the cost registry.
+   * Each was counted as mandatory_pre_synthesis with 1 call (fail-closed).
+   * Callers should emit `phase_cost_missing` audit events when non-empty.
+   */
+  unknownPhaseIds?: readonly string[];
 }
 
 /** The resolved execution budget stored in the sealed plan. */

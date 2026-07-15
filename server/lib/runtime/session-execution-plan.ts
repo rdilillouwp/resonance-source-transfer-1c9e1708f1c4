@@ -24,8 +24,9 @@ import type {
   QuantitativeGroundingPlan,
   ExecutionCostEstimate,
   ExecutionBudgetAllocation,
+  PhaseBudgetDispatchDecision,
 } from "./types";
-import { getPhaseExecutionCost } from "./phase-cost-registry";
+import { getPhaseExecutionCost, isPhaseMandatoryPreSynthesis, isKnownPhase } from "./phase-cost-registry";
 
 // ── Task #2396 — Budget constants ────────────────────────────────────────────
 
@@ -113,8 +114,14 @@ const _DEFAULT_QG_PLAN: QuantitativeGroundingPlan = Object.freeze({
 export function computeRouteCostEstimate(route: readonly string[]): ExecutionCostEstimate {
   let mandatoryModelCalls = 0;
   let optionalModelCalls = 0;
+  const unknownPhaseIds: string[] = [];
 
   for (const phaseId of route) {
+    // Check registry membership separately so we can record unknown phase IDs
+    // without re-triggering the console.error from getPhaseExecutionCost.
+    if (!isKnownPhase(phaseId)) {
+      unknownPhaseIds.push(phaseId);
+    }
     const cost = getPhaseExecutionCost(phaseId);
     if (cost.criticality === "mandatory_pre_synthesis") {
       mandatoryModelCalls += cost.expectedFreshModelCalls;
@@ -153,6 +160,7 @@ export function computeRouteCostEstimate(route: readonly string[]): ExecutionCos
     minimumRequiredTimeMs,
     projectedTotalModelCalls,
     projectedTotalTimeMs,
+    unknownPhaseIds: unknownPhaseIds.length > 0 ? Object.freeze([...unknownPhaseIds]) as readonly string[] : undefined,
   };
 }
 
@@ -193,6 +201,144 @@ export function deriveAllocatedBudget(
     protectedRepairCallsReserved: estimate.protectedRepairModelCalls,
     source: raisedForFeasibility ? "plan_feasibility_floor" : source,
     raisedForFeasibility,
+  };
+}
+
+// ── Task #2396 — Runtime enforcement helpers ─────────────────────────────────
+
+/**
+ * Evaluate whether the DG loop should dispatch the next phase, skip it, or
+ * halt — based on the current budget ledger state and the resolved plan budget.
+ *
+ * Replaces the legacy `_isDecisionSessionForBudget` / `governor_budget_exempt_decision`
+ * exemption pattern with a typed, auditable decision.  The compatibility_mode
+ * action preserves the legacy decision-session behaviour for sessions where the
+ * feasibility invariant was NOT active (flag OFF or route already feasible).
+ *
+ * @pure — no side effects; callers emit audit events using the returned reason.
+ */
+export function evaluatePhaseBudgetDispatch(params: {
+  callsConsumed: number;
+  elapsedMs: number;
+  planAllocation: ExecutionBudgetAllocation | null | undefined;
+  preferredBudget: { maxCalls: number; maxTimeMs: number };
+  isDecisionSession: boolean;
+  currentPhaseIsOptional?: boolean;
+}): PhaseBudgetDispatchDecision {
+  const {
+    callsConsumed,
+    elapsedMs,
+    planAllocation,
+    preferredBudget,
+    isDecisionSession,
+    currentPhaseIsOptional,
+  } = params;
+
+  const raisedForFeasibility = planAllocation?.raisedForFeasibility === true;
+  const resolvedMaxCalls = (raisedForFeasibility && planAllocation)
+    ? planAllocation.maxCalls
+    : preferredBudget.maxCalls;
+  const resolvedMaxTimeMs = (raisedForFeasibility && planAllocation)
+    ? Math.max(planAllocation.maxTimeMs, preferredBudget.maxTimeMs)
+    : preferredBudget.maxTimeMs;
+  const synthesisCallsReserved = planAllocation?.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE;
+
+  const callsRemaining = resolvedMaxCalls - callsConsumed;
+  const timeExceeded = elapsedMs > resolvedMaxTimeMs;
+  const callsExceeded = callsRemaining <= 0;
+
+  // Budget not yet exhausted — check whether to skip an optional phase.
+  if (!callsExceeded && !timeExceeded) {
+    if (currentPhaseIsOptional && callsRemaining <= synthesisCallsReserved) {
+      return {
+        action: "skip_optional",
+        reason: `Only ${callsRemaining} calls remain; protecting ${synthesisCallsReserved} for synthesis`,
+        callReason: `callsRemaining=${callsRemaining} <= synthesisReserved=${synthesisCallsReserved}`,
+      };
+    }
+    return {
+      action: "proceed",
+      reason: `${callsRemaining} of ${resolvedMaxCalls} calls remaining (elapsed=${elapsedMs}ms / ${resolvedMaxTimeMs}ms)`,
+    };
+  }
+
+  // Synthesis reserve exhausted (consumed more than the full ceiling + reserve).
+  if (callsConsumed >= resolvedMaxCalls + synthesisCallsReserved) {
+    return {
+      action: "halt_synthesis_reserve_exhausted",
+      reason: `Budget of ${resolvedMaxCalls} calls fully exhausted including synthesis reserve; consumed=${callsConsumed}`,
+    };
+  }
+
+  // Plan feasibility raise was active: terminate unconditionally — all mandatory
+  // work was accommodated in the raised budget; exceeding it means we are done.
+  if (raisedForFeasibility) {
+    return {
+      action: "halt_mandatory_budget_exhausted",
+      reason: callsExceeded
+        ? `Plan-raised budget of ${resolvedMaxCalls} calls exhausted (consumed=${callsConsumed}); mandatory phase work complete`
+        : `Time budget of ${resolvedMaxTimeMs}ms exceeded (elapsed=${elapsedMs}ms); terminating`,
+    };
+  }
+
+  // Non-decision session with preferred budget exceeded: terminate.
+  if (!isDecisionSession) {
+    return {
+      action: "halt_mandatory_budget_exhausted",
+      reason: `Preferred budget of ${resolvedMaxCalls} calls exceeded (consumed=${callsConsumed}); non-decision session`,
+    };
+  }
+
+  // Decision session with no feasibility raise: compatibility mode — preserve
+  // the legacy decision-delivery guarantee when the flag was OFF or unnecessary.
+  return {
+    action: "compatibility_mode",
+    reason: `Decision session budget exceeded (consumed=${callsConsumed}/${resolvedMaxCalls}) but feasibility invariant not active; preserving legacy decision-delivery guarantee`,
+  };
+}
+
+/**
+ * Evaluate whether a proposed route adaptation is feasible given the current
+ * budget ledger state.
+ *
+ * When the feasibility invariant is active (`raisedForFeasibility=true`), route
+ * adaptations that add mandatory phases may push the route past the synthesis
+ * reserve boundary.  This function guards those mutations.
+ *
+ * Optional-only additions are always allowed (they can be shed if budget runs out).
+ *
+ * @pure — no side effects; callers emit audit events using the returned reason.
+ */
+export function evaluateRouteAdaptationFeasibility(params: {
+  callsConsumed: number;
+  resolvedMaxCalls: number;
+  synthesisCallsReserved: number;
+  addedPhaseIds: readonly string[];
+}): { feasible: boolean; reason: string; callsRequiredByAddedPhases: number } {
+  const { callsConsumed, resolvedMaxCalls, synthesisCallsReserved, addedPhaseIds } = params;
+  const nonSynthesisCallsRemaining = Math.max(0, resolvedMaxCalls - callsConsumed - synthesisCallsReserved);
+
+  let callsRequiredByAddedPhases = 0;
+  for (const phaseId of addedPhaseIds) {
+    if (isPhaseMandatoryPreSynthesis(phaseId)) {
+      const cost = getPhaseExecutionCost(phaseId);
+      callsRequiredByAddedPhases += cost.expectedFreshModelCalls;
+    }
+    // Optional phases are not counted: they can be shed when budget tightens.
+  }
+
+  if (callsRequiredByAddedPhases > nonSynthesisCallsRemaining) {
+    return {
+      feasible: false,
+      reason: `Adaptation adds ${callsRequiredByAddedPhases} mandatory calls but only ${nonSynthesisCallsRemaining} non-synthesis calls remain (consumed=${callsConsumed}/${resolvedMaxCalls}, synthesisReserved=${synthesisCallsReserved})`,
+      callsRequiredByAddedPhases,
+    };
+  }
+
+  return {
+    feasible: true,
+    reason: `Adaptation adds ${callsRequiredByAddedPhases} mandatory calls; ${nonSynthesisCallsRemaining} non-synthesis calls remain`,
+    callsRequiredByAddedPhases,
   };
 }
 
@@ -263,6 +409,13 @@ export function buildAndSealExecutionPlan(args: {
     );
   }
 
+  // Track phase IDs that were not found in the cost registry (fail-closed defaults applied).
+  // Non-empty triggers a phase_cost_missing audit event at the plan-seal site.
+  const phasesCostUnresolved: readonly string[] | undefined =
+    (costEstimate?.unknownPhaseIds && costEstimate.unknownPhaseIds.length > 0)
+      ? costEstimate.unknownPhaseIds
+      : undefined;
+
   const partial: Omit<SessionExecutionPlan, "planHash"> = {
     planId: randomUUID(),
     schemaVersion: 1,
@@ -282,6 +435,7 @@ export function buildAndSealExecutionPlan(args: {
     costEstimate: costEstimate,
     budgetAllocation: budgetAllocation,
     budgetPolicy: budgetPolicy,
+    phasesCostUnresolved,
   };
 
   const plan: SessionExecutionPlan = Object.freeze({

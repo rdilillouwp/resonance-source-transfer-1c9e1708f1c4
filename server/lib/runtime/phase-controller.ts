@@ -25,6 +25,7 @@ import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisory
 // pure; importing it does not pull in any server-only deps.
 import { validateSynthesisCandidate, isFatalCandidateContractFailure } from "../../../shared/synthesis-failure";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
+import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { authorizeAnswerDiscard } from "../../../shared/truth-integrity";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
@@ -1479,6 +1480,37 @@ export async function finalizeSession(
             finalizePassedPhaseCount > 0,
             _phaseGateSalvageFns,
           );
+          // Task #2396 — Evaluate generic rescue eligibility before delegating to
+          // recoverDecisionUnderUncertainty.  The evaluator is pure; it does not
+          // emit any audit event on its own — the caller owns the event here.
+          const _pgSynthOutput = preFinalizeSession?.synthesizedOutput ?? null;
+          const _phaseGateRescueEval = evaluateGenericRescueEligibility({
+            sessionId: preFinalizeSession?.id ?? 0,
+            routeFamily: (_finalizeAdaptive.lockedRouteFamily as string | null) ?? null,
+            triggerSource: "phase_gate",
+            evidence: {
+              synthesisAttempted: finalizePassedPhaseCount > 0,
+              synthesisOutput: _pgSynthOutput,
+              hasSubstantiveCandidate:
+                typeof _pgSynthOutput === "string" && _pgSynthOutput.length >= 800,
+              hasRepairableCandidate: false,
+              hasVerifiedPhaseOutput: finalizePassedPhaseCount > 0,
+              hasQGEArtifact: false,
+              safetyBlocked: safetyBlockedAtGate,
+              protectedSynthesisCapacityRemaining: true,
+              repairCapacityPolicy: "opportunistic",
+            },
+          });
+          if (preFinalizeSession?.id) {
+            logSessionEvent(preFinalizeSession.id, "generic_rescue_evaluated", {
+              eligible: _phaseGateRescueEval.eligible,
+              nextAction: _phaseGateRescueEval.nextAction,
+              reason: _phaseGateRescueEval.reason,
+              gate: "phase_gate",
+            }).catch((e: unknown) =>
+              console.warn(`[PHASE-GATE] generic_rescue_evaluated audit failed:`, e instanceof Error ? e.message : String(e))
+            );
+          }
           const outcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
             decisionShape: shape,

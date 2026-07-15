@@ -156,6 +156,11 @@ import {
   type GovernorTier,
   type EscalationEvent,
 } from "./lib/runtime/execution-governor";
+import {
+  evaluatePhaseBudgetDispatch,
+  evaluateRouteAdaptationFeasibility,
+  SYNTHESIS_CALL_RESERVE,
+} from "./lib/runtime/session-execution-plan";
 import { generateCertificate } from "./lib/certificate-generator";
 import { generateProofCertificate } from "./lib/runtime/certificate-generator";
 import { generateDecisionCertificate, verifyCertificateIntegrity, renderCertificateHtml, renderCertificateHtmlPublic } from "./lib/runtime/decision-certificate-generator";
@@ -826,6 +831,17 @@ async function runSequentialLoop(
   let governorTier: GovernorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
   let governorLoopStartMs = Date.now();
   let governorModelCallCount = 0;
+  // Task #2396 — Per-session budget ledger: tracks calls/time consumed during
+  // the DG loop so evaluatePhaseBudgetDispatch() has a live view of utilization.
+  const _budgetLedger = {
+    sessionId,
+    providerCallsUsed: 0,
+    elapsedTimeMs: 0,
+    phaseCallsUsed: {} as Record<string, number>,
+    synthesisCallsUsed: 0,
+    repairCallsUsed: 0,
+    ledgerStartMs: governorLoopStartMs,
+  };
   const governorEscalationEvents: EscalationEvent[] = [];
   let governorRetries = 0;
   let governorValidationFailures = 0;
@@ -1686,6 +1702,12 @@ async function runSequentialLoop(
 
       const callsUsed = phaseResult.governorSkipped ? 0 : (phaseResult.modelCallsConsumed ?? 1);
       governorModelCallCount += callsUsed;
+      // Task #2396 — Update ledger so evaluatePhaseBudgetDispatch sees current utilization.
+      if (currentPhaseId && callsUsed > 0) {
+        _budgetLedger.phaseCallsUsed[currentPhaseId] = (_budgetLedger.phaseCallsUsed[currentPhaseId] ?? 0) + callsUsed;
+      }
+      _budgetLedger.providerCallsUsed = governorModelCallCount;
+      _budgetLedger.elapsedTimeMs = Date.now() - _budgetLedger.ledgerStartMs;
 
       if (phaseResult.success && currentPhaseId) {
         completedPhaseIds.add(currentPhaseId);
@@ -1766,40 +1788,74 @@ async function runSequentialLoop(
       // lockedRouteFamily as the authority source) actually drives enforcement — not a
       // parallel checkBudgetExceeded call that would re-read stale routeProfile.
       const budgetCheck = checkBudgetExceededWithResolvedBudget(_dgResolvedBudget, governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, _dgIsExpressRoute, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length });
-      if (budgetCheck.exceeded) {
-        // Task #2396: When the feasibility invariant raised the budget (raisedForFeasibility=true),
-        // budget enforcement is always active — the plan already accommodated all mandatory phases
-        // so an exceeded budget means all mandatory work is complete.
-        // For decision sessions where the plan budget was NOT raised (rare legacy path where the
-        // feature flag is OFF), preserve the prior "decision session exempt" behavior to avoid
-        // breaking existing decision-route output delivery guarantees.
-        const _isDecisionSessionForBudget = !!budgetLoopAI.isDecisionSession;
-        const _shouldTerminate = _raisedForFeasibility || !_isDecisionSessionForBudget;
-        if (_shouldTerminate) {
-          console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.${_raisedForFeasibility ? " (plan feasibility budget enforced)" : ""}`);
+      // Task #2396 — Replace ad-hoc _shouldTerminate / governor_budget_exempt_decision
+      // exemption with the typed evaluatePhaseBudgetDispatch() decision.
+      {
+        const _dispatchDecision = evaluatePhaseBudgetDispatch({
+          callsConsumed: _budgetLedger.providerCallsUsed,
+          elapsedMs: _budgetLedger.elapsedTimeMs,
+          planAllocation: _dgPlanAllocation,
+          preferredBudget: _dgPreferredBudget,
+          isDecisionSession: !!budgetLoopAI.isDecisionSession,
+          currentPhaseIsOptional: currentPhaseId
+            ? !routePhases.includes(currentPhaseId)
+            : undefined,
+        });
+        if (
+          _dispatchDecision.action === "halt_mandatory_budget_exhausted" ||
+          _dispatchDecision.action === "halt_synthesis_reserve_exhausted"
+        ) {
+          console.log(
+            `[GOVERNOR] Session ${sessionId}: ${_dispatchDecision.action} — ${_dispatchDecision.reason}`,
+          );
           await storage.createAuditLog({
             sessionId,
             action: "governor_budget_exceeded",
             details: {
               tier: governorTier,
               callCount: governorModelCallCount,
-              elapsedMs: Date.now() - governorLoopStartMs,
-              reason: budgetCheck.reason,
+              elapsedMs: _budgetLedger.elapsedTimeMs,
+              reason: _dispatchDecision.reason,
               phaseIndex: i,
-              action: "execution_terminated",
+              dispatchAction: _dispatchDecision.action,
               raisedForFeasibility: _raisedForFeasibility,
               resolvedMaxCalls: _dgResolvedBudget.maxCalls,
             },
           });
           break;
-        } else {
-          console.log(`[GOVERNOR] Session ${sessionId}: Budget exceeded but decision session exempt (feasibility flag OFF) — continuing to ensure decision output.`);
+        } else if (_dispatchDecision.action === "skip_optional") {
+          console.log(
+            `[GOVERNOR] Session ${sessionId}: skipping optional phase — ${_dispatchDecision.reason}`,
+          );
+          await storage.createAuditLog({
+            sessionId,
+            action: "governor_budget_skip_optional",
+            details: {
+              phaseId: currentPhaseId,
+              phaseIndex: i,
+              reason: _dispatchDecision.reason,
+              callReason: _dispatchDecision.callReason,
+            },
+          });
+          continue;
+        } else if (_dispatchDecision.action === "compatibility_mode") {
+          console.log(
+            `[GOVERNOR] Session ${sessionId}: compatibility_mode — ${_dispatchDecision.reason}`,
+          );
           await storage.createAuditLog({
             sessionId,
             action: "governor_budget_exempt_decision",
-            details: { tier: governorTier, callCount: governorModelCallCount, reason: budgetCheck.reason, phaseIndex: i, featureEnabled: _raisedForFeasibility },
+            details: {
+              tier: governorTier,
+              callCount: governorModelCallCount,
+              reason: _dispatchDecision.reason,
+              phaseIndex: i,
+              featureEnabled: _raisedForFeasibility,
+            },
           });
+          // compatibility_mode: fall through — legacy decision-session behaviour.
         }
+        // "proceed" falls through with no action.
       }
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
@@ -1856,6 +1912,38 @@ async function runSequentialLoop(
         }
         if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
           if (govAdapt.approved && govAdapt.newRoute) {
+            // Task #2396 — Guard route adaptation when the feasibility invariant is active.
+            // When raisedForFeasibility=true the plan budget already accommodated all mandatory
+            // phases; adding more mandatory phases would violate the invariant.
+            let _seqAdaptFeasible = true;
+            if (_raisedForFeasibility && govAdapt.adaptation.added.length > 0 && _dgPlanAllocation) {
+              const _adaptFeasibility = evaluateRouteAdaptationFeasibility({
+                callsConsumed: _budgetLedger.providerCallsUsed,
+                resolvedMaxCalls: _dgPlanAllocation.maxCalls,
+                synthesisCallsReserved: _dgPlanAllocation.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE,
+                addedPhaseIds: govAdapt.adaptation.added,
+              });
+              _seqAdaptFeasible = _adaptFeasibility.feasible;
+              if (!_adaptFeasibility.feasible) {
+                console.warn(
+                  `[GOVERNOR] Session ${sessionId}: route_adaptation_rejected_for_feasibility — ${_adaptFeasibility.reason}`,
+                );
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "route_adaptation_rejected_for_feasibility",
+                  details: {
+                    addedPhaseIds: govAdapt.adaptation.added,
+                    reason: _adaptFeasibility.reason,
+                    callsRequiredByAddedPhases: _adaptFeasibility.callsRequiredByAddedPhases,
+                    callsConsumed: _budgetLedger.providerCallsUsed,
+                    resolvedMaxCalls: _dgPlanAllocation.maxCalls,
+                  },
+                });
+              }
+            }
+            if (!_seqAdaptFeasible) {
+              // Infeasible adaptation: skip route mutation and DB update — route stays as-is.
+            } else {
             routePhases = govAdapt.newRoute;
             // Task #1915 — trace mid-run escalation when phases were added (sequential path)
             if (govAdapt.midRunEscalation?.fired) {
@@ -1991,6 +2079,7 @@ async function runSequentialLoop(
                 }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for recovery_skipped_already_attempted:`, e instanceof Error ? e.message : String(e)));
               }
             }
+            } // end _seqAdaptFeasible else block
           } else {
             console.log(`[GOVERNOR] Session ${sessionId}: Route adaptation REJECTED — ${govAdapt.reason}`);
             await storage.createAuditLog({
@@ -15360,6 +15449,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           await storage.updateSessionAdaptiveIntelligence(session.id, {
             executionPlan: _executionPlan as unknown as Record<string, unknown>,
           });
+          // Task #2396 — Emit phase_cost_missing audit event when the cost registry could not
+          // resolve every phase in the route.  Non-fatal: unknown phases were counted as
+          // mandatory_pre_synthesis (fail-closed) so the budget estimate is conservative.
+          const _phasesCostUnresolved = (_executionPlan as { phasesCostUnresolved?: readonly string[] } | null)?.phasesCostUnresolved;
+          if (_phasesCostUnresolved && _phasesCostUnresolved.length > 0) {
+            logSessionEvent(session.id, "phase_cost_missing", {
+              phaseIds: _phasesCostUnresolved,
+              count: _phasesCostUnresolved.length,
+              note: "unknown phases counted as mandatory_pre_synthesis (fail-closed); budget estimate is conservative",
+            }).catch((e: unknown) =>
+              console.warn(`[ROUTE-AUDIT] phase_cost_missing audit write failed for session ${session.id}:`, e instanceof Error ? e.message : String(e))
+            );
+          }
         } catch (_epErr: unknown) {
           console.warn(
             `[ROUTE-AUDIT] Session ${session.id}: execution plan build failed (non-fatal):`,

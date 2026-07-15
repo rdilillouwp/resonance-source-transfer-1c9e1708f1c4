@@ -13,28 +13,46 @@ description: How to correctly update the answer-discard-sites.json baseline when
 
 3. **Python round-trip preserves encoding if you use `ensure_ascii=True`.** The default is True, so existing `\u2014` sequences stay as `\u2014`. This is correct.
 
-## The right procedure for drift updates
+## The right procedure for drift updates — frozenset-keyed batch remap
+
+When multiple entries across multiple files all drift simultaneously (e.g., phase-controller.ts + routes.ts both have insertions in the same task), use frozenset keys:
 
 ```python
-import json, copy
+import json
 
-with open('tests/unit/audits/answer-discard-sites.json', 'r') as f:
-    data = json.loads(f.read())
+with open('tests/unit/audits/answer-discard-sites.json') as f:
+    data = json.load(f)
 
+# Build remaps keyed by (file, frozenset(old_lines)) → new_lines
+pc_remap = {
+    frozenset([OLD_LINE_1]):                [NEW_LINE_1],
+    frozenset([OLD_A, OLD_B, OLD_C, OLD_D, OLD_E]): [NEW_A, NEW_B, NEW_C, NEW_D, NEW_E],
+    # ... one entry per JSON object with unique lines set
+}
+rt_remap = {
+    frozenset([OLD_X, OLD_Y]): [NEW_X, NEW_Y],
+    # ...
+}
+
+suffix = ' (Task #XXXX: line drift applied; re-verified context unchanged.)'
 for entry in data:
-    if entry.get('file') == TARGET_FILE:
-        if OLD_LINE in entry.get('lines', []):
-            entry = copy.deepcopy(entry)
-            entry['lines'] = [NEW_LINE]
-            entry['justification'] += ' (Task #XXXX: line drifted OLD->NEW; re-verified.)'
-        # Remove spurious duplicate:
-        if NEW_LINE in entry.get('lines', []) and 'wrong-classification' in entry.get('classification',''):
-            continue  # skip = delete
+    f = entry.get('file', '')
+    old_lines = frozenset(entry.get('lines', []))
+    if f == 'server/lib/runtime/phase-controller.ts' and old_lines in pc_remap:
+        entry['lines'] = pc_remap[old_lines]
+        entry['justification'] = entry['justification'].rstrip() + suffix
+    elif f == 'server/routes.ts' and old_lines in rt_remap:
+        entry['lines'] = rt_remap[old_lines]
+        entry['justification'] = entry['justification'].rstrip() + suffix
 
 with open('tests/unit/audits/answer-discard-sites.json', 'w') as f:
-    json.dump(data, f, indent=2, ensure_ascii=True)
+    json.dump(data, f, indent=2, ensure_ascii=False)
     f.write('\n')
 ```
+
+**Why frozenset keys:** entries with multi-element `lines` arrays (e.g., `[5401, 6022, 6021, 7163, 7162]`) can't be matched by a single integer. frozenset correctly identifies each unique entry regardless of list ordering or length.
+
+**Read the correct new line numbers from the test error output directly** — the "unreviewed" list prints the exact current line numbers. Cross-check 2–3 pairs against source to confirm shift arithmetic before bulk-applying.
 
 ## Why two separate test failures are possible
 
