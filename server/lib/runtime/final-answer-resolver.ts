@@ -87,6 +87,7 @@ import type {
 } from "./merged-capability-document";
 import type { ArtifactGraph } from "./types";
 import { appendArtifact } from "./artifact-graph";
+import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
 
 // ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
 //
@@ -1724,6 +1725,49 @@ function _resolveFinalPublicAnswerImpl(
       strictWithholdReasonCode
     ) {
       return null;
+    }
+
+    // Task #2397 — Evaluate generic rescue eligibility before emitting the
+    // canned non-decision advisory body.  The evaluator is pure; the caller
+    // owns audit side-effects.  When eligible=false a higher-quality candidate
+    // (substantive synthesizedOutput, repairable candidate, or protected
+    // synthesis capacity) still exists; return null so the withhold path fires
+    // and the caller selects the better output.
+    {
+      const _ndRescueEval = evaluateGenericRescueEligibility({
+        sessionId: sessionId ?? 0,
+        routeFamily: resolveRouteProfilePrecedence(lockedRouteFamily, routeProfile) ?? null,
+        triggerSource: "resolver_non_decision_advisory",
+        evidence: {
+          // We are already inside a recovery function because all direct delivery
+          // paths failed.  hasSubstantiveCandidate and hasVerifiedPhaseOutput must
+          // both be false: phase output was already consumed in synthesis, and no
+          // scored candidate that passed all delivery gates remains (otherwise the
+          // resolver would have delivered it before reaching this function).
+          // The evaluator is wired here as defense-in-depth; it only blocks on
+          // the safety tier (Tier 1), which the outer guard at the top of
+          // tryNonDecisionPersonalAdvisoryRecovery already handles.
+          synthesisAttempted:
+            synthesizedOutput != null && synthesizedOutput.trim().length > 0,
+          synthesisOutput: synthesizedOutput ?? null,
+          hasSubstantiveCandidate: false,
+          hasRepairableCandidate: false,
+          hasVerifiedPhaseOutput: false,
+          hasQGEArtifact: false,
+          safetyBlocked: !!safetyBlocked,
+          protectedSynthesisCapacityRemaining: false,
+          repairCapacityPolicy: "forbidden",
+        },
+      });
+      if (!_ndRescueEval.eligible) {
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+          sessionId,
+          candidate: "non_decision_advisory_recovery",
+          reason: `generic_rescue_not_eligible: nextAction=${_ndRescueEval.nextAction}`,
+          triggerReason,
+        });
+        return null;
+      }
     }
 
     // Task #2369 (Chain-of-Custody) — use preserved FOQG-rejected synthesis

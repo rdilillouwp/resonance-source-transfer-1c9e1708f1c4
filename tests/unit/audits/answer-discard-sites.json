@@ -110,11 +110,11 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5433,
-      6054,
-      6053,
-      7195,
-      7194
+      5474,
+      6095,
+      6094,
+      7236,
+      7235
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -123,7 +123,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6090
+      6131
     ],
     "authority": "ADES public-decision hard-fail enforcement \u2014 wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -132,7 +132,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      2166
+      2207
     ],
     "authority": "phase-gate-hard-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when FAILED_PHASE_GATE fires",
     "classification": "canonical-contract-routed",
@@ -141,7 +141,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      3095
+      3136
     ],
     "authority": "synthesis-artifact-gate-withhold \u2014 sets finalPublicAnswer to the canned PLAIN_LANGUAGE_WITHHOLD_MESSAGE when the synthesis-artifact validity gate withholds",
     "classification": "canonical-contract-routed",
@@ -159,7 +159,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      5580
+      5621
     ],
     "authority": "emergency synthesis-contract floor guard \u2014 local type-guard for the pre-existing synthesizedOutput value",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -274,7 +274,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9075
+      9116
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -284,7 +284,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9179
+      9220
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -294,7 +294,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9201
+      9242
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -303,7 +303,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9238
+      9279
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -429,11 +429,65 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9544,
-      9543
+      9585,
+      9584
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
     "justification": "Task #2358 preflight check. standardOutput: null and protocolOutput: null are fields in the _withheldOutcome TerminalOutcome object constructed when DG budget is permanently insufficient for the route (BudgetInfrastructureFailure). The session is terminated BEFORE any phase executes, so no synthesized output or protocol output ever existed \u2014 these are honest-absence fields in a terminal outcome constructor, not a discard of a previously-computed candidate answer. (Task #2369: lines drifted 8682/8683->8687/8688 due to +5-line FOQG IIFE insertion; re-verified against current source.) (Task #2376: lines drifted [8689, 8690]->[8696, 8697] due to executionPlan param insertions; re-verified against current source.) (Task #2378 emotional context baseline: line drift applied \u2014 FAS+86 after line 4073, PC+32 after line 3841; re-verified context unchanged.) (Task #2384 artifact graph: PC+1 at import, PC+4 at outer-var, PC+5 at synth-capture, PC+15 at held-artifact, PC+13 at foqg-rejected; re-verified against current source.) (Task #2389: line drift applied due to rescue-prohibition + canned-retry insertions; re-verified against current source.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: renderer moved into FAS; PC block -23 lines, FAS import +1 line. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field+1 qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. Task #2393 coverage gate: +185-line insertion at 4284; re-verified against current source. Task #2393 QGE+comment: +69 additional shift; re-verified against current source; +9 correction to exact shift. (Task #2396: line drift applied due to budget-feasibility enforcement layer insertions; re-verified context unchanged.)"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      1950
+    ],
+    "authority": "buildSubstantiveSynthContractFailureWithhold()",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "synthesizedOutput length computation inside buildSubstantiveSynthContractFailureWithhold \u2014 a withhold helper, not a direct answer discard of a primary candidate. This function is invoked only after substantiveSynthCandidateContractVerdict() has positively established a fatal contract failure. The authorizeAnswerDiscard contract is attributed at the resolver-level withhold gate."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      1970
+    ],
+    "authority": "buildSubstantiveSynthContractFailureWithhold()",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE assignment in buildSubstantiveSynthContractFailureWithhold \u2014 a strict-coded withhold builder, not a discard of a primary candidate. Invoked only when the substantive-synth candidate-contract pre-check determines a fatal contract failure. authorizeAnswerDiscard contract attributed at the caller level."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      2155
+    ],
+    "authority": "hard-gate withhold helper",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE in a hard-gate withhold path inside the resolver (e.g. structurallyIncoherent, strictWithholdReasonCode). No primary candidate was discarded at this site \u2014 the withhold gate fires before any candidate is evaluated. authorizeAnswerDiscard is not applicable to pre-candidate withhold paths."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      2763
+    ],
+    "authority": "substantive-synth contract-failure pre-check block",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "synthesizedOutput extraction expression in the substantive-synth contract-failure pre-check block \u2014 not itself a discard site. The discard or delivery decision is made by buildSubstantiveSynthContractFailureWithhold (already reviewed) or tryAdvisoryRecovery. This line only prepares input for those downstream calls."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      2981
+    ],
+    "authority": "end-of-resolver strict-coded withhold",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE in the end-of-resolver terminal withhold construction \u2014 all candidates have been exhausted at this point. This is a terminal withhold, not a discard of a specific candidate. authorizeAnswerDiscard is not applicable to terminal withholds after full candidate exhaustion."
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "lines": [
+      3058
+    ],
+    "authority": "attachTerminalAssessment() fail-closed invariant enforcer",
+    "classification": "not-applicable (pure resolver function, already attributed)",
+    "justification": "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE in attachTerminalAssessment \u2014 a fail-closed invariant enforcer that rewrites a contradictory resolver result to a strict-coded withhold envelope. This is not a discard of a primary candidate; it fires only when a resolver exit invariant violation is detected."
   }
 ]

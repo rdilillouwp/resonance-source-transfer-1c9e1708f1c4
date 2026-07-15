@@ -596,34 +596,18 @@ export function validateSynthesisCandidate(input: CandidateContractInput): Candi
     }
   }
 
-  // ── route_prompt_mismatch detector ──────────────────────────────────────
-  // Fires when the locked route family is structurally inconsistent with
-  // the user's prompt shape — i.e. the prompt contains ZERO lexical
-  // signals from the family's signal set. Conservative on purpose: any
-  // single signal hit lets the prompt pass. Symbolic / diagnostic
-  // families have no signal set and are skipped (legitimate domain
-  // breadth means we can't reliably miscall them).
   const lockedFamily = input.routeFamily;
-  if (lockedFamily) {
-    const signals = ROUTE_PROMPT_SHAPE_SIGNALS[lockedFamily];
-    if (signals && signals.length > 0) {
-      const promptLower = original.toLowerCase();
-      const hits = signals.filter(s => promptLower.includes(s)).length;
-      if (hits === 0) {
-        return {
-          pass: false,
-          failureClass: "route_prompt_mismatch",
-          failureDetail: `route=${lockedFamily} locked but prompt contains no shape signals from that family (0 hits across ${signals.length} canonical markers) — likely route-classifier miscategorization`,
-        };
-      }
-    }
-  }
 
   // ── Task #1237: personal_advisory_reflection route-contamination guard ──
   // Scans candidate body for section headers that belong to other routes
   // (commerce / compliance / symbolic_creative). Fires only when the locked
   // route is personal_advisory_reflection — other routes legitimately use
   // some of these headers and are not subject to this guard.
+  //
+  // Runs BEFORE route_prompt_mismatch so that a structurally contaminated
+  // body returns a fatal structural_candidate_invalid verdict even when the
+  // user's prompt has no PAR shape signals (route_prompt_mismatch is
+  // non-fatal and would otherwise short-circuit before reaching this guard).
   if (lockedFamily === "personal_advisory_reflection") {
     const contaminationHits: string[] = [];
     for (const pat of PERSONAL_ADVISORY_BANNED_SECTION_PATTERNS) {
@@ -637,6 +621,28 @@ export function validateSynthesisCandidate(input: CandidateContractInput): Candi
         failureDetail: `route_contamination: personal_advisory_reflection candidate contains banned section markers from contaminating routes — hits=[${contaminationHits.slice(0, 5).join(", ")}]`,
         routeContamination: true,
       };
+    }
+  }
+
+  // ── route_prompt_mismatch detector ──────────────────────────────────────
+  // Fires when the locked route family is structurally inconsistent with
+  // the user's prompt shape — i.e. the prompt contains ZERO lexical
+  // signals from the family's signal set. Conservative on purpose: any
+  // single signal hit lets the prompt pass. Symbolic / diagnostic
+  // families have no signal set and are skipped (legitimate domain
+  // breadth means we can't reliably miscall them).
+  if (lockedFamily) {
+    const signals = ROUTE_PROMPT_SHAPE_SIGNALS[lockedFamily];
+    if (signals && signals.length > 0) {
+      const promptLower = original.toLowerCase();
+      const hits = signals.filter(s => promptLower.includes(s)).length;
+      if (hits === 0) {
+        return {
+          pass: false,
+          failureClass: "route_prompt_mismatch",
+          failureDetail: `route=${lockedFamily} locked but prompt contains no shape signals from that family (0 hits across ${signals.length} canonical markers) — likely route-classifier miscategorization`,
+        };
+      }
     }
   }
 

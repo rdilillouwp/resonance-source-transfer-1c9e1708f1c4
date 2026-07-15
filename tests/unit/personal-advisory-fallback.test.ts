@@ -29,11 +29,11 @@ vi.mock("../../server/lib/runtime/terminal-outcome/feature-flag", () => ({
 }));
 
 vi.mock("../../server/lib/runtime/output/assert-pipeline-invariants", () => ({
-  enforcePipelineInvariants: vi.fn(),
+  enforcePipelineInvariants: vi.fn().mockReturnValue({ skipped: true, violations: [] }),
 }));
 
 vi.mock("@shared/v2-output-authority", () => ({
-  assertV1MirrorMatchesV2: vi.fn(),
+  assertV1MirrorMatchesV2: vi.fn().mockReturnValue(true),
   assertSourceLabelInvariants: vi.fn().mockReturnValue(null),
   hasV2TerminalOutcome: vi.fn().mockReturnValue(true),
 }));

@@ -1554,6 +1554,13 @@ export async function finalizeSession(
             });
           } else if (
             _isParRouteForPhaseGate &&
+            // Task #2397 — only emit the canned non-decision advisory body when
+            // the rescue evaluator confirms all higher-quality paths are exhausted.
+            // eligible=false means a substantive candidate or synthesis capacity
+            // exists; the caller should follow nextAction rather than emitting a
+            // generic template.  The evaluator was already invoked above as
+            // _phaseGateRescueEval; reuse its decision here.
+            _phaseGateRescueEval.eligible &&
             (outcome.kind === "non_decision_advisory_route" ||
               (outcome.kind === "withhold" &&
                 outcome.reasonCode === "NO_DECISION_OBJECT"))
@@ -1916,6 +1923,37 @@ export async function finalizeSession(
       }
       if (capExhausted && capUsableSynth) {
         console.warn(`[PHASE-GATE] Session ${sessionId}: recovery cap exhausted (${priorPhaseGateFailures} prior failures, cap=${MAX_PHASE_GATE_RECOVERY_ATTEMPTS}); forcing advisory route with ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (Task #1062).`);
+        // Task #2397 — Evaluate generic rescue eligibility before emitting any
+        // canned non-decision advisory body in the cap-exhausted path.  The
+        // evaluator is pure; the caller owns the audit event.  When eligible=false
+        // a higher-quality candidate or synthesis path exists; only the non-decision
+        // PAR body (buildNonDecisionPersonalAdvisoryBody) is gated on this flag —
+        // the substantive recoverDecisionUnderUncertainty path is always attempted
+        // regardless because it may produce a real artifact.
+        const _capExhRescueEval = evaluateGenericRescueEligibility({
+          sessionId,
+          routeFamily: (_finalizeAdaptive.lockedRouteFamily as string | null) ?? null,
+          triggerSource: "cap_exhausted",
+          evidence: {
+            synthesisAttempted: finalizePassedPhaseCount > 0,
+            synthesisOutput: capSynthRaw || null,
+            hasSubstantiveCandidate: capArtifactValid && capUsableLength,
+            hasRepairableCandidate: false,
+            hasVerifiedPhaseOutput: finalizePassedPhaseCount > 0,
+            hasQGEArtifact: false,
+            safetyBlocked: capSafetyBlocked,
+            protectedSynthesisCapacityRemaining: false,
+            repairCapacityPolicy: "forbidden",
+          },
+        });
+        logSessionEvent(sessionId, "generic_rescue_evaluated", {
+          eligible: _capExhRescueEval.eligible,
+          nextAction: _capExhRescueEval.nextAction,
+          reason: _capExhRescueEval.reason,
+          gate: "cap_exhausted",
+        }).catch((e: unknown) =>
+          console.warn(`[PHASE-GATE] generic_rescue_evaluated (cap_exhausted) audit failed:`, e instanceof Error ? e.message : String(e))
+        );
         // ── Task #1809: Route through recoverDecisionUnderUncertainty with
         // synthesizedOutput so pickLean RC-B can derive a non-canned
         // recommendedAction from the synthesis body — consistent with the 4
@@ -1963,6 +2001,9 @@ export async function finalizeSession(
             capExhaustedRecoveryReason = "advisory_recovery_phase_gate_cap_exhausted";
           } else if (
             _isParRouteForCapExh &&
+            // Task #2397 — only emit the canned non-decision advisory body when the
+            // rescue evaluator confirms all higher-quality recovery paths are exhausted.
+            _capExhRescueEval.eligible &&
             (capExhOutcome.kind === "non_decision_advisory_route" ||
               (capExhOutcome.kind === "withhold" &&
                 capExhOutcome.reasonCode === "NO_DECISION_OBJECT"))
