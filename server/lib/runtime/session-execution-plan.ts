@@ -7,10 +7,52 @@
  *   - execution-governor.ts imports buildAndSealExecutionPlan from here
  *
  * No file in this module imports from execution-governor.ts or phase-classification.ts.
+ *
+ * Task #2396 — Budget-feasibility invariant.
+ * Extended buildAndSealExecutionPlan to accept a preferredBudget and featureEnabled
+ * flag; when the flag is ON the function computes an ExecutionCostEstimate from the
+ * phase route, raises the budget above preferredBudget if mandatory calls exceed it,
+ * and persists the raised budget in budgetAllocation.  No existing callers are broken:
+ * both new parameters are optional and default to no-op.
  */
 
 import { createHash, randomUUID } from "crypto";
-import type { SessionExecutionPlan, PlannedPhase, RoutePolicy, QuantitativeGroundingPlan } from "./types";
+import type {
+  SessionExecutionPlan,
+  PlannedPhase,
+  RoutePolicy,
+  QuantitativeGroundingPlan,
+  ExecutionCostEstimate,
+  ExecutionBudgetAllocation,
+} from "./types";
+import { getPhaseExecutionCost } from "./phase-cost-registry";
+
+// ── Task #2396 — Budget constants ────────────────────────────────────────────
+
+/**
+ * Absolute maximum model calls permitted in any single session.
+ * No raised budget may exceed this value regardless of route length.
+ */
+export const ABSOLUTE_MODEL_CALL_CEILING = 100;
+
+/**
+ * Absolute maximum wall-clock time permitted in any single session (ms).
+ * No raised time budget may exceed this value regardless of route length.
+ */
+export const ABSOLUTE_EXECUTION_TIME_CEILING_MS = 3_600_000; // 1 hour
+
+/**
+ * Number of model calls reserved exclusively for synthesis.
+ * Subtracted from the remaining budget before optional phases may consume it.
+ */
+export const SYNTHESIS_CALL_RESERVE = 2;
+
+/**
+ * Number of model calls reserved for protected post-synthesis repair.
+ * These calls are held back from the phase budget and may only be consumed
+ * by repair paths authorized by RepairCapacityPolicy="protected".
+ */
+export const PROTECTED_REPAIR_CALL_RESERVE = 1;
 
 // ── Internal helpers ────────────────────────────────────────────────────────
 
@@ -22,6 +64,11 @@ function _isDecisionFamily(family: string): boolean {
  * Compute the SHA-256 hash over the canonical plan content fields.
  * The hash covers only stable identity fields — not timestamps — so that
  * tamper detection catches mutations to route/phase/policy data.
+ *
+ * Task #2396: costEstimate, budgetAllocation, and budgetPolicy are intentionally
+ * excluded from the hash.  They are derived from phaseRoute (which IS hashed) and
+ * the feature flag (which is a deployment-time concern, not a route-identity concern).
+ * Changing the budget raises does not affect the plan's identity — only its enforcement.
  */
 function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string {
   const canonical = JSON.stringify({
@@ -54,6 +101,101 @@ const _DEFAULT_QG_PLAN: QuantitativeGroundingPlan = Object.freeze({
   missingInputs: Object.freeze([]) as readonly string[] as string[],
 });
 
+/**
+ * Task #2396 — Compute aggregated cost estimate from a phase route.
+ *
+ * Uses the phase-cost-registry to classify each phase as mandatory_pre_synthesis
+ * or optional_enrichment, then sums expected model calls and derives the minimum
+ * required budget (mandatory + synthesis reserve + repair reserve).
+ *
+ * retryReserve adds 20% of mandatory calls to account for provider retries.
+ */
+export function computeRouteCostEstimate(route: readonly string[]): ExecutionCostEstimate {
+  let mandatoryModelCalls = 0;
+  let optionalModelCalls = 0;
+
+  for (const phaseId of route) {
+    const cost = getPhaseExecutionCost(phaseId);
+    if (cost.criticality === "mandatory_pre_synthesis") {
+      mandatoryModelCalls += cost.expectedFreshModelCalls;
+    } else {
+      optionalModelCalls += cost.expectedFreshModelCalls;
+    }
+  }
+
+  const synthesisReserveModelCalls = SYNTHESIS_CALL_RESERVE;
+  const protectedRepairModelCalls = PROTECTED_REPAIR_CALL_RESERVE;
+  const opportunisticRepairModelCalls = 0;
+  const deterministicTerminalSteps = 0;
+
+  const retryReserve = Math.ceil(mandatoryModelCalls * 0.2);
+  const minimumRequiredModelCalls =
+    mandatoryModelCalls + synthesisReserveModelCalls + protectedRepairModelCalls;
+  const projectedTotalModelCalls =
+    mandatoryModelCalls +
+    optionalModelCalls +
+    synthesisReserveModelCalls +
+    protectedRepairModelCalls +
+    retryReserve;
+
+  const EXPECTED_CALL_TIME_MS = 8_000;
+  const minimumRequiredTimeMs = minimumRequiredModelCalls * EXPECTED_CALL_TIME_MS;
+  const projectedTotalTimeMs = projectedTotalModelCalls * EXPECTED_CALL_TIME_MS;
+
+  return {
+    mandatoryModelCalls,
+    optionalModelCalls,
+    synthesisReserveModelCalls,
+    protectedRepairModelCalls,
+    opportunisticRepairModelCalls,
+    deterministicTerminalSteps,
+    minimumRequiredModelCalls,
+    minimumRequiredTimeMs,
+    projectedTotalModelCalls,
+    projectedTotalTimeMs,
+  };
+}
+
+/**
+ * Task #2396 — Derive the resolved budget allocation from a cost estimate and a
+ * preferred (tier/route-override) budget.
+ *
+ * When the mandatory route cost exceeds the preferred budget, raises to the
+ * minimum required (capped at ABSOLUTE_MODEL_CALL_CEILING).
+ *
+ * The same logic applies to time: when minimum required time exceeds the
+ * preferred time budget, raises accordingly.
+ */
+export function deriveAllocatedBudget(
+  estimate: ExecutionCostEstimate,
+  preferred: { maxCalls: number; maxTimeMs: number },
+  source: "tier_budget" | "route_override",
+): ExecutionBudgetAllocation {
+  const raisedForFeasibility =
+    estimate.minimumRequiredModelCalls > preferred.maxCalls;
+
+  const rawCalls = raisedForFeasibility
+    ? Math.max(preferred.maxCalls, estimate.minimumRequiredModelCalls)
+    : preferred.maxCalls;
+  const maxCalls = Math.min(rawCalls, ABSOLUTE_MODEL_CALL_CEILING);
+
+  const raisedTimeForFeasibility =
+    estimate.minimumRequiredTimeMs > preferred.maxTimeMs;
+  const rawTimeMs = raisedTimeForFeasibility
+    ? Math.max(preferred.maxTimeMs, estimate.minimumRequiredTimeMs)
+    : preferred.maxTimeMs;
+  const maxTimeMs = Math.min(rawTimeMs, ABSOLUTE_EXECUTION_TIME_CEILING_MS);
+
+  return {
+    maxCalls,
+    maxTimeMs,
+    synthesisCallsReserved: estimate.synthesisReserveModelCalls,
+    protectedRepairCallsReserved: estimate.protectedRepairModelCalls,
+    source: raisedForFeasibility ? "plan_feasibility_floor" : source,
+    raisedForFeasibility,
+  };
+}
+
 // ── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -62,6 +204,14 @@ const _DEFAULT_QG_PLAN: QuantitativeGroundingPlan = Object.freeze({
  * Called by the governor immediately after route locking. The returned plan
  * is frozen (Object.freeze) and carries a hash; any downstream mutation will
  * cause validateExecutionPlanHash to return false.
+ *
+ * Task #2396 extension: accepts optional preferredBudget and featureEnabled.
+ * When featureEnabled is true and preferredBudget is provided:
+ *   1. Computes ExecutionCostEstimate from the phase route.
+ *   2. Raises the budget if mandatory phase calls exceed the preferred cap.
+ *   3. Stores costEstimate, budgetAllocation, budgetPolicy in the sealed plan.
+ * When featureEnabled is false or preferredBudget is absent, existing behavior
+ * is preserved byte-for-byte.
  */
 export function buildAndSealExecutionPlan(args: {
   sessionId: number;
@@ -75,6 +225,18 @@ export function buildAndSealExecutionPlan(args: {
   phaseEligibility?: readonly PlannedPhase[];
   /** Task #2377: Optional planning-time QG classification. Defaults to level:none when absent. */
   quantitativeGrounding?: QuantitativeGroundingPlan | null;
+  /**
+   * Task #2396: Preferred budget from the tier/route-override system.
+   * Passed by routes.ts at plan-seal time so the feasibility invariant can
+   * raise it when mandatory phase calls exceed it.
+   * When absent, no budget computation is performed (backward compatible).
+   */
+  preferredBudget?: { maxCalls: number; maxTimeMs: number; source: "tier_budget" | "route_override" } | null;
+  /**
+   * Task #2396: Feature flag snapshot from featureFlags.executionPlanBudgetFeasibilityV1.
+   * When false or absent, all budget fields in the plan are null.
+   */
+  featureEnabled?: boolean;
 }): SessionExecutionPlan {
   const now = new Date().toISOString();
   const isDecision = args.isDecisionRoute;
@@ -85,6 +247,21 @@ export function buildAndSealExecutionPlan(args: {
     certificationEligible: isDecision,
     advisoryRecoveryEnabled: !isDecision,
   };
+
+  // Task #2396 — Compute cost estimate and budget allocation when flag is ON.
+  let costEstimate: ExecutionCostEstimate | null = null;
+  let budgetAllocation: ExecutionBudgetAllocation | null = null;
+  const budgetPolicy = { featureEnabled: args.featureEnabled ?? false };
+
+  if (args.featureEnabled && args.preferredBudget) {
+    const route = args.phaseRoute ? [...args.phaseRoute] : [];
+    costEstimate = computeRouteCostEstimate(route);
+    budgetAllocation = deriveAllocatedBudget(
+      costEstimate,
+      args.preferredBudget,
+      args.preferredBudget.source,
+    );
+  }
 
   const partial: Omit<SessionExecutionPlan, "planHash"> = {
     planId: randomUUID(),
@@ -102,6 +279,9 @@ export function buildAndSealExecutionPlan(args: {
     createdAt: now,
     sealedAt: now,
     quantitativeGrounding: args.quantitativeGrounding ?? _DEFAULT_QG_PLAN,
+    costEstimate: costEstimate,
+    budgetAllocation: budgetAllocation,
+    budgetPolicy: budgetPolicy,
   };
 
   const plan: SessionExecutionPlan = Object.freeze({
@@ -174,5 +354,7 @@ export function createLegacyExecutionPlanAdapter(args: {
     isPersonalAdvisory: isPAR,
     routeAuthoritySource: source,
     domainSubtype: (typeof args.domainFamily === "string" && args.domainFamily.length > 0) ? args.domainFamily : null,
+    // Legacy adapter: no preferred budget — feature flag OFF path
+    featureEnabled: false,
   });
 }

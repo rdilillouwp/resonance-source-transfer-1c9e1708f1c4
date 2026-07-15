@@ -1736,7 +1736,6 @@ async function runSequentialLoop(
       }
 
       const budgetLoopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
-      const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
       // Task #1995 (H15 fix): use lockedRouteFamily as the authoritative route source for DG budget
       // resolution. The session routeProfile column is stamped pre-governor and can be stale
       // (e.g. "decision_ethics_tradeoff") even when the governor locked to personal_advisory_reflection.
@@ -1745,38 +1744,62 @@ async function runSequentialLoop(
       const _dgLockedRouteFamily = (typeof budgetLoopAI.lockedRouteFamily === "string" && budgetLoopAI.lockedRouteFamily.length > 0)
         ? budgetLoopAI.lockedRouteFamily as string
         : null;
-      const _dgResolvedBudget = getDGExecutionBudget(governorTier, _dgLockedRouteFamily, {
+      // Task #2396 — Budget-feasibility invariant: read the sealed execution plan's budget
+      // allocation.  When raisedForFeasibility=true the plan already raised the budget above
+      // the preferred DG cap (e.g. above 8 for PAR) to accommodate all mandatory phase calls.
+      // Use the plan-computed maxCalls as the resolved budget so PAR sessions with 25 planned
+      // phases can actually complete them rather than being cut off at call 8.
+      const _dgPlanAllocation = (budgetLoopAI.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
+      const _raisedForFeasibility = _dgPlanAllocation?.raisedForFeasibility === true;
+      const _dgPreferredBudget = getDGExecutionBudget(governorTier, _dgLockedRouteFamily, {
         sessionId,
-        isDecisionSession: budgetDecisionExempt,
+        isDecisionSession: !!budgetLoopAI.isDecisionSession,
         routeProfile,
       });
+      // When the plan feasibility invariant raised the budget, honour the plan's maxCalls.
+      // When it did not (feature OFF or route had enough budget), use the preferred DG budget.
+      const _dgResolvedBudget = (_raisedForFeasibility && _dgPlanAllocation)
+        ? { maxCalls: _dgPlanAllocation.maxCalls, maxTimeMs: Math.max(_dgPreferredBudget.maxTimeMs, _dgPlanAllocation.maxTimeMs) }
+        : _dgPreferredBudget;
       const _dgIsExpressRoute = _dgLockedRouteFamily === "express";
       // Use checkBudgetExceededWithResolvedBudget so the DG-resolved budget (which used
       // lockedRouteFamily as the authority source) actually drives enforcement — not a
       // parallel checkBudgetExceeded call that would re-read stale routeProfile.
       const budgetCheck = checkBudgetExceededWithResolvedBudget(_dgResolvedBudget, governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, _dgIsExpressRoute, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length });
-      if (budgetCheck.exceeded && !budgetDecisionExempt) {
-        console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.`);
-        await storage.createAuditLog({
-          sessionId,
-          action: "governor_budget_exceeded",
-          details: {
-            tier: governorTier,
-            callCount: governorModelCallCount,
-            elapsedMs: Date.now() - governorLoopStartMs,
-            reason: budgetCheck.reason,
-            phaseIndex: i,
-            action: "execution_terminated",
-          },
-        });
-        break;
-      } else if (budgetCheck.exceeded && budgetDecisionExempt) {
-        console.log(`[GOVERNOR] Session ${sessionId}: Budget exceeded but decision session exempt — continuing to ensure decision output.`);
-        await storage.createAuditLog({
-          sessionId,
-          action: "governor_budget_exempt_decision",
-          details: { tier: governorTier, callCount: governorModelCallCount, reason: budgetCheck.reason, phaseIndex: i },
-        });
+      if (budgetCheck.exceeded) {
+        // Task #2396: When the feasibility invariant raised the budget (raisedForFeasibility=true),
+        // budget enforcement is always active — the plan already accommodated all mandatory phases
+        // so an exceeded budget means all mandatory work is complete.
+        // For decision sessions where the plan budget was NOT raised (rare legacy path where the
+        // feature flag is OFF), preserve the prior "decision session exempt" behavior to avoid
+        // breaking existing decision-route output delivery guarantees.
+        const _isDecisionSessionForBudget = !!budgetLoopAI.isDecisionSession;
+        const _shouldTerminate = _raisedForFeasibility || !_isDecisionSessionForBudget;
+        if (_shouldTerminate) {
+          console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.${_raisedForFeasibility ? " (plan feasibility budget enforced)" : ""}`);
+          await storage.createAuditLog({
+            sessionId,
+            action: "governor_budget_exceeded",
+            details: {
+              tier: governorTier,
+              callCount: governorModelCallCount,
+              elapsedMs: Date.now() - governorLoopStartMs,
+              reason: budgetCheck.reason,
+              phaseIndex: i,
+              action: "execution_terminated",
+              raisedForFeasibility: _raisedForFeasibility,
+              resolvedMaxCalls: _dgResolvedBudget.maxCalls,
+            },
+          });
+          break;
+        } else {
+          console.log(`[GOVERNOR] Session ${sessionId}: Budget exceeded but decision session exempt (feasibility flag OFF) — continuing to ensure decision output.`);
+          await storage.createAuditLog({
+            sessionId,
+            action: "governor_budget_exempt_decision",
+            details: { tier: governorTier, callCount: governorModelCallCount, reason: budgetCheck.reason, phaseIndex: i, featureEnabled: _raisedForFeasibility },
+          });
+        }
       }
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
@@ -15302,9 +15325,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #2376 — Build and seal the session execution plan immediately after
         // route locking. The plan captures the immutable route policy and phase route
         // at seal time; downstream consumers read it from adaptiveIntelligence.executionPlan.
+        //
+        // Task #2396 — Budget-feasibility invariant: compute the preferred DG budget
+        // (tier-override + route-override) at plan-seal time so buildAndSealExecutionPlan
+        // can raise it above the preferred cap when mandatory phase calls exceed it.
+        // "MEDIUM" is the conservative baseline tier for plan-time feasibility — the DG loop
+        // will read the correct tier from the session, but the feasibility check only needs
+        // to know the preferred cap ceiling (e.g. 8 for PAR) to determine whether a raise
+        // is required.  Tier-based differences above 8 do not affect PAR sessions because
+        // the route override applies regardless of tier.
         try {
-          const { buildAndSealExecutionPlan: _buildPlan, classifyQuantitativeGrounding: _classifyQGPlan } = await import("./lib/runtime/execution-governor");
+          const { buildAndSealExecutionPlan: _buildPlan, classifyQuantitativeGrounding: _classifyQGPlan, getDGExecutionBudget: _getDGBudgetForSeal, EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES: _routeBudgetOverrides } = await import("./lib/runtime/execution-governor");
+          const { featureFlags: _sealFlags } = await import("./lib/runtime/feature-flags");
           const _qgPlanForSeal = (() => { try { return _classifyQGPlan(typeof input === "string" ? input : ""); } catch { return undefined; } })();
+          // Task #2396: Compute preferred budget for plan-seal feasibility check.
+          // Use the route override if present (e.g. PAR → maxCalls=8); fall back to MEDIUM tier.
+          const _routeBudgetOverrideForSeal = _routeBudgetOverrides[_lockedRouteFamilySealed];
+          const _preferredBudgetForSeal: { maxCalls: number; maxTimeMs: number; source: "tier_budget" | "route_override" } = _routeBudgetOverrideForSeal
+            ? { maxCalls: _routeBudgetOverrideForSeal.maxCalls, maxTimeMs: _routeBudgetOverrideForSeal.maxTimeMs, source: "route_override" }
+            : (() => { try { const b = _getDGBudgetForSeal("MEDIUM", _lockedRouteFamilySealed, { sessionId: session.id }); return { maxCalls: b.maxCalls, maxTimeMs: b.maxTimeMs, source: "tier_budget" as const }; } catch { return { maxCalls: 30, maxTimeMs: 600_000, source: "tier_budget" as const }; } })();
           const _executionPlan = _buildPlan({
             sessionId: session.id,
             lockedRouteFamily: _lockedRouteFamilySealed,
@@ -15315,6 +15354,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             domainSubtype: _govDomainFamilyCapture ?? null,
             phaseRoute: (detected as { phaseIds?: string[] } | undefined)?.phaseIds ?? [],
             quantitativeGrounding: _qgPlanForSeal,
+            preferredBudget: _preferredBudgetForSeal,
+            featureEnabled: _sealFlags.executionPlanBudgetFeasibilityV1,
           });
           await storage.updateSessionAdaptiveIntelligence(session.id, {
             executionPlan: _executionPlan as unknown as Record<string, unknown>,

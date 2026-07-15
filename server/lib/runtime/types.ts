@@ -419,6 +419,44 @@ export interface RecoveryCandidate {
 // ── Task #2376 — Session Execution Plan ─────────────────────────────────────
 
 /** Eligibility record for a single phase within a SessionExecutionPlan. */
+
+// ── Task #2396 — Budget-feasibility invariant types ──────────────────────────
+
+/**
+ * Distinguishes phases that are mandatory prerequisites for synthesis from
+ * those that enrich output but can be shed when budget is constrained.
+ *
+ * Separate from `eligibility` — a phase can be `eligibility: "required"` (must
+ * run if the route demands it) while being `criticality: "optional_enrichment"`
+ * (can be deferred if budget is exhausted).  The feasibility invariant uses
+ * criticality to determine the minimum budget floor.
+ */
+export type PhaseCriticality = "mandatory_pre_synthesis" | "optional_enrichment";
+
+/**
+ * Per-phase execution cost record from the phase-cost-registry.
+ *
+ * min values apply on a cache hit; expected values model fresh execution;
+ * max values model the retry ceiling (provider retry loop).
+ */
+export interface PhaseExecutionCost {
+  phaseId: string;
+  criticality: PhaseCriticality;
+  minimumFreshModelCalls: number;
+  expectedFreshModelCalls: number;
+  maximumFreshModelCalls: number;
+  minimumTimeMs: number;
+  expectedTimeMs: number;
+  maximumTimeMs: number;
+  /** True when the phase requires a provider LLM call (false for deterministic steps). */
+  providerCallRequired: boolean;
+  /** True when the phase result may be satisfied from the phase-reuse cache. */
+  mayUseCache: boolean;
+}
+
+/** Policy governing how the session may consume protected repair capacity. */
+export type RepairCapacityPolicy = "forbidden" | "opportunistic" | "protected";
+
 export interface PlannedPhase {
   /** Phase identifier (e.g. "phase_1", "phase_24"). */
   phaseId: string;
@@ -428,6 +466,17 @@ export interface PlannedPhase {
   prerequisitePhaseIds: readonly string[];
   /** Human-readable reason for inapplicable status (null when eligible). */
   exclusionReason: string | null;
+  /**
+   * Task #2396 — Phase criticality (separate from eligibility).
+   * Set during plan sealing from the phase-cost-registry; absent on plans
+   * sealed before Task #2396 was deployed.
+   */
+  criticality?: PhaseCriticality;
+  /**
+   * Task #2396 — Per-phase cost from the registry at seal time.
+   * Absent on plans sealed before Task #2396 was deployed.
+   */
+  cost?: PhaseExecutionCost;
 }
 
 /** Synthesis and certification policy derived from the resolved route family. */
@@ -482,6 +531,145 @@ export interface SessionExecutionPlan {
    * decide whether to run the QG phase before synthesis.
    */
   quantitativeGrounding: QuantitativeGroundingPlan;
+  /**
+   * Task #2396 — Aggregated cost estimate computed from the phase route at seal time.
+   * Absent on plans sealed before Task #2396 was deployed (feature flag OFF).
+   */
+  costEstimate?: ExecutionCostEstimate | null;
+  /**
+   * Task #2396 — Resolved execution budget after feasibility raise.
+   * When `raisedForFeasibility` is true, this budget supersedes the tier budget
+   * for all DG-loop enforcement.  Absent when feature flag is OFF.
+   */
+  budgetAllocation?: ExecutionBudgetAllocation | null;
+  /**
+   * Task #2396 — Feature flag snapshot captured at seal time.
+   * Lets DG consumers check the flag without re-reading the env.
+   */
+  budgetPolicy?: { featureEnabled: boolean } | null;
+}
+
+// ── Task #2396 — Execution budget & rescue types ─────────────────────────────
+
+/** Aggregated cost estimate for the full phase route. */
+export interface ExecutionCostEstimate {
+  /** Total expected model calls from mandatory (pre-synthesis) phases. */
+  mandatoryModelCalls: number;
+  /** Total expected model calls from optional (enrichment) phases. */
+  optionalModelCalls: number;
+  /** Calls reserved for synthesis (always ≥ 1). */
+  synthesisReserveModelCalls: number;
+  /** Calls reserved for protected post-synthesis repair. */
+  protectedRepairModelCalls: number;
+  /** Calls available for opportunistic repair (best-effort). */
+  opportunisticRepairModelCalls: number;
+  /** Deterministic terminal steps (no LLM call — packaging, hash computation). */
+  deterministicTerminalSteps: number;
+  /**
+   * Minimum model calls needed to run this route to completion with at least
+   * one synthesis attempt: mandatory + synthesis reserve + repair reserve.
+   */
+  minimumRequiredModelCalls: number;
+  /** Wall-clock equivalent of minimumRequiredModelCalls at expected latency. */
+  minimumRequiredTimeMs: number;
+  /** Projected total calls including optional phases and retry reserve. */
+  projectedTotalModelCalls: number;
+  /** Projected total wall-clock time including optional phases and retries. */
+  projectedTotalTimeMs: number;
+}
+
+/** The resolved execution budget stored in the sealed plan. */
+export interface ExecutionBudgetAllocation {
+  /** Maximum model calls for the DG execution phase (may exceed tier cap). */
+  maxCalls: number;
+  /** Maximum wall-clock time for the DG execution phase. */
+  maxTimeMs: number;
+  /** Calls reserved exclusively for synthesis (enforced by DG loop). */
+  synthesisCallsReserved: number;
+  /** Calls reserved for protected post-synthesis repair. */
+  protectedRepairCallsReserved: number;
+  /** Which source produced this budget value. */
+  source: "tier_budget" | "route_override" | "plan_feasibility_floor";
+  /**
+   * True when the budget was raised above the tier preference because the
+   * mandatory phase count alone would have exhausted the original budget.
+   * The DG loop reads this flag to choose between plan budget and tier budget.
+   */
+  raisedForFeasibility: boolean;
+}
+
+/** Runtime ledger tracking calls and time consumed during a DG execution loop. */
+export interface ExecutionBudgetLedger {
+  sessionId: number;
+  providerCallsUsed: number;
+  elapsedTimeMs: number;
+  phaseCallsUsed: Record<string, number>;
+  synthesisCallsUsed: number;
+  repairCallsUsed: number;
+  ledgerStartMs: number;
+}
+
+/** Decision from `evaluatePhaseBudgetDispatch`. */
+export type PhaseBudgetDispatchDecision =
+  | { action: "proceed"; reason: string }
+  | { action: "skip_optional"; reason: string; callReason?: string; timeReason?: string }
+  | { action: "halt_synthesis_reserve_exhausted"; reason: string }
+  | { action: "halt_mandatory_budget_exhausted"; reason: string }
+  | { action: "compatibility_mode"; reason: string };
+
+/** Structural marker for when mandatory-work completion had to be degraded. */
+export type MandatoryWorkDegradation =
+  | { kind: "bounded_safe_response"; reason: string }
+  | { kind: "plan_infeasible_at_seal"; reason: string };
+
+/** Evidence gathered at a rescue decision point (before evaluateGenericRescueEligibility). */
+export interface RescueTriggerEvidence {
+  /** True when synthesis was attempted at least once in this session. */
+  synthesisAttempted: boolean;
+  /** Non-null when a synthesis attempt produced substantive output. */
+  synthesisOutput: string | null;
+  /** True when a scored candidate meeting the quality floor exists. */
+  hasSubstantiveCandidate: boolean;
+  /** True when a candidate exists that passed format checks but failed quality gate. */
+  hasRepairableCandidate: boolean;
+  /** True when at least one phase produced verified analytical output. */
+  hasVerifiedPhaseOutput: boolean;
+  /** True when the QGE artifact produced a structured numerical frame. */
+  hasQGEArtifact: boolean;
+  /** True when a safety/adversarial block is active for this session. */
+  safetyBlocked: boolean;
+  /** True when at least one synthesis call credit remains in the plan budget. */
+  protectedSynthesisCapacityRemaining: boolean;
+  /** Repair policy currently in effect for this session. */
+  repairCapacityPolicy: RepairCapacityPolicy;
+}
+
+/** Full state passed to `evaluateGenericRescueEligibility`. */
+export interface RescueEvaluationState {
+  sessionId: number;
+  evidence: RescueTriggerEvidence;
+  /** Effective route family for this session. */
+  routeFamily: string | null;
+  /** Human-readable source identifier for audit logging. */
+  triggerSource: string;
+}
+
+/** What the caller should do next when generic rescue is ineligible. */
+export type GenericRescueNextAction =
+  | "select_existing_candidate"
+  | "repair_candidate"
+  | "bounded_synthesis"
+  | "safety_response"
+  | "generic_rescue_authorized";
+
+/** Decision from `evaluateGenericRescueEligibility`. */
+export interface GenericRescueDecision {
+  /** False when a better recovery path exists; true only when all other avenues are exhausted. */
+  eligible: boolean;
+  /** The recommended next action (ignored when eligible===true — caller proceeds with generic rescue). */
+  nextAction: GenericRescueNextAction;
+  /** Human-readable explanation for logging. */
+  reason: string;
 }
 
 // ── Task #2377 — Quantitative Grounding Engine types ─────────────────────────

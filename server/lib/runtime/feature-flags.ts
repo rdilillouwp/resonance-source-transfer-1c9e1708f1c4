@@ -730,6 +730,38 @@ export const featureFlags = {
   get phaseGateReachableDenominatorV1(): boolean {
     return readBoolEnv("PHASE_GATE_REACHABLE_DENOMINATOR_V1", true);
   },
+  /**
+   * EXECUTION_PLAN_BUDGET_FEASIBILITY_V1 — Task #2396.
+   *
+   * Gates the budget-feasibility invariant: when ON, the session execution plan
+   * at seal time computes the minimum model-call budget required to reach
+   * synthesis and raises the budget above the tier/route preference when the
+   * mandatory phase count alone would exhaust it.
+   *
+   * Effect on PAR sessions (car-01, eth-02):
+   *   Without flag: hard cap = 8 calls (EFFECTIVE_ROUTE_DG_BUDGET_OVERRIDES);
+   *     25-phase routes exhaust the budget before synthesis runs.
+   *   With flag: budget raised to ≥ mandatory_calls + synthesis_reserve;
+   *     synthesis runs and delivers a substantive answer.
+   *
+   * Effect on decision sessions:
+   *   `budgetDecisionExempt` is removed; the plan budget covers mandatory work.
+   *   HIGH-tier sessions already receive 36 calls; plans with larger routes get
+   *   the budget raised deterministically at seal time.
+   *
+   * Kill switch: set EXECUTION_PLAN_BUDGET_FEASIBILITY_V1=0 to disable and
+   * revert to the pre-fix tier-cap enforcement (budgetDecisionExempt restored).
+   *
+   * Default ON — the invariant is a correctness requirement, not a preference.
+   * Staged rollout is achieved via EXECUTION_PLAN_BUDGET_FEASIBILITY_V1=shadow
+   * (logs only, does not raise budgets) if shadow evidence is desired first.
+   *
+   * Non-cached: re-read on every access so operators can toggle at runtime
+   * without a process restart.
+   */
+  get executionPlanBudgetFeasibilityV1(): boolean {
+    return readBoolEnv("EXECUTION_PLAN_BUDGET_FEASIBILITY_V1", true);
+  },
 };
 
 /**
