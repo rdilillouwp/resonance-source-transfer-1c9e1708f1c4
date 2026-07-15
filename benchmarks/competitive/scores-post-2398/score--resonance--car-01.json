@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The reply is largely a generic, low-confidence refusal to answer rather than a substantive evaluation. It fails to use the concrete details provided (age, $180K savings) or offer tailored trade-offs, timelines, or specific next steps, so it doesn't move the user forward. While it honestly flags uncertainty, it hedges instead of giving a conditional recommendation or useful checklist the user could act on.",
+    "total": 1.25
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a complete failure. It refuses to engage with the actual question, provides no substantive analysis of the person's situation (the $180K, the job dissatisfaction, the travel plan, the social pressure), and instead offers a generic template about 'needing more context' when the prompt contains sufficient specifics to reason through. The person asked a real question and received a non-answer wrapped in corporate hedging language.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 1.5,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1.5,
+    "after_effect": 1,
+    "total": 1.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:27.850Z",
+  "sessionId": 33148,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

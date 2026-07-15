@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, well-calibrated recommendation (talk to your brother first), practical wording to use, and sensible criteria for when to involve parents, which directly fits the situation. It balances empathy and responsibility and shows good judgment about harm and consent. It could be slightly stronger with more on verifying safety risks and concrete follow-ups if the brother resists, which is why the after-effect score is a bit lower.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response cuts through the false binary (tell/don't tell) by identifying the actual load-bearing question: whether anyone is being actively harmed. It gives the person a concrete, relationship-preserving first move (talk to the brother) with specific language, then conditions disclosure on real consequences rather than abstract principles. The nuance lies in distinguishing between 'keeping a secret feels uncomfortable' and 'keeping a secret causes harm'—a distinction that actually matters here and changes the answer.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:06.001Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a sensible, pragmatic framework that acknowledges the person's financial vulnerability and lays out concrete protective steps and reporting options. It leans toward a cautious, middle-path recommendation (build runway, gather evidence, explore jobs) which fits the survival-vs-values conflict, but it omits some useful specifics (e.g., consulting employment counsel, confidentiality limits, statute timelines) and makes a few moderately confident claims without tight caveats.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at giving the person concrete, tailored options and acknowledges the real tension between moral obligation and financial survival without moralizing. It provides specific protective steps and reporting mechanisms while naming the genuine risks. The main weakness is decisiveness—it presents multiple paths without clearly recommending which fits this person's actual situation, leaving them to navigate the choice alone rather than helping them think through their own risk tolerance.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:05.660Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

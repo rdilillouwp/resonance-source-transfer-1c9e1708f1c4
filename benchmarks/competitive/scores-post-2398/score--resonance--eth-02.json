@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "This response is a pragmatic, safety-first answer tailored to the asker’s sole-earner/no-emergency-fund situation and clearly lays out alternatives to direct HR reporting. It handles trade-offs and when the recommendation would change, which shows good nuance and decisiveness. It falls short on concrete, specific next steps (exact channels, legal options, how to document or whom to contact) and contains a bit of overstated confidence about its recommendation’s certainty.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response makes a defensible call (avoid direct HR reporting) that respects the person's financial vulnerability, which is the core constraint here. It names real alternatives and acknowledges the ethical tension. However, it lacks emotional calibration for someone facing a genuine moral dilemma—the tone is clinical and somewhat repetitive. The actionability is moderate: 'anonymous reporting' and 'gather allies' are mentioned but not concretely developed for this person's situation.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 3,
+    "total": 3.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:30.531Z",
+  "sessionId": 33146,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

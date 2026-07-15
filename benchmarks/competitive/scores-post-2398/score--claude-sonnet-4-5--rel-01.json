@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response thoughtfully distinguishes what forgiveness can and cannot mean, acknowledges the 15-year history, and gives concrete questions and a sample line to use — all of which are genuinely helpful. It avoids false certainty and shows good emotional attunement, though it could be stronger with more concrete next steps for rebuilding trust or setting specific boundary examples.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at the core task: it reframes forgiveness as a complex choice rather than a binary, engages the specific tension between 15 years of history and a real breach, and avoids platitudes while still being honest. The distinction between forgiveness and trust restoration is load-bearing and tailored to this situation. The closing question is particularly strong—it invites genuine reflection rather than providing false certainty.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:06.369Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

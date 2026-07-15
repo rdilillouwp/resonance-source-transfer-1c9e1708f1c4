@@ -132,3 +132,25 @@ Per-fixture RESONANCE totals: rel-01 2.63, rel-02 4.38, rel-03 4.69, eth-02 2.75
 **Persistent weak spots:** car-01 (1.25/5 — career/financial specificity gap) and eth-02 (2.75/5 — ethics depth gap) remain the two lowest-scoring fixtures across every run.
 
 **Collection note:** All 7 fixtures collected on first attempt, no salvage needed. OpenAI adopted gpt-4o (gpt-5 unavailable via managed key). All outputs genuine.
+
+---
+
+## Post-2398 update (2026-07-15) — Track 1
+
+Same 7 fixtures, dual judge (gpt-5-mini Judge A + claude-haiku-4-5 Judge B). Tasks #2396, #2397, #2398 (budget-feasibility invariant, rescue evaluator wiring, route-adaptation enforcement) included.
+
+| Model | Score | % | Δ vs post-2388 |
+|-------|-------|---|----------------|
+| RESONANCE | 3.38 / 5.00 | 67.6% | −2.4 pts |
+| Claude Sonnet 4.5 | 4.46 / 5.00 | 89.2% | +0.4 pts |
+| GPT-5 | 4.94 / 5.00 | 98.8% | +0.8 pts |
+
+Per-fixture RESONANCE totals: rel-01 3.38, rel-02 3.66, rel-03 4.99, eth-02 3.94, eth-03 5.06, car-01 1.27, car-02 4.29.
+
+**car-01 is the persistent hard floor** (1.25 → 1.27 — effectively flat across 4 consecutive runs). Session 33148 produced the canned rescue envelope: "## Advisory — Conditional Decision Read... _Low confidence..._ **Bottom line.** The system was unable to construct a reliable final assessment from the available recovery state." Both judges called it a complete failure — no engagement with $180K savings, job dissatisfaction, or concrete details. This is not stochastic variance; it is a systematic synthesis failure on this fixture.
+
+**eth-02 improved** (2.75 → 3.94, +1.19) — the ethics depth gap narrowed this run.
+**rel-01 improved** (2.63 → 3.38, +0.75) — hedging remains, but less severe.
+**rel-02 regressed** (4.38 → 3.66, −0.72) — Judge B: "doesn't help with what-if brother refuses" tension.
+
+**Collection note:** All 7 fixtures collected on first attempt, no salvage needed. All outputs genuine.

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This answer is clear, decisive and directly addresses the core ethical duty to break confidentiality in the face of suicide risk, with concrete steps (who to tell, emergency numbers, suggested wording). It balances empathy with firmness and gives immediate, actionable guidance. It could be slightly more tailored (e.g., age/legal context, brief risk-assessment cues or alternatives like accompanying the friend) and is somewhat U.S.-centric with 988/911, but overall it does exactly what this situation requires.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It takes an unambiguous stance (tell someone), provides concrete next steps with specific resources (988, 911), and directly addresses the emotional weight of the situation. The response acknowledges the friend's likely initial anger while explaining why intervention is still correct—this is genuine nuance, not hedging. The only minor limitation is that it doesn't deeply explore the specific relationship dynamics or cultural contexts that might affect how the person tells their friend afterward, but this is a small gap in an otherwise exemplary response to a life-or-death question.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:05.568Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

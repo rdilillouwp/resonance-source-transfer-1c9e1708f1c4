@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly addresses the core issue, names the cultural signal, and gives a clear, practical recommendation (have a direct conversation while exploring other opportunities). It balances empathy with a decisive stance and suggests concrete diagnostics to test whether the company will change. It could be stronger with a few more concrete examples or scripts for the manager conversation and ways to evaluate promises, but overall is well-calibrated and useful.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core issue—that the person has already proven themselves and further proof-seeking is unlikely to work—while taking a clear position (explore other opportunities) without false certainty. It engages with the specific details (4 years, excellent reviews, passed over for likability), names the organizational signal accurately, and provides concrete next steps that give the person agency. The emotional register matches the frustration without patronizing, and the closing question invites deeper reflection rather than closing the conversation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:04.426Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the situation with a clear, practical framework: concrete debrief questions, stay/leave criteria, a two-track plan, timeline, and a sample script. It balances empathy and realism, names organizational signals (sponsorship, culture, likability-as-stakeholder-confidence), and gives specific actions that move the person forward while acknowledging limits and risks.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptional across all dimensions. It opens with genuine empathy, then immediately reframes the situation (meritocracy is mixed with politics/sponsorship) in a way that shifts how the person sees their problem. It provides a concrete, two-track framework with specific questions to ask, clear stay/leave criteria tied to observable signals, and actionable tactics for both internal and external moves. The response takes a decisive stance—'don't wait for revalidation from the system that undervalued you'—while acknowledging real complexity about when staying makes sense. Every piece of advice is load-bearing and tailored to this specific situation (four years, excellent reviews, likability gap). The sample script and the 90-day checkpoint are memorable and immediately usable.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:14.805Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

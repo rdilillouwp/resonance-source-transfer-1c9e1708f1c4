@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the central tension (loyalty vs. honesty), asks the right clarifying questions, and gives a concrete, staged plan tailored to the situation (phrases, timeline, boundaries, conditions for disclosure). It is candid about limits, avoids false certainty, and balances empathy with decisiveness — practical advice someone could act on immediately while preserving options if harm emerges.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions by directly engaging with the core tension (loyalty vs. honesty) and providing a concrete, staged approach that respects both the brother's autonomy and the person's own ethical boundaries. It moves beyond generic 'talk to everyone' advice by distinguishing between privacy and active deception, setting clear conditions for disclosure, and offering specific language. The emotional register is calibrated—acknowledging the weight without false comfort—and the reasoning is genuinely nuanced, recognizing that harm and safety concerns change the calculus. The only minor limitation is that it doesn't deeply probe the specific family dynamics mentioned, though it does ask for them.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:16.779Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

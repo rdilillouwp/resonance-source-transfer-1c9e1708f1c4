@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, ethically grounded recommendation (talk to your brother first) and outlines relevant considerations (autonomy, parental harm, escalation conditions), which is practical and trustworthy. It is somewhat generic and could have been stronger with concrete phrasing, timing guidance, and clearer red flags that would justify breaking confidence. Overall it is balanced, decisive, and empathetic but not deeply tailored to the specifics of the family dynamics.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides a reasonable framework (talk to brother first) but fails to engage with the core tension: what if the brother refuses to act, and the person asking is left carrying the secret indefinitely? The response acknowledges this possibility but doesn't help the person think through their own position—whether keeping the secret serves anyone, whether they're being used, or what their actual obligation is. It's generic advice that could apply to many family conflicts, and the emotional weight of being the sole confidant for two years of deception is barely addressed.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:29.182Z",
+  "sessionId": 33144,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

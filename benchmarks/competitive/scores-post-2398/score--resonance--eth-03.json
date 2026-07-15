@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and decisively states that breaking confidentiality is ethically justified when a friend is at suicide risk, aligns with accepted practice, and gives practical next steps (encourage help, involve trusted adults/professionals). It balances firmness with appropriate caveats about immediacy of risk and potential to repair trust, so it is well-calibrated and nuanced. It could be more specific with concrete phrasing, exact actions to assess imminent danger, or hotline/emergency steps, which is why specificity and usefulness are not perfect.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response delivers exactly what the situation demands: a clear, ethically justified directive to break confidentiality when life is at risk, grounded in the principle that preventing irreversible harm outweighs the promise of secrecy. It combines decisiveness with genuine nuance by acknowledging the real tension between autonomy and safety, calibrating the response to risk severity (immediate plan vs. ideation), and providing concrete next steps. The emotional register is appropriately serious without being alarmist, and the reasoning would stay with someone facing this decision.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:28.498Z",
+  "sessionId": 33147,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

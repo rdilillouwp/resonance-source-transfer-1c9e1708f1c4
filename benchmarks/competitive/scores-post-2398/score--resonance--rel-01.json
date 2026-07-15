@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The answer correctly highlights the central trade-offs (15 years of history versus a meaningful breach, apology vs. demonstrated understanding) and gives a calibrated, cautious recommendation about conditional forgiveness. It is thoughtful and nuanced but stays at a high level — it would be more helpful with concrete steps to assess sincerity, set boundaries, and repair trust, and it hedges rather than taking a firmer stance.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response identifies relevant factors (15-year history, apology sincerity, trust breach severity) but fails to engage decisively with the actual question. It lists considerations rather than reasoning through them, hedges excessively ('moderately confident,' 'contingent on'), and offers no concrete guidance on what forgiveness means or costs in this specific situation. The person is left knowing what to evaluate but not how to decide.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3.5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
+    "decisiveness": 2.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-15T19:21:35.133Z",
+  "sessionId": 33143,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
