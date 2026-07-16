@@ -213,9 +213,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      17902,
-      17914,
-      17919
+      17907,
+      17919,
+      17924
     ],
     "authority": "GET session status-poll endpoint \u2014 live per-response protocolOutput computation for non-admin viewers and admin phase-log fallback",
     "classification": "not-applicable (ephemeral per-response value, never persisted)",
@@ -224,8 +224,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18337,
-      19509
+      18342,
+      19514
     ],
     "authority": "BASELINE-QUARANTINE(-STATUS) guard \u2014 console.warn/console.log diagnostic text",
     "classification": "not-applicable (log text, not an assignment)",
@@ -234,8 +234,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18425,
-      20516
+      18430,
+      20521
     ],
     "authority": "V2-authoritative withhold mirror \u2014 protocolOutput set to null when the V2 terminal outcome already declined to publish",
     "classification": "not-applicable (mirrors an already-authorized V2 withhold)",
@@ -244,9 +244,9 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      18652,
-      18664,
-      19683
+      18657,
+      18669,
+      19688
     ],
     "authority": "quality-source ternary reads \u2014 `typeof protocolOutput === \"string\" ? protocolOutput : null`",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -255,7 +255,7 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      20533
+      20538
     ],
     "authority": "verify-share legacy resolver input \u2014 standardOutput: null passed into resolveFinalPublicAnswerV2",
     "classification": "not-applicable (deliberate non-passthrough policy, not a discard)",
@@ -264,8 +264,8 @@
   {
     "file": "server/routes.ts",
     "lines": [
-      4014,
-      4015
+      4019,
+      4020
     ],
     "authority": "resume-path adaptiveIntelligence reset \u2014 `delete _cleanedAI.synthesizedOutput;` / `delete _cleanedAI.publicDecisionOutput;`",
     "classification": "not-applicable (resume-path state reset, not a candidate-answer discard)",

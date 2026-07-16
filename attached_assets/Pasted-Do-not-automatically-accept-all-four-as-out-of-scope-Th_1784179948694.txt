@@ -1,0 +1,159 @@
+Do not automatically accept all four as out of scope. Three can be deferred. Finding 4 still needs a behavioral answer.
+
+The fact that code predates #2399 is not enough. But comparing the findings against the final approved #2399 scope gives this result:
+
+Finding	Decision
+Minimum phase-call costs	Defer; explicitly excluded as Fix 4b
+Time-based feasibility	Defer; broader cost-model work, not part of final #2399
+decision-recovery.ts centralization	Defer; outside the final ownership table and narrower recovery fix
+governor_budget_exempt_decision	Not resolved by “pre-existing” alone
+
+Findings 1–3
+
+Finding 1 — minimumFreshModelCalls: 0
+
+This was explicitly excluded.
+
+The approved instruction was:
+
+Do not globally change phase minimum costs from zero to one.
+
+The completion claim was deliberately narrowed to reactive reserve protection, not proactive mandatory-work forecasting.
+
+Therefore the reviewer cannot reject #2399 for failing to implement Fix 4b, provided the completion report clearly states:
+
+#2399 does not provide proactive mandatory-phase lookahead under the current
+zero-minimum phase-cost registry.
+It provides actual-call accounting and reactive protection of synthesis and
+protected-repair reserves.
+
+Defer this finding.
+
+Finding 2 — Time-based feasibility
+
+Time-based feasibility was part of the larger #2396 architectural design, but it was not part of the final #2399 implementation scope.
+
+#2399 was narrowed to the code-proven car-01 failure:
+
+* future planned calls treated as consumed,
+* final composed route not sealed,
+* advisory recovery bypassing the rescue decision.
+
+The forensic trace explicitly found:
+
+elapsedMs = 59
+time was not the constraint
+
+Therefore richer time-based dispatch and adaptation forecasting belongs in a separate budget-model task. It should not block #2399 unless #2399’s completion report falsely claims universal call-and-time feasibility.
+
+Defer this finding.
+
+Finding 3 — decision-recovery.ts
+
+The final approved ownership table did not include decision-recovery.ts. The final recovery work was scoped to the phase-gate advisory path that actually published the car-01 canned body.
+
+So this is a real broader architectural gap, but it is not automatically a #2399 blocker.
+
+The completion report must not claim:
+
+Every recovery producer across the entire runtime now uses one authority.
+
+It may claim:
+
+The advisory_recovery_at_phase_gate bypass identified in session 33148 now obeys the central recovery decision.
+
+Defer full decision-recovery.ts unification.
+
+Finding 4 — governor_budget_exempt_decision
+
+This one cannot be dismissed using a diff grep.
+
+The approved follow-up explicitly required:
+
+* a new session with no plan cannot enter compatibility execution,
+* a decision session with a missing plan receives no route-based exemption,
+* isDecisionSession && !planAllocation cannot authorize bypass behavior.
+
+The event name may remain for telemetry, but the associated branch must no longer allow a new session to bypass the sealed-plan enforcement.
+
+Before merging, require one exact answer:
+
+For a newly created post-2399 decision session whose plan is missing or invalid,
+what action does the branch that emits governor_budget_exempt_decision return?
+
+Acceptable:
+
+enter_synthesis with typed degradation
+stop analysis dispatch
+bounded legacy path only when explicitly marked legacy/resumed
+
+Blocking:
+
+continue/proceed
+compatibility_mode
+skip budget enforcement
+route-based exemption
+
+A test must prove:
+
+isDecisionSession = true
+planAllocation = null
+isLegacyOrResumedSession = false
+
+results in:
+
+action === "enter_synthesis"
+
+and not:
+
+action === "compatibility_mode"
+action === "proceed"
+
+If that test already passes and the event is merely an obsolete or misleading audit name, rename or retire the event so production telemetry does not falsely report an exemption.
+
+If the branch still permits execution, Finding 4 blocks merge.
+
+Decision
+
+Proceed as follows:
+
+1. Defer Findings 1, 2, and 3 with precise scope notes.
+2. Resolve Finding 4 behaviorally before merge.
+3. Do not create another giant implementation task from these findings.
+4. Do not use skip_validation_reason to waive a reachable budget bypass.
+
+Send Replit this:
+
+Findings 1, 2, and 3 may be deferred from #2399:
+
+* Finding 1 was explicitly excluded as Fix 4b. Keep the completion claim limited to actual-call accounting and reactive synthesis/repair reserve protection.
+* Finding 2 is broader call-and-time feasibility modeling and was not part of the code-proven car-01 failure corrected by #2399.
+* Finding 3 is broader recovery-authority consolidation outside the final #2399 ownership table. Do not claim runtime-wide recovery centralization; claim only that the session-33148 phase-gate advisory bypass was fixed.
+
+Finding 4 must be resolved before merge.
+
+Show the exact current behavior for:
+
+isDecisionSession = true
+planAllocation = null
+isLegacyOrResumedSession = false
+
+The required result is:
+
+action === "enter_synthesis"
+
+with typed degradation and no further analysis dispatch.
+
+The result must not be:
+
+"compatibility_mode"
+"proceed"
+budget exemption
+
+Add or identify a test that proves this production path.
+
+If governor_budget_exempt_decision is now only a stale event name and no exemption occurs, rename or remove the event to reflect the actual behavior. If the branch still bypasses enforcement, fix it before merge.
+
+Do not waive this finding merely because the code predates #2399.
+
+Once Finding 4 is proven non-bypassing, #2399 can be merged with the other three findings documented as intentionally deferred architectural work.

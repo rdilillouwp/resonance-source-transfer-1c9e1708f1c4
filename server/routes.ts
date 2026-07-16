@@ -1940,21 +1940,26 @@ async function runSequentialLoop(
           });
           continue;
         } else if (_dispatchDecision.action === "compatibility_mode") {
+          // compatibility_mode is returned ONLY when isLegacyOrResumedSession=true
+          // (i.e. !_dgLockedRouteFamily). New sessions with a lockedRouteFamily never
+          // reach this branch: the missing-plan guard above fires first and sets
+          // _enterSynthesisMode=true. The event name reflects the actual semantics:
+          // this is a legacy-path continuation, not a new-session budget exemption.
           console.log(
-            `[GOVERNOR] Session ${sessionId}: compatibility_mode — ${_dispatchDecision.reason}`,
+            `[GOVERNOR] Session ${sessionId}: compatibility_mode (legacy) — ${_dispatchDecision.reason}`,
           );
           await storage.createAuditLog({
             sessionId,
-            action: "governor_budget_exempt_decision",
+            action: "governor_legacy_compatibility_mode",
             details: {
               tier: governorTier,
               callCount: governorModelCallCount,
               reason: _dispatchDecision.reason,
               phaseIndex: i,
-              featureEnabled: _raisedForFeasibility,
+              isLegacySession: true,
             },
           });
-          // compatibility_mode: fall through — legacy decision-session behaviour.
+          // Fall through — legacy decision-session behaviour; analysis continues.
         }
         // "proceed" falls through with no action.
       }
