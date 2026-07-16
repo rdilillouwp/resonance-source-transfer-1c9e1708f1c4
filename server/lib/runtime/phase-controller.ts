@@ -6071,7 +6071,20 @@ Return ONLY the question text, nothing else.`,
         // is not a failure — it is an intentional gate. Credits must not be refunded on a
         // deliberate withhold, and the UI must show the withheld panel, not an error state.
         // V1-only mirror; the downstream V2 finalization-gate dispatch persists this.
-        if (!legacyTerminalWriteShouldBypass()) {
+        if (featureFlags.canonicalPublicationAuthorityV1) {
+          // Under CPA-V1: do NOT write terminal state here. Record the ADES rejection
+          // as a signal and let canonical publication be decided at the finalization boundary.
+          storage.createAuditLog({
+            sessionId,
+            action: "ades_candidate_rejected",
+            details: {
+              failedChecks: publicEnforcement.failedChecks,
+              attempts: publicEnforcement.attempts,
+              hardFailReason,
+              cpaV1: true,
+            },
+          }).catch(() => {});
+        } else if (!legacyTerminalWriteShouldBypass()) {
           await legacyWriteFinalizationStatusColumns(sessionId, "knowledge_gap", "withheld", hardFailReason);
         }
 

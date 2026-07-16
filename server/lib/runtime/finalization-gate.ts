@@ -2427,10 +2427,12 @@ export async function persistCanonicalTerminalState(
       // Non-fatal: if this write fails the outcome is already persisted; the
       // session will fall back to legacy lock behavior on next entry.
       try {
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          terminalStateLocked: true,
-          terminalLockAuthority: "canonical_finalization_gate",
-        });
+        if (!featureFlags.canonicalPublicationAuthorityV1) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            terminalStateLocked: true,
+            terminalLockAuthority: "canonical_finalization_gate",
+          });
+        }
         try {
           await storage.createAuditLog({
             sessionId,
@@ -2682,9 +2684,11 @@ export async function persistCanonicalTerminalState(
       publicationState: hardlockReceipt.publicationState,
       publicationReasonCode: hardlockReceipt.publicationReasonCode,
       synthValidationState: hardlockReceipt.synthValidationState,
-      terminalStateLocked: true,
-      // Task #2379: identify the canonical authority on the legacy HARDLOCK path.
-      terminalLockAuthority: "canonical_finalization_gate",
+      ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : {
+        terminalStateLocked: true,
+        // Task #2379: identify the canonical authority on the legacy HARDLOCK path.
+        terminalLockAuthority: "canonical_finalization_gate",
+      }),
       hardlockJustification,
       governanceContractStampedAt: new Date().toISOString(),
       governanceContractViolation: {
@@ -2830,9 +2834,11 @@ export async function persistCanonicalTerminalState(
           synthValidationState: receipt.synthValidationState,
         }
       : {}),
-    terminalStateLocked: true,
-    // Task #2379: identify the canonical authority on the legacy success path.
-    terminalLockAuthority: "canonical_finalization_gate",
+    ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : {
+      terminalStateLocked: true,
+      // Task #2379: identify the canonical authority on the legacy success path.
+      terminalLockAuthority: "canonical_finalization_gate",
+    }),
     governanceContractStampedAt: new Date().toISOString(),
     ...extra,
   });

@@ -693,6 +693,9 @@ export interface IStorage {
     recommendationPosition?: string | null;
     advisoryRecoveryTriggered?: boolean | null;
     publicationRecoveryTriggered?: boolean | null;
+    /** CPA-V1: present when this write was issued through persistCanonicalPublicationDecision.
+     *  Absent for legacy writes. Detected by the enforcement guard in the implementation. */
+    canonicalPublicationDecisionId?: string;
   }): Promise<void>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
@@ -4506,8 +4509,21 @@ export class DatabaseStorage implements IStorage {
     recommendationPosition?: string | null;
     advisoryRecoveryTriggered?: boolean | null;
     publicationRecoveryTriggered?: boolean | null;
+    /** CPA-V1: identifies the canonical publication decision that authorized this write.
+     *  Absent for legacy writes. Enforcement guard warns when flag is ON and ID is absent. */
+    canonicalPublicationDecisionId?: string;
   }): Promise<void> {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
+    // CPA-V1 enforcement: warn when a terminal write arrives without a canonical
+    // decision ID while the flag is active. This surfaces unmigrated bypass sites.
+    if (__ff.canonicalPublicationAuthorityV1 && !payload.canonicalPublicationDecisionId) {
+      console.warn(
+        `[CPA-V1][storage:${ctx}] non-canonical terminal write detected ` +
+        `(no canonicalPublicationDecisionId). ` +
+        `publicationState=${payload.publicationState} finalStatus=${payload.finalStatus}. ` +
+        `A bypass site may not have been migrated.`,
+      );
+    }
 
     // Pre-tx validation — fail fast before opening a transaction.
     // V2 publicationReasonCode whitelist (Task #1048): assert the incoming

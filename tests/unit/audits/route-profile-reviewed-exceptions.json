@@ -19,7 +19,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5169,
+    "line": 5185,
     "column": 26,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
@@ -28,7 +28,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5169,
+    "line": 5185,
     "column": 40,
     "name": "routeProfile",
     "context": ".where(eq(sessions.routeProfile, routeProfile))",
@@ -37,7 +37,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5176,
+    "line": 5192,
     "column": 21,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, \"test_mode\"),",
@@ -46,7 +46,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5340,
+    "line": 5356,
     "column": 25,
     "name": "routeProfile",
     "context": "eq(sessions.routeProfile, profile),",
@@ -55,7 +55,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5386,
+    "line": 5402,
     "column": 43,
     "name": "routeProfile",
     "context": "const catId = at?.categoryId ?? row.routeProfile;",
@@ -271,7 +271,7 @@
   },
   {
     "file": "server/lib/runtime/finalization-gate.ts",
-    "line": 4185,
+    "line": 4191,
     "column": 39,
     "name": "routeProfile",
     "context": "const sessionRouteProfile = session.routeProfile as string | undefined;",
@@ -424,7 +424,7 @@
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
-    "line": 9586,
+    "line": 9599,
     "column": 22,
     "name": "routeProfile",
     "context": "? _preflightAI.routeProfile",

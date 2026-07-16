@@ -64,6 +64,11 @@ import { FINAL_STATUS, OUTPUT_STATUS, assertCanonicalPublicationStateTuple } fro
 import { FINALIZATION_INSTANCE_ID } from "../execution-context";
 import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
 import { selectCanonicalAnswer, DEFAULT_SELECTION_POLICY } from "../single-answer-selector";
+import {
+  buildTerminalDecisionEvidence,
+  decideCanonicalPublication,
+  persistCanonicalPublicationDecision,
+} from "./canonical-publication-decision";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -1561,21 +1566,50 @@ export async function persistTerminalOutcome(
         (withholdMirror.publicResponse as Record<string, unknown>).finalAnswer = null;
         (withholdMirror.publicResponse as Record<string, unknown>).outputStatus = "withheld";
       }
-      // ── CANONICAL_PUBLICATION_AUTHORITY_V1 dual-run migration ────────────
-      // When flag ON (full arbiter integration): this OCG repair-failure force-withhold
-      // becomes an ineligible candidate entry (deliveryEligible=false,
-      // exclusionReason="ocg_repair_failed") in TerminalDecisionEvidence. The canonical
-      // arbiter evaluates the full candidate inventory before deciding terminal state,
-      // enabling bounded synthesis recovery if other artifacts are available.
-      // When flag OFF (default): existing force-withhold behavior is preserved.
+      // ── CANONICAL_PUBLICATION_AUTHORITY_V1 — real CPA branch ─────────────
+      // Flag ON: preserve the OCG-rejected candidate in evidence, run the
+      // canonical arbiter to decide if a recovery path exists (bounded synthesis,
+      // verified artifact, etc.), and persist whatever the arbiter selects.
+      // The legacy force-withhold runs only when flag OFF.
       if (featureFlags.canonicalPublicationAuthorityV1) {
-        console.log(
-          `[CPA-V1][PTO] session=${outcome.sessionId}: ` +
-          `OCG repair-failure — under full arbiter integration, this produces an ineligible ` +
-          `candidate (deliveryEligible=false, exclusionReason=ocg_repair_failed) for the arbiter. ` +
-          `Force-withhold still active (arbiter wiring pending).`,
-        );
+        const evidence = buildTerminalDecisionEvidence({
+          sessionId: outcome.sessionId,
+          userInput: String(
+            (outcome as Record<string, unknown>).originalUserInput ??
+            (outcome as Record<string, unknown>).userInput ??
+            "",
+          ),
+          candidateInventory: [
+            {
+              artifactId: `ocg-rejected-${outcome.sessionId}-${Date.now()}`,
+              source: "synthesis",
+              bodyLength: gateBody?.length ?? 0,
+              semanticClass: "advisory",
+              deliveryEligible: false,
+              exclusionReason: "output_contract_repair_failed",
+              isSafetyCompatible: true,
+            },
+          ],
+          synthesisAttempted: true,
+          synthesisStatus: "completed",
+          providerAvailable: true,
+          hardSafetyBlock: false,
+          missingCriticalInputs: [],
+          boundedAnswerPossible: (gateBody?.length ?? 0) >= 50,
+          clarificationPossible: false,
+        });
+        const decision = decideCanonicalPublication(evidence);
+        // Supply the preserved gate body as the bounded body when the arbiter
+        // selects bounded synthesis and no explicit body was chosen.
+        const finalDecision =
+          decision.publicationClass === "bounded" && decision.selectedBody === null
+            ? { ...decision, boundedBody: gateBody ?? null }
+            : decision;
+        return persistCanonicalPublicationDecision(storage, finalDecision, {
+          sessionId: outcome.sessionId,
+        });
       }
+      // Flag OFF — legacy force-withhold (unchanged).
       await storage.persistTerminalTruthAtomic({
         sessionId: outcome.sessionId,
         publicationState: "withheld",

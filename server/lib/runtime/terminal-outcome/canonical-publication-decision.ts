@@ -55,6 +55,7 @@ import {
   FAILURE_ENVELOPE_FINAL_ANSWER,
 } from "../../../../shared/terminal-outcome";
 import { logSessionEvent } from "../audit-logger";
+import type { IStorage } from "../../../storage";
 
 // ── Publication class ─────────────────────────────────────────────────────────
 
@@ -516,4 +517,148 @@ export function emptyTerminalDecisionEvidence(
     userInput,
     sessionId,
   };
+}
+
+// ── CPA-V1 persistence helpers ────────────────────────────────────────────────
+
+/**
+ * Build TerminalDecisionEvidence from partial inputs.
+ * Merges caller-supplied overrides onto conservative defaults from
+ * emptyTerminalDecisionEvidence so call sites only need to supply
+ * the fields they have direct evidence for.
+ */
+export function buildTerminalDecisionEvidence(
+  overrides: Partial<TerminalDecisionEvidence> & { sessionId: number; userInput: string },
+): TerminalDecisionEvidence {
+  return {
+    ...emptyTerminalDecisionEvidence(overrides.sessionId, overrides.userInput),
+    ...overrides,
+  };
+}
+
+/**
+ * Map a CanonicalPublicationDecision's publication class/state to a
+ * V2-whitelisted reason code so persistTerminalTruthAtomic accepts the write.
+ * The raw CPA reason code is preserved separately in the mirror.
+ */
+function mapToV2ReasonCode(decision: CanonicalPublicationDecision): string {
+  switch (decision.publicationState) {
+    case "certified":
+      return "CERTIFIED";
+    case "advisory":
+      return decision.publicationClass === "clarification"
+        ? "ADVISORY_CLARIFICATION_REQUEST"
+        : "ADVISORY_VERIFIED_PHASE_RESCUE";
+    case "withheld":
+      return decision.publicationClass === "safety_refusal"
+        ? "WITHHELD_SAFETY_REFUSAL"
+        : "WITHHELD_OTHER";
+    case "failed":
+      return "RUNTIME_FAILURE";
+    default:
+      return "WITHHELD_OTHER";
+  }
+}
+
+/**
+ * The ONLY function that may write terminalStateLocked: true under CPA-V1.
+ *
+ * Call after decideCanonicalPublication() returns a sealed decision. Steps:
+ *   1. Resolve the final answer body from selectedBody, boundedBody, or the
+ *      optional artifact resolver.
+ *   2. Call storage.persistTerminalTruthAtomic with the canonical terminal tuple.
+ *   3. Acquire the canonical terminal lock (terminalLockAuthority: "canonical_arbiter").
+ *   4. Emit a canonical_publication_decision_persisted audit event (non-fatal).
+ *
+ * No other code path in the CPA-V1 runtime may write terminalStateLocked: true.
+ */
+export async function persistCanonicalPublicationDecision(
+  storage: IStorage,
+  decision: CanonicalPublicationDecision,
+  context: { sessionId: number },
+  resolveBody?: (artifactId: string) => Promise<string | null>,
+): Promise<{ sessionId: number; publicationState: string }> {
+  const { sessionId } = context;
+
+  // Resolve the final answer body.
+  let finalAnswer: string | null = decision.selectedBody;
+  if (finalAnswer === null && decision.selectedArtifactId && resolveBody) {
+    finalAnswer = await resolveBody(decision.selectedArtifactId);
+  }
+  if (finalAnswer === null && decision.boundedBody) {
+    finalAnswer = decision.boundedBody;
+  }
+
+  const v2ReasonCode = mapToV2ReasonCode(decision);
+
+  const outputStatus =
+    decision.publicationState === "certified" ? "certified"
+    : decision.publicationState === "advisory" ? "delivered"
+    : decision.publicationState === "withheld" ? "withheld"
+    : "failed";
+
+  const synthValidationState =
+    decision.publicationState === "certified" ? "CERTIFIED"
+    : decision.publicationState === "advisory" ? "ADVISORY"
+    : decision.publicationState === "withheld" ? "WITHHELD"
+    : "FAILED";
+
+  const decisionId = `cpd-${sessionId}-${decision.decidedAt}`;
+
+  const mirror: Record<string, unknown> = {
+    publicationState: decision.publicationState,
+    publicationReasonCode: v2ReasonCode,
+    cpaReasonCode: decision.reasonCode,
+    cpaPublicationClass: decision.publicationClass,
+    canonicalPublicationDecisionId: decisionId,
+    finalPublicAnswer: finalAnswer,
+    terminalState: synthValidationState,
+    deliveryState: outputStatus,
+    terminalWriteClaimed: true,
+    governanceContractStampedAt: new Date().toISOString(),
+  };
+
+  await storage.persistTerminalTruthAtomic({
+    sessionId,
+    publicationState: decision.publicationState,
+    publicationReasonCode: v2ReasonCode,
+    synthValidationState,
+    advisoryReason: decision.publicationState === "advisory" ? v2ReasonCode : null,
+    withholdReason: decision.publicationState === "withheld" ? v2ReasonCode : null,
+    finalAnswer: finalAnswer ?? null,
+    finalStatus: decision.terminalStatus,
+    outputStatus,
+    failureReason: decision.publicationState === "failed" ? decision.reasonCode : null,
+    targetStatus: decision.terminalStatus,
+    mirror,
+    synthesizedOutputMode: "overwrite",
+    canonicalPublicationDecisionId: decisionId,
+  });
+
+  // Acquire canonical terminal lock — only this function does this under CPA-V1.
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    terminalStateLocked: true,
+    terminalLockAuthority: "canonical_arbiter",
+    canonicalPublicationDecisionId: decisionId,
+    canonicalPublicationClass: decision.publicationClass,
+    canonicalPublicationDecidedAt: decision.decidedAt,
+  });
+
+  logSessionEvent(sessionId, "canonical_publication_decision_persisted", {
+    publicationClass: decision.publicationClass,
+    publicationState: decision.publicationState,
+    reasonCode: decision.reasonCode,
+    v2ReasonCode,
+    terminalStatus: decision.terminalStatus,
+    selectedArtifactId: decision.selectedArtifactId,
+    decisionId,
+  }).catch((e: unknown) =>
+    console.warn(
+      `[CPA] session=${sessionId}: canonical_publication_decision_persisted emit failed (non-fatal): ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    ),
+  );
+
+  return { sessionId, publicationState: decision.publicationState };
 }
