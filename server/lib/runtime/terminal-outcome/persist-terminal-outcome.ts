@@ -1561,6 +1561,21 @@ export async function persistTerminalOutcome(
         (withholdMirror.publicResponse as Record<string, unknown>).finalAnswer = null;
         (withholdMirror.publicResponse as Record<string, unknown>).outputStatus = "withheld";
       }
+      // ── CANONICAL_PUBLICATION_AUTHORITY_V1 dual-run migration ────────────
+      // When flag ON (full arbiter integration): this OCG repair-failure force-withhold
+      // becomes an ineligible candidate entry (deliveryEligible=false,
+      // exclusionReason="ocg_repair_failed") in TerminalDecisionEvidence. The canonical
+      // arbiter evaluates the full candidate inventory before deciding terminal state,
+      // enabling bounded synthesis recovery if other artifacts are available.
+      // When flag OFF (default): existing force-withhold behavior is preserved.
+      if (featureFlags.canonicalPublicationAuthorityV1) {
+        console.log(
+          `[CPA-V1][PTO] session=${outcome.sessionId}: ` +
+          `OCG repair-failure — under full arbiter integration, this produces an ineligible ` +
+          `candidate (deliveryEligible=false, exclusionReason=ocg_repair_failed) for the arbiter. ` +
+          `Force-withhold still active (arbiter wiring pending).`,
+        );
+      }
       await storage.persistTerminalTruthAtomic({
         sessionId: outcome.sessionId,
         publicationState: "withheld",

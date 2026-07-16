@@ -136,7 +136,12 @@ export function selectCanonicalAnswer(
     eligible.push(artifact);
   }
 
-  // No eligible candidates — caller must fall back to legacy behavior.
+  // No eligible candidates.
+  // CANONICAL_PUBLICATION_AUTHORITY_V1: when the flag is ON, the caller MUST NOT
+  // fall back to a pre-selected or legacy body. Instead, the canonical arbiter
+  // (decideCanonicalPublication) must evaluate the evidence inventory and route to
+  // bounded synthesis if artifacts are available, or genuine_knowledge_gap otherwise.
+  // When flag OFF (default): caller falls back to legacy behavior per existing contract.
   if (eligible.length === 0) {
     return null;
   }

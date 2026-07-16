@@ -33,7 +33,7 @@ import {
   getContinuationTokenBudget,
 } from "./phase-token-budget";
 import { classifyContinuationReason } from "./continuation-reason";
-import { benchKillSwitches } from "./feature-flags";
+import { benchKillSwitches, featureFlags } from "./feature-flags";
 import {
   runValidatorFastPaths,
   phaseExpectsJson,
@@ -1683,6 +1683,63 @@ export async function executeWithRetry(
           prompt_tokens: promptTokens,
           completion_tokens: completionTokens,
         }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
+
+        // ── CANONICAL_PUBLICATION_AUTHORITY_V1 dual-run migration ────────────
+        //
+        // When flag ON: this early exit is converted to a non-terminal typed
+        // signal. The phase returns `status: "failed"` so the phase-controller
+        // loop continues normally. The canonical arbiter receives the signal
+        // via TerminalDecisionEvidence.knowledgeGapSignals and evaluates
+        // genuine knowledge-gap eligibility after collecting the complete
+        // candidate and artifact inventory — not here before synthesis runs.
+        //
+        // When flag OFF (default): existing production behavior is preserved.
+        // A shadow log entry records what the canonical arbiter would do.
+        if (featureFlags.canonicalPublicationAuthorityV1) {
+          console.log(
+            `[CPA-V1][RETRY-MANAGER] Session ${ctx.sessionId}: ` +
+            `CANONICAL_PUBLICATION_AUTHORITY_V1=ON — Phase 1 knowledge_gap early ` +
+            `exit converted to non-terminal signal. confidence=${knowledgeGapResult.confidence} ` +
+            `patterns=${knowledgeGapResult.matchedPatterns.join(",")}. ` +
+            `Session continues; canonical arbiter will evaluate eligibility after full run.`,
+          );
+          return {
+            result: {
+              phaseId: phase.id,
+              phaseName: phase.name,
+              status: "failed",
+              output: applyShieldedMapping(output, ctx),
+              prompt,
+              promptHash: hashPrompt(prompt),
+              validatorResults: {
+                phaseId: phase.id,
+                passed: false,
+                hardlocked: false,
+                rules: [],
+                summary: `Knowledge gap signal (confidence: ${knowledgeGapResult.confidence}) deferred to canonical arbiter — session continues. Patterns: ${knowledgeGapResult.matchedPatterns.join(", ") || "none"}.`,
+                corrections: [],
+              },
+              retries: 0,
+              externalConstraintRetries: 0,
+              infrastructureRetries: 0,
+              model,
+              provider: activeProvider,
+              promptTokens,
+              completionTokens,
+              providerReceipts: [...providerReceipts],
+              providerReceiptBodies: { ...providerReceiptBodies },
+            },
+            hardlocked: false,
+          };
+        }
+
+        // Flag OFF: existing behavior. Shadow log records canonical arbiter's proposal.
+        console.log(
+          `[CPA-SHADOW][RETRY-MANAGER] Session ${ctx.sessionId}: ` +
+          `CANONICAL_PUBLICATION_AUTHORITY_V1=OFF — legacy Phase 1 knowledge_gap ` +
+          `early exit active. Under flag ON, arbiter would have deferred ` +
+          `knowledge_gap eligibility to post-evidence-collection decision.`,
+        );
 
         return {
           result: {

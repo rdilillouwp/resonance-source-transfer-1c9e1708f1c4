@@ -33,9 +33,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      677,
-      2940,
-      2956
+      698,
+      2961,
+      2977
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -44,8 +44,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1107,
-      2164
+      1131,
+      2188
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction \u2014 publicDecisionOutput: null passed into a recovery/rescue candidate object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -54,8 +54,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4023,
-      4111
+      4047,
+      4135
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -91,7 +91,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1948
+      1963
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
@@ -366,7 +366,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      781
+      805
     ],
     "authority": "local type-guard deriving _rawPdo from ai.publicDecisionOutput for sanitization",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -375,7 +375,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1751
+      1772
     ],
     "authority": "resolveTerminalOutcome() input assembly \u2014 synthesizedOutput fallback ladder (_synthRecovered || _synthSanitized || fpa || ... || null)",
     "classification": "not-applicable (input-assembly fallback ladder, not a discard)",
@@ -384,7 +384,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3008
+      3032
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",

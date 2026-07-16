@@ -380,7 +380,31 @@ export async function persistCanonicalTerminalState(
       // Recovery is structurally impossible (no synthesis output to recover from)
       // and the output integrity gate will not trigger recovery on the resulting
       // failed/failed v2Pub state (gate only runs for certified/advisory).
-      if (_synthMsMissing && !_synthStatusExempted) {
+      //
+      // CANONICAL_PUBLICATION_AUTHORITY_V1 bypass: when the flag is ON and the
+      // session has artifacts (QGE model output or verified phase artifacts),
+      // the canonical arbiter can construct a bounded answer without synthesis
+      // having completed. The synthesisMs_missing enforcement is deferred in that
+      // case — the arbiter will evaluate eligibility post-evidence-collection.
+      const _cpaSkipSynthMsGuard =
+        featureFlags.canonicalPublicationAuthorityV1 &&
+        _synthMsMissing &&
+        !_synthStatusExempted &&
+        (
+          (Array.isArray(_guardAi.quantitativeArtifactIds) &&
+            (_guardAi.quantitativeArtifactIds as unknown[]).length > 0) ||
+          (Array.isArray(_guardAi.verifiedPhaseArtifactIds) &&
+            (_guardAi.verifiedPhaseArtifactIds as unknown[]).length > 0)
+        );
+      if (_cpaSkipSynthMsGuard) {
+        console.log(
+          `[CPA-V1][FINALIZATION-GATE] session=${sessionId}: ` +
+          `CANONICAL_PUBLICATION_AUTHORITY_V1=ON — synthesisMs_missing but artifacts ` +
+          `present; bypassing terminalization guard. Canonical arbiter will route to ` +
+          `bounded synthesis.`,
+        );
+      }
+      if (_synthMsMissing && !_synthStatusExempted && !_cpaSkipSynthMsGuard) {
         if (_synthStatusNotReached) {
           // Fast fail-close for not_reached: synthesis never started, no output
           // to recover. Set failed/failed without async evidence write so the

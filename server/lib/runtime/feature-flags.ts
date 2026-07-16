@@ -762,6 +762,36 @@ export const featureFlags = {
   get executionPlanBudgetFeasibilityV1(): boolean {
     return readBoolEnv("EXECUTION_PLAN_BUDGET_FEASIBILITY_V1", true);
   },
+  /**
+   * CANONICAL_PUBLICATION_AUTHORITY_V1 — distributed terminal-authority migration.
+   *
+   * Root cause being addressed: multiple independent runtime modules currently hold
+   * terminal write authority (retry-manager, phase-controller ADES, finalization-gate
+   * synthesisMs guard, persist-terminal-outcome OCG gate) and can each independently
+   * convert an answerable session into knowledge_gap/withheld/failed before the
+   * canonical selector has evaluated the complete evidence inventory.
+   *
+   * When OFF (default): existing production behavior is fully preserved.
+   *   The canonical arbiter (decideCanonicalPublication) runs in shadow mode —
+   *   it evaluates evidence and logs its proposed decision for comparison against
+   *   the legacy path, but does NOT alter publication or terminal state.
+   *
+   * When ON: every new-session terminal outcome flows through the canonical arbiter.
+   *   Legacy terminal writers for new sessions are demoted to evidence/signal
+   *   producers. They may not persist terminal state independently.
+   *
+   * Migration sequence:
+   *   1. OFF (default): shadow dual-run — logs proposed decisions and divergences.
+   *   2. Test environments: CANONICAL_PUBLICATION_AUTHORITY_V1=1 to validate
+   *      arbiter decisions against expected outcomes in integration tests.
+   *   3. Production: enable only after shadow comparison shows zero unexplained
+   *      safety regressions across the full benchmark fixture set.
+   *
+   * Default OFF. Enable via CANONICAL_PUBLICATION_AUTHORITY_V1=1.
+   */
+  get canonicalPublicationAuthorityV1(): boolean {
+    return readBoolEnv("CANONICAL_PUBLICATION_AUTHORITY_V1", false);
+  },
 };
 
 /**
