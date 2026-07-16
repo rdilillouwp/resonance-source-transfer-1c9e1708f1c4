@@ -4074,3 +4074,69 @@ id = "qWYcODpa138ALGA2PtvpK"
 uri = "file://.local/downloads/resonance-source-20260712-224123.zip"
 type = "unspecified"
 title = "RESONANCE Source — July 12 2026"
+
+[[outputs]]
+id = "DALe9iPBuCus17c6RliZk"
+uri = "file://.local/downloads/resonance-full-export-2026-07-15.zip"
+type = "unspecified"
+title = "RESONANCE Full Export — 2026-07-15"
+
+[[outputs]]
+id = "ynHJiLZcAxignSewXTqlz"
+uri = "file://.local/downloads/resonance-full-export-2026-07-15-1809.zip"
+type = "unspecified"
+title = "RESONANCE Full Export — 2026-07-15 (Fresh)"
+
+[[outputs]]
+id = "DASwL90eh33NEQWzfgyjw"
+uri = "file://.local/downloads/resonance-export-2026-07-15-1809.zip"
+type = "unspecified"
+title = "Source Code Archive (29MB)"
+
+[[outputs]]
+id = "zu7WslBBtoOQCn1D9-xAQ"
+uri = "file://export-package/resonance-code-and-docs.zip"
+type = "unspecified"
+title = "Source Code + Docs (29MB)"
+
+[[outputs]]
+id = "bt5enirvPNum5vAA-qyEN"
+uri = "file://export-package/database-part1.gz"
+type = "unspecified"
+title = "Database — Part 1 of 5 (50MB)"
+
+[[outputs]]
+id = "OcIrUlGSiRgld2mJX7uEK"
+uri = "file://export-package/database-part2.gz"
+type = "unspecified"
+title = "Database — Part 2 of 5 (50MB)"
+
+[[outputs]]
+id = "Uuq48s24eFXmWMfVdgyGn"
+uri = "file://export-package/database-part3.gz"
+type = "unspecified"
+title = "Database — Part 3 of 5 (50MB)"
+
+[[outputs]]
+id = "Fw4xAqgo-CY7ES71d2jAN"
+uri = "file://export-package/database-part4.gz"
+type = "unspecified"
+title = "Database — Part 4 of 5 (50MB)"
+
+[[outputs]]
+id = "r-xuZJV7IgaPfd7w_C8Hz"
+uri = "file://export-package/database-part5.gz"
+type = "unspecified"
+title = "Database — Part 5 of 5 (34MB)"
+
+[[outputs]]
+id = "VzvLyjlnZSPHczlyZRKXn"
+uri = "file://export-package/resonance-complete.zip"
+type = "unspecified"
+title = "RESONANCE Complete Export (29MB)"
+
+[[outputs]]
+id = "pu4V2iHAmAV890hWpLwLN"
+uri = "file://export-package/test-download.zip"
+type = "unspecified"
+title = "Test — tap this, does it download? (201 bytes)"
