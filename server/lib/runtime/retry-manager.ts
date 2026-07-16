@@ -1657,9 +1657,10 @@ export async function executeWithRetry(
     // in phase-controller.ts flow through legacyWriteFinalizationStatusColumns
     // (ADES deliberate withhold only — unrelated to the gap detector path).
     if (attempt === 0 && phase.id === "phase_1") {
-      const skipKnowledgeGapCheck = isAnalyticalOrInterpretivePrompt(ctx.userInput);
+      const _kgEligibility = evaluateKnowledgeGapEligibility({ userInput: ctx.userInput });
+      const skipKnowledgeGapCheck = !_kgEligibility.eligible;
       if (skipKnowledgeGapCheck) {
-        console.log(`[KG-GUARD] Session ${ctx.sessionId}: analytical/interpretive prompt — skipping knowledge_gap check on phase_1 attempt 0 (synthesis-first policy)`);
+        console.log(`[KG-GUARD] Session ${ctx.sessionId}: knowledge_gap ineligible (${_kgEligibility.reason}) — skipping phase_1 attempt 0 knowledge_gap check`);
       }
       const knowledgeGapResult = skipKnowledgeGapCheck
         ? { isKnowledgeGap: false, confidence: "low" as const, matchedPatterns: [], hasSuggestions: false }
