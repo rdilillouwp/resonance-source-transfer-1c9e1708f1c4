@@ -577,7 +577,7 @@ export async function persistCanonicalPublicationDecision(
   decision: CanonicalPublicationDecision,
   context: { sessionId: number },
   resolveBody?: (artifactId: string) => Promise<string | null>,
-): Promise<{ sessionId: number; publicationState: string }> {
+): Promise<{ sessionId: number; publicationState: "certified" | "advisory" | "withheld" | "failed" }> {
   const { sessionId } = context;
 
   // Resolve the final answer body.

@@ -1575,8 +1575,8 @@ export async function persistTerminalOutcome(
         const evidence = buildTerminalDecisionEvidence({
           sessionId: outcome.sessionId,
           userInput: String(
-            (outcome as Record<string, unknown>).originalUserInput ??
-            (outcome as Record<string, unknown>).userInput ??
+            (outcome as unknown as Record<string, unknown>).originalUserInput ??
+            (outcome as unknown as Record<string, unknown>).userInput ??
             "",
           ),
           candidateInventory: [
