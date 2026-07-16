@@ -1,0 +1,174 @@
+You’re right. Here is what I found from the actual uploaded archive, and this is the Replit directive you should have gotten immediately.
+
+Code-proven finding
+
+The source inside resonance-export.zip is not post-2399.
+
+I opened:
+
+/mnt/data/resonance-export.zip
+→ resonance-package/resonance-code-and-docs.zip
+→ source-code.zip
+
+Then searched the extracted repository.
+
+These post-2399 identifiers are absent:
+
+Task #2399
+planHashVersion
+enter_synthesis
+execution_plan_missing_at_dispatch
+bounded-answer-builder.ts
+CandidateSemanticClass
+
+The actual session-execution-plan.ts is still Task #2376-era code. It:
+
+* has no cost estimate,
+* has no budget allocation,
+* has no reserve-aware dispatcher,
+* leaves phaseEligibility empty unless explicitly supplied,
+* hashes route identity but not phase eligibility or costs.
+
+The live routes.ts still contains this authority:
+
+const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
+if (budgetCheck.exceeded && !budgetDecisionExempt) {
+  break;
+} else if (budgetCheck.exceeded && budgetDecisionExempt) {
+  // continue
+}
+
+So decision sessions still have an independent route-based budget exemption.
+
+The phase-gate advisory path is also still unconditional:
+
+if (outcome.kind === "advisory") {
+  advisoryArtifactRecovered = outcome.artifact;
+  advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+}
+
+It does not consult a centralized rescue decision before emitting that advisory body.
+
+And knowledge_gap remains a first-class terminal withholding state in multiple places, including:
+
+server/lib/runtime/retry-manager.ts
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+server/storage.ts
+
+So the repeated problem is absolutely present in this code:
+
+Multiple subsystems still independently control whether an answer is stopped, withheld, replaced, or published.
+
+Give Replit this
+
+The uploaded source export has now been independently inspected.
+The repository inside:
+resonance-export.zip
+→ resonance-package/resonance-code-and-docs.zip
+→ source-code.zip
+does NOT contain the claimed post-2399 implementation.
+Verified absent identifiers:
+- Task #2399
+- planHashVersion
+- enter_synthesis
+- execution_plan_missing_at_dispatch
+- bounded-answer-builder.ts
+- CandidateSemanticClass
+The current source still contains the old distributed-authority behavior.
+Verified code state:
+1. server/lib/runtime/session-execution-plan.ts is still Task #2376-era.
+It contains:
+- no ExecutionCostEstimate
+- no ExecutionBudgetAllocation
+- no synthesis/repair reserve model
+- no evaluatePhaseBudgetDispatch
+- no enter_synthesis action
+- no planHashVersion
+- no automatic authoritative phase eligibility
+- phaseEligibility defaults to []
+Do not claim #2396/#2399 reserve enforcement exists in this exported source.
+2. server/routes.ts still uses route-based budget exemption:
+const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
+if (budgetCheck.exceeded && !budgetDecisionExempt) {
+  break;
+} else if (budgetCheck.exceeded && budgetDecisionExempt) {
+  continue;
+}
+This means isDecisionSession remains an independent authority capable of bypassing budget enforcement.
+3. server/lib/runtime/phase-controller.ts still contains unconditional advisory recovery:
+if (outcome.kind === "advisory") {
+  advisoryArtifactRecovered = outcome.artifact;
+  advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+}
+This path does not consult a centralized rescue eligibility decision before constructing a deliverable advisory answer.
+4. knowledge_gap remains independently writable and terminal in:
+- server/lib/runtime/retry-manager.ts
+- server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+- server/storage.ts
+The storage mapping still defines knowledge_gap as:
+outputStatus: "withheld"
+finalStatus: "knowledge_gap"
+with the reason that the prompt lacked sufficient context.
+5. Multiple answer authorities remain active:
+- direct synthesizedOutput writes in routes.ts
+- direct synthesizedOutput writes in phase-controller.ts
+- finalPublicAnswer resolution in phase-controller.ts
+- terminal outcome selection in persist-terminal-outcome.ts
+- canonical terminal persistence in finalization-gate.ts
+- knowledge_gap terminalization in retry-manager.ts and persist-terminal-outcome.ts
+- advisory recovery in phase-controller.ts
+- storage-level status normalization and locking
+This is the same architecture defect repeatedly observed in benchmarks:
+correct artifacts and partial answers can exist, but a later subsystem with equal authority can still replace them with a withheld, advisory, degraded, or canned result.
+Required action:
+A. First verify whether the export is stale.
+Return:
+- current Replit HEAD commit SHA
+- commit SHA used to generate resonance-export.zip
+- timestamp of export
+- whether Tasks #2396, #2398, and #2399 are present in that commit
+- exact archive-generation command
+- exact source path packaged into source-code.zip
+Do not proceed as though the export contains post-2399 code if it does not.
+B. If the current live HEAD does contain #2399, regenerate the export from the actual live repository root and prove it contains:
+- server/lib/runtime/session-execution-plan.ts with reserve-aware dispatch
+- planHashVersion
+- enter_synthesis
+- execution_plan_missing_at_dispatch
+- bounded-answer-builder.ts
+- CandidateSemanticClass
+- the #2399 regression tests
+C. If live HEAD also lacks those identifiers, then #2399 was never actually merged into the runtime being exported or deployed.
+D. Do not mark any task complete based on test reports until the exported source and deployed source contain the implementation.
+E. Once source parity is established, run a distributed terminal-authority audit.
+Enumerate every function capable of:
+- setting knowledge_gap
+- setting withheld/degraded/failed terminal states
+- locking terminalStateLocked
+- writing synthesizedOutput
+- writing finalPublicAnswer
+- constructing advisory or generic fallback bodies
+- selecting candidates
+- publishing terminal output
+- replacing or clearing a substantive candidate
+For each site return:
+- file
+- function
+- line range
+- trigger
+- whether it can act after substantive artifacts exist
+- whether it can bypass canonical selection
+- whether it can lock publication
+- whether it remains active for new sessions
+The target architecture is:
+Upstream subsystems may report facts, failures, confidence, missing inputs, safety state, and candidate eligibility.
+Only one canonical terminal authority may decide the final publication class and selected body.
+No route, retry manager, phase gate, recovery module, finalization gate, or storage function may independently convert a substantive recoverable session into knowledge_gap, withheld, degraded, or generic advisory output.
+Do not produce another fixture-specific patch.
+First establish source/deployment parity, then remove distributed terminal authority.
+
+The immediate problem is now clearer than before:
+
+Either the archive is stale, or the claimed tasks were not actually present in the source that was exported.
+
+That must be resolved before trusting any completion report.

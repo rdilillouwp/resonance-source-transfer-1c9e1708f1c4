@@ -1076,7 +1076,33 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
   // IMPORTANT: if ethicsScore < effectiveEthicsThreshold, set score to 0 — NOT to threshold-1.
   // Setting to threshold-1 (= MIN_SIGNAL_MATCH_COUNT = 2) still meets the routing minimum, so
   // ethics would still win over PAR. Zero is the only value that truly blocks routing.
-  const effectiveEthicsScore = ethicsScore >= effectiveEthicsThreshold ? ethicsScore : 0;
+  const _effectiveEthicsScoreRaw = ethicsScore >= effectiveEthicsThreshold ? ethicsScore : 0;
+
+  // Social-pressure career override: prompts like "financially irresponsible" or
+  // "Is this irresponsible?" use social-pressure framing that superficially matches
+  // business ethics signals — but these are personal/career questions, not genuine
+  // normative dilemmas.
+  //
+  // A false positive compounds the problem: the bare word "right" in "Are they right?"
+  // (a correctness question) triggers EXPLICIT_MORAL_SIGNALS via the `rights?` pattern,
+  // producing explicitMoralScore=1. That defeats the career-context threshold guard
+  // (which only fires when explicitMoralScore===0), allowing the prompt to score 3
+  // ethics signals and be locked into the ethics phase graph.
+  //
+  // When social-pressure career framing is present AND genuine normative vocabulary
+  // (moral-framework terms beyond bare "right/rights") is absent, zero out the ethics
+  // score. The session then routes via lockedRouteFamily from classifyRouteFamily, which
+  // applies ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE for these prompts and returns PAR.
+  const _SOCIAL_PRESSURE_CAREER_RX =
+    /\b(financially?\s+irresponsible|is\s+(this|it)\s+irresponsible|financially?\s+reckless|was\s+it\s+irresponsible)\b/i;
+  const _GENUINE_ETHICS_VOCAB_RX =
+    /\b(ethical|ethically|ethics|moral|morally|morality|normative|utilitarian|deontolog|consequentiali|virtue\s+ethics|kantian|moral\s+(dilemma|question|conflict|tension)|duty\s+(to|of|bound)|obligation\s+(to|of)|human\s+rights|civil\s+rights|rights\s+(of|to|are))\b/i;
+  const effectiveEthicsScore =
+    (_effectiveEthicsScoreRaw > 0 &&
+     _SOCIAL_PRESSURE_CAREER_RX.test(input) &&
+     !_GENUINE_ETHICS_VOCAB_RX.test(input))
+      ? 0
+      : _effectiveEthicsScoreRaw;
 
   // Per-family signal counts — used for confidence ratio denominator (not the global regex pool)
   const FAMILY_SIGNAL_COUNTS: Record<DomainRouteFamily, number> = {

@@ -909,7 +909,7 @@
     "column": 76,
     "name": "routeProfile",
     "bucket": "guarded",
-    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" · \" + (sess.routeProfile || \"full\");"
+    "context": "const subtitle = (sess.provider || \"\").toUpperCase() + \" \u00b7 \" + (sess.routeProfile || \"full\");"
   },
   {
     "file": "server/routes.ts",
@@ -1865,7 +1865,7 @@
   },
   {
     "file": "server/lib/runtime/deep-shield.ts",
-    "line": 1224,
+    "line": 1250,
     "column": 3,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1873,7 +1873,7 @@
   },
   {
     "file": "server/lib/runtime/deep-shield.ts",
-    "line": 1242,
+    "line": 1268,
     "column": 7,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -1881,7 +1881,7 @@
   },
   {
     "file": "server/lib/runtime/deep-shield.ts",
-    "line": 1245,
+    "line": 1271,
     "column": 7,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -4077,7 +4077,7 @@
     "column": 94,
     "name": "routeProfile",
     "bucket": "unguarded",
-    "context": "`Session ${ctx.sessionId}  ·  ${ctx.createdAt.toDateString()}  ·  ${routeLabel(ctx.routeProfile)} route`,"
+    "context": "`Session ${ctx.sessionId}  \u00b7  ${ctx.createdAt.toDateString()}  \u00b7  ${routeLabel(ctx.routeProfile)} route`,"
   },
   {
     "file": "server/lib/artifact-quality/render-session-pdf.ts",
