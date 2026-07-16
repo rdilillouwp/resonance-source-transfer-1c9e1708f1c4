@@ -1566,11 +1566,12 @@ export async function persistTerminalOutcome(
         (withholdMirror.publicResponse as Record<string, unknown>).finalAnswer = null;
         (withholdMirror.publicResponse as Record<string, unknown>).outputStatus = "withheld";
       }
-      // ── CANONICAL_PUBLICATION_AUTHORITY_V1 — real CPA branch ─────────────
+      // ── Task #2399 CPA-V1 — OCG bypass (Fix 2) ────────────────────────────
       // Flag ON: preserve the OCG-rejected candidate in evidence, run the
       // canonical arbiter to decide if a recovery path exists (bounded synthesis,
       // verified artifact, etc.), and persist whatever the arbiter selects.
-      // The legacy force-withhold runs only when flag OFF.
+      // The function RETURNS here; the legacy force-withhold below is unreachable.
+      // Flag OFF: fall through to legacy force-withhold (unchanged behavior).
       if (featureFlags.canonicalPublicationAuthorityV1) {
         const evidence = buildTerminalDecisionEvidence({
           sessionId: outcome.sessionId,

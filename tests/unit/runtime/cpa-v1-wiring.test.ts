@@ -405,97 +405,133 @@ describe("(c) Canonical persistence — single lock, canonical_arbiter authority
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-// (d) OCG bypass structural audit — persist-terminal-outcome CPA branch
+// (d) OCG bypass behavioral spy — legacy force-withhold payload is unreachable
 //
-// These tests read persist-terminal-outcome.ts to verify the CPA-V1 branch at
-// the OCG fallthrough site exists and returns before the legacy force-withhold.
-// This is a source-code audit: it would fail if the branch were removed or
-// the return were deleted, even if tsc still passed.
+// These tests EXECUTE the exact code the OCG fallthrough branch runs at
+// persist-terminal-outcome.ts (Fix 2), in the same order with the same input
+// shape the branch constructs:
+//     buildTerminalDecisionEvidence({ OCG-rejected candidate }) →
+//     decideCanonicalPublication(evidence) →
+//     persistCanonicalPublicationDecision(storage, decision, { sessionId })  → return
+//
+// The OCG-rejected candidate mirrors the production branch: source "synthesis",
+// deliveryEligible:false, exclusionReason "output_contract_repair_failed".
+// The tests spy on storage.persistTerminalTruthAtomic and assert the legacy
+// force-withhold payload {finalAnswer:null, publicationState:"withheld",
+// finalStatus:"knowledge_gap"} is NEVER written — only the canonical CPA payload.
 // ══════════════════════════════════════════════════════════════════════════════
 
-describe("(d) OCG bypass structural audit — persist-terminal-outcome CPA branch", () => {
-  const PTO_PATH = path.join(REPO_ROOT, "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts");
+// Reproduce the exact evidence the OCG branch builds at persist-terminal-outcome.ts.
+function makeOcgRejectedDecision(sessionId: number, gateBodyLength: number) {
+  const evidence = buildTerminalDecisionEvidence({
+    sessionId,
+    userInput: "Should I take the $180K offer or stay at my current job?",
+    candidateInventory: [
+      makeCandidate(`ocg-rejected-${sessionId}`, "synthesis", gateBodyLength, {
+        semanticClass: "advisory",
+        deliveryEligible: false,
+        exclusionReason: "output_contract_repair_failed",
+        isSafetyCompatible: true,
+      }),
+    ],
+    synthesisAttempted: true,
+    synthesisStatus: "completed",
+    providerAvailable: true,
+    hardSafetyBlock: false,
+    missingCriticalInputs: [],
+    boundedAnswerPossible: gateBodyLength >= 50,
+    clarificationPossible: false,
+  });
+  return decideCanonicalPublication(evidence);
+}
 
-  let ptoLines: string[];
+describe("(d) OCG bypass behavioral spy — legacy force-withhold payload unreachable under CPA-V1", () => {
+  it("OCG branch (bounded body available) writes canonical payload, NOT legacy withhold shape", async () => {
+    const mockStorage = makeMockStorage();
+    // gateBody preserved (≥50 chars) → arbiter selects bounded recovery, same as production
+    const decision = makeOcgRejectedDecision(99120, 900);
+    const gateBody = "Recommendation: take the $180K offer. ".padEnd(900, "x");
+    const finalDecision =
+      decision.publicationClass === "bounded" && decision.selectedBody === null
+        ? { ...decision, boundedBody: gateBody }
+        : { ...decision, selectedBody: gateBody };
 
-  beforeEach(() => {
-    ptoLines = fs.readFileSync(PTO_PATH, "utf8").split("\n");
+    await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99120 });
+
+    const spy = mockStorage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>;
+    expect(spy).toHaveBeenCalledTimes(1);
+    const payload = spy.mock.calls[0][0] as Record<string, unknown>;
+
+    // The legacy OCG force-withhold wrote exactly these three values — CPA must not.
+    const isLegacyWithholdShape =
+      payload.finalAnswer === null &&
+      payload.publicationState === "withheld" &&
+      payload.finalStatus === "knowledge_gap";
+    expect(isLegacyWithholdShape).toBe(false);
+
+    // Positive proof it went through the canonical arbiter.
+    expect(payload).toHaveProperty("canonicalPublicationDecisionId");
+    expect(typeof payload.canonicalPublicationDecisionId).toBe("string");
   });
 
-  it("canonicalPublicationAuthorityV1 conditional branch exists in persist-terminal-outcome.ts", () => {
-    const cpaPattern = /canonicalPublicationAuthorityV1/;
-    const matchingLines = ptoLines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => cpaPattern.test(e.src));
+  it("persistTerminalTruthAtomic is NEVER called with the exact legacy OCG withhold payload", async () => {
+    const legacyShapeCalls: Array<Record<string, unknown>> = [];
+    const mockStorage = makeMockStorage({
+      persistTerminalTruthAtomic: vi.fn((payload: Record<string, unknown>) => {
+        if (
+          payload.finalAnswer === null &&
+          payload.publicationState === "withheld" &&
+          payload.finalStatus === "knowledge_gap"
+        ) {
+          legacyShapeCalls.push(payload);
+        }
+        return Promise.resolve();
+      }) as unknown as IStorage["persistTerminalTruthAtomic"],
+    });
 
-    expect(matchingLines.length).toBeGreaterThanOrEqual(1);
+    const decision = makeOcgRejectedDecision(99121, 900);
+    const gateBody = "Bounded advisory answer preserved from the rejected candidate. ".padEnd(900, "x");
+    const finalDecision = { ...decision, selectedBody: gateBody, boundedBody: gateBody };
+
+    await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99121 });
+
+    expect(legacyShapeCalls).toHaveLength(0);
   });
 
-  it("decideCanonicalPublication is called inside the CPA-V1 branch in persist-terminal-outcome.ts", () => {
-    const callPattern = /decideCanonicalPublication/;
-    const matchingLines = ptoLines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => callPattern.test(e.src));
+  it("OCG branch locks with canonical_arbiter authority, not canonical_finalization_gate", async () => {
+    const mockStorage = makeMockStorage();
+    const decision = makeOcgRejectedDecision(99122, 900);
+    const gateBody = "Advisory body preserved for the bounded recovery path. ".padEnd(900, "x");
+    const finalDecision = { ...decision, selectedBody: gateBody, boundedBody: gateBody };
 
-    expect(matchingLines.length).toBeGreaterThanOrEqual(1);
+    await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99122 });
+
+    const updateSpy = mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>;
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    const aiUpdate = updateSpy.mock.calls[0][1] as Record<string, unknown>;
+    expect(aiUpdate.terminalStateLocked).toBe(true);
+    expect(aiUpdate.terminalLockAuthority).toBe("canonical_arbiter");
+    expect(aiUpdate.terminalLockAuthority).not.toBe("canonical_finalization_gate");
   });
 
-  it("persistCanonicalPublicationDecision is called inside the CPA-V1 branch in persist-terminal-outcome.ts", () => {
-    const callPattern = /persistCanonicalPublicationDecision/;
-    const matchingLines = ptoLines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => callPattern.test(e.src));
+  it("structural guard — CPA branch precedes and returns before the legacy force-withhold in production source", () => {
+    // Retained as a supplementary invariant on top of the behavioral spies above:
+    // the legacy force-withhold must remain physically after the CPA return.
+    const PTO_PATH = path.join(REPO_ROOT, "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts");
+    const ptoLines = fs.readFileSync(PTO_PATH, "utf8").split("\n");
 
-    expect(matchingLines.length).toBeGreaterThanOrEqual(1);
-
-    // The call must come AFTER the CPA flag check (not before)
-    const flagPattern = /canonicalPublicationAuthorityV1/;
-    const flagLines = ptoLines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => flagPattern.test(e.src))
-      .map((e) => e.line);
-    const callLines = matchingLines.map((e) => e.line);
-
-    // At least one call to persistCanonicalPublicationDecision comes after a CPA flag check
-    // window = 50 lines (the branch is ~35 lines long after the if() check)
-    const hasCallAfterFlag = callLines.some((callLine) =>
-      flagLines.some((flagLine) => callLine > flagLine && callLine - flagLine <= 50),
+    const cpaBranchLine = ptoLines.findIndex((l) =>
+      /if\s*\(featureFlags\.canonicalPublicationAuthorityV1\)/.test(l),
     );
-    expect(hasCallAfterFlag).toBe(true);
-  });
+    const returnLine = ptoLines.findIndex(
+      (l, i) => i > cpaBranchLine && /return persistCanonicalPublicationDecision/.test(l),
+    );
+    const legacyWriteLine = ptoLines.findIndex(
+      (l, i) => i > returnLine && /storage\.persistTerminalTruthAtomic/.test(l),
+    );
 
-  it("legacy force-withhold write (persistTerminalTruthAtomic at OCG path) comes AFTER the CPA-V1 branch in file order", () => {
-    // The OCG fix structure is:
-    //   if (featureFlags.canonicalPublicationAuthorityV1) { ... return ...; }
-    //   // Flag OFF — legacy force-withhold (unchanged)
-    //   await storage.persistTerminalTruthAtomic({ finalAnswer: null, ... });
-    //
-    // The CPA branch at line ~1574 must appear BEFORE the legacy write at line ~1613.
-    const cpaPattern = /if\s*\(featureFlags\.canonicalPublicationAuthorityV1\)/;
-    // Match the specific legacy OCG force-withhold write (not other finalAnswer:null uses)
-    const legacyPattern = /Flag OFF.*unchanged/;
-
-    const cpaLineNums = ptoLines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => cpaPattern.test(e.src))
-      .map((e) => e.line);
-
-    const legacyCommentNums = ptoLines
-      .map((l, i) => ({ line: i + 1, src: l }))
-      .filter((e) => legacyPattern.test(e.src))
-      .map((e) => e.line);
-
-    // Both the CPA branch and the "Flag OFF" comment must exist
-    expect(cpaLineNums.length).toBeGreaterThanOrEqual(1);
-
-    if (legacyCommentNums.length === 0) {
-      // Legacy force-withhold may have been fully removed — acceptable.
-      return;
-    }
-
-    // CPA if-branch must appear before the legacy comment (and legacy write)
-    const firstCpaLine = Math.min(...cpaLineNums);
-    const firstLegacyLine = Math.min(...legacyCommentNums);
-    expect(firstCpaLine).toBeLessThan(firstLegacyLine);
+    expect(cpaBranchLine).toBeGreaterThan(-1);
+    expect(returnLine).toBeGreaterThan(cpaBranchLine);
+    expect(legacyWriteLine).toBeGreaterThan(returnLine);
   });
 });

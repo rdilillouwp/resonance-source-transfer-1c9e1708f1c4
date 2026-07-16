@@ -6071,6 +6071,8 @@ Return ONLY the question text, nothing else.`,
         // is not a failure — it is an intentional gate. Credits must not be refunded on a
         // deliberate withhold, and the UI must show the withheld panel, not an error state.
         // V1-only mirror; the downstream V2 finalization-gate dispatch persists this.
+        // Task #2399 CPA-V1 — ADES bypass (Fix 1): flag ON suppresses the legacy
+        // terminal write; flag OFF falls to the else-if legacyTerminalWriteShouldBypass branch.
         if (featureFlags.canonicalPublicationAuthorityV1) {
           // Under CPA-V1: do NOT write terminal state here. Record the ADES rejection
           // as a signal and let canonical publication be decided at the finalization boundary.
