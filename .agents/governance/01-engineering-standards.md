@@ -250,6 +250,28 @@ Do not silently work around newly discovered architectural issues.
 
 ---
 
+## 16. Pre-Plan Code Read Standard
+
+Every step in a task plan must be a specific diff prescription, not an intent statement.
+
+**Invalid (intent only):**
+> Fix the gate in `finalization-gate.ts`.
+
+**Valid (diff prescription):**
+> In `finalization-gate.ts` line 312, remove `return true` and replace with `if (!lockAcquired) return false`.
+
+Before writing any plan step, the planner must:
+1. Read the specific function and lines being changed.
+2. Quote the current code at that location.
+3. State the exact replacement, in diff format where practical.
+4. Record file path and line range.
+
+An implementer who receives an intent-only plan — one that names a file and describes an outcome without quoting the current code — must refuse to proceed and demand a code-read pass from the planner. Proceeding on an intent-only plan is itself a standards violation.
+
+A plan step is valid only when it contains: file path, line range, current code (quoted), replacement (quoted or diff).
+
+---
+
 ## 15. Downstream Sweep Rule
 
 When a task's ownership table includes `DOWNSTREAM SWEEP: YES`, the agent may modify any file that directly imports from or calls into an owned file — without explicit listing — provided:

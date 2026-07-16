@@ -125,6 +125,16 @@ State one:
 - No benchmark comparability impact.
 - Historical benchmark scores invalidated because: [reason].
 
+## Pre-Plan Code Read Evidence
+
+For every step in the plan, cite: file, line range, quoted original code, quoted replacement. An unevidenced claim ("I read the file") is a rule violation on the same footing as fabricating results.
+
+| File | Lines | Original Code (quoted) | Replacement (quoted) |
+|------|-------|------------------------|----------------------|
+| | | | |
+
+If no plan steps modified code (documentation-only task), state explicitly: "No code changes — pre-plan code read not applicable."
+
 ## Final Verification Statement
 
 I verified:
@@ -134,4 +144,5 @@ I verified:
 - no unowned files modified;
 - no suppressions added;
 - tests passed after rebase;
-- completion report is accurate.
+- completion report is accurate;
+- pre-plan code read evidence is attached for every modified code location.

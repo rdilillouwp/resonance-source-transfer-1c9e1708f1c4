@@ -97,6 +97,18 @@ Use concrete behavioral outcomes.
 
 List explicit exclusions.
 
+## Pre-Plan Code Read
+
+**This section is mandatory. A plan without it is incomplete. The implementer must stop and demand it before proceeding.**
+
+For every step below, the planner must have read the exact lines being changed and fill this table:
+
+| File | Lines | Current Code (quoted) | Replacement (quoted) |
+|------|-------|-----------------------|----------------------|
+| | | | |
+
+A step that names a file and intent ("fix the gate in X") without quoting the current code at that location is invalid.
+
 ## Steps
 
 1.
