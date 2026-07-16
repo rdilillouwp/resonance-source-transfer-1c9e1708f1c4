@@ -4517,11 +4517,11 @@ export class DatabaseStorage implements IStorage {
     // CPA-V1 enforcement: warn when a terminal write arrives without a canonical
     // decision ID while the flag is active. This surfaces unmigrated bypass sites.
     if (__ff.canonicalPublicationAuthorityV1 && !payload.canonicalPublicationDecisionId) {
-      console.warn(
-        `[CPA-V1][storage:${ctx}] non-canonical terminal write detected ` +
+      throw new Error(
+        `[CPA-V1][storage] blocked non-canonical terminal write for session ${payload.sessionId} ` +
         `(no canonicalPublicationDecisionId). ` +
         `publicationState=${payload.publicationState} finalStatus=${payload.finalStatus}. ` +
-        `A bypass site may not have been migrated.`,
+        `Enable the flag only when all terminal-write paths are migrated.`,
       );
     }
 

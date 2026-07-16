@@ -6118,6 +6118,7 @@ Return ONLY the question text, nothing else.`,
         } catch (repeatAlertErr) {
           console.warn(`[ADES] Repeat-trigger alert check failed (non-blocking):`, repeatAlertErr instanceof Error ? repeatAlertErr.message : String(repeatAlertErr));
         }
+        if (!featureFlags.canonicalPublicationAuthorityV1) {
         // TASK #614: Use resolver as sole authority even at ADES hard-fail time.
         // Pass null candidates so the resolver deterministically falls through to withhold_message.
         // Task #995 — thread full recovery context so safe decision-shaped
@@ -6222,6 +6223,7 @@ Return ONLY the question text, nothing else.`,
             );
           }
         }
+        } // end !canonicalPublicationAuthorityV1 (legacy resolver path only)
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail with adesRecovery — scenario-split output retained`);
       } else if (publicEnforcement.passed) {
