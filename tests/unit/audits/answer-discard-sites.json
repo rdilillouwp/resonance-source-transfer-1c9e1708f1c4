@@ -34,8 +34,8 @@
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
       698,
-      2967,
-      2983
+      2971,
+      2987
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -54,8 +54,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4053,
-      4141
+      4057,
+      4145
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror \u2014 publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -384,7 +384,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3038
+      3042
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",

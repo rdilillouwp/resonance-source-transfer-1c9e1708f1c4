@@ -2420,12 +2420,16 @@ export async function persistCanonicalTerminalState(
           },
         });
       } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
-      // Task #2379 — Canonical terminal lock acquisition (V2 path).
+      // Task #2379 / Task #2399 CPA-V1 — Canonical terminal lock acquisition (V2 path).
       // persistTerminalOutcome (called above) set terminalWriteClaimed=true
       // (non-locking idempotency sentinel). Now acquire the canonical lock so
       // the finalization gate will not re-run on this session.
       // Non-fatal: if this write fails the outcome is already persisted; the
       // session will fall back to legacy lock behavior on next entry.
+      //
+      // Task #2399: Under CANONICAL_PUBLICATION_AUTHORITY_V1, the gate does NOT
+      // acquire the lock here — persistCanonicalPublicationDecision is the sole
+      // terminal lock writer with authority "canonical_arbiter".
       try {
         if (!featureFlags.canonicalPublicationAuthorityV1) {
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -2686,7 +2690,7 @@ export async function persistCanonicalTerminalState(
       synthValidationState: hardlockReceipt.synthValidationState,
       ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : {
         terminalStateLocked: true,
-        // Task #2379: identify the canonical authority on the legacy HARDLOCK path.
+        // Task #2379 / Task #2399 CPA-V1: HARDLOCK path — gate lock suppressed when CPA-V1 active.
         terminalLockAuthority: "canonical_finalization_gate",
       }),
       hardlockJustification,
@@ -2836,7 +2840,7 @@ export async function persistCanonicalTerminalState(
       : {}),
     ...(featureFlags.canonicalPublicationAuthorityV1 ? {} : {
       terminalStateLocked: true,
-      // Task #2379: identify the canonical authority on the legacy success path.
+      // Task #2379 / Task #2399 CPA-V1: legacy success path — gate lock suppressed when CPA-V1 active.
       terminalLockAuthority: "canonical_finalization_gate",
     }),
     governanceContractStampedAt: new Date().toISOString(),
