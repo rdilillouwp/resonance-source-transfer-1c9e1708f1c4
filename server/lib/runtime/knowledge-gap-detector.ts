@@ -233,3 +233,112 @@ export function isAnalyticalOrInterpretivePrompt(userInput: string): boolean {
 
   return false;
 }
+
+// ─── Universal knowledge_gap eligibility gate ────────────────────────────────
+//
+// Every terminal producer of `knowledge_gap` in the runtime MUST call this
+// function and honour `eligible === false` before setting the terminal state.
+//
+// `knowledge_gap` is only a legitimate terminal state when the session has
+// genuinely no synthesis path available: no training data for a specific
+// named entity, no phase output produced, no bounded-synthesis budget remains,
+// and the prompt itself is not a general analytical / advisory / interpretive
+// request (which the model can always answer conditionally).
+//
+// Classifier disagreement (e.g. route-family mismatch between the domain
+// classifier and the LLM route classifier) is NOT evidence of missing
+// information and must NEVER by itself make a session knowledge_gap-eligible.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface KnowledgeGapEligibilityInput {
+  /** Raw user input text for the session. */
+  userInput: string;
+  /** True when at least one phase produced a substantive, non-canned candidate. */
+  hasSubstantiveCandidate?: boolean;
+  /** True when at least one phase passed with non-trivial content already verified. */
+  hasVerifiedPhaseOutputs?: boolean;
+  /** True when any phase produced a quantitative artifact (financial projections, numeric data). */
+  hasQuantitativeArtifact?: boolean;
+  /** True when budget capacity remains for a bounded-synthesis call. */
+  canConstructBoundedAnswer?: boolean;
+  /** True when the session could reasonably issue a clarification request to get a better answer. */
+  canAskUsefulClarification?: boolean;
+  /**
+   * List of concrete named-entity or factual gaps that prevent any form of answer
+   * (e.g. unknown ticker symbol, unrecognised named person with no training data).
+   * Empty list means no genuine information gap exists.
+   */
+  missingCriticalInputs?: string[];
+}
+
+export interface KnowledgeGapEligibilityResult {
+  /** True only if knowledge_gap is a legitimate terminal state for this session. */
+  eligible: boolean;
+  /** Machine-readable reason code suitable for structured logging. */
+  reason: string;
+  /** Every individual blocker that prevented knowledge_gap eligibility. */
+  blockers: string[];
+}
+
+/**
+ * Central eligibility gate for the `knowledge_gap` terminal state.
+ *
+ * Returns `{ eligible: false }` whenever ANY of the following holds:
+ *
+ *   1. The prompt is an analytical / interpretive / first-person advisory input
+ *      (the model can always reason conditionally without named-entity data).
+ *   2. A substantive, non-canned candidate already exists — bounded selection
+ *      or advisory delivery is always possible.
+ *   3. One or more phases produced verified output — bounded synthesis can
+ *      reconstruct a partial but honest answer from confirmed phase artifacts.
+ *   4. A quantitative artifact exists (financial projections, numeric scenario
+ *      data) — scenario math is always constructible even when named-entity
+ *      lookup fails.
+ *   5. Protected synthesis budget capacity remains — a bounded-synthesis call
+ *      can still run and produce a partial but useful answer.
+ *   6. Clarification is the better path — the session has enough context to
+ *      ask a useful follow-up rather than claiming total ignorance.
+ */
+export function evaluateKnowledgeGapEligibility(
+  input: KnowledgeGapEligibilityInput,
+): KnowledgeGapEligibilityResult {
+  const blockers: string[] = [];
+
+  // 1. Analytical / interpretive / first-person advisory prompts are never
+  //    knowledge_gap-eligible. The model can always respond conditionally.
+  if (isAnalyticalOrInterpretivePrompt(input.userInput)) {
+    blockers.push("analytical_or_interpretive_prompt");
+  }
+
+  // 2. A substantive, non-canned candidate already exists.
+  if (input.hasSubstantiveCandidate) {
+    blockers.push("has_substantive_candidate");
+  }
+
+  // 3. One or more phases produced verified output — bounded synthesis path open.
+  if (input.hasVerifiedPhaseOutputs) {
+    blockers.push("has_verified_phase_outputs");
+  }
+
+  // 4. A quantitative artifact exists — scenario math is always constructible.
+  if (input.hasQuantitativeArtifact) {
+    blockers.push("has_quantitative_artifact");
+  }
+
+  // 5. Protected synthesis budget capacity remains — bounded-synthesis feasible.
+  if (input.canConstructBoundedAnswer) {
+    blockers.push("can_construct_bounded_answer");
+  }
+
+  // 6. Clarification is the better path over claiming ignorance.
+  if (input.canAskUsefulClarification) {
+    blockers.push("can_ask_useful_clarification");
+  }
+
+  const eligible = blockers.length === 0;
+  return {
+    eligible,
+    reason: eligible ? "no_synthesis_path_available" : `blocked_by:${blockers.join(",")}`,
+    blockers,
+  };
+}

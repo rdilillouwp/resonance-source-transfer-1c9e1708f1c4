@@ -23,7 +23,7 @@ import { buildDeepShieldPrompt, assembleDeepShieldOutput, guardDeepShieldText } 
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
-import { detectKnowledgeGap, isAnalyticalOrInterpretivePrompt } from "./knowledge-gap-detector";
+import { detectKnowledgeGap, isAnalyticalOrInterpretivePrompt, evaluateKnowledgeGapEligibility } from "./knowledge-gap-detector";
 // Task #902 — per-phase dynamic token budget (kill-switched via
 // BENCH_DISABLE_DYNAMIC_TOKENS). Replaces the legacy flat 25 000 main /
 // 16 000 continuation reservation that contributed to wall-clock latency
