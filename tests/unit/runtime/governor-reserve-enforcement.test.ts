@@ -9,7 +9,11 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { evaluatePhaseBudgetDispatch } from "../../../server/lib/runtime/session-execution-plan";
+import {
+  evaluatePhaseBudgetDispatch,
+  evaluateRouteAdaptationFeasibility,
+} from "../../../server/lib/runtime/session-execution-plan";
+import { getPhaseCostRegistry } from "../../../server/lib/runtime/phase-cost-registry";
 import type { ExecutionBudgetAllocation } from "../../../server/lib/runtime/types";
 
 const BASE_ALLOCATION: ExecutionBudgetAllocation = {
@@ -52,7 +56,11 @@ describe("Req 1 — reserve enforcement unconditional on plan presence", () => {
     expect(result.action).not.toBe("proceed");
   });
 
-  it("falls back to preferredBudget when no plan allocation", () => {
+  it("returns enter_synthesis (not halt/compat) when no plan allocation and new session (Fix 2 semantics)", () => {
+    // After Fix 2: a new post-2399 session (isLegacyOrResumedSession=false) with a
+    // missing plan returns enter_synthesis. The function short-circuits on the missing-plan
+    // path before reaching the budget-exhaustion check — decision classification does NOT
+    // grant an exemption.
     const result = evaluatePhaseBudgetDispatch({
       callsConsumed: 9,
       elapsedMs: 10_000,
@@ -60,9 +68,9 @@ describe("Req 1 — reserve enforcement unconditional on plan presence", () => {
       preferredBudget: BASE_PREFERRED,
       isDecisionSession: false,
       workClass: "mandatory_pre_synthesis",
+      isLegacyOrResumedSession: false,
     });
-    // preferredBudget.maxCalls=8, consumed=9 → exceeded
-    expect(["halt_mandatory_budget_exhausted", "compatibility_mode"]).toContain(result.action);
+    expect(result.action).toBe("enter_synthesis");
   });
 });
 
@@ -198,5 +206,132 @@ describe("backward compat — currentPhaseIsOptional still works when workClass 
     });
     // callsRemaining=1 <= synthesisReserved=2 → skip_optional
     expect(result.action).toBe("skip_optional");
+  });
+});
+
+// ── Fix 1+2: Missing-plan dispatch guard and session-generation routing ────────
+
+describe("Fix 1+2 — missing-plan guard: new session gets enter_synthesis, not compatibility_mode", () => {
+  it("new session with missing plan returns enter_synthesis (not compatibility_mode)", () => {
+    // A new post-2399 session (isLegacyOrResumedSession=false) must not receive
+    // compatibility_mode. Missing plan forces synthesis with typed degradation.
+    const result = evaluatePhaseBudgetDispatch({
+      callsConsumed: 31,
+      elapsedMs: 10_000,
+      planAllocation: null,
+      preferredBudget: { maxCalls: 30, maxTimeMs: 600_000 },
+      isDecisionSession: true,
+      workClass: "mandatory_pre_synthesis",
+      isLegacyOrResumedSession: false,
+    });
+    expect(result.action).toBe("enter_synthesis");
+    expect(result.action).not.toBe("compatibility_mode");
+    if (result.action === "enter_synthesis") {
+      expect(result.degradation.kind).toBe("bounded_safe_response");
+      expect(result.reason).toContain("No sealed plan for new session");
+    }
+  });
+
+  it("legacy session (isLegacyOrResumedSession=true) with missing plan returns compatibility_mode", () => {
+    // Sessions predating route locking have no plan sealing guarantee.
+    // They may use the bounded compatibility path.
+    const result = evaluatePhaseBudgetDispatch({
+      callsConsumed: 31,
+      elapsedMs: 10_000,
+      planAllocation: null,
+      preferredBudget: { maxCalls: 30, maxTimeMs: 600_000 },
+      isDecisionSession: false,
+      workClass: "mandatory_pre_synthesis",
+      isLegacyOrResumedSession: true,
+    });
+    expect(result.action).toBe("compatibility_mode");
+  });
+
+  it("decision session with missing plan is NOT exempt from plan enforcement (Fix 2)", () => {
+    // isDecisionSession=true is no longer authority for compatibility_mode.
+    // A decision-classified session is still a new post-2399 session if
+    // isLegacyOrResumedSession is false — it must get enter_synthesis.
+    const decision = evaluatePhaseBudgetDispatch({
+      callsConsumed: 31,
+      elapsedMs: 10_000,
+      planAllocation: null,
+      preferredBudget: { maxCalls: 30, maxTimeMs: 600_000 },
+      isDecisionSession: true,
+      workClass: "mandatory_pre_synthesis",
+      isLegacyOrResumedSession: false,
+    });
+    expect(decision.action).not.toBe("compatibility_mode");
+    expect(decision.action).toBe("enter_synthesis");
+  });
+});
+
+// ── Fix 3: Route-adaptation feasibility unconditional on raisedForFeasibility ──
+
+describe("Fix 3 — evaluateRouteAdaptationFeasibility: unconditional on raisedForFeasibility", () => {
+  it("detects infeasible adaptation for session that would have had raisedForFeasibility=false", () => {
+    // This simulates a session with a comfortable preferred budget (no raise needed).
+    // Under the old guard (raisedForFeasibility gate), feasibility was skipped for these.
+    // The function itself is called unconditionally — it correctly rejects infeasible adaptations.
+    // callsConsumed=25, maxCalls=30, synthesisReserved=2 → available=3 non-synthesis calls
+    // addedPhaseIds has 5 phases, each requiring 1 expected call → 5 > 3 → infeasible
+    const result = evaluateRouteAdaptationFeasibility({
+      callsConsumed: 25,
+      resolvedMaxCalls: 30,
+      synthesisCallsReserved: 2,
+      addedPhaseIds: ["phase_10", "phase_11", "phase_12", "phase_13", "phase_14"],
+    });
+    expect(result.feasible).toBe(false);
+    expect(result.callsRequiredByAddedPhases).toBeGreaterThan(0);
+    // Verifies the function correctly signals rejection — previously the caller would not
+    // have run this check at all when raisedForFeasibility=false.
+  });
+
+  it("rejects infeasible adaptation atomically before route mutation (feasible=false)", () => {
+    // callsConsumed=27, maxCalls=30, synthesisReserved=2 → 1 non-synthesis call available
+    // 2 added phases requiring 1 call each → 2 > 1 → infeasible
+    const result = evaluateRouteAdaptationFeasibility({
+      callsConsumed: 27,
+      resolvedMaxCalls: 30,
+      synthesisCallsReserved: 2,
+      addedPhaseIds: ["phase_10", "phase_11"],
+    });
+    expect(result.feasible).toBe(false);
+    expect(result.callsRequiredByAddedPhases).toBeGreaterThanOrEqual(2);
+    expect(typeof result.reason).toBe("string");
+  });
+
+  it("allows feasible adaptation when budget has sufficient non-synthesis headroom", () => {
+    // callsConsumed=10, maxCalls=30, synthesisReserved=2 → 18 non-synthesis calls available
+    // 2 added phases → 2 <= 18 → feasible
+    const result = evaluateRouteAdaptationFeasibility({
+      callsConsumed: 10,
+      resolvedMaxCalls: 30,
+      synthesisCallsReserved: 2,
+      addedPhaseIds: ["phase_10", "phase_11"],
+    });
+    expect(result.feasible).toBe(true);
+  });
+});
+
+// ── Fix 4a: Completion claim accuracy — reactive reserve under zero-minimum registry ──
+
+describe("Fix 4a — remainingMandatoryModelCalls is structurally zero under current registry", () => {
+  it("all registered mandatory LLM phases have minimumFreshModelCalls=0", () => {
+    // The claim that #2399 provides proactive mandatory-phase lookahead requires
+    // minimumFreshModelCalls > 0 for at least some mandatory phases. This test verifies
+    // the truthful completion claim: the registry reports 0 for all LLM phases.
+    // Synthesis protection is therefore reactive (boundary check), not proactive (lookahead).
+    const registry = getPhaseCostRegistry();
+    const mandatoryPhases = Object.values(registry).filter(
+      (cost) => cost.criticality === "mandatory_pre_synthesis",
+    );
+    expect(mandatoryPhases.length).toBeGreaterThan(0); // registry is non-empty
+    const allZeroMinimum = mandatoryPhases.every(
+      (cost) => cost.minimumFreshModelCalls === 0,
+    );
+    expect(allZeroMinimum).toBe(true);
+    // Consequence: remainingMandatoryModelCalls in the DG loop is always 0,
+    // so the protect-remaining-mandatory-phases lookahead adds no additional protection
+    // beyond the basic synthesisCallsReserved boundary that existed before #2399.
   });
 });

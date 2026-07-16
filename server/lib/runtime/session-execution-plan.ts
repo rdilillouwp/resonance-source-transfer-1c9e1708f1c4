@@ -302,6 +302,18 @@ export function evaluatePhaseBudgetDispatch(params: {
    * Absent → 0 (conservative; mandatory protection not applied without plan data).
    */
   remainingMandatoryModelCalls?: number;
+  /**
+   * Task #2399 Fix 2: True when this session predates plan sealing (legacy) or was resumed
+   * from a crash without a sealed plan. When true and planAllocation is absent, the dispatch
+   * function returns compatibility_mode rather than enter_synthesis.
+   *
+   * Operationalised by the caller as: !lockedRouteFamily (sessions that never went through
+   * route locking have no plan sealing guarantee).
+   *
+   * Decision classification (isDecisionSession) is NOT authority for this flag — a decision
+   * route on a new session must still produce enter_synthesis when the plan is absent.
+   */
+  isLegacyOrResumedSession?: boolean;
 }): PhaseBudgetDispatchDecision {
   const {
     callsConsumed,
@@ -313,6 +325,7 @@ export function evaluatePhaseBudgetDispatch(params: {
     workClass,
     phaseMinimumCalls,
     remainingMandatoryModelCalls,
+    isLegacyOrResumedSession,
   } = params;
 
   // Req 1: Always use plan allocation when present — no raisedForFeasibility gate.
@@ -411,12 +424,30 @@ export function evaluatePhaseBudgetDispatch(params: {
     };
   }
 
-  // Calls exhausted. Preserve legacy compatibility for decision sessions
-  // (the old governor_budget_exempt_decision path) when no plan is present.
-  if (isDecisionSession && !planAllocation) {
+  // Calls exhausted. Dispatch action depends on session generation.
+  //
+  // Task #2399 Fix 2: Decision classification (isDecisionSession) is NOT authority to bypass
+  // plan enforcement. The only authority for compatibility_mode is isLegacyOrResumedSession —
+  // sessions that predate route locking and therefore never had a sealed plan guarantee.
+  //
+  // New post-2399 sessions with a missing plan must enter synthesis with explicit uncertainty
+  // rather than silently continuing unplanned analysis dispatch.
+  if (!planAllocation) {
+    if (isLegacyOrResumedSession) {
+      return {
+        action: "compatibility_mode",
+        reason: `No sealed plan; legacy or resumed session (no lockedRouteFamily) — bounded compatibility path`,
+      };
+    }
+    // New session (has lockedRouteFamily but sealing failed): force synthesis with typed
+    // degradation. Do not allow continued analysis dispatch on an unplanned route.
     return {
-      action: "compatibility_mode",
-      reason: `Decision session budget exceeded (consumed=${callsConsumed}/${resolvedMaxCalls}) — no sealed plan present; preserving legacy decision-delivery guarantee`,
+      action: "enter_synthesis",
+      reason: `No sealed plan for new session (consumed=${callsConsumed}/${resolvedMaxCalls}); transitioning directly to synthesis with explicit uncertainty`,
+      degradation: {
+        kind: "bounded_safe_response",
+        reason: "Execution plan unavailable for new post-2399 session; synthesis dispatch is the safe boundary",
+      },
     };
   }
 

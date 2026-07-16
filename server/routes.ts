@@ -1808,6 +1808,35 @@ async function runSequentialLoop(
       {
         // Read the full sealed plan (not just budgetAllocation) for phaseEligibility data.
         const _dgSealedPlan = (budgetLoopAI.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined);
+
+        // Task #2399 Fix 1: Missing-plan dispatch guard.
+        //
+        // A session with a lockedRouteFamily went through the post-2399 route-locking and
+        // plan-sealing code paths. If the plan is absent despite having a lockedRouteFamily,
+        // plan sealing failed (non-fatal try/catch caught an exception or a DB write failed).
+        // In that case: new session must not continue ordinary analysis dispatch — transition
+        // directly to synthesis with typed degradation.
+        //
+        // A session without a lockedRouteFamily predates route locking (legacy or resumed from
+        // crash before route locking ran). Those sessions fall through to the dispatch function
+        // which returns compatibility_mode (Fix 2 operationalises this in evaluatePhaseBudgetDispatch).
+        //
+        // Audit is emitted only when _enterSynthesisMode is false (first detection for new sessions)
+        // to avoid one event per loop iteration; once set, _enterSynthesisMode gates subsequent
+        // non-synthesis iterations before they reach this block.
+        const _isLegacyOrResumedSession = !_dgLockedRouteFamily;
+        if (!_dgSealedPlan && !_isLegacyOrResumedSession && !_enterSynthesisMode) {
+          logSessionEvent(sessionId, "execution_plan_missing_at_dispatch", {
+            phaseId: currentPhaseId,
+            routeFamily: _dgLockedRouteFamily,
+            isLegacyOrResumedSession: false,
+            callCount: governorModelCallCount,
+            note: "plan sealing failed; forcing synthesis with explicit uncertainty",
+          }).catch(() => {});
+          _enterSynthesisMode = true;
+          continue; // skip current phase; _enterSynthesisMode will gate non-synthesis phases going forward
+        }
+
         let _currentWorkClass: import("./lib/runtime/types").DispatchWorkClass = "unknown";
         let _phaseMinimumCalls = 0;
         let _remainingMandatoryModelCalls = 0;
@@ -1840,6 +1869,9 @@ async function runSequentialLoop(
           workClass: _currentWorkClass,
           phaseMinimumCalls: _phaseMinimumCalls,
           remainingMandatoryModelCalls: _remainingMandatoryModelCalls,
+          // Fix 2: passes session generation; evaluatePhaseBudgetDispatch uses this (not
+          // isDecisionSession) as the sole authority for whether compatibility_mode is valid.
+          isLegacyOrResumedSession: _isLegacyOrResumedSession,
         });
         if (
           _dispatchDecision.action === "halt_mandatory_budget_exhausted" ||
@@ -1981,11 +2013,12 @@ async function runSequentialLoop(
         }
         if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
           if (govAdapt.approved && govAdapt.newRoute) {
-            // Task #2396 — Guard route adaptation when the feasibility invariant is active.
-            // When raisedForFeasibility=true the plan budget already accommodated all mandatory
-            // phases; adding more mandatory phases would violate the invariant.
+            // Task #2399 Fix 3 — Apply route-adaptation feasibility whenever a sealed plan
+            // exists and the adaptation adds phases. raisedForFeasibility is removed as a gate:
+            // a budget that did not need raising can still be made infeasible by an adaptation
+            // that adds mandatory phases beyond the remaining non-synthesis capacity.
             let _seqAdaptFeasible = true;
-            if (_raisedForFeasibility && govAdapt.adaptation.added.length > 0 && _dgPlanAllocation) {
+            if (_dgPlanAllocation && govAdapt.adaptation.added.length > 0) {
               const _adaptFeasibility = evaluateRouteAdaptationFeasibility({
                 callsConsumed: _budgetLedger.providerCallsUsed,
                 resolvedMaxCalls: _dgPlanAllocation.maxCalls,
@@ -16534,7 +16567,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                               // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
                               const _parPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
                               let _parAdaptFeasible = true;
-                              if (_parPlanAlloc?.raisedForFeasibility && _govAdapt.adaptation.added.length > 0) {
+                              // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
+                              if (_parPlanAlloc && _govAdapt.adaptation.added.length > 0) {
                                 const _parFeasResult = evaluateRouteAdaptationFeasibility({
                                   callsConsumed: completedIds.size,
                                   resolvedMaxCalls: _parPlanAlloc.maxCalls,
@@ -16711,7 +16745,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
                     const _mainPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
                     let _mainAdaptFeasible = true;
-                    if (_mainPlanAlloc?.raisedForFeasibility && govAdapt.adaptation.added.length > 0) {
+                    // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
+                    if (_mainPlanAlloc && govAdapt.adaptation.added.length > 0) {
                       const _mainFeasResult = evaluateRouteAdaptationFeasibility({
                         callsConsumed: completedIds.size,
                         resolvedMaxCalls: _mainPlanAlloc.maxCalls,
@@ -17680,7 +17715,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                       // completedIds.size is a conservative call count proxy (undercounts retries → more permissive).
                       const _compPlanAlloc = ((currentSession?.adaptiveIntelligence as Record<string, unknown> | null | undefined)?.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined)?.budgetAllocation;
                       let _compAdaptFeasible = true;
-                      if (_compPlanAlloc?.raisedForFeasibility && govAdapt.adaptation.added.length > 0) {
+                      // Task #2399 Fix 3: run feasibility check whenever plan present and phases added.
+                      if (_compPlanAlloc && govAdapt.adaptation.added.length > 0) {
                         const _compFeasResult = evaluateRouteAdaptationFeasibility({
                           callsConsumed: completedIds.size,
                           resolvedMaxCalls: _compPlanAlloc.maxCalls,
