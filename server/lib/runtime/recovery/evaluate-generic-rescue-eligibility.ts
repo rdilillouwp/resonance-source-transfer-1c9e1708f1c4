@@ -113,9 +113,13 @@ export function evaluateGenericRescueEligibility(
   }
 
   // Tier 6 — All recovery avenues exhausted; generic rescue authorized.
+  // Task #2399: Mint an authorizationId token so callers can confirm the
+  // eligibility gate was reached before constructing a generic rescue body.
+  const authorizationId = `rescue_${state.sessionId}_${Date.now()}`;
   return {
     eligible: true,
     nextAction: "generic_rescue_authorized",
-    reason: `[${state.triggerSource}] All recovery avenues exhausted (safetyBlocked=false, hasSubstantiveCandidate=false, hasRepairableCandidate=${evidence.hasRepairableCandidate}, repairPolicy=${evidence.repairCapacityPolicy}, synthesisRemaining=${evidence.protectedSynthesisCapacityRemaining}, hasQGEArtifact=${evidence.hasQGEArtifact}, hasVerifiedPhaseOutput=${evidence.hasVerifiedPhaseOutput}) — generic rescue authorized`,
+    authorizationId,
+    reason: `[${state.triggerSource}] All recovery avenues exhausted (safetyBlocked=false, hasSubstantiveCandidate=false, hasRepairableCandidate=${evidence.hasRepairableCandidate}, repairPolicy=${evidence.repairCapacityPolicy}, synthesisRemaining=${evidence.protectedSynthesisCapacityRemaining}, hasQGEArtifact=${evidence.hasQGEArtifact}, hasVerifiedPhaseOutput=${evidence.hasVerifiedPhaseOutput}) — generic rescue authorized (id=${authorizationId})`,
   };
 }

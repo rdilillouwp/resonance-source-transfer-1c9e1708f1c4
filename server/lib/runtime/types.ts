@@ -464,6 +464,17 @@ export interface PlannedPhase {
   eligibility: "required" | "optional" | "inapplicable";
   /** Phase IDs that must complete before this phase may begin. */
   prerequisitePhaseIds: readonly string[];
+  /**
+   * Task #2399 — Metadata quality of prerequisitePhaseIds.
+   * "authoritative": the registry explicitly records that this phase has no
+   *   ordering prerequisites (empty array means exactly that, not "unknown").
+   * "unknown": the registry has no prerequisite data; the empty array is a
+   *   conservative default, not a verified fact. Optional phases with unknown
+   *   status are sealed as auditable-optional; mandatory phases with unknown
+   *   status must fail plan sealing visibly.
+   * Absent on plans sealed before Task #2399.
+   */
+  prerequisiteMetadataStatus?: "authoritative" | "unknown";
   /** Human-readable reason for inapplicable status (null when eligible). */
   exclusionReason: string | null;
   /**
@@ -525,6 +536,13 @@ export interface SessionExecutionPlan {
   sealedAt: string;
   /** SHA-256 hex digest of canonical plan content for integrity verification. */
   planHash: string;
+  /**
+   * Task #2399 — Hash version identifier.
+   * v1 (absent): hash covers phaseRoute but not phaseEligibility.
+   * v2: hash covers phaseRoute AND phaseEligibility (phaseId + eligibility +
+   *     prerequisiteMetadataStatus per entry). All new plans are sealed as v2.
+   */
+  planHashVersion?: 1 | 2;
   /**
    * Task #2377 — Planning-time quantitative grounding classification.
    * Sealed into the plan at route-lock; consumed by phase-controller.ts to
@@ -620,7 +638,26 @@ export interface ExecutionBudgetLedger {
   synthesisCallsUsed: number;
   repairCallsUsed: number;
   ledgerStartMs: number;
+  /**
+   * Task #2399 — Sum of minimumFreshModelCalls for all mandatory phases that
+   * have not yet completed in this DG loop. Recomputed each iteration from the
+   * sealed plan's phaseEligibility; passed to evaluatePhaseBudgetDispatch so
+   * the reserve check can protect synthesis capacity from mandatory work.
+   */
+  remainingMandatoryModelCalls?: number;
 }
+
+/**
+ * Task #2399 — Phase work class at budget-dispatch time.
+ * Derived from the sealed plan's phaseEligibility; replaces the boolean
+ * currentPhaseIsOptional heuristic with a typed, registry-backed signal.
+ */
+export type DispatchWorkClass =
+  | "mandatory_pre_synthesis"
+  | "optional_enrichment"
+  | "synthesis"
+  | "packaging"
+  | "unknown";
 
 /** Decision from `evaluatePhaseBudgetDispatch`. */
 export type PhaseBudgetDispatchDecision =
@@ -628,7 +665,15 @@ export type PhaseBudgetDispatchDecision =
   | { action: "skip_optional"; reason: string; callReason?: string; timeReason?: string }
   | { action: "halt_synthesis_reserve_exhausted"; reason: string }
   | { action: "halt_mandatory_budget_exhausted"; reason: string }
-  | { action: "compatibility_mode"; reason: string };
+  | { action: "compatibility_mode"; reason: string }
+  /**
+   * Task #2399 — Reserve boundary reached for a mandatory pre-synthesis phase.
+   * Unlike halt_mandatory_budget_exhausted, this signals the DG loop to jump
+   * immediately to synthesis phases rather than stopping. The mandatory phase
+   * that triggered this has already run; the degradation record captures why
+   * remaining mandatory phases are being skipped.
+   */
+  | { action: "enter_synthesis"; reason: string; degradation: MandatoryWorkDegradation };
 
 /** Structural marker for when mandatory-work completion had to be degraded. */
 export type MandatoryWorkDegradation =
@@ -675,6 +720,35 @@ export type GenericRescueNextAction =
   | "safety_response"
   | "generic_rescue_authorized";
 
+/**
+ * Task #2399 — Semantic class of a synthesis candidate record.
+ * Allows callers to rank and select the best available candidate when multiple
+ * exist in the recovery inventory.
+ */
+export type CandidateSemanticClass =
+  | "primary_synthesis"
+  | "bounded_synthesis"
+  | "phase_anchored"
+  | "adversarial_rescue"
+  | "safety_response";
+
+/** Production source of a synthesis candidate. */
+export type CandidateSource =
+  | "synthesis_phase"
+  | "rescue_path"
+  | "phase_output"
+  | "bounded_builder"
+  | "advisory_recovery";
+
+/** A recoverable artifact identified by the rescue evaluator for select_existing_candidate. */
+export interface RecoverableArtifact {
+  artifactId: string;
+  text: string;
+  semanticClass: CandidateSemanticClass;
+  source: CandidateSource;
+  qualityScore?: number;
+}
+
 /** Decision from `evaluateGenericRescueEligibility`. */
 export interface GenericRescueDecision {
   /** False when a better recovery path exists; true only when all other avenues are exhausted. */
@@ -683,6 +757,24 @@ export interface GenericRescueDecision {
   nextAction: GenericRescueNextAction;
   /** Human-readable explanation for logging. */
   reason: string;
+  /**
+   * Task #2399 — Authorization token for generic rescue.
+   * Only present when eligible===true && nextAction==="generic_rescue_authorized".
+   * Callers MUST check typeof authorizationId==="string" before emitting a
+   * generic body — the token prevents accidentally falling through to canned output.
+   */
+  authorizationId?: string;
+  /**
+   * Task #2399 — IDs of recoverable artifacts found in session state.
+   * Present when nextAction==="select_existing_candidate" to give callers
+   * concrete artifact references rather than requiring re-discovery.
+   */
+  recoverableArtifactIds?: readonly string[];
+  /**
+   * Task #2399 — Full inventory of recoverable artifacts with content and metadata.
+   * Present when nextAction==="select_existing_candidate" or "repair_candidate".
+   */
+  recoverableInventory?: readonly RecoverableArtifact[];
 }
 
 // ── Task #2377 — Quantitative Grounding Engine types ─────────────────────────

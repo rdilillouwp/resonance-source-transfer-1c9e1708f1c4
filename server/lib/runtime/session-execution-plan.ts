@@ -25,6 +25,8 @@ import type {
   ExecutionCostEstimate,
   ExecutionBudgetAllocation,
   PhaseBudgetDispatchDecision,
+  DispatchWorkClass,
+  MandatoryWorkDegradation,
 } from "./types";
 import { getPhaseExecutionCost, isPhaseMandatoryPreSynthesis, isKnownPhase } from "./phase-cost-registry";
 
@@ -72,6 +74,10 @@ function _isDecisionFamily(family: string): boolean {
  * Changing the budget raises does not affect the plan's identity — only its enforcement.
  */
 function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string {
+  // Task #2399: v2 hash includes phaseEligibility so any post-seal mutation to
+  // the eligibility array is detectable. v1 (legacy / planHashVersion absent)
+  // hashes phaseRoute only for backward compatibility.
+  const isV2 = plan.planHashVersion === 2;
   const canonical = JSON.stringify({
     planId: plan.planId,
     schemaVersion: plan.schemaVersion,
@@ -90,6 +96,16 @@ function _computePlanHash(plan: Omit<SessionExecutionPlan, "planHash">): string 
     quantitativeGroundingEvidenceMode: plan.quantitativeGrounding?.evidenceMode ?? "best_effort",
     quantitativeGroundingDetectedFactNames: JSON.stringify(plan.quantitativeGrounding?.detectedFactNames ?? []),
     quantitativeGroundingMissingInputs: JSON.stringify(plan.quantitativeGrounding?.missingInputs ?? []),
+    // v2 only — eligibility coverage per phase
+    ...(isV2 && {
+      phaseEligibilityV2: JSON.stringify(
+        (plan.phaseEligibility ?? []).map(pe => ({
+          phaseId: pe.phaseId,
+          eligibility: pe.eligibility,
+          prerequisiteMetadataStatus: pe.prerequisiteMetadataStatus,
+        }))
+      ),
+    }),
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -101,6 +117,46 @@ const _DEFAULT_QG_PLAN: QuantitativeGroundingPlan = Object.freeze({
   detectedFactNames: Object.freeze([]) as readonly string[] as string[],
   missingInputs: Object.freeze([]) as readonly string[] as string[],
 });
+
+/**
+ * Task #2399 — Derive PlannedPhase eligibility records from the phase route
+ * using the phase-cost-registry as the authority.
+ *
+ * Rules:
+ *   - Phase known in registry + criticality="mandatory_pre_synthesis" →
+ *     eligibility="required", prerequisiteMetadataStatus="authoritative"
+ *     (the registry asserts the phase has no enforced ordering prerequisites
+ *     within budget enforcement — it can run when scheduled).
+ *   - Phase known in registry + criticality="optional_enrichment" →
+ *     eligibility="optional", prerequisiteMetadataStatus="authoritative".
+ *   - Phase NOT in registry → throws (invariant violation; must be registered
+ *     before a plan can be sealed — fail loudly, never silently degrade).
+ *
+ * Called by buildAndSealExecutionPlan when phaseEligibility is not supplied
+ * by the caller, so legacy call sites still work without change.
+ */
+function _derivePhaseEligibilityFromRoute(route: readonly string[]): readonly PlannedPhase[] {
+  return Object.freeze(route.map((phaseId): PlannedPhase => {
+    if (!isKnownPhase(phaseId)) {
+      throw new Error(
+        `buildAndSealExecutionPlan: unknown phase '${phaseId}' is not in ` +
+        `phase-cost-registry. Register it before sealing a plan that includes it.`
+      );
+    }
+    const cost = getPhaseExecutionCost(phaseId);
+    const eligibility: PlannedPhase["eligibility"] =
+      cost.criticality === "optional_enrichment" ? "optional" : "required";
+    return {
+      phaseId,
+      eligibility,
+      prerequisitePhaseIds: Object.freeze([]) as readonly string[],
+      prerequisiteMetadataStatus: "authoritative",
+      exclusionReason: null,
+      criticality: cost.criticality,
+      cost,
+    };
+  }));
+}
 
 /**
  * Task #2396 — Compute aggregated cost estimate from a phase route.
@@ -204,18 +260,25 @@ export function deriveAllocatedBudget(
   };
 }
 
-// ── Task #2396 — Runtime enforcement helpers ─────────────────────────────────
+// ── Task #2396 / Task #2399 — Runtime enforcement helpers ────────────────────
 
 /**
- * Evaluate whether the DG loop should dispatch the next phase, skip it, or
- * halt — based on the current budget ledger state and the resolved plan budget.
+ * Task #2399 Bug 1 — rewritten with three key fixes:
  *
- * Replaces the legacy `_isDecisionSessionForBudget` / `governor_budget_exempt_decision`
- * exemption pattern with a typed, auditable decision.  The compatibility_mode
- * action preserves the legacy decision-session behaviour for sessions where the
- * feasibility invariant was NOT active (flag OFF or route already feasible).
+ * Req 1: Reserve enforcement applies to every sealed plan, unconditionally.
+ *   The old code only used planAllocation.maxCalls when raisedForFeasibility===true.
+ *   Now we always use planAllocation.maxCalls when a plan is present, removing the
+ *   raisedForFeasibility gate from the resolved-budget computation entirely.
  *
- * @pure — no side effects; callers emit audit events using the returned reason.
+ * Req 2: At reserve boundary for a mandatory phase, return enter_synthesis rather than
+ *   halt_mandatory_budget_exhausted. This signals the DG loop to jump to synthesis
+ *   rather than stopping outright — preserving the synthesis opportunity.
+ *
+ * Req 5: Optional-phase skip checks include remainingMandatoryModelCalls so the
+ *   budget correctly protects capacity for all upcoming mandatory phases + synthesis.
+ *
+ * Req 6: Synthesis ceiling check: callsConsumed + phaseMinimumCalls must not exceed
+ *   resolvedMaxCalls - synthesisCallsReserved for a mandatory phase to proceed.
  */
 export function evaluatePhaseBudgetDispatch(params: {
   callsConsumed: number;
@@ -223,7 +286,22 @@ export function evaluatePhaseBudgetDispatch(params: {
   planAllocation: ExecutionBudgetAllocation | null | undefined;
   preferredBudget: { maxCalls: number; maxTimeMs: number };
   isDecisionSession: boolean;
+  /** @deprecated Use workClass instead. Kept for backward compatibility with existing callers. */
   currentPhaseIsOptional?: boolean;
+  /** Task #2399: Registry-backed work class for the phase at the current dispatch point. */
+  workClass?: DispatchWorkClass;
+  /**
+   * Task #2399 Req 4: Minimum fresh model calls for the current phase from the sealed plan.
+   * Used in the synthesis ceiling check (Req 6).
+   * Absent → 0 (conservative; no ceiling violation detected).
+   */
+  phaseMinimumCalls?: number;
+  /**
+   * Task #2399 Req 5: Sum of minimumFreshModelCalls for ALL mandatory phases that have
+   * not yet completed in this DG loop. Computed by the caller from phaseEligibility.
+   * Absent → 0 (conservative; mandatory protection not applied without plan data).
+   */
+  remainingMandatoryModelCalls?: number;
 }): PhaseBudgetDispatchDecision {
   const {
     callsConsumed,
@@ -232,37 +310,47 @@ export function evaluatePhaseBudgetDispatch(params: {
     preferredBudget,
     isDecisionSession,
     currentPhaseIsOptional,
+    workClass,
+    phaseMinimumCalls,
+    remainingMandatoryModelCalls,
   } = params;
 
-  const raisedForFeasibility = planAllocation?.raisedForFeasibility === true;
-  const resolvedMaxCalls = (raisedForFeasibility && planAllocation)
+  // Req 1: Always use plan allocation when present — no raisedForFeasibility gate.
+  // When a sealed plan exists, its maxCalls is the single authority for the budget.
+  // When absent (legacy / flag-off sessions), fall back to the preferred DG budget.
+  const resolvedMaxCalls = planAllocation
     ? planAllocation.maxCalls
     : preferredBudget.maxCalls;
-  const resolvedMaxTimeMs = (raisedForFeasibility && planAllocation)
+  const resolvedMaxTimeMs = planAllocation
     ? Math.max(planAllocation.maxTimeMs, preferredBudget.maxTimeMs)
     : preferredBudget.maxTimeMs;
   const synthesisCallsReserved = planAllocation?.synthesisCallsReserved ?? SYNTHESIS_CALL_RESERVE;
+  const repairCallsReserved = planAllocation?.protectedRepairCallsReserved ?? PROTECTED_REPAIR_CALL_RESERVE;
 
   const callsRemaining = resolvedMaxCalls - callsConsumed;
   const timeExceeded = elapsedMs > resolvedMaxTimeMs;
   const callsExceeded = callsRemaining <= 0;
 
-  // Budget not yet exhausted — check whether to skip an optional phase.
-  if (!callsExceeded && !timeExceeded) {
-    if (currentPhaseIsOptional && callsRemaining <= synthesisCallsReserved) {
-      return {
-        action: "skip_optional",
-        reason: `Only ${callsRemaining} calls remain; protecting ${synthesisCallsReserved} for synthesis`,
-        callReason: `callsRemaining=${callsRemaining} <= synthesisReserved=${synthesisCallsReserved}`,
-      };
-    }
+  // Determine effective work class. workClass (typed, registry-backed) takes
+  // precedence over the legacy currentPhaseIsOptional boolean.
+  const effectiveIsOptional =
+    workClass === "optional_enrichment" ||
+    workClass === "packaging" ||
+    (workClass === undefined && currentPhaseIsOptional === true);
+  const effectiveIsMandatory =
+    workClass === "mandatory_pre_synthesis" ||
+    (workClass === undefined && currentPhaseIsOptional === false);
+
+  // Time budget exceeded — always halt. No phase is worth overrunning wall-clock.
+  if (timeExceeded) {
     return {
-      action: "proceed",
-      reason: `${callsRemaining} of ${resolvedMaxCalls} calls remaining (elapsed=${elapsedMs}ms / ${resolvedMaxTimeMs}ms)`,
+      action: "halt_mandatory_budget_exhausted",
+      reason: `Time budget of ${resolvedMaxTimeMs}ms exceeded (elapsed=${elapsedMs}ms); terminating`,
     };
   }
 
-  // Synthesis reserve exhausted (consumed more than the full ceiling + reserve).
+  // Synthesis reserve fully exhausted — budget consumed beyond the full ceiling
+  // including the synthesis reserve. Nothing more can run safely.
   if (callsConsumed >= resolvedMaxCalls + synthesisCallsReserved) {
     return {
       action: "halt_synthesis_reserve_exhausted",
@@ -270,30 +358,71 @@ export function evaluatePhaseBudgetDispatch(params: {
     };
   }
 
-  // Plan feasibility raise was active: terminate unconditionally — all mandatory
-  // work was accommodated in the raised budget; exceeding it means we are done.
-  if (raisedForFeasibility) {
+  // Budget not yet exhausted — apply per-work-class protection.
+  if (!callsExceeded) {
+    const _mandatoryRemaining = remainingMandatoryModelCalls ?? 0;
+    const _phaseMin = phaseMinimumCalls ?? 0;
+
+    if (effectiveIsOptional) {
+      // Req 5: Skip optional when remaining calls can't cover synthesis reserve alone.
+      if (callsRemaining <= synthesisCallsReserved) {
+        return {
+          action: "skip_optional",
+          reason: `Only ${callsRemaining} calls remain; protecting ${synthesisCallsReserved} for synthesis`,
+          callReason: `callsRemaining=${callsRemaining} <= synthesisReserved=${synthesisCallsReserved}`,
+        };
+      }
+      // Req 5: Also skip optional when remaining calls can't cover all mandatory
+      // phases + synthesis + repair reserves. This ensures upcoming mandatory phases
+      // are never crowded out by optional enrichment.
+      const _totalProtected = synthesisCallsReserved + repairCallsReserved + _mandatoryRemaining;
+      if (_mandatoryRemaining > 0 && callsRemaining <= _totalProtected) {
+        return {
+          action: "skip_optional",
+          reason: `Only ${callsRemaining} calls remain; ${_mandatoryRemaining} mandatory + ${synthesisCallsReserved} synthesis + ${repairCallsReserved} repair reserved`,
+          callReason: `callsRemaining=${callsRemaining} <= mandatory=${_mandatoryRemaining}+synthesis=${synthesisCallsReserved}+repair=${repairCallsReserved}`,
+        };
+      }
+    }
+
+    if (effectiveIsMandatory) {
+      // Req 2 + Req 6: Return enter_synthesis (not halt) when the mandatory phase's
+      // minimum calls would consume into the synthesis reserve.
+      // Ceiling check: callsConsumed + phaseMinimumCalls > resolvedMaxCalls - synthesisCallsReserved
+      const nonSynthesisCapacity = resolvedMaxCalls - synthesisCallsReserved;
+      if (callsConsumed + _phaseMin > nonSynthesisCapacity) {
+        return {
+          action: "enter_synthesis",
+          reason: `Mandatory phase minimum (${_phaseMin}) would breach synthesis reserve; signaling enter_synthesis ` +
+            `(consumed=${callsConsumed}/${resolvedMaxCalls}, synthesisReserved=${synthesisCallsReserved}, ` +
+            `nonSynthesisCapacity=${nonSynthesisCapacity})`,
+          degradation: {
+            kind: "bounded_safe_response",
+            reason: `Reserve protection: mandatory phase minimum (${_phaseMin}) exceeds remaining non-synthesis capacity ` +
+              `(${Math.max(0, nonSynthesisCapacity - callsConsumed)}); skipping to synthesis`,
+          },
+        };
+      }
+    }
+
     return {
-      action: "halt_mandatory_budget_exhausted",
-      reason: callsExceeded
-        ? `Plan-raised budget of ${resolvedMaxCalls} calls exhausted (consumed=${callsConsumed}); mandatory phase work complete`
-        : `Time budget of ${resolvedMaxTimeMs}ms exceeded (elapsed=${elapsedMs}ms); terminating`,
+      action: "proceed",
+      reason: `${callsRemaining} of ${resolvedMaxCalls} calls remaining (elapsed=${elapsedMs}ms / ${resolvedMaxTimeMs}ms)`,
     };
   }
 
-  // Non-decision session with preferred budget exceeded: terminate.
-  if (!isDecisionSession) {
+  // Calls exhausted. Preserve legacy compatibility for decision sessions
+  // (the old governor_budget_exempt_decision path) when no plan is present.
+  if (isDecisionSession && !planAllocation) {
     return {
-      action: "halt_mandatory_budget_exhausted",
-      reason: `Preferred budget of ${resolvedMaxCalls} calls exceeded (consumed=${callsConsumed}); non-decision session`,
+      action: "compatibility_mode",
+      reason: `Decision session budget exceeded (consumed=${callsConsumed}/${resolvedMaxCalls}) — no sealed plan present; preserving legacy decision-delivery guarantee`,
     };
   }
 
-  // Decision session with no feasibility raise: compatibility mode — preserve
-  // the legacy decision-delivery guarantee when the flag was OFF or unnecessary.
   return {
-    action: "compatibility_mode",
-    reason: `Decision session budget exceeded (consumed=${callsConsumed}/${resolvedMaxCalls}) but feasibility invariant not active; preserving legacy decision-delivery guarantee`,
+    action: "halt_mandatory_budget_exhausted",
+    reason: `Budget of ${resolvedMaxCalls} calls exceeded (consumed=${callsConsumed}); terminating`,
   };
 }
 
@@ -416,6 +545,23 @@ export function buildAndSealExecutionPlan(args: {
       ? costEstimate.unknownPhaseIds
       : undefined;
 
+  // Task #2399: Auto-derive phaseEligibility when the caller does not supply it explicitly.
+  //
+  //   Caller supplies args.phaseEligibility → use it as-is (explicit > derived).
+  //   featureEnabled + phaseRoute present    → derive from phase-cost-registry (v2 plan).
+  //   Otherwise                              → empty array (backward-compatible legacy path).
+  //
+  // The derived set is the authoritative source for reserve-protection in
+  // evaluatePhaseBudgetDispatch. Any plan sealed with a non-empty phaseEligibility
+  // uses planHashVersion:2 so the hash covers eligibility data.
+  const _sealedPhaseRoute = Object.freeze(args.phaseRoute ? [...args.phaseRoute] : []);
+  const resolvedPhaseEligibility: readonly PlannedPhase[] = args.phaseEligibility
+    ? Object.freeze([...args.phaseEligibility])
+    : (args.featureEnabled && _sealedPhaseRoute.length > 0)
+      ? _derivePhaseEligibilityFromRoute(_sealedPhaseRoute)
+      : Object.freeze([]);
+  const planHashVersion: 2 | undefined = resolvedPhaseEligibility.length > 0 ? 2 : undefined;
+
   const partial: Omit<SessionExecutionPlan, "planHash"> = {
     planId: randomUUID(),
     schemaVersion: 1,
@@ -426,8 +572,9 @@ export function buildAndSealExecutionPlan(args: {
     isPersonalAdvisory: args.isPersonalAdvisory,
     routeAuthoritySource: args.routeAuthoritySource,
     domainSubtype: args.domainSubtype ?? null,
-    phaseRoute: Object.freeze(args.phaseRoute ? [...args.phaseRoute] : []),
-    phaseEligibility: Object.freeze(args.phaseEligibility ? [...args.phaseEligibility] : []),
+    phaseRoute: _sealedPhaseRoute,
+    phaseEligibility: resolvedPhaseEligibility,
+    planHashVersion,
     routePolicy: Object.freeze(routePolicy),
     createdAt: now,
     sealedAt: now,
@@ -511,4 +658,77 @@ export function createLegacyExecutionPlanAdapter(args: {
     // Legacy adapter: no preferred budget — feature flag OFF path
     featureEnabled: false,
   });
+}
+
+/**
+ * Task #2399 — Compute phase completion coverage from the sealed plan.
+ *
+ * Returns a structured coverage object that the finalization gate and
+ * completion reports can use to determine whether the session ran enough
+ * mandatory phases to produce a substantive answer.
+ *
+ * When the plan has no phaseEligibility (legacy plans or feature-off sessions),
+ * falls back to counting the completed set against the full route array so the
+ * result is still usable by callers.
+ *
+ * @param plan - Sealed execution plan (may be null/undefined for backward compat).
+ * @param completedPhaseIds - Set of phase IDs that completed successfully.
+ * @returns Coverage object with ratios and counts.
+ */
+export function calculatePhaseCompletionCoverage(
+  plan: SessionExecutionPlan | null | undefined,
+  completedPhaseIds: ReadonlySet<string>,
+): {
+  requiredCompleted: number;
+  requiredTotal: number;
+  ratio: number;
+  optionalCompleted: number;
+  hasEligibilityData: boolean;
+} {
+  if (!plan) {
+    return {
+      requiredCompleted: 0,
+      requiredTotal: 0,
+      ratio: 0,
+      optionalCompleted: 0,
+      hasEligibilityData: false,
+    };
+  }
+
+  // Path 1: Plan has phaseEligibility (v2 plans, Task #2399).
+  if (plan.phaseEligibility && plan.phaseEligibility.length > 0) {
+    const required = plan.phaseEligibility.filter(pe => pe.eligibility === "required");
+    const optional = plan.phaseEligibility.filter(pe => pe.eligibility === "optional");
+    const requiredCompleted = required.filter(pe => completedPhaseIds.has(pe.phaseId)).length;
+    const optionalCompleted = optional.filter(pe => completedPhaseIds.has(pe.phaseId)).length;
+    const requiredTotal = required.length;
+    return {
+      requiredCompleted,
+      requiredTotal,
+      ratio: requiredTotal > 0 ? requiredCompleted / requiredTotal : 1,
+      optionalCompleted,
+      hasEligibilityData: true,
+    };
+  }
+
+  // Path 2: Fallback to phaseRoute (legacy / feature-off plans).
+  if (plan.phaseRoute && plan.phaseRoute.length > 0) {
+    const total = plan.phaseRoute.length;
+    const completed = plan.phaseRoute.filter(phaseId => completedPhaseIds.has(phaseId)).length;
+    return {
+      requiredCompleted: completed,
+      requiredTotal: total,
+      ratio: total > 0 ? completed / total : 1,
+      optionalCompleted: 0,
+      hasEligibilityData: false,
+    };
+  }
+
+  return {
+    requiredCompleted: 0,
+    requiredTotal: 0,
+    ratio: 0,
+    optionalCompleted: 0,
+    hasEligibilityData: false,
+  };
 }

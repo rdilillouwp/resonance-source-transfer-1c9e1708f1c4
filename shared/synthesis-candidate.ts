@@ -25,6 +25,25 @@ export type SynthesisCandidateQualityState =
   | "length_insufficient"
   | "adversarial_blocked";
 
+/**
+ * Task #2399 — Semantic class for ranking and selecting among multiple
+ * candidate records in a recovery inventory.
+ */
+export type SynthesisCandidateSemanticClass =
+  | "primary_synthesis"
+  | "bounded_synthesis"
+  | "phase_anchored"
+  | "adversarial_rescue"
+  | "safety_response";
+
+/** Production path that generated the candidate. */
+export type SynthesisCandidateSource =
+  | "synthesis_phase"
+  | "rescue_path"
+  | "phase_output"
+  | "bounded_builder"
+  | "advisory_recovery";
+
 export interface SynthesisCandidateRecord {
   /** The synthesis text — preserved through gate decisions, never destroyed */
   text: string;
@@ -46,6 +65,22 @@ export interface SynthesisCandidateRecord {
   qualityState: SynthesisCandidateQualityState;
   /** Structured reasons direct delivery was rejected */
   rejectionReasons: string[];
+  /**
+   * Task #2399 — Semantic class for recovery ranking.
+   * Absent on records created before Task #2399.
+   */
+  semanticClass?: SynthesisCandidateSemanticClass;
+  /**
+   * Task #2399 — Production source of this candidate.
+   * Absent on records created before Task #2399.
+   */
+  source?: SynthesisCandidateSource;
+  /**
+   * Task #2399 — Authorization token from evaluateGenericRescueEligibility.
+   * Present only on generic-rescue candidates; callers that check this field
+   * can confirm the canned body was authorized before delivery.
+   */
+  rescueAuthorizationId?: string;
 }
 
 /**
@@ -83,5 +118,65 @@ export function buildSafetyBlockedCandidate(
     recoveryEligible: false,
     qualityState: "safety_blocked",
     rejectionReasons: [rejectionReason],
+    semanticClass: "safety_response",
+    source: "synthesis_phase",
+  };
+}
+
+/**
+ * Task #2399 — Build a SynthesisCandidateRecord for a generic rescue body.
+ *
+ * Generic rescue is the lowest-quality recovery path and is only permitted
+ * when evaluateGenericRescueEligibility returns eligible=true with an
+ * authorizationId.  Callers MUST pass the authorizationId from the evaluator —
+ * this function throws if it is absent or empty, enforcing the eligibility gate
+ * at the construction site rather than at delivery time.
+ *
+ * @param text - The rescue body text.
+ * @param rescueAuthorizationId - Token returned by evaluateGenericRescueEligibility.
+ * @param sourceLabel - Human-readable label for audit logs.
+ */
+export function buildGenericRescueCandidate(
+  text: string,
+  rescueAuthorizationId: string,
+  sourceLabel = "generic_rescue",
+): SynthesisCandidateRecord {
+  if (typeof rescueAuthorizationId !== "string" || rescueAuthorizationId.length === 0) {
+    throw new Error(
+      "buildGenericRescueCandidate: rescueAuthorizationId is required; " +
+      "generic rescue must be authorized by evaluateGenericRescueEligibility before construction"
+    );
+  }
+  return {
+    text,
+    sourceLabel,
+    deliveryEligible: true,
+    recoveryEligible: false,
+    qualityState: "passing",
+    rejectionReasons: [],
+    semanticClass: "adversarial_rescue",
+    source: "rescue_path",
+    rescueAuthorizationId,
+  };
+}
+
+/**
+ * Task #2399 — Build a SynthesisCandidateRecord for a bounded-synthesis answer.
+ * Bounded synthesis is a higher-quality path than generic rescue — it composes
+ * a real answer from verified phase outputs rather than emitting a template.
+ */
+export function buildBoundedSynthesisCandidate(
+  text: string,
+  sourceLabel = "bounded_synthesis",
+): SynthesisCandidateRecord {
+  return {
+    text,
+    sourceLabel,
+    deliveryEligible: true,
+    recoveryEligible: true,
+    qualityState: "passing",
+    rejectionReasons: [],
+    semanticClass: "bounded_synthesis",
+    source: "bounded_builder",
   };
 }

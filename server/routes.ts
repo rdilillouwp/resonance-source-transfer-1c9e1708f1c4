@@ -842,6 +842,10 @@ async function runSequentialLoop(
     repairCallsUsed: 0,
     ledgerStartMs: governorLoopStartMs,
   };
+  // Task #2399 Bug 1: When enter_synthesis fires, skip all remaining non-synthesis
+  // phases to protect the synthesis reserve. Synthesis phases (phase_23, phase_24)
+  // still run normally; mandatory pre-synthesis phases are skipped.
+  let _enterSynthesisMode = false;
   const governorEscalationEvents: EscalationEvent[] = [];
   let governorRetries = 0;
   let governorValidationFailures = 0;
@@ -964,6 +968,13 @@ async function runSequentialLoop(
       }
 
       const currentPhaseId = routePhases[i];
+
+      // Task #2399 Bug 1: If enter_synthesis was triggered in a previous iteration,
+      // skip all non-synthesis phases to protect the synthesis reserve. Synthesis
+      // phases (phase_19, phase_23, phase_24) still run normally.
+      if (_enterSynthesisMode && currentPhaseId && !synthesisPhaseIds.has(currentPhaseId)) {
+        continue;
+      }
 
       const loopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
       if (loopAI.isDecisionSession) {
@@ -1700,7 +1711,9 @@ async function runSequentialLoop(
         break;
       }
 
-      const callsUsed = phaseResult.governorSkipped ? 0 : (phaseResult.modelCallsConsumed ?? 1);
+      // Task #2399 Bug 1 Req 3: use ?? 0 (not ?? 1) so phases that complete without
+      // reporting a call count do not falsely inflate the budget counter.
+      const callsUsed = phaseResult.governorSkipped ? 0 : (phaseResult.modelCallsConsumed ?? 0);
       governorModelCallCount += callsUsed;
       // Task #2396 — Update ledger so evaluatePhaseBudgetDispatch sees current utilization.
       if (currentPhaseId && callsUsed > 0) {
@@ -1788,18 +1801,45 @@ async function runSequentialLoop(
       // lockedRouteFamily as the authority source) actually drives enforcement — not a
       // parallel checkBudgetExceeded call that would re-read stale routeProfile.
       const budgetCheck = checkBudgetExceededWithResolvedBudget(_dgResolvedBudget, governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, _dgIsExpressRoute, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length });
-      // Task #2396 — Replace ad-hoc _shouldTerminate / governor_budget_exempt_decision
-      // exemption with the typed evaluatePhaseBudgetDispatch() decision.
+      // Task #2396 / Task #2399 — Typed budget dispatch decision.
+      // Task #2399 Bug 1: passes workClass + phaseMinimumCalls + remainingMandatoryModelCalls
+      // from the sealed plan's phaseEligibility so the reserve check protects synthesis
+      // capacity from mandatory pre-synthesis work.
       {
+        // Read the full sealed plan (not just budgetAllocation) for phaseEligibility data.
+        const _dgSealedPlan = (budgetLoopAI.executionPlan as import("./lib/runtime/types").SessionExecutionPlan | null | undefined);
+        let _currentWorkClass: import("./lib/runtime/types").DispatchWorkClass = "unknown";
+        let _phaseMinimumCalls = 0;
+        let _remainingMandatoryModelCalls = 0;
+        if (_dgSealedPlan?.phaseEligibility && currentPhaseId) {
+          const _currentPE = _dgSealedPlan.phaseEligibility.find(pe => pe.phaseId === currentPhaseId);
+          if (_currentPE) {
+            _currentWorkClass =
+              _currentPE.criticality === "optional_enrichment" ? "optional_enrichment" :
+              _currentPE.criticality === "mandatory_pre_synthesis" ? "mandatory_pre_synthesis" :
+              synthesisPhaseIds.has(currentPhaseId) ? "synthesis" : "packaging";
+            _phaseMinimumCalls = _currentPE.cost?.minimumFreshModelCalls ?? 0;
+          }
+          // Remaining mandatory model calls = sum of minimumFreshModelCalls for
+          // all mandatory phases that haven't completed yet (excluding current).
+          _remainingMandatoryModelCalls = _dgSealedPlan.phaseEligibility
+            .filter(pe =>
+              pe.eligibility === "required" &&
+              pe.criticality === "mandatory_pre_synthesis" &&
+              !completedPhaseIds.has(pe.phaseId) &&
+              pe.phaseId !== currentPhaseId
+            )
+            .reduce((sum, pe) => sum + (pe.cost?.minimumFreshModelCalls ?? 0), 0);
+        }
         const _dispatchDecision = evaluatePhaseBudgetDispatch({
           callsConsumed: _budgetLedger.providerCallsUsed,
           elapsedMs: _budgetLedger.elapsedTimeMs,
           planAllocation: _dgPlanAllocation,
           preferredBudget: _dgPreferredBudget,
           isDecisionSession: !!budgetLoopAI.isDecisionSession,
-          currentPhaseIsOptional: currentPhaseId
-            ? !routePhases.includes(currentPhaseId)
-            : undefined,
+          workClass: _currentWorkClass,
+          phaseMinimumCalls: _phaseMinimumCalls,
+          remainingMandatoryModelCalls: _remainingMandatoryModelCalls,
         });
         if (
           _dispatchDecision.action === "halt_mandatory_budget_exhausted" ||
@@ -1823,6 +1863,35 @@ async function runSequentialLoop(
             },
           });
           break;
+        } else if (_dispatchDecision.action === "enter_synthesis") {
+          // Task #2399 Bug 1 Req 2: Reserve boundary reached for a mandatory phase.
+          // Signal the DG loop to jump to synthesis rather than stopping entirely.
+          // The _enterSynthesisMode flag (set here) makes subsequent loop iterations
+          // skip non-synthesis phases via the check added after currentPhaseId.
+          _enterSynthesisMode = true;
+          console.log(
+            `[GOVERNOR] Session ${sessionId}: enter_synthesis — ${_dispatchDecision.reason}`,
+          );
+          storage.createAuditLog({
+            sessionId,
+            action: "governor_enter_synthesis_mode",
+            details: {
+              tier: governorTier,
+              callCount: governorModelCallCount,
+              elapsedMs: _budgetLedger.elapsedTimeMs,
+              reason: _dispatchDecision.reason,
+              phaseIndex: i,
+              phaseId: currentPhaseId,
+              degradationKind: _dispatchDecision.degradation.kind,
+              degradationReason: _dispatchDecision.degradation.reason,
+              remainingMandatoryModelCalls: _remainingMandatoryModelCalls,
+            },
+          }).catch((e: unknown) =>
+            console.warn(`[GOVERNOR] enter_synthesis audit log failed:`, e instanceof Error ? e.message : String(e))
+          );
+          // Skip the current phase (it triggered the boundary) and continue to
+          // the next iteration where _enterSynthesisMode will gate non-synthesis phases.
+          continue;
         } else if (_dispatchDecision.action === "skip_optional") {
           console.log(
             `[GOVERNOR] Session ${sessionId}: skipping optional phase — ${_dispatchDecision.reason}`,
@@ -15441,7 +15510,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             isPersonalAdvisory: _lockedRouteFamilySealed === "personal_advisory_reflection",
             routeAuthoritySource: "lockedRouteFamily",
             domainSubtype: _govDomainFamilyCapture ?? null,
-            phaseRoute: (detected as { phaseIds?: string[] } | undefined)?.phaseIds ?? [],
+            // Task #2399 Bug 2 fix: use phaseRoute (the post-composition local route variable)
+            // instead of detected.phaseIds (pre-composition classifier output). phaseRoute is
+            // updated by enforceDecisionRoute, buildEthicsPhaseGraph, and route-widen at lines
+            // 14877-14964, so by the time the plan is sealed it already covers the FULL composed
+            // route. detected.phaseIds is only the raw classifier result before those mutations.
+            phaseRoute: phaseRoute,
             quantitativeGrounding: _qgPlanForSeal,
             preferredBudget: _preferredBudgetForSeal,
             featureEnabled: _sealFlags.executionPlanBudgetFeasibilityV1,

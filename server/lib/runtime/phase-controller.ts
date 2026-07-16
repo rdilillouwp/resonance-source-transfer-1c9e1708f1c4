@@ -1544,14 +1544,43 @@ export async function finalizeSession(
               : 0,
           });
           if (outcome.kind === "advisory") {
-            advisoryArtifactRecovered = outcome.artifact;
-            advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
-            advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape?.kind ?? "non_decision"})`;
+            // Task #2399 Bug 3 fix: consult the rescue evaluator before activating
+            // advisory recovery. The evaluator ranks recovery paths by quality:
+            //   select_existing_candidate > bounded_synthesis > repair_candidate > advisory > generic
+            // When the evaluator identifies a higher-quality path, advisory recovery
+            // is bypassed so the finalization gate can select the better candidate.
+            // Only activate advisory recovery when no higher-quality path was found
+            // (i.e. the evaluator either authorized generic rescue or the next path
+            // is safety_response — in which case advisory still wins over canned body).
+            const _advisoryBlockedByHigherQualityPath =
+              _phaseGateRescueEval.nextAction === "select_existing_candidate" ||
+              _phaseGateRescueEval.nextAction === "bounded_synthesis" ||
+              _phaseGateRescueEval.nextAction === "repair_candidate";
 
-            // BUG A Fix: Increment advisory recovery counter atomically.
-            await patchAdaptiveIntelligence(sessionId, {
-              phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1
-            });
+            if (!_advisoryBlockedByHigherQualityPath) {
+              advisoryArtifactRecovered = outcome.artifact;
+              advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+              advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape?.kind ?? "non_decision"})`;
+
+              // BUG A Fix: Increment advisory recovery counter atomically.
+              await patchAdaptiveIntelligence(sessionId, {
+                phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1
+              });
+            } else {
+              // Higher-quality path identified — log so the audit trail reflects why
+              // advisory was bypassed. The finalization gate will handle the better path.
+              if (preFinalizeSession?.id) {
+                logSessionEvent(preFinalizeSession.id, "advisory_recovery_bypassed_by_evaluator", {
+                  nextAction: _phaseGateRescueEval.nextAction,
+                  reason: _phaseGateRescueEval.reason,
+                  gate: "phase_gate",
+                  outcomeKind: outcome.kind,
+                }).catch((e: unknown) =>
+                  console.warn(`[PHASE-GATE] advisory_recovery_bypassed_by_evaluator audit failed:`,
+                    e instanceof Error ? e.message : String(e))
+                );
+              }
+            }
           } else if (
             _isParRouteForPhaseGate &&
             // Task #2397 — only emit the canned non-decision advisory body when

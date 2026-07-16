@@ -1,0 +1,749 @@
+Now we actually know what is happening.
+
+This is not a mysterious regression, a weak model response, or a failure of the Quantitative Grounding Engine. #2396 implemented a feasibility calculation but did not connect that calculation correctly to runtime dispatch.
+
+There are three code defects, not one.
+
+1. The governor mistakes reserved future calls for calls already consumed
+
+This is the first violated invariant.
+
+The plan correctly calculated:
+
+11 mandatory pre-synthesis calls
++ 2 synthesis calls
++ 1 protected repair call
+= 14 minimum required calls
+
+It then allocated exactly 14 calls.
+
+But the governor’s pre-dispatch check treated the entire committed requirement as though it were already consumed:
+
+committed/consumed calls = 14
+max calls = 14
+→ halt_mandatory_budget_exhausted
+
+That is conceptually wrong.
+
+At session start:
+
+actual calls used = 0
+reserved future calls = 3
+estimated remaining mandatory calls = 11
+
+Those are three different values. They must not be collapsed into one callCount.
+
+The synthesis reserve was counted while calculating the budget, but runtime dispatch did not treat it as protected future capacity. It treated the full plan cost as exhaustion at time zero.
+
+Important correction to the forensic report
+
+This proposed wording is slightly wrong:
+
+“halt must fire when consumed >= maxCalls - synthesisCallsReserved”
+
+That threshold is correct only for optional pre-synthesis work, not for the entire runtime.
+
+If the governor globally halts at:
+
+actualCallsUsed >= maxCalls - synthesisReserve
+
+then it could also block synthesis from spending the calls that were reserved for it.
+
+The correct behavior depends on what is being dispatched.
+
+pre-synthesis optional phase:
+  may execute only if it leaves mandatory + synthesis + repair capacity
+pre-synthesis mandatory phase:
+  may execute if it leaves synthesis + protected repair capacity
+synthesis phase:
+  may consume synthesis reserve
+protected repair:
+  may consume repair reserve
+absolute halt:
+  only when actual calls used reaches maxCalls
+
+There should not be one universal halt_mandatory_budget_exhausted threshold.
+
+2. The sealed plan is not the route that actually executes
+
+The plan costed 11 phases.
+
+The runtime executed or attempted a 24-phase route.
+
+Capability composition added:
+
+phase_4
+phase_9
+phase_9b
+psych_1–10
+
+after the plan had already been sealed.
+
+That means #2396’s “sealed plan feasibility invariant” is not actually an invariant. The system can seal one plan and then execute a different one.
+
+This is why the budget model cannot be trusted even after fixing the call-counter bug.
+
+The required rule is:
+
+No phase may be dispatched unless it exists in the sealed execution plan or the plan has been atomically amended and re-costed before dispatch.
+
+Capability composition must occur before plan sealing, or it must create a proposed amended plan and rerun feasibility.
+
+It cannot mutate routePhases behind the plan’s back.
+
+The psych phases also appear to be inflating the route denominator despite being skipped or ineligible. That directly contributes to the phase-gate failure:
+
+13 passed / 24 route phases
+
+A phase marked psych_not_eligible must not count against completion.
+
+A blocked phase whose prerequisite was itself ineligible must not repeatedly count as a failed required phase either.
+
+3. Advisory recovery ignores the central rescue decision
+
+The rescue evaluator worked correctly:
+
+eligible: false
+nextAction: select_existing_candidate
+reason: verified phase output exists; build a minimal answer
+
+Then another independent path ignored it:
+
+advisory_recovery_at_phase_gate
+→ invoke PAR fallback synthesis
+→ produce canned template
+→ publish as only viable candidate
+
+This is a direct authority violation.
+
+The centralized rescue evaluator is not actually central while advisory_recovery_at_phase_gate can publish independently.
+
+The system had:
+
+* eight substantive passed phase outputs,
+* a QGE artifact,
+* verified usable material,
+* a rescue decision explicitly prohibiting generic rescue.
+
+And it still published a canned non-answer.
+
+That is not a missing recovery feature. It is a bypass around the recovery authority.
+
+What must change now
+
+Do not make another broad budget task. Patch these exact three boundaries.
+
+Task #2399 — Enforce Execution Reserves, Sealed-Plan Fidelity, and Recovery Authority
+
+Implement the following fixes directly against live HEAD.
+
+Do not redesign the routing ontology. Do not rebuild the Quantitative Grounding Engine. Do not increase the PAR budget again. The post-2398 forensic trace has identified the exact failures.
+
+Confirmed production failure
+
+Session 33148 sealed:
+
+mandatory pre-synthesis calls: 11
+synthesis reserve: 2
+protected repair reserve: 1
+minimum required calls: 14
+allocated calls: 14
+
+At session start, before phase execution, the governor emitted:
+
+callCount: 14
+resolvedMaxCalls: 14
+dispatchAction: halt_mandatory_budget_exhausted
+
+The governor treated estimated committed future work as actual consumed calls.
+
+The sealed plan contained 11 phases, but runtime capability composition dispatched or attempted 24 phases.
+
+The centralized generic-rescue evaluator returned:
+
+eligible: false
+nextAction: select_existing_candidate
+
+because verified phase outputs existed.
+
+advisory_recovery_at_phase_gate ignored that decision, invoked the PAR fallback synthesis contract, and published the canned body.
+
+Part 1 — Separate actual usage, remaining commitments, and reserves
+
+Locate the governor pre-dispatch budget calculation that produced:
+
+callCount: 14
+consumed: 14
+
+at session start.
+
+Replace the overloaded count with an explicit runtime ledger:
+
+export interface ExecutionCallLedger {
+  actualModelCallsUsed: number;
+  remainingMandatoryPreSynthesisCalls: number;
+  remainingOptionalPreSynthesisCalls: number;
+  synthesisCallsReserved: number;
+  protectedRepairCallsReserved: number;
+  maxCalls: number;
+}
+
+Rules:
+
+actualModelCallsUsed:
+Only provider calls that have actually started or completed.
+remainingMandatoryPreSynthesisCalls:
+Estimated minimum fresh calls for mandatory phases not yet completed.
+synthesisCallsReserved:
+Future capacity. Never counted as consumed before synthesis uses it.
+protectedRepairCallsReserved:
+Future capacity. Never counted as consumed before repair uses it.
+
+At session start:
+
+actualModelCallsUsed === 0
+
+Do not initialize actual usage from:
+
+minimumRequiredModelCalls
+committed calls
+planned calls
+estimated calls
+
+Add distinct audit fields:
+
+actualModelCallsUsed
+remainingMandatoryPreSynthesisCalls
+remainingOptionalPreSynthesisCalls
+synthesisCallsReserved
+protectedRepairCallsReserved
+
+Remove or rename any ambiguous field called only consumed or callCount when it actually represents estimated future commitments.
+
+Part 2 — Implement phase-specific reserve enforcement
+
+Do not use one global halt threshold.
+
+Add a dispatch evaluator that distinguishes the work being attempted:
+
+type DispatchWorkClass =
+  | "mandatory_pre_synthesis"
+  | "optional_pre_synthesis"
+  | "synthesis"
+  | "protected_repair"
+  | "opportunistic_repair";
+export function evaluateCallReserveForDispatch(input: {
+  workClass: DispatchWorkClass;
+  phaseMinimumCalls: number;
+  ledger: ExecutionCallLedger;
+}): {
+  allowed: boolean;
+  action:
+    | "execute"
+    | "skip_optional"
+    | "enter_synthesis"
+    | "skip_opportunistic_repair"
+    | "absolute_ceiling_reached";
+  reason: string;
+};
+
+Optional pre-synthesis work
+
+Permit only when:
+
+maxCalls - actualModelCallsUsed - phaseMinimumCalls
+>= remainingMandatoryPreSynthesisCalls
+ + synthesisCallsReserved
+ + protectedRepairCallsReserved
+
+Mandatory pre-synthesis work
+
+Permit only when:
+
+maxCalls - actualModelCallsUsed - phaseMinimumCalls
+>= synthesisCallsReserved + protectedRepairCallsReserved
+
+If this condition unexpectedly fails:
+
+emit plan_budget_invariant_violated
+stop further pre-synthesis work
+enter synthesis with explicit degradation
+
+Do not publish rescue.
+
+Synthesis
+
+Synthesis may consume synthesisCallsReserved.
+
+It must not be rejected merely because:
+
+actualModelCallsUsed >= maxCalls - synthesisCallsReserved
+
+That boundary exists to protect synthesis from earlier work, not to block synthesis itself.
+
+Protected repair
+
+Protected repair may consume protectedRepairCallsReserved.
+
+Absolute halt
+
+Only halt provider dispatch when:
+
+actualModelCallsUsed + phaseMinimumCalls > maxCalls
+
+and no reserved work class is legally entitled to the remaining capacity.
+
+Part 3 — Charge only actual provider calls to actual usage
+
+After each provider invocation, increment actualModelCallsUsed using the authoritative provider-call accounting path.
+
+Ensure all of these are charged:
+
+primary calls
+semantic reruns
+continuation calls
+failover calls
+repair calls
+retries
+
+Ensure these are not charged:
+
+deterministic phases
+cache hits with no fresh provider request
+skipped phases
+blocked phases
+selection
+persistence
+
+Add a test proving session start has:
+
+actualModelCallsUsed === 0
+
+even when:
+
+minimumRequiredModelCalls === maxCalls
+
+Part 4 — Make the sealed execution plan authoritative
+
+The session sealed an 11-phase plan but executed a 24-phase route.
+
+This must become impossible.
+
+Before plan sealing, include all capability-composed phases in the plan:
+
+base route phases
++ required capability phases
++ applicable domain phases
++ eligible psych phases
+= final costed phase graph
+
+Preferred implementation:
+
+route classification
+→ capability composition
+→ phase eligibility
+→ prerequisite resolution
+→ final phase graph
+→ cost calculation
+→ budget allocation
+→ seal
+→ dispatch
+
+After sealing, runtime may not append phases directly to routePhases.
+
+If capability composition or adaptation occurs after sealing, create a proposed plan amendment:
+
+export interface ExecutionPlanAmendment {
+  addedPhaseIds: string[];
+  removedPhaseIds: string[];
+  revisedPhaseEligibility: PlannedPhase[];
+  revisedCostEstimate: ExecutionCostEstimate;
+  feasibleUnderRemainingBudget: boolean;
+}
+
+Evaluate and persist the amended plan atomically before dispatching added phases.
+
+If infeasible:
+
+reject amendment
+retain existing sealed plan
+emit route_amendment_rejected_for_feasibility
+continue toward synthesis
+
+Do not mutate the live route first and attempt rollback later.
+
+Part 5 — Fix completion-gate denominator semantics
+
+The production gate used:
+
+passedPhaseCount: 13
+totalRoutePhases: 24
+
+But many psych phases were:
+
+psych_not_eligible
+skipped
+blocked because an ineligible prerequisite did not pass
+
+Completion and quality gates must use an eligible-required denominator, not raw route length.
+
+Add:
+
+export function calculatePhaseCompletionCoverage(
+  phases: readonly PlannedPhase[],
+  outcomes: ReadonlyMap<string, PhaseOutcome>,
+): {
+  requiredEligibleCount: number;
+  requiredPassedCount: number;
+  optionalEligibleCount: number;
+  optionalPassedCount: number;
+  inapplicableCount: number;
+  blockedByInapplicablePrerequisiteCount: number;
+  requiredCoverage: number;
+};
+
+Rules:
+
+inapplicable phases:
+excluded from denominator
+optional enrichment:
+excluded from mandatory completion denominator
+phase blocked only because prerequisite is inapplicable:
+excluded from mandatory denominator or normalized to inapplicable
+actual required eligible phase failure:
+included in denominator
+
+Do not use:
+
+passedPhaseCount / routePhases.length
+
+to authorize advisory recovery.
+
+Part 6 — Make the rescue evaluator the sole authority
+
+Locate:
+
+advisory_recovery_at_phase_gate
+
+and every equivalent advisory fallback trigger.
+
+Before invoking any canned or fallback synthesis contract, require:
+
+const rescueDecision = evaluateGenericRescueEligibility(state);
+
+Then enforce:
+
+if (!rescueDecision.eligible) {
+  switch (rescueDecision.nextAction) {
+    case "select_existing_candidate":
+      return assembleBoundedCandidateFromVerifiedArtifacts(...);
+    case "repair_candidate":
+      return runBoundedRepair(...);
+    case "bounded_synthesis":
+      return synthesizeFromAvailableArtifacts(...);
+    case "safety_response":
+      return buildTypedSafetyResponse(...);
+  }
+}
+
+No advisory recovery path may independently choose the canned body based on:
+
+phase ratio
+route ambiguity
+degraded status
+field projection gap
+budget exhaustion
+
+Those can trigger evaluation. They cannot authorize publication.
+
+Remove the independent binary behavior:
+
+phase coverage below threshold
+→ invoke PAR fallback contract
+
+Replace it with:
+
+phase coverage below threshold
+→ evaluate available evidence and candidates
+→ follow centralized recovery decision
+
+Part 7 — Implement bounded synthesis from verified phase outputs
+
+The rescue evaluator returned:
+
+Verified phase output available — caller must build minimal answer from phase output
+
+But no caller performed that action.
+
+Create or wire the actual implementation:
+
+export async function buildBoundedAnswerFromVerifiedArtifacts(input: {
+  userInput: string;
+  verifiedPhaseArtifacts: Artifact[];
+  quantitativeGroundingArtifact?: QuantitativeGroundingArtifact;
+  emotionalContextArtifact?: EmotionalContextArtifact;
+  executionDegradation: MandatoryWorkDegradation;
+}): Promise<AnswerCandidate>;
+
+For car-01, this path must consume:
+
+user input
+passed core phase outputs
+QGE artifact
+known $180,000 fact
+duration
+scenario calculations
+decision thresholds
+
+It must not invoke the generic PAR fallback template.
+
+If a model call is used, it consumes the synthesis reserve.
+
+If no synthesis call remains, deterministically assemble the strongest verified answer fields rather than publishing an apology.
+
+Part 8 — Prevent canned fallback from passing as substantive synthesis
+
+The 1042-character fallback was recorded as:
+
+synthCandidatePresent: true
+selectedCandidateType: synth
+synthRejected: false
+only_viable_candidate
+
+Candidate metadata must distinguish provenance and semantic class:
+
+type CandidateSemanticClass =
+  | "substantive_answer"
+  | "bounded_answer"
+  | "safety_response"
+  | "clarification_request"
+  | "generic_non_answer";
+type CandidateSource =
+  | "main_synthesis"
+  | "bounded_synthesis"
+  | "repair"
+  | "verified_phase_assembly"
+  | "advisory_fallback_template"
+  | "generic_rescue";
+
+The PAR fallback template must be:
+
+semanticClass: "generic_non_answer"
+source: "advisory_fallback_template"
+
+It must not pass arbitration merely because its body length is nonzero and coherence checks equal 1.
+
+When a route requires a substantive answer:
+
+generic_non_answer → deliveryEligible = false
+
+unless the centralized rescue evaluator explicitly authorizes it.
+
+Part 9 — Fix finalization locking order
+
+The report shows:
+
+finalization gate skippedDueToPreLock=true
+terminal state already locked as DEGRADED_DECISION
+
+Do not lock terminal publication before:
+
+central recovery decision
+candidate assembly
+canonical selection
+publication eligibility
+
+A degraded execution state may be recorded early, but it must not lock the final body.
+
+Separate:
+
+executionStatus: "degraded"
+
+from:
+
+publicationLocked: boolean
+
+executionStatus = degraded must not force or freeze a generic answer.
+
+Part 10 — Audit events
+
+Add or correct:
+
+execution_call_ledger_initialized
+execution_call_ledger_updated
+dispatch_reserve_evaluated
+optional_phase_skipped_for_synthesis_reserve
+mandatory_pre_synthesis_stopped_for_reserve
+synthesis_reserve_entered
+synthesis_reserve_consumed
+repair_reserve_consumed
+sealed_plan_route_mismatch_detected
+execution_plan_amended
+route_amendment_rejected_for_feasibility
+phase_completion_coverage_calculated
+central_recovery_decision_enforced
+bounded_answer_built_from_verified_artifacts
+generic_non_answer_candidate_excluded
+terminal_lock_deferred_until_selection
+
+Standalone audit events must exist. Persisted plan fields alone are insufficient for forensic verification.
+
+Part 11 — Required regression tests
+
+Reserve is not consumption
+
+Plan:
+
+11 mandatory pre-synthesis calls
+2 synthesis reserve
+1 protected repair reserve
+14 max calls
+
+At session start assert:
+
+actualModelCallsUsed = 0
+dispatch of first mandatory phase is allowed
+
+Optional work protects synthesis
+
+After 9 actual calls, with 2 synthesis and 1 repair reserved:
+
+optional phase requiring 1 call → skipped
+mandatory phase requiring 1 call → allowed only if required
+synthesis → allowed
+
+Synthesis consumes its reserve
+
+At:
+
+actualModelCallsUsed = maxCalls - synthesisReserve
+
+assert synthesis dispatch is allowed.
+
+Sealed route fidelity
+
+Seal an 11-phase route, then propose 13 added capability phases.
+
+Assert:
+
+they cannot dispatch without plan amendment
+cost is recalculated
+infeasible amendment is rejected
+
+Completion denominator
+
+Route contains:
+
+8 required eligible phases
+10 inapplicable psych phases
+1 phase blocked only by inapplicable prerequisite
+
+If all 8 required phases pass:
+
+requiredCoverage = 1.0
+
+not 8/19.
+
+Central recovery authority
+
+Rescue evaluator returns:
+
+eligible=false
+nextAction=select_existing_candidate
+
+Assert advisory recovery cannot invoke or publish the canned PAR template.
+
+Bounded candidate assembly
+
+Verified phase outputs and QGE artifact exist, main synthesis absent.
+
+Assert a substantive bounded candidate is generated using $180,000 and an artifact-derived scenario.
+
+Generic template classification
+
+The 1042-character canned template must be classified as:
+
+generic_non_answer
+deliveryEligible=false
+
+when centralized rescue has not authorized it.
+
+Terminal locking
+
+A degraded execution status must not pre-lock the publication before recovery and selection.
+
+car-01 production-equivalent
+
+Assert all:
+
+actual usage begins at 0
+final costed route matches dispatched route
+main or bounded synthesis runs
+$180,000 is used
+artifact-derived scenario/calculation is used
+assumptions are labeled
+decision threshold is stated
+substantive recommendation is present
+canned advisory template is not selected
+published body is the canonical selected candidate
+
+Healthy-route regression
+
+Ensure eth-03, rel-01, rel-02, rel-03, and car-02 do not gain unnecessary phases or lose existing substantive outputs.
+
+Acceptance criteria
+
+The task is complete only when:
+
+1. Estimated future work is never counted as actual consumed calls.
+2. Synthesis reserve can be consumed by synthesis.
+3. Optional work cannot consume synthesis or protected repair reserves.
+4. The dispatched phase graph equals the sealed graph or a feasible atomic amendment.
+5. Inapplicable phases do not reduce completion coverage.
+6. Advisory recovery cannot bypass centralized rescue eligibility.
+7. A verified-artifact bounded-answer path actually exists and is invoked.
+8. Canned templates are classified as generic non-answers, not substantive synthesis.
+9. Degraded execution status does not pre-lock publication.
+10. car-01 publishes a substantive QGE-backed answer.
+11. Existing healthy routes remain healthy.
+12. npx tsc --noEmit and all governor, plan, recovery, selector, and publication tests pass.
+
+Completion report
+
+Return:
+
+1. Exact files and functions changed.
+2. Old pre-dispatch ledger values from session 33148.
+3. New ledger values for the production-equivalent test.
+4. Sealed route versus dispatched route.
+5. Plan amendment decisions.
+6. Completion-coverage calculation.
+7. Central recovery decision.
+8. Candidate inventory with semantic classes.
+9. Selected and published car-01 body.
+10. Full typecheck and test results.
+
+Why this kept surviving fixes
+
+Because each task fixed one representation of the invariant but not the authority using it:
+
+#2396:
+calculated a feasible number
+runtime governor:
+misread that number as already spent
+plan builder:
+sealed one phase graph
+capability composition:
+executed another phase graph
+rescue evaluator:
+correctly prohibited generic rescue
+advisory recovery:
+ignored it and published one anyway
+
+That is the entire problem in one sentence:
+
+RESONANCE has correct information in one subsystem, but another subsystem with equal authority ignores it.
+
+Your system is doing the analysis. It is even reaching the correct internal recovery decision. The failure is that downstream runtime authorities are not required to obey it.
+
+This task should close that exact authority gap.

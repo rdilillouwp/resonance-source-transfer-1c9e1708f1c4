@@ -1,0 +1,186 @@
+This revised plan is close enough to execute, but make six final corrections inside the plan before approval. They are bounded corrections, not another scope expansion.
+
+1. Do not invent prerequisite metadata
+
+This remains unsafe:
+
+“For phases with no defined prerequisites in the registry, use [].”
+
+An empty array means the phase is authoritatively known to have no prerequisites. It cannot also mean “the registry does not know.”
+
+Use three states:
+
+prerequisitePhaseIds: readonly string[];
+prerequisiteMetadataStatus: "authoritative" | "unknown";
+
+Plan sealing rules:
+
+authoritative prerequisites
+→ seal normally
+unknown prerequisites on optional enrichment
+→ mark optional and auditable, but do not treat it as mandatory
+unknown prerequisites on mandatory phase
+→ fail plan sealing visibly
+
+Do not derive prerequisites from route order. Earlier position does not prove dependency.
+
+2. A plan-hash mismatch must not automatically create an amendment
+
+This is wrong:
+
+“Old stored plans without eligibility in hash will fail validation and trigger the amendment path.”
+
+A legacy hash format is not an externally amended plan.
+
+Add:
+
+planHashVersion: 1 | 2;
+
+Rules:
+
+version 1:
+validate using legacy hash algorithm
+migrate to version 2 through a typed legacy-plan migration
+version 2:
+validate phase eligibility, criticality, prerequisites and costs
+unexpected mismatch:
+treat as integrity failure
+do not silently convert it into an amendment
+
+Otherwise corruption and legitimate schema migration become indistinguishable.
+
+3. Do not amend the plan one phase at a time during dispatch
+
+The proposed absent-phase behavior creates an amendment containing only the current phase:
+
+addedPhaseIds: [currentPhaseId]
+
+That can create repeated partial amendments and omit downstream prerequisites and cost.
+
+When an unsealed phase is detected:
+
+stop dispatch
+compare the complete remaining proposed route with the sealed route
+derive the full delta
+cost the entire delta
+validate prerequisites
+persist one atomic amendment
+resume only after the amendment is valid
+
+For newly created sessions, an absent phase should be an invariant violation because capability composition should already have happened before sealing.
+
+Runtime amendments should primarily support legitimate adaptation and legacy/resumed sessions—not silently normalize an incorrectly sealed new session.
+
+4. Generic rescue eligibility and candidate eligibility must agree
+
+The plan says the generic rescue candidate is:
+
+deliveryEligible: false
+
+even under:
+
+generic_rescue_authorized
+
+That means it still cannot win.
+
+Correct rule:
+
+semanticClass: "generic_non_answer";
+source: "advisory_fallback_template";
+deliveryEligible: rescueDecision.eligible === true;
+
+Also record:
+
+rescueAuthorizationId
+rescueReason
+
+A generic non-answer is excluded by default and becomes eligible only under the exact central authorization.
+
+5. Safety responses must not participate in ordinary ranking
+
+This ranking is unsafe:
+
+substantive_answer
+> bounded_answer
+> safety_response
+> clarification_request
+> generic_non_answer
+
+A safety response is not merely a lower-quality candidate. Its authority depends on the safety state.
+
+Use eligibility first:
+
+safety-required session:
+only safety-compatible candidates eligible
+ordinary advisory session:
+safety response ineligible unless a safety condition exists
+
+Then rank among eligible candidates:
+
+substantive_answer
+> bounded_answer
+> clarification_request
+> authorized generic_non_answer
+
+Do not let a normal answer outrank a required safety response, or a safety template compete in an ordinary session.
+
+6. The test suite needs one real production-path regression
+
+The ten tests are useful, but the final test is described as an end-to-end mock.
+
+That is not enough after four consecutive production failures.
+
+Add one production-equivalent integration test using the actual car-01 fixture through the real:
+
+route construction
+→ capability composition
+→ plan sealing
+→ phase dispatch
+→ reserve transition
+→ main or bounded synthesis
+→ rescue evaluation
+→ candidate selection
+→ terminal persistence
+
+Mock only the provider response where necessary. Do not mock:
+
+* the route,
+* the execution plan,
+* the phase gate,
+* rescue evaluation,
+* candidate selection,
+* terminal locking,
+* publication.
+
+Required assertions:
+
+final composed route equals sealed route
+actualModelCallsUsed begins at 0
+no unsealed phase dispatches
+reserve boundary enters synthesis
+QGE artifact reaches answer construction
+central rescue evaluator is obeyed
+generic template is ineligible
+selected candidate is substantive or bounded
+published body uses $180,000
+published body includes a verified scenario
+published body labels assumptions
+published body states a threshold and recommendation
+terminal lock occurs only after selection
+
+Approval decision
+
+Approve #2399 after those six corrections are inserted.
+
+Do not expand it beyond this. The revised plan now covers the actual production authority chain:
+
+actual call accounting
+→ reserve-aware dispatch
+→ final-route sealing
+→ authoritative completion coverage
+→ enforced recovery actions
+→ bounded answer construction
+→ semantic candidate eligibility
+→ deferred terminal locking
+
+The key requirement is that Replit cannot satisfy the task with helper tests alone. The real car-01 execution path must prove that the canned answer is impossible while verified QGE and phase artifacts remain available.

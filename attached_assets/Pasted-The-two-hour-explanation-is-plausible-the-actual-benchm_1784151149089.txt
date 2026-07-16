@@ -1,0 +1,290 @@
+The two-hour explanation is plausible: the actual benchmark execution was about 31 minutes, while the rest was agent setup and reporting. But that is not the important finding.
+
+The important finding is:
+
+#2396/#2398 did not eliminate the car-01 failure class.
+
+A fourth consecutive canned answer is not model variance. Something structural is still bypassing the supposed invariant.
+
+There are only four credible possibilities:
+
+1. The new feasibility path was not active in production
+    The feature flag, deployment commit, or plan-builder path used by the benchmark did not include the fix.
+2. The plan was still infeasible despite the new allocation
+    The cost model underestimated real calls or time—likely retries, continuation calls, or phases missing from the registry.
+3. Synthesis ran but its candidate was rejected or lost
+    In that case, budget feasibility worked, but a validation, selector, or chain-of-custody path still drove the session into generic rescue.
+4. Generic rescue bypassed the centralized eligibility gate
+    One legacy recovery path can still publish the canned body without proving that no substantive candidate or QGE-backed recovery exists.
+
+The score alone cannot distinguish those. The exact session audit can.
+
+Give Replit this—not another speculative fix task:
+
+Perform a production forensic trace of the exact post-2398 car-01 session that published the canned rescue envelope.
+
+Do not create a new implementation plan yet. Do not propose likely causes. Do not rerun the benchmark until the existing failed session has been traced end to end.
+
+Objective
+
+Determine exactly why Task #2396/#2398 failed to prevent the fourth consecutive canned car-01 output.
+
+The delivered result proves that at least one claimed invariant is false in production:
+
+execution plan was feasible,
+synthesis capacity was protected,
+a substantive candidate survived,
+or generic rescue required centralized eligibility evidence.
+
+Identify the first violated invariant and the exact code path responsible.
+
+Required session inputs
+
+Use the exact post-2398 car-01 session ID and benchmark output record.
+
+Report:
+
+session ID
+deployment commit SHA
+feature-flag values
+execution-plan version
+route family
+domain subtype
+route confidence
+ambiguity status
+planned phase route
+
+Do not substitute an earlier car-01 session.
+
+Trace 1 — Confirm the new code was active
+
+For the failed production session, retrieve the audit events and persisted plan fields for:
+
+execution_plan_cost_estimated
+execution_budget_allocated
+execution_budget_raised_for_feasibility
+phase_cost_defaulted
+optional_phase_skipped_for_answer_reserve
+mandatory_answer_reserve_entered
+plan_budget_invariant_violated
+route_adaptation_rejected_for_feasibility
+execution_plan_missing_at_dispatch
+generic_rescue_considered
+generic_rescue_selected
+generic_rescue_blocked_substantive_candidate_exists
+
+Report which events exist and which expected events are missing.
+
+Also report the actual persisted:
+
+costEstimate
+budgetAllocation
+repairCapacityPolicy
+execution-plan schema/version
+
+If those fields or events are absent, the benchmark did not exercise the completed #2396 path. Stop and identify why:
+
+deployment not updated,
+flag disabled,
+legacy session path,
+alternate endpoint,
+plan not persisted,
+or benchmark hitting a different runtime.
+
+Trace 2 — Compare planned cost with actual consumption
+
+Produce a chronological execution ledger:
+
+Sequence	Phase	Criticality	Estimated minimum calls	Estimated time	Actual fresh calls	Actual elapsed time	Retry/continuation count	Result
+
+Include every executed, skipped, failed, cached, retried, or adapted phase.
+
+Then report:
+
+preferred max calls/time
+feasibility-floor calls/time
+final allocated calls/time
+actual calls consumed before synthesis
+actual time consumed before synthesis
+calls/time remaining when synthesis should have begun
+
+Answer explicitly:
+
+Did optional work consume protected synthesis capacity?
+Did a phase consume more than its registered maximum?
+Did retries or continuation calls bypass the execution ledger?
+Did elapsed time—not call count—starve synthesis?
+Did a route adaptation add uncosted work?
+
+Trace 3 — Prove whether synthesis ran
+
+Retrieve every synthesis-related event and artifact:
+
+synthesis invocation ID
+provider and model
+request start/end timestamps
+timeout value
+provider result or error
+abort/cancellation reason
+raw response length
+raw synthesis artifact ID
+validation status
+delivery eligibility
+exclusion reasons
+repair attempts
+
+Do not summarize this as “synthesis failed.”
+
+Classify the precise state:
+
+synthesis never invoked
+synthesis invocation prevented by budget dispatch
+synthesis provider timeout
+synthesis provider error
+synthesis returned empty
+synthesis returned substantive text but validation rejected it
+synthesis candidate existed but was not submitted
+synthesis candidate submitted but selector excluded it
+synthesis selected but publication replaced it
+
+Only one or more of these evidence-backed states may be reported.
+
+Trace 4 — Confirm QGE chain of custody
+
+For the same session, report:
+
+QGE artifact ID
+QGE artifact creation timestamp
+recognized user facts
+$180,000 source classification
+generated scenarios/calculations
+decision thresholds
+QGE context injected into the synthesis request
+
+Show whether the actual synthesis request contained the QGE block.
+
+If QGE existed but synthesis did not receive it, identify the exact handoff failure.
+
+If synthesis received it but no substantive candidate survived, continue tracing downstream.
+
+Trace 5 — Inventory every candidate
+
+Before generic rescue was selected, produce the complete candidate inventory:
+
+Artifact ID	Source	Body length	Substantive?	Validation result	Repairable?	Delivery eligible?	Exclusion reason
+
+Include:
+
+raw synthesis
+repaired synthesis
+advisory recovery
+decision recovery
+verified phase output
+QGE-backed bounded synthesis
+deterministic fallback
+generic rescue
+
+Do not omit rejected candidates.
+
+Answer explicitly:
+
+Was any safe substantive candidate available?
+Was any rejected candidate repairable?
+Was any verified phase output sufficient for bounded synthesis?
+
+Trace 6 — Prove rescue authorization
+
+Retrieve the exact RescueTriggerEvidence and decision returned by:
+
+evaluateGenericRescueEligibility(...)
+
+for the failed session.
+
+Report:
+
+eligible
+reasons
+recoverableArtifactIds
+nextAction
+candidateInventory
+mandatoryArtifactsPresent
+mandatoryArtifactsMissing
+synthesisAttemptsUsed
+synthesisAttemptsRemaining
+
+Then identify the exact caller that published:
+
+“The system was unable to construct a reliable final assessment...”
+
+Provide:
+
+file
+function
+line range
+call stack or caller chain
+
+If no centralized rescue decision exists in the audit record, then a legacy rescue path bypassed the #2396 gate. Identify that path.
+
+If the evaluator returned eligible: false but the canned body was still published, identify the downstream authority violation.
+
+If it returned eligible: true, prove that its evidence was factually correct.
+
+Trace 7 — Compare promise versus production behavior
+
+For every #2396 completion claim, mark:
+
+PASS
+FAIL
+NOT EXERCISED
+NOT OBSERVABLE
+
+Required claims:
+
+The sealed plan had a feasible call budget.
+The sealed plan had a feasible time budget.
+All reachable production phases had authoritative costs.
+Optional phases could not consume synthesis reserve.
+Actual retries were charged to the ledger.
+Route adaptation preserved feasibility.
+Synthesis was attempted.
+A substantive candidate was submitted.
+Generic rescue was centrally authorized.
+Generic rescue was blocked when a recoverable artifact existed.
+Published output matched the canonical selection.
+
+Required conclusion
+
+Return one exact root-cause statement in this form:
+
+The first violated invariant was [INVARIANT].
+It failed at [FILE/FUNCTION/PATH] because [CODE-PROVEN CAUSE].
+The canned output was ultimately published by [EXACT AUTHORITY/PATH].
+
+Then state the smallest system-level correction necessary.
+
+Do not propose multiple alternative fixes.
+
+Do not blame model stochasticity.
+
+Do not call the benchmark result “within variance.”
+
+Do not modify source code until this forensic report identifies the first violated invariant.
+
+What the result already tells you
+
+eth-02 improved from 1.06 to 3.94. That suggests the budget work changed something real.
+
+But car-01 remaining at 1.27 means one of two broad things:
+
+* car-01 is taking a different runtime path not covered by the fix, or
+* the failure occurs after the budget layer.
+
+That is why another general “increase the budget” task would be reckless.
+
+Also, this statement is wrong:
+
+“−2.4 points overall, within variance.”
+
+The overall movement may be small, but a fixture producing the same canned failure four consecutive times is not variance. It is an unresolved deterministic defect being diluted by healthier fixtures.
+
+On benchmark duration: 31 minutes of compute may be normal for the current runner, but ten minutes for a single advisory fixture is still expensive. Once car-01 is fixed, the next performance audit should examine why individual sessions take 8–10 minutes and whether retries, long per-call timeouts, or unnecessary phases are dominating. The two-hour wall-clock event itself, however, appears to be mostly agent workflow overhead rather than runtime regression.
