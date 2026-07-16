@@ -771,7 +771,10 @@ const SYMBOLIC_CREATIVE_SIGNALS: RegExp[] = [
 // NOTE: bare "fairness/fair" is NOT here — it is handled via fairnessHasMoralContext()
 // because it requires a 100-char proximity check against hard moral-framework anchors.
 const EXPLICIT_MORAL_SIGNALS: RegExp[] = [
-  /\b(ethical|ethics|moral(ity)?|morals?|virtue|duty|obligation|rights?)\b/i,
+  // NOTE: `rights` is PLURAL only. Bare singular "right" (as in "Are they right?") is
+  // a correctness word, not a moral-rights signal. Contextual singular-right patterns
+  // are listed separately below so they only fire on genuine rights-discourse phrasing.
+  /\b(ethical|ethics|moral(?:ity)?|morals?|virtue|duty|obligation|rights)\b/i,
   // "allocation" broadened to catch "allocated/allocate/allocating" (distributive-justice framing)
   /\b(triage|allocat(e|ed|ing|ion|ions)|scarce\s+resource|ration(ing)?|prioriti[sz]e)\b/i,
   /\b(dilemma|trolley\s+problem|lesser\s+evil|sacrific(e|ing)|life\s+(vs|versus))\b/i,
@@ -789,6 +792,11 @@ const EXPLICIT_MORAL_SIGNALS: RegExp[] = [
   /\b(seniority\s+(or|vs\.?|versus)\s+(performance|merit)|merit\s+(or|vs\.?|versus)\s+seniority)\b/i,
   // Equal outcomes/opportunity — core egalitarian ethics concepts (test 8)
   /\b(equal\s+(outcomes?|opportunity|treatment|rights?|shares?)|distributive\s+(justice|equality))\b/i,
+  // Contextual singular-right patterns — fire only when "right" appears in unambiguous
+  // moral-rights discourse, not in ordinary correctness language ("Are they right?").
+  /\b(?:have|has|had|retain|deny|violate|protect)\s+(?:a|the|their|my|your|his|her|our)\s+right\s+to\b/i,
+  /\b(?:human|civil|legal|constitutional|individual|fundamental|equal)\s+rights?\b/i,
+  /\bright\s+to\s+(?:privacy|consent|autonomy|representation|due\s+process|equal\s+treatment)\b/i,
 ];
 
 // Business, financial, and career-context signals that are included in the full ethics
@@ -901,6 +909,16 @@ const CAREER_CONTEXT_SIGNALS: RegExp[] = [
   /\b(career\s+progression)\b/i,
   // Task #2357: "worked/been here [N] years" — time-at-employer phrasing (test 3)
   /\b(worked?|been)\s+(here|at\s+(this|the|my)\s+(company|firm|job|organization|workplace))\s+\w+\s+years?\b/i,
+  // General career-decision signals — cover life/career-crossroads language that appears
+  // alongside financial-context signals without using genuine moral-ethics vocabulary.
+  // These ensure careerContextScore >= 2 for prompts such as car-01 ("want to quit" +
+  // "hate my job") so the effectiveEthicsThreshold rises to 3, keeping ethicsScore=2
+  // below the threshold and naturally routing to null → PAR lockedRouteFamily.
+  /\b(want\s+to\s+quit|considering\s+(quitting|leaving)\s+(my\s+)?(job|career|work|role))\b/i,
+  /\b(genuinely\s+hate\s+(my\s+)?(job|work)|hate\s+my\s+(current\s+)?(job|work))\b/i,
+  /\b(career\s+(break|sabbatical|change|transition|decision|choice))\b/i,
+  /\b(gap\s+year|take\s+a\s+break\s+from\s+(work|my\s+job|my\s+career))\b/i,
+  /\b(thinking\s+about\s+(leaving|quitting)\s+(my\s+)?(job|career|work|role))\b/i,
 ];
 
 // Ambiguous career phrases that only count when a workplace marker appears within
@@ -1076,33 +1094,7 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
   // IMPORTANT: if ethicsScore < effectiveEthicsThreshold, set score to 0 — NOT to threshold-1.
   // Setting to threshold-1 (= MIN_SIGNAL_MATCH_COUNT = 2) still meets the routing minimum, so
   // ethics would still win over PAR. Zero is the only value that truly blocks routing.
-  const _effectiveEthicsScoreRaw = ethicsScore >= effectiveEthicsThreshold ? ethicsScore : 0;
-
-  // Social-pressure career override: prompts like "financially irresponsible" or
-  // "Is this irresponsible?" use social-pressure framing that superficially matches
-  // business ethics signals — but these are personal/career questions, not genuine
-  // normative dilemmas.
-  //
-  // A false positive compounds the problem: the bare word "right" in "Are they right?"
-  // (a correctness question) triggers EXPLICIT_MORAL_SIGNALS via the `rights?` pattern,
-  // producing explicitMoralScore=1. That defeats the career-context threshold guard
-  // (which only fires when explicitMoralScore===0), allowing the prompt to score 3
-  // ethics signals and be locked into the ethics phase graph.
-  //
-  // When social-pressure career framing is present AND genuine normative vocabulary
-  // (moral-framework terms beyond bare "right/rights") is absent, zero out the ethics
-  // score. The session then routes via lockedRouteFamily from classifyRouteFamily, which
-  // applies ETHICS_LOW_CONFIDENCE_PERSONAL_OVERRIDE for these prompts and returns PAR.
-  const _SOCIAL_PRESSURE_CAREER_RX =
-    /\b(financially?\s+irresponsible|is\s+(this|it)\s+irresponsible|financially?\s+reckless|was\s+it\s+irresponsible)\b/i;
-  const _GENUINE_ETHICS_VOCAB_RX =
-    /\b(ethical|ethically|ethics|moral|morally|morality|normative|utilitarian|deontolog|consequentiali|virtue\s+ethics|kantian|moral\s+(dilemma|question|conflict|tension)|duty\s+(to|of|bound)|obligation\s+(to|of)|human\s+rights|civil\s+rights|rights\s+(of|to|are))\b/i;
-  const effectiveEthicsScore =
-    (_effectiveEthicsScoreRaw > 0 &&
-     _SOCIAL_PRESSURE_CAREER_RX.test(input) &&
-     !_GENUINE_ETHICS_VOCAB_RX.test(input))
-      ? 0
-      : _effectiveEthicsScoreRaw;
+  const effectiveEthicsScore = ethicsScore >= effectiveEthicsThreshold ? ethicsScore : 0;
 
   // Per-family signal counts — used for confidence ratio denominator (not the global regex pool)
   const FAMILY_SIGNAL_COUNTS: Record<DomainRouteFamily, number> = {

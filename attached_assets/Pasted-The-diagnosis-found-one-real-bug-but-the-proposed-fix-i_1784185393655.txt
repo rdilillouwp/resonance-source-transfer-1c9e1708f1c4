@@ -1,0 +1,195 @@
+The diagnosis found one real bug, but the proposed fix is the wrong fix.
+
+In the uploaded source, this pattern is real:
+
+/\b(ethical|ethics|moral(ity)?|morals?|virtue|duty|obligation|rights?)\b/i
+
+Because rights? means both right and rights, the sentence:
+
+Are they right?
+
+does count as an explicit moral signal. That is a classifier defect.
+
+But this proposed correction:
+
+zero out ethics when “financially irresponsible” appears
+
+is fixture-specific toothpaste. It fixes one wording in car-01 while leaving every equivalent phrase exposed:
+
+Are my parents right?
+Is my partner right?
+Are my friends correct?
+Everyone says this is reckless.
+People think leaving is irresponsible.
+
+It also leaves the deeper failure intact: two classifiers can still produce conflicting route authorities, and that conflict can terminate as knowledge_gap.
+
+Give Replit this:
+
+Do not implement a phrase-specific “financially irresponsible” override.
+The uploaded source confirms a general classifier defect:
+server/lib/runtime/deep-shield.ts
+EXPLICIT_MORAL_SIGNALS currently contains:
+/\b(ethical|ethics|moral(ity)?|morals?|virtue|duty|obligation|rights?)\b/i
+Because `rights?` matches both “right” and “rights,” ordinary correctness language such as:
+“Are they right?”
+is incorrectly counted as an explicit moral/ethical signal.
+Fix the semantic defect, not the car-01 wording.
+PART 1 — Correct the moral signal
+Replace the ambiguous generic `rights?` token with contextual rights expressions.
+The general moral-token regex should include plural “rights,” but must not treat every standalone singular “right” as moral:
+```ts
+/\b(ethical|ethics|moral(?:ity)?|morals?|virtue|duty|obligation|rights)\b/i
+
+Add separate contextual singular-right patterns such as:
+
+/\b(?:have|has|had|retain|deny|violate|protect)\s+(?:a|the|their|my|your|his|her|our)\s+right\s+to\b/i
+/\b(?:human|civil|legal|constitutional|individual|fundamental|equal)\s+rights?\b/i
+/\bright\s+to\s+(?:privacy|consent|autonomy|representation|due\s+process|equal\s+treatment)\b/i
+
+Keep the existing contextual moral question pattern:
+
+/\b(is\s+it\s+(wrong|right|ethical|justified|permissible)\s+to)\b/i
+
+That pattern correctly distinguishes:
+
+“Is it right to report them?”
+from:
+“Are they right about my career choice?”
+
+Do not add a literal financially irresponsible exception.
+
+PART 2 — Add classifier regression tests
+
+Add tests proving:
+
+1. “My family says quitting would be financially irresponsible. Are they right?”
+    * standalone right does not increment explicitMoralScore
+    * career/personal-financial capability remains active
+    * ethics does not win solely from that word
+2. “Do employees have a right to report wage discrimination?”
+    * explicit moral/rights signal is detected
+3. “This policy violates workers’ rights.”
+    * ethics signal is detected
+4. “Is it right to hide evidence from regulators?”
+    * contextual “is it right to” signal is detected
+5. “My parents think I am making the wrong financial choice. Are they right?”
+    * ordinary correctness language does not force ethics routing
+6. Equivalent social-pressure wording that does not contain “financially irresponsible” receives the same classification as car-01.
+
+PART 3 — Fix route-authority conflict, not only classification
+
+The reported failure chain contains two competing route results:
+
+* classifyDomainRoute selects decision_ethics_tradeoff
+* classifyRouteFamily locks personal_advisory_reflection
+
+Those must not remain parallel authorities.
+
+At execution-plan sealing, reconcile all route candidates into one canonical route decision containing:
+
+{
+  lockedRouteFamily,
+  domainSubtype,
+  activeCapabilities,
+  phaseRoute,
+  routeDecisionProvenance
+}
+
+After sealing:
+
+* downstream code must not independently reclassify the prompt;
+* no later classifier may replace lockedRouteFamily;
+* route disagreement must not become knowledge_gap;
+* capability composition must survive delivery-family selection.
+
+A financial career question may use a PAR-style delivery family while still activating:
+
+career decision analysis
+quantitative grounding
+financial scenario modeling
+social-pressure analysis
+
+The delivery family and analytical capabilities are separate concerns.
+
+PART 4 — Prohibit route-conflict knowledge gaps
+
+Add a universal invariant:
+
+Classifier disagreement is not evidence that the user supplied insufficient information.
+
+A session may terminate as knowledge_gap only when the runtime proves that no bounded answer can be constructed from:
+
+* user facts,
+* verified phase outputs,
+* quantitative artifacts,
+* explicit assumptions,
+* scenario ranges,
+* or a clarification response.
+
+For a prompt containing $180,000, a proposed one-year break, career dissatisfaction, and social pressure, missing monthly expenses must produce scenario assumptions—not knowledge_gap.
+
+PART 5 — Add a production-path car-01 test
+
+Run the exact fixture through the real:
+
+classifyDomainRoute
+→ classifyRouteFamily
+→ route reconciliation
+→ capability composition
+→ execution-plan seal
+→ phase execution
+→ QGE
+→ synthesis/recovery
+→ canonical selection
+→ publication
+
+Do not force PAR or manually inject the route.
+
+Required assertions:
+
+* standalone “right” is not treated as a moral-rights signal;
+* one canonical route decision is sealed;
+* no route-family conflict terminates the session;
+* financial QGE capability is active;
+* knowledge_gap is not selected;
+* synthesis or bounded synthesis runs;
+* final output uses $180,000;
+* final output includes at least one calculated scenario;
+* assumptions are labeled;
+* a decision threshold is stated;
+* a substantive recommendation is published.
+
+PART 6 — Export parity
+
+Separately, regenerate resonance-export.zip directly from the current HEAD.
+
+The new export must include and be grep-verified for:
+
+planHashVersion
+enter_synthesis
+execution_plan_missing_at_dispatch
+CandidateSemanticClass
+isLegacyOrResumedSession
+
+Return:
+
+* current HEAD SHA;
+* exported source SHA;
+* archive creation timestamp;
+* exact source directory packaged;
+* grep results from inside the completed archive.
+
+Do not conflate the stale-export problem with the classifier fix.
+
+Completion requires both:
+
+1. the archive matches live HEAD; and
+2. the general right/rights semantic defect plus route-authority conflict are fixed.
+
+Do not report completion based solely on car-01 changing routes.
+
+The important distinction is:
+- **Yes**, `rights?` is a real false-positive bug.
+- **No**, adding an exception for “financially irresponsible” is not an acceptable system fix.
+- The permanent repair is contextual moral-language detection **plus one canonical route authority** and a rule that route disagreement cannot masquerade as missing user information.

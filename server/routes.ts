@@ -14906,7 +14906,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // governorDetectRoute calls). `_activeFamiliesOverride` is undefined when the
       // flag is OFF → default {decision, packaging} enforcement (byte-identical).
       const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases, _activeFamiliesOverride);
-      if (decisionRouteAuth.classification.isDecision) {
+      // Task #2401 Part 3 — Route-authority reconciliation at plan sealing.
+      // When the route-family classifier sealed PAR (personal_advisory_reflection) AND
+      // the domain classifier returned null, the pre-route decision classifier must not
+      // override them. Setting isDecisionSession=true commits a 24-phase decision plan
+      // that PAR synthesis cannot satisfy, producing knowledge_gap via phase-gate failure.
+      // _lockedRouteFamilySealed is already the LLM-classified (or fallback) route family
+      // at this point — it is the authoritative single-write route lock.
+      const _decisionBlockedByPAR =
+        _lockedRouteFamilySealed === "personal_advisory_reflection" && !govDomainFamily;
+      if (_decisionBlockedByPAR && decisionRouteAuth.classification.isDecision) {
+        routeRationale.push(
+          `[ROUTE-AUTHORITY-RECONCILE] PAR wins at plan sealing over decision classifier ` +
+          `(lockedRouteFamilySealed=PAR, domainFamily=null) — isDecisionSession=false; decision plan suppressed`,
+        );
+        console.log(
+          `[ROUTE-AUTHORITY-RECONCILE] session_construction: PAR at plan seal — ` +
+          `decision plan suppressed (domainFamily=${govDomainFamily ?? "null"})`,
+        );
+      }
+      if (decisionRouteAuth.classification.isDecision && !_decisionBlockedByPAR) {
         isDecisionSession = true;
         if (decisionRouteAuth.routeProfile) {
           routeProfile = decisionRouteAuth.routeProfile as typeof routeProfile;

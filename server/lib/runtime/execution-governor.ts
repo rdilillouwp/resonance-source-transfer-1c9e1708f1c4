@@ -1289,7 +1289,7 @@ export function governorDetectRoute(
   composition?: GovernorCompositionOptions,
 ): GovernorRouteSelection {
   const decisionClassification = classifyDecisionInput(input);
-  const isDecisionSession = decisionClassification.isDecision;
+  let isDecisionSession = decisionClassification.isDecision;
   const adjustments: string[] = [];
 
   if (isDecisionSession) {
@@ -1389,6 +1389,24 @@ export function governorDetectRoute(
   // Task #601: Classify domain for routing, contamination prevention, and ethics pipeline activation.
   const domainClassification = classifyDomainRoute(input, analysisType?.categoryId, analysisType?.typeId);
   const domainFamily = domainClassification.family; // may be null (low confidence)
+
+  // Task #2401 Part 3 — Governor-level route-authority reconciliation.
+  // When the domain classifier returns null AND classifyRouteFamily returned PAR
+  // (_preflightFamily), the pre-route decision classifier must not commit the governor
+  // to decision-route budget and enforcement. Clear isDecisionSession and restore
+  // finalPhaseIds to the pre-enforcement state so routes.ts receives non-decision phases.
+  if (isDecisionSession && domainFamily === null && _preflightFamily === "personal_advisory_reflection") {
+    isDecisionSession = false;
+    finalPhaseIds = [...detected.phaseIds];
+    adjustments.push(
+      "Route-authority reconciliation: decision overridden by PAR classifier " +
+      "(classifyRouteFamily=PAR, domainFamily=null) — isDecisionSession=false, phases reset to pre-enforcement",
+    );
+    console.log(
+      `[ROUTE-AUTHORITY-RECONCILE] governor: PAR override — isDecisionSession cleared, ` +
+      `phases reset from decision enforcement`,
+    );
+  }
 
   // Deferred audit events (emitted by caller once session ID is known)
   const pendingAuditEvents: PendingAuditEvent[] = [];
