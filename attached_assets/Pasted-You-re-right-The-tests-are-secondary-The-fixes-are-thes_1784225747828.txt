@@ -1,0 +1,163 @@
+You’re right. The tests are secondary. The fixes are these:
+
+1. Cut off ADES terminal authority
+    In phase-controller.ts:6075, when CPA-V1 is on, remove the direct knowledge_gap/withheld write entirely. Replace it with a typed rejection record and continue to canonical arbitration.
+
+if (cpaEnabled) {
+  await recordTerminalEvidence(sessionId, {
+    kind: "ades_candidate_rejected",
+    candidateArtifactId,
+    failedAssertions,
+    repairAttempted,
+    repairAvailable,
+    hardSafetyBlock,
+  });
+  return continueToCanonicalPublication();
+}
+// legacy only
+await legacyWriteFinalizationStatusColumns(
+  sessionId,
+  "knowledge_gap",
+  "withheld",
+  hardFailReason,
+);
+
+2. Fix the OCG branch so CPA actually takes control
+    In persist-terminal-outcome.ts:1571–1579, the CPA branch must return. Right now it logs and then falls through into the old withhold.
+
+if (cpaEnabled) {
+  const rejected = {
+    ...candidate,
+    deliveryEligible: false,
+    exclusionReason: "output_contract_repair_failed",
+  };
+  const evidence = await collectTerminalDecisionEvidence({
+    sessionId,
+    rejectedCandidate: rejected,
+  });
+  const decision = await decideCanonicalPublication(evidence);
+  return persistCanonicalPublicationDecision(
+    storage,
+    decision,
+    persistenceContext,
+  );
+}
+// legacy only below this line
+return storage.persistTerminalTruthAtomic({
+  publicationState: "withheld",
+  finalAnswer: null,
+  finalStatus: "knowledge_gap",
+  outputStatus: "withheld",
+  targetStatus: "knowledge_gap",
+  // existing fields
+});
+
+3. Remove terminal locking from finalization-gate.ts
+    At all three terminalStateLocked: true sites, CPA-V1 must not write the lock.
+
+const terminalStateLocked = cpaEnabled ? false : true;
+
+Better:
+
+const patch = {
+  // validation and recommendation fields only
+};
+if (!cpaEnabled) {
+  Object.assign(patch, { terminalStateLocked: true });
+}
+
+Under CPA-V1, finalization-gate.ts returns evidence and a next action. It does not lock anything.
+
+4. Make one canonical persistence function own the lock
+    Add or use:
+
+async function persistCanonicalPublicationDecision(
+  storage: IStorage,
+  decision: CanonicalPublicationDecision,
+  context: TerminalPersistenceContext,
+) {
+  assertCanonicalDecisionComplete(decision);
+  return storage.persistTerminalTruthAtomic({
+    sessionId: context.sessionId,
+    canonicalPublicationDecisionId: decision.id,
+    selectedArtifactId: decision.selectedArtifactId,
+    finalAnswer: decision.selectedBody,
+    publicationState: decision.publicationState,
+    finalStatus: decision.finalStatus,
+    outputStatus: decision.outputStatus,
+    targetStatus: decision.terminalStatus,
+    publicationReasonCode: decision.reasonCode,
+    terminalStateLocked: true,
+  });
+}
+
+5. Block every noncanonical terminal write under CPA-V1
+    At the shared terminal-write boundary:
+
+if (
+  cpaEnabled &&
+  isNewSession &&
+  !payload.canonicalPublicationDecisionId
+) {
+  throw new Error(
+    "CPA-V1 blocked a non-canonical terminal write",
+  );
+}
+
+This is the enforcement that stops another forgotten branch from doing the same thing later.
+
+6. Make the flag path fail closed
+    Every migrated site must be:
+
+if (cpaEnabled) {
+  return canonicalPath();
+}
+return legacyPath();
+
+Not:
+
+if (cpaEnabled) {
+  logSomething();
+}
+legacyPath();
+
+That fallthrough is the actual bug in the OCG branch.
+
+Paste this to Replit
+
+Implement the fixes now. Do not add more scaffolding or test-first commentary.
+1. phase-controller.ts:6075
+   Under CPA-V1, remove the direct ADES knowledge_gap/withheld write.
+   Preserve the rejected candidate and emit typed rejection evidence.
+   Return control to canonical publication.
+   Keep the old write only in the flag-OFF branch.
+2. persist-terminal-outcome.ts:1571–1579
+   Replace the current CPA shadow log with a real returning branch:
+   preserve and reject the failed candidate,
+   collect full evidence,
+   call decideCanonicalPublication(),
+   call persistCanonicalPublicationDecision(),
+   and return.
+   The old force-withhold persistTerminalTruthAtomic call must exist only in
+   the flag-OFF branch.
+3. finalization-gate.ts
+   Remove terminalStateLocked:true from all three branches when CPA-V1 is ON.
+   The gate may return evidence and nextAction only.
+   Keep legacy locking only when the flag is OFF.
+4. Canonical persistence
+   Make persistCanonicalPublicationDecision() the only CPA-V1 function that
+   writes terminalStateLocked:true and the final terminal tuple.
+5. Storage enforcement
+   Under CPA-V1 for a new session, reject any terminal write that does not
+   contain canonicalPublicationDecisionId.
+6. Every CPA branch must return before legacy code.
+   No shadow-only logging followed by legacy fallthrough.
+Return the exact changed code for:
+- phase-controller.ts:6075
+- persist-terminal-outcome.ts:1571–1579
+- all three finalization-gate lock sites
+- canonical persistence
+- storage terminal-write guard
+Do not create another follow-up task.
+
+That is the fix. The tests come after you implement those five code changes.
