@@ -4140,3 +4140,9 @@ id = "pu4V2iHAmAV890hWpLwLN"
 uri = "file://export-package/test-download.zip"
 type = "unspecified"
 title = "Test — tap this, does it download? (201 bytes)"
+
+[[outputs]]
+id = "8xi7QSGWsIiMbx8XRdR2e"
+uri = "file://.local/downloads/cpa-v1-evidence-package.md"
+type = "text"
+title = "CPA-V1 + car-01 Implementation Evidence Package"

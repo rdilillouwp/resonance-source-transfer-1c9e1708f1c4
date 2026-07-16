@@ -1,0 +1,168 @@
+Based on everything you’ve described, the deliverable should not be “Task Complete” or “32/32 tests passed.” It should be a piece of evidence that the architecture has actually changed.
+
+If Replit says it “finished” but didn’t produce anything tangible, that’s a red flag. A task of this scope should leave behind artifacts you can inspect.
+
+The minimum deliverables I would expect are:
+
+1. Architecture Change Report
+
+Not a paragraph—an actual report.
+
+It should answer:
+
+* Which terminal authorities existed before?
+* Which ones remain?
+* Which ones were converted into candidate producers instead of publication authorities?
+* What is now the single canonical publication authority?
+* What files own it?
+
+A simple table like:
+
+Previous authority	Old behavior	New behavior	Status
+ADES	Could publish knowledge_gap	Emits evidence only	✅
+Finalization Gate	Could overwrite outcome	Validation only	✅
+Decision Recovery	Could publish advisory	Produces candidate	✅
+Canonical Arbiter	New	Sole publication authority	✅
+
+⸻
+
+2. Authority Inventory
+
+It should list every remaining location capable of writing:
+
+* knowledge_gap
+* failed
+* withheld
+* degraded
+* finalAnswer
+* publicationState
+* terminalStateLocked
+
+If there are still multiple writers, the task isn’t complete.
+
+⸻
+
+3. Migration Report
+
+Every migrated file should be listed.
+
+For example:
+
+Modified Files
+phase-controller.ts
+- removed publication authority
+- now emits candidates only
+decision-recovery.ts
+- now submits recovery candidates
+persist-terminal-outcome.ts
+- only persistence
+- no semantic decisions
+...
+
+⸻
+
+4. New Integration Tests
+
+Not just unit tests.
+
+I would expect something like:
+
+tests/integration/
+car-01-production.test.ts
+knowledge-gap-routing.test.ts
+bounded-answer.test.ts
+canonical-publication.test.ts
+terminal-lock-order.test.ts
+
+⸻
+
+5. Before / After Trace
+
+This is probably the single most valuable deliverable.
+
+For car-01:
+
+Before
+
+route
+↓
+analysis
+↓
+knowledge_gap
+↓
+advisory recovery
+↓
+generic template
+
+After
+
+route
+↓
+analysis
+↓
+candidate inventory
+↓
+bounded synthesis
+↓
+canonical arbiter
+↓
+publication
+↓
+terminal lock
+
+If they can’t produce this diagram, they probably didn’t change the architecture.
+
+⸻
+
+6. Canonical Publication Proof
+
+Something like:
+
+CanonicalPublicationDecision
+Candidates considered:
+  substantive: 2
+  bounded: 1
+  clarification: 0
+  safety: 0
+  generic: 1
+Selected:
+  bounded_answer
+Reason:
+  highest eligible semantic class
+Legacy authorities invoked:
+  none
+
+⸻
+
+7. Live Trace
+
+This is what I actually care about.
+
+For car-01:
+
+knowledge_gap eligibility: false
+bounded synthesis: true
+candidate inventory:
+  4 candidates
+generic template:
+  rejected
+selected:
+  bounded_answer
+published:
+  substantive
+terminal locked:
+  after publication
+
+⸻
+
+If you got nothing
+
+Then the task almost certainly ended by updating code and marking itself complete without producing evidence.
+
+For work of this complexity, that’s not enough. The deliverable isn’t just code—it should include a verification package that demonstrates the architectural change actually happened.
+
+The first thing I’d ask Replit is:
+
+“Show me the implementation evidence. I want the architecture report, the authority inventory, the migration report, the integration test results, and a complete end-to-end trace for car-01 proving the new publication pipeline. If those artifacts do not exist, generate them now from the current codebase before marking the task complete.”
+
+That request forces it to prove the work from the code instead of relying on its own completion message.
