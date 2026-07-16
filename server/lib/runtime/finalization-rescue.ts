@@ -26,6 +26,8 @@ import {
   resolveTerminalOutcome,
   buildFailureEnvelopeOutcome,
 } from "./terminal-outcome";
+import { featureFlags } from "./feature-flags";
+import { runCanonicalPublicationForSession } from "./terminal-outcome/canonical-publication-decision";
 
 export interface FinalizationRescueDeps {
   staleThresholdMs?: number;
@@ -85,7 +87,23 @@ export async function runFinalizationRescueTick(
       // However, after a hard-stuck threshold (30 min), these sessions will never produce
       // output and must be resolved as failed to prevent permanent stuck sessions.
       const HARD_STUCK_THRESHOLD_MS = 30 * 60 * 1000;
-      if (ageMs >= HARD_STUCK_THRESHOLD_MS && isTerminalOutcomeV2Enabled()) {
+      if (ageMs >= HARD_STUCK_THRESHOLD_MS && featureFlags.canonicalPublicationAuthorityV1) {
+        try {
+          const { decision } = await runCanonicalPublicationForSession(storage, s.id, {
+            userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
+          });
+          result.rescued += 1;
+          console.warn(
+            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — CPA-V1 resolved to '${decision.publicationState}'`,
+          );
+        } catch (hardStuckErr: unknown) {
+          console.warn(
+            "[FINALIZATION-RESCUE] hard-stuck CPA-V1 resolve failed:",
+            hardStuckErr instanceof Error ? hardStuckErr.message : String(hardStuckErr),
+          );
+          result.errors += 1;
+        }
+      } else if (ageMs >= HARD_STUCK_THRESHOLD_MS && isTerminalOutcomeV2Enabled()) {
         try {
           const hardStuckOutcome = resolveTerminalOutcome({
             sessionId: s.id,
@@ -115,6 +133,29 @@ export async function runFinalizationRescueTick(
     }
 
     try {
+      if (featureFlags.canonicalPublicationAuthorityV1) {
+        const { decision } = await runCanonicalPublicationForSession(storage, s.id, {
+          userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
+        });
+        await storage.createAuditLog({
+          sessionId: s.id,
+          action: "finalization_rescue_completed",
+          details: {
+            ageMinutes: Math.round(ageMs / 60000),
+            recoveredAt: new Date().toISOString(),
+            source: "finalization-rescue-watchdog",
+            via: "canonical_publication_authority_v1",
+            publicationClass: decision.publicationClass,
+            publicationState: decision.publicationState,
+          },
+        }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+        result.rescued += 1;
+        console.log(
+          `[FINALIZATION-RESCUE] Session ${s.id}: rescued via CPA-V1 after ${Math.round(ageMs / 60000)} min — publicationState='${decision.publicationState}'`,
+        );
+        continue;
+      }
+
       // V2: route through persistTerminalOutcome (sole writer); never call atomicFinalizeSession.
       if (isTerminalOutcomeV2Enabled()) {
         const userInput =

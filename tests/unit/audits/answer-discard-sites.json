@@ -33,9 +33,9 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      698,
-      2971,
-      2987
+      704,
+      2977,
+      2993
     ],
     "authority": "canned-envelope nulling ('CANNED-NULL') and audit-log rescue filters (Invariant 2 module #3 named in the audit)",
     "classification": "canonical-contract-routed",
@@ -44,8 +44,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      1131,
-      2188
+      1134,
+      2191
     ],
     "authority": "FOQG (fold-out question-gate) rescue-input construction — publicDecisionOutput: null passed into a recovery/rescue candidate object",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -54,8 +54,8 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      4057,
-      4145
+      4060,
+      4148
     ],
     "authority": "selectPublishableBodyViaTruthIntegrityGate mirror — publicDecisionOutput: null set on the returned/mirrored result object",
     "classification": "not-applicable (mirrors an already-authorized decision)",
@@ -82,7 +82,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1536
+      1661
     ],
     "authority": "output-contract-gate repair-failure force-withhold (newly identified 4th independent discard authority, not one of the 3 originally named modules)",
     "classification": "canonical-contract-routed",
@@ -91,7 +91,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1998
+      2079
     ],
     "authority": "invariant-reroute path setting finalPublicAnswer=null when correctedState becomes 'failed'",
     "classification": "not-applicable (no independent discard decision)",
@@ -111,10 +111,10 @@
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
       5503,
-      6140,
-      6139,
-      7282,
-      7281
+      6178,
+      6179,
+      7320,
+      7321
     ],
     "authority": "calls into runSynthesisRecoveryLadder()/resolveFinalPublicAnswer() with synthesizedOutput: null and/or publicDecisionOutput: null",
     "classification": "not-applicable (honest absence, not a discard)",
@@ -123,7 +123,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      6176
+      6215
     ],
     "authority": "ADES public-decision hard-fail enforcement — wipes a previously-persisted publicDecisionOutput (read at ~line 5142 as currentPublicDecisionOutput) once ADES determines it fails validity checks (newly identified 6th independent discard authority, found during Task #2322's exhaustive answer-discard sweep)",
     "classification": "canonical-contract-routed",
@@ -274,7 +274,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9162
+      9201
     ],
     "authority": "terminal-convergence-unrecoverable-corruption — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupted",
     "classification": "canonical-contract-routed",
@@ -284,7 +284,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9266
+      9305
     ],
     "authority": "terminal-convergence-no-public-output — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when no public output survived synthesis and the strict serializer also failed",
     "classification": "canonical-contract-routed",
@@ -294,7 +294,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9288
+      9327
     ],
     "authority": "terminal-convergence-strict-serializer-unavailable — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer could not run (no decisionState)",
     "classification": "canonical-contract-routed",
@@ -303,7 +303,7 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9325
+      9364
     ],
     "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to the canned LOCKED_FAILURE_RESPONSE when the strict serializer ran but failed",
     "classification": "canonical-contract-routed",
@@ -366,7 +366,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      805
+      808
     ],
     "authority": "local type-guard deriving _rawPdo from ai.publicDecisionOutput for sanitization",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -384,7 +384,7 @@
   {
     "file": "server/lib/runtime/finalization-gate.ts",
     "lines": [
-      3042
+      3045
     ],
     "authority": "local type-guard normalization of ai.publicDecisionOutput inside a substance-floor check helper",
     "classification": "not-applicable (typed passthrough, same class as final-answer-resolver.ts:1596)",
@@ -393,7 +393,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1106
+      1137
     ],
     "authority": "V1 finalPublicAnswer compatibility-mirror write — finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null",
     "classification": "not-applicable (mirrors an already-decided V2 value, same class as line 1804)",
@@ -402,7 +402,7 @@
   {
     "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
     "lines": [
-      1254
+      1285
     ],
     "authority": "assertSourceLabelInvariants() call-site — local type-guard fallback for the synthesizedOutput argument",
     "classification": "not-applicable (typed passthrough feeding a validation-only helper)",
@@ -429,8 +429,8 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9631,
-      9630
+      9669,
+      9670
     ],
     "authority": "DG budget preflight BudgetInfrastructureFailure terminal outcome construction",
     "classification": "not-applicable (honest absence, no candidate body ever existed)",
@@ -489,5 +489,106 @@
     "authority": "attachTerminalAssessment() fail-closed invariant enforcer",
     "classification": "not-applicable (pure resolver function, already attributed)",
     "justification": "finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE in attachTerminalAssessment — a fail-closed invariant enforcer that rewrites a contradictory resolver result to a strict-coded withhold envelope. This is not a discard of a primary candidate; it fires only when a resolver exit invariant violation is detected."
+  },
+  {
+    "file": "server/lib/runtime/finalization-rescue.ts",
+    "lines": [
+      112
+    ],
+    "authority": "CPA finalization-rescue compatibility session input — synthesizedOutput:null in synthetic session object",
+    "classification": "not-applicable (input construction, honest absence)",
+    "justification": "The CPA rescue path builds a minimal session-like object for canonical arbitration when no synthesized output is available in the rescue context. synthesizedOutput:null records honest absence before arbitration; it does not discard a produced candidate body."
+  },
+  {
+    "file": "server/lib/runtime/output/public-response-for-session.ts",
+    "lines": [
+      671
+    ],
+    "authority": "public response resolver input — protocolOutput:null passed into route-publication assessment",
+    "classification": "not-applicable (input construction, honest absence)",
+    "justification": "This builds a read-side assessment input and sets protocolOutput:null because no protocol output is being supplied on that branch. It is not a persistence write and does not replace a candidate answer."
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/canonical-publication-decision.ts",
+    "lines": [
+      1111,
+      1112
+    ],
+    "authority": "CPA terminalOutcome envelope — standardOutput/protocolOutput null by design",
+    "classification": "not-applicable (canonical envelope projection)",
+    "justification": "persistCanonicalPublicationDecision builds the canonical terminalOutcome envelope from the selected finalAnswer. standardOutput:null and protocolOutput:null are explicit unused envelope fields; the selected public body is carried separately as finalAnswer/finalPublicAnswer and is not discarded."
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
+    "lines": [
+      1138,
+      1286,
+      1583
+    ],
+    "authority": "terminal-outcome mirror/input projection — finalPublicAnswer fallback, standardOutput fallback, and CPA rejected-candidate evidence input",
+    "classification": "not-applicable (mirror/input projection)",
+    "justification": "These lines project already-resolved outcome fields into compatibility mirror or gate/evidence input shapes. They do not decide to discard a candidate body; they preserve present values and use null only when the source value is absent. The CPA OCG bridge line intentionally passes synthesizedOutput:null into buildTerminalDecisionEvidenceFromSession because the rejected OCG body is preserved separately as cpaRejectedCandidates/extraCandidates and must not be duplicated as an eligible synthesized_output candidate."
+  },
+  {
+    "file": "server/lib/runtime/terminal-outcome/view-projector.ts",
+    "lines": [
+      189
+    ],
+    "authority": "terminal-outcome view projector protocolOutput sanitizer fallback",
+    "classification": "not-applicable (read-side projection)",
+    "justification": "The view projector sanitizes an optional protocolOutput for display and returns null only when the input protocolOutput is absent. It is a read-side projection, not an authority that discards a produced answer."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      4040,
+      4041
+    ],
+    "authority": "admin/debug adaptive-intelligence cleanup — delete bulky output fields from response object",
+    "classification": "not-applicable (response sanitization only)",
+    "justification": "These deletes run on a copied/cleaned admin response object to avoid returning bulky synthesized/publicDecisionOutput fields. They do not mutate the session row or decide publication content."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      17947,
+      17959,
+      17964,
+      18470,
+      20561
+    ],
+    "authority": "route response protocolOutput reset before recomputation",
+    "classification": "not-applicable (local variable reset/read-side assembly)",
+    "justification": "These assignments reset a local protocolOutput variable while assembling route responses and fallbacks. They are not writes to stored candidate content and do not authorize or block final publication."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18382,
+      19554
+    ],
+    "authority": "baseline quarantine warning strings containing standardOutput=null",
+    "classification": "not-applicable (log message only)",
+    "justification": "These lines are warning messages that mention standardOutput=null in text. They do not assign, delete, or replace any answer-carrying field."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      18697,
+      18709,
+      19728
+    ],
+    "authority": "route response typed protocolOutput fallback",
+    "classification": "not-applicable (typed passthrough)",
+    "justification": "These ternaries pass through protocolOutput only when it is a string and otherwise use null in a response object. They do not discard a persisted candidate body."
+  },
+  {
+    "file": "server/routes.ts",
+    "lines": [
+      20578
+    ],
+    "authority": "legacy resolver fallback input — standardOutput:null",
+    "classification": "not-applicable (input construction, honest absence)",
+    "justification": "This constructs a legacy resolver input with standardOutput:null so the resolver cannot treat an unavailable baseline as present. It is not an independent discard decision over a produced standard output."
   }
 ]

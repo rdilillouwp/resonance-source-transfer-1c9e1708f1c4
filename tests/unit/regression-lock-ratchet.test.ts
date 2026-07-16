@@ -39,6 +39,7 @@ const {
   mockGetSessionsByStatuses,
   mockCreateAuditLog,
   mockPersistTerminalOutcome,
+  mockPersistTerminalTruthAtomic,
   mockGetSession,
   mockUpdateSessionSynthesizedOutput,
   mockResolveTerminalOutcome,
@@ -46,6 +47,7 @@ const {
   mockGetSessionsByStatuses: vi.fn(),
   mockCreateAuditLog: vi.fn(),
   mockPersistTerminalOutcome: vi.fn(),
+  mockPersistTerminalTruthAtomic: vi.fn(),
   mockGetSession: vi.fn(),
   mockUpdateSessionSynthesizedOutput: vi.fn().mockResolvedValue({}),
   // Default: return a minimal advisory outcome so all gate callers succeed.
@@ -63,6 +65,17 @@ const {
   }),
 }));
 
+vi.mock("../../server/lib/runtime/audit-logger", () => ({
+  logSessionEvent: vi.fn().mockResolvedValue(undefined),
+  logRuntimeSpine: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../server/lib/runtime/terminal-outcome/legacy-fallback", () => ({
+  legacyWritePublicationStateColumns: vi.fn().mockResolvedValue(undefined),
+  legacyWriteFinalizationStatusColumns: vi.fn().mockResolvedValue(undefined),
+  legacyWriteSessionStatusColumns: vi.fn().mockResolvedValue({}),
+}));
+
 // Mock storage for Bug-H and gate-level fixtures.
 // `getSession` and `updateSessionSynthesizedOutput` are only used by
 // gate-level tests; Bug-H tests only use `getSessionsByStatuses`.
@@ -72,6 +85,7 @@ vi.mock("../../server/storage", () => ({
     getSessionsByStatuses: mockGetSessionsByStatuses,
     createAuditLog: mockCreateAuditLog,
     atomicFinalizeSession: vi.fn().mockResolvedValue({ success: true }),
+    persistTerminalTruthAtomic: mockPersistTerminalTruthAtomic,
     getSession: mockGetSession,
     updateSessionSynthesizedOutput: mockUpdateSessionSynthesizedOutput,
     updateSessionAdaptiveIntelligence: vi.fn().mockResolvedValue({}),
@@ -651,7 +665,7 @@ describe("REGRESSION-LOCK Bug-G — BLOCK_* markers must not appear in public ou
 // storage so we exercise the real rescue-path decision logic — not local
 // lambdas — and verify the correct skip/rescue counters are returned.
 // ─────────────────────────────────────────────────────────────────────────
-describe("REGRESSION-LOCK Bug-H — finalization-rescue calls persistTerminalOutcome for stale synth sessions", () => {
+describe("REGRESSION-LOCK Bug-H — finalization-rescue routes stale synth sessions through canonical CPA persistence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreateAuditLog.mockResolvedValue({});
@@ -660,6 +674,7 @@ describe("REGRESSION-LOCK Bug-H — finalization-rescue calls persistTerminalOut
       sessionId: 1,
       publicationState: "advisory" as const,
     });
+    mockPersistTerminalTruthAtomic.mockResolvedValue(undefined);
     mockResolveTerminalOutcome.mockReturnValue({
       publicationState: "advisory" as const,
       status: "completed_with_errors",
@@ -672,12 +687,13 @@ describe("REGRESSION-LOCK Bug-H — finalization-rescue calls persistTerminalOut
     });
   });
 
-  it("stale finalizing session WITH synthesizedOutput is rescued (result.rescued ≥ 1, persistTerminalOutcome called)", async () => {
+  it("stale finalizing session WITH synthesizedOutput is rescued through CPA canonical persistence", async () => {
     const staleSession = makeFinalizingSession({
       synthesizedOutput: SUBSTANTIVE_360,
       ageMs: STALE_THRESHOLD_MS + 120_000,
     });
     mockGetSessionsByStatuses.mockResolvedValueOnce([staleSession]);
+    mockGetSession.mockResolvedValueOnce(staleSession);
 
     const result = await runFinalizationRescueTick({
       staleThresholdMs: STALE_THRESHOLD_MS,
@@ -687,7 +703,8 @@ describe("REGRESSION-LOCK Bug-H — finalization-rescue calls persistTerminalOut
     expect(result.errors).toBe(0);
     expect(result.rescued).toBeGreaterThanOrEqual(1);
     expect(result.skippedNoSynth).toBe(0);
-    expect(mockPersistTerminalOutcome).toHaveBeenCalledTimes(1);
+    expect(mockPersistTerminalTruthAtomic).toHaveBeenCalledTimes(1);
+    expect(mockPersistTerminalOutcome).not.toHaveBeenCalled();
   });
 
   it("stale finalizing session WITHOUT synthesizedOutput is skipped (skippedNoSynth=1, persistTerminalOutcome NOT called)", async () => {

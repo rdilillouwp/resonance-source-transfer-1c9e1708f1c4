@@ -190,11 +190,17 @@ describe("selectCanonicalAnswer — Task #2385", () => {
     expect(stillRejected[0].artifactId).toBe(rejectedId);
   });
 
-  // T6: Empty graph returns null — no eligible candidates, no crash.
-  it("T6: empty graph returns null without throwing", () => {
+  // T6: Empty graph returns typed no-candidate evidence — no eligible candidates, no crash.
+  it("T6: empty graph returns no_eligible_candidate without throwing", () => {
     const graph = createArtifactGraph(105);
     const result = selectCanonicalAnswer(graph, DEFAULT_SELECTION_POLICY);
-    expect(result).toBeNull();
+    expect(result).toEqual(
+      expect.objectContaining({
+        kind: "no_eligible_candidate",
+        totalArtifacts: 0,
+        rejectedCandidates: [],
+      }),
+    );
   });
 
   // T7: Content below minContentLength is rejected (floor enforcement).

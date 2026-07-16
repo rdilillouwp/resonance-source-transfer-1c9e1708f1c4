@@ -60,6 +60,13 @@ vi.mock("../../server/lib/runtime/synthesis-progress", () => ({
 
 vi.mock("../../server/lib/runtime/concurrency-throttle", () => ({
   withConcurrencyThrottle: vi.fn().mockImplementation((fn: () => unknown) => fn()),
+  WorkloadClass: {
+    SYNTHESIS: 1,
+    REPAIR: 2,
+    PHASE: 3,
+    ENRICHMENT: 4,
+    BACKGROUND: 5,
+  },
 }));
 
 vi.mock("../../server/lib/runtime/perf-instrumentation-1267", () => ({
@@ -273,9 +280,9 @@ describe("C-1 — SynthesisTelemetry factory creates independent per-call object
   });
 });
 
-// ─── L-3: resolveRouteFamily warning + throw guard ────────────────────────────
+// ─── L-3: resolveRouteFamily warning + fallback guard ─────────────────────────
 
-describe("L-3 — resolveRouteFamily emits console.warn and throws for unregistered families", () => {
+describe("L-3 — resolveRouteFamily emits console.warn and falls back for unregistered families", () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -286,27 +293,23 @@ describe("L-3 — resolveRouteFamily emits console.warn and throws for unregiste
     warnSpy.mockRestore();
   });
 
-  it("emits console.warn before throwing for an unregistered family", () => {
+  it("emits console.warn before falling back for an unregistered family", () => {
     const bad = "totally_unknown_route_xyz";
-    expect(() => resolveRouteFamily(bad)).toThrow();
+    expect(resolveRouteFamily(bad)).toBe("general");
     expect(warnSpy).toHaveBeenCalledOnce();
     expect(warnSpy.mock.calls[0]?.[0]).toContain(bad);
     expect(warnSpy.mock.calls[0]?.[0]).toContain("Unregistered route family");
   });
 
-  it("throws with the unregistered value in the error message", () => {
+  it("warns with the unregistered value in the message", () => {
     const bad = "synthesis_pipeline_v99";
-    expect(() => resolveRouteFamily(bad)).toThrowError(/Unregistered route family.*synthesis_pipeline_v99/);
+    expect(resolveRouteFamily(bad)).toBe("general");
+    expect(warnSpy.mock.calls[0]?.[0]).toMatch(/Unregistered route family.*synthesis_pipeline_v99/);
   });
 
-  it("throws synchronously — not an async rejection", () => {
-    let threw = false;
-    try {
-      resolveRouteFamily("unknown_sync_check");
-    } catch {
-      threw = true;
-    }
-    expect(threw).toBe(true);
+  it("falls back synchronously — not an async rejection", () => {
+    expect(resolveRouteFamily("unknown_sync_check")).toBe("general");
+    expect(warnSpy).toHaveBeenCalled();
   });
 
   it("does not warn or throw for null (falls back to general)", () => {
@@ -335,14 +338,14 @@ describe("L-3 — resolveRouteFamily emits console.warn and throws for unregiste
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it("warns and throws for bare 'general' (not a registered keyword)", () => {
-    expect(() => resolveRouteFamily("general")).toThrow();
+  it("warns and falls back for bare 'general' (not a registered keyword)", () => {
+    expect(resolveRouteFamily("general")).toBe("general");
     expect(warnSpy).toHaveBeenCalled();
   });
 
-  it("warns and throws for 'GENERAL' (case-insensitive: 'general' not registered)", () => {
+  it("warns and falls back for 'GENERAL' (case-insensitive: 'general' not registered)", () => {
     warnSpy.mockClear();
-    expect(() => resolveRouteFamily("GENERAL")).toThrow();
+    expect(resolveRouteFamily("GENERAL")).toBe("general");
     expect(warnSpy).toHaveBeenCalled();
   });
 

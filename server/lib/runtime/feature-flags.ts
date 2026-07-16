@@ -40,19 +40,15 @@ function readIntEnv(name: string, defaultValue: number): number {
  * every instrumentation site (recorder, throttle, phase-controller,
  * storage writer wrappers).
  *
- * Task #2235 (WS7 flag triage) — **default flipped OFF → ON.** The
- * recorder is observation-only (master-plan flag table verdict: SAFE):
- * nothing it produces may influence Governor routing, retries,
- * validators, cache eviction, publication gating, or output assembly.
- * The Task #1404 boot audit and the predeploy release gate both expect
- * it active in production, but the production deploy command sets no
- * flag env vars — default ON closes that gap. Kill switch:
- * `RUNTIME_ATTRIBUTION_ENABLED=0` disables without a redeploy.
+ * Diagnostic-only and opt-in by default. The recorder is observation-only:
+ * nothing it produces may influence Governor routing, retries, validators,
+ * cache eviction, publication gating, or output assembly. Enable with
+ * `RUNTIME_ATTRIBUTION_ENABLED=1`.
  * Removal condition: fold in once attribution rows are a permanent
  * operational dependency (dashboards/receipts) — then delete the flag.
  */
 export function isRuntimeAttributionEnabled(): boolean {
-  return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", true);
+  return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
 }
 
 /**
@@ -364,9 +360,8 @@ export const featureFlags = {
    * routing, retries, validators, cache eviction, publication gating,
    * or output assembly.
    *
-   * Task #2235 (WS7 flag triage) — default is now ON; see
-   * `isRuntimeAttributionEnabled()` (the single source of truth this
-   * getter delegates to) for the rationale and kill switch.
+   * Default OFF; see `isRuntimeAttributionEnabled()` (the single source
+   * of truth this getter delegates to) for the opt-in switch.
    *
    * Non-cached: re-read on every access so an operator can flip the
    * switch at runtime without a process restart.
@@ -787,10 +782,11 @@ export const featureFlags = {
    *   3. Production: enable only after shadow comparison shows zero unexplained
    *      safety regressions across the full benchmark fixture set.
    *
-   * Default OFF. Enable via CANONICAL_PUBLICATION_AUTHORITY_V1=1.
+   * Default ON for local/production parity after the CPA-V1 cutover.
+   * Set CANONICAL_PUBLICATION_AUTHORITY_V1=0 to use the legacy compatibility path.
    */
   get canonicalPublicationAuthorityV1(): boolean {
-    return readBoolEnv("CANONICAL_PUBLICATION_AUTHORITY_V1", false);
+    return readBoolEnv("CANONICAL_PUBLICATION_AUTHORITY_V1", true);
   },
 };
 

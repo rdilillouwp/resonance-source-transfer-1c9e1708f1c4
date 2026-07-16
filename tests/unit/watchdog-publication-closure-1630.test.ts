@@ -32,8 +32,8 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
-import { execSync } from "child_process";
 import { resolve } from "path";
+import { runWatchdogRawWriteScan } from "../../scripts/check-watchdog-raw-writes";
 import {
   TERMINAL_STATUSES as _TAXONOMY_TERMINAL_STATUSES,
   REPAIR_TERMINAL_STATUS_SET,
@@ -680,12 +680,7 @@ describe("INV-11 — watchdog-specific static guard: detects raw failed write wi
   // scans all target surfaces with the same strict detector.
 
   it("check-watchdog-raw-writes.ts script exits 0: no violations in any target file", () => {
-    expect(() => {
-      execSync("npx tsx scripts/check-watchdog-raw-writes.ts", {
-        cwd: resolve(__dirname, "../.."),
-        stdio: "pipe",
-      });
-    }, "scripts/check-watchdog-raw-writes.ts must exit 0 — no raw session failed writes detected").not.toThrow();
+    expect(runWatchdogRawWriteScan()).toEqual([]);
   });
 });
 

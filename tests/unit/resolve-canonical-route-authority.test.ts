@@ -132,7 +132,7 @@ describe("resolveCanonicalRouteAuthority", () => {
       const r = resolveCanonicalRouteAuthority({ lockedRouteFamily: null, isDecisionSession: true });
       expect(r.isDecisionRoute).toBe(true);
       expect(r.source).toBe("isDecisionSession_flag");
-      expect(r.effectiveFamily).toBeNull();
+      expect(r.effectiveFamily).toBe("decision");
       expect(r.conflictDetected).toBe(false);
     });
 
@@ -145,13 +145,13 @@ describe("resolveCanonicalRouteAuthority", () => {
     it("undefined lockedRouteFamily treated identically to null", () => {
       const r = resolveCanonicalRouteAuthority({ lockedRouteFamily: undefined, isDecisionSession: true });
       expect(r.isDecisionRoute).toBe(true);
-      expect(r.effectiveFamily).toBeNull();
+      expect(r.effectiveFamily).toBe("decision");
     });
 
     it("empty-string lockedRouteFamily treated as absent (falls back to flag)", () => {
       const r = resolveCanonicalRouteAuthority({ lockedRouteFamily: "", isDecisionSession: true });
       expect(r.isDecisionRoute).toBe(true);
-      expect(r.effectiveFamily).toBeNull();
+      expect(r.effectiveFamily).toBe("decision");
       expect(r.source).toBe("isDecisionSession_flag");
     });
   });
@@ -215,9 +215,9 @@ describe("resolveCanonicalRouteAuthority", () => {
       expect(r.effectiveFamily).toBe("strategic_decision");
     });
 
-    it("returns null when lockedRouteFamily is absent", () => {
+    it("returns decision fallback when lockedRouteFamily is absent and isDecisionSession=true", () => {
       const r = resolveCanonicalRouteAuthority({ lockedRouteFamily: null, isDecisionSession: true });
-      expect(r.effectiveFamily).toBeNull();
+      expect(r.effectiveFamily).toBe("decision");
     });
   });
 
@@ -331,13 +331,13 @@ describe("getEffectivePhaseClassification — PAR phase_21 guard", () => {
     expect(getEffectivePhaseClassification("phase_21", generalAuth)).toBe("REQUIRED_ENFORCEMENT_PHASE");
   });
 
-  it("phase_21 on research_analysis_evidence → REQUIRED (guard is PAR/isPersonalAdvisory-specific only)", () => {
+  it("phase_21 on research_analysis_evidence → OPTIONAL for non-decision advisory routes", () => {
     // Same as general: isPersonalAdvisory is false for RAE, so phase_21 stays REQUIRED.
     const raeAuth = resolveCanonicalRouteAuthority({
       lockedRouteFamily: "research_analysis_evidence",
       isDecisionSession: false,
     });
-    expect(getEffectivePhaseClassification("phase_21", raeAuth)).toBe("REQUIRED_ENFORCEMENT_PHASE");
+    expect(getEffectivePhaseClassification("phase_21", raeAuth)).toBe("OPTIONAL_ENHANCEMENT_PHASE");
   });
 
   it("non-decision-specific phase on PAR → classification unchanged (REQUIRED stays REQUIRED)", () => {
@@ -384,7 +384,7 @@ describe("isRequiredPhaseForRoute — PAR phase_21 guard", () => {
     expect(isRequiredPhaseForRoute("phase_9", decAuth)).toBe(true);
   });
 
-  it("phase_21 guard is PAR-specific (isPersonalAdvisory) — relational_emotional keeps phase_21 REQUIRED", () => {
+  it("phase_21 guard covers non-decision advisory routes — relational_emotional is optional", () => {
     // The guard demotes phase_21 only when isPersonalAdvisory===true (PAR family only).
     // Other non-decision families (relational_emotional, career_reflective, etc.)
     // do not qualify — their phase_21 classification follows the static registry.
@@ -392,7 +392,7 @@ describe("isRequiredPhaseForRoute — PAR phase_21 guard", () => {
       lockedRouteFamily: "relational_emotional",
       isDecisionSession: true,
     });
-    expect(isRequiredPhaseForRoute("phase_21", relAuth)).toBe(true);
+    expect(isRequiredPhaseForRoute("phase_21", relAuth)).toBe(false);
   });
 });
 

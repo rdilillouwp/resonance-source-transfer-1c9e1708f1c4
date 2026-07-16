@@ -42,6 +42,33 @@ function detectPersonalAdvisory(input: string): boolean {
 const LIVE_TIMEOUT_MS = 900;
 const MIN_WORDS = 6;
 
+class LiveInputAnalysisTimeoutError extends Error {
+  constructor(public readonly timeoutMs: number) {
+    super(`Live input analysis timed out after ${timeoutMs}ms`);
+    this.name = "LiveInputAnalysisTimeoutError";
+  }
+}
+
+async function runLiveAnalysisWithAbortTimeout<T>(
+  execute: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await execute(controller.signal);
+  } catch (err) {
+    if (timedOut) throw new LiveInputAnalysisTimeoutError(timeoutMs);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const SYSTEM_PROMPT = `You are a fast pre-submission analyzer for a decision-support system.
 Given an in-progress user prompt, scan for:
 - "contradictions": opposing premises or goals stated in the same prompt (e.g., "maximize growth AND avoid all risk")
@@ -142,8 +169,8 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
   }
 
   try {
-    const result = await Promise.race<ModelCallResult | "timeout">([
-      callModel({
+    const result = await runLiveAnalysisWithAbortTimeout<ModelCallResult>(
+      signal => callModel({
         provider: "openai",
         model: OPENAI_MINI_MODEL,
         messages: [
@@ -152,18 +179,10 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
         ],
         maxTokens: 400,
         skipInspection: true,
+        signal,
       }),
-      new Promise<"timeout">(resolve => { setTimeout(() => resolve("timeout"), LIVE_TIMEOUT_MS); }),
-    ]);
-
-    if (result === "timeout") {
-      return {
-        ...emptyResult(startMs, "LLM timeout", trimmed),
-        contradictions: seededContradictions,
-        assumptions: seededAssumptions,
-        skipped: false,
-      };
-    }
+      LIVE_TIMEOUT_MS,
+    );
 
     const parsed = parseJson<{
       contradictions?: unknown;
@@ -199,6 +218,14 @@ export async function analyzeLiveInput(input: string): Promise<LiveInputAnalysis
       skipped: false,
     };
   } catch (err) {
+    if (err instanceof LiveInputAnalysisTimeoutError) {
+      return {
+        ...emptyResult(startMs, "LLM timeout", trimmed),
+        contradictions: seededContradictions,
+        assumptions: seededAssumptions,
+        skipped: false,
+      };
+    }
     const msg = err instanceof Error ? err.message : String(err);
     console.warn("[LIVE-INPUT-ANALYZER] Error:", msg);
     return {

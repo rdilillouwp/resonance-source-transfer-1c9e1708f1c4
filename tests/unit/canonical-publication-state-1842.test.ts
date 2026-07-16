@@ -180,6 +180,9 @@ const msfwr_updateMock = vi.fn();
 const msfwr_setMock = vi.fn();
 const msfwr_whereMock = vi.fn();
 const msfwr_returningMock = vi.fn();
+const msfwr_selectMock = vi.fn();
+const msfwr_selectFromMock = vi.fn();
+const msfwr_selectWhereMock = vi.fn();
 const msfwr_setChain = { where: msfwr_whereMock };
 const msfwr_whereChain = { returning: msfwr_returningMock };
 
@@ -189,7 +192,7 @@ vi.mock("../../server/db", () => {
   msfwr_whereMock.mockReturnValue(msfwr_whereChain);
   msfwr_returningMock.mockResolvedValue([{ id: 1 }]);
   return {
-    db: { update: msfwr_updateMock, select: vi.fn(), insert: vi.fn() },
+    db: { update: msfwr_updateMock, select: msfwr_selectMock, insert: vi.fn() },
     retryQuery: async <T>(fn: () => Promise<T>) => fn(),
   };
 });
@@ -227,6 +230,9 @@ describe("markSessionFailedWithRetry — certified guard (Task #1842 Gap B)", ()
     msfwr_updateMock.mockReturnValue({ set: msfwr_setMock });
     msfwr_whereMock.mockReturnValue(msfwr_whereChain);
     msfwr_returningMock.mockResolvedValue([{ id: 1 }]);
+    msfwr_selectWhereMock.mockResolvedValue([{ adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" } }]);
+    msfwr_selectFromMock.mockReturnValue({ where: msfwr_selectWhereMock });
+    msfwr_selectMock.mockReturnValue({ from: msfwr_selectFromMock });
   });
 
   afterEach(() => {
@@ -321,6 +327,7 @@ describe("repairNullPublicationStates — tuple validation guard (Task #1842 Gap
       publicationState: null,
       finalStatus: "failed",
       outputStatus: "failed",
+      adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" },
     } as Parameters<typeof storage.getSession>[0] extends number ? Awaited<ReturnType<typeof storage.getSession>> : never);
 
     msfwr_updateMock.mockClear();
@@ -350,6 +357,7 @@ describe("repairNullPublicationStates — tuple validation guard (Task #1842 Gap
       publicationState: null,
       finalStatus: "failed",
       outputStatus: "failed",
+      adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" },
     } as Parameters<typeof storage.getSession>[0] extends number ? Awaited<ReturnType<typeof storage.getSession>> : never);
 
     // Mock db.update chain to simulate a successful write returning 1 row

@@ -2,9 +2,28 @@ import fs from "node:fs";
 import OpenAI, { toFile } from "openai";
 import { Buffer } from "node:buffer";
 
-export const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+let imageClient: OpenAI | null = null;
+
+function getImageOpenAI(): OpenAI {
+  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      "[IMAGE] AI_INTEGRATIONS_OPENAI_API_KEY is required for image generation.",
+    );
+  }
+  if (!imageClient) {
+    imageClient = new OpenAI({
+      apiKey,
+      baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+    });
+  }
+  return imageClient;
+}
+
+export const openai = new Proxy({} as OpenAI, {
+  get(_target, prop, receiver) {
+    return Reflect.get(getImageOpenAI(), prop, receiver);
+  },
 });
 
 /**
@@ -15,7 +34,7 @@ export async function generateImageBuffer(
   prompt: string,
   size: "1024x1024" | "512x512" | "256x256" = "1024x1024"
 ): Promise<Buffer> {
-  const response = await openai.images.generate({
+  const response = await getImageOpenAI().images.generate({
     model: "gpt-image-1",
     prompt,
     size,
@@ -41,7 +60,7 @@ export async function editImages(
     )
   );
 
-  const response = await openai.images.edit({
+  const response = await getImageOpenAI().images.edit({
     model: "gpt-image-1",
     image: images,
     prompt,

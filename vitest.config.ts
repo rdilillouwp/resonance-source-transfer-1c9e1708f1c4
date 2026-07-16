@@ -20,7 +20,11 @@ export default mergeConfig(
         "tests/synthesis/**/*.test.ts",
         "tests/recovery/**/*.test.ts",
       ],
-      exclude: [...SHARED_EXCLUDES],
+      exclude: [
+        ...SHARED_EXCLUDES,
+        "tests/contracts/baseline-retry-route.test.ts",
+        "tests/contracts/public-response-endpoint.test.ts",
+      ],
     },
   }),
 );

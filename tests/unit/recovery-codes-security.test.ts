@@ -10,47 +10,41 @@ describe("recovery-codes shared utility", () => {
     }
   });
 
-  it("hashes to 64-char lowercase hex", () => {
-    const hash = hashRecoveryCode("A1B2C3D4");
-    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+  it("hashes to bcrypt format", async () => {
+    const hash = await hashRecoveryCode("A1B2C3D4");
+    expect(hash).toMatch(/^\$2[aby]\$\d{2}\$/);
   });
 
-  it("is case-insensitive — toUpperCase applied before hashing", () => {
-    expect(hashRecoveryCode("a1b2c3d4")).toBe(hashRecoveryCode("A1B2C3D4"));
+  it("is case-insensitive — toUpperCase applied before hashing", async () => {
+    const lowerHash = await hashRecoveryCode("a1b2c3d4");
+    const upperHash = await hashRecoveryCode("A1B2C3D4");
+    const { compareRecoveryCode } = await import("../../server/lib/auth/recovery-codes");
+    expect(await compareRecoveryCode("A1B2C3D4", lowerHash)).toBe(true);
+    expect(await compareRecoveryCode("a1b2c3d4", upperHash)).toBe(true);
   });
 });
 
 describe("login handler — plain-text fallback removed", () => {
-  it("rejects a plain-text recovery code that was not hashed first", () => {
+  it("rejects a plain-text recovery code that was not hashed first", async () => {
     const plainCode = "A1B2C3D4";
-    const storedHashes = [hashRecoveryCode(plainCode)];
+    const { compareRecoveryCode } = await import("../../server/lib/auth/recovery-codes");
+    const storedHashes = [await hashRecoveryCode(plainCode)];
 
-    // Simulate the updated login handler: only hashed lookup, no plain-text fallback.
-    const incomingCode = plainCode;
-    const hashedInput = hashRecoveryCode(incomingCode);
-    // With the hash stored, the hashed lookup succeeds.
-    expect(storedHashes.indexOf(hashedInput)).toBeGreaterThanOrEqual(0);
-
-    // A raw plain-text code that is NOT stored as a hash must fail.
-    const storedPlainOnly = [plainCode];
-    const indexInPlain = storedPlainOnly.indexOf(hashedInput);
-    expect(indexInPlain).toBe(-1); // hashed input not found in plain-text array → 401
+    expect(await compareRecoveryCode(plainCode, storedHashes[0])).toBe(true);
+    expect(await compareRecoveryCode(plainCode, plainCode)).toBe(false);
   });
 
-  it("accepts a correctly hashed recovery code", () => {
+  it("accepts a correctly hashed recovery code", async () => {
     const plainCode = "DEADBEEF";
-    const stored = [hashRecoveryCode(plainCode)];
-    const hashedInput = hashRecoveryCode(plainCode);
-    expect(stored.indexOf(hashedInput)).toBeGreaterThanOrEqual(0);
+    const { compareRecoveryCode } = await import("../../server/lib/auth/recovery-codes");
+    const stored = [await hashRecoveryCode(plainCode)];
+    expect(await compareRecoveryCode(plainCode, stored[0])).toBe(true);
   });
 
-  it("does NOT find a plain-text code when the array contains only plain-text codes (fallback gone)", () => {
+  it("does NOT accept a plain-text code when the stored value is also plain text", async () => {
     const plainCode = "C0FFEE12";
-    const storedPlain = [plainCode];
-    const hashedInput = hashRecoveryCode(plainCode);
-    // The login handler now only checks indexOf(hashedInput).
-    // Plain-text stored code != SHA-256 hash of itself → not found → 401.
-    expect(storedPlain.indexOf(hashedInput)).toBe(-1);
+    const { compareRecoveryCode } = await import("../../server/lib/auth/recovery-codes");
+    expect(await compareRecoveryCode(plainCode, plainCode)).toBe(false);
   });
 });
 
@@ -98,9 +92,9 @@ describe("OAuth provider conflict guard logic", () => {
 
 describe("migration idempotency logic", () => {
   const PLAIN_TEXT_RE = /^[0-9A-F]{8}$/;
-  const HASHED_RE = /^[0-9a-f]{64}$/;
+  const HASHED_RE = /^\$2[aby]\$\d{2}\$/;
 
-  function migrateCodes(codes: string[]): { updated: string[]; changed: boolean; rehashed: number; removed: number } {
+  async function migrateCodes(codes: string[]): Promise<{ updated: string[]; changed: boolean; rehashed: number; removed: number }> {
     let changed = false;
     let rehashed = 0;
     let removed = 0;
@@ -109,7 +103,7 @@ describe("migration idempotency logic", () => {
       if (HASHED_RE.test(c)) {
         updated.push(c);
       } else if (PLAIN_TEXT_RE.test(c)) {
-        updated.push(hashRecoveryCode(c));
+        updated.push(await hashRecoveryCode(c));
         rehashed++;
         changed = true;
       } else {
@@ -120,9 +114,9 @@ describe("migration idempotency logic", () => {
     return { updated, changed, rehashed, removed };
   }
 
-  it("rehashes plain-text codes in one pass", () => {
+  it("rehashes plain-text codes in one pass", async () => {
     const plain = ["A1B2C3D4", "DEADBEEF"];
-    const result = migrateCodes(plain);
+    const result = await migrateCodes(plain);
     expect(result.rehashed).toBe(2);
     expect(result.removed).toBe(0);
     expect(result.changed).toBe(true);
@@ -131,29 +125,29 @@ describe("migration idempotency logic", () => {
     }
   });
 
-  it("is idempotent — second run produces no changes", () => {
+  it("is idempotent — second run produces no changes", async () => {
     const plain = ["A1B2C3D4"];
-    const firstPass = migrateCodes(plain);
+    const firstPass = await migrateCodes(plain);
     expect(firstPass.changed).toBe(true);
 
-    const secondPass = migrateCodes(firstPass.updated);
+    const secondPass = await migrateCodes(firstPass.updated);
     expect(secondPass.changed).toBe(false);
     expect(secondPass.rehashed).toBe(0);
     expect(secondPass.removed).toBe(0);
   });
 
-  it("removes malformed codes and marks changed", () => {
-    const mixed = [hashRecoveryCode("A1B2C3D4"), "NOT_VALID_CODE"];
-    const result = migrateCodes(mixed);
+  it("removes malformed codes and marks changed", async () => {
+    const mixed = [await hashRecoveryCode("A1B2C3D4"), "NOT_VALID_CODE"];
+    const result = await migrateCodes(mixed);
     expect(result.removed).toBe(1);
     expect(result.rehashed).toBe(0);
     expect(result.changed).toBe(true);
     expect(result.updated).toHaveLength(1);
   });
 
-  it("leaves already-hashed arrays unchanged", () => {
-    const hashed = [hashRecoveryCode("A1B2C3D4"), hashRecoveryCode("DEADBEEF")];
-    const result = migrateCodes(hashed);
+  it("leaves already-hashed arrays unchanged", async () => {
+    const hashed = [await hashRecoveryCode("A1B2C3D4"), await hashRecoveryCode("DEADBEEF")];
+    const result = await migrateCodes(hashed);
     expect(result.changed).toBe(false);
   });
 });

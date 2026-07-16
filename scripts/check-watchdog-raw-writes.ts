@@ -23,6 +23,7 @@
 
 import { readFileSync, readdirSync } from "fs";
 import { resolve, join } from "path";
+import { pathToFileURL } from "url";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -63,51 +64,58 @@ function extractFunctionBlock(src: string, fnName: string): string {
   return src.slice(startIdx, end + 1);
 }
 
-const violations: string[] = [];
+export function runWatchdogRawWriteScan(): string[] {
+  const violations: string[] = [];
 
-// ── 1. server/storage.ts — cleanupStaleSessions block ──────────────────────
-const storageSrc = readFileSync(join(ROOT, "server/storage.ts"), "utf8");
-const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
-if (cleanupBlock.length === 0) {
-  violations.push("[MISSING] cleanupStaleSessions function block not found in server/storage.ts");
-} else {
-  violations.push(...detectViolation(cleanupBlock, "cleanupStaleSessions"));
-}
-
-// ── 2. server/routes.ts — runSequentialLoop block ──────────────────────────
-const routesSrc = readFileSync(join(ROOT, "server/routes.ts"), "utf8");
-const seqLoopBlock = extractFunctionBlock(routesSrc, "runSequentialLoop");
-if (seqLoopBlock.length === 0) {
-  violations.push("[MISSING] runSequentialLoop function block not found in server/routes.ts");
-} else {
-  violations.push(...detectViolation(seqLoopBlock, "runSequentialLoop"));
-}
-
-// ── 3. server/routes.ts — stuck-session watchdog interval block ─────────────
-const WATCHDOG_MARKER = "PERIODIC: consolidated stuck session watchdog";
-const watchdogIdx = routesSrc.indexOf(WATCHDOG_MARKER);
-if (watchdogIdx === -1) {
-  violations.push(`[MISSING] Stuck-session watchdog marker "${WATCHDOG_MARKER}" not found in server/routes.ts`);
-} else {
-  const watchdogBlock = routesSrc.slice(watchdogIdx, watchdogIdx + 20000);
-  violations.push(...detectViolation(watchdogBlock, "stuck-session-watchdog-interval"));
-}
-
-// ── 4. server/lib/background/*.ts — all background worker files ─────────────
-const bgDir = join(ROOT, "server/lib/background");
-const bgFiles = readdirSync(bgDir).filter(f => f.endsWith(".ts"));
-for (const f of bgFiles) {
-  const src = readFileSync(join(bgDir, f), "utf8");
-  violations.push(...detectViolation(src, `background/${f}`));
-}
-
-if (violations.length === 0) {
-  console.log("[PASS] check-watchdog-raw-writes: no raw session failed writes in any target file.");
-  process.exit(0);
-} else {
-  console.error(`[FAIL] check-watchdog-raw-writes: ${violations.length} violation(s):`);
-  for (const v of violations) {
-    console.error(`  • ${v}`);
+  // ── 1. server/storage.ts — cleanupStaleSessions block ──────────────────────
+  const storageSrc = readFileSync(join(ROOT, "server/storage.ts"), "utf8");
+  const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+  if (cleanupBlock.length === 0) {
+    violations.push("[MISSING] cleanupStaleSessions function block not found in server/storage.ts");
+  } else {
+    violations.push(...detectViolation(cleanupBlock, "cleanupStaleSessions"));
   }
-  process.exit(1);
+
+  // ── 2. server/routes.ts — runSequentialLoop block ──────────────────────────
+  const routesSrc = readFileSync(join(ROOT, "server/routes.ts"), "utf8");
+  const seqLoopBlock = extractFunctionBlock(routesSrc, "runSequentialLoop");
+  if (seqLoopBlock.length === 0) {
+    violations.push("[MISSING] runSequentialLoop function block not found in server/routes.ts");
+  } else {
+    violations.push(...detectViolation(seqLoopBlock, "runSequentialLoop"));
+  }
+
+  // ── 3. server/routes.ts — stuck-session watchdog interval block ─────────────
+  const WATCHDOG_MARKER = "PERIODIC: consolidated stuck session watchdog";
+  const watchdogIdx = routesSrc.indexOf(WATCHDOG_MARKER);
+  if (watchdogIdx === -1) {
+    violations.push(`[MISSING] Stuck-session watchdog marker "${WATCHDOG_MARKER}" not found in server/routes.ts`);
+  } else {
+    const watchdogBlock = routesSrc.slice(watchdogIdx, watchdogIdx + 20000);
+    violations.push(...detectViolation(watchdogBlock, "stuck-session-watchdog-interval"));
+  }
+
+  // ── 4. server/lib/background/*.ts — all background worker files ─────────────
+  const bgDir = join(ROOT, "server/lib/background");
+  const bgFiles = readdirSync(bgDir).filter(f => f.endsWith(".ts"));
+  for (const f of bgFiles) {
+    const src = readFileSync(join(bgDir, f), "utf8");
+    violations.push(...detectViolation(src, `background/${f}`));
+  }
+
+  return violations;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const violations = runWatchdogRawWriteScan();
+  if (violations.length === 0) {
+    console.log("[PASS] check-watchdog-raw-writes: no raw session failed writes in any target file.");
+    process.exit(0);
+  } else {
+    console.error(`[FAIL] check-watchdog-raw-writes: ${violations.length} violation(s):`);
+    for (const v of violations) {
+      console.error(`  • ${v}`);
+    }
+    process.exit(1);
+  }
 }

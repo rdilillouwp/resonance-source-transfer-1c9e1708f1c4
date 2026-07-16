@@ -5,7 +5,7 @@
  *        OCG repair also failed → QGE artifact survives →
  *        decideCanonicalPublication selects bounded synthesis →
  *        persistCanonicalPublicationDecision writes finalAnswer with $180,000 →
- *        terminalLockAuthority: "canonical_arbiter" (not "canonical_finalization_gate")
+ *        atomic mirror terminalLockAuthority: "canonical_arbiter" (not "canonical_finalization_gate")
  *
  * Uses mocked storage — does not require a live database.
  *
@@ -14,11 +14,16 @@
  *   - ADES rejected body preserved in evidence inventory (not nulled before arbitration)
  *   - OCG legacy {finalAnswer: null} force-write NOT produced (CPA path used instead)
  *   - Final answer is non-null and contains $180,000
- *   - terminalLockAuthority is "canonical_arbiter" (sole locker under CPA-V1)
+ *   - terminalLockAuthority is "canonical_arbiter" in the atomic mirror (sole locker under CPA-V1)
  *   - No call uses terminalLockAuthority:"canonical_finalization_gate"
  */
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+
+vi.mock("../../../server/lib/runtime/audit-logger", () => ({
+  logSessionEvent: vi.fn().mockResolvedValue(undefined),
+}));
+
 import {
   decideCanonicalPublication,
   buildTerminalDecisionEvidence,
@@ -281,15 +286,15 @@ describe("CPA-V1 car-01 — full chain: ADES reject + OCG fail + QGE → bounded
     expect(atomic.finalStatus).not.toBe("knowledge_gap");
     expect(atomic.finalStatus).not.toBe("failed");
 
-    // terminalLockAuthority is canonical_arbiter (sole locker under CPA-V1)
-    expect(aiUpdatePayloads).toHaveLength(1);
-    const aiUpdate = aiUpdatePayloads[0];
-    expect(aiUpdate.terminalStateLocked).toBe(true);
-    expect(aiUpdate.terminalLockAuthority).toBe("canonical_arbiter");
-    expect(aiUpdate.terminalLockAuthority).not.toBe("canonical_finalization_gate");
+    // terminalLockAuthority is canonical_arbiter in the atomic mirror (sole locker under CPA-V1)
+    expect(aiUpdatePayloads).toHaveLength(0);
+    const mirror = atomic.mirror as Record<string, unknown>;
+    expect(mirror.terminalStateLocked).toBe(true);
+    expect(mirror.terminalLockAuthority).toBe("canonical_arbiter");
+    expect(mirror.terminalLockAuthority).not.toBe("canonical_finalization_gate");
 
-    // canonicalPublicationDecisionId matches across both writes
-    expect(aiUpdate.canonicalPublicationDecisionId).toBe(atomic.canonicalPublicationDecisionId);
+    // canonicalPublicationDecisionId matches the atomic mirror
+    expect(mirror.canonicalPublicationDecisionId).toBe(atomic.canonicalPublicationDecisionId);
   });
 
   it("no finalization-gate lock authority is written anywhere in the persistence chain", async () => {

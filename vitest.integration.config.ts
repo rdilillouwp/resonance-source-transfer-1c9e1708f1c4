@@ -12,7 +12,11 @@ export default defineConfig({
     // the beforeAll guard in tests/setup-integration.ts can reject execution
     // against any non-test database context.
     env: { NODE_ENV: "test" },
-    include: ["tests/integration/**/*.test.ts"],
+    include: [
+      "tests/integration/**/*.test.ts",
+      "tests/contracts/baseline-retry-route.test.ts",
+      "tests/contracts/public-response-endpoint.test.ts",
+    ],
     exclude: ["**/node_modules/**"],
     testTimeout: 180_000,
     hookTimeout: 300_000,

@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import express from "express";
 import cookieParser from "cookie-parser";
 import supertest from "supertest";
+import type { Server } from "http";
 import { csrfProtection, CSRF_COOKIE, CSRF_HEADER } from "../../server/lib/csrf";
 
 function buildApp() {
@@ -27,23 +28,35 @@ function csrfCookieFromRes(res: supertest.Response): string {
 }
 
 let app: express.Express;
+let server: Server;
 let agent: supertest.Agent;
 
-beforeAll(() => {
+beforeAll(async () => {
   app = buildApp();
-  agent = supertest.agent(app);
+  server = await new Promise<Server>((resolve) => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  agent = supertest.agent(server);
+});
+
+afterAll(async () => {
+  if (server) {
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  }
 });
 
 describe("CSRF middleware", () => {
   it("issues a token cookie on first contact", async () => {
-    const res = await supertest(app).get("/api/ping");
+    const res = await supertest(server).get("/api/ping");
     expect(res.status).toBe(200);
     const token = csrfCookieFromRes(res);
     expect(token).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("does not require a token on safe methods", async () => {
-    const res = await supertest(app).get("/api/ping");
+    const res = await supertest(server).get("/api/ping");
     expect(res.status).toBe(200);
   });
 
@@ -61,7 +74,7 @@ describe("CSRF middleware", () => {
   });
 
   it("rejects a state-changing request that omits the header", async () => {
-    const a = supertest.agent(app);
+    const a = supertest.agent(server);
     await a.get("/api/ping");
     const res = await a.post("/api/echo").send({ x: 1 });
     expect(res.status).toBe(403);
@@ -69,7 +82,7 @@ describe("CSRF middleware", () => {
   });
 
   it("rejects a state-changing request whose header does not match the cookie", async () => {
-    const a = supertest.agent(app);
+    const a = supertest.agent(server);
     await a.get("/api/ping");
     const res = await a
       .post("/api/echo")
@@ -80,7 +93,7 @@ describe("CSRF middleware", () => {
   });
 
   it("rejects requests whose Origin host differs from the request host", async () => {
-    const a = supertest.agent(app);
+    const a = supertest.agent(server);
     const seed = await a.get("/api/ping");
     const token = csrfCookieFromRes(seed);
     const res = await a
@@ -93,7 +106,7 @@ describe("CSRF middleware", () => {
   });
 
   it("rejects requests whose Referer host differs from the request host", async () => {
-    const a = supertest.agent(app);
+    const a = supertest.agent(server);
     const seed = await a.get("/api/ping");
     const token = csrfCookieFromRes(seed);
     const res = await a
@@ -109,7 +122,7 @@ describe("CSRF middleware", () => {
     const prev = process.env.CSRF_ALLOW_MISSING_ORIGIN;
     delete process.env.CSRF_ALLOW_MISSING_ORIGIN;
     try {
-      const a = supertest.agent(app);
+      const a = supertest.agent(server);
       const seed = await a.get("/api/ping");
       const token = csrfCookieFromRes(seed);
       const res = await a
@@ -124,7 +137,7 @@ describe("CSRF middleware", () => {
   });
 
   it("allows /api/admin when Origin matches the request host", async () => {
-    const a = supertest.agent(app);
+    const a = supertest.agent(server);
     const seed = await a.get("/api/ping");
     const token = csrfCookieFromRes(seed);
     const res = await a
@@ -137,12 +150,12 @@ describe("CSRF middleware", () => {
   });
 
   it("exempts /v1/* from CSRF (external API surface)", async () => {
-    const res = await supertest(app).post("/v1/parses").send({ x: 1 });
+    const res = await supertest(server).post("/v1/parses").send({ x: 1 });
     expect(res.status).toBe(200);
   });
 
   it("exempts /api/public/evaluate/:token from CSRF", async () => {
-    const res = await supertest(app).post("/api/public/evaluate/abc").send({ x: 1 });
+    const res = await supertest(server).post("/api/public/evaluate/abc").send({ x: 1 });
     expect(res.status).toBe(200);
   });
 
@@ -152,7 +165,7 @@ describe("CSRF middleware", () => {
     // server/lib/validation/campaign-runner.ts (and similar non-browser
     // callers) can still drive non-admin endpoints. CSRF token is still
     // required and validated.
-    const a = supertest.agent(app);
+    const a = supertest.agent(server);
     const seed = await a.get("/api/ping");
     const token = csrfCookieFromRes(seed);
     const res = await a

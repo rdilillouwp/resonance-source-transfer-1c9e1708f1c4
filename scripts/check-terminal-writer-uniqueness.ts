@@ -244,18 +244,18 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "atomicFinalizeSession",
     sites: [
       {
-        startLine: 1925,
-        endLine: 1937,
+        startLine: 2067,
+        endLine: 2081,
         note: "synthesizedOutput-missing → force status/outputStatus/finalStatus/publicationState='failed'",
       },
       {
-        startLine: 1968,
-        endLine: 1976,
+        startLine: 2110,
+        endLine: 2120,
         note: "standardOutput-missing (non-hardlocked) → downgrade to 'degraded' tuple",
       },
       {
-        startLine: 2085,
-        endLine: 2107,
+        startLine: 2227,
+        endLine: 2250,
         note:
           "final atomic write of the preserved canonical tuple (both ternary " +
           "branches: with/without a finalPhaseRoute update)",
@@ -306,8 +306,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "markSessionFailedWithRetry",
     sites: [
       {
-        startLine: 2437,
-        endLine: 2458,
+        startLine: 2577,
+        endLine: 2598,
         note:
           "documentation-only — by-reference blind spot: the `failureFields` " +
           "object literal (outputStatus/finalStatus/failureReason/" +
@@ -315,8 +315,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
           "below. See ledger header note.",
       },
       {
-        startLine: 2471,
-        endLine: 2480,
+        startLine: 2617,
+        endLine: 2626,
         note: ".set(failureFields) — the actual DB write, plus its downgrade-protection WHERE clause",
       },
     ],
@@ -352,8 +352,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "repairNullPublicationStates",
     sites: [
       {
-        startLine: 2593,
-        endLine: 2597,
+        startLine: 2763,
+        endLine: 2767,
         note: "db.update(sessions).set({ publicationState, updatedAt }).where(isNull(publicationState))",
       },
     ],
@@ -375,8 +375,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "cleanupStaleSessions",
     sites: [
       {
-        startLine: 3258,
-        endLine: 3271,
+        startLine: 3428,
+        endLine: 3445,
         note:
           "tx.update(sessions).set({ status:'failed', standardError, " +
           "publicationState: COALESCE(...) }).where(NOT already-terminal-with-publication_state)",
@@ -401,8 +401,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "updateSessionPublicationState",
     sites: [
       {
-        startLine: 4313,
-        endLine: 4321,
+        startLine: 4484,
+        endLine: 4493,
         note:
           "db.update(sessions).set({ publicationState, publicationReasonCode, " +
           "r6OutcomeReason, synthValidationState, advisoryReason?, withholdReason? })",
@@ -426,16 +426,16 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "persistTerminalTruthAtomic",
     sites: [
       {
-        startLine: 4458,
-        endLine: 4476,
+        startLine: 4648,
+        endLine: 4666,
         note:
           "Step 1 (in-tx): publicationState, publicationReasonCode, r6OutcomeReason, " +
           "synthValidationState, advisoryReason, withholdReason + the 6 BUG-008 " +
           "provenance fields",
       },
       {
-        startLine: 4526,
-        endLine: 4533,
+        startLine: 4716,
+        endLine: 4723,
         note: "Step 3 (in-tx): finalStatus, outputStatus, failureReason",
       },
     ],
@@ -468,8 +468,8 @@ export const STORAGE_TS_TERMINAL_WRITE_LEDGER: StorageWriteLedgerEntry[] = [
     method: "updateSessionFinalizationStatus",
     sites: [
       {
-        startLine: 4656,
-        endLine: 4665,
+        startLine: 4847,
+        endLine: 4856,
         note:
           "db.update(sessions).set({ finalStatus, outputStatus, failureReason, " +
           "updatedAt, status?, terminalAssessment? })",

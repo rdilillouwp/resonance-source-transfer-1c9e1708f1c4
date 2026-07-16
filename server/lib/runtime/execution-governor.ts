@@ -309,7 +309,7 @@ export interface DGBudgetPreflightDeps {
   /**
    * Called when the DG budget is permanently insufficient for the route.
    * The implementation is responsible for building and persisting the withheld
-   * terminal outcome. On failure the orchestrator falls back to `updateSessionStatus`.
+   * terminal outcome. On failure the orchestrator falls back to canonical terminal closure.
    */
   terminateSession: (details: {
     errorClass: string;
@@ -328,8 +328,6 @@ export interface DGBudgetPreflightDeps {
     sessionId: number,
     patch: Record<string, unknown>,
   ) => Promise<void>;
-  /** Last-resort session-status update when `terminateSession` throws. */
-  updateSessionStatus: (sessionId: number, status: string) => Promise<unknown>;
   /**
    * Optional override for the budget computation function.
    * When absent, the real `getDGExecutionBudget` is used.
@@ -499,10 +497,16 @@ export async function runDGBudgetPreflightCheck(
     });
   } catch (persistErr: unknown) {
     console.warn(
-      `[PREFLIGHT] Session ${sessionId}: terminateSession failed, falling back to direct status update:`,
+      `[PREFLIGHT] Session ${sessionId}: terminateSession failed, falling back to canonical terminal closure:`,
       persistErr instanceof Error ? persistErr.message : String(persistErr),
     );
-    await deps.updateSessionStatus(sessionId, "failed").catch(() => {});
+    const { ensureCanonicalTerminalClosure } = await import("./terminal-closure");
+    await ensureCanonicalTerminalClosure({
+      sessionId,
+      reason: "fast_fail_gate",
+      source: "execution_governor_budget_preflight",
+      originalError: persistErr,
+    });
   }
 
   return { verdict: "withheld", traceId: _traceId };

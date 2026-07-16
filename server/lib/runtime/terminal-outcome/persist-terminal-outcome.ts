@@ -25,7 +25,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { IStorage } from "../../../storage";
-import type { ArtifactGraph } from "../types";
+import type { ArtifactGraph, NoEligibleCandidateResult, SelectedAnswer } from "../types";
 import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import {
   publicationStateToDeliveryState,
@@ -66,9 +66,16 @@ import { isKnownNonAnswerFinal } from "../../terminal-answer-guards";
 import { selectCanonicalAnswer, DEFAULT_SELECTION_POLICY } from "../single-answer-selector";
 import {
   buildTerminalDecisionEvidence,
+  buildTerminalDecisionEvidenceFromSession,
   decideCanonicalPublication,
   persistCanonicalPublicationDecision,
 } from "./canonical-publication-decision";
+
+function isNoEligibleCandidateResult(
+  result: SelectedAnswer | NoEligibleCandidateResult,
+): result is NoEligibleCandidateResult {
+  return "kind" in result && result.kind === "no_eligible_candidate";
+}
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -702,10 +709,11 @@ export async function persistTerminalOutcome(
   // only for legacy pre-2384 sessions and synthetic infrastructure-withhold
   // paths that never ran synthesis.
   //
-  // Returns null only when no eligible artifact passes the policy filters.
+  // Returns a typed no_eligible_candidate result when no eligible artifact
+  // passes the policy filters.
   // This is expected for withheld / failed states (graph contains only
   // foqg_rejected / held artifacts).  For substantive delivery states
-  // (advisory, certified) a null result is a graph-coverage gap: FAR's
+  // (advisory, certified) no eligible result is a graph-coverage gap: FAR's
   // pre-selected answer is used as an emergency fallback, the gap is recorded
   // via emitInvariantViolationCaught so it is observable and attributable.
   // Follow-up Task #2385B will convert all FAR selection paths to candidate
@@ -725,10 +733,31 @@ export async function persistTerminalOutcome(
       DEFAULT_SELECTION_POLICY,
       outcome.sessionId,
     );
-    if (_selectorResult !== null) {
-      _selectionArtifactId = _selectorResult.artifactId;
-      outcome = { ...outcome, finalAnswer: _selectorResult.content };
-    } else {
+    if (isNoEligibleCandidateResult(_selectorResult)) {
+      if (featureFlags.canonicalPublicationAuthorityV1) {
+        const evidence = buildTerminalDecisionEvidenceFromSession({
+          id: outcome.sessionId,
+          synthesizedOutput: outcome.finalAnswer ?? null,
+          standardOutput: outcome.standardOutput ?? null,
+          adaptiveIntelligence: {
+            artifactGraph: _graphForSelection,
+          },
+          originalInput: outcome.userInput ?? "",
+        }, {
+          artifactGraph: _graphForSelection,
+          userInput: outcome.userInput ?? "",
+        });
+        const decision = decideCanonicalPublication({
+          ...evidence,
+          boundedAnswerPossible:
+            evidence.boundedAnswerPossible ||
+            (typeof outcome.finalAnswer === "string" && outcome.finalAnswer.trim().length >= 50),
+        });
+        return persistCanonicalPublicationDecision(storage, decision, {
+          sessionId: outcome.sessionId,
+          routeFamily: outcome.routeFamily ?? null,
+        });
+      }
       // Selector found no eligible produced artifact.  Expected for non-answer
       // terminal states (outcome.finalAnswer is a typed withhold / refusal
       // envelope).  For substantive bodies it is a coverage gap.
@@ -739,13 +768,16 @@ export async function persistTerminalOutcome(
           detectedState: outcome.publicationState ?? "unknown",
           correctedState: outcome.publicationState ?? "unknown",
           violationDescription:
-            "selectCanonicalAnswer returned null on a session with a substantive " +
+            "selectCanonicalAnswer returned no_eligible_candidate on a session with a substantive " +
             "finalAnswer — FAR candidate was not submitted to the artifact graph " +
             "(graph-coverage gap). Task #2385B will convert all FAR selection " +
             "paths to candidate submissions.",
           violationCode: "SELECTOR_NULL_ON_SUBSTANTIVE_SESSION",
         });
       }
+    } else {
+      _selectionArtifactId = _selectorResult.artifactId;
+      outcome = { ...outcome, finalAnswer: _selectorResult.content };
     }
   }
 
@@ -1520,6 +1552,99 @@ export async function persistTerminalOutcome(
         bodyLenBefore: gateBody?.length ?? 0,
         bodyLenAfter: repairedBody?.length ?? 0,
       });
+      // ── Task #2399 CPA-V1 — OCG bypass (Fix 2) ────────────────────────────
+      // Flag ON: preserve the OCG-rejected candidate in evidence, run the
+      // canonical arbiter to decide if a recovery path exists (bounded synthesis,
+      // verified artifact, etc.), and persist whatever the arbiter selects.
+      // The function RETURNS here; the legacy force-withhold below is unreachable.
+      // Flag OFF: fall through to legacy force-withhold (unchanged behavior).
+      if (featureFlags.canonicalPublicationAuthorityV1) {
+        const ocgRejectedBody = (gateBody ?? "").trim();
+        const ocgRejectedBodyEligible = ocgRejectedBody.length >= 50;
+        const ocgRejectedCandidate = {
+          artifactId: `ocg-rejected-${outcome.sessionId}-${Date.now()}`,
+          source: "synthesis",
+          body: ocgRejectedBodyEligible ? ocgRejectedBody : gateBody ?? null,
+          bodyLength: ocgRejectedBody.length,
+          semanticClass: "advisory",
+          deliveryEligible: ocgRejectedBodyEligible,
+          exclusionReason: ocgRejectedBodyEligible
+            ? null
+            : `output_contract_repair_failed:${repairGateResult.failedAssertions.join("|") || "unknown"}`,
+          isSafetyCompatible: true,
+          provenance: {
+            subsystem: "output_contract_gate",
+            failedAssertions: gateResult.failedAssertions,
+            repairFailedAssertions: repairGateResult.failedAssertions,
+          },
+        };
+        const baseEvidence = buildTerminalDecisionEvidenceFromSession({
+          id: outcome.sessionId,
+          synthesizedOutput: null,
+          adaptiveIntelligence: {
+            artifactGraph: options?.artifactGraph ?? null,
+            cpaRejectedCandidates: [ocgRejectedCandidate],
+          },
+          originalInput:
+            (outcome as unknown as Record<string, unknown>).originalUserInput ??
+            (outcome as unknown as Record<string, unknown>).userInput ??
+            "",
+        }, {
+          artifactGraph: options?.artifactGraph ?? null,
+          extraCandidates: [ocgRejectedCandidate],
+          userInput: String(
+            (outcome as unknown as Record<string, unknown>).originalUserInput ??
+            (outcome as unknown as Record<string, unknown>).userInput ??
+            "",
+          ),
+        });
+        const hasIndependentRecoveryEvidence =
+          baseEvidence.candidateInventory.some((candidate) =>
+            candidate.deliveryEligible &&
+            !candidate.artifactId.startsWith("ocg-rejected-")
+          ) ||
+          baseEvidence.verifiedPhaseArtifactIds.length > 0 ||
+          baseEvidence.quantitativeArtifactIds.length > 0 ||
+          baseEvidence.decisionArtifactIds.length > 0;
+        const evidence = buildTerminalDecisionEvidence({
+          ...baseEvidence,
+          sessionId: outcome.sessionId,
+          candidateInventory: baseEvidence.candidateInventory,
+          synthesisAttempted: true,
+          synthesisStatus: "completed",
+          providerAvailable: true,
+          hardSafetyBlock: false,
+          missingCriticalInputs: [],
+          boundedAnswerPossible:
+            baseEvidence.verifiedPhaseArtifactIds.length > 0 ||
+            baseEvidence.quantitativeArtifactIds.length > 0 ||
+            baseEvidence.decisionArtifactIds.length > 0,
+          clarificationPossible: false,
+        });
+        const ocgWithholdDecision = {
+          publicationClass: "genuine_knowledge_gap" as const,
+          publicationState: "withheld" as const,
+          selectedArtifactId: null,
+          selectedBody: CANONICAL_WITHHOLD_FINAL_ANSWER,
+          reasonCode: GATE_FAILURE_WITHHOLD_REASON,
+          terminalStatus: "knowledge_gap" as const,
+          evidence,
+          boundedBody: null,
+          decidedAt: new Date().toISOString(),
+        };
+        const decision = hasIndependentRecoveryEvidence
+          ? decideCanonicalPublication(evidence)
+          : ocgWithholdDecision;
+        const finalDecision =
+          decision.publicationClass === "runtime_failure" &&
+          decision.reasonCode === "NO_APPLICABLE_PUBLICATION_PATH"
+            ? ocgWithholdDecision
+            : decision;
+        return persistCanonicalPublicationDecision(storage, finalDecision, {
+          sessionId: outcome.sessionId,
+          routeFamily,
+        });
+      }
       // Task #2304 — this force-withhold is an independent answer-discard
       // decision (repair pass failed to satisfy the output contract), so it
       // must be authorized through the single canonical contract rather than
@@ -1565,50 +1690,6 @@ export async function persistTerminalOutcome(
       if (withholdMirror.publicResponse && typeof withholdMirror.publicResponse === "object") {
         (withholdMirror.publicResponse as Record<string, unknown>).finalAnswer = null;
         (withholdMirror.publicResponse as Record<string, unknown>).outputStatus = "withheld";
-      }
-      // ── Task #2399 CPA-V1 — OCG bypass (Fix 2) ────────────────────────────
-      // Flag ON: preserve the OCG-rejected candidate in evidence, run the
-      // canonical arbiter to decide if a recovery path exists (bounded synthesis,
-      // verified artifact, etc.), and persist whatever the arbiter selects.
-      // The function RETURNS here; the legacy force-withhold below is unreachable.
-      // Flag OFF: fall through to legacy force-withhold (unchanged behavior).
-      if (featureFlags.canonicalPublicationAuthorityV1) {
-        const evidence = buildTerminalDecisionEvidence({
-          sessionId: outcome.sessionId,
-          userInput: String(
-            (outcome as unknown as Record<string, unknown>).originalUserInput ??
-            (outcome as unknown as Record<string, unknown>).userInput ??
-            "",
-          ),
-          candidateInventory: [
-            {
-              artifactId: `ocg-rejected-${outcome.sessionId}-${Date.now()}`,
-              source: "synthesis",
-              bodyLength: gateBody?.length ?? 0,
-              semanticClass: "advisory",
-              deliveryEligible: false,
-              exclusionReason: "output_contract_repair_failed",
-              isSafetyCompatible: true,
-            },
-          ],
-          synthesisAttempted: true,
-          synthesisStatus: "completed",
-          providerAvailable: true,
-          hardSafetyBlock: false,
-          missingCriticalInputs: [],
-          boundedAnswerPossible: (gateBody?.length ?? 0) >= 50,
-          clarificationPossible: false,
-        });
-        const decision = decideCanonicalPublication(evidence);
-        // Supply the preserved gate body as the bounded body when the arbiter
-        // selects bounded synthesis and no explicit body was chosen.
-        const finalDecision =
-          decision.publicationClass === "bounded" && decision.selectedBody === null
-            ? { ...decision, boundedBody: gateBody ?? null }
-            : decision;
-        return persistCanonicalPublicationDecision(storage, finalDecision, {
-          sessionId: outcome.sessionId,
-        });
       }
       // Flag OFF — legacy force-withhold (unchanged).
       await storage.persistTerminalTruthAtomic({

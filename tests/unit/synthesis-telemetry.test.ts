@@ -4,8 +4,8 @@
  * C-1: SynthesisTelemetry objects are per-call and independent; global
  *      console.log identity is never mutated by the synthesis pipeline.
  *
- * L-3: resolveRouteFamily throws a typed error for unknown route families
- *      (BUG-012 regression guard).
+ * L-3: resolveRouteFamily warns and falls back for unknown route families
+ *      (BUG-012 fail-open regression guard).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -97,7 +97,7 @@ describe("C-1 — console.log identity invariant", () => {
 
 // ─── L-3: resolveRouteFamily unknown-family throw guard ──────────────────────
 
-describe("L-3 — resolveRouteFamily throws for unknown route families", () => {
+describe("L-3 — resolveRouteFamily warns for unknown route families", () => {
   const knownFamilies = [
     "personal_advisory_reflection",
     "decision_ethics_tradeoff",
@@ -130,22 +130,21 @@ describe("L-3 — resolveRouteFamily throws for unknown route families", () => {
   ];
 
   it.each(unknownFamilies)(
-    "throws for unknown family: '%s'",
+    "warns and falls back for unknown family: '%s'",
     (family) => {
-      expect(() => resolveRouteFamily(family)).toThrow();
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(resolveRouteFamily(family)).toBe("general");
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(family));
+      warnSpy.mockRestore();
     },
   );
 
-  it("thrown error for unknown family contains the unknown value", () => {
+  it("warning for unknown family contains the unknown value", () => {
     const bad = "completely_unknown_route_xyz";
-    let caught: Error | null = null;
-    try {
-      resolveRouteFamily(bad);
-    } catch (e) {
-      caught = e as Error;
-    }
-    expect(caught).not.toBeNull();
-    expect(caught!.message).toMatch(bad);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(resolveRouteFamily(bad)).toBe("general");
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(bad));
+    warnSpy.mockRestore();
   });
 
   it("null/undefined route profile resolves without throwing (falls back to 'general')", () => {

@@ -66,7 +66,7 @@ function writeBundle(dir: string, records: PerRunRecord[]): void {
 
 function runDiff(baseline: string, candidate: string): { code: number; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync("tsx", ["scripts/benchmarks/diff-reports.ts", baseline, candidate], { encoding: "utf8" });
+    const stdout = execFileSync(process.execPath, ["--import", "tsx", "scripts/benchmarks/diff-reports.ts", baseline, candidate], { encoding: "utf8" });
     return { code: 0, stdout, stderr: "" };
   } catch (err: any) {
     return { code: err.status ?? 99, stdout: String(err.stdout ?? ""), stderr: String(err.stderr ?? "") };

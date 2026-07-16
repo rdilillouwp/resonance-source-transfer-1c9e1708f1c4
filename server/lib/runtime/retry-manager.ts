@@ -144,6 +144,13 @@ function _recordCircuitFailure(key: string, sessionId: number, phaseId: string):
   _circuitBreaker.set(key, s);
 }
 
+export function resetProviderCircuitBreakersForTest(): void {
+  if (process.env.NODE_ENV !== "test") {
+    throw new Error("resetProviderCircuitBreakersForTest is only available when NODE_ENV=test");
+  }
+  _circuitBreaker.clear();
+}
+
 function redactId(id: string | number): string {
   const s = String(id);
   return s.length > 8 ? s.slice(0, 8) + "…" : s;

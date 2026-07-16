@@ -12,7 +12,11 @@ export default mergeConfig(
   defineConfig({
     test: {
       include: ["tests/contracts/**/*.test.ts"],
-      exclude: [...SHARED_EXCLUDES],
+      exclude: [
+        ...SHARED_EXCLUDES,
+        "tests/contracts/baseline-retry-route.test.ts",
+        "tests/contracts/public-response-endpoint.test.ts",
+      ],
     },
   }),
 );

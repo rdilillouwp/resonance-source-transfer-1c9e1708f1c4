@@ -638,6 +638,27 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number, final
   await safeLog("finalization_atomic_finalize_entered", {});
   await safeLog("finalization_db_write_attempted", {});
 
+  if (runtimeFeatureFlags.canonicalPublicationAuthorityV1) {
+    try {
+      const { runCanonicalPublicationForSession } = await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
+      const { decision } = await runCanonicalPublicationForSession(storage, sessionId);
+      await safeLog("finalization_db_write_result", {
+        success: true,
+        cpaV1: true,
+        publicationClass: decision.publicationClass,
+        publicationState: decision.publicationState,
+        reasonCode: decision.reasonCode,
+      });
+      await safeLog("finalization_completed_status_written", { sessionId, routeLength, cpaV1: true });
+      return { success: true };
+    } catch (writeErr: unknown) {
+      const writeErrMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
+      console.error(`[FINALIZATION-GATE][CPA-V1] Session ${sessionId}: canonical publication coordinator threw:`, writeErrMsg);
+      await safeLog("finalization_checkpoint_failed", { stage: "canonical_publication", reason: "canonical_publication_failed", error: writeErrMsg });
+      return { success: false, reason: writeErrMsg };
+    }
+  }
+
   // Helper: force session to "failed" terminal state. Throws if the status write cannot be committed.
   const forceTerminalFailed = async (stage: string, namedReason: string, errorMsg: string): Promise<void> => {
     try {

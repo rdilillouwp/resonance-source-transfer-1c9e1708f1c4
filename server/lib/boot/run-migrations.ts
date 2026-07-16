@@ -3,7 +3,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
+import pg, { type Client as PgClient } from "pg";
 
 const { Client } = pg;
 const MIGRATIONS_FOLDER = path.resolve(process.cwd(), "migrations");
@@ -29,7 +29,7 @@ function computeMigrationHash(tag: string): string {
   return crypto.createHash("sha256").update(sql).digest("hex");
 }
 
-async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean; entries: number }> {
+async function baselineIfNeeded(client: PgClient): Promise<{ baselined: boolean; entries: number }> {
   const probe = await client.query(
     `SELECT to_regclass($1) IS NOT NULL AS exists`,
     [BASELINE_PROBE_TABLE],
@@ -48,7 +48,7 @@ async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean
     )
   `);
 
-  const existing = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
+  const existing = await client.query<{ c: number }>(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
   const existingCount: number = existing.rows?.[0]?.c ?? 0;
   if (existingCount > 0) {
     return { baselined: false, entries: existingCount };
@@ -85,11 +85,11 @@ async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean
  *
  * Safe to call repeatedly — skips entries already present in __drizzle_migrations.
  */
-async function backfillMissingHashes(client: pg.Client): Promise<{ backfilled: number }> {
+async function backfillMissingHashes(client: PgClient): Promise<{ backfilled: number }> {
   const journalPath = path.join(MIGRATIONS_FOLDER, "meta", "_journal.json");
   const journal = JSON.parse(fs.readFileSync(journalPath).toString()) as Journal;
 
-  const dbResult = await client.query(`SELECT hash FROM "drizzle"."__drizzle_migrations"`);
+  const dbResult = await client.query<{ hash: string }>(`SELECT hash FROM "drizzle"."__drizzle_migrations"`);
   const dbHashes = new Set<string>(dbResult.rows.map((r: { hash: string }) => r.hash));
 
   let backfilled = 0;
@@ -135,7 +135,7 @@ async function backfillMissingHashes(client: pg.Client): Promise<{ backfilled: n
   return { backfilled };
 }
 
-async function auditMigrationCoverage(client: pg.Client): Promise<void> {
+async function auditMigrationCoverage(client: PgClient): Promise<void> {
   const journalPath = path.join(MIGRATIONS_FOLDER, "meta", "_journal.json");
   const journal = JSON.parse(fs.readFileSync(journalPath).toString()) as Journal;
 
@@ -146,7 +146,7 @@ async function auditMigrationCoverage(client: pg.Client): Promise<void> {
   }
 
   // Get the set of unique hashes actually recorded in the DB.
-  const dbResult = await client.query(`SELECT DISTINCT hash FROM "drizzle"."__drizzle_migrations"`);
+  const dbResult = await client.query<{ hash: string }>(`SELECT DISTINCT hash FROM "drizzle"."__drizzle_migrations"`);
   const dbHashes = new Set<string>(dbResult.rows.map((r: { hash: string }) => r.hash));
 
   // Identify any journal hashes missing from the DB (skipped migrations).

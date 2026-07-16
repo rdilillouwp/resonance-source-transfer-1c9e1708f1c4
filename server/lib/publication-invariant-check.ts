@@ -72,7 +72,7 @@ export async function runPublicationInvariantCheck(
         `
   );
 
-  const rows: PublicationInvariantViolationRow[] = (result.rows ?? []).map(r => ({
+  const rows: PublicationInvariantViolationRow[] = (result.rows ?? []).map((r: { status: string; publication_state: string | null; cnt: unknown }) => ({
     status: r.status,
     publicationState: r.publication_state ?? null,
     cnt: Number(r.cnt),
@@ -116,5 +116,5 @@ export async function getViolatingSessionIds(since: Date | null): Promise<number
         `
   );
 
-  return (result.rows ?? []).map(r => Number(r.id));
+  return (result.rows ?? []).map((r: { id: number }) => Number(r.id));
 }
