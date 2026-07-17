@@ -15008,31 +15008,30 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // ── Task #2214 (Slice 2): additive capability composition (widen) ────────
       // Flag OFF ⇒ `_activeCapabilitySet` is null and this block is skipped (the
       // constructed `phaseRoute` is byte-identical). Flag ON ⇒ for COMPOSITE
-      // sessions on a NON-locked route, union in the active families' producer
-      // phases so the materially-relevant secondary capabilities actually run.
+      // sessions, union in the active families' producer phases so the
+      // materially-relevant secondary capabilities actually run.
       //
       // Excluded from structural widening (intentional, safety-preserving):
-      //   - ethics-locked routes (routeProfile/govDomainFamily/sealed family ===
-      //     decision_ethics_tradeoff): the ethics graph is an immutable 10-step
-      //     sequence that HARD-EXCLUDES exactly these foreign families;
+      //   - ethics-primary routes that are NOT composite (single-family
+      //     decision_ethics_tradeoff sessions): the outer `isComposite` guard
+      //     below already blocks them — they never enter this block. Task #2414
+      //     narrowed the earlier blanket ethics exclusion: composite
+      //     ethics-primary sessions (e.g. ethics + career/advisory) ARE allowed
+      //     to widen. Secondary phases are spliced before the terminal/packaging
+      //     boundary by widenPhaseRouteWithActiveFamilies, so the ethics core
+      //     sequence is never disrupted.
       //   - express routes (minimal phase_1/phase_24 envelope by design);
       //   - psych-pure routes (locked psych_1…psych_10 sequence with input
       //     preconditions).
-      // For those the active families' producer phases do NOT enter phaseRoute, but
-      // the capped active set is still persisted unconditionally below (carrier
-      // contract): downstream active-set-aware consumers key their phase
-      // expectations off `session.phaseRoute` (the real executed union), so a
-      // persisted-but-suppressed family never inflates coverage or required counts.
+      // For express and psych the active families' producer phases do NOT enter
+      // phaseRoute, but the capped active set is still persisted unconditionally
+      // below (carrier contract): downstream active-set-aware consumers key their
+      // phase expectations off `session.phaseRoute` (the real executed union), so
+      // a persisted-but-suppressed family never inflates coverage or required counts.
       if (_activeCapabilitySet && _activeCapabilitySet.isComposite) {
-        // routeProfile is statically typed to the detected-profile union but is
-        // cast to "decision_ethics_tradeoff" by the ethics block above; compare via
-        // string to read that runtime value without a type error.
-        // Task #2356: use the already-computed session authority — single source of truth
-        // for all ethics-locked decisions in this request scope.
-        const _isEthicsLocked = _sessionRouteAuthority.effectiveFamily === "decision_ethics_tradeoff";
         const _isExpressLocked = routeProfile === "express" || detected.profile === "express";
         const _isPsychPure = detected.profile === "psych";
-        if (!_isEthicsLocked && !_isExpressLocked && !_isPsychPure) {
+        if (!_isExpressLocked && !_isPsychPure) {
           const _beforeLen = phaseRoute.length;
           const _widen = widenPhaseRouteWithActiveFamiliesFn(
             phaseRoute,
