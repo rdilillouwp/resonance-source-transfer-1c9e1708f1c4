@@ -77,11 +77,127 @@ function humanizeKey(key: string): string {
   return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+// ── Emotional-context detection (deterministic from userInput) ────────────────
+//
+// Detects explicitly stated emotional and social-pressure signals in the user's
+// input text and produces a brief acknowledgement paragraph. This is purely
+// pattern-based string analysis — no LLM call, no inference beyond what the
+// user has stated. Only signals the user explicitly wrote appear in the output.
+//
+// Applied to all QGE-backed bounded synthesis outputs so that the financial
+// model section is accompanied by acknowledgement of any emotional or social
+// dimension the user described.
+
+interface EmotionalSignals {
+  jobDissatisfaction: boolean;
+  sabbaticalOrBreakDesire: boolean;
+  socialPressure: boolean;
+  regretConcern: boolean;
+  financialShamingFrame: boolean;
+}
+
+function detectEmotionalSignals(userInput: string): EmotionalSignals {
+  return {
+    jobDissatisfaction:
+      /genuinely hate|hate\s+(my\s+)?(job|work)|dislike\s+(my\s+)?(job|work)|miserable\s+at\s+work|unhappy\s+at\s+work|burned?\s*out|burnt\s*out|exhausted\s+at\s+work/i.test(
+        userInput,
+      ),
+    sabbaticalOrBreakDesire:
+      /want\s+to\s+quit|quit\s+and\s+travel|take\s+a\s+sabbatical|career\s+break|gap\s+year|travel\s+for\s+(a\s+)?(year|while)|step\s+away|take\s+time\s+off/i.test(
+        userInput,
+      ),
+    socialPressure:
+      /everyone\s+(around\s+me\s+)?says?|people\s+(around\s+me\s+)?say|family\s+says?|friends?\s+says?|others\s+say|my\s+(partner|spouse|parents?|siblings?)\s+says?/i.test(
+        userInput,
+      ),
+    regretConcern:
+      /i.ll\s+regret|will\s+regret|regret\s+it|going\s+to\s+regret/i.test(userInput),
+    financialShamingFrame:
+      /financially\s+irresponsible|irresponsible\s+(choice|decision|move)|reckless\s+(with\s+money|financially)|throwing\s+away\s+(money|savings)/i.test(
+        userInput,
+      ),
+  };
+}
+
+/**
+ * Build a deterministic emotional-context section from the user's stated signals.
+ *
+ * Returns null when no emotional signals are detected in userInput, so that
+ * purely financial or factual queries are not padded with irrelevant content.
+ *
+ * The output only reflects what the user explicitly wrote. No inferences about
+ * the user's situation are made beyond the detected pattern match.
+ */
+function buildEmotionalContextSection(userInput: string, routeFamily: string | null): string | null {
+  const signals = detectEmotionalSignals(userInput);
+  const hasSomething =
+    signals.jobDissatisfaction ||
+    signals.sabbaticalOrBreakDesire ||
+    signals.socialPressure ||
+    signals.regretConcern ||
+    signals.financialShamingFrame;
+
+  if (!hasSomething) return null;
+
+  const parts: string[] = [];
+
+  if (signals.jobDissatisfaction) {
+    parts.push(
+      "You have stated genuine dissatisfaction with your current role. " +
+      "That is a real and independent factor in the decision — one that does not appear in the " +
+      "financial model above. Remaining in a role that meaningfully undermines wellbeing carries " +
+      "its own cost, which savings-runway figures do not capture.",
+    );
+  }
+
+  if (signals.socialPressure && (signals.financialShamingFrame || signals.regretConcern)) {
+    parts.push(
+      "The external framing (that this choice is financially irresponsible, or that you will " +
+      "regret it) addresses risk — which is a legitimate concern — but risk is not the same as " +
+      "wrongness. The thresholds and scenarios above show the specific conditions under which the " +
+      "financial risk becomes material. Outside those conditions, the framing is a values " +
+      "disagreement, not a financial verdict.",
+    );
+  } else if (signals.socialPressure) {
+    parts.push(
+      "External pressure or disagreement from people around you is worth noting separately from " +
+      "the financial analysis: social pressure addresses values and norms, not your specific " +
+      "numbers. The scenario analysis above addresses the financial question directly.",
+    );
+  } else if (signals.financialShamingFrame) {
+    parts.push(
+      "The 'financially irresponsible' framing treats risk as outcome. " +
+      "The scenario analysis above identifies the specific thresholds at which the financial " +
+      "risk becomes material — which is a more precise question than whether the choice is " +
+      "'responsible' in the abstract.",
+    );
+  }
+
+  if (signals.regretConcern && !signals.socialPressure) {
+    parts.push(
+      "Concern about future regret is real but cuts both ways: " +
+      "regret from inaction (staying in a role that drains you) is as real as regret from action. " +
+      "The financial analysis above addresses the reversibility and downside — " +
+      "regret risk is not captured there and must be weighed separately.",
+    );
+  }
+
+  if (parts.length === 0) return null;
+
+  return (
+    "### Emotional and Contextual Dimension\n\n" +
+    parts.join("\n\n") +
+    "\n"
+  );
+}
+
 // ── QGE deterministic path ────────────────────────────────────────────────────
 
 function buildFromQGE(
   qge: QuantitativeGroundingArtifact,
   sessionId: number,
+  userInput: string,
+  routeFamily: string | null,
 ): BoundedSynthesisResult | null {
   const sections: string[] = [];
 
@@ -171,7 +287,15 @@ function buildFromQGE(
     sections.push("");
   }
 
-  // 5. What would improve the analysis
+  // 5. Emotional and contextual dimension — deterministic from userInput signals.
+  //    Only fires when the user explicitly stated emotional or social-pressure
+  //    language; returns null (and is omitted) for purely factual queries.
+  const emotionalSection = buildEmotionalContextSection(userInput, routeFamily);
+  if (emotionalSection) {
+    sections.push(emotionalSection);
+  }
+
+  // 6. What would improve the analysis
   if (qge.missingInputs.length > 0) {
     sections.push("### What Additional Information Would Improve This Analysis\n");
     for (const missing of qge.missingInputs) {
@@ -180,7 +304,7 @@ function buildFromQGE(
     sections.push("");
   }
 
-  // 6. Limitations
+  // 7. Limitations
   if (qge.limitations.length > 0) {
     sections.push("### Important Limitations\n");
     for (const limitation of qge.limitations) {
@@ -261,7 +385,12 @@ export function buildBoundedAnswerFromVerifiedArtifacts(
 ): BoundedSynthesisResult | null {
   // Priority 1: QGE scenario model — richest deterministic path.
   if (input.quantitativeArtifact?.level === "structured_model") {
-    const result = buildFromQGE(input.quantitativeArtifact, input.sessionId);
+    const result = buildFromQGE(
+      input.quantitativeArtifact,
+      input.sessionId,
+      input.userInput,
+      input.routeFamily,
+    );
     if (result) return result;
   }
 
