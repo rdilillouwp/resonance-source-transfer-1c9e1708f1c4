@@ -1240,10 +1240,9 @@ export function getV1PhaseRouteForSlug(
     return [...DECISION_CORE_PHASES];
   }
   if (tierSlug === "full_protocol") {
-    // Exclude additive psychological phases — they require psych-eligible input
-    // and their count alone pushes the estimate above the HIGH ceiling (36).
-    // Non-psych route: 26 phases → estimate = 26+1+1+6 = 34 ≤ HIGH(36) ✓.
-    return allPhaseIds.filter((id) => !id.startsWith("psych_"));
+    // All 36 protocol phases. Estimate = 36+1+1+ceil(36×0.2)=8 = 46 calls.
+    // TIER_BUDGETS.HIGH was raised to 50 (Task #2404) so 46 ≤ 50 ✓.
+    return [...allPhaseIds];
   }
   throw new RangeError(`Unsupported v1 tier slug: ${tierSlug}`);
 }

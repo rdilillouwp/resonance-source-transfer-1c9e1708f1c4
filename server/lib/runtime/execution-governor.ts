@@ -114,7 +114,10 @@ export interface ExecutionBudget {
 export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
   LOW: { maxCalls: 8, maxTimeMs: 120_000 },
   MEDIUM: { maxCalls: 18, maxTimeMs: 300_000 },
-  HIGH: { maxCalls: 36, maxTimeMs: 1_800_000 },
+  // Task #2404: raised from 36 → 50 to accommodate the v1 full_protocol phase
+  // route (all 36 phases, estimate = 46 minimum calls). The minimum viable
+  // correction — does not change LOW/MEDIUM or non-v1 HIGH session behavior.
+  HIGH: { maxCalls: 50, maxTimeMs: 1_800_000 },
 };
 
 export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 120_000 };
