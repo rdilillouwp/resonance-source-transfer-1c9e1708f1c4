@@ -696,6 +696,9 @@ export interface IStorage {
     /** CPA-V1: present when this write was issued through persistCanonicalPublicationDecision.
      *  Absent for legacy writes. Detected by the enforcement guard in the implementation. */
     canonicalPublicationDecisionId?: string;
+    /** CPA-V1: explicit exception for historical/resumed sessions only.
+     *  New-session terminal writes must not use this path. */
+    canonicalPublicationCompatibility?: "legacy_or_resumed_session";
   }): Promise<void>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
@@ -1643,6 +1646,31 @@ export class DatabaseStorage implements IStorage {
   // refusal branch so the fix (no fabricated success object; real row + durable
   // audit record) can be exercised directly by tests. Not part of IStorage;
   // callers must go through updateSessionStatus().
+  private async assertCpaDirectTerminalWriteAllowed(
+    sessionId: number,
+    writerPath: string,
+  ): Promise<void> {
+    if (!__ff.canonicalPublicationAuthorityV1) return;
+    const [row] = await db
+      .select({ adaptiveIntelligence: sessions.adaptiveIntelligence })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId));
+    const ai =
+      row?.adaptiveIntelligence && typeof row.adaptiveIntelligence === "object"
+        ? row.adaptiveIntelligence as Record<string, unknown>
+        : {};
+    const compatibility =
+      ai.canonicalPublicationCompatibility === "legacy_or_resumed_session" ||
+      ai.cpaCompatibilityPath === "legacy_or_resumed_session";
+    if (compatibility) return;
+    throw new Error(
+      `[CPA-V1][storage] blocked legacy direct terminal writer '${writerPath}' ` +
+      `for new-session ${sessionId}. Route through decideCanonicalPublication ` +
+      `and persistCanonicalPublicationDecision, or explicitly mark the session ` +
+      `canonicalPublicationCompatibility='legacy_or_resumed_session'.`,
+    );
+  }
+
   private async handleRejectedTerminalWrite(id: number, status: string): Promise<Session> {
     // The write is refused, but the caller must see the session's REAL
     // current row — not a fabricated object shaped like the rejected target
@@ -1682,6 +1710,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
+    if (TERMINAL_GUARD_STATUS_SET.has(status as any) && !adminOverride) {
+      await this.assertCpaDirectTerminalWriteAllowed(id, "storage.updateSessionStatus");
+    }
     // Task #1610 — Terminal write guard (HARD enforcement).
     // When V2 terminal persistence is active, no live runtime path should call
     // updateSessionStatus with a terminal status directly. The canonical path is
@@ -2021,6 +2052,8 @@ export class DatabaseStorage implements IStorage {
     if (!current) {
       throw new Error(`Session ${id} not found during atomic finalization`);
     }
+
+    await this.assertCpaDirectTerminalWriteAllowed(id, "atomicFinalizeSession");
 
     if (current.status !== "finalizing") {
       return { success: false, session: current, reason: `Session status is '${current.status}', not 'finalizing'` };
@@ -2497,6 +2530,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries: number = 3): Promise<boolean> {
+    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.markSessionFailedWithRetry");
     // Task #1073 — guard against undefined / NaN / negative bounds. Without
     // this, an invalid `maxRetries` causes the loop to skip entirely and
     // we silently return `false` from line 1590 with no recovery attempt
@@ -2659,6 +2693,20 @@ export class DatabaseStorage implements IStorage {
       try {
         const _rnps_session = await this.getSession(id);
         _rnps_prevStatus = (_rnps_session?.status as string | null | undefined) ?? null;
+        const _rnps_ai =
+          _rnps_session?.adaptiveIntelligence && typeof _rnps_session.adaptiveIntelligence === "object"
+            ? _rnps_session.adaptiveIntelligence as Record<string, unknown>
+            : {};
+        const _rnps_cpaCompatibility =
+          _rnps_ai.canonicalPublicationCompatibility === "legacy_or_resumed_session" ||
+          _rnps_ai.cpaCompatibilityPath === "legacy_or_resumed_session";
+        if (__ff.canonicalPublicationAuthorityV1 && !_rnps_cpaCompatibility) {
+          console.warn(
+            `[repairNullPublicationStates] Session ${id}: skipped under CPA-V1; ` +
+            `new-session publicationState repair must flow through canonical publication authority.`,
+          );
+          continue;
+        }
       } catch (err: unknown) {
         console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
         // non-blocking
@@ -4367,6 +4415,7 @@ export class DatabaseStorage implements IStorage {
     // C-3 defense-in-depth: when true, certified publication is forbidden.
     extractionFailed?: boolean;
   }): Promise<PublicationStateWriteReceipt> {
+    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.updateSessionPublicationState");
     // Task #995: write-side enforcement of the strict 4-code withhold
     // whitelist via the single shared `assertStrictWithholdCodeForWrite`
     // helper from shared/decision-recovery-contract.ts. Legacy WITHHELD_*
@@ -4512,16 +4561,22 @@ export class DatabaseStorage implements IStorage {
     /** CPA-V1: identifies the canonical publication decision that authorized this write.
      *  Absent for legacy writes. Enforcement guard warns when flag is ON and ID is absent. */
     canonicalPublicationDecisionId?: string;
+    canonicalPublicationCompatibility?: "legacy_or_resumed_session";
   }): Promise<void> {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
-    // CPA-V1 enforcement: warn when a terminal write arrives without a canonical
-    // decision ID while the flag is active. This surfaces unmigrated bypass sites.
-    if (__ff.canonicalPublicationAuthorityV1 && !payload.canonicalPublicationDecisionId) {
+    // CPA-V1 enforcement: new-session terminal writes require a canonical
+    // decision ID. Historical/resumed compatibility must be explicit and typed;
+    // there is no silent legacy fallback once the flag is active.
+    if (
+      __ff.canonicalPublicationAuthorityV1 &&
+      !payload.canonicalPublicationDecisionId &&
+      payload.canonicalPublicationCompatibility !== "legacy_or_resumed_session"
+    ) {
       throw new Error(
         `[CPA-V1][storage] blocked non-canonical terminal write for session ${payload.sessionId} ` +
         `(no canonicalPublicationDecisionId). ` +
         `publicationState=${payload.publicationState} finalStatus=${payload.finalStatus}. ` +
-        `Enable the flag only when all terminal-write paths are migrated.`,
+        `Use canonicalPublicationCompatibility='legacy_or_resumed_session' only for explicit compatibility replay.`,
       );
     }
 
@@ -4737,6 +4792,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void> {
+    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.updateSessionFinalizationStatus");
     // When finalStatus is a deliberate terminal state (e.g. "knowledge_gap"), also set the
     // authoritative sessions.status column so that any subsequent updateSessionStatus("failed")
     // call hits the terminal-state immutability guard and cannot overwrite it.
@@ -7348,6 +7404,7 @@ export class DatabaseStorage implements IStorage {
     withheldContent: string,
     aiPatch: Record<string, unknown>,
   ): Promise<void> {
+    await this.assertCpaDirectTerminalWriteAllowed(sessionId, "storage.updateSessionWithholdTransactional");
     const GUARDED_FIELDS = ["lockedRouteFamily", "executionCoverage", "publicationState"];
     for (const gf of GUARDED_FIELDS) {
       if (gf in aiPatch) {

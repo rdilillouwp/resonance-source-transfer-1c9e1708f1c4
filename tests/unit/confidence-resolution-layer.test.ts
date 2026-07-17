@@ -44,7 +44,7 @@ describe("confidence-resolution-layer", () => {
     expect(r.resolutionMode).toBe("certified_final_answer");
     expect(r.resolvedPublicAnswerSource).toBe(RESOLVED_PUBLIC_ANSWER_SOURCE);
     expect(r.canonicalFinalAnswerHash).toBe(sha(canonical));
-    expect(r.resolvedPublicAnswer).toContain("## Final answer");
+    expect(r.resolvedPublicAnswer).toContain("## Best supported answer");
     expect(r.resolvedPublicAnswer).toContain(canonical);
     expect(r.resolutionRejectedReason).toBeUndefined();
   });

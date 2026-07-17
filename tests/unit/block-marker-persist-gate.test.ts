@@ -65,7 +65,16 @@ afterAll(() => {
 const SUBSTANTIVE_CLEAN =
   "Decision: proceed with the recovery plan. The primary risk is short-term " +
   "cash-flow pressure while customer concentration remains above 30%. " +
-  "Recommended action: extend the credit line before the next payroll cycle.";
+  "Recommended action: extend the credit line before the next payroll cycle. " +
+  "This analysis is grounded in the constraint that cash reserves cover only " +
+  "six weeks of operations. Start today by calling your bank relationship manager. " +
+  "The dominant constraint is liquidity: until the credit line is extended, all " +
+  "discretionary spending should be paused. If the bank declines the extension, " +
+  "the fallback is a factored receivables arrangement that can still preserve " +
+  "payroll continuity within two weeks. WHEN THIS CHANGES: if customer " +
+  "concentration drops below 20% organically within the next quarter, the " +
+  "urgency of the credit extension decreases and a more conservative " +
+  "cash-management posture becomes viable.";
 
 function buildRawMarkedBody(prose: string): string {
   return [
@@ -93,7 +102,7 @@ async function runPersist(synthesizedOutput: string) {
   const outcome = resolveTerminalOutcome({
     sessionId: 4242,
     userInput:
-      "I am considering leaving my job, but I cannot tell if it is burnout or a real need for change.",
+      "Our company has six weeks of cash reserves and customer concentration is above 30%. Should we extend a credit line before payroll?",
     standardOutput: SUBSTANTIVE_CLEAN,
     synthesizedOutput,
   });

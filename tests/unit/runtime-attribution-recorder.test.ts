@@ -230,7 +230,9 @@ describe("RUNTIME_ATTRIBUTION_ENABLED parsing parity", () => {
       process.env.RUNTIME_ATTRIBUTION_ENABLED = v;
       __resetForTests();
       createSpy.mockClear();
-      const { isRuntimeAttributionEnabled } = await import("../../server/lib/runtime/feature-flags");
+      const { isRuntimeAttributionEnabled } = await vi.importActual<typeof import("../../server/lib/runtime/feature-flags")>(
+        "../../server/lib/runtime/feature-flags",
+      );
       expect(isRuntimeAttributionEnabled()).toBe(true);
       // Drive the recorder lifecycle and confirm a row was persisted.
       recordTier(7777, "LOW", baseEvidence);
@@ -247,7 +249,9 @@ describe("RUNTIME_ATTRIBUTION_ENABLED parsing parity", () => {
       process.env.RUNTIME_ATTRIBUTION_ENABLED = v;
       __resetForTests();
       createSpy.mockClear();
-      const { isRuntimeAttributionEnabled } = await import("../../server/lib/runtime/feature-flags");
+      const { isRuntimeAttributionEnabled } = await vi.importActual<typeof import("../../server/lib/runtime/feature-flags")>(
+        "../../server/lib/runtime/feature-flags",
+      );
       expect(isRuntimeAttributionEnabled()).toBe(false);
       recordTier(7778, "LOW", baseEvidence);
       recordPhaseStart(7778, "p");
@@ -258,21 +262,23 @@ describe("RUNTIME_ATTRIBUTION_ENABLED parsing parity", () => {
     });
   }
 
-  // Task #2235: the flag is now DEFAULT ON — unset (and empty string, which
-  // readBoolEnv treats as unset) must enable the recorder.
+  // CPA-V1: runtime attribution is opt-in in the default pre-deploy gate —
+  // unset (and empty string, which readBoolEnv treats as unset) leaves it off.
   for (const label of ["unset", "empty string"] as const) {
-    it(`${label} defaults the recorder ON (Task #2235 default flip)`, async () => {
+    it(`${label} defaults the recorder OFF`, async () => {
       if (label === "unset") delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
       else process.env.RUNTIME_ATTRIBUTION_ENABLED = "";
       __resetForTests();
       createSpy.mockClear();
-      const { isRuntimeAttributionEnabled } = await import("../../server/lib/runtime/feature-flags");
-      expect(isRuntimeAttributionEnabled()).toBe(true);
+      const { isRuntimeAttributionEnabled } = await vi.importActual<typeof import("../../server/lib/runtime/feature-flags")>(
+        "../../server/lib/runtime/feature-flags",
+      );
+      expect(isRuntimeAttributionEnabled()).toBe(false);
       recordTier(7779, "LOW", baseEvidence);
       recordPhaseStart(7779, "p");
       recordPhaseEnd(7779, "p", 10);
       await finalizeAndPersist(7779, { totalDurationMs: 10 });
-      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(createSpy).not.toHaveBeenCalled();
       delete process.env.RUNTIME_ATTRIBUTION_ENABLED;
     });
   }

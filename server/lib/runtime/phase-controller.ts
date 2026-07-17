@@ -6076,12 +6076,51 @@ Return ONLY the question text, nothing else.`,
         if (featureFlags.canonicalPublicationAuthorityV1) {
           // Under CPA-V1: do NOT write terminal state here. Record the ADES rejection
           // as a signal and let canonical publication be decided at the finalization boundary.
+          const existingRejectedCandidates = Array.isArray(preAdesAI.cpaRejectedCandidates)
+            ? preAdesAI.cpaRejectedCandidates as Array<Record<string, unknown>>
+            : [];
+          const rejectedBody =
+            typeof currentPublicDecisionOutput === "string"
+              ? currentPublicDecisionOutput
+              : "";
+          await patchAdaptiveIntelligence(sessionId, {
+            cpaRejectedCandidates: [
+              ...existingRejectedCandidates,
+              {
+                artifactId: `ades-rejected-${sessionId}-${Date.now()}`,
+                source: "public_decision_output",
+                body: rejectedBody,
+                bodyLength: rejectedBody.trim().length,
+                semanticClass: "decision_artifact",
+                deliveryEligible: false,
+                exclusionReason: `ades_hard_fail:${publicEnforcement.failedChecks.join("|") || "unknown"}`,
+                isSafetyCompatible: true,
+                provenance: {
+                  subsystem: "ADES",
+                  attempts: publicEnforcement.attempts,
+                  failedChecks: publicEnforcement.failedChecks,
+                  hardFailReason,
+                },
+              },
+            ],
+            cpaEvidenceSignals: {
+              ...(typeof preAdesAI.cpaEvidenceSignals === "object" && preAdesAI.cpaEvidenceSignals !== null
+                ? preAdesAI.cpaEvidenceSignals as Record<string, unknown>
+                : {}),
+              adesHardFail: {
+                attempts: publicEnforcement.attempts,
+                failedChecks: publicEnforcement.failedChecks,
+                hardFailReason,
+              },
+            },
+          });
           storage.createAuditLog({
             sessionId,
             action: "ades_candidate_rejected",
             details: {
               failedChecks: publicEnforcement.failedChecks,
               attempts: publicEnforcement.attempts,
+              candidateBodyLength: rejectedBody.trim().length,
               hardFailReason,
               cpaV1: true,
             },
@@ -9646,7 +9685,6 @@ async function runSessionToCompletionInner(
           await persistTerminalOutcome(storage, _withheldOutcome);
         },
         patchAdaptiveIntelligence: (sid, patch) => patchAdaptiveIntelligence(sid, patch),
-        updateSessionStatus: (sid, status) => storage.updateSessionStatus(sid, status),
       },
     });
 

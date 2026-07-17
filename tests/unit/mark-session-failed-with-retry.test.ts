@@ -31,10 +31,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // The mock chain must expose .returning() after .where() and resolve to
 // a non-empty array so the happy path (>0 rows) proceeds normally.
 const updateMock = vi.fn();
+const selectMock = vi.fn();
+const fromMock = vi.fn();
+const selectWhereMock = vi.fn();
 const setMock = vi.fn();
 const whereMock = vi.fn();
 const returningMock = vi.fn();
 const updateChain = { set: setMock };
+const selectChain = { from: fromMock };
+const fromChain = { where: selectWhereMock };
 const setChain = { where: whereMock };
 // whereChain is a sync object (Drizzle builder pattern), not a Promise.
 // .returning() is called synchronously; the await is on the entire expression.
@@ -46,13 +51,18 @@ vi.mock("../../server/db", () => {
   // happy path returns true.
   setMock.mockReturnValue(setChain);
   updateMock.mockReturnValue(updateChain);
+  selectMock.mockReturnValue(selectChain);
+  fromMock.mockReturnValue(fromChain);
+  selectWhereMock.mockResolvedValue([
+    { adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" } },
+  ]);
   // .where() returns a builder object (not a promise) so .returning() can chain.
   whereMock.mockReturnValue(whereChain);
   // .returning() resolves to a non-empty array → simulates ≥1 row updated,
   // so the happy-path (>0 rows) branch fires and emitTerminalStateTransition runs.
   returningMock.mockResolvedValue([{ id: 1 }]);
   return {
-    db: { update: updateMock, select: vi.fn(), insert: vi.fn() },
+    db: { update: updateMock, select: selectMock, insert: vi.fn() },
     retryQuery: async <T>(fn: () => Promise<T>) => fn(),
   };
 });
@@ -84,11 +94,19 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
     warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     updateMock.mockClear();
+    selectMock.mockClear();
+    fromMock.mockClear();
+    selectWhereMock.mockClear();
     setMock.mockClear();
     whereMock.mockClear();
     returningMock.mockClear();
     setMock.mockReturnValue(setChain);
     updateMock.mockReturnValue(updateChain);
+    selectMock.mockReturnValue(selectChain);
+    fromMock.mockReturnValue(fromChain);
+    selectWhereMock.mockResolvedValue([
+      { adaptiveIntelligence: { canonicalPublicationCompatibility: "legacy_or_resumed_session" } },
+    ]);
     // .where() returns a builder object (not a Promise) so .returning() can chain.
     whereMock.mockReturnValue(whereChain);
     // .returning() resolves to a non-empty array → ≥1 row updated → happy path.

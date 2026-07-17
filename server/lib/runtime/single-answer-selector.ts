@@ -13,13 +13,14 @@
 //   - No component after this call may modify the returned content semantically.
 //   - All rejected candidates are recorded with explicit rejection reasons.
 //   - Audit event canonical_answer_selected is emitted (fire-and-forget).
-//   - Returns null when no eligible artifact is found; the caller must fall
-//     back to the existing outcome.finalAnswer in that case.
+//   - Returns a typed no_eligible_candidate result when no eligible artifact is
+//     found; callers must route that evidence to the canonical arbiter.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type {
   ArtifactGraph,
   ArtifactStatus,
+  NoEligibleCandidateResult,
   SelectedAnswer,
   SelectionPolicy,
   SelectionReason,
@@ -101,7 +102,7 @@ export function selectCanonicalAnswer(
   graph: ArtifactGraph,
   policy: SelectionPolicy,
   sessionId?: number,
-): SelectedAnswer | null {
+): SelectedAnswer | NoEligibleCandidateResult {
   const eligible: SessionArtifact[] = [];
   const rejected: { artifactId: string; reason: string }[] = [];
 
@@ -143,7 +144,28 @@ export function selectCanonicalAnswer(
   // bounded synthesis if artifacts are available, or genuine_knowledge_gap otherwise.
   // When flag OFF (default): caller falls back to legacy behavior per existing contract.
   if (eligible.length === 0) {
-    return null;
+    const result: NoEligibleCandidateResult = {
+      kind: "no_eligible_candidate",
+      policy,
+      totalArtifacts: graph.artifacts.length,
+      rejectedCandidates: rejected,
+    };
+    if (sessionId != null) {
+      logSessionEvent(sessionId, "canonical_answer_no_eligible_candidate", {
+        totalArtifacts: result.totalArtifacts,
+        rejectedCount: rejected.length,
+        rejectedCandidates: rejected,
+        minContentLength: policy.minContentLength,
+        eligibleStatuses: policy.eligibleStatuses,
+        producerPriority: policy.producerPriority,
+      }).catch((err: unknown) => {
+        console.warn(
+          `[single-answer-selector] canonical_answer_no_eligible_candidate audit emit failed (non-fatal): ` +
+            `session=${sessionId} error=${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }
+    return result;
   }
 
   // Rank by policy.  Status preference is the primary key; producer preference

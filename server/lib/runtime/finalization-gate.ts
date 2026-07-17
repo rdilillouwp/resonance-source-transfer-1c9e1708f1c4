@@ -19,6 +19,9 @@ import {
   resolveTerminalOutcome,
   type TerminalOutcomePublicationState,
 } from "./terminal-outcome";
+import {
+  runCanonicalPublicationForSession,
+} from "./terminal-outcome/canonical-publication-decision";
 import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
 import {
   legacyWritePublicationStateColumns,
@@ -4565,6 +4568,33 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   // Note: sessionAI was read at line 4013 above — no extra DB round-trip needed.
   if (sessionAI.terminalStateLocked === true) {
     const _lockAuthority = (sessionAI as Record<string, unknown>).terminalLockAuthority as string | null | undefined;
+    const _cpaCompatibility =
+      (sessionAI as Record<string, unknown>).canonicalPublicationCompatibility === "legacy_or_resumed_session" ||
+      (sessionAI as Record<string, unknown>).cpaCompatibilityPath === "legacy_or_resumed_session";
+    if (
+      featureFlags.canonicalPublicationAuthorityV1 &&
+      _lockAuthority !== "canonical_arbiter" &&
+      !_cpaCompatibility
+    ) {
+      console.warn(
+        `[FINALIZATION-GATE][CPA-V1] session=${sessionId}: ignoring pre-CPA terminal lock ` +
+        `(authority=${String(_lockAuthority ?? "legacy_or_unknown")}) and proceeding to canonical arbitration.`,
+      );
+      await storage.createAuditLog({
+        sessionId,
+        action: "cpa_ignored_predecision_terminal_lock",
+        details: {
+          terminalLockAuthority: _lockAuthority ?? null,
+          lockedTerminalState: (sessionAI.terminalState as string | null) ?? null,
+          lockedPublicationState: ((sessionAI as Record<string, unknown>)["publicationState"] as string | null) ?? null,
+        },
+      }).catch((err: unknown) =>
+        console.warn(
+          `[FINALIZATION-GATE][CPA-V1] session=${sessionId}: cpa_ignored_predecision_terminal_lock audit failed:`,
+          err instanceof Error ? err.message : String(err),
+        ),
+      );
+    } else {
     console.info(
       `[FINALIZATION-GATE][TASK2313] session=${sessionId}: terminal state already locked ` +
       `(authority=${String(_lockAuthority ?? "legacy_or_unknown")}, ` +
@@ -4617,6 +4647,107 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
         forcedDegradedReasons: [],
       },
     };
+    }
+  }
+
+  if (session?.status === "hardlocked" || session?.status === "hardlocked_reviewable") {
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_gate_applied",
+      details: {
+        hardlockedTerminalStatePreserved: true,
+        existingStatus: session.status,
+        existingFinalStatus: existingFinalStatus ?? null,
+        existingOutputStatus: existingOutputStatus ?? null,
+      },
+    }).catch((err: unknown) =>
+      console.warn(
+        `[FINALIZATION-GATE] Session ${sessionId}: hardlock preservation audit failed (non-fatal):`,
+        err instanceof Error ? err.message : String(err),
+      ),
+    );
+    return {
+      finalStatus: "hardlocked",
+      outputStatus: "hardlocked",
+      failureReason: `Session hardlocked: ${session.standardError || "integrity violation"}`,
+      details: {
+        completedPhases: 0,
+        requiredPhases: 0,
+        hasPublicDecisionOutput: false,
+        hasSynthesizedOutput: !!session?.synthesizedOutput,
+        hasStandardOutput: !!session?.standardOutput,
+        validationPassed: false,
+        timedOutPhases: [],
+        stuckRunningPhases: [],
+        degradedSubsystems: ["hardlock"],
+        evidenceAlignmentPassed: false,
+        epistemicGroundingPassed: false,
+        trustInputs: null,
+        executionCoverage: null,
+        certificationForbiddenReasons: ["hardlocked"],
+        forcedDegradedReasons: [],
+      },
+    };
+  }
+
+  if (featureFlags.canonicalPublicationAuthorityV1) {
+    const { decision, persisted } = await runCanonicalPublicationForSession(storage, sessionId, {
+      userInput:
+        (session as unknown as Record<string, unknown> | null)?.originalInput as string | undefined ??
+        (sessionAI.userInput as string | undefined) ??
+        "",
+    });
+    const cpaFinalStatus: FinalStatus =
+      decision.publicationState === "certified" ? "certified"
+      : decision.publicationState === "advisory" ? "degraded"
+      : decision.publicationState === "failed" ? "failed"
+      : "failed";
+    const cpaOutputStatus: OutputStatus =
+      decision.publicationState === "certified" ? "delivered"
+      : decision.publicationState === "advisory" ? "degraded"
+      : decision.publicationState === "withheld" ? "withheld"
+      : "failed";
+    const cpaResult: FinalizationResult = {
+      finalStatus: cpaFinalStatus,
+      outputStatus: cpaOutputStatus,
+      failureReason: decision.publicationState === "failed" ? decision.reasonCode : null,
+      details: {
+        completedPhases: 0,
+        requiredPhases: 0,
+        hasPublicDecisionOutput: typeof sessionAI.publicDecisionOutput === "string" && sessionAI.publicDecisionOutput.length > 0,
+        hasSynthesizedOutput: !!session?.synthesizedOutput,
+        hasStandardOutput: !!session?.standardOutput,
+        validationPassed: decision.publicationState === "certified" ? true : null,
+        timedOutPhases: [],
+        stuckRunningPhases: [],
+        degradedSubsystems: decision.publicationState === "advisory" ? ["canonical_publication_authority"] : [],
+        evidenceAlignmentPassed: null,
+        epistemicGroundingPassed: null,
+        trustInputs: null,
+        executionCoverage: null,
+        certificationForbiddenReasons: decision.publicationState === "certified" ? [] : [decision.reasonCode],
+        forcedDegradedReasons: decision.publicationState === "advisory" ? [decision.reasonCode] : [],
+      },
+    };
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_gate_applied",
+      details: {
+        cpaV1: true,
+        canonicalPublicationDecisionId:
+          (persisted as { canonicalPublicationDecisionId?: string }).canonicalPublicationDecisionId ?? null,
+        publicationClass: decision.publicationClass,
+        publicationState: decision.publicationState,
+        reasonCode: decision.reasonCode,
+        finalStatus: cpaResult.finalStatus,
+        outputStatus: cpaResult.outputStatus,
+        candidateCount: decision.evidence.candidateInventory.length,
+        eligibleCount: decision.evidence.candidateInventory.filter((c) => c.deliveryEligible).length,
+        verifiedPhaseCount: decision.evidence.verifiedPhaseArtifactIds.length,
+        qgeArtifactCount: decision.evidence.quantitativeArtifactIds.length,
+      },
+    });
+    return cpaResult;
   }
 
   const result = await computeFinalizationGate(sessionId);

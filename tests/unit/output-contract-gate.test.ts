@@ -576,7 +576,7 @@ describe("attemptOutputContractRepair", () => {
     );
     expect(repaired).toMatch(/WHAT WOULD SHIFT THIS/i);
     expect(repaired).not.toMatch(/WHEN THE ANSWER CHANGES/i);
-    expect(repaired).toMatch(/if .{5,}→|if .{5,}; if not/i);
+    expect(repaired).toMatch(/\bif\b[\s\S]{5,}\bif (?:it )?(?:does )?not\b/i);
   });
 
   it("repair result for A1 passes the gate on re-check", () => {

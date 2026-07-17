@@ -81,6 +81,13 @@ vi.mock("../../server/lib/runtime/synthesis-progress", () => ({
 }));
 
 vi.mock("../../server/lib/runtime/concurrency-throttle", () => ({
+  WorkloadClass: {
+    SYNTHESIS: 1,
+    REPAIR: 2,
+    PHASE: 3,
+    ENRICHMENT: 4,
+    BACKGROUND: 5,
+  },
   withConcurrencyThrottle: vi.fn().mockImplementation((fn: () => unknown) => fn()),
 }));
 

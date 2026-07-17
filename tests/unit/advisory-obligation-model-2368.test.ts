@@ -231,10 +231,10 @@ describe("validateAdvisoryObligations", () => {
         "It is worth distinguishing between three related but separate questions here. " +
         "Your best friend of 15 years has shifted the relationship in a specific way, because " +
         "how long you've known her changes what restoring trust actually requires. " +
-        "Forgiving her internally — releasing the resentment — is something you can do for yourself " +
-        "regardless of whether the friendship continues. That is separate from restored trust, " +
-        "which requires demonstrated reliability over time, not just an apology. " +
-        "The question of restored access to your inner life is third: how much intimacy you " +
+        "Internal forgiveness — releasing the resentment — is something you can do for yourself. " +
+        "Continued friendship is a separate choice about whether the relationship remains in your life. " +
+        "That is separate from restored trust, which requires demonstrated reliability over time, not just an apology. " +
+        "Restored prior level of access to your inner life is fourth: how much intimacy you " +
         "re-grant going forward depends on what she does next, not what she says now.";
       const result = validateAdvisoryObligations(output, buildBetrayalObligations());
       expect(result.pass).toBe(true);

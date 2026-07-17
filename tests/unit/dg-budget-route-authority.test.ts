@@ -546,7 +546,6 @@ describe("runDGBudgetPreflightCheck — Task #2358 preflight orchestrator", () =
       createAuditLog: vi.fn().mockResolvedValue(undefined),
       terminateSession: vi.fn().mockResolvedValue(undefined),
       patchAdaptiveIntelligence: vi.fn().mockResolvedValue(undefined),
-      updateSessionStatus: vi.fn().mockResolvedValue(undefined),
       ...overrides,
     };
   }

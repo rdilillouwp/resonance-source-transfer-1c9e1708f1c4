@@ -68,18 +68,12 @@ vi.mock("../../server/lib/runtime/hardlock-manager", () => ({
   checkHardlockConditions: (...args: unknown[]) => checkHardlockConditionsMock(...args),
 }));
 
-vi.mock("../../server/lib/runtime/audit-logger", async () => {
-  const actual = await vi.importActual<typeof import("../../server/lib/runtime/audit-logger")>(
-    "../../server/lib/runtime/audit-logger",
-  );
-  return {
-    ...actual,
-    logRetry: (...args: unknown[]) => logRetryMock(...args),
-    logSecurityViolation: (...args: unknown[]) => logSecurityViolationMock(...args),
-    logTelemetryEvent: (...args: unknown[]) => logTelemetryEventMock(...args),
-    logSessionEvent: (...args: unknown[]) => logSessionEventMock(...args),
-  };
-});
+vi.mock("../../server/lib/runtime/audit-logger", () => ({
+  logRetry: (...args: unknown[]) => logRetryMock(...args),
+  logSecurityViolation: (...args: unknown[]) => logSecurityViolationMock(...args),
+  logTelemetryEvent: (...args: unknown[]) => logTelemetryEventMock(...args),
+  logSessionEvent: (...args: unknown[]) => logSessionEventMock(...args),
+}));
 
 vi.mock("../../server/storage", () => ({
   storage: {
@@ -93,7 +87,7 @@ vi.mock("../../server/storage", () => ({
     },
 }));
 
-import { executeWithRetry } from "../../server/lib/runtime/retry-manager";
+import { executeWithRetry, resetProviderCircuitBreakersForTest, retryBackoffDelayMs } from "../../server/lib/runtime/retry-manager";
 import type { PhaseDefinition, PhaseExecutionContext } from "../../server/lib/runtime/types";
 
 function makePhase(overrides: Partial<PhaseDefinition> = {}): PhaseDefinition {
@@ -166,6 +160,7 @@ const FAIL_VALIDATION = {
 };
 
 beforeEach(() => {
+  resetProviderCircuitBreakersForTest();
   callModelMock.mockReset();
   validatePhaseOutputMock.mockReset();
   checkHardlockConditionsMock.mockReset();
@@ -186,6 +181,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   delete process.env.BENCH_DISABLE_RETRY_BACKOFF;
 });
 
@@ -373,9 +369,10 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
   it("logs phase_retry_backoff_delay with 1 000 ms for attempt 0 (no-failover path)", async () => {
     const phase = makePhase({ retryLimit: undefined as unknown as number });
     isRetryableProviderErrorMock.mockReturnValue(true);
+    vi.spyOn(Math, "random").mockReturnValue(1);
 
     callModelMock
-      .mockRejectedValueOnce(new Error("rate limit exceeded — 429"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
       .mockResolvedValueOnce(SUCCESS_CALL);
 
     validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
@@ -402,10 +399,11 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
   it("logs 2 000 ms delay for attempt 1 (exponential growth)", async () => {
     const phase = makePhase({ retryLimit: 2 });
     isRetryableProviderErrorMock.mockReturnValue(true);
+    vi.spyOn(Math, "random").mockReturnValue(1);
 
     callModelMock
-      .mockRejectedValueOnce(new Error("rate limit — 429"))
-      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
       .mockResolvedValueOnce(SUCCESS_CALL);
 
     validatePhaseOutputMock
@@ -430,9 +428,10 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
   it("no backoff event on the last attempt (attempt === effectiveRetryLimit)", async () => {
     const phase = makePhase({ retryLimit: 1 });
     isRetryableProviderErrorMock.mockReturnValue(true);
+    vi.spyOn(Math, "random").mockReturnValue(1);
 
     callModelMock
-      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
       .mockResolvedValueOnce(SUCCESS_CALL);
 
     validatePhaseOutputMock
@@ -476,18 +475,21 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
     expect(backoffEvent, "no backoff event when kill switch is on").toBeUndefined();
   });
 
-  it("delay is capped at 8 000 ms for high attempt numbers", async () => {
+  it("transient full-jitter delay is capped at the configured 30 000 ms ceiling", async () => {
     const phase = makePhase({ retryLimit: 5 });
     isRetryableProviderErrorMock.mockReturnValue(true);
+    vi.spyOn(Math, "random").mockReturnValue(1);
 
     callModelMock
-      .mockRejectedValueOnce(new Error("429"))
-      .mockRejectedValueOnce(new Error("429"))
-      .mockRejectedValueOnce(new Error("429"))
-      .mockRejectedValueOnce(new Error("429"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
       .mockResolvedValueOnce(SUCCESS_CALL);
 
     validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION)
       .mockReturnValueOnce(FAIL_VALIDATION)
       .mockReturnValueOnce(FAIL_VALIDATION)
       .mockReturnValueOnce(FAIL_VALIDATION)
@@ -501,10 +503,9 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
     const backoffEvents = logSessionEventMock.mock.calls.filter(
       (c) => c[1] === "phase_retry_backoff_delay",
     );
-    // attempt 3 → 1000 * 2^3 = 8000 (at cap); attempt 4 would also be 8000
-    // but attempt 4 < effectiveRetryLimit (5) so it fires
     const delays = backoffEvents.map((c: unknown[]) => (c[2] as { delayMs: number }).delayMs);
-    expect(Math.max(...delays)).toBe(8_000);
+    expect(Math.max(...delays)).toBeLessThanOrEqual(30_000);
+    expect(retryBackoffDelayMs(10)).toBe(30_000);
   });
 
   it("failover-exhausted path: phase_retry_backoff_delay logged with path=failover_exhausted and correct delay", async () => {
@@ -514,12 +515,13 @@ describe("executeWithRetry — Task #1491 exponential backoff between retries", 
     const phase = makePhase({ retryLimit: undefined as unknown as number });
     isRetryableProviderErrorMock.mockReturnValue(true);
     getFailoverProvidersMock.mockReturnValue(["openai", "anthropic"]);
+    vi.spyOn(Math, "random").mockReturnValue(1);
 
     callModelMock
       // attempt 0: primary openai fails
-      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
       // attempt 0: failover anthropic also fails
-      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockRejectedValueOnce(new Error("transient network timeout"))
       // attempt 1: primary openai succeeds
       .mockResolvedValueOnce(SUCCESS_CALL);
 

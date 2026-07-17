@@ -65,6 +65,7 @@ vi.mock("../../server/lib/runtime/hardlock-manager", () => ({
 
 vi.mock("../../server/lib/runtime/knowledge-gap-detector", () => ({
   detectKnowledgeGap: vi.fn(() => ({ isKnowledgeGap: false })),
+  evaluateKnowledgeGapEligibility: vi.fn(() => ({ eligible: false, reason: "unit-test" })),
   isAnalyticalOrInterpretivePrompt: vi.fn(() => false),
 }));
 

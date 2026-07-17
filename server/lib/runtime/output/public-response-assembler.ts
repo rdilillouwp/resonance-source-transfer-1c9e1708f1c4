@@ -431,6 +431,18 @@ export interface AssembleOptions {
    *  explicitly stated. When absent, all naked numeric occurrences are
    *  labeled (prior behaviour preserved). */
   userInputText?: string;
+  /**
+   * CPA-V1 read lock. When present, publication was already decided and
+   * persisted by the canonical arbiter/writer. The read path may sanitize or
+   * format this exact body, but it may not re-run eligibility, replace it with
+   * recovery text, collapse it to honest_failure, or apply confidence
+   * resolution to a different body.
+   */
+  canonicalDecisionLocked?: {
+    finalAnswer: string;
+    publicationState: import("@shared/terminal-state").TerminalState | null;
+    publicationReasonCode: string | null;
+  };
 }
 
 /**
@@ -560,6 +572,7 @@ export function assemblePublicResponse(
     options?.truthIntegrity ?? null,
     options?.confidenceResolution ?? null,
     options?.userInputText ?? undefined,
+    options?.canonicalDecisionLocked ?? null,
   );
 }
 
@@ -597,6 +610,7 @@ export function assemblePublicResponseUnflagged(
     options?.truthIntegrity ?? null,
     options?.confidenceResolution ?? null,
     options?.userInputText ?? undefined,
+    options?.canonicalDecisionLocked ?? null,
   );
 }
 
@@ -834,7 +848,21 @@ function finalizeResponse(
   truthIntegrity?: AssembleOptions["truthIntegrity"] | null,
   confidenceResolution?: AssembleOptions["confidenceResolution"] | null,
   userInputText?: string,
+  canonicalDecisionLocked?: AssembleOptions["canonicalDecisionLocked"] | null,
 ): PublicResponse {
+  if (canonicalDecisionLocked) {
+    const sanitized = sanitizePublicOutput(canonicalDecisionLocked.finalAnswer);
+    draft.answer = repairCorruption(sanitized);
+    const citationGate = stripUnbackedCitationsFromResponse(draft);
+    if (citationGate.removedTotal > 0) {
+      console.log(
+        `[CITATION-GATE] site=finalizeResponse.cpa_locked removed=${citationGate.removedTotal} ` +
+          `answerGutted=${citationGate.answerGutted}`,
+      );
+    }
+    return draft;
+  }
+
   // Step 1: evidence-vs-posture coherence.
   const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
   if (coherence.evidenceBasis) {

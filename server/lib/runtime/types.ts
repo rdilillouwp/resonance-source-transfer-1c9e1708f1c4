@@ -1083,6 +1083,13 @@ export interface SelectedAnswer {
   rejectedCandidates: { artifactId: string; reason: string }[];
 }
 
+export interface NoEligibleCandidateResult {
+  kind: "no_eligible_candidate";
+  policy: SelectionPolicy;
+  totalArtifacts: number;
+  rejectedCandidates: { artifactId: string; reason: string }[];
+}
+
 // ── Task #2386 — Publication Object ──────────────────────────────────────────
 
 /**

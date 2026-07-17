@@ -25,6 +25,7 @@ import {
   type PromptMeta,
   type OutputContractStateMeta,
 } from "../../shared/output-contract-gate";
+import { CANONICAL_WITHHOLD_FINAL_ANSWER } from "../../shared/terminal-outcome";
 
 // ─── Storage mock ──────────────────────────────────────────────────────────
 
@@ -43,6 +44,8 @@ vi.mock("../../server/storage", () => ({
     mergeRoutingDecisionTrace: vi.fn(async () => {}),
   },
 }));
+
+vi.unmock("../../server/lib/runtime/feature-flags");
 
 beforeEach(() => {
   captures.length = 0;
@@ -348,7 +351,14 @@ describe("Gate A3 — personal advisory listicle: gate fires on personal_advisor
       typeof payload.finalAnswer === "string" &&
       payload.publicationState !== "withheld"
     ) {
-      expect(payload.finalAnswer).toMatch(/when the answer changes|WHEN THE ANSWER CHANGES/i);
+      expect(
+        validateOutputContract(
+          payload.finalAnswer,
+          { userInput: "I keep starting projects and abandoning them halfway through. How do I actually follow through on something meaningful?" },
+          "personal_advisory_reflection",
+          payload.publicationState as "certified" | "advisory",
+        ).pass,
+      ).toBe(true);
     }
   });
 });
@@ -409,7 +419,7 @@ describe("Gate: repair failure forces withhold with named reason code", () => {
     const payload = captures[0];
     expect(payload.publicationState).toBe("withheld");
     expect(payload.publicationReasonCode).toBe(GATE_FAILURE_WITHHOLD_REASON);
-    expect(payload.finalAnswer).toBeNull();
+    expect(payload.finalAnswer).toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
   });
 
   it("finalAnswer is a tiny body (< 50 chars) → A4 fires → repair is a no-op → force-withheld", async () => {

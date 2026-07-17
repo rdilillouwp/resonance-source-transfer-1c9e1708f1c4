@@ -8,11 +8,9 @@
 //   state must resolve pessimistically to delivered_advisory, and a body
 //   that is genuinely absent must still withhold.
 //
-//   Step 3 (view-projector.ts) — the read projector routes its publication
-//   DECISION through the single canonical resolver. The common case (a
-//   positive state WITH a body) is identity; a positive state whose body is
-//   absent fail-safes to withheld, so an unearned positive label is never
-//   surfaced on /view.
+//   Step 3 (view-projector.ts) — /view is projection-only. It must preserve
+//   the persisted publication state and must not re-run publication eligibility
+//   or downgrade a stored canonical decision based on read-time body checks.
 
 import { describe, it, expect } from "vitest";
 import { resolvePublicOutcome } from "@shared/public-outcome";
@@ -69,7 +67,7 @@ describe("Task #2227 Step 4 — public-outcome fail-open removal", () => {
   });
 });
 
-describe("Task #2227 Step 3 — view-projector converges on the canonical resolver", () => {
+describe("Task #2227 Step 3 — view-projector is projection-only", () => {
   function v2Envelope(overrides: Partial<TerminalOutcome> = {}): TerminalOutcome {
     return {
       schemaVersion: "v2",
@@ -122,15 +120,15 @@ describe("Task #2227 Step 3 — view-projector converges on the canonical resolv
     expect(view.validationResult).toBe("CERTIFIED");
   });
 
-  it("V2 certified with an ABSENT body fail-safes to withheld", () => {
+  it("V2 certified with an ABSENT body still reports the persisted state; write-time guards own body validity", () => {
     const view = projectTerminalOutcomeForView(
       projectorInput({
         synthesizedOutput: "",
         terminalOutcome: v2Envelope({ finalAnswer: "", standardOutput: "" }),
       }),
     );
-    expect(view.publicationState).toBe("withheld");
-    expect(view.validationResult).not.toBe("CERTIFIED");
+    expect(view.publicationState).toBe("certified");
+    expect(view.validationResult).toBe("CERTIFIED");
   });
 
   it("V2 advisory with a body never reports a certified label", () => {
@@ -147,7 +145,7 @@ describe("Task #2227 Step 3 — view-projector converges on the canonical resolv
     expect(view.validationResult).not.toBe("CERTIFIED");
   });
 
-  it("legacy projection: certified column with an ABSENT body fail-safes to withheld", () => {
+  it("legacy projection: certified column with an ABSENT body still projects the column state", () => {
     const view = projectTerminalOutcomeForView(
       projectorInput({
         synthesizedOutput: "",
@@ -155,7 +153,7 @@ describe("Task #2227 Step 3 — view-projector converges on the canonical resolv
         adaptiveIntelligence: null,
       }),
     );
-    expect(view.publicationState).toBe("withheld");
-    expect(view.validationResult).not.toBe("CERTIFIED");
+    expect(view.publicationState).toBe("certified");
+    expect(view.validationResult).toBe("CERTIFIED");
   });
 });

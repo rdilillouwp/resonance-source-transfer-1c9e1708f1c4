@@ -151,6 +151,26 @@ function buildFromQGE(
     sections.push("");
   }
 
+  if (qge.thresholds.length > 0 || qge.scenarios.length > 0) {
+    const threshold = qge.thresholds[0];
+    sections.push("### Bounded Recommendation\n");
+    if (threshold) {
+      sections.push(
+        `Recommendation: proceed only if the decision remains inside the threshold ` +
+        `(${threshold.condition}) and the scenario outputs still leave a reversible ` +
+        `downside. If the all-in obligation crosses that threshold, defer or reduce ` +
+        `the commitment until the missing inputs are resolved.`,
+      );
+    } else {
+      sections.push(
+        "Recommendation: use the scenario spread as the decision boundary. Favor the option " +
+        "that remains viable in the conservative scenario and defer commitments that only work " +
+        "under the optimistic scenario.",
+      );
+    }
+    sections.push("");
+  }
+
   // 5. What would improve the analysis
   if (qge.missingInputs.length > 0) {
     sections.push("### What Additional Information Would Improve This Analysis\n");

@@ -1,7 +1,7 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { rm, readFile } from "fs/promises";
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -41,7 +41,7 @@ async function buildAll() {
   // server/build-info.json is gitignored — no dirty-tree risk.
   console.log("writing build fingerprint...");
   try {
-    execSync("npx tsx scripts/write-build-info.ts", {
+    execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "scripts/write-build-info.ts"], {
       stdio: "inherit",
       env: { ...process.env, OUT_PATH: "server/build-info.json" },
     });

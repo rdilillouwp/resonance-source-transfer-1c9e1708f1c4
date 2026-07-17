@@ -26,6 +26,33 @@ const SEMANTIC_VERIFICATION_MAX_TOKENS = 500;
 const SEMANTIC_VERIFICATION_MODEL = OPENAI_MINI_MODEL;
 const MIN_PHASES_FOR_VERIFICATION = 4;
 
+class SemanticVerificationTimeoutError extends Error {
+  constructor(public readonly timeoutMs: number) {
+    super(`Semantic verification timed out after ${timeoutMs / 1000}s`);
+    this.name = "SemanticVerificationTimeoutError";
+  }
+}
+
+async function runWithAbortTimeout<T>(
+  execute: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await execute(controller.signal);
+  } catch (err) {
+    if (timedOut) throw new SemanticVerificationTimeoutError(timeoutMs);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const VERIFICATION_PROMPT = `You are a semantic coherence verifier. Given prior phase outputs and the current phase output from an analytical pipeline, evaluate:
 
 1. COHERENCE: Does the current output logically follow from prior outputs? Score 0-10.
@@ -314,23 +341,21 @@ async function callWithTimeout(
   // which may be an Anthropic/Gemini key — it must never reach callOpenAI.
   const effectiveOpenAiUserApiKey = featureFlags.semanticVerifierUsesByok ? userApiKey : undefined;
 
-  const modelCallPromise = callModel({
-    provider: "openai",
-    model: SEMANTIC_VERIFICATION_MODEL,
-    messages: [
-      { role: "system", content: VERIFICATION_PROMPT },
-      { role: "user", content: userContent },
-    ],
-    maxTokens: SEMANTIC_VERIFICATION_MAX_TOKENS,
-    skipInspection: true,
-    ...(effectiveOpenAiUserApiKey ? { openAiUserApiKey: effectiveOpenAiUserApiKey } : {}),
-  });
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new Error("Semantic verification timed out after 15s")), SEMANTIC_VERIFICATION_TIMEOUT_MS);
-  });
-
-  const result = await Promise.race([modelCallPromise, timeoutPromise]);
+  const result = await runWithAbortTimeout(
+    signal => callModel({
+      provider: "openai",
+      model: SEMANTIC_VERIFICATION_MODEL,
+      messages: [
+        { role: "system", content: VERIFICATION_PROMPT },
+        { role: "user", content: userContent },
+      ],
+      maxTokens: SEMANTIC_VERIFICATION_MAX_TOKENS,
+      skipInspection: true,
+      signal,
+      ...(effectiveOpenAiUserApiKey ? { openAiUserApiKey: effectiveOpenAiUserApiKey } : {}),
+    }),
+    SEMANTIC_VERIFICATION_TIMEOUT_MS,
+  );
 
   let parsed: Record<string, unknown>;
   try {

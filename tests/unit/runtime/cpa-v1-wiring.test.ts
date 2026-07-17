@@ -13,9 +13,10 @@
  *     These are NOT tautological in-memory conditional evaluations — they inspect the
  *     production file on disk and would fail if anyone removed or moved the guards.
  *
- * (c) Canonical persistence test — persistCanonicalPublicationDecision writes
- *     terminalStateLocked: true exactly once, with terminalLockAuthority: "canonical_arbiter",
- *     and the decision's decidedAt timestamp is already fixed before persistence begins.
+ * (c) Canonical persistence test — persistCanonicalPublicationDecision writes the
+ *     canonical lock in the atomic mirror payload exactly once, with
+ *     terminalLockAuthority: "canonical_arbiter", and the decision's decidedAt
+ *     timestamp is already fixed before persistence begins.
  *
  * (d) OCG bypass behavioral test — uses vi.mock to intercept the module-level storage
  *     singleton in persist-terminal-outcome, verifying that the CPA-V1 branch exits
@@ -25,6 +26,11 @@
 import fs from "fs";
 import path from "path";
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+
+vi.mock("../../../server/lib/runtime/audit-logger", () => ({
+  logSessionEvent: vi.fn().mockResolvedValue(undefined),
+}));
+
 import {
   decideCanonicalPublication,
   buildTerminalDecisionEvidence,
@@ -103,6 +109,22 @@ function makeMockStorage(overrides: Partial<IStorage> = {}): IStorage {
   } as unknown as IStorage;
 }
 
+function getPersistPayload(storage: IStorage): Record<string, unknown> {
+  const spy = storage.persistTerminalTruthAtomic as ReturnType<typeof vi.fn>;
+  expect(spy).toHaveBeenCalledTimes(1);
+  return spy.mock.calls[0][0] as Record<string, unknown>;
+}
+
+function expectCanonicalArbiterLockInMirror(payload: Record<string, unknown>): Record<string, unknown> {
+  const mirror = payload.mirror as Record<string, unknown>;
+  expect(mirror).toBeTruthy();
+  expect(mirror.terminalStateLocked).toBe(true);
+  expect(mirror.terminalLockAuthority).toBe("canonical_arbiter");
+  expect(mirror.terminalLockAuthority).not.toBe("canonical_finalization_gate");
+  expect(mirror.canonicalPublicationDecisionId).toBe(payload.canonicalPublicationDecisionId);
+  return mirror;
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // (a) Spy test — legacy withhold payload unreachable under CPA-V1
 // ══════════════════════════════════════════════════════════════════════════════
@@ -143,19 +165,14 @@ describe("(a) Spy — persistTerminalTruthAtomic: legacy withhold shape unreacha
     expect(payload.finalAnswer).not.toBeNull();
   });
 
-  it("updateSessionAdaptiveIntelligence is called with canonical_arbiter authority (not canonical_finalization_gate)", async () => {
+  it("atomic mirror is stamped with canonical_arbiter authority (not canonical_finalization_gate)", async () => {
     const mockStorage = makeMockStorage();
     const decision = makeSubstantiveDecision(99102);
 
     await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99102 });
 
-    const updateSpy = mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>;
-    expect(updateSpy).toHaveBeenCalledTimes(1);
-
-    const aiUpdate = updateSpy.mock.calls[0][1] as Record<string, unknown>;
-    expect(aiUpdate.terminalStateLocked).toBe(true);
-    expect(aiUpdate.terminalLockAuthority).toBe("canonical_arbiter");
-    expect(aiUpdate.terminalLockAuthority).not.toBe("canonical_finalization_gate");
+    expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
+    expect(mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
   });
 });
 
@@ -314,26 +331,14 @@ describe("(c) Canonical persistence — single lock, canonical_arbiter authority
     expect(decision.decidedAt < tPersisted).toBe(true);
   });
 
-  it("terminalStateLocked:true is written exactly once with terminalLockAuthority:'canonical_arbiter'", async () => {
-    const aiUpdateArgs: Array<Record<string, unknown>> = [];
-    const mockStorage = makeMockStorage({
-      updateSessionAdaptiveIntelligence: vi.fn(
-        (_sid: number, data: Record<string, unknown>) => {
-          aiUpdateArgs.push(data);
-          return Promise.resolve();
-        },
-      ) as unknown as IStorage["updateSessionAdaptiveIntelligence"],
-    });
+  it("terminalStateLocked:true is written exactly once in the atomic mirror with terminalLockAuthority:'canonical_arbiter'", async () => {
+    const mockStorage = makeMockStorage();
 
     const decision = makeSubstantiveDecision(99111);
     await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99111 });
 
-    expect(aiUpdateArgs).toHaveLength(1);
-
-    const lockArgs = aiUpdateArgs.filter((a) => a.terminalStateLocked === true);
-    expect(lockArgs).toHaveLength(1);
-    expect(lockArgs[0].terminalLockAuthority).toBe("canonical_arbiter");
-    expect(lockArgs[0].canonicalPublicationDecisionId).toBeTruthy();
+    expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
+    expect(mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
   });
 
   it("no updateSessionAdaptiveIntelligence call uses terminalLockAuthority:'canonical_finalization_gate' under CPA-V1", async () => {
@@ -354,11 +359,11 @@ describe("(c) Canonical persistence — single lock, canonical_arbiter authority
       (a) => a.terminalLockAuthority === "canonical_finalization_gate",
     );
     expect(gateLockWrites).toHaveLength(0);
+    expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
   });
 
   it("withhold decision: terminalStateLocked:true still set by canonical_arbiter (not gate)", async () => {
     const mockStorage = makeMockStorage();
-    const updateSpy = mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>;
 
     const evidence = buildTerminalDecisionEvidence({
       sessionId: 99113,
@@ -381,26 +386,20 @@ describe("(c) Canonical persistence — single lock, canonical_arbiter authority
 
     await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99113 });
 
-    expect(updateSpy).toHaveBeenCalledTimes(1);
-    const aiUpdate = updateSpy.mock.calls[0][1] as Record<string, unknown>;
-    expect(aiUpdate.terminalStateLocked).toBe(true);
-    expect(aiUpdate.terminalLockAuthority).toBe("canonical_arbiter");
+    expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
+    expect(mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
   });
 
   it("emptyTerminalDecisionEvidence defaults to runtime_failure, locked by canonical_arbiter", async () => {
     const mockStorage = makeMockStorage();
-    const updateSpy = mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>;
 
     const evidence = emptyTerminalDecisionEvidence(99114, "Ambiguous short prompt");
     const decision = decideCanonicalPublication(evidence);
 
     await persistCanonicalPublicationDecision(mockStorage, decision, { sessionId: 99114 });
 
-    expect(updateSpy).toHaveBeenCalledTimes(1);
-    const aiUpdate = updateSpy.mock.calls[0][1] as Record<string, unknown>;
-    expect(aiUpdate.terminalStateLocked).toBe(true);
-    expect(aiUpdate.terminalLockAuthority).toBe("canonical_arbiter");
-    expect(aiUpdate.terminalLockAuthority).not.toBe("canonical_finalization_gate");
+    expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
+    expect(mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
   });
 });
 
@@ -506,12 +505,8 @@ describe("(d) OCG bypass behavioral spy — legacy force-withhold payload unreac
 
     await persistCanonicalPublicationDecision(mockStorage, finalDecision, { sessionId: 99122 });
 
-    const updateSpy = mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>;
-    expect(updateSpy).toHaveBeenCalledTimes(1);
-    const aiUpdate = updateSpy.mock.calls[0][1] as Record<string, unknown>;
-    expect(aiUpdate.terminalStateLocked).toBe(true);
-    expect(aiUpdate.terminalLockAuthority).toBe("canonical_arbiter");
-    expect(aiUpdate.terminalLockAuthority).not.toBe("canonical_finalization_gate");
+    expectCanonicalArbiterLockInMirror(getPersistPayload(mockStorage));
+    expect(mockStorage.updateSessionAdaptiveIntelligence as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
   });
 
   it("structural guard — CPA branch precedes and returns before the legacy force-withhold in production source", () => {

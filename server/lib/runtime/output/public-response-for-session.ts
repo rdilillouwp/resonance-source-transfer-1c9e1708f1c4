@@ -398,6 +398,47 @@ export async function buildPublicResponseForSession(
   // or placeholder column value.  See `_selectSynthForGate` for the full
   // rationale and the bug class it closes (pi-eth-01 post-repair discard).
   const _canonicalAnswerForGate = getCanonicalFinalAnswer(ai as Record<string, unknown>);
+  const _cpaDecisionId =
+    typeof ai.canonicalPublicationDecisionId === "string" && ai.canonicalPublicationDecisionId.length > 0
+      ? ai.canonicalPublicationDecisionId
+      : null;
+  if (
+    featureFlags.canonicalPublicationAuthorityV1 &&
+    _cpaDecisionId &&
+    typeof _canonicalAnswerForGate === "string" &&
+    _canonicalAnswerForGate.trim().length > 0
+  ) {
+    const _extractedCanonicalState = extractCanonicalPublicationState(session);
+    const _columnPublicationState =
+      coerceTerminalState((session as Record<string, unknown>).publicationState);
+    const _publicationAuthority = makePublicationAuthority(
+      _columnPublicationState,
+      (ai.publicationReasonCode as string | null | undefined) ?? null,
+    );
+    const lockedFinalPublicAnswer = stripInferredEstimateLabels(_canonicalAnswerForGate);
+    const finalResponse = assemblePublicResponse(
+      assessment,
+      lockedFinalPublicAnswer,
+      _publicationAuthority,
+      {
+        modeState: _extractedCanonicalState,
+        userInputText: promptText || undefined,
+        canonicalDecisionLocked: {
+          finalAnswer: lockedFinalPublicAnswer,
+          publicationState: _columnPublicationState,
+          publicationReasonCode:
+            (ai.publicationReasonCode as string | null | undefined) ?? null,
+        },
+      },
+    );
+    logPipelinePreserveTriple({
+      runId: String(sessionId),
+      rawSynthesis: synthesized ?? "",
+      parsedSnapshot: bestDecisionPayload,
+      finalRendered: finalResponse?.answer ?? "",
+    });
+    return finalResponse;
+  }
   const { synth: _synthForGate, usedCanonical: _usedCanonical } = _selectSynthForGate({
     synthesized,
     synthesizedOutputStale:

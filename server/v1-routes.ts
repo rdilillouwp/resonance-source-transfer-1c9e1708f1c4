@@ -476,7 +476,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           });
         }
 
-        dispatchParseRun(parseRun.id, input.trim(), tier, hasExplicitModelOutput ? modelOutput.trim() : undefined).catch(err => {
+        dispatchParseRun(Number(parseRun.id), input.trim(), tier, hasExplicitModelOutput ? modelOutput.trim() : undefined).catch(err => {
           console.error(`[V1] Parse run ${parseRun.id} dispatch error:`, err);
         });
 
@@ -486,7 +486,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           createdAt: parseRun.created_at,
         });
       } catch (txErr: any) {
-        await client.query("ROLLBACK").catch(rbErr => console.error("[V1] Rollback failed:", rbErr));
+        await client.query("ROLLBACK").catch((rbErr: unknown) => console.error("[V1] Rollback failed:", rbErr));
         if (txErr.code === "23505" && txErr.constraint?.includes("idempotency")) {
           const existing = await storage.getParseRunByIdempotencyKey(org.id, idempotencyKey);
           if (existing) {
@@ -751,7 +751,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           monthlyCredits: resolvedCredits,
         });
       } catch (txErr: any) {
-        await client.query("ROLLBACK").catch(rbErr => console.error("[V1] Rollback failed:", rbErr));
+        await client.query("ROLLBACK").catch((rbErr: unknown) => console.error("[V1] Rollback failed:", rbErr));
         throw txErr;
       } finally {
         client.release();

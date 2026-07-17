@@ -13,6 +13,7 @@ import { isEmailConfigured } from "./lib/email-service";
 import type { Socket } from "net";
 import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
 import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STATUS_TO_PUBLICATION_STATE } from "./lib/runtime/status-taxonomy";
+import { featureFlags } from "./lib/runtime/feature-flags";
 import fs from "fs";
 
 // Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
@@ -772,6 +773,44 @@ app.use((req, res, next) => {
         const v2Enabled = isTerminalOutcomeV2Enabled();
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
+            if (featureFlags.canonicalPublicationAuthorityV1) {
+              try {
+                const { runCanonicalPublicationForSession } =
+                  await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
+                const userInput =
+                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+                const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
+                  userInput,
+                });
+                console.log(`[RECOVERY] Session ${s.id}: CPA-V1 chokepoint persisted publicationState='${decision.publicationState}'`);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_finalized",
+                  details: {
+                    previousStatus: "finalizing",
+                    recoveredAt: new Date().toISOString(),
+                    via: "canonical_publication_authority_v1",
+                    publicationState: decision.publicationState,
+                    publicationClass: decision.publicationClass,
+                    canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                  },
+                });
+              } catch (cpaErr) {
+                console.error(`[RECOVERY] Session ${s.id}: CPA-V1 finalize failed:`, cpaErr instanceof Error ? cpaErr.message : String(cpaErr));
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: {
+                    previousStatus: "finalizing",
+                    reason: cpaErr instanceof Error ? cpaErr.message : String(cpaErr),
+                    via: "canonical_publication_authority_v1",
+                    recoveredAt: new Date().toISOString(),
+                    severity: "critical",
+                  },
+                });
+              }
+              continue;
+            }
             if (v2Enabled) {
               try {
                 const userInput =
@@ -933,6 +972,31 @@ app.use((req, res, next) => {
               // is a no-op when the claim is fresh (held by a live writer), so this
               // is safe to call unconditionally every tick.
               await _reclaimStale(s.id, storage);
+              if (featureFlags.canonicalPublicationAuthorityV1) {
+                const { runCanonicalPublicationForSession } =
+                  await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
+                const userInput =
+                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+                const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
+                  userInput,
+                });
+                _watchdogRetryCount.delete(s.id);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_finalized",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    msSinceLastActivity: now - lastActivity,
+                    recoveredAt: new Date().toISOString(),
+                    via: "canonical_publication_authority_v1",
+                    publicationState: decision.publicationState,
+                    publicationClass: decision.publicationClass,
+                    canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                  },
+                }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+                continue;
+              }
               const userInput =
                 ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
               const outcome = _v2Resolve({
@@ -1034,6 +1098,32 @@ app.use((req, res, next) => {
         } else if (decision.action === "force_failed") {
           try {
             if (_watchdogV2) {
+              if (featureFlags.canonicalPublicationAuthorityV1) {
+                const { runCanonicalPublicationForSession } =
+                  await import("./lib/runtime/terminal-outcome/canonical-publication-decision");
+                const userInput =
+                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+                const { decision, persisted } = await runCanonicalPublicationForSession(storage, s.id, {
+                  userInput,
+                });
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    reason: "finalization_stall_no_synth",
+                    msSinceLastActivity: now - lastActivity,
+                    recoveredAt: new Date().toISOString(),
+                    severity: "critical",
+                    via: "canonical_publication_authority_v1",
+                    publicationState: decision.publicationState,
+                    publicationClass: decision.publicationClass,
+                    canonicalPublicationDecisionId: persisted.canonicalPublicationDecisionId,
+                  },
+                }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+                continue;
+              }
               const failureOutcome = _v2Failure({
                 sessionId: s.id,
                 errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,

@@ -105,16 +105,17 @@ describe("Task #1354 — scaffold injected when hasSourceDocument=true", () => {
   }
 });
 
-describe("Task #1354 — scaffold NOT injected for small non-financial sessions", () => {
+describe("Task #2311 — scaffold injected for small non-financial sessions", () => {
   for (const family of ROUTE_FAMILIES) {
-    it(`does NOT inject scaffold for ${family} on a small non-financial session`, () => {
+    it(`injects scaffold for ${family} on a small non-financial session`, () => {
       const input = makeInput(family, {
         hasSourceDocument: false,
         originalUserInput: "A fully self-contained question about personal meaning and growth.",
         phaseOutputs: [{ phaseId: "phase_1", output: "short phase output" }],
       });
       const prompt = selectAndBuildSynthesisPrompt(input);
-      expect(prompt).not.toContain(SCAFFOLD_SENTINEL);
+      expect(prompt).toContain(SCAFFOLD_SENTINEL);
+      expect(prompt.indexOf(SCAFFOLD_SENTINEL)).toBe(0);
     });
   }
 });

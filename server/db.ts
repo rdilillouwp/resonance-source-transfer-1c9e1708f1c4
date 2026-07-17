@@ -33,7 +33,7 @@ console.log(
   `[db-pool] configured max=${PG_POOL_MAX} idleTimeoutMillis=${PG_POOL_IDLE_TIMEOUT_MS} (total=${pool.totalCount} idle=${pool.idleCount} waiting=${pool.waitingCount})`,
 );
 
-pool.on("error", (err) => {
+pool.on("error", (err: Error) => {
   console.error("[db-pool] Unexpected pool error (connection will be removed):", err.message);
   // Emit pool saturation warning when waiting clients spike.
   if (pool.waitingCount > 0) {
