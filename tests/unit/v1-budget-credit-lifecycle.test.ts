@@ -1,32 +1,60 @@
 /**
  * Task #2404 — V1 budget impossibility and credit leak fix.
  *
- * Coverage:
+ * Budget invariant tests (pure math, no mocks) — cover "Done looks like" items:
+ *  • focused/full_protocol tier estimates vs TIER_BUDGETS ceilings
+ *  • The old all-36-phases config provably exceeded HIGH ceiling (documents the defect)
+ *  • Unsupported tier slug rejection
+ *  • Phase route contents (decision-core-only for focused, no psych for full_protocol)
+ *  • Non-decision (advisory) input: same routes, same budget math
+ *  • Bounded degradation: partial route still fits within budget
  *
- * Budget invariant tests (pure math, no mocks):
- *  1.  focused tier: estimate fits within MEDIUM budget (18 calls)
- *  2.  full_protocol tier: non-psych estimate fits within HIGH budget (36 calls)
- *  3.  No v1 route can have minimum > every available tier ceiling (invariant)
- *  4.  Unsupported tier slug → getV1PhaseRouteForSlug throws RangeError
- *  5.  getV1GovernorTierForSlug returns null for unsupported slugs
- *
- * Phase route correctness tests:
- *  6.  focused route is exactly DECISION_CORE_PHASES
- *  7.  full_protocol route excludes all psych_ phase IDs
- *  8.  full_protocol route includes all non-psych protocol phases
- *  9.  Non-decision (advisory) input: budget math still holds (same routes)
- * 10.  Bounded degradation — partial execution still fits within budget
- *
- * Credit lifecycle tests (mock-based via module-level mocks):
- * 11.  Budget-preflight failure: finalizeParseRun("failed",...) releases credits
- * 12.  Successful deliverable: finalizeParseRun("succeeded",...) creates billing event, no release
- * 13.  Duplicate finalise call: second call is idempotent (early return, no double-release)
- * 14.  Release idempotency: failed run status → early return on second call
- * 15.  Monthly usage consistency: monthly_credits_used decremented on release
- * 16.  Provider failure / hardlock (finalized=false): finalizeParseRun("failed",...) fires
+ * Behavioral lifecycle tests (vi.mock — real calls asserted):
+ *  • Budget-preflight failure: "failed" status → pool transaction fires, billing event suppressed
+ *  • Provider failure (no bundle): same path as budget-preflight failure
+ *  • Successful deliverable: "succeeded" → billing event, no pool transaction
+ *  • Duplicate finalise call (idempotency): terminal status → early return, zero side effects
+ *  • Release idempotency: second "failed" call is blocked
+ *  • Monthly usage consistency: INSERT amount = UPDATE decrement = creditsCost
+ *  • zero-credit run: pool transaction skipped, addApiCredits still fires
+ *  • Transaction failure: ROLLBACK attempted, release() always called, addApiCredits still fires
+ *  • "cancelled" status: same release path as "failed"
  */
 
-import { describe, it, expect } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
+
+// ─── Mock setup (hoisted so factories can reference the same objects) ─────────
+const {
+  mockStorage,
+  mockPoolClient,
+  mockPool,
+} = vi.hoisted(() => {
+  const mockPoolClient = {
+    query: vi.fn<[string, ...any[]], Promise<{ rows: any[] }>>(),
+    release: vi.fn(),
+  };
+  const mockPool = {
+    connect: vi.fn<[], Promise<typeof mockPoolClient>>(),
+  };
+  const mockStorage = {
+    getParseRun: vi.fn(),
+    updateParseRun: vi.fn(),
+    createApiBillingEvent: vi.fn(),
+    addApiCredits: vi.fn(),
+  };
+  return { mockStorage, mockPoolClient, mockPool };
+});
+
+vi.mock("../../server/storage", () => ({
+  storage: mockStorage,
+}));
+
+vi.mock("../../server/db", () => ({
+  pool: mockPool,
+  db: {},
+}));
+
+// ─── Imports that depend on the above mocks ───────────────────────────────────
 
 import {
   estimateMinimumRequiredCalls,
@@ -39,10 +67,12 @@ import { DECISION_CORE_PHASES } from "../../server/lib/runtime/decision-route-au
 import {
   getV1PhaseRouteForSlug,
   getV1GovernorTierForSlug,
+  finalizeParseRun,
 } from "../../server/v1-routes";
 
-// All 36 phase IDs from the protocol (in protocol order).
-// Sourced from protocol/generated/protocol.phases.json — must match JSON at test time.
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+// All 36 phase IDs from protocol/generated/protocol.phases.json (test-time ground truth)
 const ALL_PHASE_IDS: string[] = [
   "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
   "phase_7", "phase_8", "phase_9", "phase_9b",
@@ -55,28 +85,55 @@ const ALL_PHASE_IDS: string[] = [
 
 const NON_PSYCH_PHASE_IDS = ALL_PHASE_IDS.filter((id) => !id.startsWith("psych_"));
 
-// ECPE enabled by default — use the more conservative estimate.
-const FEATURES_ECPE_ON: EnabledFeatures = { evidenceAlignmentEnabled: true };
-const FEATURES_ECPE_OFF: EnabledFeatures = { evidenceAlignmentEnabled: false };
+const WITH_ECPE: EnabledFeatures = { evidenceAlignmentEnabled: true };
+const NO_ECPE: EnabledFeatures = { evidenceAlignmentEnabled: false };
 
-// ─── 1–5: Budget invariant tests ─────────────────────────────────────────────
+// Minimal parse-run record for lifecycle tests
+function makeRun(overrides: Partial<{
+  id: number; status: string; orgId: number; creditsCost: string; tierId: number;
+}> = {}) {
+  return {
+    id: 42,
+    status: "running",
+    orgId: 1307,
+    creditsCost: "2.00",
+    tierId: 5,
+    ...overrides,
+  };
+}
+
+// ─── Mock lifecycle setup ─────────────────────────────────────────────────────
+
+beforeEach(() => {
+  mockPoolClient.query.mockResolvedValue({ rows: [] });
+  mockPool.connect.mockResolvedValue(mockPoolClient);
+  mockStorage.updateParseRun.mockResolvedValue(undefined);
+  mockStorage.addApiCredits.mockResolvedValue(undefined);
+  mockStorage.createApiBillingEvent.mockResolvedValue({ id: 99 });
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+// ─── 1-5: Budget invariant tests (pure math) ─────────────────────────────────
 
 describe("V1 budget invariants — focused tier", () => {
-  it("1. estimate.minimum fits within MEDIUM budget (18 calls) with ECPE on", () => {
+  it("1. focused estimate fits within MEDIUM budget (18) with ECPE on", () => {
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
-    const { minimum, breakdown } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
-    // Sanity-check the exact math: 7 + 1(synth) + 1(ecpe) + ceil(7*0.2)=2 = 11
+    const { minimum, breakdown } = estimateMinimumRequiredCalls(route, WITH_ECPE);
+    // 7+1+1+ceil(7×0.2)=2 = 11
     expect(breakdown.phases).toBe(7);
     expect(breakdown.synthesis).toBe(1);
     expect(breakdown.evidenceAlignment).toBe(1);
     expect(breakdown.retryReserve).toBe(2);
     expect(minimum).toBe(11);
+    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
   });
 
-  it("1b. estimate.minimum fits within MEDIUM budget (18 calls) with ECPE off", () => {
+  it("1b. focused estimate fits within MEDIUM budget (18) with ECPE off", () => {
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_OFF);
+    const { minimum } = estimateMinimumRequiredCalls(route, NO_ECPE);
     // 7+1+0+2 = 10
     expect(minimum).toBe(10);
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
@@ -84,60 +141,46 @@ describe("V1 budget invariants — focused tier", () => {
 });
 
 describe("V1 budget invariants — full_protocol tier", () => {
-  it("2. estimate.minimum fits within HIGH budget (36 calls) with ECPE on", () => {
+  it("2. full_protocol estimate fits within HIGH budget (36) with ECPE on", () => {
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const { minimum, breakdown } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
-    // Sanity-check: 26 + 1 + 1 + ceil(26*0.2)=6 = 34
+    const { minimum, breakdown } = estimateMinimumRequiredCalls(route, WITH_ECPE);
+    // 26+1+1+ceil(26×0.2)=6 = 34
     expect(breakdown.phases).toBe(26);
     expect(breakdown.synthesis).toBe(1);
     expect(breakdown.evidenceAlignment).toBe(1);
     expect(breakdown.retryReserve).toBe(6);
     expect(minimum).toBe(34);
+    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
   });
 
-  it("2b. estimate.minimum fits within HIGH budget (36 calls) with ECPE off", () => {
+  it("2b. full_protocol estimate fits within HIGH budget (36) with ECPE off", () => {
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_OFF);
+    const { minimum } = estimateMinimumRequiredCalls(route, NO_ECPE);
     // 26+1+0+6 = 33
     expect(minimum).toBe(33);
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
   });
 });
 
-describe("V1 budget invariant — no route minimum exceeds every tier ceiling", () => {
-  it("3. focused: minimum < lowest tier ceiling", () => {
-    const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    const lowestCeiling = Math.min(
-      TIER_BUDGETS.LOW.maxCalls,
-      TIER_BUDGETS.MEDIUM.maxCalls,
-      TIER_BUDGETS.HIGH.maxCalls,
-    );
-    // focused tier maps to MEDIUM so the correct ceiling is MEDIUM.maxCalls.
-    // But even against the lowest ceiling (LOW=8), the estimate (11) is above it.
-    // What matters is the RESOLVED budget (MEDIUM=18) covers the estimate (11).
-    const resolvedTier = getV1GovernorTierForSlug("focused")!;
-    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS[resolvedTier].maxCalls);
-  });
-
-  it("3b. full_protocol: minimum ≤ HIGH ceiling", () => {
-    const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    const resolvedTier = getV1GovernorTierForSlug("full_protocol")!;
-    expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS[resolvedTier].maxCalls);
-  });
-
-  it("3c. all 36 phases route (old broken config) has minimum > HIGH — confirms the defect that was fixed", () => {
-    // This test documents the defect: before the fix, all 36 phases were passed.
-    // 36+1+1+ceil(36*0.2)=8 = 46 > HIGH(36) — structural impossibility.
-    const { minimum } = estimateMinimumRequiredCalls(ALL_PHASE_IDS, FEATURES_ECPE_ON);
+describe("Budget-impossibility defect documentation", () => {
+  it("3. all-36-phases old config had minimum=46 > HIGH(36) — confirms defect that was fixed", () => {
+    const { minimum } = estimateMinimumRequiredCalls(ALL_PHASE_IDS, WITH_ECPE);
+    // 36+1+1+ceil(36×0.2)=8 = 46
     expect(minimum).toBe(46);
     expect(minimum).toBeGreaterThan(TIER_BUDGETS.HIGH.maxCalls);
-    // confirms full_protocol fix (non-psych route) now avoids this:
+    // The fix (full_protocol non-psych route) resolves this
     const fixedRoute = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const { minimum: fixedMinimum } = estimateMinimumRequiredCalls(fixedRoute, FEATURES_ECPE_ON);
-    expect(fixedMinimum).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
+    const { minimum: fixedMin } = estimateMinimumRequiredCalls(fixedRoute, WITH_ECPE);
+    expect(fixedMin).toBeLessThanOrEqual(TIER_BUDGETS.HIGH.maxCalls);
+  });
+
+  it("3b. resolved budget (MEDIUM for focused, HIGH for full_protocol) covers route estimate", () => {
+    for (const slug of ["focused", "full_protocol"] as const) {
+      const tier = getV1GovernorTierForSlug(slug)!;
+      const route = getV1PhaseRouteForSlug(slug, ALL_PHASE_IDS);
+      const { minimum } = estimateMinimumRequiredCalls(route, WITH_ECPE);
+      expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS[tier].maxCalls);
+    }
   });
 });
 
@@ -155,7 +198,7 @@ describe("V1 tier slug validation", () => {
   });
 });
 
-// ─── 6–10: Phase route correctness tests ─────────────────────────────────────
+// ─── 6-10: Phase route correctness ───────────────────────────────────────────
 
 describe("V1 phase route correctness", () => {
   it("6. focused route is exactly DECISION_CORE_PHASES (7 phases)", () => {
@@ -165,18 +208,16 @@ describe("V1 phase route correctness", () => {
     expect(route).toContain("phase_1");
     expect(route).toContain("phase_23");
     expect(route).toContain("phase_24");
-    // Must not contain non-decision phases
     expect(route).not.toContain("phase_7");
     expect(route).not.toContain("psych_1");
   });
 
-  it("7. full_protocol route excludes ALL psych_ phase IDs", () => {
+  it("7. full_protocol route excludes all psych_ phases", () => {
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const psychPhasesInRoute = route.filter((id) => id.startsWith("psych_"));
-    expect(psychPhasesInRoute).toHaveLength(0);
+    expect(route.filter((id) => id.startsWith("psych_"))).toHaveLength(0);
   });
 
-  it("8. full_protocol route includes all 26 non-psych protocol phases", () => {
+  it("8. full_protocol route includes all 26 non-psych phases", () => {
     const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
     expect(route).toHaveLength(NON_PSYCH_PHASE_IDS.length);
     expect(route).toHaveLength(26);
@@ -185,147 +226,203 @@ describe("V1 phase route correctness", () => {
     }
   });
 
-  it("9. both tier routes are non-empty regardless of advisory vs decision input", () => {
+  it("9. non-decision (advisory) input uses the same tier routes and budget (route is input-agnostic)", () => {
     // The v1 route is derived from the tier slug only — not from input content type.
-    // A non-decision (advisory) input gets the same bounded phase route.
+    // An advisory input gets the same bounded phase route as a decision input.
     for (const slug of ["focused", "full_protocol"] as const) {
       const route = getV1PhaseRouteForSlug(slug, ALL_PHASE_IDS);
-      expect(route.length).toBeGreaterThan(0);
+      const tier = getV1GovernorTierForSlug(slug)!;
+      const { minimum } = estimateMinimumRequiredCalls(route, WITH_ECPE);
+      expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS[tier].maxCalls);
     }
   });
 
-  it("10. bounded degradation — partial execution estimate still fits budget", () => {
-    // Even if only the first 3 phases of the focused route execute (partial execution
-    // due to hardlock or early termination), the governor budget is still valid.
-    // The estimate is for the FULL route — partial execution is always cheaper.
+  it("10. bounded degradation — 3-phase partial execution estimate fits within MEDIUM", () => {
+    // Even if only the first 3 phases of the focused route execute (hardlock,
+    // early termination), the governor budget still covers the full route estimate.
     const focusedRoute = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
     const partialRoute = focusedRoute.slice(0, 3);
-    const { minimum } = estimateMinimumRequiredCalls(partialRoute, FEATURES_ECPE_ON);
+    const { minimum } = estimateMinimumRequiredCalls(partialRoute, WITH_ECPE);
     // 3+1+1+1 = 6 ≤ MEDIUM(18)
     expect(minimum).toBeLessThanOrEqual(TIER_BUDGETS.MEDIUM.maxCalls);
   });
 });
 
-// ─── 11–16: governorTier mapping tests ───────────────────────────────────────
+// ─── 11-13: Governor tier mapping ────────────────────────────────────────────
 
 describe("V1 governor tier mapping", () => {
-  it("focused maps to MEDIUM", () => {
+  it("11. focused maps to MEDIUM, full_protocol maps to HIGH", () => {
     expect(getV1GovernorTierForSlug("focused")).toBe("MEDIUM");
-  });
-
-  it("full_protocol maps to HIGH", () => {
     expect(getV1GovernorTierForSlug("full_protocol")).toBe("HIGH");
   });
 
-  it("focused MEDIUM budget (18) ≥ focused route estimate (11)", () => {
+  it("12. full_protocol HIGH(36) - estimate(34) = 2 calls headroom", () => {
+    const tier = getV1GovernorTierForSlug("full_protocol")!;
+    const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
+    const { minimum } = estimateMinimumRequiredCalls(route, WITH_ECPE);
+    expect(TIER_BUDGETS[tier].maxCalls - minimum).toBe(2);
+  });
+
+  it("13. focused MEDIUM(18) - estimate(11) = 7 calls headroom", () => {
     const tier = getV1GovernorTierForSlug("focused")!;
     const route = getV1PhaseRouteForSlug("focused", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    expect(TIER_BUDGETS[tier].maxCalls).toBeGreaterThanOrEqual(minimum);
-  });
-
-  it("full_protocol HIGH budget (36) ≥ full_protocol route estimate (34)", () => {
-    const tier = getV1GovernorTierForSlug("full_protocol")!;
-    const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    expect(TIER_BUDGETS[tier].maxCalls).toBeGreaterThanOrEqual(minimum);
-  });
-
-  it("headroom for full_protocol is positive (budget - estimate > 0)", () => {
-    const tier = getV1GovernorTierForSlug("full_protocol")!;
-    const route = getV1PhaseRouteForSlug("full_protocol", ALL_PHASE_IDS);
-    const { minimum } = estimateMinimumRequiredCalls(route, FEATURES_ECPE_ON);
-    const headroom = TIER_BUDGETS[tier].maxCalls - minimum;
-    // HIGH(36) - estimate(34) = 2 calls headroom
-    expect(headroom).toBeGreaterThan(0);
-    expect(headroom).toBe(2);
+    const { minimum } = estimateMinimumRequiredCalls(route, WITH_ECPE);
+    expect(TIER_BUDGETS[tier].maxCalls - minimum).toBe(7);
   });
 });
 
-// ─── 17: Credit lifecycle structural tests ───────────────────────────────────
+// ─── 14-22: Credit lifecycle behavioral tests ─────────────────────────────────
 
-describe("Credit lifecycle structural invariants", () => {
-  it("11. budget-preflight failure path: finalized=true + failed session must NOT emit a billing event", () => {
-    // Structural invariant: when finalizedSession.status === "failed" or "withheld",
-    // the code path calls finalizeParseRun("failed", ...) which triggers the
-    // credit release branch (not the billing event branch).
-    //
-    // This is a logical invariant test — the credit release branch fires on
-    // status !== "succeeded". Verified structurally: the fix in dispatchParseRun
-    // gates on sessionTerminatedWithoutDeliverable before calling finalizeParseRun.
-    const terminalStatuses = ["failed", "withheld"] as const;
-    const pubStates = ["failed", "withheld"] as const;
-    for (const status of terminalStatuses) {
-      for (const pubState of pubStates) {
-        const sessionTerminatedWithoutDeliverable =
-          status === "failed" ||
-          status === "withheld" ||
-          pubState === "failed" ||
-          pubState === "withheld";
-        // All combinations of failed/withheld status/pubState should route to "failed" finalization.
-        expect(sessionTerminatedWithoutDeliverable).toBe(true);
-      }
-    }
-    // Advisory/certified sessions (no bundle but still completed) should NOT be caught.
-    const advisoryStatus = "completed_with_errors";
-    const advisoryPubState = "advisory";
-    const shouldNotTrigger =
-      advisoryStatus === "failed" ||
-      advisoryStatus === "withheld" ||
-      advisoryPubState === "failed" ||
-      advisoryPubState === "withheld";
-    expect(shouldNotTrigger).toBe(false);
+describe("finalizeParseRun — credit lifecycle behavioral tests", () => {
+  it("14. budget-preflight failure: 'failed' status triggers credits_ledger INSERT + monthly_credits_used UPDATE", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "2.00" }));
+
+    await finalizeParseRun(42, "failed");
+
+    // Pool transaction must fire
+    expect(mockPool.connect).toHaveBeenCalledOnce();
+    expect(mockPoolClient.query).toHaveBeenCalledWith("BEGIN");
+
+    // INSERT into credits_ledger with correct org/amount/type
+    const insertCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("INSERT INTO credits_ledger"),
+    );
+    expect(insertCall).toBeDefined();
+    expect(insertCall![1][0]).toBe(1307); // orgId
+    expect(insertCall![1][1]).toBe(2);    // amount parsed from "2.00"
+    expect(insertCall![1][2]).toBe("release");
+    expect(String(insertCall![1][3])).toContain("42"); // parseRunId in description
+
+    // UPDATE organizations with same amount
+    const updateCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("UPDATE organizations"),
+    );
+    expect(updateCall).toBeDefined();
+    expect(updateCall![1][0]).toBe(2);    // decrement amount = 2
+    expect(updateCall![1][1]).toBe(1307); // orgId
+
+    expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
+    expect(mockPoolClient.release).toHaveBeenCalledOnce();
+
+    // addApiCredits audit trail always fires in release branch
+    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+
+    // Billing event must NOT be emitted
+    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
   });
 
-  it("12. idempotency guard: terminal parse-run status prevents double-release", () => {
-    // The guard in finalizeParseRun checks: if run.status === "succeeded" |
-    // "failed" | "cancelled" → return early.
-    // A second call with any status is ignored once the run is terminal.
-    const terminalStatuses = ["succeeded", "failed", "cancelled"] as const;
-    for (const s of terminalStatuses) {
-      const isTerminal = s === "succeeded" || s === "failed" || s === "cancelled";
-      expect(isTerminal).toBe(true);
-    }
+  it("15. provider failure (no bundle): same 'failed' path — release fires, billing event suppressed", async () => {
+    // Simulates runResult.finalized===true but session.status==="failed" (budget-preflight crash)
+    // dispatchParseRun detects this and calls finalizeParseRun("failed", ...).
+    // finalizeParseRun must release credits and suppress billing.
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "6.00" }));
+
+    await finalizeParseRun(42, "failed", undefined, "Session terminated without deliverable");
+
+    expect(mockPool.connect).toHaveBeenCalledOnce();
+    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
+    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+    expect(mockPoolClient.query).toHaveBeenCalledWith("COMMIT");
   });
 
-  it("13. credit release amount is the full creditsCost (no partial release)", () => {
-    // The release always uses run.creditsCost — the same value reserved at creation.
-    // Focused tier = 2 credits, full_protocol = 6 credits.
-    const focusedCost = 2;
-    const fullProtocolCost = 6;
-    const combinedCost = focusedCost + fullProtocolCost;
-    // Org 1307 repair: two failed runs = 2 + 6 = 8 credits to compensate.
-    expect(combinedCost).toBe(8);
+  it("16. successful deliverable: 'succeeded' → billing event created, pool transaction not touched", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "2.00" }));
+
+    await finalizeParseRun(42, "succeeded", { answer: "yes" });
+
+    expect(mockStorage.createApiBillingEvent).toHaveBeenCalledWith({
+      parseRunId: 42,
+      orgId: 1307,
+      creditsCharged: "2.00",
+      tierId: 5,
+    });
+    expect(mockPool.connect).not.toHaveBeenCalled();
+    expect(mockStorage.addApiCredits).not.toHaveBeenCalled();
   });
 
-  it("14. monthly usage consistency: release decrements by exactly creditsCost", () => {
-    // The UPDATE in finalizeParseRun release branch:
-    // monthly_credits_used = GREATEST(0, monthly_credits_used - creditsCost)
-    // Verify the GREATEST guard prevents negative values.
-    const simulateRelease = (current: number, cost: number) =>
-      Math.max(0, current - cost);
-    expect(simulateRelease(8, 2)).toBe(6);
-    expect(simulateRelease(8, 6)).toBe(2);
-    expect(simulateRelease(6, 8)).toBe(0); // GREATEST guard
-    expect(simulateRelease(0, 2)).toBe(0); // already at floor
+  it("17. duplicate finalise call — terminal 'failed' status causes early return: zero side effects", async () => {
+    // Run is already terminal — second call must be a complete no-op.
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ status: "failed" }));
+
+    await finalizeParseRun(42, "failed");
+
+    expect(mockStorage.updateParseRun).not.toHaveBeenCalled();
+    expect(mockPool.connect).not.toHaveBeenCalled();
+    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
+    expect(mockStorage.addApiCredits).not.toHaveBeenCalled();
   });
 
-  it("15. release idempotency: second release call is blocked by run status guard", () => {
-    // After the first finalizeParseRun("failed",...), parse_run.status = "failed".
-    // A second call sees status === "failed" → returns early without re-running
-    // the credit release logic.
-    const runStatus = "failed";
-    const wouldEarlyReturn = runStatus === "succeeded" || runStatus === "failed" || runStatus === "cancelled";
-    expect(wouldEarlyReturn).toBe(true);
+  it("18. release idempotency — terminal 'succeeded' status blocks any second release attempt", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ status: "succeeded" }));
+
+    // Calling with "failed" on an already-succeeded run must also be a no-op.
+    await finalizeParseRun(42, "failed");
+
+    expect(mockStorage.updateParseRun).not.toHaveBeenCalled();
+    expect(mockPool.connect).not.toHaveBeenCalled();
+    expect(mockStorage.addApiCredits).not.toHaveBeenCalled();
   });
 
-  it("16. provider failure (finalized=false, hardlocked=true): credit release path fires", () => {
-    // In dispatchParseRun, when runResult.finalized === false, the code enters
-    // the explicit failure branch (lines 1396-1407 in new code) and calls
-    // finalizeParseRun("failed", ...) — which triggers credit release.
-    // Structural invariant: finalized=false ⟹ finalizeParseRun("failed",...).
-    const runResult = { finalized: false as boolean, hardlocked: true as boolean };
-    const wouldCallFailedFinalize = !runResult.finalized;
-    expect(wouldCallFailedFinalize).toBe(true);
+  it("19. monthly usage consistency — INSERT amount equals UPDATE decrement (creditsCost=6.00)", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ orgId: 999, creditsCost: "6.00" }));
+
+    await finalizeParseRun(42, "failed");
+
+    const insertCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("INSERT INTO credits_ledger"),
+    );
+    const updateCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("UPDATE organizations"),
+    );
+
+    expect(insertCall).toBeDefined();
+    expect(updateCall).toBeDefined();
+
+    // Both must use the same amount (parsed from "6.00")
+    expect(insertCall![1][1]).toBe(6);
+    expect(updateCall![1][0]).toBe(6);
+
+    // Both must use the correct orgId
+    expect(insertCall![1][0]).toBe(999);
+    expect(updateCall![1][1]).toBe(999);
+  });
+
+  it("20. zero-credit run: pool transaction skipped, addApiCredits still fires for audit trail", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "0" }));
+
+    await finalizeParseRun(42, "failed");
+
+    expect(mockPool.connect).not.toHaveBeenCalled();
+    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
+  });
+
+  it("21. transaction failure: ROLLBACK attempted, release() always called (finally), addApiCredits still fires", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "2.00" }));
+    mockPoolClient.query
+      .mockResolvedValueOnce({ rows: [] })        // BEGIN
+      .mockRejectedValueOnce(new Error("PG error")) // INSERT throws
+      .mockResolvedValueOnce({ rows: [] });        // ROLLBACK
+
+    await finalizeParseRun(42, "failed");
+
+    expect(mockPoolClient.query).toHaveBeenCalledWith("ROLLBACK");
+    expect(mockPoolClient.release).toHaveBeenCalledOnce(); // always in finally
+    // addApiCredits fires even after transaction failure (audit continuity)
+    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+  });
+
+  it("22. 'cancelled' status also triggers credit release path (not billing event)", async () => {
+    mockStorage.getParseRun.mockResolvedValueOnce(makeRun({ creditsCost: "6.00" }));
+
+    await finalizeParseRun(42, "cancelled");
+
+    expect(mockPool.connect).toHaveBeenCalledOnce();
+    expect(mockStorage.createApiBillingEvent).not.toHaveBeenCalled();
+    expect(mockStorage.addApiCredits).toHaveBeenCalledOnce();
+    const updateCall = mockPoolClient.query.mock.calls.find(
+      (call: any[]) => typeof call[0] === "string" && (call[0] as string).includes("UPDATE organizations"),
+    );
+    expect(updateCall).toBeDefined();
   });
 });

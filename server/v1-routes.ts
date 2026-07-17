@@ -1454,7 +1454,8 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
   }
 }
 
-async function finalizeParseRun(
+/** @internal exported for unit testing */
+export async function finalizeParseRun(
   parseRunId: number,
   status: "succeeded" | "failed" | "cancelled",
   result?: any,
