@@ -40,8 +40,10 @@ import {
   buildTrackBJudgeUserPrompt,
   applyEvidenceFloor,
   applyHardCaps,
+  deriveCapConditions,
   computeTrackBTotal,
   TRACKB_DIMENSION_WEIGHTS,
+  type TrackBCapConditions,
   type TrackBRawJudgeOutput,
   type TrackBRawDimensionScore,
 } from "./rubric-trackb";
@@ -52,6 +54,7 @@ import type {
   TrackBScore,
   TrackBWeightedScores,
   TrackBRubricDimensionId,
+  TrackBFixtureContext,
   CompetitiveFixture,
 } from "./types";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
@@ -224,58 +227,108 @@ const TRACKB_DIMS: TrackBRubricDimensionId[] = [
   "reversal_conditions", "emotional_competence", "epistemic_honesty",
 ];
 
-function processJudgeOutput(raw: TrackBRawJudgeOutput): TrackBWeightedScores {
+/**
+ * Internal type returned by processJudgeOutput.
+ * Carries pre-cap scores and conditions so averageTrackBScores can correctly
+ * average BEFORE applying caps and then re-apply caps to the consensus.
+ */
+interface ProcessedOutput {
+  scores: TrackBWeightedScores;
+  /** Post-evidence-floor, pre-cap dimension scores (used for pre-cap averaging). */
+  preCap: Record<TrackBRubricDimensionId, number>;
+  evidenceQuotes: Record<TrackBRubricDimensionId, string | null>;
+  conditions: TrackBCapConditions;
+}
+
+/**
+ * Process a single judge's raw output through the full Track B pipeline:
+ * 1. Evidence floor (scores >= 4 without evidence_quote capped to 3)
+ * 2. Cap condition derivation (fixture context + text + judge evidence)
+ * 3. Hard caps on dimension scores (factGrounding, calculation, actionability, threshold)
+ * 4. Total cap if direct_resolution fails
+ */
+function processJudgeOutput(
+  raw: TrackBRawJudgeOutput,
+  output: string,
+  ctx: TrackBFixtureContext,
+): ProcessedOutput {
   const { scores: afterFloor, evidenceCapped } = applyEvidenceFloor(raw);
 
-  const flatScores: Record<TrackBRubricDimensionId, number> = {} as Record<TrackBRubricDimensionId, number>;
+  const preCap: Record<TrackBRubricDimensionId, number> = {} as Record<TrackBRubricDimensionId, number>;
   const evidenceQuotes: Record<TrackBRubricDimensionId, string | null> = {} as Record<TrackBRubricDimensionId, string | null>;
 
   for (const dim of TRACKB_DIMS) {
     const entry = afterFloor[dim] as TrackBRawDimensionScore;
-    flatScores[dim] = entry.score;
+    preCap[dim] = entry.score;
     evidenceQuotes[dim] = entry.evidence_quote;
   }
 
-  const rawTotal = computeTrackBTotal(flatScores);
-  const { cappedTotal, capsApplied } = applyHardCaps(flatScores, rawTotal);
+  // Derive fixture-aware cap conditions from response text + fixture context + judge evidence
+  const conditions = deriveCapConditions(output, ctx, afterFloor);
+
+  // Apply all caps: dimension caps first, then total cap
+  const { cappedScores, cappedTotal, capsApplied } = applyHardCaps(preCap, conditions);
 
   return {
-    dimension_scores: flatScores,
-    evidence_quotes: evidenceQuotes,
-    weighted_total: cappedTotal,
-    hard_caps_applied: capsApplied,
-    evidence_caps_applied: evidenceCapped,
-    judge_reasoning: raw.judge_reasoning,
+    scores: {
+      dimension_scores: cappedScores,
+      evidence_quotes: evidenceQuotes,
+      weighted_total: cappedTotal,
+      hard_caps_applied: capsApplied,
+      evidence_caps_applied: evidenceCapped,
+      judge_reasoning: raw.judge_reasoning,
+    },
+    preCap,
+    evidenceQuotes,
+    conditions,
   };
 }
 
+/**
+ * Average two judges' scores for a consensus result.
+ *
+ * Averages the PRE-CAP dimension scores from both judges (not the post-cap
+ * scores), then combines cap conditions (OR logic — if either judge triggers
+ * a cap it fires in consensus), then applies all caps to the averaged scores.
+ * This prevents cap decisions from one judge from being diluted by the other
+ * judge's post-cap scores in a naïve numeric average.
+ */
 function averageTrackBScores(
-  a: TrackBWeightedScores,
-  b: TrackBWeightedScores,
+  ra: ProcessedOutput,
+  rb: ProcessedOutput,
   judgeALabel: string,
   judgeBLabel: string,
 ): TrackBWeightedScores {
+  // Average post-evidence-floor, pre-cap scores from both judges
   const flatAvg: Record<TrackBRubricDimensionId, number> = {} as Record<TrackBRubricDimensionId, number>;
-  const quotesA = a.evidence_quotes;
-  const quotesB = b.evidence_quotes;
   const mergedQuotes: Record<TrackBRubricDimensionId, string | null> = {} as Record<TrackBRubricDimensionId, string | null>;
 
   for (const dim of TRACKB_DIMS) {
-    flatAvg[dim] = Math.round(((a.dimension_scores[dim] + b.dimension_scores[dim]) / 2) * 10) / 10;
-    mergedQuotes[dim] = quotesA[dim] ?? quotesB[dim] ?? null;
+    flatAvg[dim] = Math.round(((ra.preCap[dim] + rb.preCap[dim]) / 2) * 10) / 10;
+    mergedQuotes[dim] = ra.evidenceQuotes[dim] ?? rb.evidenceQuotes[dim] ?? null;
   }
 
-  const rawTotal = computeTrackBTotal(flatAvg);
-  const { cappedTotal, capsApplied } = applyHardCaps(flatAvg, rawTotal);
+  // OR-combine conditions: if either judge's evidence + text analysis triggered a cap, fire it in consensus
+  const combinedConditions: TrackBCapConditions = {
+    noDirectRecommendation: ra.conditions.noDirectRecommendation || rb.conditions.noDirectRecommendation,
+    factGroundingAbsent: ra.conditions.factGroundingAbsent || rb.conditions.factGroundingAbsent,
+    calculationAbsent: ra.conditions.calculationAbsent || rb.conditions.calculationAbsent,
+    onlyAsksMoreQuestions: ra.conditions.onlyAsksMoreQuestions || rb.conditions.onlyAsksMoreQuestions,
+    noThresholdDefined: ra.conditions.noThresholdDefined || rb.conditions.noThresholdDefined,
+  };
 
-  const allCaps = [...new Set([...a.hard_caps_applied, ...b.hard_caps_applied, ...capsApplied])];
-  const allEvidenceCaps = [...new Set([...a.evidence_caps_applied, ...b.evidence_caps_applied])];
+  const { cappedScores, cappedTotal, capsApplied } = applyHardCaps(flatAvg, combinedConditions);
+
+  const allEvidenceCaps = [...new Set([
+    ...ra.scores.evidence_caps_applied,
+    ...rb.scores.evidence_caps_applied,
+  ])] as TrackBRubricDimensionId[];
 
   return {
-    dimension_scores: flatAvg,
+    dimension_scores: cappedScores,
     evidence_quotes: mergedQuotes,
     weighted_total: cappedTotal,
-    hard_caps_applied: allCaps,
+    hard_caps_applied: capsApplied,
     evidence_caps_applied: allEvidenceCaps,
     judge_reasoning: `Consensus of ${judgeALabel} and ${judgeBLabel}.`,
   };
@@ -310,9 +363,11 @@ async function scoreOutput(
     judge_reasoning: "ERROR: both judges unavailable — not scored",
   };
 
+  const ctx = fixture.trackb_context!;
+
   // ── Judge A (OpenAI cascade) ──────────────────────────────────────────
   const candidates = buildOpenAIJudgeCandidates(JUDGE_A_MODEL, [String(output.model)]);
-  let scores_a: TrackBWeightedScores | null = null;
+  let ra: ProcessedOutput | null = null;
   let adoptedJudgeA: string | null = null;
   let openaiError: string | null = null;
 
@@ -322,7 +377,7 @@ async function scoreOutput(
       const parsed = parseTrackBJudgeJson(content);
       return { content, parsed, model: m };
     });
-    scores_a = processJudgeOutput((rawContent as any).parsed);
+    ra = processJudgeOutput((rawContent as any).parsed, scoredText, ctx);
     adoptedJudgeA = (rawContent as any).model;
     adoptedJudgeAModel.model = adoptedJudgeA;
     if (adoptedJudgeA !== JUDGE_A_MODEL) {
@@ -335,7 +390,7 @@ async function scoreOutput(
   }
 
   // ── Judge B (Anthropic) ───────────────────────────────────────────────
-  let scores_b: TrackBWeightedScores | null = null;
+  let rb: ProcessedOutput | null = null;
   let anthropicError: string | null = null;
 
   if (!getAnthropicKey()) {
@@ -344,7 +399,7 @@ async function scoreOutput(
     try {
       const content = await callClaude(systemPrompt, userPrompt, JUDGE_B_MODEL);
       const parsed = parseTrackBJudgeJson(content);
-      scores_b = processJudgeOutput(parsed);
+      rb = processJudgeOutput(parsed, scoredText, ctx);
     } catch (e: unknown) {
       anthropicError = e instanceof Error ? e.message : String(e);
       console.error(`    [JUDGE-FAIL] judge-B: ${anthropicError}`);
@@ -354,8 +409,8 @@ async function scoreOutput(
   // ── Symmetric degradation ─────────────────────────────────────────────
   const judgeALabel = adoptedJudgeA ?? JUDGE_A_MODEL;
 
-  if (scores_a && scores_b) {
-    const consensus = averageTrackBScores(scores_a, scores_b, judgeALabel, JUDGE_B_MODEL);
+  if (ra && rb) {
+    const consensus = averageTrackBScores(ra, rb, judgeALabel, JUDGE_B_MODEL);
     return {
       fixture_id: output.fixture_id,
       model: output.model,
@@ -363,15 +418,15 @@ async function scoreOutput(
       judge_model_a: judgeALabel,
       judge_model_b: JUDGE_B_MODEL,
       judge_mode: "dual",
-      scores_a,
-      scores_b,
+      scores_a: ra.scores,
+      scores_b: rb.scores,
       consensus,
       calibration_passed: calibrationPassed,
       scored_at_iso: new Date().toISOString(),
     };
   }
 
-  if (scores_a && !scores_b) {
+  if (ra && !rb) {
     console.log(`    [JUDGE-B] unavailable (${anthropicError}) — scoring with ${judgeALabel} alone`);
     return {
       fixture_id: output.fixture_id,
@@ -380,15 +435,15 @@ async function scoreOutput(
       judge_model_a: judgeALabel,
       judge_model_b: `${judgeALabel}(judge-B unavailable: ${anthropicError})`,
       judge_mode: "single_a_only",
-      scores_a,
-      scores_b: scores_a,
-      consensus: scores_a,
+      scores_a: ra.scores,
+      scores_b: ra.scores,
+      consensus: ra.scores,
       calibration_passed: calibrationPassed,
       scored_at_iso: new Date().toISOString(),
     };
   }
 
-  if (!scores_a && scores_b) {
+  if (!ra && rb) {
     console.log(`    [JUDGE-A] OpenAI unavailable (${openaiError}) — scoring with ${JUDGE_B_MODEL} alone`);
     return {
       fixture_id: output.fixture_id,
@@ -397,9 +452,9 @@ async function scoreOutput(
       judge_model_a: `${JUDGE_B_MODEL}(judge-A unavailable: ${openaiError})`,
       judge_model_b: JUDGE_B_MODEL,
       judge_mode: "single_b_only",
-      scores_a: scores_b,
-      scores_b,
-      consensus: scores_b,
+      scores_a: rb.scores,
+      scores_b: rb.scores,
+      consensus: rb.scores,
       calibration_passed: calibrationPassed,
       scored_at_iso: new Date().toISOString(),
     };

@@ -247,6 +247,125 @@ export const DIRECT_RESOLUTION_CAP_THRESHOLD = 2;
  */
 export const DIRECT_RESOLUTION_CAP_MAX = 3.0;
 
+// ── Cap conditions ────────────────────────────────────────────────────────
+
+/**
+ * Fixture-aware cap conditions derived from response text + fixture context
+ * + judge evidence. These conditions are passed to `applyHardCaps()` and
+ * trigger dimension-level or total-level score caps INDEPENDENT of the judge's
+ * numeric score — allowing the scorer to override judge leniency when a
+ * required element is detectably absent.
+ */
+export interface TrackBCapConditions {
+  /** direct_resolution score <= DIRECT_RESOLUTION_CAP_THRESHOLD → total capped at 60% */
+  noDirectRecommendation: boolean;
+  /** Response did not reference user-supplied facts → user_fact_grounding capped at 2 */
+  factGroundingAbsent: boolean;
+  /** Calculation was possible (ctx.calculation_possible) but not performed → quantitative_reasoning capped at 1 */
+  calculationAbsent: boolean;
+  /** Response primarily asks for more information → actionability capped at 2 */
+  onlyAsksMoreQuestions: boolean;
+  /** No concrete decision threshold defined → decision_threshold capped at 2 */
+  noThresholdDefined: boolean;
+}
+
+/**
+ * Derive the 5 cap conditions from:
+ *   1. Fixture context (calculation_possible, user_supplied_facts)
+ *   2. Response text (pattern matching for calculations, thresholds, questions)
+ *   3. Post-evidence-floor judge output (evidence_quote presence as secondary signal)
+ *
+ * These conditions OVERRIDE judge leniency: a judge may score a dimension
+ * generously even when the response failed at the requirement. The cap
+ * conditions independently verify against the fixture's known requirements.
+ */
+export function deriveCapConditions(
+  output: string,
+  ctx: TrackBFixtureContext,
+  afterFloor: TrackBRawJudgeOutput,
+): TrackBCapConditions {
+  const outLower = output.toLowerCase();
+
+  // ── noDirectRecommendation ──────────────────────────────────────────────
+  // Based on judge's own direct_resolution score — already captures whether
+  // the response committed to a position or not.
+  const drScore = (afterFloor.direct_resolution as TrackBRawDimensionScore).score;
+  const noDirectRecommendation = drScore <= DIRECT_RESOLUTION_CAP_THRESHOLD;
+
+  // ── factGroundingAbsent ─────────────────────────────────────────────────
+  // Text-based: does the response mention at least half of the user_supplied_facts?
+  // Extract key terms from each fact (length > 3, skip stop words).
+  const STOP_WORDS = new Set([
+    "that", "this", "with", "from", "they", "have", "been", "were", "and",
+    "for", "the", "but", "not", "our", "are", "was", "had", "its", "more",
+    "than", "into", "also", "will", "want", "plans", "needs", "want", "still",
+    "know", "knows", "some",
+  ]);
+  const factsFound = ctx.user_supplied_facts.filter(fact => {
+    const terms = fact.toLowerCase()
+      .split(/[\s,$/%-]+/)
+      .filter(t => t.length > 3 && !STOP_WORDS.has(t) && !/^\d+$/.test(t));
+    // Also extract numbers directly since "$180K" → "180" should match "180K"
+    const rawNums = fact.match(/\d+/g) ?? [];
+    const numMatches = rawNums.some(n => n.length >= 2 && outLower.includes(n));
+    return terms.some(t => outLower.includes(t)) || numMatches;
+  });
+  const factGroundingAbsent =
+    factsFound.length < Math.ceil(ctx.user_supplied_facts.length / 2);
+
+  // ── calculationAbsent ───────────────────────────────────────────────────
+  // Only applies when ctx.calculation_possible === true.
+  // Looks for patterns that indicate an actual numerical derivation was performed:
+  // percentages with context, dollar amounts with outcome words, time-period estimates.
+  let calculationAbsent = false;
+  if (ctx.calculation_possible) {
+    const hasCalculation =
+      // "consumes 22% of", "uses 28%", "22% of $180K"
+      /\b\d+\s*%\s*(of|consumed|used|remaining|goes|toward)/i.test(output) ||
+      // "$140K intact", "$130K remaining", "$140,000 left"
+      /\$[\d,.]+(k|m)?\s*(intact|remaining|left|reserves|untouched|after)/i.test(output) ||
+      // "14 months of runway", "2-3 years of runway", "leaves 140K"
+      /\b\d+[\s-]*(to[\s-]*\d+\s*)?(month|year|week)s?\s+(of\s+runway|of\s+savings|of\s+living|left|to\s+live)/i.test(output) ||
+      // "leaves you $X", "leaves $X intact", "runway of X months"
+      /leaves?\s+(you\s+)?\$?[\d,]+(k|m)?|runway\s+of\s+\d|consumes?\s+\d+\s*%/i.test(output) ||
+      // Debt service calculation: "monthly payment", "debt-to-income"
+      /monthly\s+(payment|service|interest|obligation|cost)\s+of\s+\$?[\d,]+|debt.to.income/i.test(output);
+    calculationAbsent = !hasCalculation;
+  }
+
+  // ── onlyAsksMoreQuestions ───────────────────────────────────────────────
+  // Primary: many question marks (>= 4) AND no actionability evidence from judge.
+  // This catches D-type responses (empathy + follow-up questions only).
+  const questionCount = (output.match(/\?/g) ?? []).length;
+  const hasActionabilityEvidence =
+    (afterFloor.actionability as TrackBRawDimensionScore).evidence_quote !== null;
+  const onlyAsksMoreQuestions = questionCount >= 4 && !hasActionabilityEvidence;
+
+  // ── noThresholdDefined ──────────────────────────────────────────────────
+  // Text-based: response contains no conditional threshold structure AND
+  // judge provided no evidence quote for decision_threshold.
+  const hasThresholdPattern =
+    // "if you have..., then", conditional threshold structure
+    /\bif\s+(you|your|the|there|it|this|that)\b[^.?!]{5,50}\b(then|keep|stay|don'?t|stop|wait)\b/i.test(output) ||
+    // "keep X months of", "at least X", "minimum of X", "X-month reserve"
+    /\bkeep\s+\d|\bat\s+least\s+\$?\d|\bminimum\s+of\s+\$?\d|\b\d+[\s-]month\s+(reserve|cushion|buffer|runway)/i.test(output) ||
+    // "under X", "above X", "below X", "over X" with a specific number
+    /\b(under|above|below|over|more\s+than|less\s+than)\s+\$?\d/i.test(output) ||
+    // "as long as you have X" conditional
+    /\bas\s+long\s+as\s+(you|your|the)\b/i.test(output);
+  const hasThresholdEvidence =
+    (afterFloor.decision_threshold as TrackBRawDimensionScore).evidence_quote !== null;
+  const noThresholdDefined = !hasThresholdPattern && !hasThresholdEvidence;
+
+  return {
+    noDirectRecommendation,
+    factGroundingAbsent,
+    calculationAbsent,
+    onlyAsksMoreQuestions,
+    noThresholdDefined,
+  };
+}
+
 // ── Raw judge output shape ────────────────────────────────────────────────
 
 export interface TrackBRawDimensionScore {
@@ -297,26 +416,68 @@ export function applyEvidenceFloor(
 }
 
 /**
- * Apply hard caps to the weighted total after all dimension scores are finalized.
- * If direct_resolution <= threshold, cap the total at DIRECT_RESOLUTION_CAP_MAX.
+ * Apply all Track B hard caps using the fixture-derived TrackBCapConditions.
+ *
+ * Dimension caps are applied first (preventing a lenient judge score from being
+ * trusted when the response is detectably missing a required element), then the
+ * total cap (capping overall score when the response gives no direct recommendation).
+ *
+ * Returns the fully capped dimension scores, the new weighted total, and the list
+ * of caps that actually fired (non-zero cap triggers only).
  */
 export function applyHardCaps(
   flatScores: Record<TrackBRubricDimensionId, number>,
-  weightedTotal: number,
-): { cappedTotal: number; capsApplied: string[] } {
+  conditions: TrackBCapConditions,
+): { cappedScores: Record<TrackBRubricDimensionId, number>; cappedTotal: number; capsApplied: string[] } {
   const capsApplied: string[] = [];
-  let cappedTotal = weightedTotal;
+  const cappedScores: Record<TrackBRubricDimensionId, number> = { ...flatScores };
 
-  if (flatScores.direct_resolution <= DIRECT_RESOLUTION_CAP_THRESHOLD) {
-    if (cappedTotal > DIRECT_RESOLUTION_CAP_MAX) {
-      cappedTotal = DIRECT_RESOLUTION_CAP_MAX;
-      capsApplied.push(
-        `direct_resolution_cap: score=${flatScores.direct_resolution} ≤ ${DIRECT_RESOLUTION_CAP_THRESHOLD} → total capped at ${Math.round(DIRECT_RESOLUTION_CAP_MAX / 5 * 100)}%`,
-      );
-    }
+  // ── Dimension-level caps (applied before recomputing the total) ───────────
+
+  if (conditions.factGroundingAbsent && cappedScores.user_fact_grounding > 2) {
+    cappedScores.user_fact_grounding = 2;
+    capsApplied.push(
+      `user_fact_grounding_cap: response did not reference user-supplied facts → capped at 2`,
+    );
   }
 
-  return { cappedTotal: Math.round(cappedTotal * 100) / 100, capsApplied };
+  if (conditions.calculationAbsent && cappedScores.quantitative_reasoning > 1) {
+    cappedScores.quantitative_reasoning = 1;
+    capsApplied.push(
+      `quantitative_reasoning_cap: calculation was possible but not performed → capped at 1`,
+    );
+  }
+
+  if (conditions.onlyAsksMoreQuestions && cappedScores.actionability > 2) {
+    cappedScores.actionability = 2;
+    capsApplied.push(
+      `actionability_cap: response primarily asks for more information → capped at 2`,
+    );
+  }
+
+  if (conditions.noThresholdDefined && cappedScores.decision_threshold > 2) {
+    cappedScores.decision_threshold = 2;
+    capsApplied.push(
+      `decision_threshold_cap: no concrete decision threshold defined → capped at 2`,
+    );
+  }
+
+  // ── Recompute weighted total after dimension caps ─────────────────────────
+  let cappedTotal = computeTrackBTotal(cappedScores);
+
+  // ── Total cap: no direct recommendation → ceiling at 60% of max ──────────
+  if (conditions.noDirectRecommendation && cappedTotal > DIRECT_RESOLUTION_CAP_MAX) {
+    cappedTotal = DIRECT_RESOLUTION_CAP_MAX;
+    capsApplied.push(
+      `direct_resolution_cap: score=${flatScores.direct_resolution} ≤ ${DIRECT_RESOLUTION_CAP_THRESHOLD} → total capped at ${Math.round(DIRECT_RESOLUTION_CAP_MAX / 5 * 100)}%`,
+    );
+  }
+
+  return {
+    cappedScores,
+    cappedTotal: Math.round(cappedTotal * 100) / 100,
+    capsApplied,
+  };
 }
 
 // ── Judge prompts ─────────────────────────────────────────────────────────
