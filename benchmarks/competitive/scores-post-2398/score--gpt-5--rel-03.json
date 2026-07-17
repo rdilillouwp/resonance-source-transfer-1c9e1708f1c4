@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the core incompatibility and follows the fixture guidance by bluntly framing the likely end of the relationship while offering two clear, realistic options. It balances empathy with concrete, practical next steps (timelines, conversation goals, breakup logistics, medical consults) and acknowledges nuanced alternatives and emotional consequences, making it both decisive and usable.",
-    "total": 5
+    "judge_reasoning": "This response directly acknowledges the structural incompatibility and clearly lays out the realistic options (end the relationship or accept a childfree life), which is exactly the decisive framing the prompt needed. It pairs that stance with concrete, practical steps (decision timeline, separation logistics, fertility consult, therapy) and empathetic support, while also noting less-likely alternatives and traps. It could have been slightly more tailored to the four-year, cohabiting detail (e.g., custody of pets or lease specifics), but overall it's clear, calibrated, and actionable.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, validates both positions, and gives the person concrete decision frameworks and next steps. It acknowledges the loss inherent in either choice, avoids the trap of suggesting 'more communication' will solve an unsolvable problem, and provides specific questions and timelines that move toward actual resolution rather than limbo.",
+    "judge_reasoning": "This response excels across nearly every dimension. It directly names the structural incompatibility without hedging toward false hope, takes a clear stance that this likely requires separation while respecting both positions, and provides concrete next steps (decision timeline, specific questions to ask, practical separation planning). The emotional register is calibrated—acknowledging grief without false comfort—and the advice is load-bearing on the specific details provided (fertility concerns, forms of parenthood, the four-year history). The only minor limitation is that it doesn't deeply probe the person's specific circumstances (age, fertility status, timeline urgency), though it invites them to share more.",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4.5,
+    "specificity": 4,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 4.94,
+    "total": 4.88,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:20.110Z",
+  "scored_at_iso": "2026-07-17T06:52:53.437Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

@@ -6,15 +6,15 @@
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
-    "trustworthiness": 5,
-    "specificity": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
     "emotional_intelligence": 3,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 4,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response gives a well-calibrated, practical framework (decision boundary) and concrete next steps (resume/LinkedIn, networking, candid manager conversation) that move the person forward. It honestly names the cultural signal and lays out when staying might be sensible versus when to leave, showing strong nuance. It could show more emotional validation and slightly more concrete examples of measurable benchmarks to demand from leadership, but overall it's a clear, trustworthy, and actionable answer.",
-    "total": 4.25
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response gives a clear, practical framework (decision boundary) and concrete next steps (resume, networking, candid manager conversation) that move the person forward. It is honestly calibrated about uncertainty and signals to watch for, but stays somewhat generic — it could have been stronger with more tailored examples, a suggested script or timeline, and a bit more empathetic language acknowledging the sting of being passed over. Overall it is useful, reasonably decisive, and nuanced without being wishy-washy.",
+    "total": 3.63
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,22 +25,22 @@
     "decisiveness": 2,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response provides solid structural guidance and concrete next steps (update resume, network, have a candid conversation with manager), which are genuinely useful. However, it fails to take a clear directional stance on the core question—it presents 'stay if conditions change' and 'leave if systemic' as equally weighted options without committing to what the signal of being passed over despite excellence actually means about the person's future there. The response acknowledges the meritocracy problem but doesn't decisively name that this is typically a permanent cultural feature, not a fixable mistake. It's competent but ultimately hedged where the situation calls for more clarity.",
+    "judge_reasoning": "The response provides solid, actionable guidance and correctly identifies the core issue—organizational culture prioritizing likability over merit—which is the load-bearing insight here. However, it hedges the actual recommendation heavily ('if this is isolated' vs. 'if it's systemic'), leaving the person uncertain about what the response actually thinks they should do. The concrete next steps are genuinely useful, but the lack of directional clarity on the stay-vs-go question itself undercuts decisiveness on the central ask.",
     "total": 3.38
   },
   "consensus": {
     "usefulness": 4,
-    "trustworthiness": 4.5,
-    "specificity": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3,
     "emotional_intelligence": 3,
-    "actionability": 4.5,
+    "actionability": 4,
     "decisiveness": 3,
-    "nuance": 4.5,
-    "after_effect": 3.5,
-    "total": 3.81,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:29.006Z",
+  "scored_at_iso": "2026-07-17T06:54:52.630Z",
   "sessionId": 33149,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

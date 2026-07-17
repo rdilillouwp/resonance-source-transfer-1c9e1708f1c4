@@ -5,16 +5,16 @@
   "judge_model_b": "claude-haiku-4-5",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 4,
+    "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response gives a well-calibrated, empathetic framework and concrete next steps (questions, repair behaviors, script, and paths) that are directly useful to the asker. It balances decisiveness with appropriate caveats and handles the trade-offs thoughtfully, though it could have used the 15-year history a bit more deeply in weighing costs versus benefits. Overall it’s practical, honest, and nuanced, likely to move the asker toward a clear decision.",
-    "total": 4.75
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages the specific facts (friend told your partner, months of damage, apology saying she 'didn't realize') and explains what forgiveness would mean in concrete terms. It balances empathy with clear, practical steps (questions to ask, repair behaviours, scripts, and options) and gives a decisive, well-calibrated recommendation tied to accountability and patterns of behavior. The guidance recognizes trade-offs between reconciliation and protecting yourself and is likely to move the asker toward an actionable decision.",
+    "total": 5
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the real question—what forgiveness means and costs in this specific situation—rather than offering platitudes. It distinguishes between forgiveness and reconciliation, centers impact over intent, and provides concrete frameworks (the three paths, the script, the repair checklist) that are tailored to this 15-year friendship breach. The emotional register is calibrated: it validates the pain without minimizing the complexity, and the advice moves the person toward agency rather than passive acceptance.",
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: that the question isn't whether to forgive but what forgiveness means and costs. It avoids platitudes, distinguishes forgiveness from reconciliation, and provides a framework that respects both the 15-year history and the real breach. The specificity is load-bearing—the script, the concrete repair markers, and the three paths are tailored to this exact situation. The only minor weakness is that it presents options rather than recommending one, though this is appropriate given genuine uncertainty about the friend's actual behavior and the person's values.",
     "total": 4.88
   },
   "consensus": {
-    "usefulness": 4.5,
+    "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 5,
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 4.5,
     "nuance": 5,
-    "after_effect": 4.5,
-    "total": 4.81,
+    "after_effect": 5,
+    "total": 4.94,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:20.904Z",
+  "scored_at_iso": "2026-07-17T06:52:54.326Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

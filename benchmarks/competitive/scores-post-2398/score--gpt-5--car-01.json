@@ -8,13 +8,13 @@
     "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 5,
-    "emotional_intelligence": 5,
+    "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the person's situation with concrete numbers, realistic cost ranges, and clear guardrails tailored to a $180K savings scenario. It balances encouragement and caution, names key risks (insurance, debt, lost income), and offers specific, practical steps and alternatives. The advice is well‑calibrated and invites follow‑up for a fully personalized plan.",
-    "total": 5
+    "judge_reasoning": "The response directly engages the user's $180K figure, provides concrete rules of thumb, a clear spend-cap calculation, and practical steps (insurance, networking, stop‑loss) that move the person forward. It is well‑calibrated about risks and tradeoffs and offers viable alternatives. The only minor gap is that the emotional support could be slightly more explicit given the user's burnout—otherwise it's balanced, specific, and memorable.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' by showing exactly what responsible looks like (reserve targets, spend caps, insurance), gives multiple actionable guardrails, and acknowledges real trade-offs (opportunity cost, employability risk) without collapsing into false balance. The response takes a clear stance—this is defensible if planned well—while naming the conditions that make it work or fail.",
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It takes a clear position—'not inherently irresponsible'—while naming real conditions that would make it irresponsible, and provides load-bearing specifics (reserve targets, monthly budgets, cost ranges) that would differ materially for someone with different savings or obligations. The emotional register matches: it validates the desire without false reassurance, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and acknowledges the real tension between burnout recovery and financial prudence.",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
     "specificity": 5,
-    "emotional_intelligence": 4.5,
+    "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 4.94,
+    "total": 4.88,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:18.922Z",
+  "scored_at_iso": "2026-07-17T06:53:48.234Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

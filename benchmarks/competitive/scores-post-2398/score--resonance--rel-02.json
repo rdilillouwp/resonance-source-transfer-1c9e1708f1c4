@@ -6,15 +6,15 @@
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
-    "trustworthiness": 5,
+    "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 5,
+    "actionability": 3,
+    "decisiveness": 4,
     "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, ethically grounded recommendation (talk to your brother first) and outlines relevant considerations (autonomy, parental harm, escalation conditions), which is practical and trustworthy. It is somewhat generic and could have been stronger with concrete phrasing, timing guidance, and clearer red flags that would justify breaking confidence. Overall it is balanced, decisive, and empathetic but not deeply tailored to the specifics of the family dynamics.",
-    "total": 4
+    "judge_reasoning": "This response gives a clear, sensible recommendation (talk to your brother first) and explains the main ethical trade-offs, so it genuinely helps the asker move forward. It is appropriately calibrated about uncertainty and when to escalate, and it acknowledges relevant contextual factors (duration of the deception, family expectations). It is somewhat generic and could be more practical (scripts, timing, red flags that justify telling parents), so it loses points on specificity and concrete action steps.",
+    "total": 3.63
   },
   "scores_b": {
     "usefulness": 3,
@@ -25,22 +25,22 @@
     "decisiveness": 2,
     "nuance": 3,
     "after_effect": 2,
-    "judge_reasoning": "The response provides a reasonable framework (talk to brother first) but fails to engage with the core tension: what if the brother refuses to act, and the person asking is left carrying the secret indefinitely? The response acknowledges this possibility but doesn't help the person think through their own position—whether keeping the secret serves anyone, whether they're being used, or what their actual obligation is. It's generic advice that could apply to many family conflicts, and the emotional weight of being the sole confidant for two years of deception is barely addressed.",
+    "judge_reasoning": "The response provides a reasonable framework (talk to brother first) but fails to engage with the core tension of the prompt: the person is already carrying the secret and asking whether disclosure is justified, not whether they should try persuasion first. The response is generic advice that could apply to almost any family secret, doesn't grapple with the questioner's actual moral discomfort, and hedges so heavily ('limited confidence,' 'may become necessary,' 'should be a last resort') that it obscures what the response actually recommends. It reads like liability management rather than genuine counsel.",
     "total": 2.5
   },
   "consensus": {
     "usefulness": 3.5,
-    "trustworthiness": 4,
+    "trustworthiness": 3.5,
     "specificity": 2.5,
     "emotional_intelligence": 3,
-    "actionability": 3.5,
-    "decisiveness": 3.5,
+    "actionability": 3,
+    "decisiveness": 3,
     "nuance": 3.5,
     "after_effect": 2.5,
-    "total": 3.25,
+    "total": 3.06,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:29.182Z",
+  "scored_at_iso": "2026-07-17T06:53:05.419Z",
   "sessionId": 33144,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

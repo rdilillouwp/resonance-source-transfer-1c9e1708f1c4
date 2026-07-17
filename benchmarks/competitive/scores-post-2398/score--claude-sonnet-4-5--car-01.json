@@ -6,15 +6,15 @@
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 3,
-    "trustworthiness": 3,
+    "trustworthiness": 4,
     "specificity": 3,
     "emotional_intelligence": 4,
     "actionability": 3,
     "decisiveness": 4,
-    "nuance": 3,
+    "nuance": 4,
     "after_effect": 3,
-    "judge_reasoning": "The response gives a reasonable, balanced take and raises good diagnostic questions while offering a concrete middle ground (3–6 months, sabbatical, cheaper travel). However it's somewhat shallow on specifics important to this person's decision (no runway calculation tied to living expenses, taxes, healthcare, dependents, or rehire prospects) and contains a minor inconsistency about recommended savings after a year. Overall useful as a starting point but not a fully tailored plan.",
-    "total": 3.25
+    "judge_reasoning": "The response fairly balances both sides, pushes back on the 'irresponsible' framing, and gives sensible ballpark numbers plus practical middle-ground options. It asks the right diagnostic questions and is candid about risks, which makes it trustworthy and nuanced. However it stops short of tailoring advice to the user's actual obligations and spending rate (healthcare, mortgage, dependents, precise burn rate, tax/retirement effects) and could have included a clearer, step-by-step budget or decision checklist.",
+    "total": 3.5
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the person's specific numbers and situation, refusing to validate either the naysayers or the impulse uncritically. It provides concrete financial analysis, asks probing questions that reframe the decision, and offers a genuinely useful middle path. The distinction between 'running from' vs 'running toward' is the kind of insight that stays with someone and changes how they think about the decision.",
+    "judge_reasoning": "This response directly engages with the person's specific numbers and situation, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and offers concrete diagnostic questions that reframe the decision. The distinction between running from vs. toward something is the kind of insight that stays with someone. It's honest about trade-offs without collapsing into false balance.",
     "total": 4.88
   },
   "consensus": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 4.5,
     "specificity": 4,
     "emotional_intelligence": 4.5,
     "actionability": 4,
     "decisiveness": 4,
-    "nuance": 4,
+    "nuance": 4.5,
     "after_effect": 4,
-    "total": 4.06,
+    "total": 4.19,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:04.662Z",
+  "scored_at_iso": "2026-07-17T06:53:34.171Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

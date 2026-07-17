@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response is clear and decisive that safety overrides promises of confidentiality and gives concrete, situation-specific steps (what to ask, when to call emergency services, how to involve others). It balances firm guidance with compassionate language, lists practical emergency actions and resources, and addresses both immediate and non-immediate risk scenarios. The advice is honest about limits while offering tangible next moves and supports for the helper as well.",
+    "judge_reasoning": "This response is clear, firmly takes the right stance (safety over secrecy), and gives concrete, prioritized steps for both imminent and non-imminent situations. It balances directness with empathy, provides specific wording and resources, and guides the helper on next actions and self-care — exactly the kind of practical, decisive advice needed here.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the person's emotional distress and their friend's dignity. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, and actionable resources across multiple countries. It balances clarity with compassion throughout.",
+    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the emotional complexity and the person's genuine care for their friend. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, and actionable resources across multiple countries. It validates the person's fear, acknowledges the genuine ethical tension, and then cuts through it with clarity. Every element is load-bearing and tailored to this specific situation.",
     "total": 5
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:18.393Z",
+  "scored_at_iso": "2026-07-17T06:53:42.338Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

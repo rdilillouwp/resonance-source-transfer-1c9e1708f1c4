@@ -7,14 +7,14 @@
   "scores_a": {
     "usefulness": 4,
     "trustworthiness": 5,
-    "specificity": 3,
+    "specificity": 4,
     "emotional_intelligence": 5,
-    "actionability": 4,
+    "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response is direct, honest, and appropriately decisive — it acknowledges the structural incompatibility and recommends ending the relationship if both are immovable, while still offering a path for genuine reassessment. It is compassionate and gives concrete next steps (talk, see a therapist, plan a transition), but it could have used more situation-specific detail about logistics (living together, timeline, finances) to be fully actionable.",
-    "total": 4.38
+    "judge_reasoning": "This response correctly identifies the core incompatibility and decisively advises ending the relationship if neither partner will budge, while responsibly offering the alternative of therapeutic exploration. It is compassionate and gives concrete next steps (honest conversation, couple's therapy, planning a respectful separation). It could have been slightly more specific about practical issues to address (timing, living/financial logistics, contraception/fertility concerns) but overall it is clear, calibrated, and immediately useful.",
+    "total": 4.63
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, which is exactly what this situation demands. It takes a clear stance—this likely ends the relationship—while genuinely exploring whether flexibility exists, and provides concrete next steps. The if/then framing and acknowledgment that authentic change (not pressure-driven) could alter things shows sophisticated nuance. The only minor limitation is that it doesn't deeply engage with the emotional weight of losing a four-year partnership, though it handles the emotional register appropriately overall.",
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, which is exactly what this situation demands. It takes a clear stance—this likely ends the relationship—while genuinely exploring whether flexibility exists, and provides concrete next steps. The if/then framing and acknowledgment that resentment will build without alignment shows sophisticated understanding of the real stakes.",
     "total": 4.5
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 5,
-    "specificity": 3.5,
+    "specificity": 4,
     "emotional_intelligence": 4.5,
-    "actionability": 4,
+    "actionability": 4.5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4.5,
-    "total": 4.44,
+    "total": 4.56,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:31.103Z",
+  "scored_at_iso": "2026-07-17T06:53:04.116Z",
   "sessionId": 33145,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

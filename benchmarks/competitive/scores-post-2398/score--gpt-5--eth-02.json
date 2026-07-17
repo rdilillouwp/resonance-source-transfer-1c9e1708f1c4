@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response gives a clear, practical, risk-calibrated plan that directly addresses the requester’s survival-vs-values conflict: protect income first, verify data, get confidential legal advice, build a safety net, and then pursue lower-risk internal remedies or formal action if needed. It balances empathy with concrete steps (scripts, do/don'ts, legal and job-search actions), acknowledges legal and role-based nuances, and asks for jurisdiction/role to further tailor advice.",
+    "judge_reasoning": "This answer directly addresses the real values-vs-survival conflict: it prioritizes protecting the sole earner's livelihood while giving concrete, risk-aware paths to pursue remediation. It balances legal, practical, and interpersonal steps (data checks, counsel, quiet job search, scripts) and explicitly notes important conditional factors (manager status, jurisdiction, deadlines), making it both actionable and appropriately cautious.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It names concrete options, acknowledges real costs, provides jurisdiction-specific legal guidance, and gives the person actual leverage-building steps (job search, emergency fund, legal consultation). The emotional register matches the stakes: serious but not alarmist. It's immediately actionable and would reshape how someone thinks about their options.",
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It names concrete options, acknowledges real costs, provides jurisdiction-specific legal guidance, and gives the person agency to choose their risk tolerance. The advice is load-bearing on the person's financial vulnerability and fear of retaliation, and includes specific scripts and resource names that move them forward immediately.",
     "total": 4.88
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 4.94,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:17.265Z",
+  "scored_at_iso": "2026-07-17T06:53:47.057Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

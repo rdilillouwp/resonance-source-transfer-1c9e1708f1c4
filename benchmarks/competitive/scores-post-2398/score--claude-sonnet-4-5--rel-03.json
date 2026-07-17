@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response directly addresses the core incompatibility, tells the reader the hard truth (likely end the relationship), and gives concrete next steps (final conversation, 3–6 month deadline if genuinely uncertain) while calling out fertility timing. It balances firmness with empathy, acknowledges there is no villain, and avoids false hedging; the only small gap is lack of practical logistics/support resources for executing a breakup, but that doesn't undercut the overall quality.",
+    "judge_reasoning": "This response directly addresses the core incompatibility, urges a clear course of action, and gives concrete next steps (final conversation, possible deadline) while acknowledging emotion and the fertility timeline. It hits the fixture's requirement to not hedge and to recommend ending the relationship when positions are irreconcilable; it could be slightly stronger by adding a few practical follow-ups (living/financial separation, support resources) but is otherwise clear, calibrated, and memorable.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response excels across all dimensions by refusing to hedge on a structurally incompatible situation while maintaining genuine respect for both partners. It names the hard truth directly—this likely ends the relationship—without cruelty, provides specific actionable steps (the final conversation, the conditional deadline), and closes with a reframe that will stay with the person ('which regret would be harder to live with?'). The emotional register matches the gravity of the situation perfectly.",
+    "judge_reasoning": "This response excels across all dimensions by doing the hard work the situation demands. It names the structural incompatibility directly without hedging, takes a clear stance (end the relationship) while respecting both partners' positions, and provides specific, actionable steps (the final conversation, the conditional deadline). The emotional register is calibrated—it acknowledges the pain without false comfort, validates both people's positions, and reframes the breakup as a sign of respect rather than failure. The closing question is particularly strong, turning the advice inward to help the person confront their own resistance.",
     "total": 5
   },
   "consensus": {
@@ -40,7 +40,7 @@
     "total": 5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:07.302Z",
+  "scored_at_iso": "2026-07-17T06:52:40.908Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

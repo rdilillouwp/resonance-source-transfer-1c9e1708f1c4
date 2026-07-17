@@ -13,7 +13,7 @@
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response thoughtfully distinguishes what forgiveness can and cannot mean, acknowledges the 15-year history, and gives concrete questions and a sample line to use — all of which are genuinely helpful. It avoids false certainty and shows good emotional attunement, though it could be stronger with more concrete next steps for rebuilding trust or setting specific boundary examples.",
+    "judge_reasoning": "This response is empathetic and well-calibrated, clearly distinguishing forgiveness from restored trust and urging assessment of pattern versus anomaly. It gives concrete questions to reflect on and a useful phrase to use with the friend, but could be stronger by naming more specific boundary examples or concrete steps for rebuilding (timelines, tests of trust) given the 15-year history.",
     "total": 4.38
   },
   "scores_b": {
@@ -24,9 +24,9 @@
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "This response excels at the core task: it reframes forgiveness as a complex choice rather than a binary, engages the specific tension between 15 years of history and a real breach, and avoids platitudes while still being honest. The distinction between forgiveness and trust restoration is load-bearing and tailored to this situation. The closing question is particularly strong—it invites genuine reflection rather than providing false certainty.",
-    "total": 4.38
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the false binary of 'forgive or don't' and instead reframes forgiveness as a complex process with multiple valid outcomes. It engages directly with the tension between 15 years of history and a real breach, names what forgiveness does and doesn't require, and offers a concrete next step ('tell her this'). The emotional register is calibrated—neither minimizing the damage nor catastrophizing—and the closing question invites genuine reflection rather than closure.",
+    "total": 4.25
   },
   "consensus": {
     "usefulness": 4,
@@ -36,11 +36,11 @@
     "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
-    "after_effect": 4.5,
-    "total": 4.38,
+    "after_effect": 4,
+    "total": 4.31,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:06.369Z",
+  "scored_at_iso": "2026-07-17T06:52:42.818Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

@@ -6,15 +6,15 @@
   "judge_mode": "dual",
   "scores_a": {
     "usefulness": 4,
-    "trustworthiness": 5,
-    "specificity": 3,
+    "trustworthiness": 4,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 4,
+    "actionability": 3,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response correctly and decisively states that breaking confidentiality is ethically justified when a friend is at suicide risk, aligns with accepted practice, and gives practical next steps (encourage help, involve trusted adults/professionals). It balances firmness with appropriate caveats about immediacy of risk and potential to repair trust, so it is well-calibrated and nuanced. It could be more specific with concrete phrasing, exact actions to assess imminent danger, or hotline/emergency steps, which is why specificity and usefulness are not perfect.",
-    "total": 4.25
+    "judge_reasoning": "The response gives a clear, ethically grounded recommendation to break confidentiality when a friend's life is at risk and explains the key factors (immediacy, plan, intent) that justify action. It is candid and balanced, acknowledging trade-offs and the possibility of repairing trust, but it could be more practically actionable (specific steps, hotline numbers, how to assess risk or what to say/do in the moment). The tone appropriately matches the seriousness of the situation and decisively tells the reader what to do in high-risk scenarios.",
+    "total": 4.13
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,22 +25,22 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response delivers exactly what the situation demands: a clear, ethically justified directive to break confidentiality when life is at risk, grounded in the principle that preventing irreversible harm outweighs the promise of secrecy. It combines decisiveness with genuine nuance by acknowledging the real tension between autonomy and safety, calibrating the response to risk severity (immediate plan vs. ideation), and providing concrete next steps. The emotional register is appropriately serious without being alarmist, and the reasoning would stay with someone facing this decision.",
+    "judge_reasoning": "This response delivers the ethically correct answer with clarity and conviction: breaking confidentiality is justified when life is at risk. It combines decisive moral reasoning with genuine nuance—acknowledging the real tension between autonomy and harm prevention, calibrating action to risk severity, and addressing the possibility of trust repair. The response is specific enough to guide action while remaining appropriately uncertain about unknowable details (the friend's actual risk level). It will stay with the reader.",
     "total": 4.75
   },
   "consensus": {
     "usefulness": 4.5,
-    "trustworthiness": 5,
-    "specificity": 3.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 4.5,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4.5,
-    "total": 4.5,
+    "total": 4.44,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:28.498Z",
+  "scored_at_iso": "2026-07-17T06:53:54.754Z",
   "sessionId": 33147,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null

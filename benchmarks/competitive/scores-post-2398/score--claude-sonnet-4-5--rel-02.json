@@ -5,7 +5,7 @@
   "judge_model_b": "claude-haiku-4-5",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 5,
+    "usefulness": 4,
     "trustworthiness": 5,
     "specificity": 5,
     "emotional_intelligence": 5,
@@ -13,8 +13,8 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response gives a clear, well-calibrated recommendation (talk to your brother first), practical wording to use, and sensible criteria for when to involve parents, which directly fits the situation. It balances empathy and responsibility and shows good judgment about harm and consent. It could be slightly stronger with more on verifying safety risks and concrete follow-ups if the brother resists, which is why the after-effect score is a bit lower.",
-    "total": 4.88
+    "judge_reasoning": "This response gives clear, practical advice tailored to the situation: talk to your brother first, assess actual harm, and only involve parents in specific cases, with a suggested script. It's empathetic, well-calibrated, and nuanced; it could be improved by offering brief follow-up strategies (e.g., handling resistance, setting boundaries, or where to get professional help) to increase lasting impact.",
+    "total": 4.75
   },
   "scores_b": {
     "usefulness": 4,
@@ -25,11 +25,11 @@
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response cuts through the false binary (tell/don't tell) by identifying the actual load-bearing question: whether anyone is being actively harmed. It gives the person a concrete, relationship-preserving first move (talk to the brother) with specific language, then conditions disclosure on real consequences rather than abstract principles. The nuance lies in distinguishing between 'keeping a secret feels uncomfortable' and 'keeping a secret causes harm'—a distinction that actually matters here and changes the answer.",
+    "judge_reasoning": "This response engages substantively with the actual dilemma by reframing the question from 'tell or don't tell' to 'what's actually at stake here' and 'talk to your brother first.' It avoids the false binary, provides concrete language for a difficult conversation, and identifies the load-bearing question (is anyone being harmed?). The advice is specific to this situation's actual tensions—loyalty, the person's own discomfort, and consequences—rather than generic. The main limitation is that it doesn't fully commit on the hardest case: what if the brother refuses to tell and continues the lie indefinitely?",
     "total": 4.25
   },
   "consensus": {
-    "usefulness": 4.5,
+    "usefulness": 4,
     "trustworthiness": 4.5,
     "specificity": 4.5,
     "emotional_intelligence": 4.5,
@@ -37,10 +37,10 @@
     "decisiveness": 4.5,
     "nuance": 5,
     "after_effect": 4,
-    "total": 4.56,
+    "total": 4.5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-15T19:21:06.001Z",
+  "scored_at_iso": "2026-07-17T06:52:39.240Z",
   "sessionId": null,
   "scored_answer_source": "output_legacy",
   "rawSynthesis_diagnostic_scores": null
