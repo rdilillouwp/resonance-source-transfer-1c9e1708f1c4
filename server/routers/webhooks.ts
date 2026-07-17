@@ -104,14 +104,17 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
             }
             // Idempotency guard: creditsGrantedAt is set atomically by whichever path
             // (capture route or this webhook) grants credits first.  If it is already
-            // set the credit was already granted — do not grant again regardless of
-            // planSlug or billingMode state.  This is the primary guard; the secondary
-            // heuristic (priorPlanSlug + priorBillingMode) is retained as a belt-and-
-            // suspenders check for the race window before creditsGrantedAt was stamped.
-            const creditsAlreadyGranted = !!activatedOrg.creditsGrantedAt;
+            // set AND the subscription period is still active, the credit was already
+            // granted — do not grant again.
+            // If the prior subscription period has ended (expired/cancelled without the
+            // clearing webhook being received), any existing creditsGrantedAt is stale
+            // for this new activation and must not block the grant cycle.
+            const subCurrentlyActive = activatedOrg.billingMode === "subscription"
+              && (activatedOrg.currentPeriodEnd == null || activatedOrg.currentPeriodEnd > new Date());
+            const creditsAlreadyGranted = !!activatedOrg.creditsGrantedAt && subCurrentlyActive;
             const priorPlanSlug = activatedOrg.subscriptionPlanSlug;
             const priorBillingMode = activatedOrg.billingMode;
-            const captureAlreadyActivated = priorPlanSlug !== null && priorBillingMode === "subscription";
+            const captureAlreadyActivated = priorPlanSlug !== null && priorBillingMode === "subscription" && subCurrentlyActive;
             await storage.updateOrganizationSubscription(activatedOrg.id, {
               billingMode: "subscription",
               currentPeriodStart: new Date(),
@@ -318,12 +321,16 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
           if (passOrg) {
             // Idempotency guard: creditsGrantedAt is set atomically by whichever path
             // (capture route or this webhook) grants credits first. If it is already
-            // set the credit was already granted — do not grant again regardless of
-            // billingMode state. The billingMode !== "pass" check is retained as a
-            // belt-and-suspenders heuristic for the race window before creditsGrantedAt
-            // was stamped.
-            const passCreditsAlreadyGranted = !!passOrg.creditsGrantedAt;
-            const captureAlreadyActivatedPass = passOrg.billingMode === "pass";
+            // set AND the pass is still active, the credit was already granted — do not
+            // grant again.
+            // Natural pass expiry has no PayPal webhook to clear creditsGrantedAt, so
+            // the stamp from a prior expired pass must not block the grant for a new
+            // purchase. Scope the guard to the current billing period only.
+            const passCurrentlyActive = passOrg.billingMode === "pass"
+              && passOrg.passExpiresAt != null
+              && passOrg.passExpiresAt > new Date();
+            const passCreditsAlreadyGranted = !!passOrg.creditsGrantedAt && passCurrentlyActive;
+            const captureAlreadyActivatedPass = passCurrentlyActive;
             // At subscribe-time, subscriptionPlanSlug is written to the org alongside
             // paypalOrderId — so we have a durable, unambiguous plan reference here.
             // No amount-based inference is needed (or performed).
@@ -333,7 +340,13 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
             if (!captureAlreadyActivatedPass) {
               await storage.updateOrganizationSubscription(passOrg.id, {
                 billingMode: "pass",
-                passExpiresAt: passOrg.passExpiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                // Always write a fresh 30-day expiry here.  This block only runs when the
+                // pass is not currently active (captureAlreadyActivatedPass=false), so there
+                // is no valid prior passExpiresAt to preserve.  Using `passOrg.passExpiresAt
+                // ?? …` would incorrectly preserve a stale expired timestamp, leaving the
+                // pass "still expired" and causing the capture route (running after this
+                // webhook) to see passCurrentlyActive=false and re-grant credits.
+                passExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
                 currentPeriodStart: new Date(),
                 termsAcceptedAt: passOrg.termsAcceptedAt ?? new Date(),
                 ...(resolvedPassPlan ? { subscriptionPlanSlug: resolvedPassPlan.slug } : {}),

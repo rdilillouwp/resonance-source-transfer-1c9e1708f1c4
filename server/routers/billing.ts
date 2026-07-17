@@ -643,8 +643,14 @@ router.post("/api/public/subscribe", async (req, res) => {
         // subscriptionPlanSlug (entitlement) must NOT be written here — payment is
         // not yet confirmed.  Entitlement is written by BILLING.SUBSCRIPTION.ACTIVATED
         // webhook (or /subscribe/capture confirmation), never pre-activation.
+        // Reset creditsGrantedAt here so that any stale stamp from a prior subscription
+        // does not block the grant cycle when this new subscription is activated.
+        // This is the single safe reset point: it runs before payment is confirmed and
+        // before any concurrent webhook/capture activity begins, eliminating the race
+        // that would occur if we reset inside the activation paths.
         await storage.updateOrganizationSubscription(org.id, {
           paypalSubscriptionId: subscription.id,
+          creditsGrantedAt: null,
         });
         pendingOrders.set(subscription.id, {
           tier: planSlug,
@@ -690,9 +696,14 @@ router.post("/api/public/subscribe", async (req, res) => {
         // billingMode is deliberately NOT written here — it is written only after confirmed
         // payment so entitlement gates (which check both planSlug AND billingMode) correctly
         // treat this as "pending, not yet active."
+        // Reset creditsGrantedAt here so that any stale stamp from a prior pass (natural
+        // expiry has no PayPal webhook to clear it) does not block the grant cycle for
+        // this new purchase.  This is the single safe reset point: it runs before payment
+        // is confirmed and before concurrent webhook/capture activity begins.
         await storage.updateOrganizationSubscription(org.id, {
           paypalOrderId: order.id,
           subscriptionPlanSlug: planSlug,
+          creditsGrantedAt: null,
         });
         pendingOrders.set(order.id, {
           tier: planSlug,
@@ -773,10 +784,16 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
       // Read current org state BEFORE writing to detect webhook-first path.
       // BILLING.SUBSCRIPTION.ACTIVATED fires before the user returns to the app, so the
       // webhook typically runs first and grants credits.  If planSlug+billingMode are
-      // already set, the webhook already granted credits — do not grant again.
+      // already set AND the subscription period is still active, the webhook already
+      // granted credits — do not grant again.
+      // If the prior subscription period has ended (expired/cancelled without a webhook
+      // clearing state), any existing creditsGrantedAt is stale for this new purchase and
+      // must be reset so the grant cycle runs correctly.
       const preWriteOrg = await storage.getOrganization(pending.orgId);
-      const webhookAlreadyActivatedSub = preWriteOrg?.subscriptionPlanSlug === pending.planSlug
-        && preWriteOrg?.billingMode === "subscription";
+      const subCurrentlyActive = preWriteOrg?.billingMode === "subscription"
+        && (preWriteOrg?.currentPeriodEnd == null || preWriteOrg.currentPeriodEnd > new Date());
+      const webhookAlreadyActivatedSub = subCurrentlyActive
+        && preWriteOrg?.subscriptionPlanSlug === pending.planSlug;
       pendingOrders.delete(lookupKey);
       await storage.updateOrganizationSubscription(pending.orgId, {
         subscriptionPlanSlug: pending.planSlug,
@@ -847,8 +864,14 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
       // 30-day pass: set billing_mode=pass and pass_expires_at.
       // Capture route is authoritative for passes (it triggers PAYMENT.CAPTURE.COMPLETED).
       // Belt-and-suspenders pre-write check for the rare case where the webhook ran first.
+      // A pass is "currently active" only if billingMode=pass AND passExpiresAt is in the
+      // future.  Natural pass expiry has no PayPal webhook to clear creditsGrantedAt, so
+      // the stamp from a prior expired pass must not block the grant for a new purchase.
       const preWritePassOrg = await storage.getOrganization(pending.orgId);
-      const webhookAlreadyActivatedPass = preWritePassOrg?.billingMode === "pass"
+      const passCurrentlyActive = preWritePassOrg?.billingMode === "pass"
+        && preWritePassOrg?.passExpiresAt != null
+        && preWritePassOrg.passExpiresAt > new Date();
+      const webhookAlreadyActivatedPass = passCurrentlyActive
         && preWritePassOrg?.subscriptionPlanSlug === pending.planSlug;
       await storage.updateOrganizationSubscription(pending.orgId, {
         subscriptionPlanSlug: pending.planSlug,
