@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
-import { DEFAULT_PHASE_LABELS, FRONT_FACING_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
+import { DEFAULT_PHASE_LABELS, FRONT_FACING_PHASE_LABELS, OUTER_RING_R, CX, CY, getPublicStageLabel } from "./wheelConfig";
 import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles, easeOutCubic } from "./wheelMath";
 
 const NON_PHASE_STATES: ReadonlySet<PhaseState> = new Set<PhaseState>([
@@ -11,7 +11,7 @@ const NON_PHASE_STATES: ReadonlySet<PhaseState> = new Set<PhaseState>([
   "pending",
 ]);
 
-export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number) {
+export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, isAdmin = false) {
   const activePhaseNums = useMemo(() =>
     phaseTimeline.filter(p => p.state !== "skipped").map(p => p.phaseNumber),
     [phaseTimeline]
@@ -23,10 +23,16 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
     const timelineMap = new Map(phaseTimeline.map(p => [p.phaseNumber, p]));
     activePhaseNums.forEach((num) => {
       const entry = timelineMap.get(num);
-      labels[num] = FRONT_FACING_PHASE_LABELS[num] || DEFAULT_PHASE_LABELS[num] || entry?.label || `P${num}`;
+      if (isAdmin) {
+        labels[num] = FRONT_FACING_PHASE_LABELS[num] || DEFAULT_PHASE_LABELS[num] || entry?.label || `P${num}`;
+      } else {
+        // Non-admin sees the public-safe six-stage label. The server-side publicLabel
+        // on the timeline entry takes precedence over the static PUBLIC_STAGE_LABELS map.
+        labels[num] = getPublicStageLabel(num, entry?.publicLabel);
+      }
     });
     return labels;
-  }, [activePhaseNums, phaseTimeline]);
+  }, [activePhaseNums, phaseTimeline, isAdmin]);
 
   const PHASE_IDS = useMemo(() => {
     const ids: Record<number, string> = {};

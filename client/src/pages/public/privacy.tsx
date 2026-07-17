@@ -69,7 +69,7 @@ export default function PrivacyPolicyPage() {
             <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
               <li><span className="text-white/70 font-bold">Service Delivery</span>: Processing your content through the analysis protocol and delivering results.</li>
               <li><span className="text-white/70 font-bold">Account Management</span>: Managing your subscription, credits, billing, and access.</li>
-              <li><span className="text-white/70 font-bold">System Improvement</span>: Interaction patterns, performance data, and aggregated, anonymized usage signals may be used to improve system functionality, routing, weighting, and protocol behavior. This means the system evolves based on how it is used, though your specific inputs and individual results are not exposed in this process.</li>
+              <li><span className="text-white/70 font-bold">System Improvement</span>: Interaction patterns, performance data, and aggregated, anonymized usage signals may be used to improve system functionality, routing, weighting, and protocol behavior. This means the system evolves based on how it is used, though your specific inputs and individual results are private to your account and not exposed in this process.</li>
               <li><span className="text-white/70 font-bold">Security & Compliance</span>: Monitoring for abuse, enforcing acceptable use policies, and maintaining audit logs.</li>
               <li><span className="text-white/70 font-bold">Communication</span>: Sending service-related notifications, including changes to terms or policies.</li>
             </ul>
@@ -82,7 +82,7 @@ export default function PrivacyPolicyPage() {
               We do not share your personal information or submitted content with third parties for their own marketing or commercial purposes. Data may be shared only in the following limited circumstances:
             </p>
             <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
-              <li><span className="text-white/70 font-bold">Infrastructure Providers</span>: Your content is transmitted to AI model providers (e.g., OpenAI, Anthropic, Google) as necessary to process your analysis. These providers process data according to their own API terms.</li>
+              <li><span className="text-white/70 font-bold">Infrastructure Providers</span>: We do not sell submitted content. It is stored for your account and sent only to service providers needed to run the analysis, as described in this Privacy Policy. This includes AI model providers (e.g., OpenAI, Anthropic, Google) and, when a question depends on current external evidence, retrieval services. These providers process data according to their own API terms. Retrieval is conditional on the question, route, configuration, and provider availability.</li>
               <li><span className="text-white/70 font-bold">Legal Requirements</span>: We may disclose information if required by law, regulation, legal process, or governmental request.</li>
               <li><span className="text-white/70 font-bold">Service Protection</span>: We may share information as necessary to investigate or prevent fraud, abuse, or violations of our Terms of Use.</li>
             </ul>

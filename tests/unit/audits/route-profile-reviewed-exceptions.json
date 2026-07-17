@@ -538,5 +538,14 @@
     "context": "return routeProfile ? (map[routeProfile] ?? routeProfile.replace(/_/g, \" \")) : \"General\";",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
+  },
+  {
+    "file": "server/storage.ts",
+    "line": 5435,
+    "column": 27,
+    "name": "routeProfile",
+    "context": "const profile = row.routeProfile ?? \"\";",
+    "category": "display-report-or-non-enforcement",
+    "note": "getRuntimeStats uses routeProfile solely to group completed sessions into focused/full_protocol runtime-stats buckets for UI display. No execution-tier, budget, phase-family, or enforcement decision is made here; lockedRouteFamily precedence is not applicable because this is a labeling/aggregation context, not a routing enforcement point."
   }
 ]

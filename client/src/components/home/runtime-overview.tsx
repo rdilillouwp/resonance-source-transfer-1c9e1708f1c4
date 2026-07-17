@@ -2,21 +2,27 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
+import { Terminal, Zap, ShieldCheck, ChevronDown } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "wouter";
 import { WheelLegend } from "./wheel-legend";
 import { ExamplePreviewButton } from "./example-preview";
+import type { PhaseTimelineEntry } from "@/components/resonance/wheelTypes";
 
-const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
-  phaseNumber: i + 1,
-  state: "pending" as const,
-  retries: 0,
-  externalConstraintRetries: 0,
-}));
+// Six idle arcs representing the six public-safe functional stages.
+// All in "pending" state — no fake completion, percentages, or active analysis.
+// phaseNumbers chosen as the canonical start of each stage group.
+const IDLE_STAGE_ARCS: PhaseTimelineEntry[] = [
+  { phaseNumber: 1,  state: "pending" },
+  { phaseNumber: 5,  state: "pending" },
+  { phaseNumber: 11, state: "pending" },
+  { phaseNumber: 16, state: "pending" },
+  { phaseNumber: 21, state: "pending" },
+  { phaseNumber: 27, state: "pending" },
+];
 
-export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { onGoToExecution: () => void; isAuthenticated?: boolean }) {
-  const { tierTimes } = useRuntimeStats();
+export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated, isAdmin = false }: { onGoToExecution: () => void; isAuthenticated?: boolean; isAdmin?: boolean }) {
+  const { tierTimes, focusedDisplay, fullProtocolDisplay } = useRuntimeStats();
   const idleEngineSize = useMemo(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     if (w < 480) return 260;
@@ -80,51 +86,38 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
             </div>
           </div>
 
-          {/* ── Verification Trust Bar ── */}
-          <div
-            className="rounded-xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center gap-4"
-            style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
-            data-testid="section-verification-trust-bar"
-          >
-            <div className="shrink-0 flex items-center justify-center w-9 h-9 rounded-lg" style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.15)" }}>
-              <ShieldCheck className="w-5 h-5" style={{ color: "rgba(0,229,255,0.80)" }} />
+          {/* ── Wheel Section — idle preview ── */}
+          <div className="flex flex-col items-center space-y-3" data-testid="section-wheel-preview">
+            <h2 className="font-orbitron text-[13px] sm:text-[15px] tracking-[0.10em] uppercase leading-snug text-center" style={{ color: "rgba(229,233,240,0.88)" }}>
+              See the analysis as it happens
+            </h2>
+            <p className="text-[12px] font-mono leading-relaxed text-center max-w-md" style={{ color: "rgba(229,233,240,0.55)" }}>
+              When an analysis starts, the wheel tracks each stage in real time — from interpreting your input through to validating the result and preparing your report.
+            </p>
+            <div className="flex justify-end w-full px-2 mb-1">
+              <WheelLegend />
             </div>
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className="font-orbitron text-[12px] tracking-[0.12em] uppercase leading-snug" style={{ color: "rgba(0,229,255,0.90)" }}>
-                Every analysis is cryptographically verifiable
-              </div>
-              <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-                You can verify that an analysis was produced by RESONANCE and has not been silently altered.
-              </p>
-            </div>
-            <Link
-              href="/verify"
-              data-testid="link-verify-trust-bar"
-              className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-[12px] font-medium tracking-wide transition-all duration-200 whitespace-nowrap"
-              style={{
-                border: "1px solid rgba(0,229,255,0.25)",
-                color: "rgba(0,229,255,0.85)",
-                background: "transparent",
-              }}
-              onMouseOver={e => {
-                (e.currentTarget as HTMLAnchorElement).style.background = "rgba(0,229,255,0.08)";
-                (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(0,229,255,0.40)";
-              }}
-              onMouseOut={e => {
-                (e.currentTarget as HTMLAnchorElement).style.background = "transparent";
-                (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(0,229,255,0.25)";
-              }}
-            >
-              Verify an analysis →
-            </Link>
+            <CircularProtocolEngine
+              phaseTimeline={IDLE_STAGE_ARCS}
+              runState="idle"
+              completedCount={0}
+              size={idleEngineSize}
+              isAdmin={isAdmin}
+            />
+            <p className="text-[11px] font-mono text-center" style={{ color: "rgba(229,233,240,0.38)" }} data-testid="text-wheel-idle-hint">
+              The wheel becomes live when an analysis starts.
+            </p>
           </div>
 
-          {/* ── 7-Block Output Section ── */}
-          <div data-testid="section-7block-output">
-            <div className="text-center mb-5 space-y-1">
+          {/* ── Structured Report Preview ── */}
+          <div data-testid="section-structured-report">
+            <div className="text-center mb-5 space-y-2">
               <h2 className="font-orbitron text-[13px] sm:text-[15px] tracking-[0.10em] uppercase leading-snug" style={{ color: "rgba(229,233,240,0.88)" }}>
-                Every completed analysis gives you a structured answer, not a chat transcript
+                Every completed analysis is delivered as a structured decision report — not a chat transcript
               </h2>
+              <p className="text-[12px] font-mono leading-relaxed max-w-lg mx-auto" style={{ color: "rgba(229,233,240,0.45)" }}>
+                Depending on the question and outcome, a report may include some or all of the sections below. The schema is conditional — not every section appears in every result.
+              </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {([
@@ -161,6 +154,45 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
             </div>
           </div>
 
+          {/* ── Verification Trust Bar ── */}
+          <div
+            className="rounded-xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center gap-4"
+            style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
+            data-testid="section-verification-trust-bar"
+          >
+            <div className="shrink-0 flex items-center justify-center w-9 h-9 rounded-lg" style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <ShieldCheck className="w-5 h-5" style={{ color: "rgba(0,229,255,0.80)" }} />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="font-orbitron text-[12px] tracking-[0.12em] uppercase leading-snug" style={{ color: "rgba(0,229,255,0.90)" }}>
+                Every analysis produces a tamper-evident RESONANCE verification record
+              </div>
+              <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+                You can verify that an analysis was produced by RESONANCE and has not been silently altered.
+              </p>
+            </div>
+            <Link
+              href="/verify"
+              data-testid="link-verify-trust-bar"
+              className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg font-mono text-[12px] font-medium tracking-wide transition-all duration-200 whitespace-nowrap"
+              style={{
+                border: "1px solid rgba(0,229,255,0.25)",
+                color: "rgba(0,229,255,0.85)",
+                background: "transparent",
+              }}
+              onMouseOver={e => {
+                (e.currentTarget as HTMLAnchorElement).style.background = "rgba(0,229,255,0.08)";
+                (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(0,229,255,0.40)";
+              }}
+              onMouseOut={e => {
+                (e.currentTarget as HTMLAnchorElement).style.background = "transparent";
+                (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(0,229,255,0.25)";
+              }}
+            >
+              Verify an analysis →
+            </Link>
+          </div>
+
           {/* ── Brand Plaque (secondary) ── */}
           <div className="metal-plate relative shrink-0 text-center rounded px-3 sm:px-4 py-1.5 sm:py-2" data-testid="resonance-header-plaque">
             {([
@@ -188,21 +220,13 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Contradiction and bias detection
+                Contradiction, assumption, and evidence-quality checks
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                 Verifiable output certification
               </span>
             </div>
-          </div>
-
-          {/* ── Engine Accent ── */}
-          <div className="flex flex-col items-center">
-            <div className="flex justify-end w-full px-2 mb-1">
-              <WheelLegend />
-            </div>
-            <CircularProtocolEngine phaseTimeline={IDLE_PHASE_TIMELINE} runState="idle" completedCount={0} size={idleEngineSize} />
           </div>
 
           {/* ── What is RESONANCE ── */}
@@ -251,12 +275,152 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
                 </div>
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> — results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> — results arrive in minutes depending on depth</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
                   <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>You'll see where the answer holds up — and where it doesn't — before you commit</span>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Three Primary Pillars (replaces nine equal-weight feature cards) ── */}
+          <div className="space-y-3" data-testid="section-three-pillars">
+            <div className="text-center mb-4 space-y-1">
+              <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What RESONANCE does</h2>
+              <p className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.50)" }}>
+                It doesn't stop at the first answer that sounds right. It shows you what would change the answer before you act on it.
+              </p>
+            </div>
+
+            {/* Pillar 1 — Challenge the question */}
+            <details
+              className="rounded-xl overflow-hidden group"
+              style={{ border: "1px solid rgba(251,191,36,0.12)", background: "rgba(251,191,36,0.03)" }}
+              data-testid="pillar-challenge-the-question"
+            >
+              <summary
+                className="px-4 py-3.5 flex items-center justify-between cursor-pointer select-none list-none"
+                style={{ color: "rgba(251,191,36,0.90)" }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Zap className="w-4 h-4 shrink-0" style={{ color: "rgba(251,191,36,0.80)" }} />
+                  <span className="font-orbitron text-[13px] tracking-[0.08em]" data-testid="text-pillar-1-title">Challenge the question</span>
+                </div>
+                <ChevronDown className="w-4 h-4 shrink-0 transition-transform duration-200 group-open:rotate-180" style={{ color: "rgba(251,191,36,0.55)" }} />
+              </summary>
+              <div className="px-4 pb-4 space-y-2 text-[13px] font-mono leading-relaxed border-t" style={{ borderColor: "rgba(251,191,36,0.08)", color: "rgba(229,233,240,0.65)" }}>
+                <div className="pt-3 flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span data-testid="text-pillar-1-flags">Flags contradictions, hidden assumptions, and missing context while you're still typing — before analysis begins</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span data-testid="text-pillar-1-hypotheses">For complex decisions, constructs competing hypotheses before selecting or withholding a recommendation</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span>Surfaces the assumption most likely to distort the decision — not after you've committed, but before</span>
+                </div>
+              </div>
+            </details>
+
+            {/* Pillar 2 — Check the evidence */}
+            <details
+              className="rounded-xl overflow-hidden group"
+              style={{ border: "1px solid rgba(251,191,36,0.12)", background: "rgba(251,191,36,0.03)" }}
+              data-testid="pillar-check-the-evidence"
+            >
+              <summary
+                className="px-4 py-3.5 flex items-center justify-between cursor-pointer select-none list-none"
+                style={{ color: "rgba(251,191,36,0.90)" }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: "rgba(251,191,36,0.80)" }} />
+                  <span className="font-orbitron text-[13px] tracking-[0.08em]" data-testid="text-pillar-2-title">Check the evidence</span>
+                </div>
+                <ChevronDown className="w-4 h-4 shrink-0 transition-transform duration-200 group-open:rotate-180" style={{ color: "rgba(251,191,36,0.55)" }} />
+              </summary>
+              <div className="px-4 pb-4 space-y-2 text-[13px] font-mono leading-relaxed border-t" style={{ borderColor: "rgba(251,191,36,0.08)", color: "rgba(229,233,240,0.65)" }}>
+                <div className="pt-3 flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span data-testid="text-pillar-2-retrieval">When a question depends on current external evidence, RESONANCE may retrieve current web or academic sources as part of the analysis — conditional on the question, route, and configuration</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span>Selected high-impact claims are checked against external sources; contradictions trigger repair, downgrade, or withhold</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span>Conflicting signals are surfaced and flagged — not smoothed over</span>
+                </div>
+              </div>
+            </details>
+
+            {/* Pillar 3 — Show what could break the answer */}
+            <details
+              className="rounded-xl overflow-hidden group"
+              style={{ border: "1px solid rgba(251,191,36,0.12)", background: "rgba(251,191,36,0.03)" }}
+              data-testid="pillar-show-what-could-break"
+            >
+              <summary
+                className="px-4 py-3.5 flex items-center justify-between cursor-pointer select-none list-none"
+                style={{ color: "rgba(251,191,36,0.90)" }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Terminal className="w-4 h-4 shrink-0" style={{ color: "rgba(251,191,36,0.80)" }} />
+                  <span className="font-orbitron text-[13px] tracking-[0.08em]" data-testid="text-pillar-3-title">Show what could break the answer</span>
+                </div>
+                <ChevronDown className="w-4 h-4 shrink-0 transition-transform duration-200 group-open:rotate-180" style={{ color: "rgba(251,191,36,0.55)" }} />
+              </summary>
+              <div className="px-4 pb-4 space-y-2 text-[13px] font-mono leading-relaxed border-t" style={{ borderColor: "rgba(251,191,36,0.08)", color: "rgba(229,233,240,0.65)" }}>
+                <div className="pt-3 flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span data-testid="text-pillar-3-posture">Explicit confidence posture — the result labels what it can support and what remains uncertain</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span>Assumptions, unknowns, and failure points are documented in the output — not buried</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(251,191,36,0.70)" }} />
+                  <span data-testid="text-pillar-3-withhold">When the signal is insufficient to reach a defensible conclusion, the system withholds rather than guesses</span>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          {/* ── Technical Trust Section ── */}
+          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="section-technical-trust">
+            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
+              <ShieldCheck className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
+              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>Trust &amp; Verification</span>
+            </div>
+            <div className="px-4 py-3 space-y-2.5">
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>
+                  Each completed analysis produces a <span style={{ color: "rgba(0,229,255,0.85)" }}>tamper-evident RESONANCE verification record</span> — you can verify that an output has not been altered after it was issued
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>
+                  Contradiction, assumption, and evidence-quality checks run before the result is released
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>
+                  For eligible member accounts, prior validated runs can inform risk checks and confidence calibration. Current evidence always takes precedence.
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>
+                  Your decisions are not sold or shared. Submitted content is stored for your account and sent only to service providers needed to run the analysis
+                </span>
               </div>
             </div>
           </div>
@@ -300,90 +464,32 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
             <ExamplePreviewButton testId="button-view-example-bottom" />
           </div>
 
-          {/* ── What Makes This Different ── */}
-          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="section-what-makes-different">
-            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
-              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.92)" }} />
-              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
-            </div>
-            <div className="px-4 py-3 space-y-3">
-              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.68)" }}>
-                It doesn't stop at the first answer that sounds right. It shows you what would change the answer before you act on it.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-2.5">
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-deeper-understanding">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Zap className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Surfaces Hidden Risk</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Finds contradictions, unstated assumptions, and gaps in reasoning before you commit to them.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-proof-you-can-check">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Checked, Not Assumed</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every conclusion is verified before you see it. Traceable evidence so you don't have to take it on faith.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-privacy">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Your Input Stays Private</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Your decisions are not sold or shared. Usage patterns may inform improvements, but your inputs and results stay private to you.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-live-research">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Live Verification</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Claims are checked against research databases in real time. Nothing passes through unverified.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-credibility-scoring">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Scored for Confidence</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every claim is scored across multiple dimensions of reliability, so you know what to weight and what to question.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-contradiction-detection">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <GitCompareArrows className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Conflicting Evidence Flagged</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Automatically surfaces conflicting signals and inconsistencies, so you can resolve them before they cost you.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-smart-input">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Sparkles className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Strengthens Your Question</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Detects weak or ambiguous framing and sharpens it before the process begins. Better questions, better answers.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-adaptive-memory">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Brain className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Learns From Prior Runs</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Improves its own accuracy over time. Pressure-tests its own reasoning using what it has already seen.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-safety-gates">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Stops Before It Guesses</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Flags uncertainty instead of inventing answers. When something doesn't hold up, you find out — not later.</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
           {/* ── Identity Line ── */}
           <div className="text-center py-2" data-testid="section-identity-line">
             <p className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.45)" }}>
               Used by people making decisions they have to stand behind.
             </p>
           </div>
+
+          {/* ── Typical Runtime Stats ── */}
+          {(focusedDisplay || fullProtocolDisplay) && (
+            <div className="rounded flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 px-3 sm:px-4 py-2" data-testid="section-runtime-stats"
+                style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
+              <span className="font-mono text-[11px] tracking-[0.14em] uppercase shrink-0" style={{ color: "rgba(0,229,255,0.70)" }}>Typical runtime</span>
+              {focusedDisplay && (
+                <span className="font-mono text-[12px]" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="stat-focused-runtime">
+                  Focused: <span style={{ color: "rgba(0,229,255,0.85)" }}>{focusedDisplay.p50}–{focusedDisplay.p90} min</span>
+                  <span className="text-[10px] ml-1" style={{ color: "rgba(229,233,240,0.35)" }}>n={focusedDisplay.sampleCount}</span>
+                </span>
+              )}
+              {fullProtocolDisplay && (
+                <span className="font-mono text-[12px]" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="stat-full-protocol-runtime">
+                  Full protocol: <span style={{ color: "rgba(0,229,255,0.85)" }}>{fullProtocolDisplay.p50}–{fullProtocolDisplay.p90} min</span>
+                  <span className="text-[10px] ml-1" style={{ color: "rgba(229,233,240,0.35)" }}>n={fullProtocolDisplay.sampleCount}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           {/* ── Analysis Modes ── */}
           <div className="rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"

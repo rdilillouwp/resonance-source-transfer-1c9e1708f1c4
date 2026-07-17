@@ -985,7 +985,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 2430,
+    "line": 2429,
     "column": 47,
     "name": "routeProfile",
     "bucket": "construction",
@@ -993,7 +993,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 2432,
+    "line": 2431,
     "column": 14,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1001,7 +1001,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5245,
+    "line": 5244,
     "column": 30,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1009,7 +1009,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5247,
+    "line": 5246,
     "column": 26,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1017,7 +1017,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5247,
+    "line": 5246,
     "column": 40,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1025,7 +1025,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5254,
+    "line": 5253,
     "column": 21,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -1033,15 +1033,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5418,
-    "column": 25,
-    "name": "routeProfile",
-    "bucket": "unguarded",
-    "context": "eq(sessions.routeProfile, profile),"
-  },
-  {
-    "file": "server/storage.ts",
-    "line": 5451,
+    "line": 5413,
     "column": 9,
     "name": "routeProfile",
     "bucket": "construction",
@@ -1049,7 +1041,7 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5451,
+    "line": 5413,
     "column": 32,
     "name": "routeProfile",
     "bucket": "display",
@@ -1057,11 +1049,11 @@
   },
   {
     "file": "server/storage.ts",
-    "line": 5464,
-    "column": 43,
+    "line": 5441,
+    "column": 27,
     "name": "routeProfile",
     "bucket": "unguarded",
-    "context": "const catId = at?.categoryId ?? row.routeProfile;"
+    "context": "const profile = row.routeProfile ?? \"\";"
   },
   {
     "file": "server/v1-routes.ts",

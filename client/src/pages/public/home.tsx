@@ -2238,6 +2238,7 @@ export default function PublicHome() {
                             size={execEngineSize}
                             onCenterClick={() => setPhaseDetailOpen(true)}
                             synthesizing={synthesizing}
+                            isAdmin={isAdmin}
                           />
                         </div>
                       )}
@@ -2537,7 +2538,7 @@ export default function PublicHome() {
 
               {/* RUNTIME */}
               {activeSection === "runtime" && (
-                <RuntimeOverviewSection isAuthenticated={!!accessToken} onGoToExecution={() => {
+                <RuntimeOverviewSection isAuthenticated={!!accessToken} isAdmin={isAdmin} onGoToExecution={() => {
                   if (!accessToken) {
                     setShowInviteGateModal(true);
                   } else {

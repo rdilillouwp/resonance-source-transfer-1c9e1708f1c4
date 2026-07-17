@@ -439,7 +439,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1950
+      2238
     ],
     "authority": "buildSubstantiveSynthContractFailureWithhold()",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -448,7 +448,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      1970
+      2258
     ],
     "authority": "buildSubstantiveSynthContractFailureWithhold()",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -457,7 +457,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2155
+      2443
     ],
     "authority": "hard-gate withhold helper",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -466,7 +466,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2763
+      3051
     ],
     "authority": "substantive-synth contract-failure pre-check block",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -475,7 +475,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      2981
+      3269
     ],
     "authority": "end-of-resolver strict-coded withhold",
     "classification": "not-applicable (pure resolver function, already attributed)",
@@ -484,7 +484,7 @@
   {
     "file": "server/lib/runtime/final-answer-resolver.ts",
     "lines": [
-      3058
+      3346
     ],
     "authority": "attachTerminalAssessment() fail-closed invariant enforcer",
     "classification": "not-applicable (pure resolver function, already attributed)",

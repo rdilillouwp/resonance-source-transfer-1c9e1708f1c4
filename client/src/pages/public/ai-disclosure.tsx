@@ -111,7 +111,7 @@ export default function AIDisclosurePage() {
               <li><span className="text-white/70">Does not predict the future.</span> Any forward-looking statement in an output is an analytical assessment, not a forecast.</li>
               <li><span className="text-white/70">Does not replace professionals.</span> No output from this system substitutes for legal, medical, financial, therapeutic, or other licensed professional counsel.</li>
               <li><span className="text-white/70">Does not make decisions for you.</span> Resonance presents the strongest position it can support. What you do with that position is entirely your responsibility.</li>
-              <li><span className="text-white/70">Does not know things outside its evidence.</span> The system can only work with what is in the input and what the underlying AI models were trained on. It has no access to real-time data or events after its knowledge cutoff.</li>
+              <li><span className="text-white/70">Does not have unconditional access to real-time information.</span> When a question depends on current external evidence, RESONANCE may retrieve current web or academic sources as part of the analysis. This is conditional on the question, route, configuration, and provider availability. Outside of retrieval-eligible routes, the system works only with what is in the input and what the underlying AI models were trained on.</li>
               <li><span className="text-white/70">Does not guarantee uniqueness.</span> Similar inputs may produce similar outputs for different users.</li>
             </ul>
           </section>
@@ -162,7 +162,7 @@ export default function AIDisclosurePage() {
               <li>Your content is never sold to third parties.</li>
               <li>Your content is not shared with other users or third parties, except as required for processing (e.g., AI model providers) or legal compliance.</li>
               <li>Interaction patterns, performance data, and aggregated usage signals may be used to improve system functionality, routing, and behavior.</li>
-              <li>Your specific inputs and individual results remain private to you.</li>
+              <li>Your specific inputs and individual results are private to your account.</li>
             </ul>
             <p className="mt-3">
               For full details, see our <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.85)" }} data-testid="link-privacy-from-disclosure">Privacy Policy</Link>.

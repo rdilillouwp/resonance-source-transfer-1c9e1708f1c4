@@ -796,8 +796,7 @@ export interface IStorage {
   getNextStressRunId(): Promise<string>;
 
   getRuntimeStats(): Promise<{
-    tiers: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[];
-    categories: { categoryId: string; p25: number; p75: number; sampleCount: number }[];
+    tiers: { tier: string; p50: number; p90: number; sampleCount: number }[];
   }>;
 
   getSessionsByComparisonGroup(groupId: string): Promise<Session[]>;
@@ -5392,93 +5391,76 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getRuntimeStats(): Promise<{
-    tiers: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[];
-    categories: { categoryId: string; p25: number; p75: number; sampleCount: number }[];
+    tiers: { tier: string; p50: number; p90: number; sampleCount: number }[];
   }> {
-    const routeProfileMap: Record<string, string> = {
-      analysis: "analysis",
-      creative: "creative",
-      full: "full",
-      psych: "psych",
-      express: "express",
-    };
+    // Minimum clean samples required before a tier row is included in the response.
+    const RUNTIME_STATS_MIN_SAMPLE = 20;
+    // Exclude sessions with implausible durations (≤0 or above this cap in minutes).
+    // 120 minutes is a generous upper bound covering all known protocol budgets.
+    const MAX_DURATION_MINUTES = 120;
 
-    const tiers: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[] = [];
+    // No protocol_tier column exists on sessions; use route_profile as the best
+    // available proxy, mapped to the two public tiers:
+    //   focused       = route_profile = 'express'
+    //   full_protocol = route_profile IN ('analysis', 'creative', 'full', 'psych') or others
+    const FULL_PROTOCOL_PROFILES = new Set(["analysis", "creative", "full", "psych"]);
+    const EXPRESS_PROFILE = "express";
 
-    for (const [profile, tier] of Object.entries(routeProfileMap)) {
-      const rows = await db
-        .select({
-          createdAt: sessions.createdAt,
-          updatedAt: sessions.updatedAt,
-        })
-        .from(sessions)
-        .where(
-          and(
-            eq(sessions.status, "completed"),
-            eq(sessions.routeProfile, profile),
-            isNotNull(sessions.updatedAt)
-          )
-        )
-        .orderBy(asc(sessions.createdAt));
-
-      if (rows.length === 0) continue;
-
-      const durationsMinutes = rows
-        .map((r) => {
-          const diff = new Date(r.updatedAt).getTime() - new Date(r.createdAt).getTime();
-          return Math.max(1, Math.round(diff / 60000));
-        })
-        .sort((a, b) => a - b);
-
-      const min = durationsMinutes[0];
-      const max = durationsMinutes[durationsMinutes.length - 1];
-      const mid = Math.floor(durationsMinutes.length / 2);
-      const median =
-        durationsMinutes.length % 2 === 0
-          ? Math.round((durationsMinutes[mid - 1] + durationsMinutes[mid]) / 2)
-          : durationsMinutes[mid];
-
-      const avg = Math.round(durationsMinutes.reduce((sum, d) => sum + d, 0) / durationsMinutes.length);
-
-      tiers.push({ tier, min, median, avg, max, sampleCount: durationsMinutes.length });
-    }
-
-    const allCompleted = await db
+    const rows = await db
       .select({
         createdAt: sessions.createdAt,
         updatedAt: sessions.updatedAt,
-        analysisType: sessions.analysisType,
         routeProfile: sessions.routeProfile,
       })
       .from(sessions)
       .where(
         and(
           eq(sessions.status, "completed"),
-          isNotNull(sessions.updatedAt)
+          sql`${sessions.publicationState} IN ('certified', 'advisory')`,
+          eq(sessions.benchmarkEligible, false),
+          isNotNull(sessions.updatedAt),
+          // Exclude sessions belonging to admin user sessions
+          sql`NOT EXISTS (
+            SELECT 1 FROM user_sessions us
+            WHERE us.id = ${sessions.userSessionId}
+            AND us.is_admin = true
+          )`
         )
       );
 
-    const categoryDurations: Record<string, number[]> = {};
-    for (const row of allCompleted) {
-      const at = row.analysisType as { categoryId?: string } | null;
-      const catId = at?.categoryId ?? row.routeProfile;
-      if (!catId) continue;
-      const diff = new Date(row.updatedAt).getTime() - new Date(row.createdAt).getTime();
-      const mins = Math.max(1, Math.round(diff / 60000));
-      if (!categoryDurations[catId]) categoryDurations[catId] = [];
-      categoryDurations[catId].push(mins);
+    const focusedDurations: number[] = [];
+    const fullProtocolDurations: number[] = [];
+
+    for (const row of rows) {
+      const diffMs = new Date(row.updatedAt).getTime() - new Date(row.createdAt).getTime();
+      const diffMin = diffMs / 60000;
+      // Exclude pathological durations
+      if (diffMin <= 0 || diffMin > MAX_DURATION_MINUTES) continue;
+      const mins = Math.round(diffMin);
+
+      const profile = row.routeProfile ?? "";
+      if (profile === EXPRESS_PROFILE) {
+        focusedDurations.push(mins);
+      } else if (FULL_PROTOCOL_PROFILES.has(profile)) {
+        fullProtocolDurations.push(mins);
+      }
     }
 
-    const categories: { categoryId: string; p25: number; p75: number; sampleCount: number }[] = [];
-    for (const [categoryId, durations] of Object.entries(categoryDurations)) {
+    const result: { tier: string; p50: number; p90: number; sampleCount: number }[] = [];
+
+    for (const [tier, durations] of [
+      ["focused", focusedDurations],
+      ["full_protocol", fullProtocolDurations],
+    ] as [string, number[]][]) {
+      if (durations.length < RUNTIME_STATS_MIN_SAMPLE) continue;
       durations.sort((a, b) => a - b);
       const n = durations.length;
-      const p25 = durations[Math.floor(n * 0.25)];
-      const p75 = durations[Math.floor(n * 0.75)];
-      categories.push({ categoryId, p25, p75, sampleCount: n });
+      const p50 = durations[Math.floor(n * 0.5)];
+      const p90 = durations[Math.min(Math.floor(n * 0.9), n - 1)];
+      result.push({ tier, p50, p90, sampleCount: n });
     }
 
-    return { tiers, categories };
+    return { tiers: result };
   }
 
   async getSessionsByComparisonGroup(groupId: string): Promise<Session[]> {

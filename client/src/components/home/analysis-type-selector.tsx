@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ChevronDown, ChevronLeft, X } from "lucide-react";
-import { useRuntimeStats } from "@/hooks/use-runtime-stats";
-import { type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
+import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 
 export function AnalysisTypeSelector({
   analysisType,
@@ -15,7 +14,7 @@ export function AnalysisTypeSelector({
 }) {
   const [open, setOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<AnalysisCategory | null>(null);
-  const { categories: dynamicCategories } = useRuntimeStats();
+  const dynamicCategories = ANALYSIS_CATEGORIES;
 
   function selectType(cat: AnalysisCategory, typeId: string, typeName: string) {
     setAnalysisType({

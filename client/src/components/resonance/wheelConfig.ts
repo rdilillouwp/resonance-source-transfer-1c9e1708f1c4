@@ -51,6 +51,61 @@ export const DEFAULT_PHASE_LABELS: Record<number, string> = {
   33: "ACTIONABLE", 34: "SEQUENCE", 35: "SYNTHESIS", 36: "PROFILE",
 };
 
+/**
+ * Six public-safe functional stage labels.
+ * Maps each internal phase number to one of six plain-language stages shown
+ * to non-admin users. Never exposes internal phase numbers or PHASE_INTERNAL_SUBTEXT.
+ * Precedence: live `publicLabel` from server → PUBLIC_STAGE_LABELS[phaseNumber] → fallback to stage 1.
+ */
+export const PUBLIC_STAGE_LABELS: Record<number, string> = {
+  1: "Understanding your input",
+  2: "Understanding your input",
+  3: "Understanding your input",
+  4: "Understanding your input",
+  5: "Testing alternatives",
+  6: "Testing alternatives",
+  7: "Testing alternatives",
+  8: "Testing alternatives",
+  9: "Testing alternatives",
+  10: "Testing alternatives",
+  11: "Checking evidence",
+  12: "Checking evidence",
+  13: "Checking evidence",
+  14: "Checking evidence",
+  15: "Checking evidence",
+  16: "Resolving conflicts",
+  17: "Resolving conflicts",
+  18: "Resolving conflicts",
+  19: "Resolving conflicts",
+  20: "Resolving conflicts",
+  21: "Validating the result",
+  22: "Validating the result",
+  23: "Validating the result",
+  24: "Validating the result",
+  25: "Validating the result",
+  26: "Validating the result",
+  27: "Preparing your report",
+  28: "Preparing your report",
+  29: "Preparing your report",
+  30: "Preparing your report",
+  31: "Preparing your report",
+  32: "Preparing your report",
+  33: "Preparing your report",
+  34: "Preparing your report",
+  35: "Preparing your report",
+  36: "Preparing your report",
+};
+
+/**
+ * Returns the public-safe stage label for a given phase number.
+ * Precedence: live publicLabel from server timeline entry → PUBLIC_STAGE_LABELS[phaseNumber]
+ * → fallback to stage 1. Never falls back to FRONT_FACING_PHASE_LABELS or DEFAULT_PHASE_LABELS.
+ */
+export function getPublicStageLabel(phaseNumber: number, livePublicLabel?: string): string {
+  if (livePublicLabel) return livePublicLabel;
+  return PUBLIC_STAGE_LABELS[phaseNumber] ?? "Understanding your input";
+}
+
 export const PHASE_CATEGORY_MAP: Record<number, string> = {
   1: "READING", 2: "READING", 3: "READING", 4: "READING",
   5: "ANALYSIS", 6: "ANALYSIS", 7: "ANALYSIS", 8: "ANALYSIS", 9: "ANALYSIS", 10: "ANALYSIS",

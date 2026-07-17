@@ -1,35 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { ANALYSIS_CATEGORIES, type RouteTier } from "@/lib/analysis-types";
 
 interface TierRuntimeStat {
   tier: string;
-  min: number;
-  median: number;
-  max: number;
-  sampleCount: number;
-}
-
-interface CategoryRuntimeStat {
-  categoryId: string;
-  p25: number;
-  p75: number;
+  p50: number;
+  p90: number;
   sampleCount: number;
 }
 
 interface RuntimeStatsResponse {
   tiers: TierRuntimeStat[];
-  categories: CategoryRuntimeStat[];
 }
 
-const MIN_SAMPLE_COUNT = 5;
-
-const DEFAULT_TIMES: Record<RouteTier, { min: number; max: number }> = {
-  express: { min: 1, max: 5 },
-  analysis: { min: 8, max: 45 },
-  creative: { min: 10, max: 60 },
-  full: { min: 15, max: 90 },
-  psych: { min: 8, max: 45 },
-};
+const DEFAULT_FOCUSED = { p50: 3, p90: 5 };
+const DEFAULT_FULL = { p50: 12, p90: 45 };
 
 export function useRuntimeStats() {
   const { data: stats, isLoading, isError } = useQuery<RuntimeStatsResponse>({
@@ -38,36 +21,37 @@ export function useRuntimeStats() {
     refetchOnWindowFocus: false,
   });
 
-  const tierTimes: Record<RouteTier, { min: number; max: number }> = { ...DEFAULT_TIMES };
-
-  if (stats?.tiers && stats.tiers.length > 0) {
-    for (const s of stats.tiers) {
-      if (s.tier in tierTimes) {
-        tierTimes[s.tier as RouteTier] = { min: s.min, max: s.max };
-      }
+  const tierMap = new Map<string, TierRuntimeStat>();
+  if (stats?.tiers) {
+    for (const t of stats.tiers) {
+      tierMap.set(t.tier, t);
     }
   }
 
-  const categoryStatsMap = new Map<string, CategoryRuntimeStat>();
-  if (stats?.categories) {
-    for (const c of stats.categories) {
-      categoryStatsMap.set(c.categoryId, c);
-    }
-  }
+  const focused = tierMap.get("focused");
+  const fullProtocol = tierMap.get("full_protocol");
 
-  const categories = ANALYSIS_CATEGORIES.map((cat) => {
-    const catStat = categoryStatsMap.get(cat.id);
-    if (catStat && catStat.sampleCount >= MIN_SAMPLE_COUNT) {
-      return {
-        ...cat,
-        minTime: catStat.p25,
-        maxTime: catStat.p75,
-      };
-    }
-    return {
-      ...cat,
-    };
-  });
-
-  return { categories, tierTimes, isLoading, isError };
+  return {
+    focused: focused ?? null,
+    fullProtocol: fullProtocol ?? null,
+    focusedDisplay: focused
+      ? { p50: focused.p50, p90: focused.p90, sampleCount: focused.sampleCount }
+      : null,
+    fullProtocolDisplay: fullProtocol
+      ? { p50: fullProtocol.p50, p90: fullProtocol.p90, sampleCount: fullProtocol.sampleCount }
+      : null,
+    defaultFocused: DEFAULT_FOCUSED,
+    defaultFull: DEFAULT_FULL,
+    isLoading,
+    isError,
+    // Legacy shape kept for callers that still reference tierTimes.
+    // Returns static defaults — callers should migrate to focused/fullProtocol.
+    tierTimes: {
+      express: { min: 1, max: focused?.p90 ?? 5 },
+      analysis: { min: fullProtocol?.p50 ?? 8, max: fullProtocol?.p90 ?? 45 },
+      creative: { min: fullProtocol?.p50 ?? 10, max: fullProtocol?.p90 ?? 60 },
+      full: { min: fullProtocol?.p50 ?? 15, max: fullProtocol?.p90 ?? 90 },
+      psych: { min: fullProtocol?.p50 ?? 8, max: fullProtocol?.p90 ?? 45 },
+    },
+  };
 }

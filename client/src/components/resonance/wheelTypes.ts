@@ -5,6 +5,9 @@ export interface PhaseTimelineEntry {
   phaseNumber: number;
   phaseId?: string;
   label?: string;
+  /** Public-safe label from the server (e.g. "Checking evidence"). When present,
+   *  takes precedence over the static PUBLIC_STAGE_LABELS map in non-admin views. */
+  publicLabel?: string;
   state: PhaseState;
   retries?: number;
 }
@@ -34,6 +37,7 @@ export interface CircularProtocolEngineProps {
   etaSecs?: number | "calculating" | "imminent" | null;
   onTiersChange?: (tiers: ConeTier[]) => void;
   onRegisterFocusTier?: (fn: () => void) => void;
+  isAdmin?: boolean;
 }
 
 export interface CategoryDef {

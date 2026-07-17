@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import type { CircularProtocolEngineProps } from "./wheelTypes";
-import { CX, CY, PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS, PHASE_STATUS_PHRASES, SIGIL_RADIUS } from "./wheelConfig";
+import { CX, CY, PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS, PHASE_STATUS_PHRASES, SIGIL_RADIUS, getPublicStageLabel } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
 import { WheelDefs } from "./WheelDefs";
 import { AtmosphereLayer, OuterSmokeEffect, PulseGradient, EnergyRing } from "./StateHalo";
@@ -15,7 +15,16 @@ import { WheelTooltip } from "./WheelTooltip";
 import { getPhaseAngle } from "./wheelMath";
 import { RING_START_R, RING_THICKNESS } from "./wheelConfig";
 
-export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing, lockRotation, elapsedSeconds, etaSecs }: CircularProtocolEngineProps) {
+export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing, lockRotation, elapsedSeconds, etaSecs, isAdmin = false }: CircularProtocolEngineProps) {
+  // Returns the tooltip label text for a given phase segment.
+  // Admin users see the internal technical phase label (FRONT_FACING_PHASE_LABELS).
+  // Non-admin users see the public-safe stage label (getPublicStageLabel with optional
+  // live publicLabel from the timeline entry taking precedence over the static map).
+  function getTooltipLabel(num: number, fallback: string): string {
+    if (isAdmin) return FRONT_FACING_PHASE_LABELS[num] ?? fallback;
+    const entry = phaseTimeline.find(e => e.phaseNumber === num);
+    return getPublicStageLabel(num, entry?.publicLabel);
+  }
   const scale = size / 480;
   const isThumbnail = size <= 110;
 
@@ -24,7 +33,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     phaseToIdx, midAngle, categoryRingLayout, outerMostR,
     getState, activePhaseNum, categoryCompletion,
     energyLevel, dataFlowParticles,
-  } = useWheelState(phaseTimeline, runState, completedCount);
+  } = useWheelState(phaseTimeline, runState, completedCount, isAdmin);
 
   const {
     ignitingIdx, handoffBurstIdx,
@@ -104,7 +113,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       const midR = RING_START_R + RING_THICKNESS / 2;
       const px = ((CX + midR * Math.cos(ma) + viewBoxPadding) / viewBoxSize) * size;
       const py = ((CY + midR * Math.sin(ma) + viewBoxPadding) / viewBoxSize) * size;
-      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${FRONT_FACING_PHASE_LABELS[num] ?? label}: ${stateLabel}`, description: PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}` });
+      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${getTooltipLabel(num, label)}: ${stateLabel}`, description: isAdmin ? (PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}`) : undefined });
       setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
     } else if (e.key === "Escape") {
       setTooltipInfo(prev => ({ ...prev, visible: false }));
@@ -113,11 +122,12 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
   const segmentAriaLabel = useCallback((idx: number) => {
     const num = activePhaseNums[idx] ?? (idx + 1);
-    const label = PHASE_LABELS[num] ?? `Phase ${num}`;
     const state = getState(num);
     const stateLabel = state === "complete" ? "complete" : state === "processing" ? "processing" : state === "retry" ? "retrying" : state === "hardlock" ? "blocked" : state === "skipped" ? "skipped" : "pending";
-    return `Analysis step ${num}, status ${stateLabel}`;
-  }, [activePhaseNums, PHASE_LABELS, getState]);
+    // Non-admin users see public stage names; admin users see the step number.
+    const stepDesc = isAdmin ? `Analysis step ${num}` : (PHASE_LABELS[num] ?? "Analysis stage");
+    return `${stepDesc}, status ${stateLabel}`;
+  }, [activePhaseNums, PHASE_LABELS, getState, isAdmin]);
 
   const handleWheelClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (!onCenterClick) return;
@@ -301,7 +311,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               onClick={() => {
                 const label = PHASE_LABELS[num] ?? `Phase ${num}`;
                 const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
-                setTooltipInfo({ visible: true, x: midPx.x, y: midPx.y - 20, label: `${FRONT_FACING_PHASE_LABELS[num] ?? label}: ${stateLabel}`, description: PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}` });
+                setTooltipInfo({ visible: true, x: midPx.x, y: midPx.y - 20, label: `${getTooltipLabel(num, label)}: ${stateLabel}`, description: isAdmin ? (PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}`) : undefined });
                 setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
               }}
               style={{
