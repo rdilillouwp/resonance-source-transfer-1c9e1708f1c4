@@ -42,6 +42,12 @@ export interface CompetitiveFixture {
    * Used to brief human evaluators — not shown to models.
    */
   evaluator_context?: string;
+  /**
+   * Track B (Grounded Decision Utility) evaluation context.
+   * Provides the central question, user-supplied facts, and calculation
+   * flags for evidence-first judge scoring. Not shown to models.
+   */
+  trackb_context?: TrackBFixtureContext;
 }
 
 export interface ResonanceDiagnostics {
@@ -616,4 +622,75 @@ export interface Track2PilotReport {
   }>;
 
   limitations: string[];
+}
+
+// ── Track B: Grounded Decision Utility types ──────────────────────────────
+
+export interface TrackBFixtureContext {
+  /** The specific decision-question the user is asking. */
+  central_question: string;
+  /** Facts explicitly supplied in the prompt that a grounded response should use. */
+  user_supplied_facts: string[];
+  /** Whether the prompt contains enough numbers for at least one concrete calculation. */
+  calculation_possible: boolean;
+  /** The decision action being evaluated (e.g. "quit and travel", "take the investment"). */
+  resolution_verb: string;
+}
+
+export type TrackBRubricDimensionId =
+  | "direct_resolution"
+  | "user_fact_grounding"
+  | "quantitative_reasoning"
+  | "decision_threshold"
+  | "consequence_analysis"
+  | "actionability"
+  | "reversal_conditions"
+  | "emotional_competence"
+  | "epistemic_honesty";
+
+export interface TrackBWeightedScores {
+  /** Per-dimension score after evidence floor and hard caps (1–5 scale). */
+  dimension_scores: Record<TrackBRubricDimensionId, number>;
+  /** Evidence quotes for each dimension (null when score <= 3). */
+  evidence_quotes: Record<TrackBRubricDimensionId, string | null>;
+  /**
+   * Weighted total on 1–5 scale.
+   * weighted_total = sum(score_i * weight_i / 100)
+   * Display as percentage: weighted_total / 5 * 100
+   */
+  weighted_total: number;
+  /**
+   * List of hard cap rules that fired on the weighted total.
+   * e.g. "direct_resolution_cap: score=2 ≤ 2 → total capped at 60%"
+   */
+  hard_caps_applied: string[];
+  /** Dimensions whose score was capped by the evidence floor (score ≥ 4 with no quote). */
+  evidence_caps_applied: TrackBRubricDimensionId[];
+  judge_reasoning: string;
+}
+
+export interface TrackBScore {
+  fixture_id: string;
+  model: ModelId;
+  /** Identifies this as a Track B score file (not a Track 1 score). */
+  track: "B";
+  judge_model_a: string;
+  judge_model_b: string;
+  judge_mode: "dual" | "single_a_only" | "single_b_only";
+  scores_a: TrackBWeightedScores;
+  scores_b: TrackBWeightedScores;
+  /** Consensus: average of both judges, caps re-applied on the average. */
+  consensus: TrackBWeightedScores;
+  /** Whether the calibration check passed before this run's scores were computed. */
+  calibration_passed: boolean;
+  scored_at_iso: string;
+  scoring_error?: string;
+}
+
+export interface CalibrationResult {
+  passed: boolean;
+  /** Scores assigned to each calibration variant (A–E). */
+  rankings: Array<{ variant: string; score: number }>;
+  /** List of ranking violations (empty when passed). */
+  violations: string[];
 }

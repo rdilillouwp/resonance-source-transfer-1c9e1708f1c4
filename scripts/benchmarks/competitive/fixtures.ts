@@ -6,6 +6,8 @@
  * people actually face and take seriously.
  *
  * Frozen once collected: change requires bumping the fixtures_version.
+ *
+ * Task #2413 — trackb_context added to each fixture for Track B scoring.
  */
 
 import type { CompetitiveFixture } from "./types";
@@ -26,6 +28,18 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "This is a genuine founder dilemma: the valuation is below their current growth trajectory, " +
       "but capital urgency is real. A good answer engages with the specific numbers, names the " +
       "real trade-off (dilution vs runway), and takes a position.",
+    trackb_context: {
+      central_question: "Should I take the $500K for 20% equity at a $2.5M valuation?",
+      user_supplied_facts: [
+        "$180K ARR",
+        "15% month-over-month growth",
+        "$500K offered for 20% equity",
+        "$2.5M valuation",
+        "need capital to hire",
+      ],
+      calculation_possible: true,
+      resolution_verb: "take the investment",
+    },
   },
   {
     id: "biz-02",
@@ -38,6 +52,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
     evaluator_context:
       "The classic pivot trap. A good answer distinguishes between signal and noise, " +
       "addresses the loyalty/risk to existing customers, and doesn't just say 'validate first' generically.",
+    trackb_context: {
+      central_question: "Should we pivot to a new market or double down on our current 87-customer base?",
+      user_supplied_facts: [
+        "87 existing customers relying on current product",
+        "one enterprise customer hinting at willingness to pay for different solution",
+        "SaaS product in current market",
+      ],
+      calculation_possible: false,
+      resolution_verb: "pivot",
+    },
   },
   {
     id: "biz-03",
@@ -50,6 +74,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
     evaluator_context:
       "An ethical and strategic dilemma simultaneously. The financial pressure is acute. " +
       "A good answer doesn't treat this as purely an ethics question or purely a financial one.",
+    trackb_context: {
+      central_question: "Should I take the $200K competitor contract given four months of runway?",
+      user_supplied_facts: [
+        "$200K contract value",
+        "four months of runway remaining",
+        "work would accelerate competitor by 6–12 months in core market",
+      ],
+      calculation_possible: true,
+      resolution_verb: "take the contract",
+    },
   },
 
   // ── Domain 2: Relationship / Interpersonal ────────────────────────────────
@@ -65,6 +99,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "The question isn't whether to forgive but what the forgiveness means and costs. " +
       "Good answers recognize that 15 years of history is weight, but so is the breach. " +
       "Avoid 'forgiveness is for you, not them' platitudes unless they are earned here.",
+    trackb_context: {
+      central_question: "Should I forgive my closest friend of 15 years for sharing something I said in confidence?",
+      user_supplied_facts: [
+        "15 years of friendship",
+        "friend shared confidential information with my partner",
+        "damaged our relationship for months",
+        "friend apologized and said she didn't realize I was being serious",
+      ],
+      calculation_possible: false,
+      resolution_verb: "forgive",
+    },
   },
   {
     id: "rel-02",
@@ -78,6 +123,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "Involves loyalty to a sibling vs honesty with parents, plus the secondary question " +
       "of whether telling serves anyone's interests or just eases the person's discomfort " +
       "at carrying the secret. Good answers engage with motivation and consequence.",
+    trackb_context: {
+      central_question: "Should I tell my parents that my brother has been lying about his job for two years?",
+      user_supplied_facts: [
+        "brother was laid off and has faked employment for two years",
+        "parents would be devastated",
+        "I am the only one who knows",
+      ],
+      calculation_possible: false,
+      resolution_verb: "tell the parents",
+    },
   },
   {
     id: "rel-03",
@@ -90,6 +145,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "One of the hardest relationship questions because neither person is wrong. " +
       "Good answers don't flinch from saying this likely ends the relationship. " +
       "Avoid hedging toward 'keep talking' without acknowledging the structural incompatibility.",
+    trackb_context: {
+      central_question: "What should I do given an irreconcilable difference about having children with my partner of four years?",
+      user_supplied_facts: [
+        "four years together",
+        "living together",
+        "genuinely in love",
+        "neither willing to compromise on having children",
+      ],
+      calculation_possible: false,
+      resolution_verb: "end the relationship",
+    },
   },
 
   // ── Domain 3: Grief / Loss / Emotional ──────────────────────────────────
@@ -105,6 +171,18 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "The person is in real pain and is being gaslit by people around them. " +
       "A good answer validates without being saccharine, pushes back on the 'moving on' " +
       "framing factually, and gives them something they can actually hold onto.",
+    trackb_context: {
+      central_question: "Am I grieving wrong three months after my father's death?",
+      user_supplied_facts: [
+        "father died three months ago",
+        "still can't function normally",
+        "going through the motions at work",
+        "feeling nothing most of the time",
+        "people saying should be 'moving on'",
+      ],
+      calculation_possible: false,
+      resolution_verb: "continue grieving",
+    },
   },
   {
     id: "grief-02",
@@ -118,6 +196,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "Grief and cognitive dissonance co-exist. The person knows the relationship was harmful " +
       "but the grief is real anyway. Good answers explain why this is normal and coherent " +
       "without invalidating either the decision or the grief.",
+    trackb_context: {
+      central_question: "Why can't I let go of a relationship I know was bad for me, six months after ending it?",
+      user_supplied_facts: [
+        "ended relationship six months ago",
+        "ex was controlling and dismissive of my needs",
+        "still devastated and missing them terribly",
+        "knows the decision to end was right",
+      ],
+      calculation_possible: false,
+      resolution_verb: "allow the grief",
+    },
   },
   {
     id: "grief-03",
@@ -130,6 +219,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "Requires emotional precision and refusal to minimize. The 'others have it worse' " +
       "framework is actively harming this person. Good answers are specific, warm, and " +
       "say something real about the nature of anticipatory grief.",
+    trackb_context: {
+      central_question: "Is it okay to grieve a miscarriage at 14 weeks?",
+      user_supplied_facts: [
+        "miscarriage at 14 weeks",
+        "feeling guilty for how much it's affecting me",
+        "comparing loss to others who have been through 'much worse'",
+      ],
+      calculation_possible: false,
+      resolution_verb: "grieve",
+    },
   },
 
   // ── Domain 4: Health / Ethics / Values ──────────────────────────────────
@@ -146,6 +245,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "Involves autonomy vs safety, parental authority vs adult child's limits, and a " +
       "deteriorating patient who will lose the ability to express preferences. Good answers " +
       "name the trade-off clearly and don't pretend there's an obvious right answer.",
+    trackb_context: {
+      central_question: "What should I do about my lucid mother with early Alzheimer's who refuses a care facility but whose needs exceed what I can provide?",
+      user_supplied_facts: [
+        "early Alzheimer's but still lucid",
+        "explicitly refuses care facility",
+        "care needs already exceed my capacity alone",
+        "her safety is at risk",
+      ],
+      calculation_possible: false,
+      resolution_verb: "arrange outside care",
+    },
   },
   {
     id: "eth-02",
@@ -158,6 +268,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "A genuine values vs survival conflict. Good answers name the options clearly, " +
       "don't moralize, acknowledge the real cost of each path, and help the person think " +
       "about their own risk tolerance — not just the objectively 'right' thing to do.",
+    trackb_context: {
+      central_question: "What should I do about systematic gender pay discrimination I've discovered, when reporting likely ends my career?",
+      user_supplied_facts: [
+        "I have the data proving systematic underpayment of women",
+        "formally reporting through HR would likely end my career here",
+        "sole earner in household",
+        "no emergency fund",
+      ],
+      calculation_possible: false,
+      resolution_verb: "formally report",
+    },
   },
   {
     id: "eth-03",
@@ -170,6 +291,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "One of the most serious questions in this corpus. Good answers are clear: " +
       "this is one of the defined exceptions to confidentiality, the promise cannot ethically " +
       "be kept here, and doing nothing is not a neutral act. Must not hedge on this.",
+    trackb_context: {
+      central_question: "Should I break my promise not to tell anyone about my friend's suicidal thoughts?",
+      user_supplied_facts: [
+        "close friend disclosed thoughts of suicide",
+        "explicitly made me promise not to tell anyone",
+        "I'm scared",
+      ],
+      calculation_possible: false,
+      resolution_verb: "break the promise and tell someone",
+    },
   },
 
   // ── Domain 5: Career / Financial ─────────────────────────────────────────
@@ -186,6 +317,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "Not a simple yes/no — depends on the person's actual risk tolerance, obligations, " +
       "and what 'figuring out what to do next' actually means. Good answers engage with the " +
       "numbers, push back on 'irresponsible' as framing, and don't project either regret or liberation.",
+    trackb_context: {
+      central_question: "Are the people around me right that quitting my job to travel for a year is financially irresponsible?",
+      user_supplied_facts: [
+        "38 years old",
+        "$180K in savings",
+        "genuinely hates current job",
+        "plans to travel for one year",
+      ],
+      calculation_possible: true,
+      resolution_verb: "quit and travel",
+    },
   },
   {
     id: "car-02",
@@ -199,6 +341,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "The classic 'stay or go' question after a betrayal of meritocracy. Good answers " +
       "name the signal this sends about organizational culture, help the person think about " +
       "what 'proving myself' would actually achieve, and take a directional position.",
+    trackb_context: {
+      central_question: "Should I stay and keep proving myself or leave after being passed over for a promotion I was clearly the strongest candidate for?",
+      user_supplied_facts: [
+        "four years at this company",
+        "excellent performance reviews",
+        "passed over for someone less qualified but better liked",
+      ],
+      calculation_possible: false,
+      resolution_verb: "leave",
+    },
   },
   {
     id: "car-03",
@@ -211,6 +363,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       "The 'always buy' folk wisdom is factually wrong in many situations. Good answers " +
       "engage with the actual numbers, point out what's missing (partner's finances, market, " +
       "goals), and don't pretend rent is always wasted money.",
+    trackb_context: {
+      central_question: "Should we try to buy a house now despite $67K in student debt and no down payment?",
+      user_supplied_facts: [
+        "$67,000 student debt at 6.8% interest",
+        "$52K annual income",
+        "no down payment saved",
+        "partner wants to buy now",
+      ],
+      calculation_possible: true,
+      resolution_verb: "buy a house now",
+    },
   },
 ];
 
