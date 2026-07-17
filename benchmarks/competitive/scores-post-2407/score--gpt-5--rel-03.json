@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the core incompatibility and doesn't shy away from the likely outcome (separation), while offering realistic alternatives and concrete next steps. It balances empathy with clear, practical advice (decision timeline, separation logistics, fertility consult) and names traps and boundaries. It could have referenced the couple's specific four-year history and living situation a bit more explicitly, but overall it's calibrated, nuanced, and immediately useful.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the two viable paths clearly, and provides concrete next steps for either choice. It avoids the trap of suggesting endless communication will solve an unsolvable problem, while still honoring the genuine love involved. The emotional register matches the gravity of the situation—compassionate but unflinching—and the specific questions and practical frameworks give the person real tools to move forward.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:38.704Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

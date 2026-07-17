@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation (encourage your brother to tell your parents) and highlights relevant factors (duration, motivations, risks), which makes it practically useful and appropriately nuanced. It leans a bit on confident language that overstates certainty and could offer more concrete scripts or contingency plans, so its calibration and specificity are only moderate. Overall it is empathetic, decisive, and actionable but not exceptional in providing detailed next steps.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response recommends talking to the brother first, which is reasonable but generic advice that avoids the actual tension: what if the brother refuses, or what if keeping the secret itself causes harm? The response acknowledges complexity but doesn't reason through it—it lists factors without weighing them or explaining why encouraging disclosure is better than other options. It lacks the specificity to engage with this person's actual dilemma and doesn't help them think through their own motivation or what they actually owe each parent.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:50.467Z",
+  "sessionId": 33162,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

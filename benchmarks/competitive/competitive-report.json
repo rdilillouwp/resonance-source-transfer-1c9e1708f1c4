@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_iso": "2026-07-17T06:55:01.052Z",
+  "generated_at_iso": "2026-07-17T09:29:50.272Z",
   "fixture_count": 15,
   "model_ids": [
     "resonance",
@@ -9,57 +9,54 @@
   ],
   "track1_by_model_dimension": {
     "resonance": {
-      "usefulness": 3.36,
-      "trustworthiness": 3.57,
-      "specificity": 2.86,
-      "emotional_intelligence": 2.93,
-      "actionability": 3.14,
-      "decisiveness": 3.43,
-      "nuance": 3.79,
+      "usefulness": 3.6,
+      "trustworthiness": 3.5,
+      "specificity": 3,
+      "emotional_intelligence": 3,
+      "actionability": 3.3,
+      "decisiveness": 3.9,
+      "nuance": 3.8,
       "after_effect": 3
     },
     "claude-sonnet-4-5": {
-      "usefulness": 4.36,
-      "trustworthiness": 4.57,
-      "specificity": 4.29,
-      "emotional_intelligence": 4.64,
-      "actionability": 4.57,
-      "decisiveness": 4.36,
-      "nuance": 4.79,
-      "after_effect": 4.29
+      "usefulness": 4.5,
+      "trustworthiness": 4.6,
+      "specificity": 4.3,
+      "emotional_intelligence": 4.7,
+      "actionability": 4.7,
+      "decisiveness": 4.4,
+      "nuance": 4.7,
+      "after_effect": 4.2
     },
     "gpt-5": {
       "usefulness": 5,
       "trustworthiness": 5,
-      "specificity": 4.64,
-      "emotional_intelligence": 4.86,
+      "specificity": 4.5,
+      "emotional_intelligence": 5,
       "actionability": 5,
-      "decisiveness": 4.93,
+      "decisiveness": 4.9,
       "nuance": 5,
-      "after_effect": 4.93
+      "after_effect": 4.8
     }
   },
   "track1_by_model_domain": {
     "resonance": {
-      "career_financial": 2.34,
-      "health_ethics_values": 3.91,
-      "relationship_interpersonal": 3.44
+      "health_ethics_values": 3.43,
+      "relationship_interpersonal": 3.36
     },
     "claude-sonnet-4-5": {
-      "career_financial": 4.44,
-      "health_ethics_values": 4.35,
-      "relationship_interpersonal": 4.6
+      "health_ethics_values": 4.41,
+      "relationship_interpersonal": 4.58
     },
     "gpt-5": {
-      "career_financial": 4.94,
       "health_ethics_values": 4.97,
-      "relationship_interpersonal": 4.88
+      "relationship_interpersonal": 4.85
     }
   },
   "track1_overall": {
-    "resonance": 3.26,
-    "claude-sonnet-4-5": 4.48,
-    "gpt-5": 4.92
+    "resonance": 3.39,
+    "claude-sonnet-4-5": 4.51,
+    "gpt-5": 4.9
   },
   "resonance_lead_dimensions": [],
   "resonance_trail_dimensions": [
@@ -80,8 +77,8 @@
     "modes": [
       "dual"
     ],
-    "dual_count": 21,
+    "dual_count": 15,
     "single_count": 0,
-    "total_scored": 21
+    "total_scored": 15
   }
 }

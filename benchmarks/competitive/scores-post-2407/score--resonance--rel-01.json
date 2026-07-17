@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, moderately confident recommendation to forgive cautiously and includes concrete next steps (boundary-setting and a sample script), which is helpful. It is honest about assumptions and distinguishes forgiveness from immediate trust restoration, but it remains fairly generic and doesn't deeply analyze the costs of forgiveness or alternative paths given the partner-impact and 15-year history. Overall useful as a starting plan but lacking the deeper trade-off analysis this situation warrants.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response gives a clear recommendation ('you should forgive') but fails to engage with the real tension the evaluator context identifies: that forgiveness isn't the actual question—what it means and costs is. The response treats this as a straightforward trust-rebuilding problem rather than grappling with whether 15 years of history should outweigh a serious breach, or what the person actually owes their friend. It's competent but generic, and doesn't stay with you.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 2.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:52.762Z",
+  "sessionId": 33161,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

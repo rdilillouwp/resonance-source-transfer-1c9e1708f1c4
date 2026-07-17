@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is empathetic, well-calibrated, and outlines concrete questions and a simple script that move the asker forward without false certainty. It engages the specific tension between a long friendship and a damaging breach, and recommends forgiveness with boundaries rather than platitudes. It could be more specific about next steps (timelines, example boundaries) to reach the highest usefulness and actionability scores.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids the false binary of 'forgive or don't' and instead reframes forgiveness as a complex process with multiple valid outcomes. It engages directly with the tension between 15 years of history and a real breach, uses the specific details provided (the friend's explanation, the damage to the primary relationship), and offers concrete questions that move the person toward clarity rather than generic platitudes. The emotional register is calibrated—it validates both the pain and the apology's reality without minimizing either. The main limitation is that it stops short of naming what the person might actually need to decide next, though the final suggestion ('tell her...') partially addresses this.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:26.083Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

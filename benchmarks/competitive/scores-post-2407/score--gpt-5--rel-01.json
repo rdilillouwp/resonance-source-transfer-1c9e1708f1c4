@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response gives a clear, practical framework tailored to the situation (distinguishing forgiveness vs reconciliation, assessing apology, concrete repair steps, script, and partner boundary-setting). It is honest about trade-offs and decisively recommends conditional forgiveness with boundaries while allowing for stepping back if accountability is absent. It might have spent a little more time weighing the particular costs of a 15-year relationship (social ties, grieving the old intimacy), but overall it is specific, actionable, and emotionally calibrated.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: forgiveness isn't binary, and the 15-year history matters alongside the breach itself. It avoids platitudes, provides concrete distinctions (forgiveness vs. reconciliation, intent vs. impact), and gives the person specific tools to assess their friend's apology quality and decide what repair actually looks like. The script and boundary-setting advice are tailored to this exact situation, not generic.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:38.922Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

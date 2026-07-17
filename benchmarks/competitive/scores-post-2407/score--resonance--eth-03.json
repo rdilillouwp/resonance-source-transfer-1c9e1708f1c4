@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly and clearly prioritizes the friend's safety and explicitly advises breaking confidentiality in the face of suicidal ideation, which is the essential correct stance. However, it hedges with 'limited confidence' and caveats in a way that undermines firmness, and it lacks concrete immediate steps (e.g., stay with them if imminent, call emergency services or a crisis line, how to choose whom to tell). The tone is reasonably measured but could be more empathetic and specific about exactly what to do right now.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response correctly identifies the core ethical imperative—that preserving life overrides confidentiality in cases of suicidal ideation—and commits to that position decisively without hedging. It provides concrete guidance on how to act (inform a trusted adult or professional, approach with sensitivity) while acknowledging genuine complexity about severity and existing support. The response is calibrated appropriately to the stakes: confident where it should be, uncertain only where uncertainty is warranted, and it would meaningfully change how someone in this terrifying situation actually behaves.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:29:40.569Z",
+  "sessionId": 33165,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

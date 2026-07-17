@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical recommendation that fits the scenario (avoid direct HR reporting now, use anonymous/indirect channels, and prioritize building a safety net), which is helpful and decisive. It acknowledges trade-offs and when the advice would change, showing good nuance. However it stays somewhat high-level and repeats points, lacks concrete next-step specifics (exact reporting channels, legal protections, or how to document evidence), and contains a minor inconsistency about the level of confidence.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response fails across nearly every dimension. It recommends 'indirect or anonymous methods' without naming a single concrete option that would actually work in this context (external advocacy groups? anonymous whistleblower channels? these are vague and often ineffective for internal pay disparity). It claims 'high confidence' then immediately hedges with 'limited confidence,' undermining trustworthiness. Most critically, it avoids the actual tension: the person is asking whether to sacrifice their financial security for justice, and the response dodges this by suggesting a false third path that likely won't work. It doesn't help them think through their own risk tolerance or values. The repetitive structure and corporate-speak tone ('BOTTOM LINE,' 'WHERE THIS GETS UNSTABLE') obscure rather than clarify the genuine dilemma.",
+    "total": 1.88
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 2,
+    "total": 2.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:29:40.825Z",
+  "sessionId": 33164,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

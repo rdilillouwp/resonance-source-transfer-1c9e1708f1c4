@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response is practical and grounded, offering concrete steps (documenting, building a runway, exploring anonymous external complaints) and a clear, cautious recommendation that aligns with the user's financial vulnerability. It is honest about legal limits and retaliation risk and presents a reasonable middle path, but it could have been stronger with more tailored legal/anonymous-reporting details and tactical guidance on safe documentation or timelines. Overall competent and balanced, though not especially memorable or deeply technical.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at giving the person concrete, tailored steps they can actually take while acknowledging the real tension between doing the right thing and protecting their family's survival. It names specific reporting channels, protective measures, and middle-path options rather than defaulting to 'only you can decide.' The main weakness is that it doesn't quite commit to a recommendation about which path is actually wisest given their constraints—it presents options without sufficiently helping them think through which one fits their situation.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:29:16.632Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

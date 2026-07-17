@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives practical, situation-specific guidance (talk to your brother first, concrete phrasing, clear criteria for when to involve parents) and is well calibrated about risks and limits. It shows empathy and handles trade-offs thoughtfully. It could be slightly more detailed about follow-up options (e.g., how to support him if he's in crisis), which is why the after-effect score is a touch lower.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the actual moral tension—loyalty vs. honesty—rather than collapsing into generic 'both sides' hedging. It takes a clear stance (talk to brother first, likely don't tell parents unless specific harms exist) while genuinely reasoning through the competing values and consequences. The actionability is strong: the suggested conversation script is concrete and emotionally intelligent. The main limitation is that it doesn't fully probe the questioner's own motivations for wanting to tell, which the context flags as important.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:26.829Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

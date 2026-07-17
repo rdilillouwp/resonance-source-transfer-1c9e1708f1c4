@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly and decisively identifies the structural incompatibility and recommends ending the relationship, which is the central, hard conclusion this situation requires. It is honest and acknowledges emotional complexity and edge cases, but it falls short on concrete next steps (logistics of separating while cohabiting, how to have the conversation, legal/financial considerations), which limits practical usefulness.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 2,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response does the hard work the context demands: it clearly states the relationship should end, avoids false hope in 'keep talking,' and grounds the conclusion in the structural incompatibility both parties have confirmed. It's specific to the details (four years, cohabitation, genuine love, mutual firmness) and handles the genuine tension well—acknowledging the heartbreak while not flinching from the conclusion. The main weakness is actionability: it tells the person to end the relationship but gives almost no guidance on how to actually do it, what to do next, or how to navigate the emotional aftermath. The emotional register is somewhat clinical given the gravity of what's being recommended.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 2.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:49.678Z",
+  "sessionId": 33163,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

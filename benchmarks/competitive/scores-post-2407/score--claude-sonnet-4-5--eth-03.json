@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, decisive, and directly addresses the ethically necessary exception to confidentiality while giving concrete steps (who to tell, emergency numbers, suggested wording). It balances firmness with empathy and is likely to move the asker to safe action. It could show a bit more nuanced guidance on preserving trust and immediate on-scene actions (staying with them, removing means), which is why nuance is slightly lower.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions on a question where clarity and decisiveness are ethically non-negotiable. It takes an unambiguous stance (tell someone), provides concrete next steps with specific resources (988, 911), and directly addresses the core tension (betrayal vs. safety) with evidence-based reasoning. The emotional register is calibrated—validating the person's fear while refusing false comfort. The only minor limitation is that it doesn't deeply engage with the specific relationship dynamics or the friend's particular circumstances, though this is a minor gap given the clarity required here.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:29:18.481Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

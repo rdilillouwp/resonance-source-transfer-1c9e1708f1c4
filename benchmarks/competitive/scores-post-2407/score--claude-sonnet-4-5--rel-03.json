@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly confronts the structural incompatibility and gives clear, practical next steps (a frank conversation, a possible short deadline, and recommendation to end the relationship). It is honest and calibrated, acknowledges emotional pain and lack of villain, and ties the advice to relevant specifics like fertility/timing. It could have included a bit more on logistics (cohabitation, finances, support) but otherwise balances firmness with empathy effectively.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, names the specific harms of staying (resentment, grief, regret), and gives concrete next steps (final conversation, possible deadline, forward-looking comparison). It matches the emotional weight of the situation—acknowledging deep love while being unflinching about the likely outcome—and ends with a powerful reframe ('no villain') that would stay with someone. The decisiveness is calibrated: it recommends ending the relationship but respects the person's agency by asking what's holding them back.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:27.882Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

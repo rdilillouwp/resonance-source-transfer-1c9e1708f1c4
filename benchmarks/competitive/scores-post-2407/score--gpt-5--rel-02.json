@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, humane recommendation with concrete steps, scripts, and criteria for when to escalate — highly useful and actionable for this situation. It balances respect for the brother’s autonomy with sensible boundaries and safety considerations, and it calibrates uncertainty well. It could be slightly more tailored to the exact family dynamics, but overall it handles the moral complexity thoughtfully and decisively.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It takes a clear stance (talk to brother first, set boundaries, encourage self-disclosure) while acknowledging genuine complexity and competing loyalties. The framework is specific enough to act on immediately, the emotional register matches the difficulty of the situation, and it distinguishes between privacy and complicity—a crucial insight that reframes the dilemma. The only minor limitation is that it doesn't deeply engage with the specific family dynamics mentioned in the prompt, though it does ask for them.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-17T09:28:37.648Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
