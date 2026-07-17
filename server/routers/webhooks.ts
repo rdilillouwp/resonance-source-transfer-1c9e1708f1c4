@@ -102,11 +102,13 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
                 }
               }
             }
-            // Detect capture-first path: if the user returned to the app and the capture
-            // route already wrote subscriptionPlanSlug + granted credits, skip the credit
-            // grant here to prevent double-granting.  The capture route reads org BEFORE
-            // writing and skips credits when the webhook already ran — both guards are needed
-            // to make the two paths mutually exclusive in the normal (non-race) case.
+            // Idempotency guard: creditsGrantedAt is set atomically by whichever path
+            // (capture route or this webhook) grants credits first.  If it is already
+            // set the credit was already granted — do not grant again regardless of
+            // planSlug or billingMode state.  This is the primary guard; the secondary
+            // heuristic (priorPlanSlug + priorBillingMode) is retained as a belt-and-
+            // suspenders check for the race window before creditsGrantedAt was stamped.
+            const creditsAlreadyGranted = !!activatedOrg.creditsGrantedAt;
             const priorPlanSlug = activatedOrg.subscriptionPlanSlug;
             const priorBillingMode = activatedOrg.billingMode;
             const captureAlreadyActivated = priorPlanSlug !== null && priorBillingMode === "subscription";
@@ -118,13 +120,14 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
               ...(resolvedPlanSlug ? { subscriptionPlanSlug: resolvedPlanSlug } : {}),
             });
             // Grant initial monthly credits only when this webhook is the first activator.
-            if (resolvedPlanSlug && !captureAlreadyActivated) {
+            if (resolvedPlanSlug && !creditsAlreadyGranted && !captureAlreadyActivated) {
               const plan = await storage.getSubscriptionPlanBySlug(resolvedPlanSlug);
               if (plan && plan.monthlyCredits > 0) {
                 await storage.addCredits(activatedOrg.id, String(plan.monthlyCredits), `Subscription activated: ${plan.name}`);
+                await storage.updateOrganizationSubscription(activatedOrg.id, { creditsGrantedAt: new Date() });
               }
-            } else if (captureAlreadyActivated) {
-              logRoute("info", "Subscription credits already granted by capture route — skipping duplicate grant", { worker: "paypal-webhook", activatedSubId, orgId: activatedOrg.id });
+            } else if (creditsAlreadyGranted || captureAlreadyActivated) {
+              logRoute("info", "Subscription credits already granted — skipping duplicate grant", { worker: "paypal-webhook", activatedSubId, orgId: activatedOrg.id, creditsGrantedAt: activatedOrg.creditsGrantedAt ?? null });
             }
             await storage.createAuditLog({
               sessionId: null,
@@ -162,6 +165,7 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
               subscriptionPlanSlug: null,
               paypalSubscriptionId: null,
               billingMode: null,
+              creditsGrantedAt: null,
             });
             await storage.createAuditLog({
               sessionId: null,
@@ -190,6 +194,7 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
               subscriptionPlanSlug: null,
               paypalSubscriptionId: null,
               billingMode: null,
+              creditsGrantedAt: null,
             });
             await storage.createAuditLog({
               sessionId: null,
@@ -282,6 +287,7 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
               subscriptionPlanSlug: null,
               paypalSubscriptionId: null,
               billingMode: null,
+              creditsGrantedAt: null,
             });
             await storage.createAuditLog({
               sessionId: null,

@@ -5503,6 +5503,7 @@ export class DatabaseStorage implements IStorage {
     passExpiresAt?: Date | null;
     autoOverageEnabled?: boolean;
     approvedVaultToken?: string | null;
+    creditsGrantedAt?: Date | null;
   }): Promise<Organization> {
     const [row] = await db.update(organizations).set(updates).where(eq(organizations.id, orgId)).returning();
     return row;

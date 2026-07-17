@@ -196,6 +196,8 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "organizations", column: "approved_vault_token" },
   // Task #2409: pass_price column (migration 0095)
   { table: "subscription_plans", column: "pass_price" },
+  // Task #2410: Credit double-grant guard (migration 0097)
+  { table: "organizations", column: "credits_granted_at" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

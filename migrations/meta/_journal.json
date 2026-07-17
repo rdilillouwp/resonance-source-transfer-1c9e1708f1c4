@@ -708,6 +708,13 @@
       "when": 1752969600000,
       "tag": "0096_billing_mode_corrective",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1753056000000,
+      "tag": "0097_credits_granted_at",
+      "breakpoints": true
     }
   ]
 }

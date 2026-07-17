@@ -788,10 +788,15 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
         monthlyCreditsUsed: 0,
       });
       const plan = await storage.getSubscriptionPlanBySlug(pending.planSlug);
-      if (plan && !webhookAlreadyActivatedSub) {
+      // Re-read org after the write to get the freshest creditsGrantedAt stamp.
+      // The webhook may have set it between our pre-write read and the updateOrganizationSubscription call.
+      const postWriteOrg = await storage.getOrganization(pending.orgId);
+      const creditsAlreadyGranted = !!postWriteOrg?.creditsGrantedAt || webhookAlreadyActivatedSub;
+      if (plan && !creditsAlreadyGranted) {
         await storage.addCredits(pending.orgId, String(plan.monthlyCredits), `Subscription activated: ${plan.name}`);
-      } else if (webhookAlreadyActivatedSub) {
-        logRoute("info", "Subscription credits already granted by ACTIVATED webhook — skipping duplicate grant", { orgId: pending.orgId, planSlug: pending.planSlug });
+        await storage.updateOrganizationSubscription(pending.orgId, { creditsGrantedAt: new Date() });
+      } else if (creditsAlreadyGranted) {
+        logRoute("info", "Subscription credits already granted — skipping duplicate grant", { orgId: pending.orgId, planSlug: pending.planSlug, creditsGrantedAt: postWriteOrg?.creditsGrantedAt ?? null });
       }
       await storage.createAuditLog({
         sessionId: null,

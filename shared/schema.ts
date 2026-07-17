@@ -611,6 +611,7 @@ export const organizations = pgTable("organizations", {
   currentPeriodEnd: timestamp("current_period_end"),
   autoOverageEnabled: boolean("auto_overage_enabled").notNull().default(false),
   approvedVaultToken: text("approved_vault_token"),
+  creditsGrantedAt: timestamp("credits_granted_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
