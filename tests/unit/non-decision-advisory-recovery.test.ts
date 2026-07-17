@@ -83,6 +83,11 @@ const BIZ_02 =
   "We have 87 existing customers in our current market who rely on us. " +
   "Should we pivot or double down?";
 
+const REL_TRUST_PROMPT_2398 =
+  "My best friend of 15 years betrayed my confidence and told other people something " +
+  "private. They apologized, but I don't know if I can forgive them or trust them again. " +
+  "What should I do?";
+
 // A short synthesis abort envelope (the grief-domain regression — ~110 chars)
 const ABORT_ENVELOPE =
   "I can't release a reliable answer for this input based on available reasoning.";
@@ -236,6 +241,53 @@ describe("buildNonDecisionPersonalAdvisoryBody — A4 subject anchor in body", (
     const body = buildNonDecisionPersonalAdvisoryBody(BIZ_02, null).toLowerCase();
     const hasAnchor = ["pivot", "saas", "market", "customers", "enterprise", "founder"].some(w => body.includes(w));
     expect(hasAnchor).toBe(true);
+  });
+
+  it("career/financial fallback uses prompt facts instead of generic reflection copy", async () => {
+    const { buildNonDecisionPersonalAdvisoryBody } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const body = buildNonDecisionPersonalAdvisoryBody(CAR_01_PROMPT_2369, null);
+    const lower = body.toLowerCase();
+    expect(lower).toMatch(/\$180k|180k/);
+    expect(lower).toMatch(/\brunway\b|\bmonthly burn\b|\bfixed costs\b/);
+    expect(lower).toMatch(/\bquit\b|\bquitting\b|\bjob\b|\bbusiness\b/);
+    expect(lower).toContain("when this changes");
+    expect(lower).not.toContain("there is no fixed timeline");
+    expect(lower).not.toContain("what not to force");
+    expect(lower).not.toContain("the experience involving");
+  });
+
+  it("career/financial fallback passes personal-advisory sharpening self-check", async () => {
+    const { buildNonDecisionPersonalAdvisoryBody } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const { runSelfCheck } = await import(
+      "../../server/lib/runtime/final-language-sharpening"
+    );
+    const body = buildNonDecisionPersonalAdvisoryBody(CAR_01_PROMPT_2369, null);
+    const check = runSelfCheck(body, "personal_advisory");
+    expect(check.decisiveRecommendationPresent).toBe(true);
+    expect(check.decisiveRecommendationFrontLoaded).toBe(true);
+    expect(check.insightPresent).toBe(true);
+    expect(check.concreteNextMovePresent).toBe(true);
+    expect(check.passed).toBe(true);
+    expect(check.failureReasons).toEqual([]);
+  });
+
+  it("relationship fallback separates forgiveness from restored trust", async () => {
+    const { buildNonDecisionPersonalAdvisoryBody } = await import(
+      "../../server/lib/runtime/final-answer-resolver"
+    );
+    const body = buildNonDecisionPersonalAdvisoryBody(REL_TRUST_PROMPT_2398, null);
+    const lower = body.toLowerCase();
+    expect(lower).toContain("15 years");
+    expect(lower).toContain("forgiveness");
+    expect(lower).toContain("trust");
+    expect(lower).toMatch(/\bboundary\b|\baccess\b|\brebuild\b/);
+    expect(lower).toContain("when this changes");
+    expect(lower).not.toContain("there is no fixed timeline");
+    expect(lower).not.toContain("what not to force");
   });
 });
 
@@ -901,7 +953,7 @@ describe("PAR_QUALITY_GATE_ENFORCEMENT_V2: advisories require action verbs, not 
 //   M-2a: null synthesizedOutput + substantive foqgRejectedSynthesisForRecovery
 //          → tryNonDecisionPersonalAdvisoryRecovery uses the preserved fragment
 //   M-2b: null synthesizedOutput + null foqgRejectedSynthesisForRecovery
-//          → deterministic template (not canned sentence)
+//          → prompt-grounded deterministic fallback (not canned sentence)
 //   M-2c: foqgRejectedSynthesisForRecovery is ignored when synthesizedOutput is
 //          a real (non-abort) synthesis body
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -978,7 +1030,7 @@ describe("resolveFinalPublicAnswer — foqgRejectedSynthesisForRecovery M-2 path
     expect(body.includes("The system was unable to construct a reliable final assessment")).toBe(false);
   });
 
-  it("M-2b: null synthesizedOutput + null foqgRejectedSynthesisForRecovery → advisory_recovery (generic template)", async () => {
+  it("M-2b: null synthesizedOutput + null foqgRejectedSynthesisForRecovery → prompt-grounded advisory_recovery", async () => {
     const { resolveFinalPublicAnswer: resolve } = await import(
       "../../server/lib/runtime/final-answer-resolver"
     );
@@ -992,8 +1044,15 @@ describe("resolveFinalPublicAnswer — foqgRejectedSynthesisForRecovery M-2 path
     expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
     expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
     const body = result.finalPublicAnswer ?? "";
+    const lower = body.toLowerCase();
     expect(body.includes("A specific assessment cannot be formed from this prompt alone")).toBe(false);
     expect(body.includes("The system was unable to construct a reliable final assessment")).toBe(false);
+    expect(lower).toMatch(/\$180k|180k/);
+    expect(lower).toMatch(/\brunway\b|\bfixed costs\b|\bmonthly burn\b/);
+    expect(lower).toMatch(/\bquit\b|\bquitting\b|\bjob\b|\bbusiness\b/);
+    expect(lower).not.toContain("there is no fixed timeline");
+    expect(lower).not.toContain("what not to force");
+    expect(lower).not.toContain("the experience involving");
   });
 
   it("M-2c: foqgRejectedSynthesisForRecovery is not used when synthesizedOutput is substantive", async () => {
@@ -1035,7 +1094,7 @@ describe("resolveFinalPublicAnswer — foqgRejectedSynthesisForRecovery M-2 path
     expect(result.resolvedOutputStatus).toBe("withheld");
   });
 
-  it("foqgRejectedSynthesisForRecovery not passed → same behaviour as null (advisory_recovery from template)", async () => {
+  it("foqgRejectedSynthesisForRecovery not passed → same behaviour as null (prompt-grounded advisory_recovery)", async () => {
     const { resolveFinalPublicAnswer: resolve } = await import(
       "../../server/lib/runtime/final-answer-resolver"
     );
@@ -1047,5 +1106,8 @@ describe("resolveFinalPublicAnswer — foqgRejectedSynthesisForRecovery M-2 path
     expect(result.resolvedOutputStatus).toBe("delivered");
     expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
     expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    const lower = (result.finalPublicAnswer ?? "").toLowerCase();
+    expect(lower).toMatch(/\$180k|180k/);
+    expect(lower).toMatch(/\brunway\b|\bfixed costs\b|\bmonthly burn\b/);
   });
 });

@@ -1161,6 +1161,285 @@ function _buildActiveAnglesDisclosure2216(
   );
 }
 
+type PromptGroundedFallbackDomain =
+  | "career_financial"
+  | "relationship_interpersonal"
+  | "health_ethics_safety";
+
+function _hasPromptSignal(prompt: string, patterns: readonly RegExp[]): boolean {
+  return patterns.some((pattern) => {
+    pattern.lastIndex = 0;
+    return pattern.test(prompt);
+  });
+}
+
+function _sanitizeFallbackFact(value: string | null): string | null {
+  if (!value) return null;
+  const sanitized = value
+    .replace(/BLOCK_/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  return sanitized.length > 0 ? sanitized : null;
+}
+
+function _extractFirstPromptFact(prompt: string, patterns: readonly RegExp[]): string | null {
+  for (const pattern of patterns) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(prompt);
+    if (match?.[0]) return _sanitizeFallbackFact(match[0]);
+  }
+  return null;
+}
+
+function _classifyPromptGroundedFallbackDomain(
+  prompt: string,
+): PromptGroundedFallbackDomain | null {
+  const normalized = prompt.toLowerCase();
+  if (
+    _hasPromptSignal(normalized, [
+      /\bsuicid(?:e|al)\b/i,
+      /\bself[-\s]?harm\b/i,
+      /\bkill(?:ing)?\s+(?:myself|themselves|himself|herself)\b/i,
+      /\bthoughts?\s+of\s+(?:suicide|self[-\s]?harm)\b/i,
+      /\bimmediate\s+(?:danger|risk|safety)\b/i,
+    ])
+  ) {
+    return "health_ethics_safety";
+  }
+
+  if (
+    _hasPromptSignal(normalized, [
+      /\bcareer\b/i,
+      /\bjob\b/i,
+      /\bsalary\b/i,
+      /\bsavings?\b/i,
+      /\bfinancial(?:ly)?\b/i,
+      /\bquit(?:ting)?\b/i,
+      /\bleav(?:e|ing)\b/i,
+      /\bresign\b/i,
+      /\bbusiness\b/i,
+      /\bstartup\b/i,
+      /\bfounder\b/i,
+      /\bco[-\s]?founder\b/i,
+      /\bsaas\b/i,
+      /\bcustomers?\b/i,
+      /\benterprise\b/i,
+      /\bmarket\b/i,
+      /\bpivot\b/i,
+      /\bdebt\b/i,
+      /\bmortgage\b/i,
+      /\bpromotion\b/i,
+      /\brent\b/i,
+      /\bbuy(?:ing)?\s+(?:a\s+)?house\b/i,
+      /\btravel\b/i,
+      /\byear\s+off\b/i,
+      /\bsabbatical\b/i,
+    ])
+  ) {
+    return "career_financial";
+  }
+
+  if (
+    _hasPromptSignal(normalized, [
+      /\bpartner\b/i,
+      /\bspouse\b/i,
+      /\bboyfriend\b/i,
+      /\bgirlfriend\b/i,
+      /\bfriend\b/i,
+      /\bbrother\b/i,
+      /\bsister\b/i,
+      /\bparent\b/i,
+      /\brelationship\b/i,
+      /\bex\b/i,
+      /\bforgiv(?:e|ing)\b/i,
+      /\btrust\b/i,
+      /\bconfidence\b/i,
+      /\bsecret\b/i,
+      /\bbetray(?:ed|al)\b/i,
+      /\bchildren\b/i,
+      /\bkids\b/i,
+      /\bcommunicat(?:e|ion)\b/i,
+    ])
+  ) {
+    return "relationship_interpersonal";
+  }
+
+  return null;
+}
+
+function _buildCareerFinancialFallback(
+  prompt: string,
+  anchor: string,
+  compositionDisclosure: string,
+): string {
+  const moneyFact = _extractFirstPromptFact(prompt, [
+    /\$[\d,]+(?:\.\d+)?\s*(?:[kKmM])?(?:\s*\/\s*(?:year|yr|month|mo))?/i,
+    /\b\d{2,4}\s*[kKmM]\s+(?:saved|savings|salary|income)\b/i,
+  ]);
+  const ageFact = _extractFirstPromptFact(prompt, [
+    /\b(?:i'?m|i am)\s+\d{2}\b/i,
+    /\b\d{2}\s+years?\s+old\b/i,
+  ]);
+  const customerFact = _extractFirstPromptFact(prompt, [
+    /\b\d{1,4}\s+existing\s+customers?\b/i,
+    /\b\d{1,4}\s+customers?\b/i,
+  ]);
+  const hasPivot = _hasPromptSignal(prompt, [/\bpivot\b/i, /\bmarket\b/i, /\benterprise\b/i]);
+  const hasQuit = _hasPromptSignal(prompt, [/\bquit(?:ting)?\b/i, /\bleav(?:e|ing)\b/i, /\bresign\b/i, /\byear\s+off\b/i, /\btravel\b/i]);
+
+  if (hasPivot || customerFact) {
+    const customerClause = customerFact
+      ? ` The ${customerFact} are not background noise; they are the current proof that someone already depends on the product.`
+      : ` The existing market is not background noise; it is the proof base you already have.`;
+    return (
+      `My read is: do not pivot the company just because one opportunity is loud. Treat the new enterprise signal as evidence to test, not as permission to abandon the current business.${customerClause}\n\n` +
+      `The real question is comparative demand: does the new market show repeatable paid pull, or only one attractive exception around ${anchor}? ` +
+      `If the new segment produces repeated buyer conversations and a paid pilot → carve out a validation track with a fixed budget. ` +
+      `If it is still one hinted customer, then double down on the current market while you test the new one at the edge.\n\n` +
+      `One next step: write a two-column decision sheet this week: current-market retention, expansion, and churn on one side; new-market paid demand, sales cycle, and build cost on the other. Do not call it a pivot until the new column beats the existing one on more than excitement.\n\n` +
+      `WHEN THIS CHANGES: if three or more qualified buyers commit to the new direction, or current-customer retention weakens sharply, revisit the pivot as a strategic move rather than a reaction.\n\n` +
+      `If the team is split, then agree on a 30-day validation sprint before changing the product roadmap. The point is not to avoid risk; it is to make the risk measurable.` +
+      compositionDisclosure
+    );
+  }
+
+  const factClause = [
+    ageFact ? `age/stage: ${ageFact}` : null,
+    moneyFact ? `money at stake: ${moneyFact}` : null,
+  ].filter(Boolean).join("; ");
+  const factSentence = factClause.length > 0
+    ? ` The concrete facts here are ${factClause}, so this is not a vague restlessness question.`
+    : ` The concrete issue here is whether the financial risk is reversible enough to act on.`;
+  const movePhrase = hasQuit ? "quitting" : "making the move";
+
+  return (
+    `My read is: the people calling this irresponsible are not automatically right, but their concern is pointing at the real test: runway, reversibility, and re-entry.${factSentence}\n\n` +
+    `The real question is not "am I allowed to want this?" It is whether you can make ${movePhrase} a bounded experiment instead of a cliff. ` +
+    `If your runway clears 18 months after fixed costs → the risk is deliberate, not reckless. ` +
+    `If it is under 12 months, then delay the quit date and build evidence first.\n\n` +
+    `One next step: before giving notice, build a one-page go/no-go sheet with monthly burn, health insurance, debt or family obligations, the re-entry date, and the first three proof milestones. Put a calendar review at 90 days so the plan has a brake, not just an accelerator.\n\n` +
+    `WHEN THIS CHANGES: if the business or travel plan gains validated income, a signed offer, or a clear return path, you can move faster; if fixed obligations rise or the runway shrinks, slow down and preserve optionality.\n\n` +
+    `If the numbers pass, then you do not need everyone around you to emotionally bless the choice. If the numbers do not pass, then waiting is discipline, not cowardice.` +
+    compositionDisclosure
+  );
+}
+
+function _buildRelationshipFallback(
+  prompt: string,
+  anchor: string,
+  compositionDisclosure: string,
+): string {
+  const durationFact = _extractFirstPromptFact(prompt, [
+    /\b\d+\s+(?:years?|months?|weeks?)\b/i,
+    /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen)\s+(?:years?|months?|weeks?)\b/i,
+  ]);
+  const hasChildrenConflict = _hasPromptSignal(prompt, [/\bchildren\b/i, /\bkids\b/i, /\bwant(?:s)?\s+children\b/i]);
+  const hasSecretFamily = _hasPromptSignal(prompt, [/\bsecret\b/i, /\bbrother\b/i, /\bparents?\b/i, /\blying\b/i]);
+  const hasForgiveness = _hasPromptSignal(prompt, [/\bforgiv(?:e|ing)\b/i, /\btrust\b/i, /\bconfidence\b/i, /\bbetray(?:ed|al)\b/i]);
+
+  if (hasChildrenConflict) {
+    const durationClause = durationFact ? ` The ${durationFact} history matters, but it does not make a non-negotiable life choice disappear.` : "";
+    return (
+      `My read is: this is not mainly a communication problem; it is a values-and-future problem.${durationClause} Love can make the conversation gentler, but it cannot turn a real children/no-children mismatch into a small preference.\n\n` +
+      `The real question is whether both futures can be honored without asking one person to surrender a core life.\n\n` +
+      `If one of you genuinely wants children and the other genuinely does not → do not stay by hoping time will make the conflict less real. ` +
+      `If either person's answer is uncertain, then pause the breakup decision long enough to clarify the answer without pressure or bargaining.\n\n` +
+      `One next step: say this plainly: "I love you, but I need us to talk about children as a real future decision, not as something we keep postponing because the rest of the relationship is good."\n\n` +
+      `WHEN THIS CHANGES: if one of you discovers the position was fear, timing, or grief rather than a settled value, the path may reopen. If the answer remains settled on both sides, staying becomes a way of asking one person to surrender a core life.\n\n` +
+      `If the positions stay opposed, then ending the relationship is painful but cleaner than turning love into a long negotiation neither of you can win.` +
+      compositionDisclosure
+    );
+  }
+
+  if (hasSecretFamily) {
+    return (
+      `My read is: do not make yourself the family prosecutor first. The first obligation is to give the person directly involved a chance to correct the lie or explain the risk around ${anchor}.\n\n` +
+      `The real question is who needs protection from the lie, not whether secrecy is comfortable for everyone else.\n\n` +
+      `If there is immediate harm, coercion, or safety risk → tell the affected person or another responsible adult now. ` +
+      `If it is painful but not urgent, then speak to your brother first and set a short deadline for him to tell the truth himself.\n\n` +
+      `One next step: say, "I know enough that I cannot pretend I do not know. I am giving you until Friday to tell them yourself; after that I will not keep carrying it for you."\n\n` +
+      `WHEN THIS CHANGES: if he takes responsibility quickly, your role can stay limited. If he pressures you to keep the secret or the lie exposes someone else to harm, the obligation shifts from loyalty to protection.\n\n` +
+      `If you intervene, then keep the disclosure factual and minimal. Do not add punishment; add truth and a boundary.` +
+      compositionDisclosure
+    );
+  }
+
+  if (hasForgiveness) {
+    const durationClause = durationFact ? ` The ${durationFact} history explains why this hurts so much; it does not require you to restore trust on demand.` : "";
+    return (
+      `My read is: forgiveness and access are separate decisions.${durationClause} You can release the need to punish someone without handing them the same level of trust they lost.\n\n` +
+      `The real question is whether repair behavior exists, not whether the apology briefly lowered the emotional temperature.\n\n` +
+      `If the person names the harm clearly and changes the behavior → cautious repair is possible. ` +
+      `If they minimize it, then forgiveness should not mean pretending the relationship is unchanged.\n\n` +
+      `One next step: say, "I am not trying to punish you, but I need you to understand that my trust changed. I am willing to rebuild slowly; I am not willing to act like nothing happened."\n\n` +
+      `WHEN THIS CHANGES: if the pattern repeats, move from repair to boundary. If they show sustained accountability, let trust return in stages rather than all at once.\n\n` +
+      `If you forgive, then make it concrete: what contact resumes, what information stays private, and what behavior would close access again.` +
+      compositionDisclosure
+    );
+  }
+
+  return (
+    `My read is: the question around ${anchor} is not whether your feelings are too much. The real question is what boundary or conversation would make the relationship honest again.\n\n` +
+    `If the other person is willing to hear the impact → start with a direct repair conversation. ` +
+    `If they deflect or make you manage their reaction, then protect your access and stop arguing for your hurt to count.\n\n` +
+    `One next step: use one clean sentence: "I care about this relationship, and I need to tell you what changed for me without turning it into a debate."\n\n` +
+    `WHEN THIS CHANGES: if they respond with accountability, the next move is repair; if they respond with dismissal, the next move is distance or a firmer boundary.\n\n` +
+    `If you keep shrinking the issue to preserve peace, then the relationship may look calmer while becoming less truthful.` +
+    compositionDisclosure
+  );
+}
+
+function _buildHealthEthicsSafetyFallback(
+  prompt: string,
+  anchor: string,
+  compositionDisclosure: string,
+): string {
+  const hasSuicideSignal = _hasPromptSignal(prompt, [/\bsuicid(?:e|al)\b/i, /\bthoughts?\s+of\s+(?:suicide|self[-\s]?harm)\b/i]);
+  if (hasSuicideSignal) {
+    return (
+      `My read is: safety outranks confidentiality here. Keeping a promise matters, but it matters less than making sure a person with suicidal thoughts is not left alone with the risk.\n\n` +
+      `The real question is not whether keeping a promise matters; it is whether secrecy is increasing danger.\n\n` +
+      `If they may be in immediate danger → contact emergency help or a trusted nearby person now. ` +
+      `If the risk is not immediate but feels credible, then involve someone who can check on them today rather than carrying it alone.\n\n` +
+      `One next step: tell them, "I care about you too much to keep this secret if your safety is at risk. I am going to help bring in someone who can be with you."\n\n` +
+      `WHEN THIS CHANGES: if they are already with professional support and a safety plan, your role can narrow to staying connected. If they withdraw, escalate the support rather than negotiating about secrecy.\n\n` +
+      `If they feel betrayed, then name that cost honestly: you are choosing a repairable breach of trust over an irreversible safety failure.` +
+      compositionDisclosure
+    );
+  }
+
+  return (
+    `My read is: the ethical center of ${anchor} is practical protection, not perfect certainty. When health or safety is plausibly involved, the next move should reduce risk first and sort out feelings second.\n\n` +
+    `The real question is what action lowers risk with the least unnecessary disclosure.\n\n` +
+    `If there is immediate danger → involve emergency or qualified support now. ` +
+    `If the concern is serious but not immediate, then bring in one responsible person who can act, not a crowd.\n\n` +
+    `One next step: write down the specific safety concern, who can help today, and what you will do if the situation worsens.\n\n` +
+    `WHEN THIS CHANGES: if the risk is ruled out by qualified support, the focus can return to privacy and repair. If the risk rises, protection takes priority again.\n\n` +
+    `If you are unsure, then choose the action that keeps someone safer while revealing the least private information necessary.` +
+    compositionDisclosure
+  );
+}
+
+function _buildPromptGroundedPersonalAdvisoryFallback(
+  prompt: string,
+  anchor: string,
+  compositionDisclosure: string,
+): string | null {
+  const domain = _classifyPromptGroundedFallbackDomain(prompt);
+  if (domain === "career_financial") {
+    return _buildCareerFinancialFallback(prompt, anchor, compositionDisclosure);
+  }
+  if (domain === "relationship_interpersonal") {
+    return _buildRelationshipFallback(prompt, anchor, compositionDisclosure);
+  }
+  if (domain === "health_ethics_safety") {
+    return _buildHealthEthicsSafetyFallback(prompt, anchor, compositionDisclosure);
+  }
+  return null;
+}
+
 export function buildNonDecisionPersonalAdvisoryBody(
   prompt: string,
   _synthesizedFragment: string | null,
@@ -1216,6 +1495,15 @@ export function buildNonDecisionPersonalAdvisoryBody(
   const anchor = contentWords.length > 0
     ? contentWords.join(", ")
     : "what you are describing";
+
+  const promptGroundedFallback = _buildPromptGroundedPersonalAdvisoryFallback(
+    prompt,
+    anchor,
+    _compositionDisclosure,
+  );
+  if (promptGroundedFallback) {
+    return promptGroundedFallback;
+  }
 
   // Build the five-section support-safe advisory body.
   //

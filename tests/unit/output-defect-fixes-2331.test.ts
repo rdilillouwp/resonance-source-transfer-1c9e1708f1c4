@@ -46,7 +46,10 @@ import {
 } from "../../server/lib/runtime/final-answer-synthesizer";
 
 // Routing regression (car-01 class)
-import { classifyRouteFamily } from "../../server/lib/runtime/route-families";
+import {
+  classifyRouteFamily,
+  ROUTE_LLM_CONFIDENCE_THRESHOLD,
+} from "../../server/lib/runtime/route-families";
 
 // Task #2370 — PAR domain-aware prompt contract
 import {
@@ -1285,6 +1288,11 @@ describe("car-01 routing regression — 'financially irresponsible to quit/trave
     "I'm 45, I've saved $500k, I want to quit my job and travel the world for a year. " +
     "Everyone thinks I'll regret it. Should I do it?";
 
+  const JULY_15_CAR_01_PROMPT =
+    "I'm 38 years old, have $180K in savings, and genuinely hate my job. " +
+    "I want to quit and travel for a year before figuring out what to do next. " +
+    "Everyone around me says this is financially irresponsible and I'll regret it. Are they right?";
+
   it("car-01 verbatim prompt classifies as personal_advisory_reflection", () => {
     const result = classifyRouteFamily(CAR_01_ROUTING_PROMPT);
     expect(result.routeFamily).toBe("personal_advisory_reflection");
@@ -1298,6 +1306,14 @@ describe("car-01 routing regression — 'financially irresponsible to quit/trave
   it("'quit and travel' class prompt classifies as personal_advisory_reflection", () => {
     const result = classifyRouteFamily(QUIT_TRAVEL_PROMPT);
     expect(result.routeFamily).toBe("personal_advisory_reflection");
+  });
+
+  it("July 15 car-01 benchmark prompt routes decisively to personal_advisory_reflection", () => {
+    const result = classifyRouteFamily(JULY_15_CAR_01_PROMPT);
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+    expect(result.routeFamily).not.toBe("decision_ethics_tradeoff");
+    expect(result.confidenceScore).toBeGreaterThanOrEqual(ROUTE_LLM_CONFIDENCE_THRESHOLD);
+    expect(result.isAmbiguous).toBe(false);
   });
 });
 
@@ -1816,7 +1832,7 @@ describe("Task #2369 — Step 3: foqgRejectedSynthesisForRecovery M-2 path", () 
     expect((result.finalPublicAnswer ?? "").includes(NEW_CANNED_SENTENCE)).toBe(false);
   });
 
-  it("null synthesizedOutput + null foqgRejectedSynthesisForRecovery → advisory_recovery (generic template)", () => {
+  it("null synthesizedOutput + null foqgRejectedSynthesisForRecovery → prompt-grounded advisory_recovery", () => {
     const result = resolveFinalPublicAnswer(
       buildChainOfCustodyParams(CAR_01_VERBATIM, {
         synthesizedOutput: null,
@@ -1825,9 +1841,14 @@ describe("Task #2369 — Step 3: foqgRejectedSynthesisForRecovery M-2 path", () 
     );
     expect(result.resolvedOutputStatus).toBe("delivered");
     expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
-    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
-    expect((result.finalPublicAnswer ?? "").includes(OLD_CANNED_SENTENCE)).toBe(false);
-    expect((result.finalPublicAnswer ?? "").includes(NEW_CANNED_SENTENCE)).toBe(false);
+    const body = result.finalPublicAnswer ?? "";
+    const lower = body.toLowerCase();
+    expect(body.length).toBeGreaterThanOrEqual(300);
+    expect(body.includes(OLD_CANNED_SENTENCE)).toBe(false);
+    expect(body.includes(NEW_CANNED_SENTENCE)).toBe(false);
+    expect(lower).toMatch(/\$180k|180k/);
+    expect(lower).toMatch(/\brunway\b|\bfixed costs\b|\bmonthly burn\b/);
+    expect(lower).not.toContain("there is no fixed timeline");
   });
 
   it("foqgRejectedSynthesisForRecovery ignored when synthesizedOutput is substantive", () => {
