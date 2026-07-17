@@ -5,6 +5,7 @@ import { pool, db } from "./db";
 import { sql } from "drizzle-orm";
 import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
+import { DECISION_CORE_PHASES } from "./lib/runtime/decision-route-authority";
 
 declare global {
   namespace Express {
@@ -1218,6 +1219,54 @@ function verifyProofChain(
 }
 
 
+/**
+ * Returns the bounded DG phase route for the given v1 tier slug.
+ *
+ * focused       → DECISION_CORE_PHASES (7 mandatory decision-phase IDs)
+ *                 Estimate: 7+1+1+ceil(7×0.2) = 11 calls — fits within MEDIUM budget (18).
+ * full_protocol → all non-psychological phases (26 IDs)
+ *                 Estimate: 26+1+1+ceil(26×0.2) = 34 calls — fits within HIGH budget (36).
+ *
+ * Throws RangeError for unrecognised slugs so the caller can fail fast before
+ * creating a session or consuming credits.
+ *
+ * @internal exported for unit testing
+ */
+export function getV1PhaseRouteForSlug(
+  tierSlug: string,
+  allPhaseIds: string[],
+): string[] {
+  if (tierSlug === "focused") {
+    return [...DECISION_CORE_PHASES];
+  }
+  if (tierSlug === "full_protocol") {
+    // Exclude additive psychological phases — they require psych-eligible input
+    // and their count alone pushes the estimate above the HIGH ceiling (36).
+    // Non-psych route: 26 phases → estimate = 26+1+1+6 = 34 ≤ HIGH(36) ✓.
+    return allPhaseIds.filter((id) => !id.startsWith("psych_"));
+  }
+  throw new RangeError(`Unsupported v1 tier slug: ${tierSlug}`);
+}
+
+/**
+ * Returns the DG governor tier that should be pre-stamped on a v1 session's
+ * adaptiveIntelligence for the given tier slug, or null if the slug is not
+ * supported.
+ *
+ * Overrides the default input-complexity scorer so the DG budget preflight uses
+ * the product-contract ceiling, not a score derived from how concise the API
+ * caller's question happens to be.
+ *
+ * @internal exported for unit testing
+ */
+export function getV1GovernorTierForSlug(
+  tierSlug: string,
+): "LOW" | "MEDIUM" | "HIGH" | null {
+  if (tierSlug === "focused") return "MEDIUM";
+  if (tierSlug === "full_protocol") return "HIGH";
+  return null;
+}
+
 async function dispatchParseRun(parseRunId: number, input: string, tier: any, modelOutput?: string): Promise<void> {
   try {
     await storage.updateParseRun(parseRunId, { status: "running" });
@@ -1237,12 +1286,30 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
     const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
 
-    const phaseIds: string[] = phasesData.phases.map((p: { id: string }) => p.id);
+    const allPhaseIds: string[] = phasesData.phases.map((p: { id: string }) => p.id);
+
+    // Defect 1 fix: derive the phase route from the v1 tier slug (product
+    // contract), not from all 36 protocol phases. Unknown slugs fail fast before
+    // any credits are consumed or sessions are created.
+    let v1PhaseRoute: string[];
+    try {
+      v1PhaseRoute = getV1PhaseRouteForSlug(tier.slug, allPhaseIds);
+    } catch {
+      await finalizeParseRun(
+        parseRunId,
+        "failed",
+        undefined,
+        `Unsupported v1 tier slug: ${tier.slug}`,
+      );
+      return;
+    }
+
+    const v1GovernorTier = getV1GovernorTierForSlug(tier.slug)!;
 
     const session = await storage.createSession({
       protocolId: protocol.id,
       provider: "openai",
-      phaseRoute: phaseIds,
+      phaseRoute: v1PhaseRoute,
       routeProfile: `api_${tier.slug}`,
       clientIp: "api",
       inviteCodeId: null,
@@ -1256,6 +1323,16 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       "promptHash",
       createHash("sha256").update(input).digest("hex"),
     ).catch(err => console.error(`[PROMPT-HASH] Failed to stamp promptHash for session ${session.id}:`, err));
+
+    // Defect 1 fix: stamp governorTier from the v1 tier slug so the DG budget
+    // preflight uses the product-contract ceiling rather than the input-complexity
+    // composite scorer (which defaults to LOW for concise inputs and would cause
+    // every v1 session to fail budget preflight).
+    await storage.updateSessionAdaptiveIntelligence(session.id, {
+      governorTier: v1GovernorTier,
+    }).catch(err =>
+      console.error(`[V1-DG] Failed to stamp governorTier for session ${session.id}:`, err),
+    );
 
     await storage.recordSessionInput(session.id, input, {
       inputLength: input.length,
@@ -1277,7 +1354,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       });
     }
 
-    const sessionRoute = session.phaseRoute ?? phaseIds;
+    const sessionRoute = session.phaseRoute ?? v1PhaseRoute;
 
     await storage.updateParseRun(parseRunId, { sessionId: session.id });
 
@@ -1342,6 +1419,25 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
         await finalizeParseRun(parseRunId, "failed", undefined, "Session record missing after finalization");
         return;
       }
+      // Defect 2 fix: a session that failed at budget preflight (or any other
+      // fatal infrastructure path) is stored with status="failed"/"withheld" and
+      // publicationState="failed"/"withheld". No deliverable was produced, so
+      // credits must be released — not converted into a billing event.
+      const sessionTerminatedWithoutDeliverable =
+        finalizedSession.status === "failed" ||
+        finalizedSession.status === "withheld" ||
+        finalizedSession.publicationState === "failed" ||
+        finalizedSession.publicationState === "withheld";
+      if (sessionTerminatedWithoutDeliverable) {
+        await finalizeParseRun(
+          parseRunId,
+          "failed",
+          undefined,
+          `Session terminated without deliverable (status: ${finalizedSession.status}, ` +
+            `publication: ${finalizedSession.publicationState ?? "unknown"})`,
+        );
+        return;
+      }
       const fallbackPubState = finalizedSession.publicationState ?? null;
       result = {
         publicationState: fallbackPubState,
@@ -1389,6 +1485,44 @@ async function finalizeParseRun(
       console.log(`[BILLING] Billing event already exists for parse run ${parseRunId} — idempotent skip.`);
     }
   } else {
+    // Defect 2 fix: restore the credits_ledger balance and decrement
+    // monthly_credits_used atomically, mirroring the reservation + increment
+    // written at parse-run creation time (v1-routes.ts, parse-run creation
+    // transaction). The idempotency guard at line ~1467 (run.status already
+    // terminal → early return) prevents a second call from double-releasing.
+    const _creditsCost = parseFloat(String(run.creditsCost)) || 0;
+    if (_creditsCost > 0) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          `INSERT INTO credits_ledger (org_id, amount, type, description)
+           VALUES ($1, $2, $3, $4)`,
+          [
+            run.orgId,
+            _creditsCost,
+            "release",
+            `Released for ${status} parse run ${parseRunId}`,
+          ],
+        );
+        await client.query(
+          `UPDATE organizations
+           SET monthly_credits_used = GREATEST(0, monthly_credits_used - $1)
+           WHERE id = $2`,
+          [_creditsCost, run.orgId],
+        );
+        await client.query("COMMIT");
+      } catch (creditErr: unknown) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        console.error(
+          `[BILLING] Credit release transaction failed for parse run ${parseRunId}:`,
+          creditErr instanceof Error ? creditErr.message : String(creditErr),
+        );
+      } finally {
+        client.release();
+      }
+    }
+    // Also insert into the API credits ledger for audit trail continuity.
     await storage.addApiCredits({
       orgId: run.orgId,
       amount: String(run.creditsCost),
