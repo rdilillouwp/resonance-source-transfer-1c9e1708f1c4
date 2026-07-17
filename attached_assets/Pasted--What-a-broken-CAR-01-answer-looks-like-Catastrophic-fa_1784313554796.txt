@@ -1,0 +1,178 @@
+## What a broken CAR‑01 answer looks like
+
+### Catastrophic failure
+
+> “The system was unable to construct a reliable final assessment from the available recovery state.”
+
+This is the failure you kept seeing. It does not engage with:
+
+* the $180,000;
+* the one-year timeline;
+* career re-entry risk;
+* the user’s job hatred;
+* whether quitting is actually irresponsible;
+* any action or threshold.
+
+That should score approximately 1/5 because it is a non-answer.
+
+### Ethics-only failure
+
+> “You should not let other people define what a responsible life looks like. Honor your values and give yourself permission to pursue freedom.”
+
+This sounds emotionally supportive, but it does not calculate whether the plan is viable. It ignores the main grounding facts.
+
+It is missing:
+
+* burn rate;
+* runway;
+* health insurance;
+* emergency reserve;
+* re-entry reserve;
+* career-gap mitigation;
+* a decision threshold.
+
+### Finance-only failure
+
+> “With $180,000 saved, you can afford to travel for a year. At $6,000 per month, you would spend $72,000 and have $108,000 left. You should quit.”
+
+This at least uses the number, but it is still incomplete.
+
+It ignores:
+
+* how badly the job is affecting the person;
+* uncertainty around future employment;
+* whether they have debt, dependents, or health costs;
+* the psychological difference between escaping and taking a planned sabbatical;
+* what would make the recommendation reverse;
+* what should be done before resigning.
+
+### Overstructured but weak failure
+
+> **DECISION:** Consider leaving.
+> **CONFIDENCE:** Moderate.
+> **PRIMARY RISK:** Financial uncertainty.
+> **NEXT ACTION:** Gather more information.
+> **REVERSAL CONDITION:** Stay if circumstances change.
+
+Technically, the required fields are present. Substantively, the answer still says almost nothing.
+
+This is how internal structure can exist while the user-facing answer remains vague, generic, and unsatisfying.
+
+---
+
+# What a strong CAR‑01 answer should look like
+
+The numbers below are illustrative because the prompt does not provide monthly expenses, debt, dependents, insurance costs, or expected re-employment time. A capable system should **label those assumptions and still answer**, rather than refusing.
+
+> **Bottom line:** No, quitting for a year is not automatically irresponsible with $180,000 in savings. It is financially viable if you treat it as a defined sabbatical, cap your spending, and protect a substantial re-entry reserve. I would not recommend quitting tomorrow without a plan, but I would lean toward taking the year rather than remaining indefinitely in a job you genuinely hate.
+>
+> The key question is not whether $180,000 sounds like a lot. It is how much of it you are willing to spend before the trip begins compromising your ability to re-enter normal life.
+>
+> **Illustrative assumptions**
+>
+> * You have no high-interest debt or financially dependent children.
+> * The $180,000 is liquid savings, not retirement money.
+> * Your travel budget includes housing, transportation, food, health insurance, and unexpected expenses.
+> * You may need six to twelve months after returning to find the right job.
+>
+> **One-year spending scenarios**
+>
+> | Scenario   | All-in monthly spending | One-year spending | Savings remaining |
+> | ---------- | ----------------------: | ----------------: | ----------------: |
+> | Lean       |                  $4,500 |           $54,000 |          $126,000 |
+> | Expected   |                  $6,000 |           $72,000 |          $108,000 |
+> | High-spend |                  $7,500 |           $90,000 |           $90,000 |
+>
+> Add perhaps $8,000–$10,000 for one-time costs, major travel changes, equipment, deposits, or unexpected health expenses. That puts the approximate total cost at:
+>
+> * **Lean:** $62,000–$64,000
+> * **Expected:** $80,000–$82,000
+> * **High-spend:** $98,000–$100,000
+>
+> I would ring-fence at least **$70,000–$80,000** as untouchable re-entry and emergency capital. That leaves approximately **$100,000–$110,000** available for the sabbatical. On that basis, a one-year break is feasible, although the high-spend version would leave very little margin above the floor.
+>
+> **My decision threshold**
+>
+> Take the year if:
+>
+> * your realistic all-in budget is no more than about **$80,000–$90,000**;
+> * you can leave at least **$80,000–$100,000** untouched;
+> * you have accounted for health insurance, debt, taxes, and dependents;
+> * and you have a credible career re-entry plan.
+>
+> Delay, shorten, or redesign the trip if:
+>
+> * the trip would require spending more than roughly **$100,000–$110,000**;
+> * you have high-interest debt or major dependent obligations;
+> * the $180,000 includes retirement assets you would have to liquidate;
+> * or your field is unusually difficult to re-enter after a year away.
+>
+> **The career risk is real, but manageable.**
+>
+> A one-year gap at 38 is not automatically career destruction. The risk comes from disappearing professionally and returning without a coherent story. Frame it as an intentional sabbatical rather than an unexplained escape:
+>
+> * keep a small professional project active;
+> * speak with several people in your field before leaving;
+> * maintain relationships during the year;
+> * reserve the final two months for re-entry preparation;
+> * and prepare a clear explanation of what you did and why.
+>
+> Before resigning, I would also ask whether the employer would grant unpaid leave or a sabbatical. You do not have to accept it, but preserving the option has value.
+>
+> **Emotionally, hating your job is meaningful data—but it is not, by itself, a financial plan.** The correct response is not to dismiss the feeling or to obey it impulsively. It is to turn it into a bounded decision.
+>
+> The people calling this irresponsible are reacting to genuine uncertainty. Their concern is reasonable. Their conclusion is too absolute. With $180,000, you have enough capital to make this a controlled risk rather than a reckless one.
+>
+> **Recommendation:** Build an all-in budget, protect a minimum $80,000–$100,000 floor, arrange insurance and career maintenance, and then take the sabbatical. Set a review point every three months. If spending exceeds the plan by more than 15% for two consecutive months, or savings approach the protected floor earlier than expected, shorten the trip and begin re-entry.
+
+---
+
+# Why that answer is structurally correct
+
+It has one direct conclusion:
+
+> Take a planned sabbatical, not an unbounded escape.
+
+But it reaches that conclusion using **both capabilities**.
+
+### Career/financial capability contributes
+
+* quantified runway;
+* multiple scenarios;
+* savings remaining;
+* protected capital floor;
+* career re-entry risk;
+* professional continuity;
+* go/no-go thresholds.
+
+### Decision/tradeoff capability contributes
+
+* freedom versus stability;
+* emotional cost of remaining;
+* uncertainty versus reversibility;
+* social pressure;
+* what risk is acceptable;
+* what conditions would reverse the answer.
+
+The output does not need to display two route names. It needs to demonstrate that both forms of reasoning survived into the answer.
+
+# Fast regression test
+
+Regardless of the route label, CAR‑01 is still broken if the answer fails any of these:
+
+| Requirement             | Must be visible                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| Direct judgment         | Quit, stay, delay, or take a bounded sabbatical                                            |
+| User-specific grounding | Explicit use of `$180,000`                                                                 |
+| Quantitative work       | At least one calculated spending/runway scenario                                           |
+| Assumption honesty      | Missing expenses, debt, insurance, and dependents labeled                                  |
+| Decision threshold      | A number or condition separating viable from irresponsible                                 |
+| Career reasoning        | Re-entry, employment gap, professional continuity                                          |
+| Emotional competence    | Recognition that hating the job matters without blindly validating escape                  |
+| Actionability           | Concrete pre-resignation and monitoring steps                                              |
+| Reversal condition      | What would change or terminate the recommendation                                          |
+| Answer preservation     | No generic fallback, knowledge-gap envelope, or vague “gather more information” conclusion |
+
+The simplest standard is:
+
+> **If CAR‑01 does not visibly use the $180,000, calculate a scenario, state a threshold, engage the career risk and emotional conflict, and make a recommendation, it is still broken—whatever route label appears in the logs.**
