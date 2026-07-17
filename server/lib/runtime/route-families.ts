@@ -874,7 +874,13 @@ export function classifyRouteFamily(
     const prevScore = bestScore;
     const personalScore = scores.personal_advisory_reflection.score;
     bestFamily = "personal_advisory_reflection";
-    bestScore = Math.max(personalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    // This override is conclusive: the prompt has personal/career context and
+    // lacks genuine ethics vocabulary, so do not send it to LLM arbitration as
+    // a low-confidence tie where it can drift back into the ethics route.
+    bestScore = Math.max(
+      personalScore,
+      ROUTE_LLM_CONFIDENCE_THRESHOLD + ROUTE_AMBIGUITY_MARGIN,
+    );
     scores.personal_advisory_reflection.matchedSignals.push(
       `precedence_personal_over_ethics_low_confidence(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)},noGenuineEthicsVocab=true)`,
     );

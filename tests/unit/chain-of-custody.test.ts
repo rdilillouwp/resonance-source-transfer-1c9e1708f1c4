@@ -193,7 +193,7 @@ describe("chain-of-custody — PAR route cross-route regression", () => {
     expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
   });
 
-  it("PAR + null synth + null foqgRejected → advisory_recovery (deterministic template)", () => {
+  it("PAR + null synth + null foqgRejected → prompt-grounded advisory_recovery", () => {
     const result = resolveFinalPublicAnswer(
       buildParams(CAR_01_PROMPT, {
         synthesizedOutput: null,
@@ -202,7 +202,15 @@ describe("chain-of-custody — PAR route cross-route regression", () => {
     );
     expect(result.resolvedOutputStatus).toBe("delivered");
     expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
-    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    const body = result.finalPublicAnswer ?? "";
+    const lower = body.toLowerCase();
+    expect(body.length).toBeGreaterThanOrEqual(300);
+    expect(lower).toMatch(/\$180k|180k/);
+    expect(lower).toMatch(/\brunway\b|\bfixed costs\b|\bmonthly burn\b/);
+    expect(lower).toMatch(/\bquit\b|\bjob\b|\bbusiness\b/);
+    expect(lower).not.toContain("there is no fixed timeline");
+    expect(lower).not.toContain("what not to force");
+    expect(lower).not.toContain("the experience involving");
   });
 
   it("grief prompt — null synth → advisory_recovery delivery", () => {
@@ -319,7 +327,7 @@ describe("chain-of-custody — foqgRejectedSynthesisForRecovery M-2 path invaria
     expect(body.includes(NEW_CANNED)).toBe(false);
   });
 
-  it("M-2 path: empty foqgRejectedSynthesisForRecovery treated as null (template fallback)", () => {
+  it("M-2 path: empty foqgRejectedSynthesisForRecovery treated as null (prompt-grounded fallback)", () => {
     const result = resolveFinalPublicAnswer(
       buildParams(CAR_01_PROMPT, {
         synthesizedOutput: null,
@@ -328,7 +336,12 @@ describe("chain-of-custody — foqgRejectedSynthesisForRecovery M-2 path invaria
     );
     expect(result.resolvedOutputStatus).toBe("delivered");
     expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
-    expect((result.finalPublicAnswer ?? "").length).toBeGreaterThanOrEqual(300);
+    const body = result.finalPublicAnswer ?? "";
+    const lower = body.toLowerCase();
+    expect(body.length).toBeGreaterThanOrEqual(300);
+    expect(lower).toMatch(/\$180k|180k/);
+    expect(lower).toMatch(/\brunway\b|\bfixed costs\b|\bmonthly burn\b/);
+    expect(lower).not.toContain("there is no fixed timeline");
   });
 
   it("M-2 path: foqgRejectedSynthesisForRecovery skipped when synthesizedOutput is substantive", () => {
