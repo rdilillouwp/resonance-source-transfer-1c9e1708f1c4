@@ -315,23 +315,36 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
         if (captureOrderId) {
           const orgs = await storage.listOrganizations();
           const passOrg = orgs.find(o => o.paypalOrderId === captureOrderId);
-          if (passOrg && passOrg.billingMode !== "pass") {
+          if (passOrg) {
+            // Idempotency guard: creditsGrantedAt is set atomically by whichever path
+            // (capture route or this webhook) grants credits first. If it is already
+            // set the credit was already granted — do not grant again regardless of
+            // billingMode state. The billingMode !== "pass" check is retained as a
+            // belt-and-suspenders heuristic for the race window before creditsGrantedAt
+            // was stamped.
+            const passCreditsAlreadyGranted = !!passOrg.creditsGrantedAt;
+            const captureAlreadyActivatedPass = passOrg.billingMode === "pass";
             // At subscribe-time, subscriptionPlanSlug is written to the org alongside
             // paypalOrderId — so we have a durable, unambiguous plan reference here.
             // No amount-based inference is needed (or performed).
             const resolvedPassPlan = passOrg.subscriptionPlanSlug
               ? await storage.getSubscriptionPlanBySlug(passOrg.subscriptionPlanSlug)
               : null;
-            await storage.updateOrganizationSubscription(passOrg.id, {
-              billingMode: "pass",
-              passExpiresAt: passOrg.passExpiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-              currentPeriodStart: new Date(),
-              termsAcceptedAt: passOrg.termsAcceptedAt ?? new Date(),
-              ...(resolvedPassPlan ? { subscriptionPlanSlug: resolvedPassPlan.slug } : {}),
-            });
-            // Grant pass credits — idempotency is guaranteed by the billingMode !== "pass" guard above.
-            if (resolvedPassPlan && resolvedPassPlan.monthlyCredits > 0) {
+            if (!captureAlreadyActivatedPass) {
+              await storage.updateOrganizationSubscription(passOrg.id, {
+                billingMode: "pass",
+                passExpiresAt: passOrg.passExpiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                currentPeriodStart: new Date(),
+                termsAcceptedAt: passOrg.termsAcceptedAt ?? new Date(),
+                ...(resolvedPassPlan ? { subscriptionPlanSlug: resolvedPassPlan.slug } : {}),
+              });
+            }
+            // Grant pass credits only when this webhook is the first activator.
+            if (resolvedPassPlan && resolvedPassPlan.monthlyCredits > 0 && !passCreditsAlreadyGranted && !captureAlreadyActivatedPass) {
               await storage.addCredits(passOrg.id, String(resolvedPassPlan.monthlyCredits), `30-day pass activated via webhook: ${resolvedPassPlan.name}`);
+              await storage.updateOrganizationSubscription(passOrg.id, { creditsGrantedAt: new Date() });
+            } else if (passCreditsAlreadyGranted || captureAlreadyActivatedPass) {
+              logRoute("info", "Pass credits already granted — skipping duplicate grant", { worker: "paypal-webhook", captureOrderId, orgId: passOrg.id, creditsGrantedAt: passOrg.creditsGrantedAt ?? null });
             }
             await storage.createAuditLog({
               sessionId: null,
@@ -341,7 +354,7 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
                 orderId: captureOrderId,
                 captureId,
                 planSlug: resolvedPassPlan?.slug ?? "unknown",
-                creditsGranted: resolvedPassPlan ? resolvedPassPlan.monthlyCredits : 0,
+                creditsGranted: resolvedPassPlan && !passCreditsAlreadyGranted && !captureAlreadyActivatedPass ? resolvedPassPlan.monthlyCredits : 0,
                 context: "PAYMENT.CAPTURE.COMPLETED idempotent pass activation",
                 timestamp: new Date().toISOString(),
               },

@@ -846,7 +846,7 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
     if (pending.billingType === "pass") {
       // 30-day pass: set billing_mode=pass and pass_expires_at.
       // Capture route is authoritative for passes (it triggers PAYMENT.CAPTURE.COMPLETED).
-      // Add a pre-write read guard for the rare case where the webhook somehow ran first.
+      // Belt-and-suspenders pre-write check for the rare case where the webhook ran first.
       const preWritePassOrg = await storage.getOrganization(pending.orgId);
       const webhookAlreadyActivatedPass = preWritePassOrg?.billingMode === "pass"
         && preWritePassOrg?.subscriptionPlanSlug === pending.planSlug;
@@ -860,10 +860,15 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
         monthlyCreditsUsed: 0,
       });
       const passPlan = await storage.getSubscriptionPlanBySlug(pending.planSlug);
-      if (passPlan && !webhookAlreadyActivatedPass) {
+      // Re-read org after the write to get the freshest creditsGrantedAt stamp.
+      // The webhook may have set it between our pre-write read and the updateOrganizationSubscription call.
+      const postWritePassOrg = await storage.getOrganization(pending.orgId);
+      const passCreditsAlreadyGranted = !!postWritePassOrg?.creditsGrantedAt || webhookAlreadyActivatedPass;
+      if (passPlan && !passCreditsAlreadyGranted) {
         await storage.addCredits(pending.orgId, String(passPlan.monthlyCredits), `30-day pass activated: ${passPlan.name}`);
-      } else if (webhookAlreadyActivatedPass) {
-        logRoute("info", "Pass credits already granted by PAYMENT.CAPTURE.COMPLETED webhook — skipping duplicate grant", { orgId: pending.orgId, planSlug: pending.planSlug });
+        await storage.updateOrganizationSubscription(pending.orgId, { creditsGrantedAt: new Date() });
+      } else if (passCreditsAlreadyGranted) {
+        logRoute("info", "Pass credits already granted by PAYMENT.CAPTURE.COMPLETED webhook — skipping duplicate grant", { orgId: pending.orgId, planSlug: pending.planSlug, creditsGrantedAt: postWritePassOrg?.creditsGrantedAt ?? null });
       }
       await storage.createAuditLog({
         sessionId: null,
