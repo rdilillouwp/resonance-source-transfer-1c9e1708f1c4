@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
-import { Loader2, Check, Zap, Layers, Shield, ArrowLeft, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban, ArrowRight } from "lucide-react";
+import { Loader2, Check, Zap, Layers, Shield, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban, ArrowRight, ChevronDown, ToggleLeft, ToggleRight } from "lucide-react";
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -13,6 +13,7 @@ import { LegalFooterLinks } from "@/components/legal-footer";
 import { PublicSidebar } from "@/components/home/public-sidebar";
 import { InviteGate } from "@/components/home/invite-gate";
 import type { Section } from "@/components/home/types";
+import { PROTOCOL_TIERS, getTierBySlug } from "@shared/protocol-tiers";
 
 type PaypalHealth = {
   configured: boolean;
@@ -35,6 +36,7 @@ type SubscriptionPlan = {
   maxConcurrency: number;
   overageRate: string;
   monthlyPrice: string;
+  passPrice: string | null;
   description: string | null;
   features: string[];
   isActive: boolean;
@@ -46,10 +48,13 @@ type OrgSubscriptionStatus = {
     id: number;
     name: string;
     subscriptionPlanSlug: string | null;
+    billingMode: string | null;
     termsAcceptedAt: string | null;
     monthlyCreditsUsed: number;
     overageChargesAccrued: string;
     currentPeriodStart: string | null;
+    autoOverageEnabled: boolean | null;
+    approvedVaultToken: string | null;
   };
   plan: SubscriptionPlan | null;
   creditsBalance: number;
@@ -65,6 +70,8 @@ type MySubscriptionResponse = {
   monthlyCreditsUsed?: number;
   overageChargesAccrued?: string;
 };
+
+type BillingType = "subscription" | "pass";
 
 const PLAN_STYLES: Record<string, { gradient: string; accent: string; icon: typeof Zap; badge?: string }> = {
   spark: {
@@ -86,21 +93,21 @@ const PLAN_STYLES: Record<string, { gradient: string; accent: string; icon: type
   },
 };
 
-const TIER_LABELS: Record<string, string> = {
-  lite: "Lite",
-  standard: "Standard",
-  full: "Full",
-  verification: "Verification",
+const PLAN_SUBTITLES: Record<string, string> = {
+  spark: "Personal",
+  arc: "Professional",
+  resonance: "Team",
 };
 
-const TIER_CREDITS: Record<string, number> = {
-  lite: 1,
-  standard: 3,
-  full: 5,
-  verification: 8,
+const TIER_DESCRIPTIONS: Record<string, string> = {
+  focused: "Structured, rapid analysis with clear reasoning.",
+  full_protocol: "Full multi-phase reasoning, evidence chain, and certification.",
 };
 
-function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
+function CurrentPlanBanner({ status, onOverageConsentChange }: {
+  status: OrgSubscriptionStatus;
+  onOverageConsentChange?: (enabled: boolean) => void;
+}) {
   const { org, plan, creditsBalance, monthlyCreditsUsed, overageChargesAccrued } = status;
   if (!plan) return null;
 
@@ -109,6 +116,36 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
   const creditsRemaining = Math.max(0, plan.monthlyCredits - monthlyCreditsUsed);
   const usagePercent = plan.monthlyCredits > 0 ? Math.min(100, (monthlyCreditsUsed / plan.monthlyCredits) * 100) : 0;
   const overageAmount = parseFloat(overageChargesAccrued);
+  const isPass = org.billingMode === "pass";
+  const autoOverageEnabled = org.autoOverageEnabled ?? false;
+  const { toast } = useToast();
+
+  const overageConsentMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      if (enabled && !org.approvedVaultToken) {
+        throw new Error("A vaulted PayPal payment method is required to enable automatic overage. Please add a payment method through support.");
+      }
+      const res = await apiRequest("PATCH", "/api/public/overage-consent", { autoOverageEnabled: enabled });
+      return res.json();
+    },
+    onSuccess: (_data, enabled) => {
+      toast({
+        title: enabled ? "Automatic overage enabled" : "Automatic overage disabled",
+        description: enabled
+          ? "Credits will be purchased automatically when your balance runs low."
+          : "Automatic overage is now off. Sessions will stop when credits are exhausted.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/public/my-subscription"] });
+      onOverageConsentChange?.(enabled);
+    },
+    onError: (err: Error) => {
+      toast({
+        title: "Could not update overage setting",
+        description: err.message,
+        variant: "destructive",
+      });
+    },
+  });
 
   return (
     <Card
@@ -187,6 +224,72 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
           </div>
         </div>
 
+        {/* Overage consent toggle — subscription plans only (not 30-day passes) */}
+        {!isPass && (
+          <div
+            className="mt-4 border border-white/5 rounded-lg p-4 bg-black/20"
+            data-testid="section-overage-consent"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-0.5">
+                  {autoOverageEnabled ? (
+                    <ToggleRight className="w-4 h-4 text-green-400/80 flex-shrink-0" />
+                  ) : (
+                    <ToggleLeft className="w-4 h-4 text-white/30 flex-shrink-0" />
+                  )}
+                  <span className="text-[12px] font-mono font-bold text-white/70">
+                    Automatic Overage
+                  </span>
+                  {autoOverageEnabled && (
+                    <Badge className="text-[10px] font-mono py-0 px-1.5 bg-green-500/15 text-green-400 border border-green-500/20">
+                      ON
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] font-mono text-white/35 leading-relaxed">
+                  {autoOverageEnabled
+                    ? `When credits run out, overage is charged at $${parseFloat(plan.overageRate).toFixed(2)}/credit via your vaulted PayPal method.`
+                    : "When credits are exhausted, sessions will stop. Enable to allow automatic credit top-ups."}
+                </p>
+                {autoOverageEnabled && !org.approvedVaultToken && (
+                  <p className="text-[11px] font-mono text-yellow-400/60 mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3 flex-shrink-0" />
+                    No payment method on file — add one to allow charges.
+                  </p>
+                )}
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={overageConsentMutation.isPending}
+                onClick={() => overageConsentMutation.mutate(!autoOverageEnabled)}
+                data-testid="button-overage-consent-toggle"
+                className="flex-shrink-0 text-[11px] font-mono border-white/10 hover:border-white/20 bg-transparent text-white/60 hover:text-white/80"
+              >
+                {overageConsentMutation.isPending ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : autoOverageEnabled ? (
+                  "Disable"
+                ) : (
+                  "Enable"
+                )}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isPass && (
+          <div className="mt-4 border border-white/5 rounded-lg p-3 bg-black/15" data-testid="section-pass-overage-notice">
+            <div className="flex items-center gap-2">
+              <Ban className="w-3.5 h-3.5 text-white/25 flex-shrink-0" />
+              <span className="text-[11px] font-mono text-white/30">
+                Automatic overage is not available on 30-day passes. Upgrade to a subscription for overage billing.
+              </span>
+            </div>
+          </div>
+        )}
+
         {org.currentPeriodStart && (
           <p className="text-[12px] font-mono text-white/25 mt-3">
             Current billing period started: {new Date(org.currentPeriodStart).toLocaleDateString()}
@@ -197,10 +300,125 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
   );
 }
 
-function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUnavailable }: { plan: SubscriptionPlan; currentPlanSlug?: string | null; onSubscribe: (slug: string) => void; isSubscribing: boolean; paypalUnavailable?: boolean }) {
+function CreditsExplainer({ plans }: { plans: SubscriptionPlan[] }) {
+  const focused = getTierBySlug("focused");
+  const fullProtocol = getTierBySlug("full_protocol");
+  if (!focused || !fullProtocol) return null;
+
+  return (
+    <div
+      className="mb-8 rounded-xl p-5"
+      style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.10)" }}
+      data-testid="section-how-credits-work"
+    >
+      <p className="text-[12px] font-mono font-bold uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.55)" }}>
+        How credits work
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="flex gap-3">
+          <div className="w-6 h-6 rounded flex items-center justify-center shrink-0 mt-0.5"
+            style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.12)" }}>
+            <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(0,229,255,0.7)" }}>2</span>
+          </div>
+          <div>
+            <p className="text-[13px] font-mono font-semibold text-white/80">{focused.publicLabel}</p>
+            <p className="text-[12px] font-mono text-white/40 mt-0.5">{focused.description}</p>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <div className="w-6 h-6 rounded flex items-center justify-center shrink-0 mt-0.5"
+            style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.12)" }}>
+            <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(0,229,255,0.7)" }}>6</span>
+          </div>
+          <div>
+            <p className="text-[13px] font-mono font-semibold text-white/80">{fullProtocol.publicLabel}</p>
+            <p className="text-[12px] font-mono text-white/40 mt-0.5">{fullProtocol.description}</p>
+          </div>
+        </div>
+      </div>
+      {plans.length > 0 && (
+        <div className="mt-4 pt-4 border-t border-white/5">
+          <div className="flex flex-wrap gap-4">
+            {plans.map(plan => {
+              const focusedCount = Math.floor(plan.monthlyCredits / focused.creditCost);
+              const fullCount = Math.floor(plan.monthlyCredits / fullProtocol.creditCost);
+              return (
+                <div key={plan.slug} className="text-[12px] font-mono text-white/45">
+                  <span className="text-white/60 font-semibold">{plan.name}</span>
+                  {" — "}up to{" "}
+                  <span className="text-white/70">{focusedCount} Focused</span>
+                  {" or "}
+                  <span className="text-white/70">{fullCount} Full Protocol</span>
+                  {" "}analyses/month
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TechLimitsAccordion({ plan, accentClass }: { plan: SubscriptionPlan; accentClass: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className="flex items-center gap-1.5 w-full text-left"
+        data-testid={`button-tech-limits-${plan.slug}`}
+      >
+        <span className="text-[11px] font-mono text-white/35 uppercase tracking-wider">Technical limits</span>
+        <ChevronDown
+          className={`w-3 h-3 text-white/25 transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && (
+        <div className="mt-2 space-y-1.5 bg-black/20 rounded-lg border border-white/5 p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-mono text-white/35">Rate limit</span>
+            <span className="text-[11px] font-mono text-white/55" data-testid={`text-plan-rate-${plan.slug}`}>{plan.rateLimitPerMinute} req/min</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-mono text-white/35">Concurrency</span>
+            <span className="text-[11px] font-mono text-white/55" data-testid={`text-plan-concurrency-${plan.slug}`}>{plan.maxConcurrency}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-mono text-white/35">Overage rate</span>
+            <span className="text-[11px] font-mono text-white/55" data-testid={`text-plan-overage-${plan.slug}`}>${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlanCard({
+  plan,
+  currentPlanSlug,
+  onSubscribe,
+  isSubscribing,
+  paypalUnavailable,
+  billingType,
+}: {
+  plan: SubscriptionPlan;
+  currentPlanSlug?: string | null;
+  onSubscribe: (slug: string) => void;
+  isSubscribing: boolean;
+  paypalUnavailable?: boolean;
+  billingType: BillingType;
+}) {
   const style = PLAN_STYLES[plan.slug] || PLAN_STYLES.spark;
   const Icon = style.icon;
   const isCurrentPlan = currentPlanSlug === plan.slug;
+  const subtitle = PLAN_SUBTITLES[plan.slug];
+
+  const focused = getTierBySlug("focused");
+  const fullProtocol = getTierBySlug("full_protocol");
+  const focusedCount = focused ? Math.floor(plan.monthlyCredits / focused.creditCost) : 0;
+  const fullCount = fullProtocol ? Math.floor(plan.monthlyCredits / fullProtocol.creditCost) : 0;
 
   return (
     <Card
@@ -244,65 +462,104 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
           </div>
           <div>
             <h3 className="text-lg font-mono font-bold text-white/90" data-testid={`text-plan-name-${plan.slug}`}>{plan.name}</h3>
+            {subtitle && (
+              <p className="text-[11px] font-mono text-white/35 -mt-0.5" data-testid={`text-plan-subtitle-${plan.slug}`}>{subtitle}</p>
+            )}
           </div>
         </div>
 
         <div className="mb-4">
           <div className="flex items-baseline gap-1">
             <span className={`text-3xl font-mono font-bold ${style.accent}`} data-testid={`text-plan-price-${plan.slug}`}>
-              ${parseFloat(plan.monthlyPrice).toFixed(2)}
+              ${billingType === "pass"
+                ? parseFloat(plan.passPrice ?? plan.monthlyPrice).toFixed(2)
+                : parseFloat(plan.monthlyPrice).toFixed(2)}
             </span>
-            <span className="text-xs font-mono text-white/35">/month</span>
+            {billingType === "subscription" ? (
+              <span className="text-xs font-mono text-white/35">/month</span>
+            ) : (
+              <span className="text-xs font-mono text-white/35">/30 days</span>
+            )}
           </div>
-          {plan.description && (
-            <p className="text-[12px] font-mono text-white/45 mt-1.5" data-testid={`text-plan-desc-${plan.slug}`}>{plan.description}</p>
+          {billingType === "pass" && (
+            <p className="text-[11px] font-mono text-white/30 mt-0.5" data-testid={`text-pass-notice-${plan.slug}`}>
+              Does not auto-renew, expires in 30 days.
+            </p>
+          )}
+          {billingType === "subscription" && (
+            <p className="text-[11px] font-mono text-white/30 mt-0.5">
+              Renews automatically each month.
+            </p>
           )}
         </div>
 
         <div className="space-y-3 mb-5 flex-1">
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between">
               <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Monthly Credits</span>
               <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-credits-${plan.slug}`}>{plan.monthlyCredits}</span>
             </div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Rate Limit</span>
-              <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-rate-${plan.slug}`}>{plan.rateLimitPerMinute} req/min</span>
-            </div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Concurrency</span>
-              <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-concurrency-${plan.slug}`}>{plan.maxConcurrency}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Overage Rate</span>
-              <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-overage-${plan.slug}`}>${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
-            </div>
+            {(focusedCount > 0 || fullCount > 0) && (
+              <p className="text-[11px] font-mono text-white/30 mt-1" data-testid={`text-plan-analyses-${plan.slug}`}>
+                Up to {focusedCount} Focused or {fullCount} Full Protocol
+              </p>
+            )}
           </div>
 
-          <div>
-            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Depth Options</span>
-            <div className="flex flex-wrap gap-1.5 mt-1.5">
-              {plan.allowedTiers.map(tier => (
-                <Badge
-                  key={tier}
-                  variant="outline"
-                  className="text-[12px] font-mono px-2 py-0.5 border-white/10 text-white/60"
-                  data-testid={`badge-tier-${plan.slug}-${tier}`}
-                >
-                  {TIER_LABELS[tier] || tier} ({TIER_CREDITS[tier] || "?"} cr)
-                </Badge>
+          {plan.allowedTiers.length > 0 && (
+            <div>
+              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Analysis Modes</span>
+              <div className="space-y-1.5 mt-1.5">
+                {plan.allowedTiers.map(tier => {
+                  const tierInfo = getTierBySlug(tier);
+                  const label = tierInfo?.publicLabel || tier;
+                  const cost = tierInfo?.creditCost;
+                  const desc = tierInfo ? (TIER_DESCRIPTIONS[tier] || tierInfo.description) : null;
+                  return (
+                    <div key={tier} className="flex gap-2" data-testid={`tier-row-${plan.slug}-${tier}`}>
+                      <div className="shrink-0 mt-0.5">
+                        <Check className={`w-3.5 h-3.5 ${style.accent}`} />
+                      </div>
+                      <div>
+                        <span className="text-[12px] font-mono text-white/65">
+                          {label}
+                          {cost !== undefined && (
+                            <span className="text-white/35 ml-1">
+                              ({cost} cr)
+                            </span>
+                          )}
+                        </span>
+                        {desc && (
+                          <p className="text-[11px] font-mono text-white/30">{desc}</p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {plan.features.length > 0 && (
+            <div className="space-y-1.5 pt-2">
+              {plan.features.map((feature, i) => (
+                <div key={i} className="flex items-start gap-2">
+                  <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${style.accent}`} />
+                  <span className="text-[12px] font-mono text-white/55">{feature}</span>
+                </div>
               ))}
             </div>
-          </div>
+          )}
 
-          <div className="space-y-1.5 pt-2">
-            {plan.features.map((feature, i) => (
-              <div key={i} className="flex items-start gap-2">
-                <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${style.accent}`} />
-                <span className="text-[12px] font-mono text-white/55">{feature}</span>
-              </div>
-            ))}
-          </div>
+          {plan.slug === "resonance" && (
+            <div className="rounded-lg p-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.10)" }}>
+              <p className="text-[11px] font-mono text-white/50">
+                Includes <span className="text-white/70 font-semibold">Extended Verification Bundle</span> — structured export of execution proof, confidence state, and audit summary for every certified analysis.
+              </p>
+            </div>
+          )}
+
+          <TechLimitsAccordion plan={plan} accentClass={style.accent} />
         </div>
 
         <Button
@@ -338,7 +595,13 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
             <span className="flex items-center gap-2"><Ban className="w-3 h-3" /> Payments temporarily unavailable</span>
           ) : isSubscribing ? (
             <span className="flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" /> Processing...</span>
-          ) : isCurrentPlan ? "Current Plan" : `Subscribe to ${plan.name}`}
+          ) : isCurrentPlan ? (
+            "Current Plan"
+          ) : billingType === "pass" ? (
+            `Get 30-day Pass — ${plan.name}`
+          ) : (
+            `Subscribe to ${plan.name}`
+          )}
         </Button>
       </CardContent>
     </Card>
@@ -346,6 +609,9 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
 }
 
 function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
+  const focused = getTierBySlug("focused");
+  const fullProtocol = getTierBySlug("full_protocol");
+
   return (
     <Card
       className="glass-panel overflow-hidden"
@@ -385,52 +651,110 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
                 </td>
               ))}
             </tr>
-            <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Depth Options</td>
-              {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
-                  {plan.allowedTiers.map(t => TIER_LABELS[t] || t).join(", ")}
+            {focused && (
+              <tr className="hover:bg-white/[0.02]">
+                <td className="px-4 py-2.5 text-xs font-mono text-white/55">
+                  Approx. Focused Analyses<br />
+                  <span className="text-white/30 text-[11px]">({focused.creditCost} cr each)</span>
                 </td>
-              ))}
-            </tr>
-            <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Rate Limit</td>
-              {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
-                  {plan.rateLimitPerMinute} req/min
+                {plans.map(plan => {
+                  const count = Math.floor(plan.monthlyCredits / focused.creditCost);
+                  return (
+                    <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
+                      {count > 0 ? `up to ${count}` : "—"}
+                    </td>
+                  );
+                })}
+              </tr>
+            )}
+            {fullProtocol && (
+              <tr className="hover:bg-white/[0.02]">
+                <td className="px-4 py-2.5 text-xs font-mono text-white/55">
+                  Approx. Full Protocol Analyses<br />
+                  <span className="text-white/30 text-[11px]">({fullProtocol.creditCost} cr each)</span>
                 </td>
-              ))}
-            </tr>
-            <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Concurrency</td>
-              {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
-                  {plan.maxConcurrency}
+                {plans.map(plan => {
+                  const count = Math.floor(plan.monthlyCredits / fullProtocol.creditCost);
+                  return (
+                    <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
+                      {count > 0 ? `up to ${count}` : "—"}
+                    </td>
+                  );
+                })}
+              </tr>
+            )}
+            {PROTOCOL_TIERS.map(tier => (
+              <tr key={tier.slug} className="hover:bg-white/[0.02]">
+                <td className="px-4 py-2.5 text-xs font-mono text-white/55">
+                  {tier.publicLabel}
+                  <span className="ml-1 text-white/30">({tier.creditCost} cr)</span>
                 </td>
-              ))}
-            </tr>
-            <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Overage Rate</td>
-              {plans.map(plan => (
-                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
-                  ${parseFloat(plan.overageRate).toFixed(2)}/credit
-                </td>
-              ))}
-            </tr>
-            {["lite", "standard", "full", "verification"].map(tier => (
-              <tr key={tier} className="hover:bg-white/[0.02]">
-                <td className="px-4 py-2.5 text-xs font-mono text-white/55">{TIER_LABELS[tier]} Tier</td>
                 {plans.map(plan => (
-                  <td key={plan.slug} className="px-4 py-2.5 text-center">
-                    {plan.allowedTiers.includes(tier) ? (
+                  <td key={plan.slug} className="px-4 py-2.5 text-center" data-testid={`cell-tier-${plan.slug}-${tier.slug}`}>
+                    {plan.allowedTiers.includes(tier.slug) ? (
                       <Check className="w-4 h-4 text-green-400/70 mx-auto" />
                     ) : (
-                      <span className="text-white/15"></span>
+                      <span className="text-white/15">—</span>
                     )}
                   </td>
                 ))}
               </tr>
             ))}
+            <tr className="hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Standard Verification Record</td>
+              {plans.map(plan => (
+                <td key={plan.slug} className="px-4 py-2.5 text-center">
+                  <Check className="w-4 h-4 text-green-400/70 mx-auto" />
+                </td>
+              ))}
+            </tr>
+            <tr className="hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-xs font-mono text-white/55">
+                Extended Verification Bundle
+                <p className="text-[11px] text-white/30">Full proof export + audit summary</p>
+              </td>
+              {plans.map(plan => (
+                <td key={plan.slug} className="px-4 py-2.5 text-center">
+                  {plan.slug === "resonance" ? (
+                    <Check className="w-4 h-4 text-green-400/70 mx-auto" />
+                  ) : (
+                    <span className="text-white/15">—</span>
+                  )}
+                </td>
+              ))}
+            </tr>
+            <tr className="hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Support</td>
+              {plans.map(plan => (
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/55">
+                  {plan.slug === "resonance" ? "Priority" : plan.slug === "arc" ? "Standard" : "Email"}
+                </td>
+              ))}
+            </tr>
+            <tr className="hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Overage Eligible</td>
+              {plans.map(plan => (
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/55">
+                  {plan.slug === "spark" ? "—" : `$${parseFloat(plan.overageRate).toFixed(2)}/cr`}
+                </td>
+              ))}
+            </tr>
+            <tr className="hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-xs font-mono text-white/40">Rate Limit</td>
+              {plans.map(plan => (
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/40">
+                  {plan.rateLimitPerMinute} req/min
+                </td>
+              ))}
+            </tr>
+            <tr className="hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-xs font-mono text-white/40">Concurrency</td>
+              {plans.map(plan => (
+                <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/40">
+                  {plan.maxConcurrency}
+                </td>
+              ))}
+            </tr>
           </tbody>
         </table>
       </div>
@@ -443,6 +767,7 @@ export default function PricingPage() {
   const { toast } = useToast();
   const [subscribingPlan, setSubscribingPlan] = useState<string | null>(null);
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
+  const [billingType, setBillingType] = useState<BillingType>("subscription");
 
   const { data: plans = [], isLoading } = useQuery<SubscriptionPlan[]>({
     queryKey: ["/api/public/subscription-plans"],
@@ -525,6 +850,7 @@ export default function PricingPage() {
       try {
         const captureRes = await apiRequest("POST", "/api/public/subscribe/capture", {
           orderId: pending.orderId,
+          subscriptionId: pending.subscriptionId,
         });
         const captureData = await captureRes.json();
         if (captureData.success) {
@@ -545,15 +871,21 @@ export default function PricingPage() {
   }, [toast]);
 
   const subscribeMutation = useMutation({
-    mutationFn: async (planSlug: string) => {
+    mutationFn: async ({ planSlug, billingType: bt }: { planSlug: string; billingType: BillingType }) => {
       const res = await apiRequest("POST", "/api/public/subscribe", {
         planSlug,
+        billingType: bt,
       });
       return res.json();
     },
-    onSuccess: async (data) => {
+    onSuccess: async (data, { planSlug, billingType: bt }) => {
       if (data.requiresApproval && data.approvalUrl) {
-        localStorage.setItem("paypal_pending_order", JSON.stringify({ orderId: data.orderId, planName: data.planName }));
+        localStorage.setItem("paypal_pending_order", JSON.stringify({
+          orderId: data.orderId,
+          subscriptionId: data.subscriptionId,
+          planName: data.planName,
+          billingType: bt,
+        }));
         window.location.href = data.approvalUrl;
         return;
       } else if (data.requiresApproval && !data.approvalUrl) {
@@ -567,7 +899,7 @@ export default function PricingPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
       setSubscribingPlan(null);
     },
-    onError: (err: any) => {
+    onError: () => {
       toast({ title: "Subscription failed", description: "Please try again.", variant: "destructive" });
       setSubscribingPlan(null);
     },
@@ -579,7 +911,7 @@ export default function PricingPage() {
       return;
     }
     setSubscribingPlan(planSlug);
-    subscribeMutation.mutate(planSlug);
+    subscribeMutation.mutate({ planSlug, billingType });
   };
 
   let subscriptionStatus: OrgSubscriptionStatus | undefined;
@@ -590,10 +922,13 @@ export default function PricingPage() {
         id: mySubscription.org?.id || 0,
         name: mySubscription.org?.name || "",
         subscriptionPlanSlug: mySubscription.plan.slug,
+        billingMode: mySubscription.org?.billingMode ?? null,
         termsAcceptedAt: mySubscription.org?.termsAcceptedAt || null,
         monthlyCreditsUsed: mySubscription.monthlyCreditsUsed || 0,
         overageChargesAccrued: mySubscription.overageChargesAccrued || "0",
         currentPeriodStart: mySubscription.org?.currentPeriodStart || null,
+        autoOverageEnabled: mySubscription.org?.autoOverageEnabled ?? null,
+        approvedVaultToken: mySubscription.org?.approvedVaultToken ?? null,
       },
       plan: mySubscription.plan,
       creditsBalance: mySubscription.creditsBalance || 0,
@@ -713,6 +1048,44 @@ export default function PricingPage() {
                     </Card>
                   )}
 
+                  <div
+                    className="flex items-center justify-center mb-8"
+                    data-testid="billing-type-toggle"
+                  >
+                    <div
+                      className="flex rounded-lg overflow-hidden"
+                      style={{ border: "1px solid rgba(255,255,255,0.10)", background: "rgba(0,0,0,0.30)" }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setBillingType("subscription")}
+                        className="px-5 py-2 text-[12px] font-mono font-semibold transition-all"
+                        style={{
+                          background: billingType === "subscription" ? "rgba(0,229,255,0.12)" : "transparent",
+                          color: billingType === "subscription" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.35)",
+                          borderRight: "1px solid rgba(255,255,255,0.08)",
+                        }}
+                        data-testid="toggle-billing-subscription"
+                      >
+                        Monthly subscription
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBillingType("pass")}
+                        className="px-5 py-2 text-[12px] font-mono font-semibold transition-all"
+                        style={{
+                          background: billingType === "pass" ? "rgba(0,229,255,0.12)" : "transparent",
+                          color: billingType === "pass" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.35)",
+                        }}
+                        data-testid="toggle-billing-pass"
+                      >
+                        30-day pass
+                      </button>
+                    </div>
+                  </div>
+
+                  <CreditsExplainer plans={plans} />
+
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
                     {plans.map(plan => (
                       <PlanCard
@@ -722,6 +1095,7 @@ export default function PricingPage() {
                         onSubscribe={handleSubscribe}
                         isSubscribing={subscribingPlan === plan.slug}
                         paypalUnavailable={paypalUnavailable}
+                        billingType={billingType}
                       />
                     ))}
                   </div>
@@ -746,8 +1120,7 @@ export default function PricingPage() {
                     </button>
                     <div className="text-center space-y-2">
                       <p className="text-[12px] font-mono text-white/35">
-                        All plans include automatic overage billing via PayPal.
-                        Credits reset monthly. Overages are auto-charged at your plan's rate.
+                        Credits reset each billing period. Overages require explicit consent and are only available on subscription plans.
                       </p>
                       <button
                         onClick={() => setLocation("/terms")}

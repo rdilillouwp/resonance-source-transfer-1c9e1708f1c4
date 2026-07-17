@@ -604,6 +604,13 @@ export const organizations = pgTable("organizations", {
   userSessionId: integer("user_session_id"),
   // Shareable certified records gate — admins can disable per-org. Default enabled.
   allowShareCertifiedRecords: boolean("allow_share_certified_records").notNull().default(true),
+  // Task #2409: Billing model fields for billing_mode, 30-day pass, and overage consent.
+  billingMode: text("billing_mode"),
+  paypalOrderId: text("paypal_order_id"),
+  passExpiresAt: timestamp("pass_expires_at"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  autoOverageEnabled: boolean("auto_overage_enabled").notNull().default(false),
+  approvedVaultToken: text("approved_vault_token"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -854,6 +861,7 @@ export const subscriptionPlans = pgTable("subscription_plans", {
   maxConcurrency: integer("max_concurrency").notNull().default(1),
   overageRate: numeric("overage_rate", { precision: 10, scale: 4 }).notNull().default("1.0000"),
   monthlyPrice: numeric("monthly_price", { precision: 10, scale: 2 }).notNull().default("0.00"),
+  passPrice: numeric("pass_price", { precision: 10, scale: 2 }),
   description: text("description"),
   features: text("features").array().notNull().default(sql`'{}'::text[]`),
   isActive: boolean("is_active").notNull().default(true),

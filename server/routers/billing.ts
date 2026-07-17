@@ -6,7 +6,8 @@ import { db } from "../db";
 import { sql, eq } from "drizzle-orm";
 import { auditLogs, creditsLedger, organizations, type InsertCreditPack, type BillingApiKey, type Organization } from "@shared/schema";
 import { requireAdminToken, requireSessionToken, logApiError, getSessionToken } from "../lib/http/helpers";
-import { isPaypalConfigured, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount } from "../lib/paypal-service";
+import { isPaypalConfigured, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount, createSubscription, getSubscriptionStatus, chargeVaultedPayment } from "../lib/paypal-service";
+import { ALLOWED_TIER_SLUGS } from "../../shared/protocol-tiers";
 
 const router = Router();
 
@@ -20,6 +21,7 @@ type PendingOrder = {
   isSubscription?: boolean;
   orgId?: number;
   planSlug?: string;
+  billingType?: "subscription" | "pass";
 };
 const pendingOrders = new Map<string, PendingOrder>();
 
@@ -573,12 +575,13 @@ router.post("/api/public/subscribe", async (req, res) => {
     const schema = z.object({
       planSlug: z.string().min(1),
       contactEmail: z.string().email().optional(),
+      billingType: z.enum(["subscription", "pass"]).default("subscription"),
     });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid request.", details: parsed.error.flatten().fieldErrors });
     }
-    const { planSlug, contactEmail } = parsed.data;
+    const { planSlug, contactEmail, billingType } = parsed.data;
 
     const orgs = await storage.listOrganizations();
     const existingOrg = orgs.find(o => o.userSessionId === userSession.id);
@@ -613,30 +616,97 @@ router.post("/api/public/subscribe", async (req, res) => {
       const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || req.get("host") || "localhost:5000";
       const protocol = domain.includes("localhost") ? "http" : "https";
       const baseUrl = `${protocol}://${domain}`;
-      const returnUrl = `${baseUrl}/pricing?paypal_return=true&plan=${planSlug}`;
-      const cancelUrl = `${baseUrl}/pricing?paypal_cancel=true`;
 
-      const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`, returnUrl, cancelUrl);
-      if (!order) {
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "payment_order_creation_failed",
-          details: { orgId: org.id, planSlug, planName: plan.name, context: "subscribe: PayPal order creation returned null", timestamp: new Date().toISOString() },
+      if (billingType === "subscription") {
+        // Recurring subscription via PayPal billing plan
+        const planEnvKey = `PAYPAL_BILLING_PLAN_ID_${planSlug.toUpperCase()}`;
+        const paypalPlanId = process.env[planEnvKey];
+        if (!paypalPlanId) {
+          logRoute("warn", `No PayPal billing plan ID for slug=${planSlug} (env: ${planEnvKey})`, { worker: "subscribe" });
+          // Fail closed: cannot activate a paid subscription plan without a confirmed PayPal payment.
+          // Operator must configure PAYPAL_BILLING_PLAN_ID_{SLUG} before subscriptions go live.
+          return res.status(503).json({ message: "Subscription billing is not yet configured for this plan. Please contact support." });
+        }
+        const returnUrl = `${baseUrl}/pricing?paypal_return=true&plan=${planSlug}`;
+        const cancelUrl = `${baseUrl}/pricing?paypal_cancel=true`;
+        const subscription = await createSubscription(paypalPlanId, returnUrl, cancelUrl);
+        if (!subscription) {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_subscription_creation_failed",
+            details: { orgId: org.id, planSlug, planName: plan.name, context: "subscribe: PayPal createSubscription returned null", timestamp: new Date().toISOString() },
+          });
+          logApiError(req, "PayPal createSubscription returned null", "paypal");
+          return res.status(500).json({ message: "Failed to create PayPal subscription." });
+        }
+        // Persist ONLY the subscription ID for webhook lookup before redirecting.
+        // subscriptionPlanSlug (entitlement) must NOT be written here — payment is
+        // not yet confirmed.  Entitlement is written by BILLING.SUBSCRIPTION.ACTIVATED
+        // webhook (or /subscribe/capture confirmation), never pre-activation.
+        await storage.updateOrganizationSubscription(org.id, {
+          paypalSubscriptionId: subscription.id,
         });
-        logApiError(req, "PayPal order creation returned null", "paypal");
-        return res.status(500).json({ message: "Failed to create PayPal order." });
+        pendingOrders.set(subscription.id, {
+          tier: planSlug,
+          credits: plan.monthlyCredits,
+          price: plan.monthlyPrice,
+          inviteCodeId: userSession.inviteCodeId,
+          createdAt: Date.now(),
+          isSubscription: true,
+          orgId: org.id,
+          planSlug,
+          billingType: "subscription",
+        });
+        return res.json({
+          subscriptionId: subscription.id,
+          approvalUrl: subscription.approvalUrl,
+          orgId: org.id,
+          planSlug,
+          planName: plan.name,
+          monthlyPrice: plan.monthlyPrice,
+          requiresApproval: true,
+        });
+      } else {
+        // 30-day pass via single PayPal order.
+        // Use passPrice when configured; fall back to monthlyPrice so admin plans without a
+        // dedicated pass price still work.  This value is stored in pendingOrders and later
+        // validated against the captured PayPal amount — it must be consistent throughout.
+        const passChargePrice = plan.passPrice ?? plan.monthlyPrice;
+        const returnUrl = `${baseUrl}/pricing?paypal_return=true&plan=${planSlug}`;
+        const cancelUrl = `${baseUrl}/pricing?paypal_cancel=true`;
+        const order = await createOrder(passChargePrice, `Resonance Protocol - ${plan.name} 30-Day Pass`, returnUrl, cancelUrl);
+        if (!order) {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_order_creation_failed",
+            details: { orgId: org.id, planSlug, planName: plan.name, context: "subscribe: PayPal order creation returned null (pass)", timestamp: new Date().toISOString() },
+          });
+          logApiError(req, "PayPal order creation returned null (pass)", "paypal");
+          return res.status(500).json({ message: "Failed to create PayPal order." });
+        }
+        // Persist paypal_order_id AND subscriptionPlanSlug to org at subscribe-time so
+        // the PAYMENT.CAPTURE.COMPLETED webhook can activate the correct plan by direct
+        // lookup, eliminating any need for ambiguous amount-based plan inference.
+        // billingMode is deliberately NOT written here — it is written only after confirmed
+        // payment so entitlement gates (which check both planSlug AND billingMode) correctly
+        // treat this as "pending, not yet active."
+        await storage.updateOrganizationSubscription(org.id, {
+          paypalOrderId: order.id,
+          subscriptionPlanSlug: planSlug,
+        });
+        pendingOrders.set(order.id, {
+          tier: planSlug,
+          credits: plan.monthlyCredits,
+          price: passChargePrice,
+          inviteCodeId: userSession.inviteCodeId,
+          createdAt: Date.now(),
+          isSubscription: true,
+          orgId: org.id,
+          planSlug,
+          billingType: "pass",
+        });
+        return res.json({ orderId: order.id, approvalUrl: order.approvalUrl, orgId: org.id, planSlug, planName: plan.name, passPrice: passChargePrice, monthlyPrice: plan.monthlyPrice, requiresApproval: true });
       }
-      pendingOrders.set(order.id, {
-        tier: planSlug,
-        credits: plan.monthlyCredits,
-        price: plan.monthlyPrice,
-        inviteCodeId: userSession.inviteCodeId,
-        createdAt: Date.now(),
-        isSubscription: true,
-        orgId: org.id,
-        planSlug,
-      });
-      return res.json({ orderId: order.id, approvalUrl: order.approvalUrl, orgId: org.id, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresApproval: true });
     }
     const result = await activateSubscription(org.id, planSlug);
     res.json({ success: true, orgId: org.id, ...result });
@@ -654,19 +724,86 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
     if (!userSession) {
       return res.status(401).json({ message: "Invalid session." });
     }
-    const schema = z.object({ orderId: z.string().min(1) });
+    const schema = z.object({
+      orderId: z.string().min(1).optional(),
+      subscriptionId: z.string().min(1).optional(),
+    }).refine(d => {
+      // Exactly one of orderId/subscriptionId must be present.  Accepting both would
+      // allow a client to submit a pass orderId + an unrelated subscriptionId to force
+      // the subscription branch and bypass captureOrder() — a payment authorization bypass.
+      const hasOrder = !!d.orderId;
+      const hasSub = !!d.subscriptionId;
+      return (hasOrder || hasSub) && !(hasOrder && hasSub);
+    }, { message: "Exactly one of orderId or subscriptionId is required." });
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ message: "Invalid request." });
     }
-    const pending = pendingOrders.get(parsed.data.orderId);
+    const lookupKey = parsed.data.orderId ?? parsed.data.subscriptionId!;
+    const pending = pendingOrders.get(lookupKey);
     if (!pending || !pending.isSubscription || !pending.planSlug || !pending.orgId) {
       return res.status(400).json({ message: "Unknown or expired subscription order." });
     }
     if (pending.inviteCodeId !== userSession.inviteCodeId) {
       return res.status(403).json({ message: "Order does not belong to this session." });
     }
-    const captured = await captureOrder(parsed.data.orderId);
+
+    // Branch strictly on the server-side pending billing type, never on the client-supplied
+    // field.  A client cannot force the subscription path by submitting a subscriptionId
+    // alongside a pass orderId — the mutually-exclusive refine above already blocks that,
+    // and this guard closes any remaining surface: only a pending entry explicitly created
+    // as billingType="subscription" reaches the subscription branch.
+    if (pending.billingType === "subscription") {
+      // The lookup key IS the subscriptionId for subscription-type pending entries —
+      // it was stored as the key at subscribe-time.  Never use the client-supplied
+      // subscriptionId field as a fallback here.
+      const subscriptionId = lookupKey;
+      // Verify subscription is ACTIVE with PayPal before granting any credits
+      if (isPaypalConfigured()) {
+        const subStatus = await getSubscriptionStatus(subscriptionId);
+        if (!subStatus || subStatus.status !== "ACTIVE") {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "subscription_activation_failed",
+            details: { orgId: pending.orgId, planSlug: pending.planSlug, subscriptionId, paypalStatus: subStatus?.status ?? "null_response", context: "PayPal subscription status was not ACTIVE at capture", timestamp: new Date().toISOString() },
+          });
+          return res.status(400).json({ message: "Subscription is not yet active with PayPal. Please wait a moment and try again." });
+        }
+      }
+      // Read current org state BEFORE writing to detect webhook-first path.
+      // BILLING.SUBSCRIPTION.ACTIVATED fires before the user returns to the app, so the
+      // webhook typically runs first and grants credits.  If planSlug+billingMode are
+      // already set, the webhook already granted credits — do not grant again.
+      const preWriteOrg = await storage.getOrganization(pending.orgId);
+      const webhookAlreadyActivatedSub = preWriteOrg?.subscriptionPlanSlug === pending.planSlug
+        && preWriteOrg?.billingMode === "subscription";
+      pendingOrders.delete(lookupKey);
+      await storage.updateOrganizationSubscription(pending.orgId, {
+        subscriptionPlanSlug: pending.planSlug,
+        paypalSubscriptionId: subscriptionId,
+        billingMode: "subscription",
+        currentPeriodStart: new Date(),
+        currentPeriodEnd: new Date(Date.now() + 31 * 24 * 60 * 60 * 1000),
+        termsAcceptedAt: new Date(),
+        monthlyCreditsUsed: 0,
+      });
+      const plan = await storage.getSubscriptionPlanBySlug(pending.planSlug);
+      if (plan && !webhookAlreadyActivatedSub) {
+        await storage.addCredits(pending.orgId, String(plan.monthlyCredits), `Subscription activated: ${plan.name}`);
+      } else if (webhookAlreadyActivatedSub) {
+        logRoute("info", "Subscription credits already granted by ACTIVATED webhook — skipping duplicate grant", { orgId: pending.orgId, planSlug: pending.planSlug });
+      }
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "subscription_activated",
+        details: { orgId: pending.orgId, planSlug: pending.planSlug, subscriptionId, billingType: "subscription", timestamp: new Date().toISOString() },
+      });
+      const result = { plan, creditsAdded: plan?.monthlyCredits ?? 0 };
+      return res.json({ success: true, orgId: pending.orgId, ...result });
+    }
+
+    // 30-day pass capture via PayPal order
+    const captured = await captureOrder(parsed.data.orderId!);
     if (!captured || captured.status !== "COMPLETED") {
       await storage.createAuditLog({
         sessionId: null,
@@ -697,10 +834,39 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
           timestamp: new Date().toISOString(),
         },
       });
-      pendingOrders.delete(parsed.data.orderId);
+      pendingOrders.delete(parsed.data.orderId!);
       return res.status(400).json({ message: "Payment amount verification failed. Please contact support." });
     }
-    pendingOrders.delete(parsed.data.orderId);
+    pendingOrders.delete(parsed.data.orderId!);
+    if (pending.billingType === "pass") {
+      // 30-day pass: set billing_mode=pass and pass_expires_at.
+      // Capture route is authoritative for passes (it triggers PAYMENT.CAPTURE.COMPLETED).
+      // Add a pre-write read guard for the rare case where the webhook somehow ran first.
+      const preWritePassOrg = await storage.getOrganization(pending.orgId);
+      const webhookAlreadyActivatedPass = preWritePassOrg?.billingMode === "pass"
+        && preWritePassOrg?.subscriptionPlanSlug === pending.planSlug;
+      await storage.updateOrganizationSubscription(pending.orgId, {
+        subscriptionPlanSlug: pending.planSlug,
+        paypalOrderId: parsed.data.orderId,
+        billingMode: "pass",
+        passExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        currentPeriodStart: new Date(),
+        termsAcceptedAt: new Date(),
+        monthlyCreditsUsed: 0,
+      });
+      const passPlan = await storage.getSubscriptionPlanBySlug(pending.planSlug);
+      if (passPlan && !webhookAlreadyActivatedPass) {
+        await storage.addCredits(pending.orgId, String(passPlan.monthlyCredits), `30-day pass activated: ${passPlan.name}`);
+      } else if (webhookAlreadyActivatedPass) {
+        logRoute("info", "Pass credits already granted by PAYMENT.CAPTURE.COMPLETED webhook — skipping duplicate grant", { orgId: pending.orgId, planSlug: pending.planSlug });
+      }
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "pass_activated",
+        details: { orgId: pending.orgId, planSlug: pending.planSlug, orderId: parsed.data.orderId, billingType: "pass", timestamp: new Date().toISOString() },
+      });
+      return res.json({ success: true, orgId: pending.orgId, plan: passPlan, creditsAdded: passPlan?.monthlyCredits ?? 0 });
+    }
     const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
     res.json({ success: true, orgId: pending.orgId, ...result });
   } catch (err: unknown) {
@@ -729,6 +895,345 @@ router.get("/api/public/my-subscription", async (req, res) => {
     return res.json({ subscribed: true, ...status });
   } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error fetching subscription:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/api/public/verification-bundle/:sessionId", async (req, res) => {
+  try {
+    if (!(await requireSessionToken(req, res))) return;
+    const token = getSessionToken(req) as string;
+    const userSession = await storage.getUserSessionByToken(token);
+    if (!userSession) {
+      return res.status(401).json({ message: "Invalid session." });
+    }
+    const orgs = await storage.listOrganizations();
+    const myOrg = orgs.find(o => o.userSessionId === userSession.id);
+    // Require BOTH planSlug=resonance AND confirmed billingMode (subscription or pass).
+    // A pending-pass org has planSlug set but billingMode=null — payment not yet confirmed.
+    const ACTIVE_BILLING_MODES = ["subscription", "pass"];
+    if (!myOrg || myOrg.subscriptionPlanSlug !== "resonance"
+        || !ACTIVE_BILLING_MODES.includes(myOrg.billingMode ?? "")) {
+      return res.status(403).json({ message: "Extended Verification Bundle is only available on the Resonance plan." });
+    }
+    const sessionId = parseInt(String(req.params.sessionId), 10);
+    if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID." });
+    const session = await storage.getSession(sessionId);
+    if (!session) return res.status(404).json({ message: "Session not found." });
+    // Ownership gate: session must belong to the requesting user's account
+    if (session.userSessionId !== userSession.id) {
+      return res.status(403).json({ message: "Session does not belong to your account." });
+    }
+    const auditRecords = await storage.getAuditLogs();
+    // Allowlist of safe detail keys — only these fields may be included in the
+    // public-safe audit summary; any key not explicitly listed is excluded.
+    const SAFE_AUDIT_DETAIL_KEYS = new Set([
+      "action", "stage", "context", "reason", "status", "result",
+      "phase", "phaseName", "phaseId", "duration", "attempt",
+      "confidence", "credibility", "coverageScore", "qualityScore",
+      "withholdReason", "terminationReason", "publicationState",
+      "outputStatus", "finalStatus", "error", "timestamp", "orgId",
+    ]);
+    const sessionAuditLogs = auditRecords
+      .filter(log => log.sessionId === sessionId)
+      .map(log => ({
+        action: log.action,
+        timestamp: log.createdAt?.toISOString() ?? null,
+        details: typeof log.details === "object" && log.details !== null && !Array.isArray(log.details)
+          ? Object.fromEntries(
+              Object.entries(log.details as Record<string, unknown>).filter(([k]) =>
+                SAFE_AUDIT_DETAIL_KEYS.has(k)
+              )
+            )
+          : null,
+      }));
+    // Build a stable run identifier from session ID and finalizationClaimedAt
+    // so callers can cross-check which execution produced this bundle.
+    const runId = `rsn-${sessionId}-${session.finalizationClaimedAt ? new Date(session.finalizationClaimedAt).getTime() : 0}`;
+    return res.json({
+      sessionId,
+      runId,
+      status: session.status,
+      publicationState: session.publicationState,
+      outputStatus: session.outputStatus,
+      finalStatus: session.finalStatus,
+      // Verification state: certified/advisory/withheld classification
+      verificationStatus: session.publicationState === "certified"
+        ? "certified"
+        : session.publicationState === "advisory"
+          ? "advisory"
+          : session.publicationState === "withheld" || session.finalStatus === "withheld"
+            ? "withheld"
+            : session.status === "completed" ? "delivered" : "pending",
+      withholdReason: session.withholdReason ?? null,
+      terminationReason: (session as Record<string, unknown>).terminationReason as string | null ?? null,
+      // Routing context (safe to expose — no user content)
+      routeFamily: (session as Record<string, unknown>).routeFamily as string | null ?? null,
+      synthesisRoute: (session as Record<string, unknown>).synthesisRouteColumn as string | null ?? null,
+      // Timestamps for chain-of-custody
+      createdAt: session.createdAt?.toISOString() ?? null,
+      issuedAt: session.finalizationClaimedAt?.toISOString() ?? null,
+      finalizationClaimedAt: session.finalizationClaimedAt?.toISOString() ?? null,
+      auditSummary: sessionAuditLogs.slice(-50),
+      bundleVersion: "1",
+    });
+  } catch (err: unknown) {
+    logRoute("error", "GET /api/public/verification-bundle error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/api/public/verification-bundle/:sessionId/download", async (req, res) => {
+  try {
+    if (!(await requireSessionToken(req, res))) return;
+    const token = getSessionToken(req) as string;
+    const userSession = await storage.getUserSessionByToken(token);
+    if (!userSession) {
+      return res.status(401).json({ message: "Invalid session." });
+    }
+    const orgs = await storage.listOrganizations();
+    const myOrg = orgs.find(o => o.userSessionId === userSession.id);
+    // Require BOTH planSlug=resonance AND confirmed billingMode (subscription or pass).
+    // A pending-pass org has planSlug set but billingMode=null — payment not yet confirmed.
+    const ACTIVE_BILLING_MODES = ["subscription", "pass"];
+    if (!myOrg || myOrg.subscriptionPlanSlug !== "resonance"
+        || !ACTIVE_BILLING_MODES.includes(myOrg.billingMode ?? "")) {
+      return res.status(403).json({ message: "Extended Verification Bundle is only available on the Resonance plan." });
+    }
+    const sessionId = parseInt(String(req.params.sessionId), 10);
+    if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID." });
+    const session = await storage.getSession(sessionId);
+    if (!session) return res.status(404).json({ message: "Session not found." });
+    // Ownership gate: session must belong to the requesting user's account
+    if (session.userSessionId !== userSession.id) {
+      return res.status(403).json({ message: "Session does not belong to your account." });
+    }
+    const auditRecords = await storage.getAuditLogs();
+    const SAFE_DOWNLOAD_DETAIL_KEYS = new Set([
+      "action", "stage", "context", "reason", "status", "result",
+      "phase", "phaseName", "phaseId", "duration", "attempt",
+      "confidence", "credibility", "coverageScore", "qualityScore",
+      "withholdReason", "terminationReason", "publicationState",
+      "outputStatus", "finalStatus", "error", "timestamp", "orgId",
+    ]);
+    const sessionAuditLogs = auditRecords
+      .filter(log => log.sessionId === sessionId)
+      .map(log => ({
+        action: log.action,
+        timestamp: log.createdAt?.toISOString() ?? null,
+        details: typeof log.details === "object" && log.details !== null && !Array.isArray(log.details)
+          ? Object.fromEntries(
+              Object.entries(log.details as Record<string, unknown>).filter(([k]) =>
+                SAFE_DOWNLOAD_DETAIL_KEYS.has(k)
+              )
+            )
+          : null,
+      }));
+    const bundle = {
+      sessionId,
+      exportedAt: new Date().toISOString(),
+      status: session.status,
+      publicationState: session.publicationState,
+      outputStatus: session.outputStatus,
+      finalStatus: session.finalStatus,
+      createdAt: session.createdAt?.toISOString() ?? null,
+      finalizationClaimedAt: session.finalizationClaimedAt?.toISOString() ?? null,
+      auditSummary: sessionAuditLogs.slice(-50),
+      bundleVersion: "1",
+    };
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Content-Disposition", `attachment; filename="resonance-verification-bundle-${sessionId}.json"`);
+    res.json(bundle);
+  } catch (err: unknown) {
+    logRoute("error", "GET /api/public/verification-bundle/download error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.patch("/api/public/overage-consent", async (req, res) => {
+  try {
+    if (!(await requireSessionToken(req, res))) return;
+    const token = getSessionToken(req) as string;
+    const userSession = await storage.getUserSessionByToken(token);
+    if (!userSession) {
+      return res.status(401).json({ message: "Invalid session." });
+    }
+    const schema = z.object({
+      autoOverageEnabled: z.boolean(),
+      // Required when enabling auto-overage — must be a non-empty PayPal vault token
+      approvedVaultToken: z.string().min(1).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid request.", details: parsed.error.flatten().fieldErrors });
+    }
+    const orgs = await storage.listOrganizations();
+    const myOrg = orgs.find(o => o.userSessionId === userSession.id);
+    if (!myOrg) {
+      return res.status(404).json({ message: "No organization found for this session." });
+    }
+    if (!myOrg.subscriptionPlanSlug) {
+      return res.status(400).json({ message: "You must have an active subscription to manage overage consent." });
+    }
+    if (myOrg.billingMode === "pass") {
+      return res.status(400).json({ message: "Overage is not available for 30-day passes. Upgrade to a monthly subscription." });
+    }
+    // Enabling auto-overage requires a valid vault token to ensure overages can be charged.
+    if (parsed.data.autoOverageEnabled) {
+      const vaultToken = parsed.data.approvedVaultToken ?? myOrg.approvedVaultToken;
+      if (!vaultToken) {
+        return res.status(400).json({
+          message: "A valid vaulted payment instrument is required to enable automatic overage. Please add a payment method first.",
+          requiresVaultToken: true,
+        });
+      }
+    }
+    await storage.updateOrganizationSubscription(myOrg.id, {
+      autoOverageEnabled: parsed.data.autoOverageEnabled,
+      ...(parsed.data.approvedVaultToken ? { approvedVaultToken: parsed.data.approvedVaultToken } : {}),
+      // Disabling overage clears the vault token
+      ...(!parsed.data.autoOverageEnabled ? { approvedVaultToken: null } : {}),
+    });
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "overage_consent_updated",
+      details: {
+        orgId: myOrg.id,
+        autoOverageEnabled: parsed.data.autoOverageEnabled,
+        hasVaultToken: parsed.data.autoOverageEnabled ? true : false,
+        timestamp: new Date().toISOString(),
+      },
+    });
+    return res.json({ success: true, autoOverageEnabled: parsed.data.autoOverageEnabled });
+  } catch (err: unknown) {
+    logRoute("error", "PATCH /api/public/overage-consent error:" + " " + (err instanceof Error ? err.message : String(err)));
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Credit-gate hard-stop: called before initiating a run to check overage eligibility.
+// Returns a structured hard-stop when credits are insufficient and auto-overage is
+// not enabled or no vault token is present.
+router.post("/api/public/credit-gate", async (req, res) => {
+  try {
+    if (!(await requireSessionToken(req, res))) return;
+    const token = getSessionToken(req) as string;
+    const userSession = await storage.getUserSessionByToken(token);
+    if (!userSession) {
+      return res.status(401).json({ message: "Invalid session." });
+    }
+    const schema = z.object({
+      creditCost: z.number().int().min(1),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid request.", details: parsed.error.flatten().fieldErrors });
+    }
+    const { creditCost } = parsed.data;
+    const orgs = await storage.listOrganizations();
+    const myOrg = orgs.find(o => o.userSessionId === userSession.id);
+    if (!myOrg) {
+      return res.status(404).json({ message: "No organization found for this session." });
+    }
+    // Fetch live credit balance from the credits ledger via getOrganizationSubscriptionStatus
+    const orgStatus = await storage.getOrganizationSubscriptionStatus(myOrg.id);
+    const balance = orgStatus?.creditsBalance ?? 0;
+    if (balance >= creditCost) {
+      return res.json({ ok: true, creditBalance: balance, creditCost });
+    }
+    // Credits are insufficient — check if auto-overage can cover the gap.
+    const creditsNeeded = creditCost - balance;
+    const autoOverageEnabled = myOrg.autoOverageEnabled ?? false;
+    const hasVaultToken = Boolean(myOrg.approvedVaultToken);
+    const isPass = myOrg.billingMode === "pass";
+    // Hard-stop conditions: overage is off, no vault token, or this is a pass (no overage for passes)
+    if (!autoOverageEnabled || !hasVaultToken || isPass) {
+      return res.status(402).json({
+        ok: false,
+        hardStop: true,
+        creditBalance: balance,
+        creditCost,
+        creditsNeeded,
+        reason: isPass
+          ? "Your 30-day pass does not support automatic overage. Purchase a new pass or upgrade to a subscription."
+          : !autoOverageEnabled
+            ? "You don't have enough credits for this analysis. Enable automatic overage in account settings, or purchase a credit top-up."
+            : "A vaulted payment method is required for automatic overage. Add a payment method in account settings.",
+        topUpUrl: "/billing?action=topup",
+        autoOverageEnabled,
+        hasVaultToken,
+      });
+    }
+    // Auto-overage is enabled and vault token is present — charge the vault and grant credits.
+    // Requirement: charge must succeed before credits are granted; charge failure is a hard stop.
+    const plan = myOrg.subscriptionPlanSlug
+      ? await storage.getSubscriptionPlanBySlug(myOrg.subscriptionPlanSlug)
+      : null;
+    const overageRate = plan ? parseFloat(plan.overageRate ?? "1.0000") : 1.0;
+    const chargeAmount = (creditsNeeded * overageRate).toFixed(2);
+    if (!isPaypalConfigured()) {
+      // PayPal not configured — fail-closed (cannot charge overage without payment processor)
+      return res.status(402).json({
+        ok: false,
+        hardStop: true,
+        creditBalance: balance,
+        creditCost,
+        creditsNeeded,
+        reason: "Payment processor not configured. Please contact support to top up your credits.",
+        topUpUrl: "/billing?action=topup",
+      });
+    }
+    const chargeResult = await chargeVaultedPayment(
+      myOrg.approvedVaultToken!,
+      chargeAmount,
+      `Overage: ${creditsNeeded} credit(s) at ${plan?.name ?? "plan"} rate`,
+    );
+    if (!chargeResult || !chargeResult.success) {
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "overage_charge_failed",
+        details: {
+          orgId: myOrg.id,
+          creditsNeeded,
+          chargeAmount,
+          reason: chargeResult?.reason ?? "null_response",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      return res.status(402).json({
+        ok: false,
+        hardStop: true,
+        creditBalance: balance,
+        creditCost,
+        creditsNeeded,
+        reason: "Overage charge failed. Please update your payment method or purchase a credit top-up.",
+        topUpUrl: "/billing?action=topup",
+        chargeFailureReason: chargeResult?.reason,
+      });
+    }
+    // Charge succeeded — grant the overage credits before returning
+    await storage.addCredits(myOrg.id, String(creditsNeeded), `Overage grant: ${creditsNeeded} credit(s), charged $${chargeAmount} (capture: ${chargeResult.captureId ?? "n/a"})`);
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "overage_credits_granted",
+      details: {
+        orgId: myOrg.id,
+        creditsGranted: creditsNeeded,
+        chargeAmount,
+        captureId: chargeResult.captureId ?? null,
+        timestamp: new Date().toISOString(),
+      },
+    });
+    return res.json({
+      ok: true,
+      creditBalance: balance + creditsNeeded,
+      creditCost,
+      creditsGranted: creditsNeeded,
+      overageCharged: chargeAmount,
+      captureId: chargeResult.captureId,
+    });
+  } catch (err: unknown) {
+    logRoute("error", "POST /api/public/credit-gate error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -925,13 +1430,14 @@ router.get("/api/admin/billing/subscription-plans", async (req, res) => {
 
 const createPlanSchema = z.object({
   name: z.string().min(1).max(100),
-  slug: z.string().min(1).max(50).regex(/^[a-z0-9-]+$/),
+  slug: z.string().min(1).max(50).regex(/^[a-z0-9_-]+$/),
   monthlyCredits: z.number().int().min(0).default(5),
-  allowedTiers: z.array(z.enum(["lite", "standard", "full", "verification"])).default(["lite", "standard"]),
+  allowedTiers: z.array(z.enum(ALLOWED_TIER_SLUGS)).default(["focused"]),
   rateLimitPerMinute: z.number().int().min(1).max(1000).default(5),
   maxConcurrency: z.number().int().min(1).max(100).default(1),
   overageRate: z.string().regex(/^\d+(\.\d+)?$/).default("1.0000"),
   monthlyPrice: z.string().regex(/^\d+(\.\d+)?$/).default("0.00"),
+  passPrice: z.string().regex(/^\d+(\.\d+)?$/).nullable().optional(),
   description: z.string().max(500).nullable().default(null),
   features: z.array(z.string()).default([]),
   isActive: z.boolean().default(true),

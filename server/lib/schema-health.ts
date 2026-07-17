@@ -187,6 +187,15 @@ const REQUIRED_COLUMNS: ColumnCheck[] = [
   { table: "phase_prerequisite_proxies", column: "session_id" },
   { table: "phase_prerequisite_proxies", column: "route_execution_generation" },
   { table: "phase_prerequisite_proxies", column: "prerequisite_phase_id" },
+  // Task #2409: Billing model columns (migration 0094)
+  { table: "organizations", column: "billing_mode" },
+  { table: "organizations", column: "paypal_order_id" },
+  { table: "organizations", column: "pass_expires_at" },
+  { table: "organizations", column: "current_period_end" },
+  { table: "organizations", column: "auto_overage_enabled" },
+  { table: "organizations", column: "approved_vault_token" },
+  // Task #2409: pass_price column (migration 0095)
+  { table: "subscription_plans", column: "pass_price" },
 ];
 
 // ─── FK cascade constraints that must have ON DELETE CASCADE ──────────────

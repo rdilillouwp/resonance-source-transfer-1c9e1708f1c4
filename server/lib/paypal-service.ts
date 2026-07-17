@@ -309,6 +309,140 @@ export async function checkPaypalHealth(): Promise<{ configured: boolean; apiRea
   };
 }
 
+export async function createSubscription(
+  planId: string,
+  returnUrl: string,
+  cancelUrl: string,
+): Promise<{ id: string; approvalUrl: string | null } | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+
+  try {
+    const body = {
+      plan_id: planId,
+      application_context: {
+        return_url: returnUrl,
+        cancel_url: cancelUrl,
+        user_action: "SUBSCRIBE_NOW",
+      },
+    };
+
+    const response = await fetchWithTimeout(
+      `${getBaseUrl()}/v1/billing/subscriptions`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "PayPal-Request-Id": `sub-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+        },
+        body: JSON.stringify(body),
+      },
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:create-subscription" },
+    );
+
+    if (!response.ok) {
+      console.error("[paypal] Failed to create subscription:", response.status, await response.text().catch(() => ""));
+      return null;
+    }
+
+    const data = (await response.json()) as { id: string; links?: Array<{ rel: string; href: string }> };
+    const approvalLink = data.links?.find(l => l.rel === "approve")?.href || null;
+    return { id: data.id, approvalUrl: approvalLink };
+  } catch (err: any) {
+    console.error("[paypal] Failed to create subscription:", err.message);
+    return null;
+  }
+}
+
+export async function getSubscriptionStatus(subscriptionId: string): Promise<{ id: string; status: string; planId: string | null; nextBillingTime: string | null } | null> {
+  const data = await getSubscription(subscriptionId);
+  if (!data) return null;
+  return {
+    id: data.id,
+    status: data.status,
+    planId: data.plan_id || null,
+    nextBillingTime: data.billing_info?.next_billing_time || null,
+  };
+}
+
+// Charge a vaulted PayPal payment method for overage credits.
+// Uses the PayPal Orders API with a vault_id (previously saved payment source).
+// Returns the capture status or null on failure (caller must treat null as a hard stop).
+export async function chargeVaultedPayment(
+  vaultId: string,
+  amount: string,
+  description: string,
+): Promise<{ success: boolean; captureId?: string; reason?: string } | null> {
+  if (!isPaypalConfigured()) return null;
+  const token = await getAccessToken();
+  if (!token) return null;
+
+  try {
+    // Create an order using the vaulted payment source
+    const createBody = {
+      intent: "CAPTURE",
+      payment_source: {
+        paypal: {
+          vault_id: vaultId,
+          experience_context: { shipping_preference: "NO_SHIPPING" },
+        },
+      },
+      purchase_units: [
+        {
+          amount: { currency_code: "USD", value: amount },
+          description,
+        },
+      ],
+    };
+    const createResponse = await fetchWithTimeout(
+      `${getBaseUrl()}/v2/checkout/orders`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: JSON.stringify(createBody),
+      },
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:vault-charge-create" },
+    );
+    if (!createResponse.ok) {
+      const text = await createResponse.text().catch(() => "");
+      console.error("[paypal] chargeVaultedPayment: create order failed", createResponse.status, text);
+      return { success: false, reason: `create_order_failed:${createResponse.status}` };
+    }
+    const createData = (await createResponse.json()) as { id: string; status?: string; purchase_units?: Array<{ payments?: { captures?: Array<{ id?: string; status?: string }> } }> };
+    // If already captured (COMPLETED), return success
+    if (createData.status === "COMPLETED") {
+      const captureId = createData.purchase_units?.[0]?.payments?.captures?.[0]?.id;
+      return { success: true, captureId };
+    }
+    // Otherwise capture the order
+    const captureResponse = await fetchWithTimeout(
+      `${getBaseUrl()}/v2/checkout/orders/${createData.id}/capture`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=representation" },
+        body: "{}",
+      },
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:vault-charge-capture" },
+    );
+    if (!captureResponse.ok) {
+      const text = await captureResponse.text().catch(() => "");
+      console.error("[paypal] chargeVaultedPayment: capture failed", captureResponse.status, text);
+      return { success: false, reason: `capture_failed:${captureResponse.status}` };
+    }
+    const captureData = (await captureResponse.json()) as { id: string; status?: string; purchase_units?: Array<{ payments?: { captures?: Array<{ id?: string; status?: string }> } }> };
+    const capture = captureData.purchase_units?.[0]?.payments?.captures?.[0];
+    if (capture?.status === "COMPLETED") {
+      return { success: true, captureId: capture.id };
+    }
+    return { success: false, reason: `unexpected_capture_status:${capture?.status ?? "unknown"}` };
+  } catch (err: any) {
+    console.error("[paypal] chargeVaultedPayment error:", err.message);
+    return null;
+  }
+}
+
 export async function verifyPaypalConfiguration(): Promise<void> {
   if (!isPaypalConfigured()) {
     console.log("[paypal] PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET not configured — PayPal billing disabled. Using internal credits only.");

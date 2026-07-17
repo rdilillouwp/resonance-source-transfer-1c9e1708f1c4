@@ -5,6 +5,15 @@ import { logRoute, logRouteError } from "../lib/logging/route-logger";
 
 export const webhooksRouter: Router = Router();
 
+// Subscription-period idempotency guard for renewal credit grants.
+// Key format: "{paypalSubscriptionId}:{ISO-date-of-period-start}"
+// Prevents double-grant when PayPal replays BILLING.SUBSCRIPTION.RENEWED for the
+// same billing cycle (e.g. delayed delivery + retry).  In-memory only — server
+// restart clears it, which is acceptable: a fresh server can cross-check the DB
+// currentPeriodStart before granting credits (the DB update below prevents re-grant
+// on restart because currentPeriodStart is updated atomically with the credit grant).
+const grantedRenewalPeriods = new Set<string>();
+
 webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
   try {
     const rawBody = (req as Express.Request & { rawBody?: string | Buffer }).rawBody;
@@ -61,36 +70,278 @@ webhooksRouter.post("/v1/webhooks/paypal", async (req, res) => {
 
     switch (eventType) {
       case "BILLING.SUBSCRIPTION.ACTIVATED": {
+        const activatedSubId = resource.id as string | undefined;
         const payerId = resource.subscriber?.payer_id;
+        // Update paypalCustomers (legacy path)
         if (payerId) {
           const customer = await storage.getPaypalCustomerByPayerId(payerId);
           if (customer) {
             await storage.updatePaypalCustomer(customer.id, {
-              paypalSubscriptionId: resource.id,
+              paypalSubscriptionId: activatedSubId,
               status: "active",
             });
-            logRoute("info", "Subscription activated", { worker: "paypal-webhook", payerId });
+          }
+        }
+        // Update organizations billing state (primary path)
+        if (activatedSubId) {
+          const orgs = await storage.listOrganizations();
+          const activatedOrg = orgs.find(o => o.paypalSubscriptionId === activatedSubId);
+          if (activatedOrg) {
+            // Derive planSlug from PayPal plan_id in the webhook resource by reverse-mapping
+            // the env vars PAYPAL_BILLING_PLAN_ID_{SLUG}.  This makes entitlement grant
+            // fully webhook-driven — it does not depend on the in-memory pendingOrders map.
+            const paypalPlanId = resource.plan_id as string | undefined;
+            let resolvedPlanSlug: string | null = activatedOrg.subscriptionPlanSlug;
+            if (!resolvedPlanSlug && paypalPlanId) {
+              const allPlans = await storage.listSubscriptionPlans();
+              for (const candidatePlan of allPlans) {
+                const envKey = `PAYPAL_BILLING_PLAN_ID_${candidatePlan.slug.toUpperCase()}`;
+                if (process.env[envKey] === paypalPlanId) {
+                  resolvedPlanSlug = candidatePlan.slug;
+                  break;
+                }
+              }
+            }
+            // Detect capture-first path: if the user returned to the app and the capture
+            // route already wrote subscriptionPlanSlug + granted credits, skip the credit
+            // grant here to prevent double-granting.  The capture route reads org BEFORE
+            // writing and skips credits when the webhook already ran — both guards are needed
+            // to make the two paths mutually exclusive in the normal (non-race) case.
+            const priorPlanSlug = activatedOrg.subscriptionPlanSlug;
+            const priorBillingMode = activatedOrg.billingMode;
+            const captureAlreadyActivated = priorPlanSlug !== null && priorBillingMode === "subscription";
+            await storage.updateOrganizationSubscription(activatedOrg.id, {
+              billingMode: "subscription",
+              currentPeriodStart: new Date(),
+              currentPeriodEnd: new Date(Date.now() + 31 * 24 * 60 * 60 * 1000),
+              termsAcceptedAt: activatedOrg.termsAcceptedAt ?? new Date(),
+              ...(resolvedPlanSlug ? { subscriptionPlanSlug: resolvedPlanSlug } : {}),
+            });
+            // Grant initial monthly credits only when this webhook is the first activator.
+            if (resolvedPlanSlug && !captureAlreadyActivated) {
+              const plan = await storage.getSubscriptionPlanBySlug(resolvedPlanSlug);
+              if (plan && plan.monthlyCredits > 0) {
+                await storage.addCredits(activatedOrg.id, String(plan.monthlyCredits), `Subscription activated: ${plan.name}`);
+              }
+            } else if (captureAlreadyActivated) {
+              logRoute("info", "Subscription credits already granted by capture route — skipping duplicate grant", { worker: "paypal-webhook", activatedSubId, orgId: activatedOrg.id });
+            }
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "subscription_activated",
+              details: {
+                orgId: activatedOrg.id,
+                subscriptionId: activatedSubId,
+                planSlug: resolvedPlanSlug ?? "unknown",
+                creditsGranted: resolvedPlanSlug ? "yes" : "no_plan_resolved",
+                context: "BILLING.SUBSCRIPTION.ACTIVATED",
+                timestamp: new Date().toISOString(),
+              },
+            });
+            logRoute("info", "Subscription activated — org entitlement updated", { worker: "paypal-webhook", activatedSubId, orgId: activatedOrg.id, planSlug: resolvedPlanSlug ?? "unknown" });
+          } else {
+            logRoute("warn", "BILLING.SUBSCRIPTION.ACTIVATED: no matching org found", { worker: "paypal-webhook", activatedSubId });
           }
         }
         break;
       }
       case "BILLING.SUBSCRIPTION.CANCELLED": {
-        const subId = resource.id;
+        const subId = resource.id as string | undefined;
+        // Update paypalCustomers (legacy path)
         const customers = await storage.listPaypalCustomers();
         const customer = customers.find((c) => c.paypalSubscriptionId === subId);
         if (customer) {
           await storage.updatePaypalCustomer(customer.id, { status: "cancelled" });
-          logRoute("info", "Subscription cancelled", { worker: "paypal-webhook", subId });
+        }
+        // Revoke org entitlement
+        if (subId) {
+          const orgs = await storage.listOrganizations();
+          const cancelledOrg = orgs.find(o => o.paypalSubscriptionId === subId);
+          if (cancelledOrg) {
+            await storage.updateOrganizationSubscription(cancelledOrg.id, {
+              subscriptionPlanSlug: null,
+              paypalSubscriptionId: null,
+              billingMode: null,
+            });
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "subscription_cancelled",
+              details: { orgId: cancelledOrg.id, subscriptionId: subId, context: "PayPal subscription cancelled", timestamp: new Date().toISOString() },
+            });
+            logRoute("warn", "Subscription cancelled — org entitlement revoked", { worker: "paypal-webhook", subId, orgId: cancelledOrg.id });
+          }
         }
         break;
       }
       case "BILLING.SUBSCRIPTION.SUSPENDED": {
-        const subId = resource.id;
-        const customers = await storage.listPaypalCustomers();
-        const customer = customers.find((c) => c.paypalSubscriptionId === subId);
-        if (customer) {
-          await storage.updatePaypalCustomer(customer.id, { status: "suspended" });
-          logRoute("info", "Subscription suspended", { worker: "paypal-webhook", subId });
+        const subId = resource.id as string | undefined;
+        // Update paypalCustomers (legacy path)
+        const allCustomers = await storage.listPaypalCustomers();
+        const suspendedCustomer = allCustomers.find((c) => c.paypalSubscriptionId === subId);
+        if (suspendedCustomer) {
+          await storage.updatePaypalCustomer(suspendedCustomer.id, { status: "suspended" });
+        }
+        // Revoke org entitlement on suspension
+        if (subId) {
+          const orgs = await storage.listOrganizations();
+          const suspendedOrg = orgs.find(o => o.paypalSubscriptionId === subId);
+          if (suspendedOrg) {
+            await storage.updateOrganizationSubscription(suspendedOrg.id, {
+              subscriptionPlanSlug: null,
+              paypalSubscriptionId: null,
+              billingMode: null,
+            });
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "subscription_suspended",
+              details: { orgId: suspendedOrg.id, subscriptionId: subId, context: "PayPal subscription suspended", timestamp: new Date().toISOString() },
+            });
+            logRoute("warn", "Subscription suspended — org entitlement revoked", { worker: "paypal-webhook", subId, orgId: suspendedOrg.id });
+          }
+        }
+        break;
+      }
+      case "BILLING.SUBSCRIPTION.RENEWED": {
+        const renewedSubId = resource.id as string | undefined;
+        if (renewedSubId) {
+          // Build a period-scoped idempotency key so replayed renewal events for
+          // the same billing cycle cannot double-grant credits.
+          // PayPal's resource.billing_info?.last_payment?.time is the canonical period anchor;
+          // fall back to today's UTC date so the key is always deterministic.
+          const billingInfo = (resource as Record<string, unknown>).billing_info as Record<string, unknown> | undefined;
+          const lastPaymentTime = (billingInfo?.last_payment as Record<string, unknown> | undefined)?.time as string | undefined;
+          const periodAnchor = lastPaymentTime
+            ? new Date(lastPaymentTime).toISOString().slice(0, 10)
+            : new Date().toISOString().slice(0, 10);
+          const renewalKey = `${renewedSubId}:${periodAnchor}`;
+          if (grantedRenewalPeriods.has(renewalKey)) {
+            logRoute("warn", "BILLING.SUBSCRIPTION.RENEWED: duplicate renewal event skipped (idempotency)", {
+              worker: "paypal-webhook",
+              renewedSubId,
+              renewalKey,
+            });
+            break;
+          }
+          const orgs = await storage.listOrganizations();
+          const renewedOrg = orgs.find(o => o.paypalSubscriptionId === renewedSubId);
+          if (renewedOrg) {
+            const nowDate = new Date();
+            const nextPeriodEnd = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+            // DB-level guard: if currentPeriodStart already matches this period anchor,
+            // the credit was already granted (e.g. after a server restart cleared the
+            // in-memory Set).  Skip without re-granting.
+            const existingPeriodStart = renewedOrg.currentPeriodStart;
+            const existingPeriodAnchor = existingPeriodStart
+              ? new Date(existingPeriodStart).toISOString().slice(0, 10)
+              : null;
+            if (existingPeriodAnchor === periodAnchor) {
+              logRoute("warn", "BILLING.SUBSCRIPTION.RENEWED: period already recorded in DB, skipping credit grant", {
+                worker: "paypal-webhook",
+                renewedSubId,
+                renewalKey,
+                orgId: renewedOrg.id,
+              });
+              grantedRenewalPeriods.add(renewalKey);
+              break;
+            }
+            // Mark as processing before the async DB writes to guard concurrent replays.
+            grantedRenewalPeriods.add(renewalKey);
+            // Write currentPeriodStart using the PayPal period anchor (not now()) so the DB
+            // guard comparison — existingPeriodAnchor === periodAnchor — is stable on replay.
+            const periodStartDate = lastPaymentTime ? new Date(lastPaymentTime) : new Date();
+            await storage.updateOrganizationSubscription(renewedOrg.id, {
+              currentPeriodStart: periodStartDate,
+              currentPeriodEnd: nextPeriodEnd,
+              monthlyCreditsUsed: 0,
+            });
+            const plan = renewedOrg.subscriptionPlanSlug
+              ? await storage.getSubscriptionPlanBySlug(renewedOrg.subscriptionPlanSlug)
+              : null;
+            if (plan) {
+              await storage.addCredits(renewedOrg.id, String(plan.monthlyCredits), `Subscription renewed: ${plan.name}`);
+            }
+            logRoute("info", "Subscription renewed — credits reset", {
+              worker: "paypal-webhook",
+              renewedSubId,
+              orgId: renewedOrg.id,
+              renewalKey,
+            });
+          } else {
+            logRoute("warn", "BILLING.SUBSCRIPTION.RENEWED: no matching org", { worker: "paypal-webhook", renewedSubId });
+          }
+        }
+        break;
+      }
+      case "BILLING.SUBSCRIPTION.EXPIRED": {
+        const expiredSubId = resource.id as string | undefined;
+        if (expiredSubId) {
+          const orgs = await storage.listOrganizations();
+          const expiredOrg = orgs.find(o => o.paypalSubscriptionId === expiredSubId);
+          if (expiredOrg) {
+            await storage.updateOrganizationSubscription(expiredOrg.id, {
+              subscriptionPlanSlug: null,
+              paypalSubscriptionId: null,
+              billingMode: null,
+            });
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "subscription_expired",
+              details: {
+                orgId: expiredOrg.id,
+                subscriptionId: expiredSubId,
+                context: "PayPal subscription expired",
+                timestamp: new Date().toISOString(),
+              },
+            });
+            logRoute("warn", "Subscription expired — access revoked", { worker: "paypal-webhook", expiredSubId, orgId: expiredOrg.id });
+          } else {
+            logRoute("warn", "BILLING.SUBSCRIPTION.EXPIRED: no matching org", { worker: "paypal-webhook", expiredSubId });
+          }
+        }
+        break;
+      }
+      case "PAYMENT.CAPTURE.COMPLETED": {
+        const captureId = resource.id as string | undefined;
+        const captureOrderId = resource.supplementary_data?.related_ids?.order_id as string | undefined;
+        logRoute("info", "Payment capture completed", { worker: "paypal-webhook", captureId, captureOrderId });
+        // Idempotent pass activation via webhook: if this capture belongs to a pass order,
+        // ensure billing_mode=pass and pass_expires_at are set on the org.
+        if (captureOrderId) {
+          const orgs = await storage.listOrganizations();
+          const passOrg = orgs.find(o => o.paypalOrderId === captureOrderId);
+          if (passOrg && passOrg.billingMode !== "pass") {
+            // At subscribe-time, subscriptionPlanSlug is written to the org alongside
+            // paypalOrderId — so we have a durable, unambiguous plan reference here.
+            // No amount-based inference is needed (or performed).
+            const resolvedPassPlan = passOrg.subscriptionPlanSlug
+              ? await storage.getSubscriptionPlanBySlug(passOrg.subscriptionPlanSlug)
+              : null;
+            await storage.updateOrganizationSubscription(passOrg.id, {
+              billingMode: "pass",
+              passExpiresAt: passOrg.passExpiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+              currentPeriodStart: new Date(),
+              termsAcceptedAt: passOrg.termsAcceptedAt ?? new Date(),
+              ...(resolvedPassPlan ? { subscriptionPlanSlug: resolvedPassPlan.slug } : {}),
+            });
+            // Grant pass credits — idempotency is guaranteed by the billingMode !== "pass" guard above.
+            if (resolvedPassPlan && resolvedPassPlan.monthlyCredits > 0) {
+              await storage.addCredits(passOrg.id, String(resolvedPassPlan.monthlyCredits), `30-day pass activated via webhook: ${resolvedPassPlan.name}`);
+            }
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "pass_activated_via_webhook",
+              details: {
+                orgId: passOrg.id,
+                orderId: captureOrderId,
+                captureId,
+                planSlug: resolvedPassPlan?.slug ?? "unknown",
+                creditsGranted: resolvedPassPlan ? resolvedPassPlan.monthlyCredits : 0,
+                context: "PAYMENT.CAPTURE.COMPLETED idempotent pass activation",
+                timestamp: new Date().toISOString(),
+              },
+            });
+            logRoute("info", "Pass billing mode confirmed via webhook", { worker: "paypal-webhook", captureOrderId, orgId: passOrg.id, planSlug: resolvedPassPlan?.slug ?? "unknown" });
+          }
         }
         break;
       }

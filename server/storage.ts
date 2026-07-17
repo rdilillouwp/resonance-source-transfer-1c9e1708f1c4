@@ -811,7 +811,13 @@ export interface IStorage {
     paypalSubscriptionId?: string | null;
     monthlyCreditsUsed?: number;
     currentPeriodStart?: Date | null;
+    currentPeriodEnd?: Date | null;
     overageChargesAccrued?: string;
+    billingMode?: string | null;
+    paypalOrderId?: string | null;
+    passExpiresAt?: Date | null;
+    autoOverageEnabled?: boolean;
+    approvedVaultToken?: string | null;
   }): Promise<Organization>;
   getOrganizationSubscriptionStatus(orgId: number): Promise<{
     org: Organization;
@@ -5508,7 +5514,13 @@ export class DatabaseStorage implements IStorage {
     paypalSubscriptionId?: string | null;
     monthlyCreditsUsed?: number;
     currentPeriodStart?: Date | null;
+    currentPeriodEnd?: Date | null;
     overageChargesAccrued?: string;
+    billingMode?: string | null;
+    paypalOrderId?: string | null;
+    passExpiresAt?: Date | null;
+    autoOverageEnabled?: boolean;
+    approvedVaultToken?: string | null;
   }): Promise<Organization> {
     const [row] = await db.update(organizations).set(updates).where(eq(organizations.id, orgId)).returning();
     return row;
