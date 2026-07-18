@@ -1,0 +1,25 @@
+{
+  "model": "resonance",
+  "fixture_id": "car-01",
+  "collected_at_iso": "2026-07-18T04:45:10.488Z",
+  "output": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+  "duration_ms": 201587,
+  "commit_hash": "post-2417",
+  "model_version": "post-2417",
+  "resonance_diagnostics": {
+    "sessionId": 33173,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": null,
+    "canonicalOutput": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+    "renderedPublicOutput": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null,
+    "status": "failed"
+  }
+}
