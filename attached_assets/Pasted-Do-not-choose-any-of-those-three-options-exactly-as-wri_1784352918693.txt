@@ -1,0 +1,271 @@
+Do **not** choose any of those three options exactly as written.
+
+## The correct decision
+
+### 1. Preserve the current run as a runtime-failure snapshot
+
+Label it:
+
+```text
+post-2417 first-pass reliability run
+4/7 first-attempt success
+0/2 salvage success
+official quality benchmark: invalid
+```
+
+You may score it **as a diagnostic only**, with all three failed fixtures counted as non-answers/zero-quality outcomes. That tells you what the current system actually delivered.
+
+Do not present that number as model-quality performance.
+
+### 2. Do not score only the four passing fixtures
+
+That would repeat the post-2407 denominator distortion, where the overall score appeared to improve because failed career fixtures vanished rather than because their answers improved. 
+
+### 3. Do not fix only `eth-02` and `car-02`
+
+This statement is wrong:
+
+> “car-01: pre-existing, always fails — nothing to fix here for scoring purposes”
+
+A deterministic benchmark fixture that always fails is **the most important thing to fix**. “Pre-existing” does not make it acceptable.
+
+### 4. Fix the structural defects, then recollect all seven from scratch
+
+Do **not** splice repaired `eth-02` and `car-02` outputs into the existing five outputs. Once code changes, that becomes a mixed-version benchmark.
+
+The next official run must be:
+
+```text
+one commit
+one configuration
+seven fresh sessions
+seven preserved outputs
+Track A and Track B score the same public bodies
+```
+
+---
+
+# What the trace actually found
+
+There are **four root defects**, not two.
+
+## Defect A — Invalid parallel scheduling
+
+For `eth-02`, `phase_7` depends on `phase_6`, yet both were placed in the same parallel group.
+
+That is an invalid execution graph.
+
+The scheduler must enforce:
+
+```text
+A phase cannot share a parallel dispatch group with any direct or transitive prerequisite.
+```
+
+This must be caught when the execution plan is sealed, before a session starts.
+
+## Defect B — Incorrect skip/dependency semantics
+
+For `car-01`:
+
+```text
+psych_5 = skipped as inapplicable
+psych_6 requires psych_5 passed
+psych_6–10 = blocked
+blocked phases remain in denominator
+session fails
+```
+
+An inapplicable optional branch must be **pruned as a branch**, not converted into five failures.
+
+The system needs distinct semantics:
+
+```text
+PASSED
+FAILED
+SKIPPED_INAPPLICABLE
+SKIPPED_OPTIONAL
+BLOCKED_BY_FAILED_PREREQUISITE
+```
+
+`SKIPPED_INAPPLICABLE` must not behave like `FAILED`.
+
+The protocol’s own current execution specification says the governor owns skip decisions and distinguishes `psych_not_eligible` from actual failure; required phases cannot simply be skipped as content mismatches. 
+
+## Defect C — Sealed plan and executed route diverge
+
+For `car-02`, the sealed plan included psych phases, but the dispatcher silently jumped to the closing sequence.
+
+A phase may not simply disappear.
+
+Every planned phase must end as exactly one of:
+
+```text
+executed
+explicitly skipped with typed reason
+blocked by an actual failed prerequisite
+removed through a persisted plan amendment
+```
+
+The phase-gate denominator must come from that **effective execution plan**, not the original raw 29-phase list.
+
+The settlement barrier cannot silently jump over planned work and then punish the session for not completing it.
+
+## Defect D — Canonical recovery is still not being followed
+
+All failures reached this chain:
+
+```text
+phase gate fails
+→ rescue evaluator says generic rescue is ineligible
+→ advisory recovery is bypassed
+→ legacy withheld/knowledge_gap write attempted
+→ CPA storage guard blocks it
+→ session fails
+```
+
+The storage guard is doing its job.
+
+The caller is wrong.
+
+When verified phase artifacts exist, the runtime must do:
+
+```text
+collect verified artifacts
+→ bounded synthesis or select existing substantive candidate
+→ decideCanonicalPublication()
+→ persist canonical decision
+```
+
+It must not attempt a legacy noncanonical terminal write.
+
+---
+
+# Send this to Replit
+
+```text
+Do not score the post-2417 run as the official quality benchmark.
+
+Preserve it as a diagnostic runtime-reliability run:
+
+- first-pass success: 4/7
+- first-pass failure: 3/7
+- salvage success: 0/2
+- official benchmark validity: NO
+
+Do not score only the four passing fixtures.
+Do not splice repaired fixtures into this collection.
+Do not delete or overwrite any remaining attempt records.
+
+Fix the four structural root causes identified by the ordered traces.
+
+1. EXECUTION-DAG VALIDATION
+
+At execution-plan seal time, validate that no phase appears in the same
+parallel dispatch group as any direct or transitive prerequisite.
+
+The plan must fail validation before execution if this invariant is violated.
+
+Correct the eth-02 route so phase_7 cannot check or dispatch until phase_6 has
+reached its terminal dependency-satisfying state.
+
+Do not add an eth-02-specific conditional.
+
+2. TYPED SKIP AND DEPENDENCY SEMANTICS
+
+Separate:
+
+- passed
+- failed
+- skipped_inapplicable
+- skipped_optional
+- blocked_by_failed_prerequisite
+
+An optional branch skipped as inapplicable must be pruned as a branch.
+
+A skipped-inapplicable optional predecessor must not cascade into failed or
+blocked descendants.
+
+The phase-gate denominator must exclude phases pruned as inapplicable.
+
+Correct car-01 through this universal semantic rule, not a fixture-specific
+override.
+
+3. PLAN/EXECUTION PARITY
+
+The sealed effective plan is authoritative.
+
+Every planned phase must be:
+
+- executed;
+- explicitly skipped with typed reason;
+- blocked by a genuinely failed prerequisite; or
+- removed through an auditable persisted plan amendment.
+
+No phase may be silently absent from the execution trace.
+
+The PAR settlement barrier must not jump over planned phases and then leave
+them in the phase-gate denominator.
+
+Correct the car-02 plan/dispatcher divergence universally.
+
+Do not assume Tasks #2415–2417 caused the regression without proving the exact
+diff and call path.
+
+4. CANONICAL PHASE-GATE RECOVERY
+
+When the hard phase gate fails but verified phase artifacts or substantive
+candidates exist:
+
+- follow the rescue evaluator's nextAction;
+- run bounded synthesis or select the best existing candidate;
+- call decideCanonicalPublication();
+- persist through canonical publication.
+
+Do not attempt a legacy withheld/knowledge_gap write.
+Do not produce a noncanonical terminal mutation without a decision ID.
+
+5. REQUIRED TESTS
+
+Add production-equivalent regression coverage for:
+
+- eth-02: dependency cannot race its prerequisite;
+- car-01: inapplicable psych branch is pruned without cascade blocking;
+- car-02: every sealed-plan phase has an execution disposition;
+- settlement barrier cannot silently bypass planned work;
+- phase-gate failure with verified artifacts produces bounded/canonical output;
+- no noncanonical terminal write is attempted.
+
+Also add structural tests for:
+
+- no parallel group contains prerequisite relationships;
+- no silently absent planned phase;
+- denominator equals reachable required phases;
+- skip-inapplicable is not failure.
+
+6. VALIDATION
+
+After the fixes:
+
+- run typecheck;
+- run full unit/predeploy suites;
+- run the three fixtures as smoke tests;
+- confirm all three produce substantive public answers;
+- commit the fixes;
+- freeze one commit SHA.
+
+Then collect all seven Track 1 fixtures again from scratch.
+
+Do not reuse any output from the current post-2417 run.
+Do not run only the repaired fixtures and splice them into the previous run.
+
+Score Track A and Track B against the exact same seven public-response bodies.
+```
+
+## Final call
+
+- **Score current run as-is:** optional diagnostic only.
+- **Score four passing fixtures only:** no.
+- **Fix only `eth-02` and `car-02`, then splice:** no.
+- **Fix all four structural defects, then rerun all seven:** yes.
+
+The current benchmark has already done its job: it found runtime regressions. It is not yet a valid quality comparison.
