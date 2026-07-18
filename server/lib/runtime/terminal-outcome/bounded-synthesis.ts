@@ -330,6 +330,8 @@ function buildFromQGE(
 
 function buildFromPhaseOutputs(
   phaseOutputs: BoundedSynthesisInput["verifiedPhaseOutputs"],
+  userInput: string,
+  routeFamily: string | null,
 ): BoundedSynthesisResult | null {
   const verified = phaseOutputs
     .filter((p) => p.verified && p.content.trim().length >= 100)
@@ -350,6 +352,14 @@ function buildFromPhaseOutputs(
         ? trimmed.slice(0, MAX_PHASE_EXCERPT_CHARS) + "…"
         : trimmed;
     sections.push(`### ${humanizeKey(output.phaseId)}\n\n${excerpt}\n`);
+  }
+
+  // Emotional and contextual dimension — deterministic from userInput signals.
+  // Mirrors the QGE path so that PAR sessions falling through to phase-output
+  // assembly do not silently lose the emotional acknowledgement the user stated.
+  const emotionalSection = buildEmotionalContextSection(userInput, routeFamily);
+  if (emotionalSection) {
+    sections.push(emotionalSection);
   }
 
   const body = sections.join("\n");
@@ -396,7 +406,7 @@ export function buildBoundedAnswerFromVerifiedArtifacts(
 
   // Priority 2: Verified phase output assembly.
   if (input.verifiedPhaseOutputs.length > 0) {
-    const result = buildFromPhaseOutputs(input.verifiedPhaseOutputs);
+    const result = buildFromPhaseOutputs(input.verifiedPhaseOutputs, input.userInput, input.routeFamily);
     if (result) return result;
   }
 

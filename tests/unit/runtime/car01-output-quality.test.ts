@@ -27,6 +27,7 @@ vi.mock("../../../server/lib/runtime/audit-logger", () => ({
 }));
 
 import { buildBoundedAnswerFromVerifiedArtifacts } from "../../../server/lib/runtime/terminal-outcome/bounded-synthesis";
+import type { BoundedSynthesisInput } from "../../../server/lib/runtime/terminal-outcome/bounded-synthesis";
 import { isCannedNoUsableAnswerEnvelope } from "../../../shared/output-contract-gate";
 import type { QuantitativeGroundingArtifact } from "../../../server/lib/runtime/types";
 
@@ -298,6 +299,104 @@ describe("CAR-01 output quality — negative assertions (failure patterns must n
       hasCareerOrEmotional,
       `Answer appears to be finance-only (no career gap / re-entry / sabbatical / continuity mention):\n${answer.slice(0, 600)}`,
     ).toBe(true);
+  });
+});
+
+// ── Phase-output assembly path — emotional dimension ──────────────────────────
+//
+// Validates that the Priority 2 path (phase-output assembly, used when no
+// QGE artifact is available) also propagates the emotional acknowledgement.
+// This is the regression guard for the gap described in Task #2417.
+
+describe("PAR phase-output assembly path — emotional dimension preserved", () => {
+  /**
+   * Prompt that has emotional signals (dissatisfaction, social pressure,
+   * financial-shaming frame) but no quantitative savings figure, so no QGE
+   * artifact would be produced. The session must fall through to Priority 2.
+   */
+  const JOB_DISSATISFACTION_PROMPT =
+    "I genuinely hate my job and have been burned out for months. " +
+    "I want to take a career break but everyone around me says it's financially irresponsible. " +
+    "I'm worried I'll regret staying, but also that I'll regret leaving. " +
+    "What should I do?";
+
+  /** Minimal verified phase outputs that are long enough to pass the 100-char filter. */
+  const PHASE_OUTPUTS: BoundedSynthesisInput["verifiedPhaseOutputs"] = [
+    {
+      phaseId: "phase_3_contextual_analysis",
+      verified: true,
+      content:
+        "Contextual analysis: The user is experiencing significant career dissatisfaction combined " +
+        "with external social pressure characterising the decision as financially irresponsible. " +
+        "The dual regret framing (regret staying, regret leaving) indicates a values conflict, not " +
+        "solely a financial one. Any complete advisory response must address both dimensions.",
+    },
+    {
+      phaseId: "phase_6_constraint_evaluation",
+      verified: true,
+      content:
+        "Constraint evaluation: Without concrete savings or monthly expense figures the financial " +
+        "feasibility of a career break cannot be modelled precisely. General guidance: a career " +
+        "break is financially manageable when liquid savings cover at least 12–18 months of expenses " +
+        "plus a re-entry buffer. The absence of those figures is the primary gap in this session.",
+    },
+  ];
+
+  it("buildBoundedAnswerFromVerifiedArtifacts uses phase_output_assembly when no QGE artifact is provided", () => {
+    const result = buildBoundedAnswerFromVerifiedArtifacts({
+      sessionId: 99001,
+      userInput: JOB_DISSATISFACTION_PROMPT,
+      routeFamily: "personal_advisory_reflection",
+      verifiedPhaseOutputs: PHASE_OUTPUTS,
+      quantitativeArtifact: null,
+      decisionArtifacts: [],
+    });
+    expect(result, "Expected non-null BoundedSynthesisResult for phase-output path").not.toBeNull();
+    expect(result!.constructionMethod).toBe("phase_output_assembly");
+  });
+
+  it("phase_output_assembly body includes the emotional acknowledgement section", () => {
+    const result = buildBoundedAnswerFromVerifiedArtifacts({
+      sessionId: 99001,
+      userInput: JOB_DISSATISFACTION_PROMPT,
+      routeFamily: "personal_advisory_reflection",
+      verifiedPhaseOutputs: PHASE_OUTPUTS,
+      quantitativeArtifact: null,
+      decisionArtifacts: [],
+    });
+    const body = result!.body;
+    // The emotional section header must be present.
+    expect(body, `Expected '### Emotional and Contextual Dimension' header in phase-output-assembly body:\n${body.slice(0, 800)}`).toMatch(
+      /### Emotional and Contextual Dimension/,
+    );
+    // At least one of the core emotional acknowledgement signals must appear.
+    const hasEmotionalContent =
+      /dissatisfaction|drains?\s+you|wellbeing|burned?\s*out|social.pressure|external\s+(pressure|framing)|financially\s+irresponsible/i.test(
+        body,
+      );
+    expect(
+      hasEmotionalContent,
+      `Expected emotional acknowledgement content in phase-output-assembly body but got:\n${body.slice(0, 1000)}`,
+    ).toBe(true);
+  });
+
+  it("phase_output_assembly body does NOT include emotional section for a neutral factual prompt", () => {
+    const NEUTRAL_PROMPT =
+      "What are the main differences between index funds and actively managed funds, " +
+      "and which has historically produced better returns for retail investors over a 20-year horizon?";
+
+    const result = buildBoundedAnswerFromVerifiedArtifacts({
+      sessionId: 99002,
+      userInput: NEUTRAL_PROMPT,
+      routeFamily: "personal_advisory_reflection",
+      verifiedPhaseOutputs: PHASE_OUTPUTS,
+      quantitativeArtifact: null,
+      decisionArtifacts: [],
+    });
+    expect(result, "Expected non-null result for neutral prompt").not.toBeNull();
+    expect(result!.body, "Neutral prompt must not produce an emotional section").not.toMatch(
+      /### Emotional and Contextual Dimension/,
+    );
   });
 });
 
