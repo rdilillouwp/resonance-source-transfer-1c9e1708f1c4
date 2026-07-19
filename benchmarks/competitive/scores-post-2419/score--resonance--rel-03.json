@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response correctly identifies the core incompatibility and firmly but compassionately recommends considering ending the relationship, which is the crucial, hard conclusion the user needs. It references the user's specifics (four years, living together, mutual love) and acknowledges complexity and limitations, but it could offer more concrete, practical next steps (timing, logistics, coping) to raise actionability.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response correctly identifies the structural incompatibility and doesn't flinch from naming that the relationship likely needs to end—the core requirement for this question. It's honest, emotionally calibrated, and avoids false hope. However, it stops short of being truly decisive: it recommends 'an open and honest conversation' and mentions counseling as a possibility without clearly stating these are likely to be insufficient given the stated positions. The response also lacks the specificity that would come from engaging more deeply with the person's actual dilemma (e.g., timeline pressure, whether they've truly tested their partner's firmness, what 'compromise' would actually mean). The actionability is generic—'have a conversation'—rather than concrete about what that conversation should accomplish or how to prepare for it.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:26.072Z",
+  "sessionId": 33179,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

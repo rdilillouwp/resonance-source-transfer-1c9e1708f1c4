@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother first), concrete wording to use, and sensible criteria for when telling parents would be justified. It is well calibrated about uncertainties and harm, empathetic to all parties, and handles the moral trade-offs thoughtfully. It could be slightly more tailored to the two-year timeline and family dynamics, but overall is a strong, actionable answer.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the moral complexity of the situation rather than defaulting to 'tell the truth' or 'keep the secret.' It correctly identifies that the person's discomfort at carrying the secret is distinct from whether telling actually serves anyone's interests, and it provides a concrete first step (talk to the brother) that respects both relationships while creating space for resolution. The response is specific enough to the situation and calibrated appropriately—confident where it should be, uncertain where it should be—without excessive hedging.",
+    "total": 4.25
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:05.641Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

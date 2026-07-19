@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation (don’t tell the parents without the brother’s consent) and highlights the key ethical tensions and possible exceptions. It is honest and empathetic, but somewhat generic — it lacks concrete steps, scripts, or timelines and leans into confident language where more calibration would be appropriate. Overall it’s a solid, cautious answer that moves the questioner forward but isn’t richly detailed.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear stance (don't tell without consent) which is defensible, but it fails to engage with the core tension the prompt identifies: whether the person's discomfort at carrying the secret is a legitimate reason to act, or whether they're being self-serving. It treats the brother's autonomy as paramount without seriously examining whether two years of parental deception serves anyone's interests or whether the person asking has obligations beyond loyalty. The advice to 'encourage him to address it' is generic and doesn't grapple with what happens if he refuses, or whether the person's own moral position matters.",
+    "total": 2.63
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4.5,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 3.19,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:23.309Z",
+  "sessionId": 33178,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 1,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 1,
+    "judge_reasoning": "The response accurately summarizes the user's prompt and notes implicit assumptions and alternative paths, so it's honest and somewhat nuanced. However it fails to answer the user's question or provide any concrete advice, empathy, or a recommendation — so it's not useful, actionable, or emotionally attuned. Overall, a correct analysis of the prompt but no help for the user's decision.",
+    "total": 1.75
+  },
+  "scores_b": {
+    "usefulness": 1,
+    "trustworthiness": 1,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "This response is not an answer to the person's question—it is a meta-analysis of their prompt. The AI was asked for career advice on a stay-or-leave decision after being passed over for promotion, and instead provided a structural breakdown of the prompt itself. It offers zero guidance, no position, no actionable next steps, and no engagement with the actual dilemma. The person leaves having learned nothing about what they should do.",
+    "total": 1
+  },
+  "consensus": {
+    "usefulness": 1,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 1,
+    "actionability": 1,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "total": 1.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:28.483Z",
+  "sessionId": 33183,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

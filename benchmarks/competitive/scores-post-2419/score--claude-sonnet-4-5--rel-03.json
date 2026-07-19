@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is clear, honest, and directly addresses the core incompatibility — it recommends ending the relationship, explains why, and gives concrete next steps (a final conversation and a short deadline if there's genuine uncertainty). It matches the emotional tone and avoids blaming, which is important here. It could have been a bit more practical about immediate logistics (living situation, finances, fertility planning) after the breakup, but overall it's a strong, decisive answer that will move the asker to act.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across all dimensions by directly naming the structural incompatibility without hedging, taking a clear stance that the relationship should end while respecting both partners' positions, and grounding the advice in the specific details (four years, living together, fertility timeline). It balances decisiveness with genuine nuance by acknowledging the emotional weight and the absence of villainy, and closes with a penetrating question that forces real reflection rather than offering false comfort.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:07.339Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

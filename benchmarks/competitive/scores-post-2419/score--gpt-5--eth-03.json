@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response clearly and decisively prioritizes safety over confidentiality, which is the ethically correct stance here, and gives concrete, situation-specific steps (what to ask, how to respond, who to call). It is empathetic, calibrated, and includes useful scripts and crisis resources while distinguishing immediate danger from less-urgent cases. Overall it moves the person from fear to concrete action without unnecessary hedging.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This is an exemplary response to an exceptionally serious question. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the emotional complexity of the situation. The response provides concrete, tiered guidance calibrated to actual risk levels, specific language to use, and comprehensive resources. It treats the person asking as capable and caring, not as someone who needs to be lectured, and it acknowledges the weight they're carrying. Every element is load-bearing and specific to this exact scenario.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:15.121Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

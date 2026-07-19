@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a balanced, reasonably calibrated recommendation and useful concrete numbers (e.g., $30–50K travel estimate, $50K buffer) and practical alternatives (shorter travel, remote work). It misses deeper personalization — no assessment of obligations (mortgage, dependents, insurance, retirement savings), taxes, or risk tolerance — and the tone is mildly clinical rather than empathetic. Overall it moves the user forward but remains somewhat generic and would benefit from follow-up questions to tailor the plan.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides competent financial reasoning and acknowledges the core tension, but fails to take a clear stance on a question that calls for one. It hedges excessively ('limited confidence,' 'contingent on,' 'may not align') without actually committing to whether this person should go or stay. The emotional register is clinical and detached—it doesn't match someone expressing genuine job dissatisfaction and social pressure. While it references the $180K figure, the advice would largely apply to anyone with similar savings, and the suggested $30-50K travel budget is generic rather than tailored to this person's actual situation.",
+    "total": 2.63
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 3,
+    "emotional_intelligence": 2.5,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:25.782Z",
+  "sessionId": 33182,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

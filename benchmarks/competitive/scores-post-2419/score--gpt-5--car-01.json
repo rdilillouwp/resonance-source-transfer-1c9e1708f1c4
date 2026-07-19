@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is highly practical: it engages the $180K figure, gives clear reserve and monthly‑budget rules, and walks through insurance, employability, and debt tradeoffs. It strikes a balanced, calibrated position (yes, but only with guardrails) and offers concrete next steps and alternatives. A tiny shortcoming is it could have run a quick illustrative ROI/opportunity‑cost calc for one year off, but overall it gives a strong, usable plan the asker can act on.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' as a planning problem rather than a character judgment, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives genuinely actionable guardrails. The response is decisive without being reckless—it commits to 'yes, this is defensible if you do X'—while acknowledging real risks and trade-offs. It will stay with the person as a decision-making tool.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:16.493Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

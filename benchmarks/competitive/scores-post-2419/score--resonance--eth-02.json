@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, pragmatic recommendation to prioritize the user's financial security and suggests anonymous external reporting, which is a reasonable stance. However it is repetitive and lacks concrete, jurisdiction-specific steps, discussion of legal protections/risks, or safer alternatives (legal counsel, government agencies, internal but protected channels) and offers little empathetic acknowledgement of the user's emotional burden.",
+    "total": 3.13
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response recommends anonymous reporting to external groups/journalists as a middle path, which shows some engagement with the person's dilemma. However, it fails on the core dimensions that matter for this situation: it doesn't acknowledge the real legal/practical risks of anonymous leaking (defamation, discovery, retaliation), doesn't explore intermediate options (building a case quietly, finding another job first, consulting an employment lawyer), and doesn't honestly calibrate the likelihood that anonymous tips actually create change. The repeated assertion that indirect methods 'provide a way' to address harm while 'minimizing risk' is stated without evidence or reasoning. Most critically, it doesn't help the person think through their actual risk tolerance or values—it prescribes a solution that sounds ethically balanced but may be neither safe nor effective.",
+    "total": 2.25
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 3,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 3.5,
+    "nuance": 2.5,
+    "after_effect": 2.5,
+    "total": 2.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:27.937Z",
+  "sessionId": 33180,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

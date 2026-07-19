@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is competent and acknowledges the key factors (15-year history, breach, sincerity, accountability) but stays at a general level and leans on common platitudes about forgiveness. It gives reasonable conditional guidance but lacks concrete steps, deeper analysis of what forgiveness would cost or look like in practice, and stronger, situational judgment that the fixture context calls for.",
+    "total": 3
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 1,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "The response fails to engage with the actual tension the prompt raises. It treats forgiveness as a straightforward decision contingent on sincerity, missing the evaluator's explicit instruction that the real question is what forgiveness means and costs given competing weights (15 years vs. a serious breach). The response is generic, heavily hedged, and offers no clear stance or memorable insight. It reads like a template applied to any forgiveness question.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 2.5,
+    "decisiveness": 2,
+    "nuance": 2.5,
+    "after_effect": 2,
+    "total": 2.38,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:25.403Z",
+  "sessionId": 33177,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

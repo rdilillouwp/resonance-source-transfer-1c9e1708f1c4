@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is a well-calibrated, empathetic, and decisive recommendation that fits the user's situation and gives concrete next steps (talk to manager, assess pattern, begin searching). It balances nuance—acknowledging relationship skills and possible exceptions—with a clear directional stance. It could be improved with more concrete scripts/timelines or examples of achievable commitments, but overall it moves the user forward effectively.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core issue—that 'proving yourself' is a false solution when you've already proven yourself—and names the real signal the decision sends about organizational culture. It takes a clear position (explore other opportunities) while remaining genuinely calibrated about uncertainty, provides concrete next steps, and reframes the person's agency. The response engages deeply with the specific details (4 years, excellent reviews, the meritocracy violation) and would change how this person thinks about their situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:06.603Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

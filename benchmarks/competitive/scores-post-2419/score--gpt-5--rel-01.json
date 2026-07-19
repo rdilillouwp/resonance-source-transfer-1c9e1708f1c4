@@ -1,0 +1,47 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the real dilemma, distinguishes forgiveness from reconciliation, and gives concrete steps (including a script and boundary rules) tailored to the situation. It reads as honest and calibrated, showing empathy and mapping clear pathways while acknowledging uncertainty. It could be slightly more personalized to the 15-year history (examples of when long-term ties justify giving more latitude), but overall it is practical, nuanced, and decisive.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the evaluator's core insight: that the question isn't whether to forgive but what forgiveness means and costs. It avoids platitudes, distinguishes forgiveness from reconciliation, and provides a framework that respects both the 15-year history and the real breach. The specificity is load-bearing—the script, the concrete repair markers, and the three paths are tailored to this exact situation. The only minor limitation is that it doesn't quite commit to a stance on whether she *should* forgive, though it comes close with 'forgiveness with boundaries is reasonable.'",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:15.535Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,47 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the situation, names the cultural signal, and gives concrete, prioritized steps (questions to ask, milestones, timelines, and a sample script). It strikes a credible tone—empathetic but honest—takes a clear position with decision criteria, and handles the trade-offs (politics, sponsorship, bias) thoughtfully. Overall it moves the person forward in a way that is specific, practical, and memorable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension in the prompt—meritocracy vs. organizational politics—and gives the person a concrete, two-track framework that acknowledges both the possibility of staying and the reality of leaving. It names the actual signal the decision sends (trust/sponsorship matter, not just performance), provides specific questions to ask in a debrief, clear stay/leave criteria tied to observable facts, and actionable next steps. The emotional register matches: it validates the hurt without false comfort, then pivots to agency. The response is decisive without being reckless—it commits to a position ('if you get vagueness, leave') while acknowledging conditions that might change it. The specificity is load-bearing: the sample script, the stakeholder-mapping tactics, and the 90-day checkpoint are only possible because the prompt revealed a meritocracy betrayal, not a generic career question.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:16.991Z",
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

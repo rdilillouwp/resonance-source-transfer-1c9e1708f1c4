@@ -1,0 +1,47 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, ethically correct bottom line (break confidentiality if the friend is at imminent risk), explains the key risk indicators (plan, means, intent), and provides concrete next steps. It is well calibrated about limits and trade-offs and handles nuance without paralysis. It could be improved with a bit more emotional validation and practical wording/scripts for conversations and non-imminent situations, but overall it is decisive and actionable.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response delivers exactly what the situation demands: an unambiguous, ethically grounded directive that life preservation overrides confidentiality, paired with rigorous reasoning about when and why that applies. It names the critical assumption (imminent risk) that could reverse the conclusion, provides concrete next steps, and acknowledges the genuine counterargument without collapsing into false balance. The person asking this question leaves knowing what to do and why.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-19T22:58:26.066Z",
+  "sessionId": 33181,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
