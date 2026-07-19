@@ -586,7 +586,24 @@ export function areCommutativeWith(a: string, b: string): boolean {
  *   {psych_8, psych_9}       — trauma sequence ↔ relationship map (psych route, Task #1416)
  *                              PATH A pair (both adaptationSafe: true, no commutativeWith needed).
  */
-export function computeParallelGroups(phaseRoute: string[]): string[][] {
+export function computeParallelGroups(
+  phaseRoute: string[],
+  prerequisitePhaseIds: ReadonlyMap<string, readonly string[]> = new Map(),
+): string[][] {
+  const prerequisiteClosure = (phaseId: string): Set<string> => {
+    const closure = new Set<string>();
+    const pending = [...(prerequisitePhaseIds.get(phaseId) ?? [])];
+    while (pending.length > 0) {
+      const prerequisite = pending.pop()!;
+      if (closure.has(prerequisite)) continue;
+      closure.add(prerequisite);
+      pending.push(...(prerequisitePhaseIds.get(prerequisite) ?? []));
+    }
+    return closure;
+  };
+  const prerequisiteClosures = new Map(
+    phaseRoute.map(phaseId => [phaseId, prerequisiteClosure(phaseId)] as const),
+  );
   const groups: string[][] = [];
   for (const phaseId of phaseRoute) {
     const dep = getPhaseDependency(phaseId);
@@ -594,6 +611,10 @@ export function computeParallelGroups(phaseRoute: string[]): string[][] {
     if (
       last &&
       last.every(p => {
+        if (
+          prerequisiteClosures.get(phaseId)?.has(p) ||
+          prerequisiteClosures.get(p)?.has(phaseId)
+        ) return false;
         const pDep = getPhaseDependency(p);
         if (phasesConflict(p, phaseId)) return false;
         // PATH A: general adaptationSafe clearance
@@ -675,6 +696,12 @@ export function validateCommutativeAnnotations(
             `Remove the annotation or fix the dependency map entries.`,
         );
       }
+
+      // Invariant 4 — every multi-member group returned by
+      // computeParallelGroups must be dispatched with its shared route-start
+      // bound as _internalGroupStartIndex. The no-conflict assertion above is
+      // what makes excluding co-executing siblings from the prerequisite scan
+      // safe; dispatchers must preserve that contract.
     }
   }
 }

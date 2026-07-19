@@ -202,6 +202,8 @@ export interface PhaseCompletionSignal {
   inputSize: number;
   outputSize: number;
   dependenciesVerified: boolean;
+  /** True when BLOCKED was caused by an unmet phase dependency. */
+  dependencyViolation?: boolean;
   skipReason?: string;
   blockReason?: string;
   failureReason?: string;

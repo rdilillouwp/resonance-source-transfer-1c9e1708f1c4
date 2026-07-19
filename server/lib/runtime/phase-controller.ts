@@ -18,7 +18,7 @@ import {
 } from "./execution-context";
 import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
-import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact, buildNonDecisionPersonalAdvisoryBody } from "./final-answer-resolver";
+import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact, buildNonDecisionPersonalAdvisoryBody, selectHardGateRecoveryCandidate } from "./final-answer-resolver";
 // Task #1244 — phase-controller predicts the resolver's verified-phase
 // rescue rung BEFORE calling `decidePublicationState`, so the publication
 // state matches what the resolver actually delivers. The validator is
@@ -305,11 +305,6 @@ export function computeReachableGateCounts(params: {
     }
   }
 
-  const reachablePhaseList = phaseEligibility.filter(
-    p => !inapplicableIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
-  );
-  const reachableDenominator = Math.max(1, reachablePhaseList.length);
-
   const _passedIds = new Set<string>(
     executedLogs
       .filter(l => l.action === "phase_passed")
@@ -334,6 +329,37 @@ export function computeReachableGateCounts(params: {
       .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
   );
 
+  // Runtime psych skips are dead ends just like statically inapplicable phases.
+  // Iterate to a fixed point so an entire prerequisite chain is excluded, not
+  // merely the first descendant of the skipped phase.
+  const _deadIds = new Set<string>([
+    ...inapplicableIds,
+    ..._psychSkipIds,
+    ...cascadeBlockedIds,
+  ]);
+  let _cascadeExpanded = true;
+  while (_cascadeExpanded) {
+    _cascadeExpanded = false;
+    for (const p of phaseEligibility) {
+      if (
+        !cascadeBlockedIds.has(p.phaseId) &&
+        !inapplicableIds.has(p.phaseId) &&
+        !_psychSkipIds.has(p.phaseId) &&
+        p.prerequisitePhaseIds.length > 0 &&
+        p.prerequisitePhaseIds.every(reqId => _deadIds.has(reqId))
+      ) {
+        cascadeBlockedIds.add(p.phaseId);
+        _deadIds.add(p.phaseId);
+        _cascadeExpanded = true;
+      }
+    }
+  }
+
+  const reachablePhaseList = phaseEligibility.filter(
+    p => !inapplicableIds.has(p.phaseId) && !_psychSkipIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
+  );
+  const reachableDenominator = reachablePhaseList.length;
+
   let reachableCompleted = 0;
   for (const rp of reachablePhaseList) {
     if (_passedIds.has(rp.phaseId) || _otherSkipIds.has(rp.phaseId)) {
@@ -352,6 +378,48 @@ export function computeReachableGateCounts(params: {
     inapplicableCount: inapplicableIds.size,
     cascadeBlockedCount: cascadeBlockedIds.size,
   };
+}
+
+export function computePrerequisiteScanLimit(
+  currentPhaseIndex: number,
+  internalGroupStartIndex?: number,
+): number {
+  return internalGroupStartIndex ?? currentPhaseIndex;
+}
+
+export function findUnsatisfiedPrerequisiteIndex(
+  phases: ReadonlyArray<{ id: string }>,
+  passedPhaseIds: ReadonlySet<unknown>,
+  currentPhaseIndex: number,
+  internalGroupStartIndex?: number,
+): number | null {
+  const limit = computePrerequisiteScanLimit(currentPhaseIndex, internalGroupStartIndex);
+  for (let index = 0; index < limit; index++) {
+    if (!passedPhaseIds.has(phases[index].id)) return index;
+  }
+  return null;
+}
+
+export function findOrphanedPlannedPhaseIds(
+  phaseEligibility: readonly PlannedPhase[],
+  logs: Array<{ action: string; details?: Record<string, unknown> | null }>,
+): string[] {
+  const typedActions = new Set([
+    "phase_passed", "phase_failed", "phase_skipped_psych_irrelevant",
+    "phase_skipped_irrelevant", "phase_skipped_sufficiency", "route_contamination_blocked",
+  ]);
+  const disposed = new Set(logs.filter(log =>
+    typedActions.has(log.action) ||
+    (log.action === "phase_completion_signal" && log.details?.status === "BLOCKED" && log.details?.dependencyViolation === true)
+  ).map(log => log.details?.phaseId).filter((id): id is string => typeof id === "string"));
+  for (const log of logs) {
+    if (log.action !== "phase_plan_amended") continue;
+    const removed = log.details?.removedPhaseIds;
+    if (Array.isArray(removed)) {
+      for (const id of removed) if (typeof id === "string") disposed.add(id);
+    }
+  }
+  return phaseEligibility.map(p => p.phaseId).filter(id => !disposed.has(id));
 }
 
 // ── Task #1403 — Parallel phase group dispatch ────────────────────────────────
@@ -1451,6 +1519,15 @@ export async function finalizeSession(
       let advisoryArtifactRecovered: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
       let phaseGateRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
       let advisoryRecoveryReason: string | null = null;
+      const phaseGateVerifiedArtifact = executedLogs
+        .filter(log => log.action === "phase_passed" && typeof log.output === "string")
+        .map(log => log.output!.trim())
+        .filter(body => body.length >= 800)
+        .pop() ?? null;
+      const phaseGateSelectedCandidate = selectHardGateRecoveryCandidate(
+        preFinalizeSession?.synthesizedOutput ?? null,
+        phaseGateVerifiedArtifact,
+      );
       // Wave 2: PAR sessions (personal_advisory_reflection) with no detectable
       // decision shape must still enter the advisory-recovery block. This flag
       // is declared outside the try block so it is also visible to the
@@ -1459,7 +1536,7 @@ export async function finalizeSession(
         || finalizeRouteProfile === "personal_advisory_reflection";
       try {
         const shape = detectDecisionShape(userInput || "");
-        if (shape || _isParRouteForPhaseGate) {
+        if (shape || _isParRouteForPhaseGate || phaseGateSelectedCandidate) {
           // Plumb every strict-bypass signal so safety / structural failures
           // cannot be silently advisory-routed at the phase gate. The
           // phase-gate fires before ADES, so we treat the gate's own signal
@@ -1492,7 +1569,7 @@ export async function finalizeSession(
               synthesisAttempted: finalizePassedPhaseCount > 0,
               synthesisOutput: _pgSynthOutput,
               hasSubstantiveCandidate:
-                typeof _pgSynthOutput === "string" && _pgSynthOutput.length >= 800,
+                phaseGateSelectedCandidate !== null,
               hasRepairableCandidate: false,
               hasVerifiedPhaseOutput: finalizePassedPhaseCount > 0,
               hasQGEArtifact: false,
@@ -1543,7 +1620,18 @@ export async function finalizeSession(
               ? (outcome.artifact.assumptions?.length ?? 0)
               : 0,
           });
-          if (outcome.kind === "advisory") {
+          if (
+            _phaseGateRescueEval.nextAction === "select_existing_candidate" &&
+            phaseGateSelectedCandidate
+          ) {
+            advisoryRendered = phaseGateSelectedCandidate;
+            advisoryArtifactRecovered = buildNonDecisionAdvisoryArtifactStub(
+              phaseGateSelectedCandidate.split("\n").find(line => line.trim().length > 20) ?? phaseGateSelectedCandidate,
+            );
+            advisoryRecoveryReason = phaseGateVerifiedArtifact
+              ? "verified_phase_output_selected_by_recovery_evaluator"
+              : "substantive_synthesis_selected_by_recovery_evaluator";
+          } else if (outcome.kind === "advisory") {
             // Task #2399 Bug 3 fix: consult the rescue evaluator before activating
             // advisory recovery. The evaluator ranks recovery paths by quality:
             //   select_existing_candidate > bounded_synthesis > repair_candidate > advisory > generic
@@ -1665,33 +1753,6 @@ export async function finalizeSession(
         // canonical finalization writes as the resolver-side advisory
         // path. Skipping these leaves publication-state and finalization
         // tuples desynchronized with the AI columns.
-        if (!legacyTerminalWriteShouldBypass()) {
-          try {
-            await legacyWritePublicationStateColumns(
-              sessionId,
-              "advisory",
-              "ADVISORY_AMBIGUITY_ROUTED",
-              "field_projection_gap",
-              "ambiguity_routed",
-              null,
-              null,
-            );
-          } catch (psErr) {
-            console.error(`[TASK995] Session ${sessionId}: phase-gate advisory publication-state write failed —`,
-              psErr instanceof Error ? psErr.message : String(psErr));
-          }
-          try {
-            await legacyWriteFinalizationStatusColumns(
-              sessionId,
-              "certified",
-              "advisory",
-              "Advisory delivered via decision-recovery at phase-gate (Task #995)",
-            );
-          } catch (fsErr) {
-            console.error(`[TASK995] Session ${sessionId}: phase-gate advisory finalization-status write failed —`,
-              fsErr instanceof Error ? fsErr.message : String(fsErr));
-          }
-        }
         // Task #995: persist the canonical structured ArtifactDocument
         // built from the recovered AdvisoryArtifact so admin / PDF /
         // public surfaces consume the same nine discrete fields. This
@@ -2933,6 +2994,81 @@ Return ONLY the question text, nothing else.`,
           phaseLogCount: synthLogs.length,
         }).catch(() => { /* non-fatal */ });
         _parSynthSettlementBarriers.delete(sessionId);
+      }
+    }
+
+    // Track 1 parity assertion: synthesis must not begin with sealed-plan
+    // phases that silently disappeared from the audit trail. This is
+    // diagnostic only; cascade-unreachable phases are intentionally excluded.
+    const _parityLogs = await storage.getAuditLogs(sessionId);
+    const _sealedPlanForParity = (
+      ((await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | null)
+        ?.executionPlan as SessionExecutionPlan | null | undefined
+    ) ?? null;
+    if (_sealedPlanForParity?.phaseEligibility?.length) {
+      const _typedDispositionActions = new Set([
+        "phase_passed",
+        "phase_failed",
+        "phase_skipped_psych_irrelevant",
+        "phase_skipped_irrelevant",
+        "phase_skipped_sufficiency",
+        "route_contamination_blocked",
+      ]);
+      const _disposedPhaseIds = new Set(
+        _parityLogs
+          .filter(l =>
+            _typedDispositionActions.has(l.action) ||
+            (l.action === "phase_completion_signal" &&
+              l.details?.status === "BLOCKED" &&
+              l.details?.dependencyViolation === true),
+          )
+          .map(l => l.details?.phaseId)
+          .filter((id): id is string => typeof id === "string"),
+      );
+      const _parityInapplicable = new Set(
+        _sealedPlanForParity.phaseEligibility
+          .filter(p => p.eligibility === "inapplicable")
+          .map(p => p.phaseId),
+      );
+      const _parityDead = new Set([
+        ..._parityInapplicable,
+        ..._parityLogs
+          .filter(l => l.action === "phase_skipped_psych_irrelevant")
+          .map(l => l.details?.phaseId)
+          .filter((id): id is string => typeof id === "string"),
+      ]);
+      let _parityExpanded = true;
+      while (_parityExpanded) {
+        _parityExpanded = false;
+        for (const p of _sealedPlanForParity.phaseEligibility) {
+          if (
+            !_parityDead.has(p.phaseId) &&
+            p.prerequisitePhaseIds.length > 0 &&
+            p.prerequisitePhaseIds.every(reqId => _parityDead.has(reqId))
+          ) {
+            _parityDead.add(p.phaseId);
+            _parityExpanded = true;
+          }
+        }
+      }
+      const _orphanedPhaseIds = findOrphanedPlannedPhaseIds(
+        _sealedPlanForParity.phaseEligibility,
+        _parityLogs,
+      );
+      if (_orphanedPhaseIds.length > 0) {
+        await logSessionEvent(sessionId, "orphaned_planned_phases", {
+          phaseIds: _orphanedPhaseIds,
+          missingCount: _orphanedPhaseIds.length,
+          planId: _sealedPlanForParity.planId,
+          evaluationPoint: "before_synthesis",
+        });
+        await logSessionEvent(sessionId, "planned_phase_settlement_deferred", {
+          phaseIds: _orphanedPhaseIds,
+          missingCount: _orphanedPhaseIds.length,
+          reason: "sealed_plan_disposition_incomplete",
+        });
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
       }
     }
 
@@ -5372,6 +5508,7 @@ Return ONLY the question text, nothing else.`,
         stage: "synthesis",
       },
     });
+
     await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${synthErrMsg.slice(0, 500)}`).catch((e: unknown) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
     // Mark the synthesis phase execution as failed — it genuinely failed, not passed.
     if (_synthPhaseExecId !== null) {
@@ -9602,7 +9739,13 @@ async function runSessionToCompletionInner(
   // real parallel dispatch via Promise.all without further controller changes.
   const { computeParallelGroups } = await import("./phase-dependency-map");
   const { getActiveLlmCallCount } = await import("./providers");
-  const groups = computeParallelGroups(phaseRoute);
+  const _sessionAtLoopStart = await getCachedSession(sessionId);
+  const _sealedPlan = ((_sessionAtLoopStart?.adaptiveIntelligence as Record<string, unknown> | null)
+    ?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
+  const _prerequisites = new Map(
+    (_sealedPlan?.phaseEligibility ?? []).map(phase => [phase.phaseId, phase.prerequisitePhaseIds] as const),
+  );
+  const groups = computeParallelGroups(phaseRoute, _prerequisites);
 
   // Task #1403 Fix (Issue 3): read the session's currentPhaseIndex once before
   // the group loop so we can skip groups whose phases have already been executed
@@ -9611,7 +9754,6 @@ async function runSessionToCompletionInner(
   // covers phaseRoute positions [_cumulativePhaseCount, _cumulativePhaseCount + group.length).
   // A group is entirely below _basePhaseIndex when its cumulative end ≤ the
   // session's starting currentPhaseIndex — those phases are already done.
-  const _sessionAtLoopStart = await getCachedSession(sessionId);
   const _basePhaseIndex = _sessionAtLoopStart?.currentPhaseIndex ?? 0;
   let _cumulativePhaseCount = 0;
 
@@ -10770,10 +10912,11 @@ async function advanceSessionInner(
   // first in the group. Limit the scan to phases strictly BEFORE the group start.
   // When running serially (_internalGroupStartIndex is undefined), fall back to
   // the full currentPhaseIndex bound — the existing correct behaviour.
-  const prereqScanLimit = _internalGroupStartIndex ?? currentPhaseIndex;
-  for (let i = 0; i < prereqScanLimit; i++) {
-    const priorPhase = phases[i];
-    if (!passedPhaseIds.has(priorPhase.id)) {
+  const unsatisfiedPrerequisiteIndex = findUnsatisfiedPrerequisiteIndex(
+    phases, passedPhaseIds, currentPhaseIndex, _internalGroupStartIndex,
+  );
+  if (unsatisfiedPrerequisiteIndex !== null) {
+      const priorPhase = phases[unsatisfiedPrerequisiteIndex];
       const blockSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: currentPhase.id,
@@ -10785,6 +10928,7 @@ async function advanceSessionInner(
         inputSize: userInput.length,
         outputSize: 0,
         dependenciesVerified: false,
+        dependencyViolation: true,
         blockReason: `Prerequisite ${priorPhase.id} (${priorPhase.name}) has not passed`,
       };
       await logPhaseCompletionSignal(sessionId, blockSignal);
@@ -10797,7 +10941,6 @@ async function advanceSessionInner(
         completionSignal: blockSignal,
         dependencyViolation: true,
       };
-    }
   }
 
   const phaseIds = phases.map((p: any) => p.id);
@@ -11751,6 +11894,34 @@ async function advanceSessionInner(
         outcome: trustImpact,
       },
     });
+
+    if (isPsychSkip) {
+      const skipSession = await getCachedSession(sessionId);
+      const executionPlan = ((skipSession?.adaptiveIntelligence as Record<string, unknown> | null)
+        ?.executionPlan as SessionExecutionPlan | null | undefined) ?? null;
+      if (executionPlan) {
+        const removed = new Set<string>();
+        let changed = true;
+        while (changed) {
+          changed = false;
+          for (const planned of executionPlan.phaseEligibility) {
+            if (planned.phaseId === currentPhase.id || removed.has(planned.phaseId)) continue;
+            if (planned.prerequisitePhaseIds.some(id => id === currentPhase.id || removed.has(id))) {
+              removed.add(planned.phaseId);
+              changed = true;
+            }
+          }
+        }
+        if (removed.size > 0) {
+          await logSessionEvent(sessionId, "phase_plan_amended", {
+            planId: executionPlan.planId,
+            triggerPhaseId: currentPhase.id,
+            reason: "inapplicable_optional_branch_pruned",
+            removedPhaseIds: [...removed],
+          });
+        }
+      }
+    }
 
     // Task #753: when a required-enforcement phase is skipped, surface that as
     // a phase degradation so the certificate generator/UI can downgrade.
@@ -13852,6 +14023,38 @@ async function advanceSessionInner(
         // This finally block is guaranteed to run even when the try throws, ensuring
         // finalizeSession never deadlocks waiting for a barrier that will never resolve.
         if (_settlementBarrierResolve) {
+          const _remainingPlannedPhaseIds = ((session?.phaseRoute as string[] | null) ?? [])
+            .slice(currentPhaseIndex + 1);
+          if (_remainingPlannedPhaseIds.length > 0) {
+            const _settlementLogs = await storage.getAuditLogs(sessionId);
+            const _settledIds = new Set(
+              _settlementLogs
+                .filter(l =>
+                  l.action === "phase_passed" ||
+                  l.action === "phase_failed" ||
+                  l.action === "phase_skipped_psych_irrelevant" ||
+                  l.action === "phase_skipped_irrelevant" ||
+                  l.action === "phase_skipped_sufficiency" ||
+                  l.action === "route_contamination_blocked" ||
+                  (l.action === "phase_completion_signal" &&
+                    l.details?.status === "BLOCKED" &&
+                    l.details?.dependencyViolation === true),
+                )
+                .map(l => l.details?.phaseId)
+                .filter((id): id is string => typeof id === "string"),
+            );
+            const _unexecutedAfterBarrier = _remainingPlannedPhaseIds.filter(
+              id => !_settledIds.has(id),
+            );
+            if (_unexecutedAfterBarrier.length > 0) {
+              await logSessionEvent(sessionId, "par_barrier_resolved_early", {
+                phaseId: currentPhase.id,
+                currentPhaseIndex,
+                unexecutedPhaseIds: _unexecutedAfterBarrier,
+                unexecutedCount: _unexecutedAfterBarrier.length,
+              });
+            }
+          }
           _settlementBarrierResolve();
           clearParSynthSettlementBarrier(sessionId);
         }

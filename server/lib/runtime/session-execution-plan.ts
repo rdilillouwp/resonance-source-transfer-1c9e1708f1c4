@@ -29,6 +29,7 @@ import type {
   MandatoryWorkDegradation,
 } from "./types";
 import { getPhaseExecutionCost, isPhaseMandatoryPreSynthesis, isKnownPhase } from "./phase-cost-registry";
+import { PSYCH_PHASE_SEQUENCE } from "./psych-phase-graph";
 
 // ── Task #2396 — Budget constants ────────────────────────────────────────────
 
@@ -146,10 +147,14 @@ function _derivePhaseEligibilityFromRoute(route: readonly string[]): readonly Pl
     const cost = getPhaseExecutionCost(phaseId);
     const eligibility: PlannedPhase["eligibility"] =
       cost.criticality === "optional_enrichment" ? "optional" : "required";
+    const psychIndex = PSYCH_PHASE_SEQUENCE.indexOf(phaseId as (typeof PSYCH_PHASE_SEQUENCE)[number]);
+    const prerequisitePhaseIds = psychIndex > 0
+      ? Object.freeze([PSYCH_PHASE_SEQUENCE[psychIndex - 1]])
+      : Object.freeze([]) as readonly string[];
     return {
       phaseId,
       eligibility,
-      prerequisitePhaseIds: Object.freeze([]) as readonly string[],
+      prerequisitePhaseIds,
       prerequisiteMetadataStatus: "authoritative",
       exclusionReason: null,
       criticality: cost.criticality,

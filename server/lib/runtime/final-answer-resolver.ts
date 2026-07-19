@@ -253,9 +253,28 @@ export type FinalPublicAnswerSource =
 
 export type ResolvedOutputStatus =
   | "delivered"
+  | "advisory"
   | "delivered_provisional"
   | "withheld"
   | "failed_structural";
+
+export function selectHardGateVerifiedArtifact(
+  lastVerifiedPhaseOutput: string | null | undefined,
+  minimumLength = 800,
+): string | null {
+  if (typeof lastVerifiedPhaseOutput !== "string") return null;
+  const trimmed = lastVerifiedPhaseOutput.trim();
+  return trimmed.length >= minimumLength ? trimmed : null;
+}
+
+export function selectHardGateRecoveryCandidate(
+  synthesizedOutput: string | null | undefined,
+  verifiedPhaseOutput: string | null | undefined,
+  minimumLength = 800,
+): string | null {
+  return selectHardGateVerifiedArtifact(verifiedPhaseOutput, minimumLength)
+    ?? selectHardGateVerifiedArtifact(synthesizedOutput, minimumLength);
+}
 
 // Task #825 — Provisional baseline fallback contract.
 // When the certified synthesis path produces no deliverable (synthesizedOutput
@@ -2397,6 +2416,31 @@ function _resolveFinalPublicAnswerImpl(
           );
           if (ndRecovery) return ndRecovery;
         }
+      }
+      const _hardGateVerifiedArtifact = selectHardGateVerifiedArtifact(lastVerifiedPhaseOutput);
+      if (_hardGateVerifiedArtifact) {
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+          sessionId,
+          chosenSource: "verified_phase_output",
+          resolvedOutputStatus: "advisory",
+          resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+          routeProfile,
+          isLegacyContext,
+          terminalClass: hardGateState.terminalClass,
+          advisoryRecoveryAttempted: true,
+          advisoryRecoveryOutcome: "verified_phase_output",
+        });
+        return attachTerminalAssessment({
+          finalPublicAnswer: _hardGateVerifiedArtifact,
+          finalPublicAnswerSource: "verified_phase_output",
+          finalPublicAnswerClass: "user_final_answer",
+          resolvedOutputStatus: "advisory",
+          selectedArtifact: tagArtifact(_hardGateVerifiedArtifact, "user_final_answer", "verified_phase_output"),
+          resolverReasons: [`${hardGateState.terminalClass}: substantive verified phase artifact promoted to advisory`],
+          resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+          candidatesEvaluated: 1,
+          candidatesRejected: 0,
+        }, { synthesizedOutput, standardOutput });
       }
       _withheldTotal++;
       _sourceDistribution.withhold_message++;
