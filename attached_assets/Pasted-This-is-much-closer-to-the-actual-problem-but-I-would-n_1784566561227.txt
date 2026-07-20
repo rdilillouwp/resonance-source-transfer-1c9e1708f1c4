@@ -1,0 +1,156 @@
+This is much closer to the actual problem, but I would not send it into implementation exactly as written yet. It correctly proves that all five withheld sessions had non-empty synthesis and failed in publication/delivery—not reasoning. But three parts need tightening so Replit does not “fix” the immediate fixtures while creating another authority conflict.
+
+What the task gets right
+
+The central diagnosis is strong:
+
+reasoning existed
+→ publication/delivery gates rejected or lost it
+→ canned knowledge-gap message was published
+
+The five sessions are therefore false withholds, not legitimate knowledge gaps.
+
+The task also correctly separates three mechanisms:
+
+* enforcement/certificate applicability;
+* quality-evaluator infrastructure failure;
+* unimplemented recovery action.
+
+Required correction 1: Bug A is currently too broad
+
+This instruction is dangerous:
+
+When lockedRouteFamily is personal_advisory_reflection, treat enforcement phase merge failure as OPTIONAL.
+
+That could accidentally make every enforcement phase optional for PAR, including one that is genuinely required for a particular PAR execution plan.
+
+The universal rule should be:
+
+Requiredness is determined by route applicability and the sealed effective plan,
+not merely by whether the route family is PAR.
+
+For PAR:
+
+* a decision-certificate enforcement phase that is not applicable must be pruned or marked skipped_inapplicable;
+* an applicable safety or integrity enforcement phase may remain required;
+* a merge failure must not hardlock only because a decision-route certificate schema was incorrectly applied.
+
+Likewise, A2 should not merely “ignore missing fields.” The delivery gate should resolve the route-specific output contract:
+
+decision route → decision certificate fields required
+PAR route      → PAR advisory fields required
+
+Otherwise it may permit a genuinely malformed PAR answer simply because decision fields are absent.
+
+Required correction 2: Bug B contains two defects, not one
+
+The task identifies the evaluator parse failure correctly:
+
+evaluator_response_unparseable
+≠
+content quality failure
+
+Failing open for advisory delivery while blocking certification is the correct policy.
+
+But the audit also proves an ordering race:
+
+canonical withheld decision persisted at 08:23:43.682
+delivery gate passed at 08:23:43.708
+
+The positive delivery result arrived 26 milliseconds after the terminal state was locked.
+
+Merely changing advisoryEligible may not solve that race. The task must require:
+
+All publication-relevant gates must settle before canonical arbitration locks
+the terminal state.
+
+Or, if the architecture intentionally allows asynchronous gate results, a pre-lock barrier must await the delivery gate and PAR quality evaluation.
+
+A late gate must never discover a valid advisory answer after the canonical writer has already made it impossible to publish.
+
+Required correction 3: Bug C must use canonical candidate infrastructure
+
+This is too vague:
+
+Collect the highest-quality available phase_passed output.
+
+A raw phase_passed output may be:
+
+* partial;
+* diagnostic;
+* duplicated;
+* route-specific;
+* unsafe for direct publication;
+* or inferior to an existing candidate already in the inventory.
+
+The recovery action should be:
+
+nextAction = select_existing_candidate
+→ inspect canonical candidate inventory
+→ select the highest-ranked eligible substantive candidate
+→ if none exists, construct bounded synthesis from verified phase artifacts
+→ submit candidate to canonical publication arbitration
+→ persist through canonical writer
+
+Do not write directly to sessions.synthesized_output as an informal side effect before publication arbitration unless that is already the documented candidate-submission mechanism. That would recreate the multiple-writer problem CPA-V1 was designed to eliminate.
+
+The task should cover four defects
+
+The accurate breakdown is:
+
+1. Route-contract applicability defect
+    Decision enforcement and certificate fields were applied to PAR.
+2. Evaluator classification defect
+    Unparseable evaluator output was treated as content failure.
+3. Finalization ordering defect
+    Canonical publication locked before the delivery result settled.
+4. Recovery execution defect
+    select_existing_candidate was returned but never executed.
+
+Add these acceptance tests
+
+The existing tests are useful, but the task also needs explicit tests proving:
+
+PAR does not globally make every enforcement phase optional.
+Decision-route certificate fields are required only when the route-specific
+output contract says they are applicable.
+An applicable PAR safety enforcement failure can still block delivery.
+evaluator_response_unparseable:
+- advisory delivery remains eligible;
+- certification remains ineligible.
+Canonical arbitration cannot run until all publication-relevant gates settle.
+A late successful delivery gate cannot be ignored because terminal state was
+locked early.
+select_existing_candidate uses candidate inventory first.
+Bounded synthesis is used only when no eligible substantive candidate exists.
+Recovery never writes terminal output outside canonical publication authority.
+
+Fresh fixture proof
+
+The five-fixture smoke run is appropriate after the fixes. Require:
+
+* one fixed commit;
+* one flag configuration;
+* new session IDs;
+* no reuse of historical outputs;
+* public answer body captured;
+* persisted/public parity;
+* complete audit chain.
+
+Success should not merely mean advisory or certified. Each must contain a substantive non-boilerplate answer.
+
+Verdict
+
+The root-cause work is strong. The task should proceed after these changes:
+
+Bug A:
+route-specific applicability, not blanket PAR optionality
+Bug B:
+fail-open advisory classification
++
+publication-gate settlement ordering
+Bug C:
+canonical candidate selection/bounded synthesis,
+not arbitrary raw phase output writing
+
+Without those amendments, Replit could make the five fixtures pass while weakening enforcement or introducing another noncanonical answer writer.

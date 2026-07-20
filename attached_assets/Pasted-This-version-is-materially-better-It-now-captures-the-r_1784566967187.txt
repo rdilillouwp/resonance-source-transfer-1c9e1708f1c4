@@ -1,0 +1,189 @@
+This version is materially better. It now captures the real architecture problem instead of treating the five fixtures as isolated failures.
+
+My verdict: the plan is implementation-ready with three final corrections.
+
+1. Defect 3 should not allow “late update” as the preferred fix
+
+This sentence is still too permissive:
+
+Either the ordering is fixed so the writer runs after all gates, or the canonical writer must accept an update from a late positive gate result.
+
+The second option weakens canonical finality and risks reopening terminal states after publication authority has locked them.
+
+Use this instead:
+
+Canonical arbitration MUST run only after every publication-relevant gate for the
+current execution plan has settled.
+Do not solve this by reopening or mutating an already locked canonical terminal
+state.
+If a gate is allowed to run asynchronously, the finalization barrier must await
+its promise before canonical arbitration begins.
+
+The correct invariant is:
+
+all relevant gates settle
+→ candidate inventory finalized
+→ canonical arbitration
+→ single terminal write
+
+Not:
+
+canonical write
+→ late gate result
+→ reopen terminal state
+
+2. Defect 1 needs an explicit source of route-contract applicability
+
+The plan correctly says decision-certificate phases should be inapplicable to PAR, but it still leaves room for a new hard-coded test such as:
+
+lockedRouteFamily === "personal_advisory_reflection"
+
+That may fix this case while creating another route-specific exception.
+
+Require a single applicability resolver:
+
+Enforcement requiredness and certificate-field requirements must be derived from
+the resolved output contract attached to the sealed effective execution plan.
+Do not independently infer applicability in:
+- enforcement merge logic;
+- delivery gate;
+- cross-phase referee;
+- terminal persistence.
+All consumers must use the same resolved route-output-contract authority.
+
+The plan should ask Replit to identify whether that authority already exists. If it does, reuse it. If not, create one narrow resolver rather than adding separate PAR checks in multiple places.
+
+The invariant should be:
+
+resolvedOutputContract.requiredFields
+resolvedOutputContract.applicableEnforcementClasses
+
+Then both enforcement and delivery read from that same object.
+
+3. Defect 4 must define what “highest-ranked eligible candidate” means
+
+“Highest-ranked” is not enough unless there is already one canonical ranking field.
+
+Require exact eligibility:
+
+An eligible substantive recovery candidate must:
+- contain a non-empty user-facing body;
+- not be a canned withhold/refusal envelope;
+- not be diagnostic or audit-only content;
+- satisfy route-specific minimum output contract;
+- contain no known topic bleed;
+- have passed existing safety/grounding eligibility checks;
+- have a persisted candidate ID and provenance;
+- be ranked through the existing canonical candidate-selection authority.
+
+Do not let the caller create a local score or choose the longest phase output.
+
+Also require the recovery audit to record:
+
+candidateId
+candidateSource
+candidateEligibilityResult
+selectionReason
+boundedSynthesisUsed
+canonicalPublicationDecisionId
+
+Add one missing acceptance test
+
+The current ten tests are strong, but add this:
+
+A substantive synthesized output already present before finalization must be
+registered in the canonical candidate inventory and remain selectable.
+The runtime may not report WITHHELD_EMPTY_OR_INVALID while a non-empty eligible
+synthesis exists unless an explicit content or safety gate rejected that exact
+candidate with a persisted reason.
+
+That directly protects the proven fact:
+
+has_nonempty_synth = true
+
+for all five withheld sessions.
+
+Tightened completion criteria
+
+Do not let the fresh five-fixture smoke test pass solely because the state becomes advisory.
+
+Require for each new session:
+
+- new session ID
+- substantive answer body
+- no canned withhold message
+- candidate ID present
+- canonical publication decision ID present
+- persisted answer equals public answer
+- no noncanonical writer event
+- no terminal-state reopening
+- all publication-relevant gates settled before canonical persistence
+
+Also report the execution commit SHA and ensure no source changes occur between the five runs.
+
+Exact amendments to add
+
+Paste this at the end of the plan:
+
+ADDITIONAL ARCHITECTURAL CONSTRAINTS
+1. Canonical finality
+Defect 3 must be solved through pre-lock ordering.
+All publication-relevant gates must settle before canonical arbitration and
+terminal persistence begin.
+Do not reopen, update, supersede, or mutate an already locked canonical terminal
+state because of a late positive gate result.
+Required order:
+publication-relevant gates settle
+→ effective candidate inventory finalized
+→ canonical arbitration
+→ single canonical terminal persistence
+2. Single route-output-contract authority
+Do not add independent PAR-specific checks in multiple runtime locations.
+Enforcement applicability, required certificate fields, and delivery-gate
+requirements must all derive from one resolved route-output-contract authority
+attached to or derivable from the sealed effective execution plan.
+Reuse an existing authority if one exists. If none exists, create one narrow
+resolver and make all affected consumers use it.
+3. Canonical recovery candidate eligibility
+select_existing_candidate must use the existing canonical candidate-ranking and
+eligibility authority.
+A candidate is eligible only if it:
+- has a substantive user-facing body;
+- is not a canned refusal/withhold envelope;
+- is not audit-only or diagnostic content;
+- satisfies the route-specific minimum output contract;
+- passes existing safety and grounding eligibility;
+- has stable candidate identity and provenance.
+Do not select based on output length or a new local scoring rule.
+Record:
+- candidateId
+- candidateSource
+- eligibility result
+- selection reason
+- whether bounded synthesis was required
+- canonicalPublicationDecisionId
+4. Existing synthesis preservation invariant
+Add a regression test proving:
+When a non-empty substantive synthesis already exists before finalization, it is
+registered in or recoverable through the canonical candidate inventory.
+The runtime may not emit WITHHELD_EMPTY_OR_INVALID while that synthesis remains
+eligible unless an explicit persisted gate rejection identifies the exact
+candidate and reason.
+5. Fresh smoke-run evidence
+For each of the five new sessions, prove:
+- new session ID
+- substantive non-boilerplate answer
+- candidate ID
+- canonical publication decision ID
+- advisory or certified publication state
+- persisted/public body parity
+- no noncanonical writer event
+- no terminal-state reopening
+- all publication-relevant gates settled before canonical persistence
+All five must run on one fixed commit and one fixed flag configuration.
+
+With those additions, #2427 is correctly scoped around the actual defect:
+
+RESONANCE generated usable answers, but inconsistent route-contract enforcement, an evaluator infrastructure failure, premature canonical locking, and an unexecuted recovery action prevented delivery.
+
+That is the correct problem to fix.

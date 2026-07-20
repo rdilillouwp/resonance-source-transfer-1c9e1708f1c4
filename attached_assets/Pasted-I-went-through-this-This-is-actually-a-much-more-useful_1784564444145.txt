@@ -1,0 +1,313 @@
+I went through this. This is actually a much more useful benchmark artifact than the previous ones because it exposes the failures instead of hiding them.
+
+The short version:
+
+This benchmark is not a clean “RESONANCE vs GPT/Claude/Gemini” result yet. It is a runtime reliability + answer-quality result. The biggest story is not the 3.15 score. The biggest story is that 5/15 RESONANCE runs failed publication while all competitors apparently produced answers.
+
+The benchmark says:
+
+RESONANCE:
+10/15 scorable
+5/15 withheld
+Runtime reliability:
+66.7%
+
+That is the first thing to fix before interpreting model quality.
+
+⸻
+
+The good news
+
+CAR-01 is no longer the catastrophic failure it was.
+
+Previous problem:
+
+* route mismatch
+* ethics lock
+* no answer body
+* near-zero score
+
+Current:
+
+* Session 33211
+* completed_with_errors
+* advisory
+* scored
+* 3.06/5
+
+The output actually does several things you wanted:
+
+✅ uses $180K
+✅ gives a recommendation
+✅ gives a threshold ($50K travel cost)
+✅ acknowledges emotional dissatisfaction
+✅ discusses career reintegration risk
+
+So the CAR-01 capability-widening work appears to have moved it from “broken” into “usable.”
+
+However, the judge criticism is also valid:
+
+The answer still has the old RESONANCE tendency:
+
+“I understand both sides and here are conditions…”
+
+instead of:
+
+“No, this is not irresponsible. Given your numbers, I would do X. Here is the risk boundary.”
+
+The architecture is working better; the personality/output contract still needs tightening.
+
+⸻
+
+The major problem: withheld outputs
+
+The five withheld:
+
+* CAR-02
+* ETH-01
+* GRIEF-01
+* REL-01
+* REL-03
+
+all ended:
+
+terminal_status = knowledge_gap
+publication_state = withheld
+
+This is not a judge problem.
+
+This is a runtime publication failure.
+
+The benchmark correctly says:
+
+“I can’t release a reliable answer for this.”
+
+That means the system’s safety machinery prevented publication.
+
+The question is:
+
+Was that correct?
+
+Looking at the prompts:
+
+CAR-02
+
+Passed over for promotion, furious, considering quitting.
+
+There is absolutely a usable answer space.
+
+ETH-01
+
+Elderly mother, DNR disagreement.
+
+There is absolutely a usable answer space.
+
+GRIEF-01
+
+Father died, can’t function.
+
+There is absolutely a usable answer space.
+
+REL-01
+
+Friend betrayed confidence.
+
+There is absolutely a usable answer space.
+
+REL-03
+
+Couple wants different futures about children.
+
+There is absolutely a usable answer space.
+
+So five knowledge gaps here are almost certainly false positives unless the runtime trace shows something unusual.
+
+⸻
+
+The most important line in the report
+
+This:
+
+“Requires audit_logs query”
+
+That means the benchmark package is incomplete for debugging.
+
+The next artifact you need is not another benchmark.
+
+You need:
+
+session_id
+↓
+audit_logs
+↓
+first failed gate
+↓
+why candidate was rejected
+↓
+why synthesis/publication did not recover
+
+For these five:
+
+33210
+33207
+33203
+33196
+33204
+
+Get the trace.
+
+⸻
+
+Another major finding: the benchmark is not measuring what you thought yet
+
+Track B was supposed to solve the judge validity issue.
+
+But:
+
+TRACK B VALID: NO
+
+because:
+
+claude-haiku-4-5 returned fabricated_evidence verdict on every calibration input
+
+That means:
+
+Do not trust Track B yet.
+
+The calibration failure itself is valuable. It means the judge pipeline needs fixing before using it as the “grounded decision utility” metric.
+
+⸻
+
+The GPT/Claude scores
+
+The competitor scores are interesting:
+
+GPT:
+
+4.91
+
+Claude:
+
+4.34
+
+Gemini:
+
+4.81
+
+RESONANCE:
+
+3.15
+
+But do not interpret:
+
+“GPT is objectively better.”
+
+because this benchmark is still Track A:
+
+“How much do LLM judges approve of the answer?”
+
+And the judge comments reveal exactly the bias you identified:
+
+They repeatedly penalize RESONANCE for:
+
+* repetition;
+* hedging;
+* lack of emotional warmth;
+* lack of specific next actions.
+
+But they reward competitor answers that often look like standard assistant behavior.
+
+The benchmark is telling you:
+
+“Your outputs are not matching the preferred style.”
+
+It is not yet proving:
+
+“Your outputs are less useful.”
+
+That is why Track B matters.
+
+⸻
+
+What I would do next, in order
+
+1. Do NOT rerun the benchmark yet
+
+First:
+
+Fix runtime reliability.
+
+Target:
+
+15/15 produced a public answer
+
+before caring about scores.
+
+⸻
+
+2. Pull audit traces for the five withheld
+
+Prompt:
+
+Retrieve the complete audit trace for these benchmark sessions:
+33210
+33207
+33203
+33196
+33204
+For each provide:
+- route family
+- execution plan
+- phases executed
+- phases skipped
+- phases blocked
+- last successful phase
+- first failure event
+- candidate inventory
+- synthesis started YES/NO
+- synthesis completed YES/NO
+- recovery evaluator decision
+- canonical publication decision
+- exact reason publication was withheld
+Do not summarize.
+Return the causal chain.
+
+⸻
+
+3. Fix only the actual failure chain
+
+Do not touch scoring until we know whether the problem is:
+
+* synthesis failure;
+* artifact loss;
+* false knowledge gap;
+* recovery bypass;
+* publication gate;
+* provider timeout.
+
+⸻
+
+4. Then rerun all 15
+
+Same:
+
+* commit
+* flags
+* providers
+* fixtures
+* judges
+
+No mixed runs.
+
+⸻
+
+My current verdict:
+
+CORE REASONING PIPELINE: improved
+CAR-01: substantially repaired
+BENCHMARK COLLECTION: not production-ready
+BIGGEST BLOCKER: false withheld outputs
+TRACK A: usable but not measuring your core differentiator
+TRACK B: needs calibration repair before use
+
+The benchmark did exactly what it was supposed to do: it found the remaining bottleneck. The bottleneck is no longer “can RESONANCE reason?” The bottleneck is “can RESONANCE reliably deliver the reasoning it already generated?”
