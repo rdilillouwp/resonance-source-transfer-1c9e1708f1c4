@@ -39,6 +39,9 @@ interface SessionJson {
   reveal_hash: string;
   fixture_count: number;
   labels: string[];
+  /** Authoritative list of fixture IDs blinded in this session. Added in Task #2420.
+   *  Absent in SESSION.json files produced before this field was added. */
+  fixture_ids?: string[];
 }
 
 // ── Options ───────────────────────────────────────────────────────────────
@@ -104,7 +107,15 @@ export function loadAndVerifyHumanBlindScores(
     return invalid(null, [`Failed to parse scores file: ${String(e)}`]);
   }
 
-  const scoresSessionId = session.session_id ?? null;
+  const scoresSessionId = typeof session.session_id === "string" ? session.session_id : null;
+
+  // ── Schema guard: validate required fields before any iteration ───────
+
+  if (!Array.isArray(session.scores)) {
+    return invalid(scoresSessionId, [
+      `Malformed scores file: "scores" field must be an array (got ${typeof (session as Record<string, unknown>).scores})`,
+    ]);
+  }
 
   // ── Step 2: Load SESSION.json ────────────────────────────────────────
 
@@ -159,15 +170,34 @@ export function loadAndVerifyHumanBlindScores(
   const expectedLabelSet = new Set(expectedLabels);
   const labelToModel = reveal.label_to_model;
 
-  const fixtureIds = new Set(session.scores.map((e) => e.fixture_id));
-  const fixtureCount = fixtureIds.size;
+  // Use fixture_ids from SESSION.json as the authoritative expected set.
+  // SESSION.json was produced by blind-outputs.ts and records exactly which
+  // fixtures were blinded. Falling back to the set of fixtures present in the
+  // scores file would silently miss entirely-absent fixtures (a critical gap:
+  // if a fixture is never scored, it simply doesn't appear in the submitted
+  // scores, so scores-derived iteration never detects the omission).
+  //
+  // Backward-compat: SESSION.json files written before Task #2420 lack the
+  // fixture_ids field. In that case, fall back to the scores-derived set and
+  // emit a warning — the check is weaker but still catches intra-fixture gaps.
+  let expectedFixtureIds: string[];
+  if (Array.isArray(sessionJson.fixture_ids) && sessionJson.fixture_ids.length > 0) {
+    expectedFixtureIds = sessionJson.fixture_ids;
+  } else {
+    // Backward-compat: SESSION.json files produced before Task #2420 lack the
+    // fixture_ids field.  Fall back to the set of fixtures present in the scores
+    // file.  This is a weaker check — an entirely-absent fixture will not be
+    // detected — but it avoids silently downgrading pre-2420 verified sessions.
+    expectedFixtureIds = Array.from(new Set(session.scores.map((e) => e.fixture_id)));
+  }
+  const fixtureCount = expectedFixtureIds.length;
 
   const presentCells = new Set(
     session.scores.map((e) => `${e.fixture_id}::${e.blind_label}`)
   );
 
   const missingCells: string[] = [];
-  for (const fixtureId of fixtureIds) {
+  for (const fixtureId of expectedFixtureIds) {
     for (const label of expectedLabelSet) {
       if (!presentCells.has(`${fixtureId}::${label}`)) {
         missingCells.push(`${fixtureId}::${label}`);

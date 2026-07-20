@@ -42,8 +42,10 @@ function buildSessionJson(opts: {
   revealHash: string;
   labels?: string[];
   fixtureCount?: number;
+  /** Explicit fixture_ids list (Task #2420+). Omit to simulate pre-2420 SESSION.json. */
+  fixtureIds?: string[];
 }) {
-  return {
+  const base: Record<string, unknown> = {
     schema_version: "1.0.0",
     session_id: opts.sessionId,
     created_at_iso: "2026-07-20T00:00:00.000Z",
@@ -52,6 +54,10 @@ function buildSessionJson(opts: {
     labels: opts.labels ?? ["A", "B", "C", "D"],
     instructions: "Score all outputs using RUBRIC.md.",
   };
+  if (opts.fixtureIds !== undefined) {
+    base.fixture_ids = opts.fixtureIds;
+  }
+  return base;
 }
 
 function buildRevealJson(opts: {
@@ -166,7 +172,13 @@ describe("loadAndVerifyHumanBlindScores", () => {
     const { scoresFile } = writeFiles({
       blindedDir,
       scoresDir,
-      sessionJson: buildSessionJson({ sessionId, revealHash, labels: ["A", "B", "C", "D"], fixtureCount: 2 }),
+      sessionJson: buildSessionJson({
+        sessionId,
+        revealHash,
+        labels: ["A", "B", "C", "D"],
+        fixtureCount: 2,
+        fixtureIds: ["biz-01", "rel-01"],
+      }),
       revealJson: buildRevealJson({ sessionId, labelToModel }),
       scoresJson,
     });
@@ -213,7 +225,13 @@ describe("loadAndVerifyHumanBlindScores", () => {
     const { scoresFile } = writeFiles({
       blindedDir,
       scoresDir,
-      sessionJson: buildSessionJson({ sessionId, revealHash, labels: ["A", "B", "C", "D"], fixtureCount: 1 }),
+      sessionJson: buildSessionJson({
+        sessionId,
+        revealHash,
+        labels: ["A", "B", "C", "D"],
+        fixtureCount: 1,
+        fixtureIds: ["biz-01"],
+      }),
       revealJson: buildRevealJson({ sessionId, labelToModel }),
       scoresJson,
     });
@@ -226,6 +244,92 @@ describe("loadAndVerifyHumanBlindScores", () => {
     expect(panel.per_model["resonance"]).toBeDefined();
     expect(panel.per_model["gpt-5"]).toBeDefined();
     expect(panel.per_model["claude-sonnet-4-5"]).toBeUndefined();
+  });
+
+  it("returns INCOMPLETE when an entire fixture is absent from scores", () => {
+    // Critical regression guard: fixture_ids in SESSION.json must be the authoritative
+    // expected set — otherwise a completely unscored fixture is silently missed.
+    const tmp = makeTempDir();
+    const blindedDir = path.join(tmp, "blinded");
+    const scoresDir = path.join(tmp, "scores");
+
+    const sessionId = "20260720-MISSING-FIXTURE";
+    const labelToModel: Record<string, string> = {
+      A: "resonance",
+      B: "gpt-5",
+      C: "claude-sonnet-4-5",
+      D: "gemini-2.5-flash",
+    };
+    const revealHash = hashLabelToModel(labelToModel);
+
+    // SESSION.json declares TWO fixtures were blinded (biz-01 and rel-01)
+    // but scores file only contains entries for biz-01 — rel-01 is entirely absent.
+    const scoresJson = {
+      schema_version: "1.0.0",
+      session_id: sessionId,
+      scores: [
+        buildScoreEntry("biz-01", "A", 4.0),
+        buildScoreEntry("biz-01", "B", 3.5),
+        buildScoreEntry("biz-01", "C", 3.0),
+        buildScoreEntry("biz-01", "D", 3.25),
+      ],
+    };
+
+    const { scoresFile } = writeFiles({
+      blindedDir,
+      scoresDir,
+      sessionJson: buildSessionJson({
+        sessionId,
+        revealHash,
+        labels: ["A", "B", "C", "D"],
+        fixtureCount: 2,
+        fixtureIds: ["biz-01", "rel-01"],   // rel-01 never scored
+      }),
+      revealJson: buildRevealJson({ sessionId, labelToModel }),
+      scoresJson,
+    });
+
+    const panel = loadAndVerifyHumanBlindScores({ blindedDir, scoresFile });
+
+    expect(panel.status).toBe("INCOMPLETE");
+    expect(panel.errors.length).toBeGreaterThan(0);
+    // Should report the 4 missing rel-01 cells
+    expect(panel.errors.join(" ")).toMatch(/rel-01/);
+  });
+
+  it("returns INVALID when scores file has a malformed schema (scores is not an array)", () => {
+    // Regression guard: the function must never throw on malformed input —
+    // it must return INVALID with an error message instead.
+    const tmp = makeTempDir();
+    const blindedDir = path.join(tmp, "blinded");
+    const scoresDir = path.join(tmp, "scores");
+
+    const sessionId = "20260720-MALFORMED";
+    const labelToModel: Record<string, string> = {
+      A: "resonance",
+      B: "gpt-5",
+      C: "claude-sonnet-4-5",
+      D: "gemini-2.5-flash",
+    };
+    const revealHash = hashLabelToModel(labelToModel);
+
+    // scores field is a string instead of an array — should produce INVALID, not throw
+    const malformedScores = {
+      schema_version: "1.0.0",
+      session_id: sessionId,
+      scores: "this-is-not-an-array",
+    };
+
+    const scoresFile = path.join(scoresDir, "track2-scores.json");
+    if (!fs.existsSync(scoresDir)) fs.mkdirSync(scoresDir, { recursive: true });
+    fs.writeFileSync(scoresFile, JSON.stringify(malformedScores));
+
+    // SESSION.json and REVEAL.json are not needed — schema guard fires before loading them
+    const panel = loadAndVerifyHumanBlindScores({ blindedDir, scoresFile });
+
+    expect(panel.status).toBe("INVALID");
+    expect(panel.errors.length).toBeGreaterThan(0);
+    expect(panel.errors[0]).toMatch(/scores.*array|array.*scores/i);
   });
 
   it("returns INVALID when REVEAL.json has been tampered (hash mismatch)", () => {

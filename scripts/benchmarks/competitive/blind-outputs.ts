@@ -276,6 +276,7 @@ async function main(): Promise<void> {
      * Used by loadAndVerifyHumanBlindScores() to confirm the blinded outputs match the scored outputs.
      */
     output_hashes: outputHashes,
+    fixture_ids: processedFixtureIds,
     instructions:
       "Score all outputs using RUBRIC.md. Record scores in SCORING-SHEET.md. " +
       "Do NOT open REVEAL.json until all scores are submitted. " +
