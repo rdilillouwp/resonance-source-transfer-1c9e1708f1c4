@@ -4170,3 +4170,9 @@ id = "18BbPOWkvKFd2r23UDM2F"
 uri = "file://.local/downloads/benchmark-evidence-2026-07-20.md"
 type = "text"
 title = "RESONANCE Benchmark Evidence Package — 2026-07-20"
+
+[[outputs]]
+id = "a_z5JDUvNNCavUpEhio8w"
+uri = "file://.local/downloads/benchmark-evidence-post-2427.md"
+type = "text"
+title = "Benchmark Evidence Package — post-2427"

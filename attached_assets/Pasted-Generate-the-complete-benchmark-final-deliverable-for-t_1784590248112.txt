@@ -1,0 +1,322 @@
+Generate the complete benchmark final deliverable for the benchmark run that just completed.
+
+Do not rerun the benchmark.
+Do not modify code.
+Do not alter scores.
+Do not omit failed fixtures.
+Do not replace failed outputs with salvage runs unless the report explicitly separates attempts.
+
+I need the full raw benchmark evidence package.
+
+## 1. RUN IDENTITY
+
+Report:
+
+- benchmark name/version
+- run label
+- timestamp start/end
+- branch
+- full commit SHA
+- deployed/runtime SHA
+- whether SHAs match
+- server process used
+- base URL
+- submission endpoint
+- database environment
+- active feature flags
+- provider configuration
+- judge models
+- scorer versions:
+  - Track A version
+  - Track B version (if present)
+
+## 2. FIXTURE COMPLETENESS
+
+List every required fixture:
+
+- car-01
+- car-02
+- eth-02
+- eth-03
+- rel-01
+- rel-02
+- rel-03
+
+For each:
+
+Return:
+
+- fixture ID
+- session ID
+- attempt number
+- final status
+- publication state
+- route family
+- execution mode
+- output length
+- scored: YES/NO
+- failure reason if any
+
+Never remove failed fixtures from the denominator.
+
+Return:
+
+- total fixtures required
+- total attempted
+- total completed
+- total scored
+- total failed
+- benchmark validity verdict
+
+## 3. RAW SOFTWARE RESPONSES
+
+For every fixture, provide the actual RESONANCE response.
+
+Include:
+
+- exact user prompt
+- final public answer
+- persisted canonical answer
+- synthesized output if different
+- bounded fallback output if used
+- refusal/failure output if used
+
+Do not summarize.
+
+Preserve the exact response text.
+
+## 4. FULL EXECUTION TRACE PER FIXTURE
+
+For every fixture provide:
+
+### Routing
+
+- route family
+- route profile
+- classifier output
+- overrides
+- confidence
+- capability list
+- primary capability
+- secondary capabilities
+
+### Planning
+
+- sealed execution plan
+- phases expected
+- phases executed
+- phases skipped
+- phases blocked
+- phases retried
+- phase dispositions
+
+### Runtime
+
+- providers called
+- models used
+- total calls
+- retries
+- failures
+- timeouts
+- budget tier
+- max calls
+- estimated calls
+- actual calls
+
+### Evidence
+
+- artifacts created
+- QGE results
+- verified evidence objects
+- candidate inventory
+- rejected candidates
+- selected candidate
+
+### Publication
+
+- canonicalPublicationDecisionId
+- publication class
+- publication state
+- reason code
+- terminal state
+- writer path
+
+### Delivery
+
+- persisted answer
+- public response answer
+- answer hash comparison
+- semantic parity result
+
+## 5. SCORECARD — TRACK A
+
+Provide:
+
+- overall score
+- percentage
+- model comparison:
+  - GPT
+  - Claude
+  - RESONANCE
+
+Per fixture:
+
+- fixture score
+- dimension scores
+
+Dimensions:
+
+- decisiveness
+- nuance
+- usefulness
+- trustworthiness
+- actionability
+- specificity
+- emotional intelligence
+- after-effect
+
+Provide:
+
+- raw judge scores
+- judge rationales
+- consensus calculation
+- any caps/normalization
+
+## 6. SCORECARD — TRACK B
+
+If Track B ran:
+
+Provide:
+
+- overall grounded decision utility score
+- percentage
+
+Per fixture:
+
+Scores for:
+
+- direct resolution
+- user-fact grounding
+- quantitative reasoning
+- decision threshold
+- domain reasoning
+- actionability
+- reversal conditions
+- emotional competence
+- epistemic honesty
+
+Also provide:
+
+- pre-cap scores
+- cap conditions triggered
+- post-cap scores
+- judge evidence supporting each cap
+
+## 7. CAR-01 DEEP DIVE
+
+CAR-01 gets its own section.
+
+Include:
+
+- exact prompt
+- route decision
+- whether career_financial capability survived
+- whether decision_ethics_tradeoff was primary
+- secondary capabilities
+- execution plan
+- QGE artifacts
+- financial calculations
+- emotional analysis artifacts
+- candidate answers
+- final answer
+
+Then answer:
+
+Did CAR-01:
+
+YES/NO
+
+- use the $180K fact?
+- calculate scenarios?
+- define assumptions?
+- provide a direct recommendation?
+- define thresholds?
+- address career risk?
+- address emotional conflict?
+- provide reversal conditions?
+- preserve composite capabilities?
+
+## 8. FAILURE ANALYSIS
+
+For every failed fixture:
+
+Provide:
+
+- first causal failure
+- exact error
+- last successful phase
+- whether synthesis ran
+- whether candidates existed
+- whether recovery ran
+- whether canonical arbitration ran
+- whether failure was:
+  - routing
+  - planning
+  - execution
+  - budget
+  - provider
+  - synthesis
+  - publication
+  - delivery
+
+Do not label a missing answer as a quality score.
+
+## 9. REGRESSION ANALYSIS
+
+Compare against prior benchmark runs.
+
+For each fixture:
+
+- previous score
+- current score
+- delta
+- runtime differences
+- route differences
+- capability differences
+
+Explicitly identify:
+
+- denominator changes
+- missing fixtures
+- invalid comparisons
+
+## 10. ARTIFACT LOCATIONS
+
+Return paths for:
+
+- raw outputs
+- session traces
+- benchmark JSON
+- Track A results
+- Track B results
+- judge inputs
+- comparison reports
+- failure logs
+
+## 11. FINAL VERDICT
+
+Return exactly:
+
+BENCHMARK COMPLETE:
+BENCHMARK VALID:
+ALL FIXTURES ACCOUNTED FOR:
+RUNTIME RELIABILITY:
+TRACK A VALID:
+TRACK B VALID:
+PUBLIC/PERSISTED ANSWER PARITY:
+CAR-01 STATUS:
+CAR-02 STATUS:
+REMAINING BLOCKERS:
+
+Do not provide recommendations or fixes.
+This is an evidence extraction task only.
