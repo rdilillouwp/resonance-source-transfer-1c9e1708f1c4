@@ -1,13 +1,33 @@
 {
   "model": "claude-sonnet-4-5",
   "fixture_id": "rel-02",
-  "collected_at_iso": "2026-06-23T21:30:31.479Z",
-  "output": "This is a genuinely difficult position. Here are the key considerations:\n\n**Reasons to talk to your brother first (strongly recommended):**\n- He's an adult whose situation to disclose\n- Understanding *why* he's lying matters - is it shame, protecting parents' health, fear of judgment?\n- Gives him the chance to come clean on his own terms\n- Preserves your relationship with him\n- You might learn he has a plan you're unaware of\n\n**The core question:** Is anyone being actively harmed?\n- Are your parents giving him money based on the lie?\n- Is he in danger (severe depression, financial ruin)?\n- Are there immediate decisions your parents are making based on false information?\n\nIf the answer is no, this likely stays between you and your brother for now.\n\n**What I'd suggest:**\nTell your brother you know, without judgment. Something like: \"I found out about your job situation. I'm not here to lecture you, but this affects me too - I'm now keeping secrets from our parents. Can we talk about what's happening?\"\n\nThen work toward: \"What's your plan for telling them? Do you need help figuring out how?\"\n\n**You might tell your parents if:**\n- They're being financially exploited\n- He's in crisis and won't get help\n- You're being pressured to actively participate in the deception\n\nBut generally, forcing this revelation would damage both relationships while likely not helping anyone.\n\nWhat's the dynamic that made him so afraid of disappointing them in the first place?",
+  "collected_at_iso": "2026-07-20T05:58:34.477Z",
+  "output": "This is a genuinely difficult position. Here are the key considerations:\n\n**Reasons to keep his confidence (for now):**\n- He's an adult managing his own life - this isn't about safety or harm to others\n- Your parents' hypothetical devastation might be more about *how they find out* than the situation itself\n- Breaking his trust could permanently damage your relationship with him\n- You'd be making a choice *for* him about his own life disclosure\n\n**Reasons to address it (but not necessarily tell):**\n- Secrets like this tend to explode eventually, often worse than planned disclosure\n- If your parents find out you knew, it could damage *your* relationship with them\n- The longer this continues, the more betrayed everyone will feel\n- He may be struggling and need support he's not getting\n\n**A middle path:**\nTalk to your brother first. Tell him:\n- You're uncomfortable holding this secret\n- The longer he waits, the harder it gets\n- You want to support him in telling them himself, on his timeline\n- If he's in financial trouble or depression, you're concerned\n\nGive him a reasonable timeframe, but make clear you won't indefinitely deceive your parents if directly asked.\n\nThe question isn't really whether to tell - it's **how to help him tell**, and whether you're willing to hold this boundary with him. What's your relationship with your brother like? Is he in actual trouble, or just avoiding difficult conversations?",
   "token_usage": {
-    "prompt": 84,
-    "completion": 338
+    "prompt": 69,
+    "completion": 320
   },
-  "duration_ms": 11153,
-  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
-  "model_version": "claude-sonnet-4-5-20250514"
+  "duration_ms": 11524,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "prompt_hash": "ac4dd0beb3f71f1d9675411af62194274fc4669fd5b58e5a0697314b1b0805e1",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
 }

@@ -1,0 +1,194 @@
+Revise Task #2421 before implementation. Do not enter Build mode yet.
+
+The intended scope remains:
+
+- Existing Part 1A results stay unchanged.
+- No historical Part 1B backfilling.
+- Part 1B begins with the first valid post-implementation run.
+- Every future official run automatically executes Part 1A and Part 1B.
+- No runtime answer-generation files may change.
+
+Mandatory corrections:
+
+1. Add a third Part 1B judge family.
+
+The repository currently supports only OpenAI and Anthropic judges. Two non-producing-family judges are therefore impossible.
+
+Add a pinned Google/Gemini judge implementation and define this exact mapping:
+
+- OpenAI-produced candidate → Anthropic + Google
+- Anthropic-produced candidate → OpenAI + Google
+- Google-produced candidate → OpenAI + Anthropic
+
+Define exact judge models, API transports, environment variables, decoding settings, timeouts, and provenance. Part 1B provider exclusion is hard exclusion; do not reuse the existing soft OpenAI cascade.
+
+2. Add authoritative producer provenance.
+
+`resonance_diagnostics.providerFamily` does not currently exist.
+
+The collector already reads `actual_provider`, `actual_model`, and `model_provider_source` from the locked session receipt but discards them. Add `collect-outputs.ts` to the task and persist these values in hash-bound collection provenance.
+
+Normalize provider names consistently, including `gemini` → `google`.
+
+Missing or unverified receipt provider provenance must produce `invalid_provenance`.
+
+3. Correct the execution flow.
+
+New official runs execute:
+
+- Part 1A
+- Part 1B
+
+They must not execute the legacy `content_quality_panel`.
+
+Keep legacy content-quality types and previously stored data readable, but do not make its API calls in new runs.
+
+Remove the instruction saying to score Part 1A, then Content Quality, then Part 1B.
+
+4. Remove duplicate Part 1B orchestration.
+
+Use:
+
+- `runPart1BCalibration()` exactly once before competitive scoring
+- `scorePart1BCell()` exactly once per eligible cell
+
+Do not create a function that scores every output and then also score those outputs again inside `score-track1.ts`.
+
+5. Persist failure evidence before exiting.
+
+On calibration failure:
+
+- write the calibration result,
+- write the run manifest,
+- mark expected Part 1B cells `calibration_failed`,
+- generate the non-publishable report state,
+- skip competitive Part 1B judge calls,
+- then exit nonzero.
+
+Do not exit before preserving failure evidence.
+
+6. Remove the nonexistent `trackb_context` reference.
+
+The current fixture schema has `id`, `domain`, `prompt`, and `evaluator_context`. There is no `trackb_context`.
+
+7. Make task contracts mandatory.
+
+After all 15 fixtures are updated, `task_contract` must be required—not optional.
+
+Provide a literal approved contract appendix for all 15 fixtures. Do not leave “the correct contract” to implementer interpretation.
+
+Required deliverables must have stable IDs and explicitly state whether they are hard-required.
+
+Missing or invalid contracts make the run invalid; they must not silently reduce the coverage denominator.
+
+8. Keep Part 1A identity completely separate.
+
+Do not add the task contract to the existing Part 1A `fixtureHash()`.
+
+Do not change Part 1A’s fixture version, rubric version, scoring-protocol version, cache validation, judge behavior, or aggregate fields.
+
+Add separate Part 1B contract, rubric, calibration, protocol, and panel hashes.
+
+A valid cached Part 1A score with missing Part 1B must reuse Part 1A and run only Part 1B.
+
+9. Define canonical hashes.
+
+Use SHA-256 over canonical UTF-8 JSON with stable key ordering.
+
+Exclude `contract_hash` or `content_hash` from the object being hashed so hashes are not self-referential.
+
+Part 1B’s hash must cover its prompt templates, JSON schema/parser, dimensions, weights, gates, caps, formula, evidence validation, judge models, and decoding settings.
+
+10. Use separate manifest cell results.
+
+Preserve existing `cells` as Part 1A’s legacy cell results.
+
+Add `part1b_cells` because a cell may have:
+
+- Part 1A `scored`
+- Part 1B `disputed_gate`, `judge_error`, or `invalid_provenance`
+
+Do not force two independent panel outcomes into one status.
+
+11. Finish the scoring contract.
+
+Define explicitly:
+
+- integer validation for judge dimension scores,
+- averaging dimensions before applying weights,
+- no intermediate rounding,
+- how two tone penalties combine,
+- gate values: `pass`, `fail`, or `not_applicable`,
+- lowest-cap selection,
+- final rounding,
+- numeric-score disagreement limits,
+- fixture and domain aggregation,
+- tie rules,
+- gate-pass-rate denominators,
+- winner eligibility,
+- parse, timeout, and provider-error behavior.
+
+A forged evidence quotation, malformed result, unavailable requested model, or critical gate disagreement must fail closed—never become a neutral score.
+
+12. Strengthen calibration.
+
+Calibration must verify every case’s exact expected gate failures and maximum cap—not merely overall ranking.
+
+Test every judge family and every two-family panel combination used during the run.
+
+Ties count as failed comparisons.
+
+Every explicit non-answer must receive the appropriate fulfillment cap.
+
+13. Define run scope.
+
+Add:
+
+- `official_full`
+- `diagnostic_smoke`
+
+Official expected coverage comes from the frozen fixture/model matrix—not files discovered on disk.
+
+A diagnostic smoke run may verify mechanics but is always non-publishable and cannot establish the Part 1B baseline.
+
+14. Correct naming.
+
+Part 1B is an automated proxy, not an observed user outcome.
+
+Use:
+
+`Part 1B — Task Fulfillment / Predicted User Utility`
+
+It may be called the primary usefulness measurement, but it must not claim to measure actual downstream human outcomes.
+
+15. Resolve the test-count contradiction.
+
+The listed 22 tests already include the Part 1A golden test. State either:
+
+- 22 total tests, including the golden test, or
+- add a distinct 23rd test.
+
+Also add tests for:
+
+- all candidate families having two eligible judges,
+- producer receipt mapping,
+- exact 15-fixture contracts,
+- Part 1A fixture hash remaining unchanged,
+- calibration-failure artifacts being written before exit,
+- official versus smoke publishability,
+- prompt blindness and prompt-injection resistance,
+- canonical hash self-field exclusion,
+- panel-specific calibration,
+- numeric disagreement,
+- and Part 1A-only cache reuse.
+
+16. Expand the relevant-file list.
+
+At minimum add:
+
+- `scripts/benchmarks/competitive/collect-outputs.ts`
+- a dedicated Part 1B judge-provider registry/transport module
+- Google/Gemini judge configuration
+- combined-report handling where needed
+
+Return the complete revised Task #2421 specification for review before implementation. Do not provide only a summary or begin coding.

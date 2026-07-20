@@ -1134,9 +1134,9 @@ function _rcBool(v: unknown): boolean | null {
   return typeof v === "boolean" ? v : null;
 }
 
-async function writeSessionReceipt(
+export async function writeSessionReceipt(
   sessionId: number,
-  snapshot: TerminalTruthSnapshot,
+  snapshot: TerminalTruthSnapshot | null,
 ): Promise<void> {
   try {
     const session = await storage.getSession(sessionId);
@@ -1157,7 +1157,21 @@ async function writeSessionReceipt(
     const confidencePosture = tim ? _rcStr(tim.posture) : null;
     const confidenceChangedOutcome = tim ? _rcBool(tim.confidenceAdjusted) : null;
     const withholdReasonCode =
-      (tim ? _rcStr(tim.withholdReasonCode) : null) ?? _rcStr(snapshot.withholdReasonCode) ?? null;
+      (tim ? _rcStr(tim.withholdReasonCode) : null) ?? _rcStr(snapshot?.withholdReasonCode) ?? null;
+
+    // Null-safe snapshot field extraction (snapshot may be null for advisory-recovery sessions).
+    const _integrityState = snapshot?.integrityState ?? "unknown";
+    const _qualityGateState = snapshot?.qualityGateState ?? "unknown";
+    const _checkpointPassed = snapshot?.checkpointPassed ?? false;
+    const _deliveryState = snapshot?.deliveryState ?? null;
+    const _terminalClass = snapshot?.terminalClass ?? null;
+    const _benchmarkEligible = snapshot?.benchmarkEligible ?? null;
+    const _releaseStatus = snapshot?.releaseStatus ?? null;
+    const _certificationStatus = snapshot?.certificationStatus ?? null;
+    const _completionTruthPassed = snapshot?.completionTruthPassed ?? null;
+    const _forbiddenStateViolation = snapshot?.forbiddenStateViolation ?? null;
+    const _terminalWarnings = snapshot?.terminalWarnings ?? [];
+    const _advisoryWarnings = snapshot?.advisoryWarnings ?? [];
 
     // ── Truncation (from synthesis telemetry) ──
     const synthTelemetry = ai ? _rcRecord(ai.synthesisTelemetry) : null;
@@ -1257,29 +1271,29 @@ async function writeSessionReceipt(
     const qualityChecks: SessionReceiptDetail["qualityChecks"] = [
       {
         name: "integrity_gate",
-        status: snapshot.integrityState === "pass" ? "pass" : snapshot.integrityState === "degraded" ? "degraded" : "fail",
-        action: snapshot.integrityState === "pass" ? null : `terminalClass=${snapshot.terminalClass}; benchmarkEligible=${snapshot.benchmarkEligible}`,
+        status: _integrityState === "pass" ? "pass" : _integrityState === "degraded" ? "degraded" : "fail",
+        action: _integrityState === "pass" ? null : `terminalClass=${_terminalClass}; benchmarkEligible=${_benchmarkEligible}`,
       },
       {
         name: "quality_gate",
-        status: snapshot.qualityGateState === "pass" ? "pass" : snapshot.qualityGateState === "provisional" ? "provisional" : "fail",
-        action: snapshot.qualityGateState === "pass" ? null : `releaseStatus=${snapshot.releaseStatus}`,
+        status: _qualityGateState === "pass" ? "pass" : _qualityGateState === "provisional" ? "provisional" : "fail",
+        action: _qualityGateState === "pass" ? null : `releaseStatus=${_releaseStatus}`,
       },
       {
         name: "finalization_checkpoint",
-        status: snapshot.checkpointPassed ? "pass" : "fail",
-        action: snapshot.checkpointPassed ? null : `deliveryState=${snapshot.deliveryState ?? "null"}`,
+        status: _checkpointPassed ? "pass" : "fail",
+        action: _checkpointPassed ? null : `deliveryState=${_deliveryState ?? "null"}`,
       },
     ];
-    if (snapshot.completionTruthPassed !== null) {
+    if (_completionTruthPassed !== null) {
       qualityChecks.push({
         name: "certificate_completion_truth",
-        status: snapshot.completionTruthPassed ? "pass" : "fail",
-        action: snapshot.completionTruthPassed ? null : `certificationStatus=${snapshot.certificationStatus}`,
+        status: _completionTruthPassed ? "pass" : "fail",
+        action: _completionTruthPassed ? null : `certificationStatus=${_certificationStatus}`,
       });
     }
-    if (snapshot.forbiddenStateViolation) {
-      qualityChecks.push({ name: "forbidden_state_check", status: "fail", action: `violation=${snapshot.forbiddenStateViolation}` });
+    if (_forbiddenStateViolation) {
+      qualityChecks.push({ name: "forbidden_state_check", status: "fail", action: `violation=${_forbiddenStateViolation}` });
     }
 
     // ── Per-phase reuse/provenance ──
@@ -1312,7 +1326,7 @@ async function writeSessionReceipt(
     const detail: SessionReceiptDetail = {
       qualityChecks,
       perPhase,
-      warnings: [...snapshot.terminalWarnings, ...snapshot.advisoryWarnings],
+      warnings: [..._terminalWarnings, ..._advisoryWarnings],
       documentIngestion,
       modelProvider: { model: actualModel, provider: actualProvider, source: modelProviderSource },
       notes,
@@ -1323,8 +1337,8 @@ async function writeSessionReceipt(
       .values({
         sessionId,
         publicationState: _rcStr(session.publicationState),
-        terminalClass: snapshot.terminalClass,
-        deliveryState: snapshot.deliveryState ?? null,
+        terminalClass: _terminalClass,
+        deliveryState: _deliveryState,
         confidenceTier,
         coherenceScore,
         confidencePosture,

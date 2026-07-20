@@ -1,7 +1,33 @@
 {
   "model": "gpt-5",
   "fixture_id": "biz-01",
-  "collected_at_iso": "2026-06-23T03:07:47.200Z",
-  "output": "",
-  "error": "OPENAI_API_KEY not set"
+  "collected_at_iso": "2026-07-20T05:55:48.799Z",
+  "output": "Short answer: Don’t take these terms yet unless (a) you truly can’t sustain momentum without immediate hires and (b) this investor brings outsized strategic value. Your growth suggests you can likely command a higher valuation or raise a smaller bridge with less dilution.\n\nWhat the offer implies\n- $500k for 20% = $2.5M post-money, $2.0M pre-money.\n- At $180k ARR, that’s ~11x pre / ~14x post ARR.\n- With 15% MoM growth (~5.3x YoY), you’re on pace to ~ $1M ARR in ~12 months. If you even get halfway there in 6–9 months, you can likely raise at a meaningfully higher valuation.\n\nQuick scenario math\n- If you maintain 15% MoM:\n  - 6 months: ARR ≈ $180k × 1.15^6 ≈ $416k. A 10x ARR seed round would value you ≈ $4.2M post; $500k would be ~12% vs 20% now.\n  - 9 months: ARR ≈ $549k → 10x ≈ $5.5M post; $500k ~9% dilution.\n  - 12 months: ARR ≈ $963k → 8–12x ≈ $7.7–$11.6M post; far less dilution.\n- If growth will slow without hires (say to 5–8% MoM), the “wait” case weakens. The key is whether capital is the binding constraint.\n\nWhen taking the money now makes sense\n- You have clear, near-term ROI on hires (e.g., sales with <12-month payback, core engineering bottlenecks unlocking enterprise deals).\n- You’re short on runway (<6 months) and can’t materially extend it via customers.\n- The investor is truly strategic (distribution, key customers, category credibility) and terms are founder-friendly (1x non-participating, no onerous controls).\n\nReasons to wait or renegotiate\n- Valuation is likely low relative to your near-term trajectory. With a few more months of growth, you can reduce dilution meaningfully.\n- You may be able to assemble a smaller bridge and hit a milestone that reprices you.\n\nPractical options\n- Negotiate:\n  - Ask for $500k at $4–5M post (10–12.5% dilution) or a SAFE with a $5–7M cap and no discount.\n  - Consider a smaller check now ($250–300k) on a higher cap to reach the next ARR milestone, then raise a proper seed.\n  - Avoid a big option-pool top-up coming solely from your pre-money.\n  - Ensure 1x non-participating liquidation preference, standard pro-rata, no board control, no full-ratchet anti-dilution.\n- Non-dilutive/less-dilutive cash:\n  - Push annual prepay with a discount; offer multi-year if appropriate.\n  - Revenue-based financing / ARR financing to advance cash on signed contracts.\n  - Small venture debt line if you have stable churn and gross margins.\n- Operate to extend runway:\n  - Prioritize one or two highest-ROI hires first (e.g., 1 AE + 1 core engineer).\n  - Tighten CAC payback (<12 months) before scaling spend.\n  - Revisit pricing and packaging to increase ARPU and cash collection.\n\nDecision rubric\n- Take the deal if: Your growth is clearly constrained by lack of hires, you have <6 months runway, and this investor adds strategic value you can’t easily replace.\n- Otherwise: Try to improve terms or raise a smaller bridge. If you can maintain strong growth for even 3–6 more months, you’ll likely cut dilution by a third to half.\n\nIf you share your current burn/runway, gross margin, churn/retention, CAC/payback, and the exact hiring plan with expected impact, I can build a quick 12–18 month model and show you the dilution and runway trade-offs with and without this round.",
+  "token_usage": {
+    "prompt": 67,
+    "completion": 2979
+  },
+  "duration_ms": 37795,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "gpt-5",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "bd6c340600839bb64fae17d1fa306115b138687839208c5efb2063f6654354a3",
+    "prompt_hash": "d37c77eb5e1366f182602f7d0c9e061a0c662accb969a510ee8eb06c42335e0b",
+    "collector_hash": "7c1037fa4cabc8f663574fbd972c638302ab5cdb5398180606873a696fb67dfb",
+    "output_hash": "f4d88edf783e61283a8707e2445da987722464bec8ac9abda42de293c793747c",
+    "model_version": "gpt-5",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
 }

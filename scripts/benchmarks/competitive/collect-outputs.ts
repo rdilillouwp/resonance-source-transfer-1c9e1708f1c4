@@ -715,7 +715,7 @@ async function collectGpt5(fixture: CompetitiveFixture): Promise<ModelOutput> {
       messages: [
         { role: "user", content: fixture.prompt },
       ],
-      max_completion_tokens: 4096,
+      max_completion_tokens: 32000,
     }, { Authorization: `Bearer ${apiKey}` }) as any;
 
     const output = resp?.choices?.[0]?.message?.content ?? "";

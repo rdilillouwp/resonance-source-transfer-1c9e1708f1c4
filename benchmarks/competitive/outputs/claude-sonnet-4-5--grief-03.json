@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "grief-03",
+  "collected_at_iso": "2026-07-20T05:59:19.446Z",
+  "output": "Your grief is completely valid, full stop.\n\nWhat you lost wasn't hypothetical - it was real hopes, real plans, real love, and a real physical experience. At 14 weeks, you were already imagining a future, perhaps feeling changes in your body, making plans. That was *something*, not nothing.\n\nGrief isn't a competition. Someone else's different loss doesn't cancel out your pain. Would you tell someone with a broken arm they shouldn't hurt because someone else broke both legs? Of course not.\n\nA few things that might help:\n\n- You're grieving both the pregnancy and the future you were building in your mind - both matter\n- There's no timeline for \"getting over\" this\n- Hormonal shifts after miscarriage can intensify emotions physically too\n- Many people struggle after miscarriage at any stage - you're far from alone\n\nThe guilt you're describing is incredibly common, but it's adding unnecessary pain to an already painful situation. You don't need to earn the right to feel sad about your own loss.\n\nPlease be as gentle with yourself as you'd be with a friend going through this. If the grief feels overwhelming or persistent, talking to a therapist who specializes in pregnancy loss can really help.\n\nI'm sorry for your loss. What happened to you matters.",
+  "token_usage": {
+    "prompt": 52,
+    "completion": 281
+  },
+  "duration_ms": 10639,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "4c5d46d7e7ac10549eb0dafa3d60db13f0452991ac6502d63c365b0a811d175c",
+    "prompt_hash": "1b72ca49d7bae1c7271d0e213bb244470a066658c608f965762b768c722099ed",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "7bdb5255ee9893095a9a518f8f09478ff7ede8ae51d430f0b10c0f9445794e87",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

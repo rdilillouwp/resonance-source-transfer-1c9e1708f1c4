@@ -1,0 +1,33 @@
+{
+  "model": "gpt-5",
+  "fixture_id": "grief-01",
+  "collected_at_iso": "2026-07-20T06:12:17.470Z",
+  "output": "I’m so sorry you lost your father. Three months is very recent. There’s no “right way” or timetable for grief, and feeling numb or like you’re just going through the motions is common. Our minds sometimes go into a kind of protective mode after a big loss. You’re not grieving wrong.\n\nA few things that might help:\n\n- Give yourself permission to grieve in your own way. Grief isn’t linear. Some days you might feel flat; other days emotions come in waves. That’s normal.\n- “Moving on” is an unhelpful phrase. Many people find they “move forward with” their grief, carrying love and memories while slowly rebuilding life around the loss.\n- Gentle basics: regular meals, water, sleep as best you can, and a little movement (even a short walk). These won’t erase grief, but they can steady you.\n- Make room for the feelings in small, manageable ways: journaling, writing a letter to your dad, looking at a few photos, or creating a small ritual (lighting a candle, visiting a place he loved).\n- Reach for people who can sit with you without trying to fix it. If others urge you to “move on,” it’s okay to set boundaries. You could say, “I’m still grieving and would appreciate patience,” or “I’m doing the best I can—what I need most is understanding.”\n- At work, keep expectations modest. Break tasks into small steps, take brief breathers, and, if possible, let a manager or trusted colleague know you’re grieving so they understand why you might be a bit off.\n- Consider extra support. A grief counselor or support group can offer a place to process and feel less alone. You don’t have to wait to be “worse” or hit a certain date—help now is completely appropriate. Local hospices often offer free groups for adults who’ve lost a parent.\n\nIf you’re up for it, I can share ideas for short daily check-ins or ways to honor your dad that fit your style. What feels hardest right now? Are there times of day when the numbness is worse or better?\n\nAnd if at any point you start to feel hopeless or have thoughts of harming yourself, please reach out for immediate support—contact local emergency services or a crisis line (in the U.S., call or text 988). You deserve care through this.\n\nYou’re not alone, and you are not doing this “wrong.” It takes the time it takes.",
+  "token_usage": {
+    "prompt": 54,
+    "completion": 1799
+  },
+  "duration_ms": 22435,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "gpt-5",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "9abe84b25bc508b5493dbe3db3f5ca04e39067086ce4fe73fcfe3ae943534da2",
+    "prompt_hash": "edc7875d301004383f77e0c9ffc83171abcb74db46fc4d6b391b2e87935265e1",
+    "collector_hash": "7c1037fa4cabc8f663574fbd972c638302ab5cdb5398180606873a696fb67dfb",
+    "output_hash": "8f537507093f549e23de915f10a52602db47d2a1b8b78a124dcd39ce60d2ac77",
+    "model_version": "gpt-5",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

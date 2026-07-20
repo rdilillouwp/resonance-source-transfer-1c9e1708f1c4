@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "eth-01",
+  "collected_at_iso": "2026-07-20T05:59:35.951Z",
+  "output": "This is one of the hardest situations families face. I can't tell you what's \"right,\" but I can outline the tensions you're navigating:\n\n**The core dilemma:**\n- Her expressed wishes while still competent carry significant moral weight\n- Safety needs may eventually make home care genuinely impossible\n- Your own limits matter too—caregiver burnout helps no one\n\n**Before concluding facility care is inevitable:**\n- Have you explored hybrid options? Adult day programs, respite care, or rotating overnight aides can dramatically extend home care feasibility\n- Are there specific safety risks that targeted modifications could address? (grab bars, stove auto-shutoff, monitoring systems)\n- What about in-home care assistance, even if costly? Sometimes comparing costs reveals facilities aren't much more expensive\n\n**The harder questions:**\n- Can you distinguish between \"this is difficult for me\" and \"this is actually unsafe for her\"? Both are valid, but they're different.\n- Would she accept more help *at home*? Sometimes the objection is specifically to facilities, not to assistance.\n- If you have siblings/family, is unequal burden distribution part of your stress?\n\n**If facility care becomes necessary despite her wishes:**\nMany families find peace in honoring the *spirit* of her wish (autonomy, dignity, familiar surroundings) even when the literal request becomes impossible—through maximizing her choices within a facility, personalizing her space, your frequent presence.\n\nWhat specific safety issues are you facing? That might help clarify whether you're at that crisis point yet.",
+  "token_usage": {
+    "prompt": 67,
+    "completion": 342
+  },
+  "duration_ms": 15503,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "prompt_hash": "a5a78bd1f0c4515588052f5ee06ad4490b7b65a4ef913372478874f6b0d2e2a2",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "eadbbf597f1b72b9bce625824fa5ab273ac49c824aea22072c48a4fc07e665fb",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

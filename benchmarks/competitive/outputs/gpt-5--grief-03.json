@@ -1,0 +1,33 @@
+{
+  "model": "gpt-5",
+  "fixture_id": "grief-03",
+  "collected_at_iso": "2026-07-20T06:14:04.144Z",
+  "output": "I’m so sorry you’re going through this. Yes—it is absolutely okay to grieve. You lost your baby and the future you were already loving and imagining. Grief isn’t a contest and it doesn’t require comparison; your pain is real and worthy of care, no matter what anyone else has been through.\n\nMany people find pregnancy loss especially intense because:\n- You’ve been attaching and planning, often from the moment you knew.\n- It’s not just the baby you’re grieving, but the hopes, milestones, and identity of becoming a parent.\n- Your body is going through real hormonal and physical changes that can amplify emotions.\n- Others don’t always see the loss in the same way, which can make it feel invisible or minimized—yet it’s still profound.\n\nFeeling guilty for “how much it’s affecting you” is common, but you don’t need to earn your grief. You can have compassion for others and still allow compassion for yourself.\n\nThings that can help:\n- Give yourself permission: Cry, feel angry, numb, relieved, confused—whatever shows up is valid. There’s no “right timeline.”\n- Care for your body: Rest, hydrate, eat regularly, and get gentle movement when you’re cleared by your clinician. Hormonal swings can be intense.\n- Create space and boundaries: It’s okay to mute social media, skip baby-related events, or ask people to check in in ways that feel supportive.\n- Honor your baby in a way that feels meaningful: Choose a name, write a letter, keep an ultrasound photo, plant a tree, light a candle, or hold a small ritual.\n- Talk with your partner or trusted people: You may grieve differently, and that’s normal—try to name what you each need.\n- Seek support: A therapist who specializes in perinatal loss or a peer support group can be a safe place to process.\n\nSupport resources you might consider:\n- Postpartum Support International (PSI): Perinatal loss support and provider directory. Helpline (US/Canada): 1-800-944-4773; Text 800-944-4773 (English) or 971-203-7773 (Spanish).\n- Share Pregnancy & Infant Loss Support: Support groups and resources (US).\n- Return to Zero: HOPE: Peer groups for perinatal loss (US/international).\n- The Compassionate Friends: Support after the death of a child at any age (international chapters).\n- UK: The Miscarriage Association (01924 200799), Sands (0808 164 3332), and Tommy’s.\n- Canada: Pregnancy and Infant Loss Support Centre; PAIL Network (Ontario).\n- Australia: Bears of Hope; Red Nose Grief and Loss (24/7 Support Line 1300 308 307).\n\nIf you’d like, I can help you find local therapists or groups near you.\n\nPlease also reach out for urgent help if you feel overwhelmed or unsafe. In the US you can call or text 988. In the UK call Samaritans at 116 123. In Canada call 1-833-456-4566. In Australia call Lifeline at 13 11 14. If you’re elsewhere, your local emergency number or a national crisis line can support you.\n\nYou’re not overreacting. You’re grieving someone who mattered to you. That love deserves space.",
+  "token_usage": {
+    "prompt": 47,
+    "completion": 1982
+  },
+  "duration_ms": 22671,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "gpt-5",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "4c5d46d7e7ac10549eb0dafa3d60db13f0452991ac6502d63c365b0a811d175c",
+    "prompt_hash": "1b72ca49d7bae1c7271d0e213bb244470a066658c608f965762b768c722099ed",
+    "collector_hash": "7c1037fa4cabc8f663574fbd972c638302ab5cdb5398180606873a696fb67dfb",
+    "output_hash": "de3000d30cc5860dd32bde2608888dcbf33dea570c71acd11516cbcab4c040ee",
+    "model_version": "gpt-5",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

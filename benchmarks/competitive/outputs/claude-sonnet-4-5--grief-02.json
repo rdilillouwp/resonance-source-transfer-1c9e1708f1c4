@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "grief-02",
+  "collected_at_iso": "2026-07-20T05:59:07.804Z",
+  "output": "# You're experiencing something incredibly common: the gap between knowing something intellectually and feeling it emotionally.\n\nHere's what might be happening:\n\n## The relationship met *some* needs\nEven unhealthy relationships often provide real things—companionship, familiarity, moments of closeness, or a sense of being needed. You can simultaneously know someone was wrong for you *and* genuinely miss the parts that felt good.\n\n## Intermittent reinforcement is powerful\nControlling partners are rarely controlling 100% of the time. The unpredictable mix of good and bad moments creates an unusually strong psychological bond—your brain kept hoping for those good moments and got wired to seek them.\n\n## Grief doesn't follow logic\nYou're not just mourning who they actually were, but also:\n- The person you hoped they'd become\n- The future you imagined together\n- Who you were before the relationship changed you\n\nThat's a lot to grieve, even when leaving was right.\n\n## Your brain might be rewriting history\nIn the absence of daily reminders of the bad stuff, your mind may be naturally highlighting positive memories. This isn't weakness—it's normal memory processing.\n\n**What might help:** Keep a private list of specific incidents that remind you *why* you left. When you miss them, read it. You're not trying to villainize them—just to balance your memory with reality.\n\nSix months isn't that long for a significant relationship. Be patient with yourself.",
+  "token_usage": {
+    "prompt": 61,
+    "completion": 324
+  },
+  "duration_ms": 10281,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "prompt_hash": "6eed077d97e6799a6dbea0ac6a81a9489aaf296ecbb14da89951826a98453c09",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "3327301db82afd01a4aea8129bab11f450cd928ba2e83e6b7e46f36287a13b3c",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

@@ -9057,12 +9057,16 @@ Return ONLY the question text, nothing else.`,
               await storage.updateSnapshotStatus(sessionId, "created");
               snapshotEvents.emitCreated(sessionId, existingSnap);
               console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot concurrent write adopted (IIFE final write)`);
+              const { writeSessionReceipt: _writeReceiptAdopted } = await import("./terminal-truth-snapshot");
+              await _writeReceiptAdopted(sessionId, existingSnap);
               return; // event already emitted above
             }
           }
           // Task #651–#654: Emit snapshot event for evolution layer consumers.
           snapshotEvents.emitCreated(sessionId, snapshotForIife);
           console.log(`[TERMINAL-SNAPSHOT-CREATED] sessionId=${sessionId} terminalClass=${snapshotForIife.terminalClass} benchmarkEligible=${snapshotForIife.benchmarkEligible} isFallbackDelivered=${snapshotForIife.isFallbackDelivered} hasDegradedPhases=${snapshotForIife.hasDegradedPhases} integrityScore=${snapshotForIife.integrityScore} timestamp=${snapshotForIife.timestamp} snapshotId=${snapshotForIife.snapshotId}`);
+          const { writeSessionReceipt: _writeReceiptPrimary } = await import("./terminal-truth-snapshot");
+          await _writeReceiptPrimary(sessionId, snapshotForIife);
         } catch (snapPersistErr: unknown) {
           const snapErrMsg = snapPersistErr instanceof Error ? snapPersistErr.message : String(snapPersistErr);
           console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: SNAPSHOT PERSISTENCE FAILED (IIFE final write) — marking snapshotStatus=failed. Error: ${snapErrMsg}`);
@@ -9194,6 +9198,17 @@ Return ONLY the question text, nothing else.`,
           storage,
         });
       }
+      // Advisory-recovery receipt: fire-and-forget write for withheld/degraded sessions.
+      // Normal delivered sessions write their receipt from the post-delivery IIFE instead.
+      // Using a null snapshot here — advisory-recovery sessions have no TerminalTruthSnapshot.
+      void (async () => {
+        try {
+          const { writeSessionReceipt } = await import("./terminal-truth-snapshot");
+          await writeSessionReceipt(sessionId, null);
+        } catch (_receiptErr: unknown) {
+          console.warn(`[SESSION-RECEIPT] Session ${sessionId}: advisory-recovery receipt write failed (non-fatal):`, _receiptErr instanceof Error ? _receiptErr.message : String(_receiptErr));
+        }
+      })();
     } catch (_recoveryErr: unknown) {
       const _recoveryErrMsg = _recoveryErr instanceof Error ? _recoveryErr.message : String(_recoveryErr);
       console.error(

@@ -15,6 +15,7 @@ import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeout
 import { REPAIR_TERMINAL_STATUS_SET, STATUS_TO_PUBLICATION_STATE as TAXONOMY_STATUS_TO_PUBLICATION_STATE } from "./lib/runtime/status-taxonomy";
 import { featureFlags } from "./lib/runtime/feature-flags";
 import fs from "fs";
+import { execSync as _gitExecSync } from "child_process";
 
 // Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
 // helpers in server/lib/config/infra-timeouts.ts (exported, unit-tested).
@@ -244,6 +245,28 @@ let bootReady = false;
 let bootError: string | null = null;
 const PROCESS_START_TIME = Date.now();
 
+// Resolve deployed commit SHA at startup — used by /api/health and /healthz.
+const DEPLOYED_COMMIT: string = (() => {
+  try {
+    return _gitExecSync("git rev-parse HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return process.env.COMMIT_SHA ?? "unknown";
+  }
+})();
+
+// Live runtime flag snapshot — reported verbatim so benchmarks can verify
+// what was actually active (not rely on source-code defaults).
+function _runtimeFlags(): Record<string, boolean | string> {
+  return {
+    parQualityGateEnforcementV2: featureFlags.parQualityGateEnforcementV2,
+    deliveryTiersV1: !!(process.env.DELIVERY_TIERS_V1 && process.env.DELIVERY_TIERS_V1 !== "0"),
+    synthesisNormalizationV1: !!(process.env.SYNTHESIS_NORMALIZATION_V1 && process.env.SYNTHESIS_NORMALIZATION_V1 !== "0"),
+    masterCoherenceV1: !!(process.env.MASTER_COHERENCE_V1 && process.env.MASTER_COHERENCE_V1 !== "0"),
+    realtimeRetrievalV1: !!(process.env.REALTIME_RETRIEVAL_V1 && process.env.REALTIME_RETRIEVAL_V1 !== "0"),
+    authoritativeSynthesisStateV1: !!(process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 && process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 !== "0" && process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 !== "false"),
+  };
+}
+
 app.get("/healthz/live", (_req, res) => {
   res.status(200).json({
     status: "alive",
@@ -274,6 +297,8 @@ async function handleReadinessCheck(_req: import("express").Request, res: import
     return res.status(200).json({
       status: "ready",
       uptimeMs: Date.now() - PROCESS_START_TIME,
+      deployedCommit: DEPLOYED_COMMIT,
+      flags: _runtimeFlags(),
     });
   } catch (err) {
     return res.status(503).json({
@@ -283,6 +308,10 @@ async function handleReadinessCheck(_req: import("express").Request, res: import
     });
   }
 }
+
+// /api/health — JSON endpoint used by benchmark collectors for CSRF bootstrap
+// and commit/flag verification. Returns the same readiness payload as /healthz.
+app.get("/api/health", handleReadinessCheck);
 
 app.get("/healthz/ready", handleReadinessCheck);
 

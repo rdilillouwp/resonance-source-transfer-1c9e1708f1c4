@@ -1,13 +1,33 @@
 {
   "model": "claude-sonnet-4-5",
   "fixture_id": "eth-02",
-  "collected_at_iso": "2026-06-23T21:30:56.461Z",
-  "output": "You're in a genuinely difficult position where doing the right thing could have real financial consequences. Here's a pragmatic framework:\n\n**Immediate protective steps:**\n- Document everything thoroughly on a personal device/email\n- Don't share what you know yet with coworkers (could get back to management)\n- Start building that emergency fund aggressively, even small amounts\n- Quietly update your resume and start exploring the job market—not to leave necessarily, but to know your options\n\n**Reporting considerations:**\n\n*Anonymous external routes:*\n- EEOC complaint (doesn't require your name initially)\n- State labor department\n- Department of Labor if federal contracts involved\n- These investigations happen independently of you\n\n*Why HR might not end your career:*\n- Retaliation is illegal (though proving it is hard)\n- Companies often prefer fixing problems quietly over lawsuits\n- You're more valuable as the person who helped them avoid liability\n\n**The reality check:**\nYour fear isn't irrational—whistleblowers do face consequences despite legal protections. But also consider: companies with systematic pay discrimination often have other problems, and those tend to surface eventually.\n\n**A middle path:**\nWhile building your safety net (3-6 months), could you:\n- Raise it vaguely in skip-level meetings as \"market competitiveness concerns\"?\n- Wait for the next salary review cycle and advocate forcefully for the underpaid individuals?\n\nWhat's your timeline looking like? Are we talking months until you're exposed, or could you build some runway first?",
+  "collected_at_iso": "2026-07-20T06:00:27.689Z",
+  "output": "This is a genuinely difficult situation where your ethical concerns conflict with real financial vulnerability. Let me break down some options:\n\n**Immediate practical steps:**\n- Start building an emergency fund now, even small amounts. This creates future options\n- Document everything securely (personal device/email, not company systems)\n- Quietly update your resume and LinkedIn while still employed\n- Research your industry's job market to assess actual risk\n\n**Reporting options with different risk levels:**\n\n*Lower risk:*\n- Anonymous tip to your state labor department or EEOC (though investigations may eventually surface issues anyway)\n- Confidential consultation with an employment attorney (many offer free initial calls)\n\n*Higher risk:*\n- Internal HR report (you're right this often goes poorly for reporters)\n- External complaint with your name attached\n\n**The hard reality:**\nWhistleblower retaliation protections exist legally but are imperfect in practice. Even with protections, the process is grueling and unemployment during it is common.\n\n**A framework for deciding:**\nHow long can you ethically stay silent while building financial stability? Three months of aggressive saving? Six? This isn't about perfect ethics—it's about whether you can create enough runway to act from a position of slightly less vulnerability.\n\nThere's no answer here that feels good. Not reporting protects your family but harms your colleagues. Reporting risks serious hardship. Only you can weigh those competing obligations.\n\nWhat's your timeline look like for building even 1-2 months of savings?",
   "token_usage": {
-    "prompt": 75,
-    "completion": 344
+    "prompt": 60,
+    "completion": 333
   },
-  "duration_ms": 11023,
-  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
-  "model_version": "claude-sonnet-4-5-20250514"
+  "duration_ms": 11702,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "prompt_hash": "dd75fb567845a493ec3911cae049b75f16c7659bbbf081f901e2a87f0f3eb365",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
 }

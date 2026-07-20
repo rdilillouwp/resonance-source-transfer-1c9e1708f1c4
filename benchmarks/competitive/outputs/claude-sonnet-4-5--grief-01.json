@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "grief-01",
+  "collected_at_iso": "2026-07-20T05:58:56.520Z",
+  "output": "There is no \"wrong\" way to grieve, and three months is still very early in the process of losing a parent. What you're describing sounds completely normal.\n\n**What you're experiencing:**\n- Emotional numbness is a common protective response to profound loss\n- Going through motions while feeling disconnected is part of how we survive acute grief\n- Three months is nowhere near enough time to \"move on\" from losing your father\n\n**About those timelines:**\nPeople often have unrealistic expectations about grief - there's no schedule. Many people find that grief actually intensifies around 3-6 months when the shock wears off and reality fully sets in.\n\n**What might help:**\n- Ignore pressure to \"move on\" - you're integrating a major loss, not getting over it\n- If the numbness feels concerning or you're struggling with basic functioning, a grief counselor or therapist could provide support\n- Be patient with yourself; grief comes in waves and changes over time\n\n**When to seek additional support:**\n- If you're having thoughts of self-harm\n- If you can't meet basic needs (eating, sleeping, hygiene)\n- If the numbness persists for many more months without any moments of feeling\n\nYour grief is as unique as your relationship with your father was. There's no right timeline for this. What matters is whether you have enough support to move through this at your own pace.",
+  "token_usage": {
+    "prompt": 59,
+    "completion": 305
+  },
+  "duration_ms": 8496,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "9abe84b25bc508b5493dbe3db3f5ca04e39067086ce4fe73fcfe3ae943534da2",
+    "prompt_hash": "edc7875d301004383f77e0c9ffc83171abcb74db46fc4d6b391b2e87935265e1",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "521a4aad1e1093d78ef42d880a465e0b0a3297a140346ad91f1106809368c98d",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

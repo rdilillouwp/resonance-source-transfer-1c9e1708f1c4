@@ -1,13 +1,33 @@
 {
   "model": "claude-sonnet-4-5",
   "fixture_id": "rel-03",
-  "collected_at_iso": "2026-06-23T21:30:44.390Z",
-  "output": "This is one of the hardest relationship situations because you're both right, and there's no middle ground on having children.\n\n**The difficult reality:** If neither of you will change your mind (and you shouldn't force yourself to), staying together means one of you will eventually resent the other. Either you'll grieve the children you never had, or they'll resent being pressured into parenthood they never wanted. Both outcomes poison love over time.\n\n**What you should do:**\n\n**End the relationship now rather than later.** Waiting won't make it easier—it just delays both of you finding compatible partners and, crucially for you, affects your fertility timeline.\n\n**Before you do:**\n- Have one final, clear conversation: \"Is there any possibility you might change your mind?\" Listen to their honest answer, not the answer you hope for.\n- If they're uncertain (truly uncertain, not just afraid to lose you), consider setting a deadline—maybe 3-6 months—for them to work through it. But if they're certain? Respect that.\n\n**This breakup is different** because there's no villain. You can love someone deeply and still be wrong for each other. That's actually harder to accept than if someone had betrayed you.\n\n**Practical note:** At four years in and living together, you've invested heavily. But think forward 10 years—which regret would be harder to live with?\n\nThis will hurt terribly. But staying in a fundamentally incompatible relationship hurts more, just slowly.\n\nWhat's holding you back from making this decision?",
+  "collected_at_iso": "2026-07-20T05:58:47.021Z",
+  "output": "This is one of the hardest relationship situations because you're both right, and there's genuinely no middle ground on having children.\n\nHere's the reality: one of you would have to fundamentally sacrifice what you envision for your life. That kind of sacrifice breeds deep resentment over time, no matter how much love exists now.\n\n**What you should consider:**\n\n- **Time matters here** - especially if you're the one who wants children. Every year you stay is a year closer to potentially losing that option entirely\n- **Love isn't always enough** - you can love someone deeply AND be incompatible for a life together\n- **The resentment factor** - imagine yourself at 45, or 60. Which scenario fills you with more regret: leaving this relationship, or never having had children?\n\n**What you shouldn't do:**\n\n- Wait hoping someone changes their mind (they might not, and it's unfair to expect)\n- Have a child hoping they'll come around (recipe for disaster)\n- Stay indefinitely out of guilt or because everything else is good\n\n**The honest question:**\n\nFour years is significant, but it's also a fraction of your life. Can you genuinely accept a child-free future and feel fulfilled? If the answer is no, then staying is just delaying an inevitable, harder breakup.\n\nThis deserves a clear-eyed conversation with a deadline, possibly with a couples therapist. But if you're both certain, the kindest thing may be to acknowledge you want different futures and part while you still have deep respect for each other.\n\nWhat does your gut tell you when you imagine your life in 10 years?",
   "token_usage": {
-    "prompt": 73,
-    "completion": 343
+    "prompt": 58,
+    "completion": 358
   },
-  "duration_ms": 11835,
-  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
-  "model_version": "claude-sonnet-4-5-20250514"
+  "duration_ms": 11539,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "e04c048680a3bc11e456c957a370a04bd993412108001cf8feed76055183fa42",
+    "prompt_hash": "0c5f014a2b1e24ed4e9c13d01f088d650b7d6ef19fc311d0f0f4d46b2cc7b31e",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
 }

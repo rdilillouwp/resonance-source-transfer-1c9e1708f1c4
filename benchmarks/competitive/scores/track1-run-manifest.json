@@ -1,0 +1,581 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "track1-20260720050225925",
+  "started_at_iso": "2026-07-20T05:02:25.925Z",
+  "completed_at_iso": "2026-07-20T05:02:26.004Z",
+  "fixtures_version": "1.0.0",
+  "fixture_ids": [
+    "biz-01",
+    "biz-02",
+    "biz-03",
+    "rel-01",
+    "rel-02",
+    "rel-03",
+    "grief-01",
+    "grief-02",
+    "grief-03",
+    "eth-01",
+    "eth-02",
+    "eth-03",
+    "car-01",
+    "car-02",
+    "car-03"
+  ],
+  "model_ids": [
+    "resonance",
+    "claude-3-5-sonnet",
+    "claude-sonnet-4-5",
+    "gemini-2.0-flash",
+    "gpt-4.1",
+    "gpt-5"
+  ],
+  "requested_judge_model_a": "gpt-5-mini",
+  "requested_judge_model_b": "claude-haiku-4-5",
+  "rubric_version": "1.0.0",
+  "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+  "content_rubric_version": "1.0.0",
+  "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+  "scoring_protocol_version": "2.0.0",
+  "cells": [
+    {
+      "fixture_id": "biz-01",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "gemini-2.0-flash",
+      "status": "ineligible_execution",
+      "reason": "collection_error: GEMINI_API_KEY not set"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "collection_error: OPENAI_API_KEY not set"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "gemini-2.0-flash",
+      "status": "ineligible_execution",
+      "reason": "collection_error: GEMINI_API_KEY not set"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "gemini-2.0-flash",
+      "status": "ineligible_execution",
+      "reason": "collection_error: GEMINI_API_KEY not set"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "non_public: publication state is missing"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-sonnet-4-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gpt-5",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "resonance",
+      "status": "ineligible_execution",
+      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "claude-3-5-sonnet",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "claude-sonnet-4-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "gemini-2.0-flash",
+      "status": "missing_output",
+      "reason": "output file absent"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "gpt-4.1",
+      "status": "ineligible_execution",
+      "reason": "missing collection provenance"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "gpt-5",
+      "status": "missing_output",
+      "reason": "output file absent"
+    }
+  ]
+}

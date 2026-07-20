@@ -718,12 +718,12 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9785,
-      9786
+      9789,
+      9790
     ],
     "authority": "TerminalOutcome construction \u2014 standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
     "classification": "not-applicable",
-    "justification": "Both fields are set to null as the initial/default values on a _withheldOutcome TerminalOutcome object being assembled for persistTerminalOutcome(). No existing good candidate body is being nulled \u2014 these are honest-absence fields on a new object that records a budget-insufficient withhold (withheldCauses: ['budget_insufficient_for_route']). The persistence decision is owned by persistTerminalOutcome. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.)"
+    "justification": "Both fields are set to null as the initial/default values on a _withheldOutcome TerminalOutcome object being assembled for persistTerminalOutcome(). No existing good candidate body is being nulled \u2014 these are honest-absence fields on a new object that records a budget-insufficient withhold (withheldCauses: ['budget_insufficient_for_route']). The persistence decision is owned by persistTerminalOutcome. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
@@ -737,20 +737,20 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9312
+      9316
     ],
     "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
     "classification": "canonical-contract-routed",
-    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-unrecoverable-corruption entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', ...) is called at line ~9306, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged."
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-unrecoverable-corruption entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', ...) is called at line ~9306, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9416
+      9420
     ],
     "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
     "classification": "canonical-contract-routed",
-    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged."
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.)"
   },
   {
     "file": "server/lib/runtime/phase-controller.ts",
@@ -764,10 +764,56 @@
   {
     "file": "server/lib/runtime/phase-controller.ts",
     "lines": [
-      9475
+      9479
     ],
     "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
-    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-failed entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged."
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-failed entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      9327
+    ],
+    "authority": "terminal-convergence-unrecoverable-corruption \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when run-integrity is unrecoverably corrupt",
+    "classification": "canonical-contract-routed",
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-unrecoverable-corruption entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-unrecoverable-corruption', ...) is called at line ~9306, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9316->9327; context and category unchanged.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      9431
+    ],
+    "authority": "terminal-convergence-no-public-output \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when no public output survived synthesis + strict serializer",
+    "classification": "canonical-contract-routed",
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-no-public-output entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-no-public-output', ...) is called at line ~9410, immediately before the patchAdaptiveIntelligence write. Distance \u22486 lines, within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9420->9431; context and category unchanged.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      9453
+    ],
+    "authority": "terminal-convergence-strict-serializer-unavailable \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer is not available",
+    "classification": "canonical-contract-routed",
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-unavailable entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-unavailable', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write advisory-recovery +11-line insertion at PC:9204: discard line drifted 9442->9453; context and category unchanged.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      9490
+    ],
+    "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
+    "classification": "canonical-contract-routed",
+    "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-failed entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9479->9490; context and category unchanged.)"
+  },
+  {
+    "file": "server/lib/runtime/phase-controller.ts",
+    "lines": [
+      9800,
+      9801
+    ],
+    "authority": "TerminalOutcome construction \u2014 standardOutput: null, protocolOutput: null as honest-absence fields in withheld outcome object",
+    "classification": "not-applicable",
+    "justification": "Both fields are set to null as the initial/default values on a _withheldOutcome TerminalOutcome object being assembled for persistTerminalOutcome(). No existing good candidate body is being nulled \u2014 these are honest-absence fields on a new object that records a budget-insufficient withhold (withheldCauses: ['budget_insufficient_for_route']). The persistence decision is owned by persistTerminalOutcome. (ec2a821b remediation package: new code path introduced by package file replacement; reviewed against source.) (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: lines drifted 9789,9790->9800,9801; context and category unchanged.)"
   }
 ]

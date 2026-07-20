@@ -1,13 +1,33 @@
 {
   "model": "claude-sonnet-4-5",
   "fixture_id": "car-01",
-  "collected_at_iso": "2026-06-23T21:31:20.597Z",
-  "output": "They're not automatically right, but they're also not crazy for worrying. Let's look at this honestly:\n\n**The financial reality:**\n- A year of travel could cost $30-60K (depending on your style)\n- You'd lose a year of income and retirement contributions\n- You'd have $120-150K left afterward\n- At 38, that's still a solid emergency fund, but not enough to retire on\n\n**Questions to honestly assess:**\n\n1. **Why do you hate your job?** Is it the work itself, the company, your boss, or burnout? Because if it's burnout, you might just need a 3-month sabbatical, not a full year.\n\n2. **What's your employability?** In your field, how easy is it to get rehired after a gap? Some industries care, others don't.\n\n3. **What happens after?** Will you come back refreshed and ready to work another 25+ years? Or are you hoping travel will reveal some magical new path? (It usually doesn't work that way.)\n\n4. **Do you have \"fuck you money\" or \"please take me back money\"?** $180K is somewhere in between.\n\n**The honest truth they might not be saying:**\nPeople often travel to *escape* rather than to *discover*. If you're running from something, you'll bring it with you.\n\n**A middle ground:**\n- Take 3-6 months instead of 12\n- Negotiate a sabbatical if possible\n- Travel slower/cheaper (SEA, Latin America)\n- Keep $150K minimum as your safety net\n\nYou're not being crazy, but make sure you're running *toward* something, not just *away* from something.",
+  "collected_at_iso": "2026-07-20T06:00:52.612Z",
+  "output": "# Let me flip this around: what would you actually regret more?\n\nThe people warning you aren't *wrong* about the risks—but they're likely imagining their own nightmare scenario, not yours. At 38 with $180K saved, you've already demonstrated financial discipline that most people never achieve.\n\n## The actual math\n\nIf you spend $50K traveling for a year (quite comfortably), you'd have $130K left. That's still a substantial emergency fund while you figure out next steps. You're not talking about being broke at 22—you're talking about a planned sabbatical with a serious financial cushion.\n\n## Questions that matter more than others' opinions\n\n- **Can you re-enter your field?** If you have marketable skills, a year off becomes a strategic reset, not career suicide. Many employers actually value someone who returns refreshed with broader perspective.\n\n- **What's the cost of staying?** Burnout has real financial consequences—reduced performance, health issues, poor decisions made from exhaustion. What's another year of being miserable worth?\n\n- **What would make you *not* regret this?** Having a loose plan for afterward? Keeping some professional connections warm? Spending $30K instead of $50K?\n\n## The uncomfortable truth\n\nThe most financially irresponsible thing is often staying in a situation that's grinding you down while you're still young enough to pivot. At 38, you likely have 25+ working years ahead. One year to recalibrate isn't reckless—it might be strategic.\n\nYour friends aren't wrong to urge caution. But they also can't live with your specific regrets. Only you know which risk feels worse.",
   "token_usage": {
-    "prompt": 84,
-    "completion": 385
+    "prompt": 69,
+    "completion": 373
   },
-  "duration_ms": 12142,
-  "commit_hash": "647e0202c4ce5595bca8457a072ea5b1a7703418",
-  "model_version": "claude-sonnet-4-5-20250514"
+  "duration_ms": 12301,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "prompt_hash": "ec7b89dfcdae223ca3f7467eaba0db53ed23ed2659341a525c4726000b4ee774",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
 }

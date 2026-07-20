@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-4-5",
+  "fixture_id": "biz-02",
+  "collected_at_iso": "2026-07-20T05:56:01.199Z",
+  "output": "# Don't pivot. This is a classic trap.\n\nHere's what I'm seeing:\n\n## The red flags:\n- **One hint ≠ a market** - You have one vague expression of interest, not a signed contract or validated demand\n- **87 customers = real traction** - That's actual product-market fit in progress, which most startups would kill for\n- **Shiny object syndrome** - Enterprise deals are seductive, but this customer might ghost you after you build it\n\n## What you should do instead:\n\n**Option 1: Test without pivoting**\n- Ask this customer for a paid pilot or LOI before building anything\n- Can you serve this use case *without* abandoning your current product?\n- Scope the \"different solution\" - is it really a different product or just a feature/vertical expansion?\n\n**Option 2: Double down strategically**\n- 87 customers is enough to find patterns - which ones have highest LTV? Build for *them*\n- Can you get to $1M ARR faster by expanding your current base vs. chasing this new thing?\n\n## The hard question for your co-founder:\n\n*\"Would you bet the company and disappoint 87 paying customers on a hint from one prospect who hasn't signed a contract?\"*\n\nIf this enterprise customer is serious, they'll wait 2-3 months or pay for a pilot. If they won't, they were never serious.\n\n**What's the actual ARR from your 87 customers, and what's the growth trajectory?** That context matters for this decision.",
+  "token_usage": {
+    "prompt": 61,
+    "completion": 351
+  },
+  "duration_ms": 11393,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "claude-sonnet-4-5-20250929",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "e799aab07322cb6ebb745fbdedb162591a9a0d58033a1958b0c703d3ccfa1eba",
+    "prompt_hash": "2c3cf67ecb7e30a1d33fdb794531a9ce9d5f7d6eecf1a31fcdf2103a85f97917",
+    "collector_hash": "ef823a5f72a78e44ea51af63d3bb3160a6af86b612a5c3404480a74c322c5df5",
+    "output_hash": "d0eaff7a69dabe547524764cd35a33e1eb333134a4579fd76e4e807d82687001",
+    "model_version": "claude-sonnet-4-5-20250929",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

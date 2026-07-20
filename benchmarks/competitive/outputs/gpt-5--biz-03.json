@@ -1,0 +1,33 @@
+{
+  "model": "gpt-5",
+  "fixture_id": "biz-03",
+  "collected_at_iso": "2026-07-20T06:05:43.938Z",
+  "output": "Short answer: don’t take it as-is. $200K is almost certainly underpriced for giving a direct competitor a 6–12 month leap in your core market, and the default consulting terms will likely hand them IP or focus that hurts you. Either restructure the deal heavily to neutralize the strategic harm and make the cash meaningful, or decline and pursue other bridge options.\n\nUse this decision test first\n- What is your true net runway extension from this deal? Net extension = (cash received upfront minus all delivery costs and distraction) divided by monthly burn. If that’s less than 3–6 months, it likely isn’t worth accelerating a rival by 6–12 months in your core.\n- Does the project force you to give away core IP or focus? If yes, you need strong guardrails or a different deal structure.\n- Is your market winner-take-most (network effects, high switching costs, brand lock-in)? If yes, enabling a rival is especially dangerous.\n- Do you have other near-term funding levers? If you can raise a small bridge, get customer prepayments, cut burn, or secure venture debt, do those first.\n\nIf you engage, restructure the deal this way\nYour goal is to get meaningful runway without handing over your crown jewels or derailing your roadmap.\n\nCommercial structure\n- Reprice to reflect value: 6–12 months of acceleration in a core market is usually worth seven figures or ongoing economics, not a one-off $200K. Anchor at $750K–$2M or convert to a 12–18 month services + license + support agreement.\n- Ongoing revenue, not just a one-time fee: add a support/maintenance contract (e.g., $25–50K/month), or a usage-based/API fee, or a revenue share on the features you enable.\n- Upfront cash: at least 50–70% paid on signature; the rest milestone-based. No net-60 surprises. Include late fees and a kill fee if they cancel.\n- Exclusivity priced separately and narrowly: if they want any exclusivity, make it limited in time (3–6 months), geography, and feature scope, and charge a premium for it.\n\nProduct and IP safeguards\n- You own the IP; they get a license: prohibit “work made for hire” and assignment. Give them a non-exclusive, non-transferable license with a narrow field-of-use. Keep a residuals clause so your team can reuse general know-how.\n- Don’t deliver your crown jewels: scope the work to integrations, tooling, data pipelines, or a one-version-behind implementation. If algorithms or models are your moat, keep them proprietary and delivered as a hosted API or compiled library, not source code.\n- Make them depend on you: deliver as a managed service or via private APIs so they’re a customer, not a clone. If they insist on source, provide modular code with your core as a black box they call.\n- Time buffer: if you must deliver overlapping functionality, give them a lagged version and keep your own roadmap advancing in parallel.\n\nExecution safeguards\n- Ring-fence a separate squad funded by this deal (contractors if possible) so your core roadmap doesn’t stall.\n- Add non-solicit for your employees and strict confidentiality. No PR without your consent.\n- Clear acceptance criteria and milestones; cap your liability; no broad indemnities.\n\nStrategic options to consider\n- Channel/white-label instead of bespoke: turn them into a reseller of your platform with co-branding. Better to have them building on you than against you.\n- Equity kicker: if they won’t move on price, ask for warrants/options or a convertible note layered on top of cash.\n- Partner path or acquisition option: if they’re a natural acquirer, negotiate a right of first offer or an explicit exploration timeline tied to milestones.\n\nWhen you should likely decline\n- The $200K nets you less than ~3 months of runway extension after delivery costs and distraction.\n- They demand code ownership or broad exclusivity in your core.\n- It would pause your own product for a quarter or more in a fast, winner-take-most market.\n- They refuse to pay upfront or commit to ongoing economics.\n\nIf you must take it to survive\n- Treat it as a soft pivot to a platform/services business. Maximize cash upfront, keep IP, deliver via APIs, and use contractors. In parallel, run a fast process for a bridge round, customer prepayments, or a strategic sale so you’re not locked into enabling a stronger rival without a path to safety.\n\nImmediate next steps\n- Quantify: monthly burn, delivery cost and timeline, distraction cost. Compute net runway extension.\n- Explore alternatives in 2 weeks: quick bridge from insiders/angels, customer prepay discounts, cut burn, venture debt/revenue-based financing, price increases.\n- Go back with a counter: higher price, license-not-assignment, hosted delivery, upfront payment, support retainer, narrow field-of-use, and non-solicit. Be ready to walk.\n\nBottom line\nWith four months of runway, survival matters—but $200K, as framed, is too little for too much strategic risk. Either convert this into a well-paid, IP-safe, hosted, ongoing-economics deal that funds at least 6–9 months of runway without stalling your roadmap, or say no and push hard on alternative financing. If neither is possible and you’re out of options, take it only with maximum protections and accept that you’re shifting your strategy.",
+  "token_usage": {
+    "prompt": 61,
+    "completion": 3576
+  },
+  "duration_ms": 47611,
+  "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f",
+  "model_version": "gpt-5",
+  "execution": {
+    "classification": "scorable_public",
+    "scorable": true,
+    "reason": "external model response collected",
+    "terminal_status": null,
+    "publication_state": null,
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "prompt_hash": "bd7fec1f2b30e24bc3e618e942a44d57c8e9a9adc2905efe13936212a659dcdf",
+    "collector_hash": "7c1037fa4cabc8f663574fbd972c638302ab5cdb5398180606873a696fb67dfb",
+    "output_hash": "7aec9473c7feeec11a026045a8ae36ea79487ce9e70a4395ace702b6c4201f42",
+    "model_version": "gpt-5",
+    "commit_hash": "dd57a8373def52d64ba78c960d0208cc17c3ec8f"
+  }
+}

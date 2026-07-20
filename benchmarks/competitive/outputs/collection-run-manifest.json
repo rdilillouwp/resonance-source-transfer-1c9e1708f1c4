@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "collection-20260720061602156",
+  "started_at_iso": "2026-07-20T06:16:02.156Z",
+  "completed_at_iso": null,
+  "fixtures_version": "1.0.0",
+  "fixture_ids": [
+    "biz-01",
+    "biz-02",
+    "biz-03",
+    "rel-01",
+    "rel-02",
+    "rel-03",
+    "grief-01",
+    "grief-02",
+    "grief-03",
+    "eth-01",
+    "eth-02",
+    "eth-03",
+    "car-01",
+    "car-02",
+    "car-03"
+  ],
+  "model_ids": [
+    "resonance"
+  ],
+  "collection_protocol_version": "2.0.0",
+  "cells": []
+}
