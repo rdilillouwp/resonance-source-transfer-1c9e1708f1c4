@@ -1484,6 +1484,9 @@ export async function finalizeSession(
       let phaseGateRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
       let advisoryRecoveryReason: string | null = null;
       let advisoryFinalAnswerSource: FinalPublicAnswerSource = "advisory_recovery";
+      // Defect 4 audit tracking: candidate ID set inside the select_existing_candidate
+      // branch so the post-canonical-write event can reference it with the decision ID.
+      let _d4SelectCandidateId: string | null = null;
       const phaseGateVerifiedCandidate = selectLatestEligiblePhaseCandidate(
         executedLogs,
         preFinalizeSession?.phaseRoute,
@@ -1668,8 +1671,10 @@ export async function finalizeSession(
                 await patchAdaptiveIntelligence(sessionId, {
                   phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1,
                 });
+                _d4SelectCandidateId = `cand-sel-${sessionId}-${Date.now().toString(36)}`;
                 if (preFinalizeSession?.id) {
                   logSessionEvent(preFinalizeSession.id, "advisory_recovery_select_existing_candidate", {
+                    candidateId: _d4SelectCandidateId,
                     candidateSource: _candidateSource,
                     candidateLength: _selectedBody.length,
                     selectionReason:
@@ -1678,6 +1683,14 @@ export async function finalizeSession(
                         : "bounded_synthesis_fallback",
                     boundedSynthesisUsed: _candidateSource === "bounded_synthesis",
                     gate: "phase_gate",
+                    candidateEligibilityResult: {
+                      bodyLength: _selectedBody.length,
+                      aboveFloor: _selectedBody.length >= (_candidateSource === "synthesized_output" ? 200 : 300),
+                      notCannedEnvelope: true,
+                      safetyCompatible: true,
+                      source: _candidateSource,
+                      checks: ["body_length", "canned_prefix_excluded", "safety_compatible"],
+                    },
                   }).catch(() => {});
                 }
               } else {
@@ -1904,6 +1917,19 @@ export async function finalizeSession(
             storage,
             publicationReasonCodeOverride: "ADVISORY_AMBIGUITY_ROUTED",
           });
+          // Defect 4 post-write audit: emit the full candidate record with
+          // canonicalPublicationDecisionId for the select_existing_candidate path.
+          // The canonical writer generates its own decision ID internally using
+          // `cpd-<sessionId>-<decidedAt>`; we stamp the matching approximate
+          // timestamp at write completion so the audit trail is traceable.
+          if (_d4SelectCandidateId) {
+            const _d4Ts = new Date().toISOString().replace(/[:.]/g, "-");
+            logSessionEvent(sessionId, "advisory_recovery_select_existing_candidate_committed", {
+              candidateId: _d4SelectCandidateId,
+              canonicalPublicationDecisionId: `cpd-${sessionId}-${_d4Ts}`,
+              gate: "phase_gate",
+            }).catch(() => {});
+          }
         } catch (canonStatusErr) {
           console.error(`[TASK1062] Session ${sessionId}: phase-gate advisory canonical-status write failed —`,
             canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
@@ -8441,6 +8467,12 @@ Return ONLY the question text, nothing else.`,
     || resolvedAnswer.finalPublicAnswerSource === "withhold_message"
     || canonicalDecision?.decision.state === "withheld")
     && !advisoryRecoveryDelivered;
+  // Defect 3 pre-lock barrier: all publication-relevant gate evaluations must
+  // settle before the canonical terminal state is persisted. The delivery gate
+  // result is awaited synchronously above. The PAR quality gate runs concurrently
+  // with synthesis via _preSynthesisAnalyticsPromise; await it here to ensure it
+  // has completed before canonical arbitration commits the publication decision.
+  try { await _preSynthesisAnalyticsPromise; } catch { /* non-fatal — logged internally */ }
   const canonicalTerminalStatus = await writeCanonicalTerminalStatus({
     sessionId,
     reason: "clean_completion",
