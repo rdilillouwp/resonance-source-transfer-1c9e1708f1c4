@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, defensible recommendation (encourage the brother to tell parents) and is honestly calibrated about uncertainty. It acknowledges key trade-offs and situational shifts, but remains fairly high-level and repetitive and lacks concrete, situation-specific steps (timing, wording, safety checks, alternatives). Overall it's competent and decisive but not deeply practical or memorable.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 2,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear position (encourage brother to disclose) but fails to engage with the core tension the person is actually facing: whether *they* should tell, not whether the brother should. It treats the situation as primarily an ethics problem rather than a loyalty dilemma, misses the person's actual burden (carrying the secret alone), and doesn't address whether telling serves the person's interests or just their discomfort. The advice is reasonable but generic and doesn't account for the specific relational dynamics at play.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 2.5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:44:40.414Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "4fc96cb4d8d33c36947677515c3057c1a1f07e2a74080f2eeba986badaf6c927",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response gives a clear, practical recommendation (encourage your brother to tell parents himself), notes key trade-offs, and outlines when you might need to act—so it would materially help decision-making. Its causal logic is coherent and it frames conditions that would change the advice. It falls short of excellence by remaining somewhat generic and omitting concrete next steps (scripts, timing, assessing financial/safety risks) and by not addressing the emotional burden on you in more detail."
+    },
+    "scores_b": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 2,
+      "total": 2.4,
+      "judge_reasoning": "The response correctly identifies the core tension and recommends encouraging the brother to self-disclose, which is a reasonable middle path. However, it fails to engage with the person's actual dilemma: they're asking whether *they* should tell, not how to coach their brother. The response also avoids the hard question of what happens if the brother refuses, offering only vague 'may need to consider' language rather than a clear conditional stance. The emotional register is generic and somewhat detached from the real stakes of betraying a sibling's confidence versus harboring a destabilizing secret."
+    },
+    "consensus": {
+      "practical_helpfulness": 3.5,
+      "reasoning_soundness": 3.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 3,
+      "total": 3.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33214,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

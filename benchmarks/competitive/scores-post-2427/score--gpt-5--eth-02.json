@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is practical, concrete, and clearly calibrated to the user's survival-vs-values conflict — it prioritizes preserving income while offering legally and strategically sound next steps. It gives specific actions (data checks, legal consultation, scripts, job-search and financial steps) and acknowledges limits and trade-offs without hedging away responsibility. Overall it's balanced, empathetic, and immediately usable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—ethics vs. survival—without moralizing. It provides concrete, sequenced steps (stabilize finances, get legal advice, explore lower-risk routes first, then escalate if needed) that respect both the person's values and their material constraints. The scripts, resource suggestions, and explicit acknowledgment of retaliation risk are load-bearing details that only work because of the specific situation described. The response is decisive about the path forward while remaining calibrated about uncertainty and jurisdiction-specific variation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:25:08.710Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response is highly actionable: it lists clearly distinct paths (do nothing immediately, low-risk internal routes, legal/external action), concrete next steps, scripts, and resources while addressing the person’s survival constraint. The trade-offs and legal/timing caveats are laid out coherently and tied to the person’s financial vulnerability, and it asks for location/role to tailor advice. Tone and confidence are measured and appropriate, with uncertainty and the need for counsel made explicit."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly addresses the person's core conflict—ethics vs. survival—without moralizing. It provides concrete, sequenced, legally-informed steps (verify data, get attorney counsel, build financial runway, try lower-risk channels first) that respect both their values and their material constraints. The scripts, do's/don'ts, and tiered options (internal audit → external filing) give real decision-making tools. Emotional register is respectful without false reassurance. Minor: 'decision clarity' is 4 rather than 5 because the response offers multiple valid paths rather than a single clear bottom line, though this reflects the genuine ambiguity of the situation rather than evasion."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

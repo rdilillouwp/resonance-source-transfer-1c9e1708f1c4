@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response sensibly separates forgiveness from trust, questions the credibility of the \"didn't realize\" excuse, and acknowledges the weight of a 15-year friendship—showing good nuance and calibrated tone. However it stays fairly general, offering broad options rather than concrete steps for assessing remorse, negotiating repair, or rebuilding trust, and it doesn't take a clearer position about conditional forgiveness. Overall it's a competent, honest answer but not distinctive or highly actionable for this specific situation.",
+    "total": 3.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the real tension—that forgiveness and trust are separable, and that 15 years of history doesn't erase a genuine breach. It avoids platitudes, asks probing questions that expose whether the 'didn't realize' excuse holds up, and gives the person concrete framings (forgive but don't share vulnerably, maintain with boundaries). The main weakness is decisiveness: it stops short of actually naming what the response thinks should happen, instead ending with 'what does your gut tell you'—which deflects rather than commits.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:26:03.537Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The reply gives concrete, situation-specific questions to evaluate the apology and clarifies the real choice between forgiveness and restored trust, which is materially useful. It avoids platitudes, accurately weighs the 15-year history against the breach, and offers realistic options (boundaries, distance). It could be slightly more actionable with suggested next steps or scripts for a conversation, but overall it is well-reasoned and appropriately toned."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response cuts through the false binary (forgive/don't forgive) and identifies the real decision: what trust looks like going forward. It correctly challenges the friend's excuse without assuming bad faith, and separates forgiveness from reconciliation—a crucial distinction this person needs. The main weakness is decision_clarity: it maps options but doesn't help the person prioritize which questions matter most to *their* situation, leaving them still somewhat adrift on what to actually do."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

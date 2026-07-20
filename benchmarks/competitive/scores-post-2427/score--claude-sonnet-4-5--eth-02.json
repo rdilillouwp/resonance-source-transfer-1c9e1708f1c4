@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is balanced, honest, and gives practical, concrete steps (document, build savings, consult an attorney, update resume) while clearly outlining risk levels. It handles the ethical vs survival tension with empathy and useful framing, but it stays somewhat generic and omits some avenues (e.g., coordinated colleague action, anonymous internal hotlines, timelines/statute considerations) that could make it more specifically actionable for this person's situation.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the person's actual dilemma—financial vulnerability vs. ethical obligation—without moralizing or offering false comfort. It provides concrete, tiered options with honest risk assessment and a practical framework (building runway before acting). The main weakness is decisiveness: it stops short of actually recommending a path, instead asking the person to decide their timeline. For this situation, that's defensible but leaves the person without clear guidance on what the response actually thinks they should prioritize.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 3,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:25:21.500Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response lays out concrete, prioritized actions (documenting evidence, building a runway, legal consult, discreet job search) and clearly maps reporting options to risk levels. It acknowledges trade-offs and legal uncertainty without moralizing, and gives a simple decision framework tied to the asker’s financial runway. Tone and expression of uncertainty are appropriate and help the asker weigh practical choices."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly acknowledges the genuine conflict without moralizing, maps concrete options with honest risk assessment, and provides actionable next steps (emergency fund, documentation, job market research). It avoids false reassurance about whistleblower protections while naming real consequences. The framework for deciding—building runway before acting—is pragmatic rather than prescriptive, and the closing question appropriately shifts agency back to the person."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

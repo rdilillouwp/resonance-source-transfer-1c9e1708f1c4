@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, practical framework tailored to the scenario (debrief questions, stay/leave criteria, two-track plan and a script), which materially helps the asker decide and act. It is candid about what to expect, names cultural signals, and provides realistic timelines and checkpoints, while also warning about bias and recommending professional help where appropriate. A few suggestions are broadly applicable rather than uniquely tuned to the asker’s exact context, so specificity is strong but not perfect.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is exceptional across all dimensions. It opens with genuine empathy, then immediately reframes the situation (meritocracy is mixed with sponsorship and timing) in a way that shifts how the person sees their problem. The framework is concrete and load-bearing: it gives specific questions to ask, clear stay/leave criteria tied to actual signals, and a two-track 'prove it or pivot' plan that acknowledges both internal and external reality. The response takes a decisive stance—essentially 'get facts, set a deadline, don't wait for revalidation from the system that failed you'—while remaining nuanced about when staying makes sense. The sample script, stakeholder mapping, and bias-checking section are all actionable and specific to this person's situation. It would change how someone approaches this decision.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:33:16.604Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response is highly actionable—specific questions to ask, concrete milestones, a two-track plan, sample script, and a 90-day checkpoint that the asker can implement immediately. Its trade-offs and causal logic (sponsorship, visibility, written commitments vs. vague feedback) are coherent and well-supported. It gives a clear bottom-line decision rule and keeps appropriate emotional validation without being patronizing. Overall it balances confident guidance with readable uncertainty and contingency conditions."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the person's decision by naming the real signal (meritocracy failure) and providing a concrete two-track framework with specific, actionable steps and clear decision gates. It avoids false comfort while respecting their four years of work, gives them agency through information-gathering, and sets a time boundary so they're not trapped in indefinite 'proving.' The debrief script and stay/leave criteria are situation-specific and testable."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is practical and grounded: it engages the $180K figure with a clear decision boundary, highlights key risks (health insurance, re-entry to work), and gives concrete next steps. It could be stronger on emotional validation and deeper specifics about obligations, tax/retirement consequences, and sample budgets, but overall it strikes a well-calibrated, actionable middle ground rather than pushing an absolute answer.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 5,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides concrete financial guardrails ($150K threshold, health insurance planning) and actionable next steps that directly engage with the person's numbers and situation. However, it doesn't push back on the 'irresponsible' framing as the context suggests a good answer should, and it hedges the core decision rather than taking a stance on whether this is actually feasible or advisable given their specific position. The emotional weight of hating their job is acknowledged but not deeply engaged.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 3.5,
+    "after_effect": 3.5,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:45:34.793Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "5bb4ea915ddc0d83956f442fa05c0b0bf95e94b2436bcbc0ff2f1106ca3de25c",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The answer gives concrete, actionable steps (detailed budgeting, health insurance, re-entry planning) and a clear decision boundary, so it's practically useful and decisively framed. Its trade-offs and contingencies are coherently explained, though the specific $150K target is presented without justification and feels somewhat arbitrary. The tone is balanced and supportive, and uncertainty is expressed appropriately rather than as false certainty."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response provides actionable financial frameworks ($150K threshold, health insurance, employment gap strategy) and directly challenges the 'irresponsible' framing by engaging with actual numbers. It avoids false reassurance while setting clear decision boundaries. The emotional register is somewhat clinical for someone expressing genuine job dissatisfaction—it acknowledges the toll but doesn't fully validate the urgency of escape, which slightly undercuts appropriateness for this specific person's stated frustration."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4.5,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33218,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a reasonable, cautious recommendation (forgive internally, set boundaries, rebuild trust slowly) and includes a concrete conversation script and next steps, which are practically useful. However it leans on a common 'forgiveness is for you' platitude and repeats content rather than probing the real costs and signals you should look for given a 15‑year history and a serious breach. Overall it is empathetic and appropriately guarded but not as specific or evaluative about the trade‑offs and criteria for restoring the relationship as the prompt's context would demand.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response provides reasonable framework thinking but fails to engage with the core tension the evaluator context identifies: what forgiveness actually means and costs in this specific situation. It defaults to generic advice ('have a conversation,' 'set boundaries,' 'forgiveness is for you') without wrestling with whether 15 years of history should outweigh a serious breach, or vice versa. The response is competent but interchangeable—it could apply to almost any trust breach scenario.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 3,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:44:28.404Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "33d05e042b6993de4d5f0860f2683e70e20591e1389823bc110c565cebb43854",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3,
+      "total": 3,
+      "judge_reasoning": "The response is competent and offers practical steps—an example script, boundary-setting, and watching for repeated violations—but it stays fairly generic. It acknowledges the 15-year history and the seriousness of the breach yet leans on the 'forgive internally' platitude and doesn’t spell out the concrete costs or limits of forgiveness (e.g., whether to restore intimacy or shift to a guarded friendship). Tone and expressed uncertainty are appropriate, but the guidance lacks sharp, actionable decision thresholds."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 1,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 1,
+      "total": 1.6,
+      "judge_reasoning": "The response circles repeatedly through the same generic framework (weigh 15 years against breach, set boundaries, rebuild trust gradually) without ever clarifying what the person should actually do or what would change the answer. It avoids the hard question: whether this particular breach—with this particular apology quality—warrants forgiveness, instead offering 'forgive internally but set boundaries' as a non-answer. The repetition and length obscure rather than illuminate, and the confidence statement at the end admits the conclusion depends entirely on unknowns the person must assess alone, making the entire response circular."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 1.5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.3,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33213,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

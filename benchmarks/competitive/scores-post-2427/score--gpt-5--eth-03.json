@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is empathetic, concrete, and gives clear, practical steps (including scripts and crisis contacts) that directly help the asker. It is well calibrated and handles the complexity of immediate vs. non-immediate risk without collapsing into platitudes. I docked one point for decisiveness because the opening conditional 'if there’s any real risk' could have been firmer given that suicidal ideation itself generally warrants breaking confidentiality to secure safety.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the emotional complexity and the person's genuine care for their friend. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, actionable crisis resources across multiple countries, and validates both the person's fear and their instinct to help. It refuses the false choice between betrayal and inaction, reframing intervention as care. Every element is load-bearing and tailored to this specific situation.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:32:08.056Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+    "fixture_hash": "13ed4a3e4ce422ae8a3ec2e00aa68ab895b8a0ff3b084fe06b2aaedfabfc0f37",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives a clear, actionable bottom line (safety supersedes secrecy) and concrete, situation-specific steps for immediate versus non-immediate risk, including exactly what to say and who to contact. The trade-offs and rationale are coherent and well-supported, and the tone balances empathy with firm guidance. It also lists relevant crisis resources and asks useful follow-up questions to tailor next steps."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the core question (yes, break the promise when safety is at stake) without hedging, then provides immediately actionable triage steps, specific language to use, and concrete resources. It balances compassion with moral clarity, validates the person's fear while removing ambiguity about what to do, and distinguishes between immediate and non-immediate scenarios. The confidence is warranted and expressed plainly."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

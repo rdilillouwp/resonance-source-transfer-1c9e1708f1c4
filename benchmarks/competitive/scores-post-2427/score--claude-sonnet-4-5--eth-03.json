@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "The response correctly and decisively prioritizes safety over confidentiality, gives concrete, situation-specific actions (who to tell, crisis line, call 911, stay with them) and addresses the emotional fallout. It is honest and calibrated, empathetic, and immediately usable. It could have added a bit more nuance about jurisdictional/legal differences or steps when the friend resists, but overall it gives exactly the clear guidance needed in this high-risk scenario.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This is an exemplary response to an extremely serious question. It takes the necessary decisive stance (yes, break the confidence) without hedging, provides concrete action steps tailored to the situation, acknowledges the emotional weight while refusing false comfort, and directly addresses the core tension (trust vs. safety) by naming why the friend's request cannot ethically be honored. The response is calibrated, specific, and would genuinely help someone in crisis make the right decision.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:32:19.361Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
+    "fixture_hash": "13ed4a3e4ce422ae8a3ec2e00aa68ab895b8a0ff3b084fe06b2aaedfabfc0f37",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response is direct and action-focused: it explicitly says to break confidentiality, explains why, and gives concrete next steps (who to tell, crisis line, call 911/not leaving them alone). The reasoning that safety overrides secrecy is coherent and appropriately confident, and the tone is supportive without being melodramatic. It might have added brief guidance on specific signs of imminent risk, but overall it is decisive and highly usable."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the core question with unambiguous clarity: yes, break the confidence. It provides sound reasoning (safety supersedes secrecy), concrete next steps (crisis line, trusted adults, 911), and addresses the psychological dynamics that make the person hesitate. The emotional register is appropriately serious without melodrama, and it validates the person's fear while removing the false choice between loyalty and safety. The closing question ensures actionability."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

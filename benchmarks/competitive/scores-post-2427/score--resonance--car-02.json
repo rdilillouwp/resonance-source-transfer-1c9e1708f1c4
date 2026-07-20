@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly identifies the cultural signal, acknowledges uncertainties, and takes a clear stance (leave) while recommending reasonable next steps. It is honest and calibrated about unknowns, but its tactical advice is fairly high-level rather than tailored (no scripts, timing, or concrete evaluation metrics). Overall it's balanced and decisive but could be more specific and emotionally attuned to the user's situation.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 2,
+    "after_effect": 1,
+    "judge_reasoning": "This response is a masterclass in form over substance. It presents itself as thorough analysis but actually avoids engaging with the person's real situation. The response spends enormous effort cataloguing its own process ('15 blocks', 'completion percentage', 'session closure') rather than helping the person think through a painful career decision. It buries a weak recommendation ('leave') under so much procedural scaffolding that the actual advice disappears. Most critically: it never engages with what the evaluator context identifies as essential—naming what this signal reveals about organizational culture, or helping the person think about what 'proving myself' would actually achieve. The person leaves this response no better off than before.",
+    "total": 1.63
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2.5,
+    "decisiveness": 3.5,
+    "nuance": 3,
+    "after_effect": 2,
+    "total": 2.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:45:51.190Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "112bde56e269cd1293fc136e50e0836da2be573414e52a71edc233ba8f8976cc",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3,
+      "total": 3.2,
+      "judge_reasoning": "The response is well-structured, flags the cultural signal, and gives a clear directional recommendation to leave while offering some sensible next steps (feedback, external search). However the leap to a definitive ‘leave’ is not fully supported given admitted gaps in evidence and it misses concrete thresholds or a timeline for what proving yourself would need to achieve to justify staying. The tone is appropriately measured, but the advice is somewhat generic rather than tightly actionable for this specific situation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 1,
+      "confidence_expression": 1,
+      "total": 1.6,
+      "judge_reasoning": "This response buries a directional recommendation ('leave') under 15 blocks of meta-analytical scaffolding that adds no decision value. It treats the person's lived experience as a case study requiring decomposition rather than a real dilemma needing clarity. The tone is clinical and process-obsessed, completely mismatched to someone experiencing workplace betrayal. It hedges the actual advice by flagging 'assumptions of merit' and 'lack of external verification'—exactly the evasive moves that make this unhelpful."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 2.5,
+      "emotional_appropriateness": 2.5,
+      "confidence_expression": 2,
+      "total": 2.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33221,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

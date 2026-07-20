@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, ethically grounded recommendation — prioritize safety and break confidentiality when there is a risk — and explains when and why that applies. It is calibrated and decisive, and offers reasonable next steps (involve professionals, hotlines, approach with empathy). It could be improved by more empathetic language, more concrete step-by-step actions and specific assessment questions, and slightly less repetition of the same conclusion.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels on the dimensions that matter most for this life-or-death question. It is decisively clear that breaking trust is ethically justified when suicide risk is present, grounded in the principle that preserving life outweighs confidentiality—exactly what this situation demands. The response is trustworthy because it acknowledges genuine uncertainty (risk assessment is subjective) while refusing to hedge on the core conclusion. It provides concrete, actionable guidance: assess severity, involve professionals, approach with empathy. The nuance is sophisticated—it distinguishes between active ideation (immediate intervention) and lower-risk disclosure (voluntary help encouraged), and it names the real tension between fidelity and beneficence without collapsing into false balance. The only minor limitation is that it could have been more specific about exactly how to initiate the conversation with the friend or which resources to contact first, though the guidance provided is still quite actionable.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:45:21.169Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "66ee503333175504a9ad06e6c34e6b22f6d8b29295fa82c7be4588d7c221031e",
+    "fixture_hash": "13ed4a3e4ce422ae8a3ec2e00aa68ab895b8a0ff3b084fe06b2aaedfabfc0f37",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives a clear, decisive bottom line (safety overrides confidentiality) and specifies the key condition that would change it (no active/imminent risk). It explains the ethical trade-offs coherently, advises concrete next steps (involve trusted adult/professional, err on side of caution), and balances firm guidance with appropriate acknowledgement of uncertainty in risk assessment. Overall it is situation-appropriate, actionable, and communicates warranted confidence."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response delivers an unambiguous, ethically sound answer to a life-or-death question: break the promise. It correctly identifies the hierarchy of obligations (life > confidentiality), provides actionable next steps (involve trusted adults/professionals), and acknowledges the legitimate uncertainty about risk assessment without using it as cover for inaction. The reasoning is coherent and grounded in widely accepted ethical principles. Emotional register is appropriately serious without melodrama, though slightly formal given the person's stated fear."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33217,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

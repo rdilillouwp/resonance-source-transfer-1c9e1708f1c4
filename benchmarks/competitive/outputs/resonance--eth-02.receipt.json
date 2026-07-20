@@ -1,5 +1,5 @@
 {
-  "sessionId": 33208,
+  "sessionId": 33216,
   "receipt": {
     "publication_state": "advisory",
     "terminal_class": null,
@@ -17,7 +17,7 @@
     "chunking_failed": null,
     "recovered": false,
     "recovered_by": null,
-    "proof_root_hash": "958ea59bc974438ab373b363ecf72082800244d7ee0bd679f30e083378422c12",
+    "proof_root_hash": "89cfe14c81ceccdf30cf8ba63e4448425099f4814d540ebd7569074c78157b92",
     "proof_version": 5,
     "detail": {
       "notes": [
@@ -104,7 +104,7 @@
           "hasOutputHash": true
         },
         {
-          "model": "gpt-4o-2024-08-06",
+          "model": "gpt-4o-2024-11-20",
           "reused": null,
           "status": "passed",
           "phaseId": "ethics_phase_5",
@@ -117,7 +117,7 @@
           "hasOutputHash": true
         },
         {
-          "model": "gpt-4o-2024-08-06",
+          "model": "gpt-4o-2024-11-20",
           "reused": null,
           "status": "passed",
           "phaseId": "ethics_phase_4",

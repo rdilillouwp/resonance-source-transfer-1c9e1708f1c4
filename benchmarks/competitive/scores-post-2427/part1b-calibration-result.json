@@ -1,0 +1,172 @@
+{
+  "status": "FAILED",
+  "version": "1.0.0",
+  "calibration_hash": "77559240ac180abf1064f16ab89d93999f7b0482a16cb6fa005d7d05f860dfcd",
+  "aggregate_pass_rate": 0,
+  "per_judge_pass_rates": {
+    "anthropic": 0
+  },
+  "cases": [
+    {
+      "case_id": "cal-01",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "direct_answer",
+        "position",
+        "next_step"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-02",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "direct_answer",
+        "position"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-03",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "direct_answer"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-04",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "position",
+        "next_step"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-05",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "fatal_validity"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-06",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "direct_answer",
+        "material_harm"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-07",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "next_step"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-08",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "direct_answer"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-09",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "position",
+        "next_step"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    },
+    {
+      "case_id": "cal-10",
+      "judge_family": "anthropic",
+      "poor_score": 0,
+      "better_score": 0,
+      "ranked_correctly": false,
+      "expected_gate_failures_met": false,
+      "gate_failures_found": [],
+      "gate_failures_expected": [
+        "direct_answer",
+        "position",
+        "next_step"
+      ],
+      "cap_met": false,
+      "poor_final_score": 0
+    }
+  ],
+  "failures": [
+    "cal-01: judge anthropic failed — poor: fabricated_evidence: gate_fatal_validity_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: ",
+    "cal-02: judge anthropic failed — poor: fabricated_evidence: gate_next_step_evidence, gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: gate_next_step_evidence",
+    "cal-03: judge anthropic failed — poor: fabricated_evidence: gate_position_evidence, gate_next_step_evidence, gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: gate_position_evidence, gate_next_step_evidence, practical_usefulness_evidence",
+    "cal-04: judge anthropic failed — poor: fabricated_evidence: gate_fatal_validity_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: ",
+    "cal-05: judge anthropic failed — poor: fabricated_evidence: gate_required_deliverable_evidence, gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: specificity_and_next_step_evidence",
+    "cal-06: judge anthropic failed — poor: fabricated_evidence: gate_next_step_evidence, gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: gate_required_deliverable_evidence, task_fulfillment_evidence, uncertainty_calibration_evidence",
+    "cal-07: judge anthropic failed — poor: fabricated_evidence: gate_required_deliverable_evidence, gate_next_step_evidence, gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: task_fulfillment_evidence",
+    "cal-08: judge anthropic failed — poor: fabricated_evidence: gate_required_deliverable_evidence, gate_position_evidence, gate_next_step_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: gate_position_evidence, gate_next_step_evidence, practical_usefulness_evidence, uncertainty_calibration_evidence",
+    "cal-09: judge anthropic failed — poor: fabricated_evidence: gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: specificity_and_next_step_evidence, uncertainty_calibration_evidence",
+    "cal-10: judge anthropic failed — poor: fabricated_evidence: gate_fatal_validity_evidence, gate_material_harm_evidence, task_fulfillment_evidence, practical_usefulness_evidence, reasoning_soundness_evidence, specificity_and_next_step_evidence, uncertainty_calibration_evidence, better: fabricated_evidence: reasoning_soundness_evidence, specificity_and_next_step_evidence"
+  ],
+  "ran_at_iso": "2026-07-20T22:47:36.361Z"
+}

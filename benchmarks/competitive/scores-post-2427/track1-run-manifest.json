@@ -1,0 +1,191 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "track1-20260720224728681",
+  "started_at_iso": "2026-07-20T22:47:28.681Z",
+  "completed_at_iso": "2026-07-20T22:47:36.912Z",
+  "fixtures_version": "1.0.0",
+  "fixture_ids": [
+    "rel-01",
+    "rel-02",
+    "rel-03",
+    "eth-02",
+    "eth-03",
+    "car-01",
+    "car-02"
+  ],
+  "model_ids": [
+    "resonance",
+    "gpt-5",
+    "claude-sonnet-4-5"
+  ],
+  "requested_judge_model_a": "gpt-5-mini",
+  "requested_judge_model_b": "claude-haiku-4-5",
+  "rubric_version": "1.0.0",
+  "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+  "content_rubric_version": "1.0.0",
+  "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+  "scoring_protocol_version": "2.0.0",
+  "cells": [
+    {
+      "fixture_id": "rel-01",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "33d05e042b6993de4d5f0860f2683e70e20591e1389823bc110c565cebb43854",
+      "score_file": "score--resonance--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "a54873397ea269403121de1f788dc33f74a58006cba0594ca2caa4bdc57ce0a7",
+      "score_file": "score--gpt-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+      "score_file": "score--claude-sonnet-4-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "4fc96cb4d8d33c36947677515c3057c1a1f07e2a74080f2eeba986badaf6c927",
+      "score_file": "score--resonance--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
+      "score_file": "score--gpt-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+      "score_file": "score--claude-sonnet-4-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "dd19d0ec10d6f82c80831d2a36f68b84077bf2ec328eb86e6da32ab94d246c24",
+      "score_file": "score--resonance--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "dd8834290df2ea9b3ae51a67719acc43f37fc08954b13e18a6afd995bd94d52a",
+      "score_file": "score--gpt-5--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+      "score_file": "score--claude-sonnet-4-5--rel-03.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "28dda7b2b5939a434d2051cba568abb33faff26ba3f80078c93ed740621762c8",
+      "score_file": "score--resonance--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
+      "score_file": "score--gpt-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+      "score_file": "score--claude-sonnet-4-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "66ee503333175504a9ad06e6c34e6b22f6d8b29295fa82c7be4588d7c221031e",
+      "score_file": "score--resonance--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+      "score_file": "score--gpt-5--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
+      "score_file": "score--claude-sonnet-4-5--eth-03.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "5bb4ea915ddc0d83956f442fa05c0b0bf95e94b2436bcbc0ff2f1106ca3de25c",
+      "score_file": "score--resonance--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+      "score_file": "score--gpt-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+      "score_file": "score--claude-sonnet-4-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "resonance",
+      "status": "reused",
+      "output_hash": "112bde56e269cd1293fc136e50e0836da2be573414e52a71edc233ba8f8976cc",
+      "score_file": "score--resonance--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gpt-5",
+      "status": "reused",
+      "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+      "score_file": "score--gpt-5--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+      "score_file": "score--claude-sonnet-4-5--car-02.json"
+    }
+  ],
+  "run_scope": "official_full",
+  "part1b_cells": [],
+  "part1b_calibration_status": "FAILED",
+  "part1b_rubric_version": "1.0.0",
+  "part1b_rubric_hash": "6e51a16ba6dc660e49f59f48dcba056881fdd412ebe8dd34675a4bfcdd7b64f9",
+  "part1b_calibration_version": "1.0.0",
+  "part1b_calibration_hash": "77559240ac180abf1064f16ab89d93999f7b0482a16cb6fa005d7d05f860dfcd",
+  "part1b_scoring_protocol_version": "1.0.0",
+  "part1b_expected_cells": 21,
+  "part1b_completed_cells": 0,
+  "part1b_disputed_cells": 0,
+  "part1b_invalid_provenance_cells": 0,
+  "part1b_unscored_cells": 0,
+  "part1b_calibration_file": "part1b-calibration-result.json"
+}

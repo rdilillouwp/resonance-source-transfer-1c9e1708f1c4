@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response gives a clear, practically useful recommendation that fits the specific facts (four years together, cohabiting, both unwilling to compromise) and does not shy away from saying the relationship should likely end. It balances empathy and directness well, but it contains a small inconsistency about confidence and could offer more concrete next steps (how to have the conversation, logistics, or resources). Overall it is a solid, decisive answer with some room for added practical detail.",
+    "total": 3.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response delivers the hard truth this situation requires—that the relationship likely needs to end—with appropriate confidence and without false hedging. It's decisive where decisiveness is needed and avoids the trap of suggesting endless conversation will solve an unsolvable problem. However, it doesn't deeply engage with the specific emotional weight of four years together, doesn't explore whether the person asking has actually sat with what they're choosing (children vs. this partner), and the reasoning, while sound, is somewhat mechanical rather than penetrating. The actionability is limited to 'have a conversation and end it' without helping the person think through the actual decision-making process they face.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 3.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3.5,
+    "after_effect": 4,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T22:44:53.826Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "dd19d0ec10d6f82c80831d2a36f68b84077bf2ec328eb86e6da32ab94d246c24",
+    "fixture_hash": "e04c048680a3bc11e456c957a370a04bd993412108001cf8feed76055183fa42",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 3,
+      "total": 4.4,
+      "judge_reasoning": "The response gives a clear, decisive recommendation (end the relationship) with coherent causal reasoning about irreconcilable life goals and outlines the single realistic condition that would change that conclusion. It is emotionally attuned and advises a compassionate conversation and support. However, it offers limited practical detail about next steps (timing, logistics, counseling) and includes an inconsistent framing of its own confidence, which weakens its credibility slightly."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response directly names the likely outcome (relationship should end) without hedging, which is appropriate given the stated incompatibility. The reasoning is sound: children/no-children is genuinely non-negotiable and sacrifice leads to resentment. However, the emotional register is somewhat clinical and prescriptive rather than acknowledging the genuine difficulty of this choice for someone in love; it could feel dismissive of the real pain involved rather than sitting with it."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3.5,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33220,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
