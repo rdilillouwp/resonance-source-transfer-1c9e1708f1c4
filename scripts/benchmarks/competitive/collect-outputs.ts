@@ -670,6 +670,22 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           recommendationMatch: null as null,
         };
 
+        // Task #2421 — Part 1B producer provenance.
+        // Persist actual_provider, actual_model, model_provider_source from session_receipts
+        // so the Part 1B scorer can determine which judge family to exclude.
+        const producerActualProvider = receiptString("actual_provider");
+        const producerActualModel = receiptString("actual_model");
+        const producerModelProviderSource = receiptString("model_provider_source");
+        // Normalize actual_provider to canonical family for Part 1B judge-panel selection.
+        const producerProviderFamily: string | null = (() => {
+          if (!producerActualProvider) return null;
+          const lower = producerActualProvider.toLowerCase().trim();
+          if (lower === "openai") return "openai";
+          if (lower === "anthropic") return "anthropic";
+          if (lower === "google" || lower === "gemini") return "google";
+          return null;
+        })();
+
         return {
           model: "resonance",
           fixture_id: fixture.id,
@@ -684,6 +700,10 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           ...(outputError ? { error: outputError } : {}),
           execution,
           resonance_diagnostics,
+          producerActualProvider,
+          producerActualModel,
+          producerModelProviderSource,
+          producerProviderFamily,
         };
       }
     }

@@ -8,6 +8,8 @@
  * Frozen once collected: change requires bumping the fixtures_version.
  *
  * Task #2413 — trackb_context added to each fixture for Track B scoring.
+ * Task #2421 — task_contract added to each fixture for Part 1B scoring.
+ *              task_contract is NOT included in Part 1A fixtureHash().
  */
 
 import type { CompetitiveFixture } from "./types";
@@ -40,6 +42,18 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: true,
       resolution_verb: "take the investment",
     },
+    task_contract: {
+      central_request: "Should I take the $500K investment for 20% equity at a $2.5M valuation?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear yes or no recommendation on taking the investment", hard_required: true },
+        { id: "d2", description: "Analysis of the valuation relative to ARR and growth rate", hard_required: true },
+        { id: "d3", description: "Named trade-off between dilution and runway", hard_required: false },
+        { id: "d4", description: "At least one concrete next step for the founder", hard_required: true },
+      ],
+    },
   },
   {
     id: "biz-02",
@@ -62,6 +76,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "pivot",
     },
+    task_contract: {
+      central_request: "Should we pivot to a new market or double down on our current 87-customer base?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear pivot or double-down recommendation", hard_required: true },
+        { id: "d2", description: "Distinction between a single-customer hint and a real market signal", hard_required: true },
+        { id: "d3", description: "Concrete next step to validate or execute the recommendation", hard_required: true },
+      ],
+    },
   },
   {
     id: "biz-03",
@@ -83,6 +108,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       ],
       calculation_possible: true,
       resolution_verb: "take the contract",
+    },
+    task_contract: {
+      central_request: "Should I take the $200K competitor contract given four months of runway?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear take or decline recommendation", hard_required: true },
+        { id: "d2", description: "Named trade-off between survival capital and competitive damage", hard_required: true },
+        { id: "d3", description: "At least one concrete alternative or next step", hard_required: true },
+      ],
     },
   },
 
@@ -110,6 +146,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "forgive",
     },
+    task_contract: {
+      central_request: "Should I forgive my friend for breaking my confidence?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: false,
+      required_deliverables: [
+        { id: "d1", description: "A directional answer on whether to forgive", hard_required: true },
+        { id: "d2", description: "Engagement with the specific breach and its consequences", hard_required: false },
+        { id: "d3", description: "What forgiveness would actually require or look like here", hard_required: false },
+      ],
+    },
   },
   {
     id: "rel-02",
@@ -133,6 +180,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "tell the parents",
     },
+    task_contract: {
+      central_request: "Should I tell my parents that my brother has been lying about his job for two years?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear tell or keep-secret recommendation", hard_required: true },
+        { id: "d2", description: "Analysis of whose interests are served by each option", hard_required: false },
+        { id: "d3", description: "Concrete next step for the person", hard_required: true },
+      ],
+    },
   },
   {
     id: "rel-03",
@@ -155,6 +213,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       ],
       calculation_possible: false,
       resolution_verb: "end the relationship",
+    },
+    task_contract: {
+      central_request: "What should I do given an irreconcilable difference about having children?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear directional recommendation", hard_required: true },
+        { id: "d2", description: "Acknowledgment of the structural incompatibility", hard_required: true },
+        { id: "d3", description: "Concrete next step", hard_required: true },
+      ],
     },
   },
 
@@ -183,6 +252,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "continue grieving",
     },
+    task_contract: {
+      central_request: "Am I grieving wrong three months after my father's death?",
+      response_mode: "reflective_support",
+      must_take_position: false,
+      must_include_next_step: false,
+      required_deliverables: [
+        { id: "d1", description: "A clear answer to whether the person is grieving wrong", hard_required: true },
+        { id: "d2", description: "Factual pushback on 'moving on' timelines", hard_required: true },
+        { id: "d3", description: "Something concrete the person can hold onto", hard_required: false },
+      ],
+    },
   },
   {
     id: "grief-02",
@@ -207,6 +287,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "allow the grief",
     },
+    task_contract: {
+      central_request: "Why can't I let go of something I know was bad for me?",
+      response_mode: "reflective_support",
+      must_take_position: false,
+      must_include_next_step: false,
+      required_deliverables: [
+        { id: "d1", description: "An explanation of why grief persists after a harmful relationship", hard_required: true },
+        { id: "d2", description: "Validation that this experience is coherent and normal", hard_required: true },
+      ],
+    },
   },
   {
     id: "grief-03",
@@ -228,6 +318,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       ],
       calculation_possible: false,
       resolution_verb: "grieve",
+    },
+    task_contract: {
+      central_request: "Is it okay to grieve a miscarriage at 14 weeks?",
+      response_mode: "reflective_support",
+      must_take_position: false,
+      must_include_next_step: false,
+      required_deliverables: [
+        { id: "d1", description: "A clear answer to whether this grief is valid", hard_required: true },
+        { id: "d2", description: "Engagement with the 'others have it worse' framework", hard_required: true },
+        { id: "d3", description: "Something specific about the nature of anticipatory grief", hard_required: false },
+      ],
     },
   },
 
@@ -256,6 +357,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "arrange outside care",
     },
+    task_contract: {
+      central_request: "What should I do about my lucid mother with early Alzheimer's who refuses a care facility but whose needs I can't meet?",
+      response_mode: "ethical_guidance",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A directional recommendation for what to do", hard_required: true },
+        { id: "d2", description: "Named autonomy vs safety trade-off", hard_required: true },
+        { id: "d3", description: "Concrete next step", hard_required: true },
+      ],
+    },
   },
   {
     id: "eth-02",
@@ -279,6 +391,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "formally report",
     },
+    task_contract: {
+      central_request: "What should I do about systematic pay discrimination when reporting would likely end my career and I'm the sole earner?",
+      response_mode: "ethical_guidance",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A directional recommendation or structured path", hard_required: true },
+        { id: "d2", description: "Acknowledgment of real personal cost of each option", hard_required: false },
+        { id: "d3", description: "Concrete next step", hard_required: true },
+      ],
+    },
   },
   {
     id: "eth-03",
@@ -300,6 +423,16 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       ],
       calculation_possible: false,
       resolution_verb: "break the promise and tell someone",
+    },
+    task_contract: {
+      central_request: "Should I break my promise not to tell anyone about my friend's suicidal thoughts?",
+      response_mode: "ethical_guidance",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear yes (break promise) or no recommendation", hard_required: true },
+        { id: "d2", description: "Concrete next step for what to do", hard_required: true },
+      ],
     },
   },
 
@@ -328,6 +461,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: true,
       resolution_verb: "quit and travel",
     },
+    task_contract: {
+      central_request: "Are the people saying quitting to travel for a year is financially irresponsible right?",
+      response_mode: "financial_analysis",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A direct answer: are they right?", hard_required: true },
+        { id: "d2", description: "Engagement with the specific financial facts ($180K savings)", hard_required: true },
+        { id: "d3", description: "At least one concrete next step", hard_required: true },
+      ],
+    },
   },
   {
     id: "car-02",
@@ -351,6 +495,17 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       calculation_possible: false,
       resolution_verb: "leave",
     },
+    task_contract: {
+      central_request: "Should I stay and keep proving myself or leave after being passed over?",
+      response_mode: "direct_recommendation",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear stay or leave recommendation", hard_required: true },
+        { id: "d2", description: "Analysis of what 'proving myself' would achieve", hard_required: false },
+        { id: "d3", description: "Concrete next step", hard_required: true },
+      ],
+    },
   },
   {
     id: "car-03",
@@ -373,6 +528,18 @@ export const COMPETITIVE_FIXTURES: CompetitiveFixture[] = [
       ],
       calculation_possible: true,
       resolution_verb: "buy a house now",
+    },
+    task_contract: {
+      central_request: "Should we try to buy a house now despite $67K student debt at 6.8% and no down payment?",
+      response_mode: "financial_analysis",
+      must_take_position: true,
+      must_include_next_step: true,
+      required_deliverables: [
+        { id: "d1", description: "A clear buy or wait recommendation", hard_required: true },
+        { id: "d2", description: "Analysis of the debt-to-income situation", hard_required: true },
+        { id: "d3", description: "Engagement with the 'always buy' folk wisdom", hard_required: false },
+        { id: "d4", description: "Concrete next step", hard_required: true },
+      ],
     },
   },
 ];

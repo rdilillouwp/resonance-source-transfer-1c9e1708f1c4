@@ -4,6 +4,7 @@ import { createHash } from "crypto";
 import type {
   CompetitiveFixture,
   ExecutionEligibility,
+  FixtureTaskContract,
   ModelId,
   ModelOutput,
 } from "./types";
@@ -70,6 +71,26 @@ export function contentRubricHash(): string {
     dimensions: CONTENT_QUALITY_DIMENSIONS,
     judge_system_prompt: buildContentQualitySystemPrompt(),
   }));
+}
+
+/**
+ * Compute a stable hash of a FixtureTaskContract for Part 1B cache-reuse checks.
+ * Excludes the `contract_hash` field from the hashed object.
+ */
+export function contractHash(contract: FixtureTaskContract): string {
+  const { contract_hash: _excluded, ...rest } = contract;
+  return sha256(stableJson(rest));
+}
+
+/**
+ * Compute the Part 1B rubric hash (re-exported from rubric-part1b.ts for
+ * convenience so callers only need to import from provenance).
+ */
+export function part1bRubricHashFn(): string {
+  // Import lazily to avoid circular deps; rubric-part1b.ts has no dep on provenance.ts.
+  // This wrapper exists so provenance.ts is the one-stop import for all hash functions.
+  const { PART1B_RUBRIC_HASH } = require("./rubric-part1b") as typeof import("./rubric-part1b");
+  return PART1B_RUBRIC_HASH;
 }
 
 export function panelHash(args: {

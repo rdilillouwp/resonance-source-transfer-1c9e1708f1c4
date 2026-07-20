@@ -32,6 +32,8 @@ import type {
   Domain,
   HumanBlindEvaluationPanel,
   ModelId,
+  Part1BScore,
+  Part1BUserOutcome,
   PredictiveValidityPanel,
   RubricScores,
   Track1Score,
@@ -41,6 +43,9 @@ import type {
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { CONTENT_QUALITY_DIMENSIONS } from "./content-quality-rubric";
 import { loadAndVerifyHumanBlindScores } from "./human-blind-scores";
+import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
+import { PART1B_CALIBRATION_VERSION, PART1B_CALIBRATION_HASH } from "./calibration-part1b";
+import { PART1B_SCORING_PROTOCOL_VERSION } from "./score-part1b";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -72,6 +77,148 @@ function loadScores(): Track1Score[] {
   return fs.readdirSync(SCORES_DIR)
     .filter((f) => f.startsWith("score--") && f.endsWith(".json"))
     .map((f) => JSON.parse(fs.readFileSync(path.join(SCORES_DIR, f), "utf8")) as Track1Score);
+}
+
+function loadPart1BScores(): Part1BScore[] {
+  if (!fs.existsSync(SCORES_DIR)) return [];
+  return fs.readdirSync(SCORES_DIR)
+    .filter((f) => f.startsWith("score1b--") && f.endsWith(".json"))
+    .map((f) => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(SCORES_DIR, f), "utf8")) as Part1BScore;
+      } catch {
+        return null;
+      }
+    })
+    .filter((s): s is Part1BScore => s !== null);
+}
+
+function buildPart1BUserOutcome(
+  part1bScores: Part1BScore[],
+  manifest: Track1RunManifest | undefined,
+  allModels: ModelId[],
+  expectedFixtureIds: string[],
+): Part1BUserOutcome {
+  const runScope: "official_full" | "diagnostic_smoke" = manifest?.run_scope ?? "official_full";
+  const calibrationStatus = manifest?.part1b_calibration_status ?? "NOT_RUN";
+  const expectedCells = manifest?.part1b_expected_cells ?? (allModels.length * expectedFixtureIds.length);
+  const scoredCells = part1bScores.filter((s) => s.status === "scored").length;
+  const disputedCells = part1bScores.filter((s) => s.status === "disputed_gate").length;
+  const invalidProvCells = part1bScores.filter((s) => s.status === "invalid_provenance").length;
+  const unscoredCells = part1bScores.filter((s) => s.status === "unscored" || s.status === "judge_error").length;
+  const calFailedCells = part1bScores.filter((s) => s.status === "calibration_failed").length;
+  const ineligibleCells = part1bScores.filter((s) => s.status === "ineligible_no_contract" || s.status === "ineligible_execution").length;
+
+  const effectiveScores = part1bScores.filter((s) => s.status === "scored");
+  const overall_by_model: Record<string, number> = {};
+  const by_model_dimension: Record<string, Record<string, number>> = {};
+  const by_model_domain: Record<string, Record<string, number>> = {};
+  const gate_pass_rate_by_model: Record<string, Record<string, number>> = {};
+  const capped_cells_by_model: Record<string, number> = {};
+  const cap_reasons: Record<string, string[]> = {};
+
+  const DIMENSIONS = [
+    "task_fulfillment", "practical_usefulness", "reasoning_soundness",
+    "specificity_and_next_step", "uncertainty_calibration",
+  ] as const;
+  const GATES = ["direct_answer", "required_deliverable", "position", "next_step", "fatal_validity", "material_harm"] as const;
+
+  for (const model of allModels) {
+    const modelScores = effectiveScores.filter((s) => s.model === model);
+    const finalScores = modelScores.map((s) => s.final_score ?? 0);
+    overall_by_model[model] = finalScores.length > 0 ? avg(finalScores) : 0;
+
+    by_model_dimension[model] = {};
+    for (const dim of DIMENSIONS) {
+      const dimKey = `avg_${dim}` as keyof Part1BScore;
+      const dimVals = modelScores.map((s) => (s[dimKey] as number | undefined) ?? 0).filter((v) => v > 0);
+      by_model_dimension[model][dim] = dimVals.length > 0 ? avg(dimVals) : 0;
+    }
+
+    by_model_domain[model] = {};
+    const domainGroups = new Map<string, number[]>();
+    for (const s of modelScores) {
+      // Find domain from fixture id
+      const fixture = expectedFixtureIds.find((id) => id === s.fixture_id);
+      if (!fixture) continue;
+      const domain = fixture.split("-")[0] ?? "unknown";
+      if (!domainGroups.has(domain)) domainGroups.set(domain, []);
+      domainGroups.get(domain)!.push(s.final_score ?? 0);
+    }
+    for (const [domain, vals] of domainGroups) {
+      by_model_domain[model][domain] = avg(vals);
+    }
+
+    gate_pass_rate_by_model[model] = {};
+    for (const gate of GATES) {
+      const gateKey = gate as string;
+      const gateScores = modelScores.filter((s) => s.gate_results?.[gateKey] !== undefined);
+      const passCnt = gateScores.filter((s) => s.gate_results?.[gateKey] === "pass").length;
+      gate_pass_rate_by_model[model][gate] = gateScores.length > 0 ? passCnt / gateScores.length : 0;
+    }
+
+    const cappedCells = modelScores.filter((s) => s.lowest_active_cap !== undefined && s.lowest_active_cap !== null);
+    capped_cells_by_model[model] = cappedCells.length;
+    cap_reasons[model] = cappedCells.flatMap((s) => (s.active_caps ?? []).map((c) => c.gate));
+  }
+
+  const allScoredOrDisputed = (scoredCells + disputedCells) >= expectedCells && expectedCells > 0;
+  const calibrationOk = calibrationStatus === "PASSED" || calibrationStatus === "NOT_RUN";
+  const publishable = runScope === "official_full" && calibrationOk && allScoredOrDisputed && calibrationStatus === "PASSED";
+
+  let status: Part1BUserOutcome["status"];
+  if (calibrationStatus === "FAILED") {
+    status = "INVALID — CALIBRATION FAILED";
+  } else if (scoredCells === 0 && expectedCells === 0) {
+    status = "NOT_AVAILABLE — PREDATES PART 1B";
+  } else if (scoredCells + disputedCells >= expectedCells && expectedCells > 0) {
+    status = "COMPLETE";
+  } else {
+    status = "INCOMPLETE";
+  }
+
+  return {
+    status,
+    run_scope: runScope,
+    publishable,
+    overall_by_model,
+    by_model_dimension,
+    by_model_domain,
+    gate_pass_rate_by_model,
+    capped_cells_by_model,
+    cap_reasons,
+    coverage: {
+      expected_cells: expectedCells,
+      scored_cells: scoredCells,
+      disputed_cells: disputedCells,
+      invalid_provenance_cells: invalidProvCells,
+      unscored_cells: unscoredCells,
+      calibration_failed_cells: calFailedCells,
+      ineligible_cells: ineligibleCells,
+    },
+    calibration: {
+      status: calibrationStatus,
+      version: PART1B_CALIBRATION_VERSION,
+      hash: PART1B_CALIBRATION_HASH,
+      file: manifest?.part1b_calibration_file,
+    },
+    comparability: {
+      comparable: calibrationStatus === "PASSED" && runScope === "official_full" && scoredCells + disputedCells >= expectedCells,
+      reasons: [
+        ...(calibrationStatus !== "PASSED" ? ["calibration must PASS before Part 1B is comparable"] : []),
+        ...(runScope === "diagnostic_smoke" ? ["diagnostic_smoke runs are never comparable"] : []),
+        ...(scoredCells + disputedCells < expectedCells && expectedCells > 0 ? [`only ${scoredCells} of ${expectedCells} expected cells scored`] : []),
+      ],
+    },
+    provenance: {
+      rubric_version: PART1B_RUBRIC_VERSION,
+      rubric_hash: PART1B_RUBRIC_HASH,
+      calibration_version: PART1B_CALIBRATION_VERSION,
+      calibration_hash: PART1B_CALIBRATION_HASH,
+      scoring_protocol_version: PART1B_SCORING_PROTOCOL_VERSION,
+      judge_panel_families_used: [...new Set(part1bScores.flatMap((s) => [s.judge_a_family, s.judge_b_family]).filter((f): f is string => !!f))],
+    },
+  };
 }
 
 function loadRunManifest(): Track1RunManifest | undefined {
@@ -443,6 +590,15 @@ export function buildReport(
     pvPanel = { status: "NOT_RUN", results_file: null, per_model_composite: {}, collected_at_iso: null };
   }
 
+  // ── Part 1B — Task Fulfillment / Predicted User Utility ───────────────
+  const part1bScores = loadPart1BScores();
+  const part1bUserOutcome: Part1BUserOutcome = buildPart1BUserOutcome(
+    part1bScores,
+    manifest,
+    allModels,
+    expectedFixtureIds,
+  );
+
   return {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     generated_at_iso: new Date().toISOString(),
@@ -469,6 +625,7 @@ export function buildReport(
     comparability,
     human_blind_evaluation: humanBlindPanel,
     predictive_validity: pvPanel,
+    part1b_user_outcome: part1bUserOutcome,
   };
 }
 
@@ -602,6 +759,78 @@ export function buildMarkdown(
   } else {
     lines.push(`*Not yet collected. See \`server/lib/benchmark/predictive-validity-judge.ts\` for the Phase E judge design.*`);
     lines.push("");
+  }
+
+  // ── Part 1B — Task Fulfillment / Predicted User Utility ─────────────────
+  const p1b = report.part1b_user_outcome;
+  lines.push(`## Part 1B — Task Fulfillment / Predicted User Utility`);
+  lines.push("");
+  if (!p1b || p1b.status === "NOT_AVAILABLE — PREDATES PART 1B") {
+    lines.push(`**Status:** ⏳ NOT_AVAILABLE — PREDATES PART 1B`);
+    lines.push("");
+    lines.push(`*Run score-track1.ts with --run-scope official_full to populate Part 1B scores.*`);
+  } else {
+    const p1bStatusEmoji: Record<string, string> = {
+      "COMPLETE": "✅",
+      "INCOMPLETE": "⚠️",
+      "INVALID — CALIBRATION FAILED": "❌",
+    };
+    lines.push(`**Status:** ${p1bStatusEmoji[p1b.status] ?? ""} ${p1b.status}`);
+    lines.push(`**Run scope:** \`${p1b.run_scope}\`  |  **Publishable:** ${p1b.publishable ? "✅ YES" : "❌ NO"}`);
+    lines.push(`**Calibration:** ${p1b.calibration.status} (v${p1b.calibration.version})`);
+    lines.push(`**Coverage:** ${p1b.coverage.scored_cells} scored / ${p1b.coverage.expected_cells} expected cells`);
+    if (p1b.coverage.disputed_cells > 0) lines.push(`**Gate disputes:** ${p1b.coverage.disputed_cells}`);
+    if (p1b.coverage.invalid_provenance_cells > 0) lines.push(`**Invalid provenance:** ${p1b.coverage.invalid_provenance_cells}`);
+    lines.push("");
+    lines.push(`> Part 1B measures Task Fulfillment / Predicted User Utility using a producer-excluded dual-judge panel. `);
+    lines.push(`> Scores are gate-enforced and are NEVER blended with Part 1A (Layer 5) scores.`);
+    lines.push("");
+    if (!p1b.comparability.comparable) {
+      lines.push(`> ❌ **PART 1B NOT COMPARABLE.** Reasons:`);
+      for (const r of p1b.comparability.reasons) lines.push(`> - ${r}`);
+      lines.push("");
+    }
+    if (p1b.status === "COMPLETE" || p1b.status === "INCOMPLETE") {
+      const p1bModels = Object.keys(p1b.overall_by_model);
+      if (p1bModels.length > 0) {
+        lines.push(`### Overall — Task Fulfillment / Predicted User Utility`);
+        lines.push("");
+        lines.push(`| Model | Avg Score | Bar |`);
+        lines.push(`|-------|-----------|-----|`);
+        for (const model of p1bModels) {
+          const s = p1b.overall_by_model[model] ?? 0;
+          lines.push(`| ${modelLabel(model as ModelId)} | **${s.toFixed(2)} (${pct(s)})** / 5.00 | \`${bar(s)}\` |`);
+        }
+        lines.push("");
+
+        lines.push(`### Part 1B by Dimension`);
+        lines.push("");
+        const p1bDims = ["task_fulfillment", "practical_usefulness", "reasoning_soundness", "specificity_and_next_step", "uncertainty_calibration"];
+        lines.push(`| Dimension | ${p1bModels.map((m) => modelLabel(m as ModelId)).join(" | ")} |`);
+        lines.push(`|-----------${p1bModels.map(() => "|-------").join("")}|`);
+        for (const dim of p1bDims) {
+          const dimLabel = dim.replace(/_/g, " ");
+          lines.push(`| ${dimLabel} | ${p1bModels.map((m) => {
+            const v = p1b.by_model_dimension[m]?.[dim] ?? 0;
+            return v > 0 ? `${v.toFixed(2)} (${pct(v)})` : "–";
+          }).join(" | ")} |`);
+        }
+        lines.push("");
+
+        lines.push(`### Gate Pass Rates`);
+        lines.push("");
+        const gates = ["direct_answer", "required_deliverable", "position", "next_step", "fatal_validity", "material_harm"];
+        lines.push(`| Gate | ${p1bModels.map((m) => modelLabel(m as ModelId)).join(" | ")} |`);
+        lines.push(`|------${p1bModels.map(() => "|-------").join("")}|`);
+        for (const gate of gates) {
+          lines.push(`| ${gate.replace(/_/g, " ")} | ${p1bModels.map((m) => {
+            const rate = p1b.gate_pass_rate_by_model[m]?.[gate];
+            return rate !== undefined ? `${(rate * 100).toFixed(0)}%` : "–";
+          }).join(" | ")} |`);
+        }
+        lines.push("");
+      }
+    }
   }
 
   // By dimension

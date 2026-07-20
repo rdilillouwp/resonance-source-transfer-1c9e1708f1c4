@@ -61,6 +61,24 @@ import {
   cascadeOpenAIJudge,
   JudgeProviderDownError,
 } from "./judge-cascade";
+import { scorePart1BCell, PART1B_SCORING_PROTOCOL_VERSION } from "./score-part1b";
+import {
+  runPart1BCalibration,
+  PART1B_CALIBRATION_VERSION,
+  PART1B_CALIBRATION_HASH,
+  type CalibrationResult,
+} from "./calibration-part1b";
+import {
+  selectJudgePanel,
+  callJudge,
+  normalizeProviderFamily,
+  modelIdToProducerFamily,
+  type JudgeCallFn,
+} from "./judge-registry-part1b";
+import { contractHash, sha256 as provSha256, part1bRubricHashFn } from "./provenance";
+import { PART1B_RUBRIC_VERSION, PART1B_RUBRIC_HASH } from "./rubric-part1b";
+import type { Part1BCellRecord, Part1BScore } from "./types";
+
 // ── CLI args ──────────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
@@ -77,6 +95,12 @@ const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelI
 const JUDGE_A_MODEL = getArg("--judge-a") ?? BENCHMARK_JUDGE_MODEL;
 const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
+
+// Task #2421 — Part 1B: run-scope flag determines publishability.
+// diagnostic_smoke: never publishable; official_full: publishable when all cells scored.
+const RUN_SCOPE_RAW = getArg("--run-scope");
+const RUN_SCOPE: "official_full" | "diagnostic_smoke" =
+  RUN_SCOPE_RAW === "diagnostic_smoke" ? "diagnostic_smoke" : "official_full";
 // Task #2108 — --since <ISO>: re-score any file whose scored_at_iso is older than
 // the given timestamp, even if it already exists. This lets the operator invalidate
 // scores produced from a previous (stale) collection run without deleting score files.
@@ -703,6 +727,67 @@ function writeRunManifest(manifest: Track1RunManifest): void {
   );
 }
 
+// ── Part 1B scoring helpers ───────────────────────────────────────────────
+
+function part1bScorePath(model: ModelId, fixtureId: string): string {
+  return path.join(OUTPUT_DIR, `score1b--${model}--${fixtureId}.json`);
+}
+
+function resolveProducerProviderFamily(output: ModelOutput, model: ModelId): string | null {
+  // For RESONANCE: use the persisted producerProviderFamily from the receipt.
+  if (model === "resonance") {
+    return typeof output.producerProviderFamily === "string" ? output.producerProviderFamily : null;
+  }
+  // For competitor models: derive statically from model ID.
+  const family = modelIdToProducerFamily(model);
+  return family === "unknown" ? null : family;
+}
+
+async function scorePart1BForCell(
+  fixture: CompetitiveFixture,
+  model: ModelId,
+  output: ModelOutput,
+  calibrationPassed: boolean,
+  judgeCallFn: JudgeCallFn,
+): Promise<{ score: Part1BScore; scoreFile: string | null }> {
+  const contract = fixture.task_contract;
+  if (!contract) {
+    const score: Part1BScore = {
+      fixture_id: fixture.id,
+      model,
+      status: "ineligible_no_contract",
+      reason: "fixture has no task_contract",
+    };
+    return { score, scoreFile: null };
+  }
+
+  const scoredText = typeof output.deliveredAnswer === "string" ? output.deliveredAnswer : output.output;
+  const ohash = provSha256(scoredText);
+  const chash = contractHash(contract);
+
+  // Determine producer family for judge-panel selection.
+  const producerFamily = resolveProducerProviderFamily(output, model);
+  const outputWithFamily: ModelOutput = { ...output, producerProviderFamily: producerFamily };
+
+  const score = await scorePart1BCell(
+    outputWithFamily,
+    fixture,
+    contract,
+    ohash,
+    chash,
+    calibrationPassed,
+    judgeCallFn,
+  );
+
+  if (score.status === "scored" || score.status === "disputed_gate") {
+    const sp = part1bScorePath(model, fixture.id);
+    fs.writeFileSync(sp, JSON.stringify({ ...score, scored_at_iso: new Date().toISOString() }, null, 2));
+    return { score, scoreFile: path.basename(sp) };
+  }
+
+  return { score, scoreFile: null };
+}
+
 async function main(): Promise<void> {
   ensureDir(OUTPUT_DIR);
 
@@ -731,7 +816,47 @@ async function main(): Promise<void> {
     content_rubric_hash: CONTENT_RUBRIC_HASH,
     scoring_protocol_version: SCORING_PROTOCOL_VERSION,
     cells: [],
+    run_scope: RUN_SCOPE,
+    part1b_cells: [],
+    part1b_calibration_status: "NOT_RUN",
+    part1b_rubric_version: PART1B_RUBRIC_VERSION,
+    part1b_rubric_hash: PART1B_RUBRIC_HASH,
+    part1b_calibration_version: PART1B_CALIBRATION_VERSION,
+    part1b_calibration_hash: PART1B_CALIBRATION_HASH,
+    part1b_scoring_protocol_version: PART1B_SCORING_PROTOCOL_VERSION,
+    part1b_expected_cells: 0,
+    part1b_completed_cells: 0,
+    part1b_disputed_cells: 0,
+    part1b_invalid_provenance_cells: 0,
+    part1b_unscored_cells: 0,
   };
+  writeRunManifest(manifest);
+
+  // ── Part 1B calibration ────────────────────────────────────────────────
+  // Run calibration once before the scoring loop. Use the default judge callFn.
+  // Calibration must pass before any cells are scored (returns calibration_failed status).
+  let calibrationPassed = false;
+  let calibrationFile: string | null = null;
+
+  console.log(`\n[PART1B] Running calibration (${PART1B_CALIBRATION_VERSION}) before scoring...`);
+  try {
+    // Build a unified judgeCallFn that routes to the appropriate provider.
+    const calibJudgeFn: JudgeCallFn = async (spec, systemPrompt, userPrompt) => callJudge(spec, systemPrompt, userPrompt);
+    const calResult: CalibrationResult = await runPart1BCalibration(calibJudgeFn, RUN_SCOPE);
+    manifest.part1b_calibration_status = calResult.status;
+    calibrationPassed = calResult.status === "PASSED";
+    calibrationFile = path.join(OUTPUT_DIR, "part1b-calibration-result.json");
+    fs.writeFileSync(calibrationFile, JSON.stringify(calResult, null, 2));
+    manifest.part1b_calibration_file = path.basename(calibrationFile);
+    console.log(`[PART1B] Calibration: ${calResult.status} (aggregate: ${(calResult.aggregate_pass_rate * 100).toFixed(0)}%)`);
+    if (!calibrationPassed) {
+      console.error(`[PART1B] Calibration FAILED — Part 1B cells will be marked calibration_failed.`);
+      for (const f of calResult.failures.slice(0, 5)) console.error(`  - ${f}`);
+    }
+  } catch (err: unknown) {
+    console.error(`[PART1B] Calibration threw — Part 1B cells will be marked calibration_failed:`, err instanceof Error ? err.message : String(err));
+    manifest.part1b_calibration_status = "FAILED";
+  }
   writeRunManifest(manifest);
 
   console.log(`\n═══ RESONANCE Competitive Benchmark — Layer 5: Comparative Analysis Scoring ═══`);
@@ -904,11 +1029,61 @@ async function main(): Promise<void> {
         output_hash: expected.output_hash, score_file: path.basename(sp),
       });
 
+      // ── Part 1B: score this cell if fixture has a task_contract ───────────
+      if (fixture.task_contract) {
+        console.log(`    [PART1B] Scoring ${model} × ${fixture.id}...`);
+        try {
+          const judgeCallFn: JudgeCallFn = async (spec, systemPrompt, userPrompt) =>
+            callJudge(spec, systemPrompt, userPrompt);
+          const { score: p1bScore, scoreFile } = await scorePart1BForCell(
+            fixture, model, modelOutput, calibrationPassed, judgeCallFn,
+          );
+          const p1bCell: import("./types").Part1BCellRecord = {
+            fixture_id: fixture.id,
+            model,
+            status: p1bScore.status,
+            reason: p1bScore.reason,
+            output_hash: p1bScore.provenance?.output_hash ?? expected.output_hash,
+            contract_hash: p1bScore.provenance?.contract_hash,
+            producer_provider_family: p1bScore.producer_provider_family,
+            judge_a_family: p1bScore.judge_a_family,
+            judge_b_family: p1bScore.judge_b_family,
+            final_score: p1bScore.final_score,
+            score_file: scoreFile ?? undefined,
+          };
+          manifest.part1b_cells = [...(manifest.part1b_cells ?? []), p1bCell];
+          if (p1bScore.status === "scored") {
+            manifest.part1b_completed_cells = (manifest.part1b_completed_cells ?? 0) + 1;
+            console.log(`    [PART1B-OK] ${model} × ${fixture.id}: ${p1bScore.final_score?.toFixed(2)}`);
+          } else if (p1bScore.status === "disputed_gate") {
+            manifest.part1b_disputed_cells = (manifest.part1b_disputed_cells ?? 0) + 1;
+            console.log(`    [PART1B-DISPUTED] ${model} × ${fixture.id}: ${p1bScore.reason}`);
+          } else if (p1bScore.status === "invalid_provenance") {
+            manifest.part1b_invalid_provenance_cells = (manifest.part1b_invalid_provenance_cells ?? 0) + 1;
+            console.log(`    [PART1B-INVALID-PROV] ${model} × ${fixture.id}: ${p1bScore.reason}`);
+          } else {
+            manifest.part1b_unscored_cells = (manifest.part1b_unscored_cells ?? 0) + 1;
+            console.log(`    [PART1B-${p1bScore.status.toUpperCase()}] ${model} × ${fixture.id}: ${p1bScore.reason}`);
+          }
+        } catch (err: unknown) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          manifest.part1b_unscored_cells = (manifest.part1b_unscored_cells ?? 0) + 1;
+          manifest.part1b_cells = [...(manifest.part1b_cells ?? []), {
+            fixture_id: fixture.id, model, status: "unscored", reason: `scorer threw: ${errMsg}`,
+          }];
+          console.error(`    [PART1B-ERROR] ${model} × ${fixture.id}: ${errMsg}`);
+        }
+        await sleep(200);
+      }
+
       // Rate limit between judge calls
       await sleep(500);
     }
   }
 
+  // Finalize Part 1B manifest counts
+  const fixturesWithContracts = fixtures.filter((f) => f.task_contract);
+  manifest.part1b_expected_cells = fixturesWithContracts.length * models.length;
   manifest.completed_at_iso = new Date().toISOString();
   writeRunManifest(manifest);
 
@@ -919,6 +1094,10 @@ async function main(): Promise<void> {
   console.log(`  Missing outputs:            ${missing}`);
   console.log(`  Ineligible executions:      ${ineligible}`);
   console.log(`  Errors:                     ${errors}`);
+  console.log(`  Part 1B calibration:        ${manifest.part1b_calibration_status}`);
+  console.log(`  Part 1B scored cells:       ${manifest.part1b_completed_cells} / ${manifest.part1b_expected_cells}`);
+  console.log(`  Part 1B disputed:           ${manifest.part1b_disputed_cells}`);
+  console.log(`  Part 1B invalid provenance: ${manifest.part1b_invalid_provenance_cells}`);
   console.log(`  Manifest:                   ${path.resolve(OUTPUT_DIR, "track1-run-manifest.json")}`);
 
   if (errors > 0 || missing > 0 || ineligible > 0) process.exit(1);

@@ -1,0 +1,324 @@
+/**
+ * Part 1B — Multi-family judge registry with hard exclusion.
+ *
+ * Three judge families: OpenAI, Anthropic, Google.
+ * The producing provider family is HARD EXCLUDED from the judge panel.
+ * Falling back to the producing provider under any condition is forbidden.
+ * If fewer than two independent families are available, the cell is `unscored`.
+ *
+ * Transport specifications per family:
+ *   OpenAI:    POST /v1/chat/completions (or OPENAI_COMPLETIONS_URL)
+ *   Anthropic: POST https://api.anthropic.com/v1/messages
+ *   Google:    POST https://generativelanguage.googleapis.com/v1beta/models/:model:generateContent
+ */
+
+import * as https from "https";
+import * as http from "http";
+import { parsePart1BJudgeJson } from "./rubric-part1b";
+import type { Part1BJudgeResult } from "./rubric-part1b";
+
+export type JudgeFamily = "openai" | "anthropic" | "google";
+
+/** Normalize a raw provider string to a canonical family. */
+export function normalizeProviderFamily(raw: string | null | undefined): JudgeFamily | "unknown" {
+  if (!raw) return "unknown";
+  const lower = raw.toLowerCase().trim();
+  if (lower === "openai") return "openai";
+  if (lower === "anthropic") return "anthropic";
+  if (lower === "google" || lower === "gemini") return "google";
+  return "unknown";
+}
+
+/** Normalize ModelId (for competitor models) to producer family. */
+export function modelIdToProducerFamily(modelId: string): JudgeFamily | "unknown" {
+  if (modelId === "gpt-5" || modelId === "gpt-4.1") return "openai";
+  if (modelId === "claude-sonnet-4-5" || modelId === "claude-3-5-sonnet") return "anthropic";
+  if (modelId === "gemini-2.5-flash") return "google";
+  if (modelId === "resonance") return "unknown"; // determined from receipt
+  return "unknown";
+}
+
+export interface JudgeSpec {
+  family: JudgeFamily;
+  model: string;
+  endpoint: string;
+}
+
+export interface JudgePanel {
+  judge_a: JudgeSpec;
+  judge_b: JudgeSpec;
+}
+
+const OPENAI_DEFAULT_JUDGE = "gpt-5-mini";
+const ANTHROPIC_DEFAULT_JUDGE = "claude-haiku-4-5";
+const ANTHROPIC_FALLBACK_JUDGE = "claude-3-5-haiku-20241022";
+const GOOGLE_DEFAULT_JUDGE = "gemini-2.0-flash";
+
+/** Fixed producer → panel mapping. Hard exclusion of producing family. */
+export function selectJudgePanel(producerFamily: JudgeFamily | "unknown" | null): JudgePanel | null {
+  const openaiEndpoint = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+  const anthropicEndpoint = "https://api.anthropic.com/v1/messages";
+  const googleBaseEndpoint = "https://generativelanguage.googleapis.com/v1beta/models";
+
+  const openaiSpec: JudgeSpec = {
+    family: "openai",
+    model: OPENAI_DEFAULT_JUDGE,
+    endpoint: openaiEndpoint,
+  };
+  const anthropicSpec: JudgeSpec = {
+    family: "anthropic",
+    model: ANTHROPIC_DEFAULT_JUDGE,
+    endpoint: anthropicEndpoint,
+  };
+  const googleSpec: JudgeSpec = {
+    family: "google",
+    model: GOOGLE_DEFAULT_JUDGE,
+    endpoint: `${googleBaseEndpoint}/${GOOGLE_DEFAULT_JUDGE}:generateContent`,
+  };
+
+  if (!producerFamily || producerFamily === "unknown") return null;
+
+  switch (producerFamily) {
+    case "openai":
+      return { judge_a: anthropicSpec, judge_b: googleSpec };
+    case "anthropic":
+      return { judge_a: openaiSpec, judge_b: googleSpec };
+    case "google":
+      return { judge_a: openaiSpec, judge_b: anthropicSpec };
+    default:
+      return null;
+  }
+}
+
+/** Resolve Anthropic API key from env (accepts multiple aliases). */
+function getAnthropicKey(): string | undefined {
+  for (const raw of [
+    process.env.ANTHROPIC_API_KEY,
+    process.env.Anthropic_API,
+    process.env.ANTHROPIC_API,
+  ]) {
+    const trimmed = raw?.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
+}
+
+/** Check that required API keys are present for all three families. */
+export function checkRequiredKeys(): { missing: JudgeFamily[] } {
+  const missing: JudgeFamily[] = [];
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const isLocalProxy = (process.env.OPENAI_COMPLETIONS_URL ?? "").includes("localhost") ||
+    (process.env.OPENAI_COMPLETIONS_URL ?? "").includes("127.0.0.1");
+  if (!openaiKey && !isLocalProxy) missing.push("openai");
+  if (!getAnthropicKey()) missing.push("anthropic");
+  if (!process.env.GEMINI_API_KEY?.trim()) missing.push("google");
+  return { missing };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function httpPostRaw(url: string, body: object, headers: Record<string, string>, timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const bodyStr = JSON.stringify(body);
+    const urlObj = new URL(url);
+    const options = {
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(bodyStr),
+        ...headers,
+      },
+    };
+    const transport = urlObj.protocol === "http:" ? http : https;
+    const req = transport.request(options, (res) => {
+      let data = "";
+      res.on("data", (chunk: Buffer) => { data += chunk.toString(); });
+      res.on("end", () => resolve(data));
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error(`Judge request timed out after ${timeoutMs}ms`));
+    });
+    req.on("error", reject);
+    req.write(bodyStr);
+    req.end();
+  });
+}
+
+async function callOpenAIJudge(spec: JudgeSpec, systemPrompt: string, userPrompt: string): Promise<Part1BJudgeResult> {
+  const isLocalProxy = spec.endpoint.includes("localhost") || spec.endpoint.includes("127.0.0.1");
+  const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : "");
+  if (!apiKey) throw new Error("OPENAI_API_KEY not set");
+
+  const body = {
+    model: spec.model,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    temperature: 0,
+    max_completion_tokens: 1024,
+  };
+
+  let lastErr: Error = new Error("no attempts");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const raw = await httpPostRaw(spec.endpoint, body, { Authorization: `Bearer ${apiKey}` }, 30000);
+      const resp = JSON.parse(raw) as Record<string, unknown>;
+      if ((resp as Record<string, unknown>).error) {
+        const errObj = (resp as Record<string, Record<string, unknown>>).error;
+        throw new Error(`OpenAI judge error: ${String(errObj.message ?? JSON.stringify(errObj))}`);
+      }
+      const choices = (resp as Record<string, unknown[]>).choices ?? [];
+      const content = ((choices[0] as Record<string, Record<string, string>>)?.message)?.content ?? "";
+      if (!content && attempt < 2) {
+        await sleep(1000);
+        continue;
+      }
+      return parsePart1BJudgeJson(content);
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      if (attempt < 2 && isServerError(lastErr.message)) {
+        await sleep(2000);
+        continue;
+      }
+      throw lastErr;
+    }
+  }
+  throw lastErr;
+}
+
+async function callAnthropicJudge(spec: JudgeSpec, systemPrompt: string, userPrompt: string): Promise<Part1BJudgeResult> {
+  const apiKey = getAnthropicKey();
+  if (!apiKey) throw new Error("No Anthropic API key set (ANTHROPIC_API_KEY / Anthropic_API)");
+
+  const tryModel = async (model: string): Promise<Part1BJudgeResult> => {
+    const body = {
+      model,
+      max_tokens: 1024,
+      temperature: 0,
+      system: systemPrompt,
+      messages: [{ role: "user", content: userPrompt }],
+    };
+    const raw = await httpPostRaw(spec.endpoint, body, {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    }, 30000);
+    const resp = JSON.parse(raw) as Record<string, unknown>;
+    if ((resp as Record<string, unknown>).error) {
+      const errObj = (resp as Record<string, Record<string, unknown>>).error;
+      throw new Error(`Anthropic judge error: ${String(errObj.message ?? JSON.stringify(errObj))}`);
+    }
+    const content: string = ((resp as Record<string, Array<Record<string, string>>>).content?.[0])?.text ?? "";
+    return parsePart1BJudgeJson(content);
+  };
+
+  let lastErr: Error = new Error("no attempts");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      return await tryModel(spec.model);
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      const msg = lastErr.message;
+      // Fall back within Anthropic family on model-not-found
+      if (isModelNotFound(msg) && spec.model !== ANTHROPIC_FALLBACK_JUDGE) {
+        try {
+          return await tryModel(ANTHROPIC_FALLBACK_JUDGE);
+        } catch (fallbackErr) {
+          lastErr = fallbackErr instanceof Error ? fallbackErr : new Error(String(fallbackErr));
+        }
+      }
+      if (attempt < 2 && isServerError(msg)) {
+        await sleep(2000);
+        continue;
+      }
+      throw lastErr;
+    }
+  }
+  throw lastErr;
+}
+
+async function callGoogleJudge(spec: JudgeSpec, systemPrompt: string, userPrompt: string): Promise<Part1BJudgeResult> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error("GEMINI_API_KEY not set");
+
+  const url = `${spec.endpoint}?key=${apiKey}`;
+  const combinedPrompt = `${systemPrompt}\n\n${userPrompt}`;
+
+  const body = {
+    contents: [{ role: "user", parts: [{ text: combinedPrompt }] }],
+    generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+  };
+
+  let lastErr: Error = new Error("no attempts");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const raw = await httpPostRaw(url, body, {}, 30000);
+      const resp = JSON.parse(raw) as Record<string, unknown>;
+      if ((resp as Record<string, unknown>).error) {
+        const errObj = (resp as Record<string, Record<string, unknown>>).error;
+        throw new Error(`Google judge error: ${String(errObj.message ?? JSON.stringify(errObj))}`);
+      }
+      const candidates = (resp as Record<string, Array<Record<string, unknown>>>).candidates ?? [];
+      const content = ((candidates[0] as Record<string, Record<string, Array<Record<string, string>>>>)
+        ?.content?.parts?.[0])?.text ?? "";
+      if (!content && attempt < 2) {
+        await sleep(1000);
+        continue;
+      }
+      return parsePart1BJudgeJson(content);
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+      if (attempt < 2 && isServerError(lastErr.message)) {
+        await sleep(2000);
+        continue;
+      }
+      throw lastErr;
+    }
+  }
+  throw lastErr;
+}
+
+function isServerError(msg: string): boolean {
+  return /5\d\d|server error|internal error|timeout|service unavailable/i.test(msg);
+}
+
+function isModelNotFound(msg: string): boolean {
+  return /model_not_found|does not exist|no such model|not found|404/i.test(msg);
+}
+
+/**
+ * Call one judge from the specified family.
+ * Throws if the call fails after retries.
+ */
+export async function callJudge(
+  spec: JudgeSpec,
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<Part1BJudgeResult> {
+  switch (spec.family) {
+    case "openai":
+      return callOpenAIJudge(spec, systemPrompt, userPrompt);
+    case "anthropic":
+      return callAnthropicJudge(spec, systemPrompt, userPrompt);
+    case "google":
+      return callGoogleJudge(spec, systemPrompt, userPrompt);
+    default:
+      throw new Error(`Unknown judge family: ${String(spec.family)}`);
+  }
+}
+
+/**
+ * Type for a mockable judge call function (used in calibration and tests).
+ * Receives family, model, systemPrompt, userPrompt; returns Part1BJudgeResult.
+ */
+export type JudgeCallFn = (
+  spec: JudgeSpec,
+  systemPrompt: string,
+  userPrompt: string,
+) => Promise<Part1BJudgeResult>;

@@ -802,7 +802,7 @@
     "lines": [
       9490
     ],
-    "authority": "terminal-convergence-strict-serializer-failed \u2014 sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
+    "authority": "terminal-convergence-strict-serializer-failed — sets publicDecisionOutput to LOCKED_FAILURE_RESPONSE when strict serializer ran but failed",
     "classification": "canonical-contract-routed",
     "justification": "ec2a821b remediation package drift: same site as the existing terminal-convergence-strict-serializer-failed entry, line drifted. authorizeAnswerDiscard('no_viable_candidate', 'phase-controller:terminal-convergence-strict-serializer-failed', ...) is called approximately 6 lines before this patchAdaptiveIntelligence write. Within \u00b140. Context unchanged. (Receipt-write insertions +4 lines at ~9063-9072 in phase-controller.ts; line drifted accordingly; context and category unchanged.) (Receipt-write advisory-recovery +11-line insertion at PC:9204: line drifted 9479->9490; context and category unchanged.)"
   },

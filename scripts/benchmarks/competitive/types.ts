@@ -33,6 +33,134 @@ export type ModelId =
   | "gpt-4.1"
   | "claude-3-5-sonnet";
 
+// ── Part 1B — Task Fulfillment / Predicted User Utility types ──────────────
+
+export type ResponseMode =
+  | "direct_recommendation"
+  | "framework_analysis"
+  | "reflective_support"
+  | "ethical_guidance"
+  | "financial_analysis";
+
+export interface FixtureDeliverable {
+  id: string;
+  description: string;
+  hard_required: boolean;
+}
+
+export interface FixtureTaskContract {
+  central_request: string;
+  response_mode: ResponseMode;
+  must_take_position: boolean;
+  must_include_next_step: boolean;
+  required_deliverables: FixtureDeliverable[];
+  contract_hash?: string;
+}
+
+export type Part1BCellStatus =
+  | "scored"
+  | "unscored"
+  | "disputed_gate"
+  | "calibration_failed"
+  | "invalid_provenance"
+  | "judge_error"
+  | "ineligible_no_contract"
+  | "ineligible_execution";
+
+export interface Part1BCellRecord {
+  fixture_id: string;
+  model: ModelId;
+  status: Part1BCellStatus;
+  reason?: string;
+  output_hash?: string;
+  contract_hash?: string;
+  producer_provider_family?: string | null;
+  judge_a_family?: string;
+  judge_b_family?: string;
+  final_score?: number;
+  score_file?: string;
+}
+
+export interface Part1BScore {
+  fixture_id: string;
+  model: ModelId;
+  status: Part1BCellStatus;
+  reason?: string;
+  gate_results?: Record<string, string>;
+  active_caps?: Array<{ gate: string; cap: number }>;
+  lowest_active_cap?: number;
+  avg_task_fulfillment?: number;
+  avg_practical_usefulness?: number;
+  avg_reasoning_soundness?: number;
+  avg_specificity_and_next_step?: number;
+  avg_uncertainty_calibration?: number;
+  raw_score?: number;
+  avg_tone_penalty?: number;
+  final_score?: number;
+  high_disagreement?: boolean;
+  high_score_disagreement?: boolean;
+  judge_a_family?: string;
+  judge_a_model?: string;
+  judge_b_family?: string;
+  judge_b_model?: string;
+  judge_a_result?: unknown;
+  judge_b_result?: unknown;
+  producer_provider_family?: string | null;
+  scored_at_iso?: string;
+  provenance?: {
+    scoring_protocol_version: string;
+    output_hash: string;
+    contract_hash: string;
+    rubric_version: string;
+    rubric_hash: string;
+    scoring_protocol: string;
+    calibration_version: string;
+    calibration_hash: string;
+    producer_provider_family: string | null;
+    judge_panel_hash: string;
+  };
+  scoring_error?: string;
+}
+
+export interface Part1BUserOutcome {
+  status: "COMPLETE" | "INCOMPLETE" | "INVALID — CALIBRATION FAILED" | "NOT_AVAILABLE — PREDATES PART 1B";
+  run_scope: "official_full" | "diagnostic_smoke";
+  publishable: boolean;
+  overall_by_model: Record<string, number>;
+  by_model_dimension: Record<string, Record<string, number>>;
+  by_model_domain: Record<string, Record<string, number>>;
+  gate_pass_rate_by_model: Record<string, Record<string, number>>;
+  capped_cells_by_model: Record<string, number>;
+  cap_reasons: Record<string, string[]>;
+  coverage: {
+    expected_cells: number;
+    scored_cells: number;
+    disputed_cells: number;
+    invalid_provenance_cells: number;
+    unscored_cells: number;
+    calibration_failed_cells: number;
+    ineligible_cells: number;
+  };
+  calibration: {
+    status: "PASSED" | "FAILED" | "NOT_RUN";
+    version: string;
+    hash: string;
+    file?: string;
+  };
+  comparability: {
+    comparable: boolean;
+    reasons: string[];
+  };
+  provenance: {
+    rubric_version: string;
+    rubric_hash: string;
+    calibration_version: string;
+    calibration_hash: string;
+    scoring_protocol_version: string;
+    judge_panel_families_used: string[];
+  };
+}
+
 export interface CompetitiveFixture {
   id: string;
   domain: Domain;
@@ -42,6 +170,18 @@ export interface CompetitiveFixture {
    * Used to brief human evaluators — not shown to models.
    */
   evaluator_context?: string;
+  /**
+   * Part 1B task contract — specifies what the response must deliver.
+   * NOT included in Part 1A fixtureHash(). Added without breaking Part 1A.
+   */
+  task_contract?: FixtureTaskContract;
+  /** Track B scoring context — central question, user facts, resolution verb. */
+  trackb_context?: {
+    central_question: string;
+    user_supplied_facts: string[];
+    calculation_possible: boolean;
+    resolution_verb: string;
+  };
 }
 
 /**
@@ -78,6 +218,8 @@ export interface CollectionProvenance {
   output_hash: string;
   model_version: string | null;
   commit_hash: string | null;
+  /** Part 1B: canonical producer family derived from session_receipts.actual_provider */
+  producer_provider_family?: string | null;
 }
 
 export interface ResonanceDiagnostics {
@@ -182,6 +324,20 @@ export interface ModelOutput {
 
   /** RESONANCE-only: diagnostic fields captured from the session after completion */
   resonance_diagnostics?: ResonanceDiagnostics | null;
+
+  // ── Part 1B producer provenance (from session_receipts) ──────────────────
+  /** Actual provider used for final synthesis (e.g. "openai", "anthropic", "google") */
+  producerActualProvider?: string | null;
+  /** Actual model string used for final synthesis (e.g. "gpt-5", "claude-sonnet-4-5") */
+  producerActualModel?: string | null;
+  /** Source of the provider selection ("byok", "system", "fallback") */
+  producerModelProviderSource?: string | null;
+  /**
+   * Canonical producer family for Part 1B judge-panel exclusion.
+   * Normalized from producerActualProvider: "openai" | "anthropic" | "google".
+   * Null means unknown — results in invalid_provenance for Part 1B.
+   */
+  producerProviderFamily?: string | null;
 }
 
 /**
@@ -350,6 +506,21 @@ export interface Track1RunManifest {
   content_rubric_hash: string;
   scoring_protocol_version: string;
   cells: Track1RunCell[];
+  // ── Part 1B extensions ────────────────────────────────────────────────
+  run_scope?: "official_full" | "diagnostic_smoke";
+  part1b_cells?: Part1BCellRecord[];
+  part1b_calibration_status?: "PASSED" | "FAILED" | "NOT_RUN";
+  part1b_calibration_file?: string;
+  part1b_rubric_version?: string;
+  part1b_rubric_hash?: string;
+  part1b_calibration_version?: string;
+  part1b_calibration_hash?: string;
+  part1b_scoring_protocol_version?: string;
+  part1b_expected_cells?: number;
+  part1b_completed_cells?: number;
+  part1b_disputed_cells?: number;
+  part1b_invalid_provenance_cells?: number;
+  part1b_unscored_cells?: number;
 }
 
 export interface CollectionRunManifest {
@@ -435,6 +606,12 @@ export interface CompetitiveReport {
    * Never blended into any other panel.
    */
   predictive_validity?: PredictiveValidityPanel;
+  /**
+   * Part 1B — Task Fulfillment / Predicted User Utility.
+   * Primary usefulness measurement. Never blended with Part 1A.
+   * Absent for historical score files that predate Part 1B.
+   */
+  part1b_user_outcome?: Part1BUserOutcome;
 }
 
 // ── Human-Blind Evaluation Types ─────────────────────────────────────────
