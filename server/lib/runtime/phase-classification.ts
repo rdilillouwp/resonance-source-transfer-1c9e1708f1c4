@@ -647,19 +647,30 @@ export function reconcileEffectiveFamilyConsistency(args: {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// PAR-AWARE PHASE CLASSIFICATION (Task #1957)
+// PAR-AWARE PHASE CLASSIFICATION (Task #1957 / Defect 1 fix)
 //
-// phase_21 ("Decision Binding") is REQUIRED_ENFORCEMENT_PHASE in the static
-// registry. For PAR (personal_advisory_reflection) sessions it must NOT fire
-// as a required phase, because PAR output has no decision structure — failing
-// it hardlocks the session.
+// Phases carrying a decision-certificate schema (decision / primary_risk /
+// why / reversal_condition / next_action / confidence) are inapplicable to
+// personal_advisory_reflection (PAR) sessions. Treating them as
+// REQUIRED_ENFORCEMENT_PHASE for PAR causes their semantic enforcement
+// failures to accumulate toward the hardlock threshold, locking sessions
+// that produced valid PAR output.
+//
+// Confirmed decision-certificate phases (all must appear here):
+//   phase_21 — Decision Binding (original entry; Task #1957)
+//   phase_15 — Decision Validation (caused hardlock: sessions 33196/33207/33204)
+//   phase_2  — Decision Structuring (enforcement gate block: sessions 33207/33204)
+//
+// Do NOT add safety/integrity/hallucination-guard phases here; those must
+// remain REQUIRED_ENFORCEMENT_PHASE even for PAR sessions.
 //
 // getEffectivePhaseClassification / isRequiredPhaseForRoute must be used at
-// all enforcement sites where phase_21 could trigger a hardlock on PAR.
+// all enforcement sites where these phases could trigger a hardlock on PAR.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Phases that are decision-routing-specific and should not hardlock PAR sessions. */
-const _DECISION_SPECIFIC_PHASES: ReadonlySet<string> = new Set(["phase_21"]);
+/** Phases that carry decision-certificate schemas inapplicable to PAR sessions.
+ *  New decision-certificate phases must be registered here — never safety phases. */
+const _DECISION_SPECIFIC_PHASES: ReadonlySet<string> = new Set(["phase_21", "phase_15", "phase_2"]);
 
 // ─── PAR optional synthesis phases ────────────────────────────────────────
 //

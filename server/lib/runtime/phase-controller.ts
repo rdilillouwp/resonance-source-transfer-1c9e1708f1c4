@@ -1628,6 +1628,70 @@ export async function finalizeSession(
               await patchAdaptiveIntelligence(sessionId, {
                 phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1
               });
+            } else if (_phaseGateRescueEval.nextAction === "select_existing_candidate") {
+              // Defect 4 fix: implement the select_existing_candidate path.
+              // The recovery evaluator found an eligible candidate in the session
+              // state — use it as advisory rather than hard-witholding.
+              // Priority: (1) existing synthesized output if substantive,
+              //           (2) bounded synthesis from buildNonDecisionPersonalAdvisoryBody.
+              // Never write directly to DB outside canonical publication authority.
+              const _existingSynth = preFinalizeSession?.synthesizedOutput ?? null;
+              const _synthIsSubstantive =
+                typeof _existingSynth === "string" &&
+                _existingSynth.length >= 200 &&
+                !_existingSynth.startsWith("I was not able") &&
+                !_existingSynth.startsWith("Unfortunately");
+
+              let _selectedBody: string | null = null;
+              let _candidateSource = "none";
+
+              if (_synthIsSubstantive) {
+                _selectedBody = _existingSynth;
+                _candidateSource = "synthesized_output";
+              } else {
+                const _boundedBody = buildNonDecisionPersonalAdvisoryBody(
+                  userInput || "",
+                  _existingSynth,
+                );
+                if (_boundedBody.trim().length >= 300) {
+                  _selectedBody = _boundedBody;
+                  _candidateSource = "bounded_synthesis";
+                }
+              }
+
+              if (_selectedBody) {
+                advisoryRendered = _selectedBody;
+                advisoryArtifactRecovered = buildNonDecisionAdvisoryArtifactStub(
+                  _selectedBody.split("\n").find((l) => l.trim().length > 20) ?? _selectedBody,
+                );
+                advisoryRecoveryReason = `select_existing_candidate (${_candidateSource})`;
+                await patchAdaptiveIntelligence(sessionId, {
+                  phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1,
+                });
+                if (preFinalizeSession?.id) {
+                  logSessionEvent(preFinalizeSession.id, "advisory_recovery_select_existing_candidate", {
+                    candidateSource: _candidateSource,
+                    candidateLength: _selectedBody.length,
+                    selectionReason:
+                      _candidateSource === "synthesized_output"
+                        ? "existing_synthesis_substantive"
+                        : "bounded_synthesis_fallback",
+                    boundedSynthesisUsed: _candidateSource === "bounded_synthesis",
+                    gate: "phase_gate",
+                  }).catch(() => {});
+                }
+              } else {
+                // No eligible candidate found — log and fall through to hard_withhold
+                if (preFinalizeSession?.id) {
+                  logSessionEvent(preFinalizeSession.id, "advisory_recovery_bypassed_by_evaluator", {
+                    nextAction: _phaseGateRescueEval.nextAction,
+                    reason: _phaseGateRescueEval.reason,
+                    gate: "phase_gate",
+                    outcomeKind: outcome.kind,
+                    selectExistingCandidateResult: "no_eligible_candidate",
+                  }).catch(() => {});
+                }
+              }
             } else {
               // Higher-quality path identified — log so the audit trail reflects why
               // advisory was bypassed. The finalization gate will handle the better path.
@@ -2227,17 +2291,23 @@ export async function finalizeSession(
       );
       // V2 owns terminal-truth fields; lifecycle/audit fields still flow.
       const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();
-      // Task #2322: this write persists a candidate-answer discard (finalPublicAnswer
-      // overwritten with PLAIN_LANGUAGE_WITHHOLD_MESSAGE below when v2 does not own the
-      // legacy AI fields). Detection/decision logic (phase-gate completion ratio) is
-      // unchanged — this call only stamps the resulting discard with a typed,
-      // attributable reason so it is not an out-of-band authority independent of
-      // `shared/truth-integrity.ts`.
-      authorizeAnswerDiscard(
-        "no_viable_candidate",
-        "phase-controller:phase-gate-hard-withhold",
-        `session=${sessionId} strictCode=${phaseGateStrictCode}`,
-      );
+      // Defect 3 fix: For PAR sessions the delivery gate is the sole canonical
+      // publication authority. Writing hard_withhold here (before the delivery gate
+      // evaluates) creates a pre-lock race: a concurrent advisory discovery in the
+      // delivery gate is silently ignored because canonical state is already locked.
+      // For PAR sessions, defer canonical write to the delivery gate.
+      // `_parCanDeferCanonicalWrite` is false for non-PAR; behavior is unchanged.
+      const _parCanDeferCanonicalWrite = _isParRouteForPhaseGate;
+      // Task #2322: stamp a candidate-answer discard for non-PAR sessions only.
+      // PAR sessions may still recover advisory through the delivery gate, so
+      // stamping a discard here would be a false attribution for those sessions.
+      if (!_parCanDeferCanonicalWrite) {
+        authorizeAnswerDiscard(
+          "no_viable_candidate",
+          "phase-controller:phase-gate-hard-withhold",
+          `session=${sessionId} strictCode=${phaseGateStrictCode}`,
+        );
+      }
       await patchAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",
@@ -2275,21 +2345,27 @@ export async function finalizeSession(
           finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE (${phaseGateStrictCode}): ${phaseGateState.reasonDetail}`],
         }),
       });
-      // Task #739: normalize hard-withhold terminal status. FAILED_PHASE_GATE is a
-      // hard-withhold gate just like FOUR-LAYER-HARD-FAIL and FAILED_INTEGRITY_GATE,
-      // and all three should surface the same terminal sessions.status so that
-      // downstream consumers (polling clients, stress runners, dashboards) see a
-      // single canonical "hardlocked" state for hard-withheld outcomes. The
-      // isHardWithheld flag on adaptiveIntelligence remains the authoritative
-      // classifier for UI panel selection.
-      await writeCanonicalTerminalStatus({
-        sessionId,
-        reason: "hard_withhold",
-        inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
-        storage,
-      });
-      if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
-      return { ecpeSummary: null };
+      if (!_parCanDeferCanonicalWrite) {
+        // Task #739: normalize hard-withhold terminal status for non-PAR sessions.
+        // FAILED_PHASE_GATE, FOUR-LAYER-HARD-FAIL, and FAILED_INTEGRITY_GATE all
+        // surface the same terminal sessions.status so downstream consumers
+        // (polling clients, stress runners, dashboards) see a single canonical
+        // "hardlocked" state for hard-withheld outcomes. The isHardWithheld flag
+        // on adaptiveIntelligence remains the authoritative classifier for UI panel
+        // selection. PAR sessions skip this write; the delivery gate writes the
+        // correct canonical state after evaluating the candidate inventory.
+        await writeCanonicalTerminalStatus({
+          sessionId,
+          reason: "hard_withhold",
+          inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+          storage,
+        });
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
+      // PAR: fall through to the delivery gate without locking canonical terminal
+      // state. The delivery gate evaluates the candidate inventory and writes the
+      // correct canonical state (advisory or withheld).
     }
   }
 
@@ -2466,10 +2542,13 @@ Return ONLY the question text, nothing else.`,
           timestamp: Date.now(),
         });
       } else if (!preGateResult.passed && preGateResult.failureReason) {
-        // Task #2312 fix: evaluator could not complete (provider error after bounded
-        // transient retry, or unparseable response). Quality is unmeasured — the session
-        // must not be certified. Use "required" severity (stricter than a content failure)
-        // so the finalization gate definitively blocks certification on an unmeasured answer.
+        // Defect 2 fix: evaluator could not complete (provider error after bounded
+        // transient retry, or unparseable response). This is an infrastructure failure,
+        // not a content failure — quality is unmeasured but the session must not be
+        // certified. Use "functional" severity so advisory delivery remains eligible.
+        // The qualityGateDegraded bypass in finalization-gate.ts already prevents PAR
+        // sessions from being blocked; "functional" is the correct semantic for all
+        // routes (an evaluator that cannot run is not evidence of bad content).
         const de = preGateResult.degradedEvaluation;
         const deDetail = de
           ? ` after ${de.attempts} attempt(s)`
@@ -2479,8 +2558,8 @@ Return ONLY the question text, nothing else.`,
         });
         await storage.mergeAdaptiveSubsystemEntry(sessionId, "degradedSubsystems", "qualityGate", {
           degraded: true,
-          severity: "required",
-          reason: `Quality gate evaluator degraded (${preGateResult.failureReason})${deDetail} — could not measure quality; certification blocked`,
+          severity: "functional",
+          reason: `Quality gate evaluator degraded (${preGateResult.failureReason})${deDetail} — evaluator failure not content failure; certification blocked, advisory eligible`,
           timestamp: Date.now(),
         });
       } else if (!preGateResult.passed) {
