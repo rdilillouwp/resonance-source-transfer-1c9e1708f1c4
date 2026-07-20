@@ -1,4 +1,10 @@
-# Track 2 — Human Blind Scoring Protocol
+# Human-Blind Content Evaluation — Original Track 2 Protocol
+
+> Naming boundary: this is the original content/usefulness Track 2. The scripts
+> named `collect-track2.ts`, `score-track2.ts`, and `report-track2.ts` now run a
+> separate **Process-Integrity Validation** instrument (governance, recovery,
+> and publication behavior). Those process results are not human preference or
+> answer-quality scores and do not replace this protocol.
 
 ## Purpose
 
@@ -7,7 +13,8 @@ unconsciously favor GPT-style outputs; Gemini Flash may favor Gemini-style outpu
 corrects for this via a human evaluator who sees outputs with all model labels stripped and
 order randomized.
 
-Track 2 scores are the authoritative basis for investor-facing claims.
+Human-Blind Content scores are the authoritative basis for investor-facing
+quality and usefulness claims.
 
 ## Evaluator Requirements
 

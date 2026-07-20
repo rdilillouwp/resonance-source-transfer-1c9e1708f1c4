@@ -140,9 +140,11 @@ function buildProsePrompt(input: RootCauseSummaryInput, primaryCause: string): s
     ? `Bug family: ${fp.matchedFamily.familyId} — ${fp.matchedFamily.name}\nMatch confidence: ${Math.round(fp.matchConfidence * 100)}%\nHistorical tasks: ${fp.historicalTaskRefs.join(", ")}\nPreventing invariant: ${fp.preventingInvariant}`
     : "Bug family: NEW FAILURE — no match in known registry";
 
-  const qualitySection = qj
+  const qualitySection = qj?.parseSucceeded
     ? `Quality scores (1–5): reasoning=${qj.reasoningSoundness}, helpfulness=${qj.practicalHelpfulness}, clarity=${qj.decisionClarity}, emotion=${qj.emotionalAppropriateness}, confidence_expression=${qj.confidenceExpression}`
-    : "Quality judge: not run";
+    : qj
+      ? `Quality judge: unavailable (${qj.errorCode ?? "unknown_error"}); no score assigned`
+      : "Quality judge: not run";
 
   const structuredInput = `
 FIXTURE: ${input.fixtureId} — ${input.fixtureTitle}
@@ -206,7 +208,9 @@ export async function generateRootCauseSummary(
     confidenceTier: bc.confidenceTier,
     judgeAgreementRate: bc.judgeAgreementRate,
     decisionTraceScore: dtc.completenessScore,
-    qualityScore: input.qualityJudgeResult?.compositeQualityScore ?? null,
+    qualityScore: input.qualityJudgeResult?.parseSucceeded
+      ? input.qualityJudgeResult.compositeQualityScore
+      : null,
     isNewFailure: fp.isNewFailure,
   };
 

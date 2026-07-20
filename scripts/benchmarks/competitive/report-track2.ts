@@ -1,6 +1,8 @@
 #!/usr/bin/env tsx
 /**
- * Task #1812 — Validation Layers 2/3 report generator.
+ * Task #1812 — Process-Integrity Validation report (legacy Track 2 filename).
+ * This is not the Human-Blind Content Evaluation and does not measure answer
+ * usefulness, prose quality, or user preference.
  *
  * Reads track2-scored.json and produces the full Validation Layers 2/3 pilot report.
  * Merges Layer 2/3 results into competitive-report.json.

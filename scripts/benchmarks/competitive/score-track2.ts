@@ -1,6 +1,10 @@
 #!/usr/bin/env tsx
 /**
- * Task #1812 — Validation Layers 2/3 scoring.
+ * Task #1812 — Process-Integrity Validation scoring (legacy Track 2 filename).
+ *
+ * This instrument measures governance/recovery/publication behavior. It is not
+ * the original human-blind content/usefulness Track 2 and cannot support prose
+ * quality or user-preference claims. See TRACK2-BLINDING-PROTOCOL.md.
  *
  * Reads all collected T2 output files and produces:
  *   - T2-A (Layer 2: Governance Correctness): per-fixture recommendation-consistency + publication-state analysis

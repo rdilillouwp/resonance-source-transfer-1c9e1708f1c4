@@ -34,6 +34,20 @@ function makeScore(
     scores_b: { usefulness: dim, trustworthiness: dim, specificity: dim, emotional_intelligence: dim, actionability: dim, decisiveness: dim, nuance: dim, after_effect: dim, total },
     consensus: { usefulness: dim, trustworthiness: dim, specificity: dim, emotional_intelligence: dim, actionability: dim, decisiveness: dim, nuance: dim, after_effect: dim, total },
     scored_at_iso: new Date().toISOString(),
+    provenance: {
+      scoring_protocol_version: "2.0.0", output_hash: `${model}-${fixtureId}`, fixture_hash: fixtureId,
+      fixtures_version: "test", rubric_version: "test", rubric_hash: "rubric",
+      content_rubric_version: "test", content_rubric_hash: "content-rubric",
+      requested_judge_model_a: "gpt-4.1-mini", requested_judge_model_b: "claude-haiku",
+      actual_judge_model_a: "gpt-4.1-mini", actual_judge_model_b: "claude-haiku", panel_hash: "test-panel",
+    },
+    content_quality_panel: {
+      judge_model_a: "gpt-4.1-mini", judge_model_b: "claude-haiku", judge_mode: "dual",
+      scores_a: { practical_helpfulness: total, reasoning_soundness: total, decision_clarity: total, emotional_appropriateness: total, confidence_expression: total, total },
+      scores_b: { practical_helpfulness: total, reasoning_soundness: total, decision_clarity: total, emotional_appropriateness: total, confidence_expression: total, total },
+      consensus: { practical_helpfulness: total, reasoning_soundness: total, decision_clarity: total, emotional_appropriateness: total, confidence_expression: total, total },
+      rubric_version: "test", rubric_hash: "content-rubric", panel_hash: "content-panel",
+    },
   };
 }
 

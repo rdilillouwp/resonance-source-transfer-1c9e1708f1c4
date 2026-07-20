@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Task #1699 — Competitive Benchmark Suite: Track 2 output blinding.
+ * Task #1699 — Human-Blind Content Evaluation (original Track 2) output blinding.
  *
  * Strips model labels and randomizes order for human blind scoring.
  * Writes one markdown file per fixture and a sealed REVEAL.json.
@@ -26,6 +26,7 @@ import * as crypto from "crypto";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { RUBRIC_DIMENSIONS } from "./rubric";
 import type { ModelId, ModelOutput } from "./types";
+import { classifyOutputForScoring, validateCollectedArtifact } from "./provenance";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -77,7 +78,10 @@ function loadOutputsForFixture(fixtureId: string): ModelOutput[] {
   return fs.readdirSync(INPUTS_DIR)
     .filter((f) => f.endsWith(`--${fixtureId}.json`))
     .map((f) => JSON.parse(fs.readFileSync(path.join(INPUTS_DIR, f), "utf8")) as ModelOutput)
-    .filter((o) => !o.error && o.output.trim().length > 0);
+    .filter((o) => {
+      const fixture = COMPETITIVE_FIXTURES.find((candidate) => candidate.id === fixtureId);
+      return Boolean(fixture) && classifyOutputForScoring(o).scorable && validateCollectedArtifact(o, fixture!).valid;
+    });
 }
 
 // ── Markdown writers ───────────────────────────────────────────────────────
@@ -154,7 +158,7 @@ function buildRubricMarkdown(): string {
 
 function buildScoringSheet(fixtureIds: string[], labels: string[]): string {
   const lines: string[] = [
-    "# Track 2 Scoring Sheet",
+    "# Human-Blind Content Evaluation Scoring Sheet (Original Track 2)",
     "",
     "Fill in a score (1–5) for each cell. Add optional notes in the Notes column.",
     "Submit this sheet to the blinding operator BEFORE the reveal.",
@@ -188,7 +192,7 @@ async function main(): Promise<void> {
   ensureDir(OUTPUT_DIR);
 
   const sessionId = SESSION_ID_ARG ?? generateSessionId();
-  console.log(`\n═══ RESONANCE Competitive Benchmark — Track 2 Blinding ═══`);
+  console.log(`\n═══ RESONANCE — Human-Blind Content Evaluation (Original Track 2) ═══`);
   console.log(`Session ID: ${sessionId}`);
   console.log(`Inputs:     ${INPUTS_DIR}`);
   console.log(`Output:     ${OUTPUT_DIR}\n`);
@@ -220,7 +224,7 @@ async function main(): Promise<void> {
 
     // Map each output to its blind label and sort by label for consistent ordering
     const blindedOutputs = outputs
-      .map((o) => ({ label: modelToLabel[o.model] ?? "?", output: o.output }))
+      .map((o) => ({ label: modelToLabel[o.model] ?? "?", output: o.deliveredAnswer ?? o.output }))
       .filter((o) => o.label !== "?")
       .sort((a, b) => a.label.localeCompare(b.label));
 

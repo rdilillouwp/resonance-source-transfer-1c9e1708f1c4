@@ -57,7 +57,7 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
     (async () => {
       try {
         const { runBenchmark } = await import("../lib/benchmark/runner");
-        const { scoreBenchmark } = await import("../lib/benchmark/scorer");
+        const { scoreBenchmark, buildContentQualityPersistenceFields } = await import("../lib/benchmark/scorer");
         const runResult = await runBenchmark(benchmark.inputText, { baselineModel: bModel, pipelineModel: pModel });
 
         const errors: string[] = [];
@@ -105,6 +105,7 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
           clarityScorePipeline: scoreResult.clarityScorePipeline,
           findingSpecificitySingle: scoreResult.findingSpecificitySingle,
           findingSpecificityPipeline: scoreResult.findingSpecificityPipeline,
+          ...buildContentQualityPersistenceFields(scoreResult.contentQuality),
           verdict: scoreResult.verdict,
           status: "completed",
           scoredAt: new Date(),
@@ -238,6 +239,32 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
       ? Math.round(completed.reduce((sum, r) => sum + ((r.pipelineScore ?? 0) - (r.singlePassScore ?? 0)), 0) / totalCompleted)
       : 0;
 
+    // Content quality is deliberately reported beside—not blended into—the
+    // objective outcome/process verdict. Only symmetric, successfully parsed
+    // baseline+pipeline judgments are comparable.
+    const contentQualityComparable = completed.filter(r =>
+      r.contentQualityParseSucceededBaseline === true
+      && r.contentQualityParseSucceededPipeline === true
+      && (
+        r.contentQualityVerdict === "PROTOCOL_WIN"
+        || r.contentQualityVerdict === "BASELINE_WIN"
+        || r.contentQualityVerdict === "TRUE_TIE"
+      ),
+    );
+    const contentQualityProtocolWins = contentQualityComparable.filter(
+      r => r.contentQualityVerdict === "PROTOCOL_WIN",
+    ).length;
+    const contentQualityBaselineWins = contentQualityComparable.filter(
+      r => r.contentQualityVerdict === "BASELINE_WIN",
+    ).length;
+    const contentQualityTies = contentQualityComparable.filter(
+      r => r.contentQualityVerdict === "TRUE_TIE",
+    ).length;
+    const contentQualityInconclusive = totalCompleted - contentQualityComparable.length;
+    const contentQualityWinRate = contentQualityComparable.length > 0
+      ? Math.round((contentQualityProtocolWins / contentQualityComparable.length) * 100)
+      : null;
+
     const categories = [...new Set(allBenchmarks.map(b => b.category))];
     const winRateByCategory: Record<string, { total: number; wins: number; rate: number }> = {};
     for (const cat of categories) {
@@ -255,6 +282,12 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
       const valid = arr.filter((v): v is number => v != null);
       return valid.length > 0 ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : 0;
     };
+    const avg2OrNull = (arr: (number | null | undefined)[]) => {
+      const valid = arr.filter((v): v is number => v != null && Number.isFinite(v));
+      return valid.length > 0
+        ? Math.round((valid.reduce((a, b) => a + b, 0) / valid.length) * 100) / 100
+        : null;
+    };
 
     const metricAverages = {
       singlePassScore: avg(completed.map(r => r.singlePassScore)),
@@ -269,6 +302,13 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
       clarityScorePipeline: avg(completed.map(r => r.clarityScorePipeline)),
       findingSpecificitySingle: avg(completed.map(r => r.findingSpecificitySingle)),
       findingSpecificityPipeline: avg(completed.map(r => r.findingSpecificityPipeline)),
+      contentQualityScoreBaseline: avg2OrNull(contentQualityComparable.map(r => r.contentQualityScoreBaseline)),
+      contentQualityScorePipeline: avg2OrNull(contentQualityComparable.map(r => r.contentQualityScorePipeline)),
+      contentQualityMargin: avg2OrNull(contentQualityComparable.map(r => r.contentQualityMargin)),
+      practicalHelpfulnessScoreBaseline: avg2OrNull(contentQualityComparable.map(r => r.practicalHelpfulnessScoreBaseline)),
+      practicalHelpfulnessScorePipeline: avg2OrNull(contentQualityComparable.map(r => r.practicalHelpfulnessScorePipeline)),
+      confidenceExpressionScoreBaseline: avg2OrNull(contentQualityComparable.map(r => r.confidenceExpressionScoreBaseline)),
+      confidenceExpressionScorePipeline: avg2OrNull(contentQualityComparable.map(r => r.confidenceExpressionScorePipeline)),
     };
 
     res.json({
@@ -283,6 +323,14 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
       avgScoreDelta,
       winRateByCategory,
       metricAverages,
+      contentQuality: {
+        comparableResults: contentQualityComparable.length,
+        protocolWins: contentQualityProtocolWins,
+        baselineWins: contentQualityBaselineWins,
+        ties: contentQualityTies,
+        inconclusive: contentQualityInconclusive,
+        protocolWinRate: contentQualityWinRate,
+      },
       deliveryTierCounts: tierCounts,
       deliveryTiersEnabled: tiersOn,
       appliedTierFilter: (tiersOn && tierFilter && validTiers.has(tierFilter)) ? tierFilter : null,
@@ -326,6 +374,18 @@ router.get("/api/admin/benchmarks/export", async (req, res) => {
         clarityScorePipeline: r.clarityScorePipeline,
         findingSpecificitySingle: r.findingSpecificitySingle,
         findingSpecificityPipeline: r.findingSpecificityPipeline,
+        contentQualityResult: r.contentQualityResult,
+        contentQualityScoreBaseline: r.contentQualityScoreBaseline,
+        contentQualityScorePipeline: r.contentQualityScorePipeline,
+        contentQualityMargin: r.contentQualityMargin,
+        contentQualityVerdict: r.contentQualityVerdict,
+        contentQualityParseSucceededBaseline: r.contentQualityParseSucceededBaseline,
+        contentQualityParseSucceededPipeline: r.contentQualityParseSucceededPipeline,
+        practicalHelpfulnessScoreBaseline: r.practicalHelpfulnessScoreBaseline,
+        practicalHelpfulnessScorePipeline: r.practicalHelpfulnessScorePipeline,
+        confidenceExpressionScoreBaseline: r.confidenceExpressionScoreBaseline,
+        confidenceExpressionScorePipeline: r.confidenceExpressionScorePipeline,
+        objectiveVerdict: r.verdict,
         verdict: r.verdict,
         scoredAt: r.scoredAt,
         singlePassOutput: r.singlePassOutput,
@@ -419,7 +479,7 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
 
     (async () => {
       const { runBenchmark } = await import("../lib/benchmark/runner");
-      const { scoreBenchmark } = await import("../lib/benchmark/scorer");
+      const { scoreBenchmark, buildContentQualityPersistenceFields } = await import("../lib/benchmark/scorer");
       let completedCount = 0;
       let failedCount = 0;
       let pWins = 0;
@@ -475,6 +535,7 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
               clarityScorePipeline: scoreResult.clarityScorePipeline,
               findingSpecificitySingle: scoreResult.findingSpecificitySingle,
               findingSpecificityPipeline: scoreResult.findingSpecificityPipeline,
+              ...buildContentQualityPersistenceFields(scoreResult.contentQuality),
               verdict,
             });
             completedCount++;
@@ -3807,4 +3868,3 @@ router.post("/api/admin/validation/predictive-validity-judge/batch", async (req,
 });
 
 export default router;
-

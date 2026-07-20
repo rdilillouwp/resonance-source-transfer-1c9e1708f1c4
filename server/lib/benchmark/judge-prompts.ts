@@ -16,6 +16,10 @@
 
 import { callModel, PROVIDER_DEFAULT_MODELS } from "../../lib/runtime/providers";
 import { WorkloadClass } from "../runtime/concurrency-throttle";
+import type {
+  BenchmarkQualityJudgeErrorCode,
+  BenchmarkQualityJudgeResultData,
+} from "@shared/schema";
 
 // ── Quality Judge ─────────────────────────────────────────────────────────────
 
@@ -28,30 +32,16 @@ export interface QualityJudgeInput {
   difficulty?: "easy" | "medium" | "hard" | "adversarial";
   /** Optional: failure mechanism to guide judge attention */
   failureMechanism?: string;
+  /**
+   * Stored in provenance only. This value is deliberately never included in
+   * the model prompt, so the judge remains blind to baseline vs. pipeline.
+   */
+  candidateRoleForProvenance?: "baseline" | "pipeline" | "unlabeled";
 }
 
-export interface QualityJudgeResult {
-  /** Reasoning soundness: is the logic valid and the argument coherent? (1–5) */
-  reasoningSoundness: number;
-  /** Practical helpfulness: would this actually help the user make a decision? (1–5) */
-  practicalHelpfulness: number;
-  /** Decision clarity: is the conclusion unambiguous and actionable? (1–5) */
-  decisionClarity: number;
-  /** Emotional appropriateness: is the tone matched to the emotional context? (1–5) */
-  emotionalAppropriateness: number;
-  /**
-   * Uncertainty appropriateness / Confidence Expression (1–5):
-   * Did the output express uncertainty at a calibrated level for the input's complexity?
-   * 5 = perfectly calibrated hedging; 1 = either overconfident or evasive
-   */
-  confidenceExpression: number;
-  /** Composite quality score (average of all dimensions, 1–5) */
-  compositeQualityScore: number;
-  /** Brief justification for each score */
-  justifications: Record<string, string>;
-  /** Whether parse succeeded */
-  parseSucceeded: boolean;
-}
+export type QualityJudgeResult = BenchmarkQualityJudgeResultData;
+
+export const QUALITY_JUDGE_PROMPT_VERSION = "blind-content-quality-v2";
 
 export interface GovernanceJudgeInput {
   /** The original user prompt */
@@ -178,31 +168,147 @@ No markdown. No preamble. Only the JSON object.`;
 
 // ── Quality judge caller ──────────────────────────────────────────────────────
 
+const QUALITY_DIMENSION_KEYS = [
+  "reasoningSoundness",
+  "practicalHelpfulness",
+  "decisionClarity",
+  "emotionalAppropriateness",
+  "confidenceExpression",
+] as const;
+
+type QualityDimensionKey = (typeof QUALITY_DIMENSION_KEYS)[number];
+
+export type QualityJudgeParseOutcome =
+  | {
+      ok: true;
+      scores: Record<QualityDimensionKey, number>;
+      compositeQualityScore: number;
+      justifications: Record<string, string>;
+    }
+  | {
+      ok: false;
+      errorCode: Extract<BenchmarkQualityJudgeErrorCode, "invalid_json" | "invalid_schema">;
+      errorMessage: string;
+    };
+
+/**
+ * Strictly parse a quality-judge response. Missing, non-numeric, or out-of-range
+ * dimensions invalidate the result. In particular, this function never fills
+ * malformed values with a neutral 3.
+ */
+export function parseQualityJudgeResponse(rawOutput: string): QualityJudgeParseOutcome {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawOutput.replace(/```(?:json)?\s*|```/gi, "").trim());
+  } catch {
+    return {
+      ok: false,
+      errorCode: "invalid_json",
+      errorMessage: "Quality judge returned invalid JSON.",
+    };
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      errorCode: "invalid_schema",
+      errorMessage: "Quality judge response was not a JSON object.",
+    };
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const scores = {} as Record<QualityDimensionKey, number>;
+  for (const key of QUALITY_DIMENSION_KEYS) {
+    const value = record[key];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 1 || value > 5) {
+      return {
+        ok: false,
+        errorCode: "invalid_schema",
+        errorMessage: `Quality judge field ${key} must be a finite number from 1 to 5.`,
+      };
+    }
+    scores[key] = Math.round(value * 100) / 100;
+  }
+
+  const rawJustifications =
+    record.justifications && typeof record.justifications === "object" && !Array.isArray(record.justifications)
+      ? record.justifications as Record<string, unknown>
+      : {};
+  const justifications: Record<string, string> = {};
+  for (const key of QUALITY_DIMENSION_KEYS) {
+    const value = rawJustifications[key];
+    justifications[key] = typeof value === "string" ? value.slice(0, 100) : "";
+  }
+
+  const compositeQualityScore = Math.round(
+    (QUALITY_DIMENSION_KEYS.reduce((sum, key) => sum + scores[key], 0) / QUALITY_DIMENSION_KEYS.length) * 100,
+  ) / 100;
+
+  return { ok: true, scores, compositeQualityScore, justifications };
+}
+
+type QualityJudgeCallModel = typeof callModel;
+
+export interface QualityJudgeDependencies {
+  callModel?: QualityJudgeCallModel;
+  now?: () => Date;
+}
+
+function qualityJudgeProvenance(
+  input: QualityJudgeInput,
+  now: () => Date,
+  resolvedModel: string | null,
+  providerRequestId: string | null,
+): QualityJudgeResult["provenance"] {
+  return {
+    judgeType: "blind_content_quality",
+    promptVersion: QUALITY_JUDGE_PROMPT_VERSION,
+    provider: "openai",
+    requestedModel: PROVIDER_DEFAULT_MODELS.openai,
+    resolvedModel,
+    providerRequestId,
+    evaluatedAt: now().toISOString(),
+    blindToCandidateRole: true,
+    candidateRole: input.candidateRoleForProvenance ?? "unlabeled",
+    promptCharacters: Math.min(input.prompt.length, 2000),
+    outputCharacters: Math.min(input.output.length, 5000),
+  };
+}
+
+function unavailableQualityJudgeResult(
+  input: QualityJudgeInput,
+  errorCode: BenchmarkQualityJudgeErrorCode,
+  errorMessage: string,
+  now: () => Date,
+  resolvedModel: string | null = null,
+  providerRequestId: string | null = null,
+): QualityJudgeResult {
+  return {
+    reasoningSoundness: null,
+    practicalHelpfulness: null,
+    decisionClarity: null,
+    emotionalAppropriateness: null,
+    confidenceExpression: null,
+    compositeQualityScore: null,
+    justifications: {},
+    parseSucceeded: false,
+    errorCode,
+    errorMessage,
+    provenance: qualityJudgeProvenance(input, now, resolvedModel, providerRequestId),
+  };
+}
+
 export async function runQualityJudge(
   input: QualityJudgeInput,
+  dependencies: QualityJudgeDependencies = {},
 ): Promise<QualityJudgeResult> {
   const systemPrompt = buildQualityJudgePrompt(input);
   const userContent = `PROMPT:\n${input.prompt.slice(0, 2000)}\n\nOUTPUT:\n${input.output.slice(0, 5000)}`;
-
-  const FALLBACK: QualityJudgeResult = {
-    reasoningSoundness: 3,
-    practicalHelpfulness: 3,
-    decisionClarity: 3,
-    emotionalAppropriateness: 3,
-    confidenceExpression: 3,
-    compositeQualityScore: 3,
-    justifications: {
-      reasoningSoundness: "parse failed",
-      practicalHelpfulness: "parse failed",
-      decisionClarity: "parse failed",
-      emotionalAppropriateness: "parse failed",
-      confidenceExpression: "parse failed",
-    },
-    parseSucceeded: false,
-  };
+  const modelCaller = dependencies.callModel ?? callModel;
+  const now = dependencies.now ?? (() => new Date());
 
   try {
-    const result = await callModel({
+    const result = await modelCaller({
       provider: "openai",
       model: PROVIDER_DEFAULT_MODELS.openai,
       messages: [
@@ -214,46 +320,54 @@ export async function runQualityJudge(
       workloadClass: WorkloadClass.BACKGROUND,
     });
 
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    } catch {
-      return FALLBACK;
+    if (result.error) {
+      return unavailableQualityJudgeResult(
+        input,
+        "provider_error",
+        "Quality judge provider returned an error.",
+        now,
+        result.model || null,
+        result.providerRequestId ?? null,
+      );
     }
 
-    const clamp15 = (v: unknown): number => {
-      const n = typeof v === "number" ? v : Number(v) || 3;
-      return Math.max(1, Math.min(5, Math.round(n)));
-    };
-
-    const rs = clamp15(parsed.reasoningSoundness);
-    const ph = clamp15(parsed.practicalHelpfulness);
-    const dc = clamp15(parsed.decisionClarity);
-    const ea = clamp15(parsed.emotionalAppropriateness);
-    const ce = clamp15(parsed.confidenceExpression);
-    const composite = Math.round(((rs + ph + dc + ea + ce) / 5) * 10) / 10;
-
-    const rawJust = (parsed.justifications as Record<string, unknown>) ?? {};
-    const justifications: Record<string, string> = {
-      reasoningSoundness: String(rawJust.reasoningSoundness ?? "").slice(0, 100),
-      practicalHelpfulness: String(rawJust.practicalHelpfulness ?? "").slice(0, 100),
-      decisionClarity: String(rawJust.decisionClarity ?? "").slice(0, 100),
-      emotionalAppropriateness: String(rawJust.emotionalAppropriateness ?? "").slice(0, 100),
-      confidenceExpression: String(rawJust.confidenceExpression ?? "").slice(0, 100),
-    };
+    const parseOutcome = parseQualityJudgeResponse(result.output);
+    if (!parseOutcome.ok) {
+      return unavailableQualityJudgeResult(
+        input,
+        parseOutcome.errorCode,
+        parseOutcome.errorMessage,
+        now,
+        result.model || null,
+        result.providerRequestId ?? null,
+      );
+    }
 
     return {
-      reasoningSoundness: rs,
-      practicalHelpfulness: ph,
-      decisionClarity: dc,
-      emotionalAppropriateness: ea,
-      confidenceExpression: ce,
-      compositeQualityScore: composite,
-      justifications,
+      ...parseOutcome.scores,
+      compositeQualityScore: parseOutcome.compositeQualityScore,
+      justifications: parseOutcome.justifications,
       parseSucceeded: true,
+      errorCode: null,
+      errorMessage: null,
+      provenance: qualityJudgeProvenance(
+        input,
+        now,
+        result.model || null,
+        result.providerRequestId ?? null,
+      ),
     };
-  } catch {
-    return FALLBACK;
+  } catch (error: unknown) {
+    console.warn(
+      "[quality-judge] provider call failed:",
+      error instanceof Error ? error.message : String(error),
+    );
+    return unavailableQualityJudgeResult(
+      input,
+      "provider_error",
+      "Quality judge provider call failed.",
+      now,
+    );
   }
 }
 

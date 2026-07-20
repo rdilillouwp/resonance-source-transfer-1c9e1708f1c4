@@ -8,7 +8,7 @@
  *  4. Decision route regression — "BOTTOM LINE" / "WHAT MATTERS MOST" present
  *  5. buildRouteCanonicalShell route-awareness (proxy for buildFallbackPrompt)
  *  6. buildRouteCanonicalShell("") uses generic/decision fallback (proxy for buildFailsafePrompt)
- *  7. Advisory repair A3 path injects WHAT WOULD SHIFT THIS, never WHEN THE ANSWER CHANGES
+ *  7. Advisory repair A3 never invents semantic sections or wrong-route labels
  *  8. Negative mixed-shell tests (1 per non-decision route)
  *  9. 7 target prompt-type routing assertions
  * 10. Manifest routeShellFallbackUsed / routeShellFallbackReason telemetry
@@ -461,7 +461,7 @@ describe("negative mixed-shell tests — repair-path contamination (Task #1775)"
   });
 });
 
-// ─── 7. Advisory repair A3 — WHAT WOULD SHIFT THIS, never WHEN THE ANSWER CHANGES
+// ─── 7. Advisory repair A3 — final gate never invents semantic sections
 
 describe("advisory repair path — personal_advisory_reflection (Task #1775)", () => {
   const ADVISORY_PROMPT_META: PromptMeta = {
@@ -469,14 +469,15 @@ describe("advisory repair path — personal_advisory_reflection (Task #1775)", (
     safetyBlocked: false,
   };
 
-  it("A3 repair injects WHAT WOULD SHIFT THIS, not WHEN THE ANSWER CHANGES", () => {
+  it("A3 repair preserves existing prose instead of injecting a stock section", () => {
     const repaired = attemptOutputContractRepair(
       "My answer without any conditional reasoning.",
       ["A3_PERSONAL_ADVISORY_QUALITY_FLOOR"],
       ADVISORY_PROMPT_META,
       "personal_advisory_reflection",
     );
-    expect(repaired).toMatch(/WHAT WOULD SHIFT THIS/i);
+    expect(repaired).toBe("My answer without any conditional reasoning.");
+    expect(repaired).not.toMatch(/WHAT WOULD SHIFT THIS/i);
     expect(repaired).not.toMatch(/WHEN THE ANSWER CHANGES/i);
   });
 
@@ -541,16 +542,19 @@ describe("repair-path contamination — real repair invocations (Task #1775)", (
     },
   );
 
-  it("A3 repair on personal_advisory_reflection uses WHAT WOULD SHIFT THIS not WHEN THE ANSWER CHANGES", () => {
+  it("A3 repair on personal_advisory_reflection strips only known generic items", () => {
     const output = attemptOutputContractRepair(
       "1. Clarify Your Why\n2. Build a routine\n3. Talk to someone",
       ["A3_PERSONAL_ADVISORY_QUALITY_FLOOR"],
       { userInput: "I'm struggling with whether to move cities for a relationship.", safetyBlocked: false },
       "personal_advisory_reflection",
     );
-    expect(output).toMatch(/WHAT WOULD SHIFT THIS/i);
+    expect(output).not.toMatch(/Clarify Your Why/i);
+    expect(output).toContain("Build a routine");
+    expect(output).toContain("Talk to someone");
+    expect(output).not.toMatch(/WHAT WOULD SHIFT THIS/i);
     expect(output).not.toMatch(/WHEN THE ANSWER CHANGES/i);
-    assertNoDecisionLabels(output.replace(/WHAT WOULD SHIFT THIS/gi, ""), "personal_advisory_reflection");
+    assertNoDecisionLabels(output, "personal_advisory_reflection");
   });
 
   it("decision route repair is unaffected — still uses BOTTOM LINE framing", () => {

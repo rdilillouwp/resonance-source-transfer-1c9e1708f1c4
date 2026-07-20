@@ -1,5 +1,3 @@
-import { getCoreFieldLabels } from "./route-shell-labels";
-
 // ═══════════════════════════════════════════════════════════════════════════
 // FINAL OUTPUT QUALITY GATE — Task #1284
 //
@@ -162,7 +160,7 @@ function isAnswerableGate(userInput: string | null | undefined, safetyBlocked = 
 
 /** True when the body contains conditional reasoning framing. */
 const CONDITIONAL_REASONING_RX =
-  /\bWHEN\s+(THIS\s+)?CHANGES?\b|\bWHEN\s+THE\s+ANSWER\s+CHANGES?\b|\bWHEN\s+TO\s+RECONSIDER\b|\bthis\s+(advice|approach|strategy)\s+does\s+not\s+apply\b|\bthis\s+(would|will)\s+(change|shift)\s+if\b|\bexcept\s+when\b|\brevisit\s+this\b|\bif\s+(?:circumstances?|your\s+situation|things?|priorities?|context|conditions?)\s+(?:shift|change|alter|differ|evolve)\b/i;
+  /\bWHEN\s+(THIS\s+)?CHANGES?\b|\bWHEN\s+THE\s+(ANSWER|STRATEGY)\s+CHANGES?\b|\bWHEN\s+TO\s+RECONSIDER\b|\bthis\s+(advice|approach|strategy|framing|recommendation)\s+(does\s+not|no\s+longer)\s+apply\b|\bthis\s+(advice|approach|strategy|framing|recommendation)\s+applies?\s+only\s+when\b|\bthe\s+(advice|answer|framing|recommendation)\s+(would\s+shift|shifts?|reverses?|changes?|flips?)\b|\bthis\s+(would|will)\s+(change|shift|reverse|flip)\s+if\b|\bthis\s+breaks?\s+(down\s+)?when\b|\bexcept\s+when\b|\bthis\s+(does\s+not|doesn't)\s+hold\b|\brevisit\s+this\b|\bif\s+(?:circumstances?|your\s+situation|things?|priorities?|context|conditions?)\s+(?:shift|change|alter|differ|evolve)\b/i;
 
 /**
  * True when the body contains a clear conditional decision boundary.
@@ -389,11 +387,11 @@ export const GATE_FAILURE_WITHHOLD_REASON =
  * Strategy:
  *   A1 (markup): strip all BLOCK_* markers (sanitiser should already have
  *     done this — re-strip as a defence-in-depth measure).
- *   A2 (refusal): replace the body with a conditional advisory template
- *     that acknowledges the question without refusing it.
- *   A3 (advisory depth): not attempted here — the personal-advisory gate
- *     (#1283) fires before this gate and uses its own LLM-based expansion.
- *     The repair here adds the minimum required framing strings.
+ *   A2 (refusal): remove refusal-only lines. Never synthesize a replacement
+ *     answer here; a string repair cannot recover missing reasoning.
+ *   A3 (advisory depth): remove known generic listicle items only. Missing
+ *     conditional reasoning or a decision boundary remains a hard failure so
+ *     the upstream prompt-grounded quality pass owns semantic repair.
  *   A4/A5 (substance/state): no deterministic repair is possible; the body
  *     is returned unchanged so the re-check can decide to withhold.
  *
@@ -427,43 +425,38 @@ export function attemptOutputContractRepair(
       .trim();
   }
 
-  // A2 repair: replace canned refusal with minimal conditional framing
+  // A2 repair: remove refusal-only lines. The old implementation prepended a
+  // generic paragraph that quoted the prompt, allowing a non-answer to pass as
+  // repaired content. This final gate is deliberately unable to invent prose.
   if (failedAssertions.includes("A2_ANSWERABLE_PROMPT_REFUSAL") && promptMeta.userInput) {
-    const subjectWords = promptMeta.userInput.trim().slice(0, 80);
-    repaired =
-      `This question can be approached conditionally. Based on the available ` +
-      `information regarding "${subjectWords}", the following analysis applies ` +
-      `under standard assumptions. If specific context changes, the conclusions ` +
-      `below should be revisited accordingly.\n\n` +
-      repaired
-        .split("\n")
-        .filter(line => {
-          const lower = line.toLowerCase();
-          return !REFUSAL_STRINGS.some(r => lower.includes(r.toLowerCase()));
-        })
-        .join("\n")
-        .trim();
+    repaired = repaired
+      .split("\n")
+      .filter(line => {
+        const lower = line.toLowerCase();
+        return !REFUSAL_STRINGS.some(r => lower.includes(r.toLowerCase()));
+      })
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
   }
 
-  // A3 repair: add minimum required framing for personal advisory route
+  // A3 repair: deterministic cleanup only. Semantic expansion already ran in
+  // personal-advisory-quality-gate. Appending stock "when this changes" text
+  // here hid upstream quality failures and made unrelated answers sound alike.
   if (
     failedAssertions.includes("A3_PERSONAL_ADVISORY_QUALITY_FLOOR") &&
     routeFamily === "personal_advisory_reflection"
   ) {
-    if (!CONDITIONAL_REASONING_RX.test(repaired)) {
-      const field4Label = getCoreFieldLabels("personal_advisory_reflection").field4;
-      repaired +=
-        `\n\n${field4Label}: This framing applies in the current context. ` +
-        "If circumstances shift materially — including external pressure, new information, " +
-        "or a change in priorities — revisit this reasoning with the updated constraints.";
-    }
-    if (!DECISION_BOUNDARY_RX.test(repaired)) {
-      repaired +=
-        "\n\nIf the described situation fits the above framing, proceed with the " +
-        "recommended approach. If it does not — because a key condition is absent " +
-        "or a key assumption turns out to be wrong — reassess starting from the " +
-        "concrete constraint that differs from the framing above.";
-    }
+    repaired = repaired
+      .split("\n")
+      .filter(line => {
+        if (!/^\s*(?:\d+[.)]\s+|[-*•]\s+)/.test(line)) return true;
+        const lower = line.toLowerCase();
+        return !GENERIC_LISTICLE_PHRASES.some(phrase => lower.includes(phrase.toLowerCase()));
+      })
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
   }
 
   return repaired;

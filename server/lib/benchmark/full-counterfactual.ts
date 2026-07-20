@@ -125,6 +125,19 @@ function extractDims(
   qualityResult: QualityJudgeResult,
   hallucinationResult: HallucinationRiskScore,
 ): CounterfactualDimensionScores {
+  if (
+    !qualityResult.parseSucceeded
+    || qualityResult.reasoningSoundness === null
+    || qualityResult.confidenceExpression === null
+    || qualityResult.decisionClarity === null
+  ) {
+    throw new Error(
+      `Full counterfactual quality judge unavailable: ${qualityResult.errorCode ?? "invalid_score"}`,
+    );
+  }
+  if (!hallucinationResult.parseSucceeded) {
+    throw new Error("Full counterfactual hallucination-risk judge unavailable.");
+  }
   return {
     reasoningSoundness: qualityResult.reasoningSoundness,
     appropriateUncertainty: qualityResult.confidenceExpression,

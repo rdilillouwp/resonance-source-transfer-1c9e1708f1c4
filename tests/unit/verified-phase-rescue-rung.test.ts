@@ -231,7 +231,7 @@ describe("Task #1244 — verified-phase rescue rung", () => {
     expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
   });
 
-  test("canned envelope as synthesizedOutput + substantive verified-phase body → rescue fires (Task #1986)", async () => {
+  test("canned envelope + cross-prompt phase body rejects the phase and recovers safely", async () => {
     // Regression: grief-01 session 31535 — phase_7 failed, 9 downstream
     // phases blocked, synthesizer had too little material and emitted the
     // canned "I can't release a reliable answer" envelope (201 chars).
@@ -258,8 +258,8 @@ describe("Task #1244 — verified-phase rescue rung", () => {
       lastVerifiedPhaseOutput: VERIFIED_PHASE_BODY,
     });
 
-    expect(result.finalPublicAnswerSource).toBe("verified_phase_output");
+    expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
     expect(result.resolvedOutputStatus).toBe("delivered");
-    expect(result.finalPublicAnswer).toContain("vendor A");
+    expect(result.finalPublicAnswer).not.toContain("vendor A");
   });
 });

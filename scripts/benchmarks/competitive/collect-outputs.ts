@@ -44,7 +44,15 @@ import * as https from "https";
 import { execSync } from "child_process";
 import pg from "pg";
 import { COMPETITIVE_FIXTURES, FIXTURES_VERSION } from "./fixtures";
-import type { CompetitiveFixture, ModelId, ModelOutput } from "./types";
+import type { CollectionRunManifest, CompetitiveFixture, ModelId, ModelOutput } from "./types";
+import { COMPETITIVE_SCHEMA_VERSION } from "./types";
+import {
+  COLLECTION_PROTOCOL_VERSION,
+  buildCollectionProvenance,
+  classifyOutputForScoring,
+  classifyResonanceExecution,
+  isReusableCollectedOutput,
+} from "./provenance";
 
 const { Client } = pg;
 
@@ -93,7 +101,9 @@ function outputPath(model: ModelId, fixtureId: string): string {
   return path.join(OUTPUT_DIR, `${model}--${fixtureId}.json`);
 }
 
-function saveOutput(output: ModelOutput): void {
+function saveOutput(output: ModelOutput, fixture: CompetitiveFixture): void {
+  output.execution ??= classifyOutputForScoring(output);
+  output.provenance = buildCollectionProvenance(fixture, output);
   fs.writeFileSync(outputPath(output.model, output.fixture_id), JSON.stringify(output, null, 2));
 }
 
@@ -175,13 +185,17 @@ function saveReceiptSidecar(model: ModelId, fixtureId: string, sessionId: number
   }
 }
 
-function shouldSkip(model: ModelId, fixtureId: string): boolean {
+export function shouldReuseCollectedOutput(model: ModelId, fixture: CompetitiveFixture): boolean {
   if (OVERWRITE) return false;
-  const fp = outputPath(model, fixtureId);
+  const fp = outputPath(model, fixture.id);
   if (!fs.existsSync(fp)) return false;
   try {
-    const data = JSON.parse(fs.readFileSync(fp, "utf8"));
-    return !data.error;
+    const data = JSON.parse(fs.readFileSync(fp, "utf8")) as ModelOutput;
+    const result = isReusableCollectedOutput(data, fixture, model, COMMIT_HASH);
+    if (!result.reusable) {
+      console.log(`  [RECOLLECT] ${model} × ${fixture.id} — ${result.reason}`);
+    }
+    return result.reusable;
   } catch {
     return false;
   }
@@ -503,6 +517,16 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
             output: "",
             duration_ms: Date.now() - start,
             error: "settling_failed",
+            execution: {
+              classification: "settling_failed",
+              scorable: false,
+              reason: "publication state remained null after terminal-settlement retries",
+              terminal_status: st,
+              publication_state: null,
+              terminal_class: null,
+              delivery_state: null,
+              withhold_reason_code: null,
+            },
           };
         }
 
@@ -583,6 +607,29 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
         const rawSynthesis = await fetchSessionRawSynthesis(sessionId);
         saveReceiptSidecar("resonance", fixture.id, sessionId, receipt);
 
+        const receiptString = (key: string): string | null =>
+          typeof receipt?.[key] === "string" ? receipt[key] as string : null;
+        const receiptPublicationState = receiptString("publication_state");
+        const terminalClass = receiptString("terminal_class");
+        const deliveryState = receiptString("delivery_state");
+        const withholdReasonCode = receiptString("withhold_reason_code")
+          ?? (typeof status?.withholdReasonCode === "string" ? status.withholdReasonCode : null);
+        const execution = classifyResonanceExecution({
+          terminalStatus: st,
+          publicationState: currentPubState,
+          receiptPublicationState,
+          terminalClass,
+          deliveryState,
+          withholdReasonCode,
+          hasCleanPublicAnswer: extracted.valid,
+        });
+        if (!execution.scorable) {
+          outputError = execution.classification;
+          console.warn(
+            `    [INELIGIBLE] Session ${sessionId}: ${execution.classification} — ${execution.reason}`,
+          );
+        }
+
         // Task #2380: semantic answerSource — map API field origin + delivery chain
         // recovery info from session_receipts into the canonical semantic label set.
         const answerSource: string | null = (() => {
@@ -603,6 +650,12 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           runId: (typeof status?.runId === "string" ? status.runId : null) as string | null,
           routeFamily: (typeof status?.routeFamily === "string" ? status.routeFamily : null) as string | null,
           publicationState: currentPubState,
+          terminalStatus: st,
+          terminalClass,
+          deliveryState,
+          receiptPublicationState,
+          withholdReasonCode,
+          receiptAvailable: receipt !== null,
           // Task #2380: canonicalOutput is DB-sourced rawSynthesis (sessions.synthesized_output).
           // The top-level synthesizedOutput / finalPublicAnswer paths previously used here were
           // absent from the { publicResponse, artifactDocument } API response shape (always null).
@@ -629,6 +682,7 @@ async function collectResonance(fixture: CompetitiveFixture, inviteCode: string)
           commit_hash: COMMIT_HASH,
           model_version: COMMIT_HASH,
           ...(outputError ? { error: outputError } : {}),
+          execution,
           resonance_diagnostics,
         };
       }
@@ -710,7 +764,7 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
       token_usage: resp?.usage ? { prompt: resp.usage.input_tokens, completion: resp.usage.output_tokens } : undefined,
       duration_ms: Date.now() - start,
       commit_hash: COMMIT_HASH,
-      model_version: "claude-sonnet-4-5-20250514",
+      model_version: "claude-sonnet-4-5-20250929",
     };
   } catch (err: unknown) {
     return { model: "claude-sonnet-4-5", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
@@ -774,6 +828,30 @@ async function main(): Promise<void> {
     : COMPETITIVE_FIXTURES;
 
   const concurrency = INVITE_CODES.length > 1 ? INVITE_CODES.length : 1;
+  const startedAt = new Date();
+  const manifest: CollectionRunManifest = {
+    schema_version: COMPETITIVE_SCHEMA_VERSION,
+    run_id: `collection-${startedAt.toISOString().replace(/[-:.TZ]/g, "")}`,
+    started_at_iso: startedAt.toISOString(),
+    completed_at_iso: null,
+    fixtures_version: FIXTURES_VERSION,
+    fixture_ids: fixtures.map((fixture) => fixture.id),
+    model_ids: models,
+    collection_protocol_version: COLLECTION_PROTOCOL_VERSION,
+    cells: [],
+  };
+  const recordCell = (fixture: CompetitiveFixture, model: ModelId, output: ModelOutput, reused: boolean): void => {
+    output.execution ??= classifyOutputForScoring(output);
+    manifest.cells.push({
+      fixture_id: fixture.id,
+      model,
+      status: reused ? "reused" : output.execution.scorable ? "collected" : output.error ? "error" : "ineligible",
+      classification: output.execution.classification,
+      reason: output.execution.reason,
+      output_hash: output.provenance?.output_hash,
+    });
+  };
+  fs.writeFileSync(path.join(OUTPUT_DIR, "collection-run-manifest.json"), JSON.stringify(manifest, null, 2));
 
   console.log(`\n═══ RESONANCE Competitive Benchmark — Output Collection ═══`);
   console.log(`Fixtures version: ${FIXTURES_VERSION}`);
@@ -791,8 +869,10 @@ async function main(): Promise<void> {
   if (models.includes("resonance")) {
     const resonanceTasks = fixtures.map((fixture, i) => async () => {
       const code = INVITE_CODES[i % INVITE_CODES.length];
-      if (shouldSkip("resonance", fixture.id)) {
-        console.log(`  [SKIP] resonance × ${fixture.id} — already collected`);
+      if (shouldReuseCollectedOutput("resonance", fixture)) {
+        console.log(`  [SKIP] resonance × ${fixture.id} — provenance matches`);
+        const reusedOutput = JSON.parse(fs.readFileSync(outputPath("resonance", fixture.id), "utf8")) as ModelOutput;
+        recordCell(fixture, "resonance", reusedOutput, true);
         skipped++;
         return;
       }
@@ -806,7 +886,8 @@ async function main(): Promise<void> {
         console.log(`  [DONE] resonance × ${fixture.id} — ${output.output.length} chars, ${output.duration_ms}ms — "${preview}..."`);
         collected++;
       }
-      saveOutput(output);
+      saveOutput(output, fixture);
+      recordCell(fixture, "resonance", output, false);
     });
     await withConcurrency(resonanceTasks, concurrency);
   }
@@ -814,8 +895,10 @@ async function main(): Promise<void> {
   // Non-resonance models run sequentially (external API rate limits)
   for (const fixture of fixtures) {
     for (const model of models.filter(m => m !== "resonance")) {
-      if (shouldSkip(model, fixture.id)) {
-        console.log(`  [SKIP] ${model} × ${fixture.id} — already collected`);
+      if (shouldReuseCollectedOutput(model, fixture)) {
+        console.log(`  [SKIP] ${model} × ${fixture.id} — provenance matches`);
+        const reusedOutput = JSON.parse(fs.readFileSync(outputPath(model, fixture.id), "utf8")) as ModelOutput;
+        recordCell(fixture, model, reusedOutput, true);
         skipped++;
         continue;
       }
@@ -830,7 +913,8 @@ async function main(): Promise<void> {
         console.log(`  [DONE] ${model} × ${fixture.id} — ${output.output.length} chars, ${output.duration_ms}ms — "${preview}..."`);
         collected++;
       }
-      saveOutput(output);
+      saveOutput(output, fixture);
+      recordCell(fixture, model, output, false);
       await sleep(1000);
     }
   }
@@ -840,6 +924,9 @@ async function main(): Promise<void> {
   console.log(`  Skipped:   ${skipped}`);
   console.log(`  Errors:    ${errors}`);
   console.log(`  Output:    ${path.resolve(OUTPUT_DIR)}\n`);
+
+  manifest.completed_at_iso = new Date().toISOString();
+  fs.writeFileSync(path.join(OUTPUT_DIR, "collection-run-manifest.json"), JSON.stringify(manifest, null, 2));
 
   if (errors > 0) process.exit(1);
 }

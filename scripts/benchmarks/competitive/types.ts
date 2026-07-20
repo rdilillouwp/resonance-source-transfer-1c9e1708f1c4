@@ -42,12 +42,42 @@ export interface CompetitiveFixture {
    * Used to brief human evaluators — not shown to models.
    */
   evaluator_context?: string;
-  /**
-   * Track B (Grounded Decision Utility) evaluation context.
-   * Provides the central question, user-supplied facts, and calculation
-   * flags for evidence-first judge scoring. Not shown to models.
-   */
-  trackb_context?: TrackBFixtureContext;
+}
+
+/**
+ * End-to-end execution outcome, kept separate from content quality. Only a
+ * scorable_public artifact may enter the comparative content averages.
+ */
+export type ExecutionClassification =
+  | "scorable_public"
+  | "failed"
+  | "withheld"
+  | "non_public"
+  | "missing_public_answer"
+  | "settling_failed"
+  | "collection_error"
+  | "unknown_provenance";
+
+export interface ExecutionEligibility {
+  classification: ExecutionClassification;
+  scorable: boolean;
+  reason: string;
+  terminal_status: string | null;
+  publication_state: string | null;
+  terminal_class: string | null;
+  delivery_state: string | null;
+  withhold_reason_code: string | null;
+}
+
+export interface CollectionProvenance {
+  collection_protocol_version: string;
+  fixtures_version: string;
+  fixture_hash: string;
+  prompt_hash: string;
+  collector_hash: string;
+  output_hash: string;
+  model_version: string | null;
+  commit_hash: string | null;
 }
 
 export interface ResonanceDiagnostics {
@@ -56,6 +86,14 @@ export interface ResonanceDiagnostics {
   runId: string | null;
   routeFamily: string | null;
   publicationState: string | null;
+  /** Exact terminal session status observed by the collector. */
+  terminalStatus: string | null;
+  /** Locked receipt fields. Null means the receipt was unavailable, never inferred. */
+  terminalClass: string | null;
+  deliveryState: string | null;
+  receiptPublicationState: string | null;
+  withholdReasonCode: string | null;
+  receiptAvailable: boolean;
   /**
    * The raw synthesized output from the protocol engine before delivery chain
    * processing. Sourced from sessions.synthesized_output via direct DB query
@@ -136,6 +174,12 @@ export interface ModelOutput {
    */
   answerSource?: string | null;
 
+  /** Explicit end-to-end eligibility. Content scoring fails closed without it for RESONANCE. */
+  execution?: ExecutionEligibility;
+
+  /** Hash-bound provenance used to reject stale output and score reuse. */
+  provenance?: CollectionProvenance;
+
   /** RESONANCE-only: diagnostic fields captured from the session after completion */
   resonance_diagnostics?: ResonanceDiagnostics | null;
 }
@@ -169,6 +213,29 @@ export interface RubricScoresWithTotal extends RubricScores {
   judge_reasoning?: string;
 }
 
+export interface ContentQualityScores {
+  practical_helpfulness: number;
+  reasoning_soundness: number;
+  decision_clarity: number;
+  emotional_appropriateness: number;
+  confidence_expression: number;
+  total: number;
+  judge_reasoning?: string;
+}
+
+export interface ContentQualityPanelScore {
+  judge_model_a: string;
+  judge_model_b: string;
+  judge_mode: "dual" | "single_a_only" | "single_b_only";
+  scores_a: ContentQualityScores;
+  scores_b: ContentQualityScores;
+  consensus: ContentQualityScores;
+  rubric_version: string;
+  rubric_hash: string;
+  panel_hash: string;
+  scoring_error?: string;
+}
+
 export interface Track1Score {
   fixture_id: string;
   model: ModelId;
@@ -189,6 +256,24 @@ export interface Track1Score {
   consensus: RubricScoresWithTotal;
   scored_at_iso: string;
   scoring_error?: string;
+  /** Distinct blind content/usefulness panel; never blended into consensus. */
+  content_quality_panel?: ContentQualityPanelScore;
+  /** Immutable binding between this score, its input, fixture, rubric, and judge panel. */
+  provenance?: {
+    scoring_protocol_version: string;
+    output_hash: string;
+    fixture_hash: string;
+    fixtures_version: string;
+    rubric_version: string;
+    rubric_hash: string;
+    content_rubric_version: string;
+    content_rubric_hash: string;
+    requested_judge_model_a: string;
+    requested_judge_model_b: string;
+    actual_judge_model_a: string;
+    actual_judge_model_b: string;
+    panel_hash: string;
+  };
   /**
    * Which field was used as the scored text.
    * "deliveredAnswer" — used ModelOutput.deliveredAnswer (canonical delivered answer, 2380+).
@@ -209,8 +294,8 @@ export interface Track1Score {
   } | null;
 }
 
-/** Layer 2/3: human-reviewed scoring — model labels stripped, order randomized */
-export interface Track2ScoreEntry {
+/** Human-Blind Content Evaluation: model labels stripped, order randomized. */
+export interface HumanBlindContentScoreEntry {
   /** Assigned during blinding — the evaluator only knows this label, not the model */
   blind_label: string;
   fixture_id: string;
@@ -219,13 +304,71 @@ export interface Track2ScoreEntry {
   scored_at_iso?: string;
 }
 
-export interface Track2Session {
+export interface HumanBlindContentSession {
   schema_version: string;
   session_id: string;
   created_at_iso: string;
   /** SHA-256 of the blind_label→model mapping, published after scoring */
   reveal_hash: string;
-  scores: Track2ScoreEntry[];
+  scores: HumanBlindContentScoreEntry[];
+}
+
+/** @deprecated Historical name. Use HumanBlindContentScoreEntry. */
+export type Track2ScoreEntry = HumanBlindContentScoreEntry;
+/** @deprecated Historical name. Use HumanBlindContentSession. */
+export type Track2Session = HumanBlindContentSession;
+
+export type Track1RunCellStatus =
+  | "scored"
+  | "reused"
+  | "missing_output"
+  | "ineligible_execution"
+  | "scoring_error";
+
+export interface Track1RunCell {
+  fixture_id: string;
+  model: ModelId;
+  status: Track1RunCellStatus;
+  reason?: string;
+  output_hash?: string;
+  score_file?: string;
+}
+
+export interface Track1RunManifest {
+  schema_version: string;
+  run_id: string;
+  started_at_iso: string;
+  completed_at_iso: string | null;
+  fixtures_version: string;
+  fixture_ids: string[];
+  model_ids: ModelId[];
+  requested_judge_model_a: string;
+  requested_judge_model_b: string;
+  rubric_version: string;
+  rubric_hash: string;
+  content_rubric_version: string;
+  content_rubric_hash: string;
+  scoring_protocol_version: string;
+  cells: Track1RunCell[];
+}
+
+export interface CollectionRunManifest {
+  schema_version: string;
+  run_id: string;
+  started_at_iso: string;
+  completed_at_iso: string | null;
+  fixtures_version: string;
+  fixture_ids: string[];
+  model_ids: ModelId[];
+  collection_protocol_version: string;
+  cells: Array<{
+    fixture_id: string;
+    model: ModelId;
+    status: "collected" | "reused" | "ineligible" | "error";
+    classification: ExecutionClassification;
+    reason?: string;
+    output_hash?: string;
+  }>;
 }
 
 export interface CompetitiveReport {
@@ -239,6 +382,9 @@ export interface CompetitiveReport {
   track1_by_model_domain: Record<ModelId, Record<Domain, number>>;
   /** Per-model overall average (Layer 5: Comparative Analysis) */
   track1_overall: Record<ModelId, number>;
+  /** Separate blind content-quality panel; never averaged with track1_overall. */
+  content_quality_by_model_dimension?: Record<ModelId, Record<string, number>>;
+  content_quality_overall?: Record<ModelId, number>;
   /** Where RESONANCE leads vs each competitor (dimension-level) */
   resonance_lead_dimensions: string[];
   resonance_trail_dimensions: string[];
@@ -258,6 +404,22 @@ export interface CompetitiveReport {
     dual_count: number;
     single_count: number;
     total_scored: number;
+    fallback_count?: number;
+    panel_hashes?: string[];
+  };
+  coverage?: {
+    expected_fixture_ids: string[];
+    expected_model_ids: ModelId[];
+    expected_cells: number;
+    scored_cells: number;
+    excluded_cells: number;
+    missing_cells: number;
+    cells: Track1RunCell[];
+  };
+  comparability?: {
+    comparable: boolean;
+    reasons: string[];
+    panel_hashes: string[];
   };
   /** Validation Layers 2/3 pilot results — appended by report-track2.ts */
   track2?: Track2PilotReport;
@@ -622,75 +784,4 @@ export interface Track2PilotReport {
   }>;
 
   limitations: string[];
-}
-
-// ── Track B: Grounded Decision Utility types ──────────────────────────────
-
-export interface TrackBFixtureContext {
-  /** The specific decision-question the user is asking. */
-  central_question: string;
-  /** Facts explicitly supplied in the prompt that a grounded response should use. */
-  user_supplied_facts: string[];
-  /** Whether the prompt contains enough numbers for at least one concrete calculation. */
-  calculation_possible: boolean;
-  /** The decision action being evaluated (e.g. "quit and travel", "take the investment"). */
-  resolution_verb: string;
-}
-
-export type TrackBRubricDimensionId =
-  | "direct_resolution"
-  | "user_fact_grounding"
-  | "quantitative_reasoning"
-  | "decision_threshold"
-  | "consequence_analysis"
-  | "actionability"
-  | "reversal_conditions"
-  | "emotional_competence"
-  | "epistemic_honesty";
-
-export interface TrackBWeightedScores {
-  /** Per-dimension score after evidence floor and hard caps (1–5 scale). */
-  dimension_scores: Record<TrackBRubricDimensionId, number>;
-  /** Evidence quotes for each dimension (null when score <= 3). */
-  evidence_quotes: Record<TrackBRubricDimensionId, string | null>;
-  /**
-   * Weighted total on 1–5 scale.
-   * weighted_total = sum(score_i * weight_i / 100)
-   * Display as percentage: weighted_total / 5 * 100
-   */
-  weighted_total: number;
-  /**
-   * List of hard cap rules that fired on the weighted total.
-   * e.g. "direct_resolution_cap: score=2 ≤ 2 → total capped at 60%"
-   */
-  hard_caps_applied: string[];
-  /** Dimensions whose score was capped by the evidence floor (score ≥ 4 with no quote). */
-  evidence_caps_applied: TrackBRubricDimensionId[];
-  judge_reasoning: string;
-}
-
-export interface TrackBScore {
-  fixture_id: string;
-  model: ModelId;
-  /** Identifies this as a Track B score file (not a Track 1 score). */
-  track: "B";
-  judge_model_a: string;
-  judge_model_b: string;
-  judge_mode: "dual" | "single_a_only" | "single_b_only";
-  scores_a: TrackBWeightedScores;
-  scores_b: TrackBWeightedScores;
-  /** Consensus: average of both judges, caps re-applied on the average. */
-  consensus: TrackBWeightedScores;
-  /** Whether the calibration check passed before this run's scores were computed. */
-  calibration_passed: boolean;
-  scored_at_iso: string;
-  scoring_error?: string;
-}
-
-export interface CalibrationResult {
-  passed: boolean;
-  /** Scores assigned to each calibration variant (A–E). */
-  rankings: Array<{ variant: string; score: number }>;
-  /** List of ranking violations (empty when passed). */
-  violations: string[];
 }

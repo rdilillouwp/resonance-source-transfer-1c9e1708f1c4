@@ -38,9 +38,9 @@ type CallModelFn = typeof callModel;
 //
 // Synthesis outputs built with CANONICAL_RESPONSE_SHELL contain block markers.
 //
-// FLAG OFF (PAR_QUALITY_GATE_ENFORCEMENT_V2 absent/0): Canonical markers trigger an
-// unconditional structure fast-pass — the gate skips real content checks. This is the
-// legacy behavior and is preserved for backward compatibility.
+// FLAG OFF (PAR_QUALITY_GATE_ENFORCEMENT_V2=0, emergency rollback only): Canonical
+// markers trigger an unconditional structure fast-pass and the gate skips real content
+// checks. The production default is ON; this legacy path remains only as a kill switch.
 //
 // FLAG ON: The canonical marker is detected for telemetry only. The gate runs real
 // structural checks regardless. The canonical shell prompt requires concrete action
@@ -239,7 +239,7 @@ export function checkPersonalAdvisoryStructure(
   const enforcementV2 = featureFlags.parQualityGateEnforcementV2;
 
   // Canonical shell fast-pass (FLAG OFF only).
-  // When PAR_QUALITY_GATE_ENFORCEMENT_V2 is absent/0: if canonical block markers
+  // When PAR_QUALITY_GATE_ENFORCEMENT_V2=0 (explicit emergency rollback): if canonical block markers
   // are present and this is not a listicle (listicle is always checked first by the
   // gate entry point), pass the gate unconditionally.
   // When PAR_QUALITY_GATE_ENFORCEMENT_V2=1: detect the marker for telemetry only;

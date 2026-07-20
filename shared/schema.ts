@@ -23,6 +23,57 @@ export interface ObjectiveScoresData {
   [key: string]: unknown;
 }
 
+export interface BenchmarkQualityJudgeProvenanceData {
+  judgeType: "blind_content_quality";
+  promptVersion: string;
+  provider: string;
+  requestedModel: string;
+  resolvedModel: string | null;
+  providerRequestId: string | null;
+  evaluatedAt: string;
+  blindToCandidateRole: true;
+  candidateRole: "baseline" | "pipeline" | "unlabeled";
+  promptCharacters: number;
+  outputCharacters: number;
+}
+
+export type BenchmarkQualityJudgeErrorCode =
+  | "provider_error"
+  | "invalid_json"
+  | "invalid_schema";
+
+export interface BenchmarkQualityJudgeResultData {
+  reasoningSoundness: number | null;
+  practicalHelpfulness: number | null;
+  decisionClarity: number | null;
+  emotionalAppropriateness: number | null;
+  confidenceExpression: number | null;
+  compositeQualityScore: number | null;
+  justifications: Record<string, string>;
+  parseSucceeded: boolean;
+  errorCode: BenchmarkQualityJudgeErrorCode | null;
+  errorMessage: string | null;
+  provenance: BenchmarkQualityJudgeProvenanceData;
+}
+
+export type BenchmarkContentQualityVerdict =
+  | "PROTOCOL_WIN"
+  | "BASELINE_WIN"
+  | "TRUE_TIE"
+  | "INCONCLUSIVE";
+
+export interface BenchmarkContentQualityResultData {
+  baseline: BenchmarkQualityJudgeResultData;
+  pipeline: BenchmarkQualityJudgeResultData;
+  baselineScore: number | null;
+  pipelineScore: number | null;
+  margin: number | null;
+  verdict: BenchmarkContentQualityVerdict;
+  comparable: boolean;
+  inconclusiveReason: string | null;
+  tieMargin: number;
+}
+
 export interface MemoryEntryContent {
   summary?: string;
   patternId?: string;
@@ -1593,6 +1644,17 @@ export const benchmarkResults = pgTable("benchmark_results", {
   clarityScorePipeline: integer("clarity_score_pipeline"),
   findingSpecificitySingle: integer("finding_specificity_single"),
   findingSpecificityPipeline: integer("finding_specificity_pipeline"),
+  contentQualityResult: jsonb("content_quality_result").$type<BenchmarkContentQualityResultData>(),
+  contentQualityScoreBaseline: real("content_quality_score_baseline"),
+  contentQualityScorePipeline: real("content_quality_score_pipeline"),
+  contentQualityMargin: real("content_quality_margin"),
+  contentQualityVerdict: text("content_quality_verdict"),
+  contentQualityParseSucceededBaseline: boolean("content_quality_parse_succeeded_baseline"),
+  contentQualityParseSucceededPipeline: boolean("content_quality_parse_succeeded_pipeline"),
+  practicalHelpfulnessScoreBaseline: real("practical_helpfulness_score_baseline"),
+  practicalHelpfulnessScorePipeline: real("practical_helpfulness_score_pipeline"),
+  confidenceExpressionScoreBaseline: real("confidence_expression_score_baseline"),
+  confidenceExpressionScorePipeline: real("confidence_expression_score_pipeline"),
   verdict: text("verdict"),
   status: text("status").notNull().default("pending"),
   errorMessage: text("error_message"),

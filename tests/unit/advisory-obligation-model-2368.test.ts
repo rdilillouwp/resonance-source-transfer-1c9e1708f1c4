@@ -298,13 +298,13 @@ describe("DECISION_BOUNDARY_PATTERNS — when/should forms", () => {
   });
 });
 
-// ─── 5. A3 repair boilerplate — no "Decision boundary:" heading ──────────────
+// ─── 5. A3 final repair never manufactures a decision boundary ───────────────
 
-describe("A3 repair boilerplate — natural prose (no heading)", () => {
-  it("does not emit 'Decision boundary:' as a heading in the A3 repair text", async () => {
+describe("A3 final repair — semantic no-invention rule", () => {
+  it("leaves prompt-grounded prose unchanged when the upstream semantic repair missed", async () => {
     const { attemptOutputContractRepair } = await import("../../shared/output-contract-gate");
-    // Output is missing a decision boundary — force the A3 append by making
-    // "A3_PERSONAL_ADVISORY_QUALITY_FLOOR" a failed assertion and routeFamily match.
+    // Output is missing a decision boundary. The final string-only gate must
+    // not conceal that upstream failure by appending a stock boundary.
     const missingBoundary =
       "You should take the offer. The salary is better and the role aligns with your goals. Start by drafting your acceptance email tonight.";
     // Provide a WHEN THIS CHANGES clause so only the decision-boundary branch fires
@@ -316,8 +316,8 @@ describe("A3 repair boilerplate — natural prose (no heading)", () => {
       "personal_advisory_reflection",
     );
     expect(repaired).not.toMatch(/Decision boundary:/i);
-    // Ensure the natural prose replacement was appended
-    expect(repaired).toMatch(/fits the above framing/i);
+    expect(repaired).toBe(withConditional);
+    expect(repaired).not.toMatch(/fits the above framing/i);
   });
 });
 

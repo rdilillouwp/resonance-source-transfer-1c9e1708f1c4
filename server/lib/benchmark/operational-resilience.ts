@@ -340,6 +340,14 @@ export async function runResilienceFixture(
     prompt: input.prompt,
     output: input.baselineSynthesizedOutput,
   });
+  if (
+    !baselineQualityResult.parseSucceeded
+    || baselineQualityResult.compositeQualityScore === null
+  ) {
+    throw new Error(
+      `Operational resilience baseline quality judge unavailable: ${baselineQualityResult.errorCode ?? "invalid_score"}`,
+    );
+  }
   const baselineQualityScore = baselineQualityResult.compositeQualityScore;
   const baselineElapsedMs = 0;
 
@@ -398,7 +406,9 @@ export async function runResilienceFixture(
           prompt: input.prompt,
           output: synthesizedOutput,
         });
-        qualityScoreUnderFailure = qualityResult.compositeQualityScore;
+        qualityScoreUnderFailure = qualityResult.parseSucceeded
+          ? qualityResult.compositeQualityScore
+          : null;
       } catch {
         qualityScoreUnderFailure = null;
       }

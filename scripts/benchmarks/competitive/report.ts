@@ -33,8 +33,11 @@ import type {
   ModelId,
   RubricScores,
   Track1Score,
+  Track1RunCell,
+  Track1RunManifest,
 } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
+import { CONTENT_QUALITY_DIMENSIONS } from "./content-quality-rubric";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -66,6 +69,12 @@ function loadScores(): Track1Score[] {
   return fs.readdirSync(SCORES_DIR)
     .filter((f) => f.startsWith("score--") && f.endsWith(".json"))
     .map((f) => JSON.parse(fs.readFileSync(path.join(SCORES_DIR, f), "utf8")) as Track1Score);
+}
+
+function loadRunManifest(): Track1RunManifest | undefined {
+  const manifestPath = path.join(SCORES_DIR, "track1-run-manifest.json");
+  if (!fs.existsSync(manifestPath)) return undefined;
+  return JSON.parse(fs.readFileSync(manifestPath, "utf8")) as Track1RunManifest;
 }
 
 function bar(score: number, max = 5): string {
@@ -127,6 +136,8 @@ export function summarizeJudges(scores: Track1Score[]): {
   dual_count: number;
   single_count: number;
   total_scored: number;
+  fallback_count: number;
+  panel_hashes: string[];
 } {
   const realScores = scores.filter((s) => !s.scoring_error);
   const judgeAModels = new Set<string>();
@@ -134,6 +145,8 @@ export function summarizeJudges(scores: Track1Score[]): {
   const modes = new Set<string>();
   let dualCount = 0;
   let singleCount = 0;
+  let fallbackCount = 0;
+  const panelHashes = new Set<string>();
 
   for (const s of realScores) {
     if (s.judge_model_a) judgeAModels.add(s.judge_model_a);
@@ -146,6 +159,15 @@ export function summarizeJudges(scores: Track1Score[]): {
     modes.add(mode);
     if (mode === "dual") dualCount++;
     else singleCount++;
+    const provenance = s.provenance;
+    if (provenance?.panel_hash) panelHashes.add(provenance.panel_hash);
+    else panelHashes.add("missing-panel-provenance");
+    if (
+      mode !== "dual" ||
+      !provenance ||
+      provenance.actual_judge_model_a !== provenance.requested_judge_model_a ||
+      provenance.actual_judge_model_b !== provenance.requested_judge_model_b
+    ) fallbackCount++;
   }
 
   if (realScores.length === 0) {
@@ -157,21 +179,23 @@ export function summarizeJudges(scores: Track1Score[]): {
       dual_count: 0,
       single_count: 0,
       total_scored: 0,
+      fallback_count: 0,
+      panel_hashes: [],
     };
   }
 
   const aList = Array.from(judgeAModels).sort().join(", ") || "unknown";
   const bList = Array.from(judgeBModels).sort().join(", ") || "unknown";
-  const onlyDual = modes.size === 1 && modes.has("dual");
-  const label = onlyDual
+  const onlyRequestedDual = modes.size === 1 && modes.has("dual") && fallbackCount === 0 && panelHashes.size === 1;
+  const label = onlyRequestedDual
     ? `Consensus of ${aList} (Judge A) + ${bList} (Judge B)`
     : `Mixed judging — Judge A: {${aList}}, Judge B: {${bList}} (modes: ${Array.from(modes).sort().join(", ")})`;
 
-  const degraded = !onlyDual;
+  const degraded = !onlyRequestedDual;
   const notice = degraded
-    ? `NON-COMPARABILITY NOTICE: ${singleCount} of ${realScores.length} outputs were scored with a single-provider, fallback, or unknown-provenance judge ` +
-      `(provider/model unavailability during scoring, or a score file with no recorded judge mode). These scores are NOT directly comparable to a fully dual-judge baseline. ` +
-      `Re-score the affected outputs once all judge providers are available for a comparable run.`
+    ? `NON-COMPARABLE PANEL: ${fallbackCount} of ${realScores.length} outputs used a single-provider, cascaded-model fallback, or missing judge provenance; ` +
+      `${panelHashes.size} distinct panel fingerprint(s) were found. A competitive report requires one fully dual panel using the requested judge models for every cell. ` +
+      `Re-score after all requested judge providers are available.`
     : null;
 
   return {
@@ -182,6 +206,8 @@ export function summarizeJudges(scores: Track1Score[]): {
     dual_count: dualCount,
     single_count: singleCount,
     total_scored: realScores.length,
+    fallback_count: fallbackCount,
+    panel_hashes: Array.from(panelHashes).sort(),
   };
 }
 
@@ -207,14 +233,80 @@ export function deriveDomains(
   return Array.from(seen).sort() as Domain[];
 }
 
+function cellKey(model: ModelId, fixtureId: string): string {
+  return `${model}::${fixtureId}`;
+}
+
+export function assessPanelComparability(
+  scores: Track1Score[],
+  manifest?: Track1RunManifest,
+): { comparable: boolean; reasons: string[]; panel_hashes: string[] } {
+  const reasons: string[] = [];
+  const judges = summarizeJudges(scores);
+  if (!manifest) reasons.push("missing track1-run-manifest.json; expected run matrix is unknown");
+  if (judges.degraded && judges.notice) reasons.push(judges.notice);
+
+  const panelHashes = new Set(scores.map((score) => score.provenance?.panel_hash ?? "missing-panel-provenance"));
+  if (panelHashes.size !== 1) reasons.push(`mixed judge panels: ${panelHashes.size} panel fingerprints`);
+
+  if (manifest) {
+    if (!manifest.completed_at_iso) reasons.push("scoring run manifest is incomplete");
+    const expected = new Set<string>();
+    for (const fixtureId of manifest.fixture_ids) {
+      for (const model of manifest.model_ids) expected.add(cellKey(model, fixtureId));
+    }
+    const manifestCells = new Map(manifest.cells.map((cell) => [cellKey(cell.model, cell.fixture_id), cell]));
+    if (manifestCells.size !== expected.size) reasons.push(`manifest covers ${manifestCells.size}/${expected.size} expected cells`);
+    for (const key of expected) {
+      const cell = manifestCells.get(key);
+      if (!cell) reasons.push(`missing manifest cell ${key}`);
+      else if (cell.status !== "scored" && cell.status !== "reused") reasons.push(`${key} is ${cell.status}${cell.reason ? ` (${cell.reason})` : ""}`);
+    }
+
+    const scoreKeys = new Set<string>();
+    for (const score of scores) {
+      const key = cellKey(score.model, score.fixture_id);
+      if (!expected.has(key)) continue;
+      if (scoreKeys.has(key)) reasons.push(`duplicate score for ${key}`);
+      scoreKeys.add(key);
+      const p = score.provenance;
+      if (!p) {
+        reasons.push(`${key} is missing score provenance`);
+        continue;
+      }
+      if (p.rubric_hash !== manifest.rubric_hash || p.rubric_version !== manifest.rubric_version) reasons.push(`${key} rubric provenance does not match run manifest`);
+      if (p.scoring_protocol_version !== manifest.scoring_protocol_version) reasons.push(`${key} scoring protocol does not match run manifest`);
+      if (p.requested_judge_model_a !== manifest.requested_judge_model_a || p.requested_judge_model_b !== manifest.requested_judge_model_b) reasons.push(`${key} requested judge panel does not match run manifest`);
+      const cell = manifestCells.get(key);
+      if (cell?.output_hash && p.output_hash !== cell.output_hash) reasons.push(`${key} output hash does not match run manifest`);
+      const content = score.content_quality_panel;
+      if (!content) reasons.push(`${key} is missing the separate content-quality panel`);
+      else {
+        if (content.scoring_error) reasons.push(`${key} content-quality panel failed: ${content.scoring_error}`);
+        if (content.judge_mode !== "dual" || content.judge_model_a !== manifest.requested_judge_model_a || content.judge_model_b !== manifest.requested_judge_model_b) reasons.push(`${key} content-quality panel did not use both requested judges`);
+        if (content.rubric_version !== manifest.content_rubric_version || content.rubric_hash !== manifest.content_rubric_hash) reasons.push(`${key} content-quality rubric provenance does not match run manifest`);
+      }
+    }
+    for (const key of expected) if (!scoreKeys.has(key)) reasons.push(`missing score for ${key}`);
+  }
+
+  return { comparable: reasons.length === 0, reasons: Array.from(new Set(reasons)), panel_hashes: Array.from(panelHashes).sort() };
+}
+
 // ── Aggregation ───────────────────────────────────────────────────────────
 
 export function buildReport(
   scores: Track1Score[],
   fixtures: readonly CompetitiveFixture[] = COMPETITIVE_FIXTURES,
+  manifest?: Track1RunManifest,
 ): CompetitiveReport {
-  const allModels = deriveModelsFromScores(scores);
-  const domains = deriveDomains(scores, fixtures);
+  const expectedFixtureIds = manifest?.fixture_ids ?? fixtures.map((fixture) => fixture.id);
+  const expectedFixtureSet = new Set(expectedFixtureIds);
+  const selectedFixtures = fixtures.filter((fixture) => expectedFixtureSet.has(fixture.id));
+  const allModels = manifest?.model_ids ?? deriveModelsFromScores(scores);
+  const expectedModelSet = new Set(allModels);
+  const effectiveScores = scores.filter((score) => expectedFixtureSet.has(score.fixture_id) && expectedModelSet.has(score.model));
+  const domains = deriveDomains(effectiveScores, selectedFixtures);
 
   const byModelDim: Record<string, Record<string, number[]>> = {};
   const byModelDomain: Record<string, Record<string, number[]>> = {};
@@ -240,11 +332,11 @@ export function buildReport(
     }
   }
 
-  for (const score of scores) {
+  for (const score of effectiveScores) {
     if (score.scoring_error) continue;
     const { model, fixture_id, consensus } = score;
 
-    const fixture = fixtures.find((f) => f.id === fixture_id);
+    const fixture = selectedFixtures.find((f) => f.id === fixture_id);
     if (!fixture) continue;
 
     for (const d of DIMENSIONS) {
@@ -273,6 +365,21 @@ export function buildReport(
     track1_overall[model] = avg(byModelOverall[model]);
   }
 
+  // Separate content-quality panel aggregation. These values are intentionally
+  // not blended into track1_overall.
+  const content_quality_by_model_dimension: Record<string, Record<string, number>> = {};
+  const content_quality_overall: Record<string, number> = {};
+  for (const model of allModels) {
+    const modelPanels = effectiveScores
+      .filter((score) => score.model === model && score.content_quality_panel && !score.content_quality_panel.scoring_error)
+      .map((score) => score.content_quality_panel!);
+    content_quality_by_model_dimension[model] = {};
+    for (const dimension of CONTENT_QUALITY_DIMENSIONS) {
+      content_quality_by_model_dimension[model][dimension] = avg(modelPanels.map((panel) => panel.consensus[dimension]));
+    }
+    content_quality_overall[model] = avg(modelPanels.map((panel) => panel.consensus.total));
+  }
+
   // RESONANCE lead/trail/tie per dimension
   const resonance_lead_dimensions: string[] = [];
   const resonance_trail_dimensions: string[] = [];
@@ -287,18 +394,41 @@ export function buildReport(
     else resonance_tie_dimensions.push(d);
   }
 
+  const judges = summarizeJudges(effectiveScores);
+  const comparability = assessPanelComparability(effectiveScores, manifest);
+  const coverageCells: Track1RunCell[] = manifest?.cells ?? effectiveScores.map((score) => ({
+    fixture_id: score.fixture_id,
+    model: score.model,
+    status: "scored" as const,
+    output_hash: score.provenance?.output_hash,
+  }));
+  const expectedCellCount = expectedFixtureIds.length * allModels.length;
+  const scoredCellCount = coverageCells.filter((cell) => cell.status === "scored" || cell.status === "reused").length;
+
   return {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     generated_at_iso: new Date().toISOString(),
-    fixture_count: fixtures.length,
+    fixture_count: expectedFixtureIds.length,
     model_ids: allModels,
     track1_by_model_dimension,
     track1_by_model_domain,
     track1_overall,
+    content_quality_by_model_dimension,
+    content_quality_overall,
     resonance_lead_dimensions,
     resonance_trail_dimensions,
     resonance_tie_dimensions,
-    judges: summarizeJudges(scores),
+    judges,
+    coverage: {
+      expected_fixture_ids: expectedFixtureIds,
+      expected_model_ids: allModels,
+      expected_cells: expectedCellCount,
+      scored_cells: scoredCellCount,
+      excluded_cells: coverageCells.filter((cell) => cell.status === "ineligible_execution").length,
+      missing_cells: expectedCellCount - scoredCellCount,
+      cells: coverageCells,
+    },
+    comparability,
   };
 }
 
@@ -312,9 +442,12 @@ export function buildMarkdown(
   const lines: string[] = [];
   const { track1_by_model_dimension, track1_by_model_domain, track1_overall } = report;
   const allModels = report.model_ids as ModelId[];
-  const domains = deriveDomains(scores, fixtures);
+  const expectedFixtureSet = new Set(report.coverage?.expected_fixture_ids ?? fixtures.map((fixture) => fixture.id));
+  const expectedModelSet = new Set(allModels);
+  const effectiveScores = scores.filter((score) => expectedFixtureSet.has(score.fixture_id) && expectedModelSet.has(score.model));
+  const domains = deriveDomains(effectiveScores, fixtures);
 
-  const judges = summarizeJudges(scores);
+  const judges = report.judges ?? summarizeJudges(effectiveScores);
 
   lines.push(`# RESONANCE Competitive Benchmark Report`);
   lines.push(`**Generated:** ${new Date(report.generated_at_iso).toUTCString()}`);
@@ -324,6 +457,11 @@ export function buildMarkdown(
   if (judges.notice) {
     lines.push("");
     lines.push(`> ⚠️ ${judges.notice}`);
+  }
+  if (report.comparability && !report.comparability.comparable) {
+    lines.push("");
+    lines.push("> ❌ **COMPETITIVE COMPARISON REJECTED.** This panel must not be used for model rankings or baseline deltas.");
+    for (const reason of report.comparability.reasons) lines.push(`> - ${reason}`);
   }
   lines.push("");
 
@@ -336,6 +474,24 @@ export function buildMarkdown(
     const s = track1_overall[model] ?? 0;
     lines.push(`| ${modelLabel(model)} | **${s.toFixed(2)} (${pct(s)})** / 5.00 | \`${bar(s)}\` |`);
   }
+  lines.push("");
+
+  lines.push(`## Separate Blind Content-Quality Panel`);
+  lines.push("");
+  lines.push(`> This five-dimension content/usefulness instrument is reported separately and is never blended into the legacy eight-dimension headline.`);
+  lines.push("");
+  lines.push(`| Dimension | ${allModels.map(modelLabel).join(" | ")} |`);
+  lines.push(`|-----------|${allModels.map(() => "-------").join("|")}|`);
+  for (const dimension of CONTENT_QUALITY_DIMENSIONS) {
+    lines.push(`| ${dimension.replace(/_/g, " ")} | ${allModels.map((model) => {
+      const value = report.content_quality_by_model_dimension?.[model]?.[dimension] ?? 0;
+      return value > 0 ? `${value.toFixed(2)} (${pct(value)})` : "–";
+    }).join(" | ")} |`);
+  }
+  lines.push(`| **Overall (separate)** | ${allModels.map((model) => {
+    const value = report.content_quality_overall?.[model] ?? 0;
+    return value > 0 ? `**${value.toFixed(2)} (${pct(value)})**` : "–";
+  }).join(" | ")} |`);
   lines.push("");
 
   // By dimension
@@ -395,10 +551,14 @@ export function buildMarkdown(
   lines.push("");
 
   // Coverage
-  const validScores = scores.filter((s) => !s.scoring_error);
-  const errors = scores.filter((s) => s.scoring_error);
+  const validScores = effectiveScores.filter((s) => !s.scoring_error);
+  const errors = effectiveScores.filter((s) => s.scoring_error);
+  const coverage = report.coverage;
   lines.push(`## Coverage`);
-  lines.push(`- Valid scores: ${validScores.length} / ${report.fixture_count * allModels.length}`);
+  lines.push(`- Expected matrix: ${report.fixture_count} fixtures × ${allModels.length} models = ${coverage?.expected_cells ?? report.fixture_count * allModels.length} cells`);
+  lines.push(`- Valid scores: ${coverage?.scored_cells ?? validScores.length} / ${coverage?.expected_cells ?? report.fixture_count * allModels.length}`);
+  if (coverage && coverage.excluded_cells > 0) lines.push(`- Execution exclusions (failed/withheld/non-public): ${coverage.excluded_cells}`);
+  if (coverage && coverage.missing_cells > 0) lines.push(`- Missing or unscored cells: ${coverage.missing_cells}`);
   if (errors.length > 0) {
     lines.push(`- Scoring errors: ${errors.length}`);
     for (const e of errors.slice(0, 5)) {
@@ -419,6 +579,7 @@ async function main(): Promise<void> {
   ensureDir(OUTPUT_DIR);
 
   const scores = loadScores();
+  const manifest = loadRunManifest();
   console.log(`\n═══ RESONANCE Competitive Benchmark — Report Generation ═══`);
   console.log(`Loaded ${scores.length} score records from ${SCORES_DIR}`);
 
@@ -427,7 +588,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const report = buildReport(scores);
+  const report = buildReport(scores, COMPETITIVE_FIXTURES, manifest);
   const markdown = buildMarkdown(report, scores);
 
   const jsonPath = path.join(OUTPUT_DIR, "competitive-report.json");
@@ -435,6 +596,15 @@ async function main(): Promise<void> {
 
   fs.writeFileSync(jsonPath, JSON.stringify(report, null, 2));
   fs.writeFileSync(mdPath, markdown);
+
+  if (!report.comparability?.comparable) {
+    console.error("\n✗ Competitive comparison rejected:");
+    for (const reason of report.comparability?.reasons ?? ["unknown panel-integrity failure"]) {
+      console.error(`  - ${reason}`);
+    }
+    console.error("The diagnostic report was written, but it MUST NOT be used for rankings or baseline deltas.");
+    process.exitCode = 1;
+  }
 
   console.log(`\n✓ competitive-report.json → ${path.resolve(jsonPath)}`);
   console.log(`✓ COMPETITIVE-REPORT.md   → ${path.resolve(mdPath)}`);

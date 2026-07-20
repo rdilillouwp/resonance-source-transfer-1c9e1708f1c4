@@ -126,14 +126,14 @@ describe("M-9: canonical shell markers cannot bypass listicle detection", () => 
     expect(result.structureResult.canonicalFastPass).toBeFalsy();
   });
 
-  it("M-9: non-listicle canonical shell output gets canonical fast-pass when flag is OFF (default)", async () => {
-    // With PAR_QUALITY_GATE_ENFORCEMENT_V2 absent (flag OFF), a proper canonical shell
-    // output (no listicle) still fires the canonical fast-pass and skips expansion.
-    // When the flag is ON, structural checks run on real content (Bug 1 fix).
-    const canonicalOutput = `<!-- BLOCK_EXECUTIVE_BRIEF -->\nThe decision comes down to a fundamental question.\n-->\n\n<!-- BLOCK_CORE_READ -->\nHere is the analysis.\n-->\n\nBOTTOM LINE: Start by testing whether rest alleviates the issue.\n\nIf burnout → take time off and observe. If the desire persists → it is structural misalignment.\n\nStart today: block 30 minutes this week to write down what a good outcome looks like.`;
+  it("M-9: canonical shell content is evaluated when enforcement uses its default", async () => {
+    // Enforcement V2 is now default-on. A canonical shell that contains genuine
+    // conditional reasoning and an immediate action passes on its content rather
+    // than receiving the legacy marker-only fast-pass.
+    const canonicalOutput = `<!-- BLOCK_EXECUTIVE_BRIEF -->\nThe decision comes down to a fundamental question.\n-->\n\n<!-- BLOCK_CORE_READ -->\nHere is the analysis.\n-->\n\nBOTTOM LINE: Start by testing whether rest alleviates the issue.\n\nIf burnout → take time off and observe. If the desire persists → it is structural misalignment. This would change if rest fully resolves the desire to leave.\n\nStart today: block 30 minutes this week to write down what a good outcome looks like.`;
     const mock = makeMockCallModel("should not be called");
 
-    // Default: PAR_QUALITY_GATE_ENFORCEMENT_V2 is absent → flag OFF → fast-pass fires
+    // Default: absence means enforcement remains on.
     const saved = process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
     delete process.env.PAR_QUALITY_GATE_ENFORCEMENT_V2;
     try {
@@ -141,7 +141,7 @@ describe("M-9: canonical shell markers cannot bypass listicle detection", () => 
         canonicalOutput, P14_PROMPT, "personal_advisory_reflection", null, mock,
       );
       expect(result.expansionAttempted).toBe(false);
-      expect(result.structureResult.canonicalFastPass).toBe(true);
+      expect(result.structureResult.canonicalFastPass).toBe(false);
       expect(result.structureResult.canonicalShellPresent).toBe(true);
       expect(mock).not.toHaveBeenCalled();
     } finally {

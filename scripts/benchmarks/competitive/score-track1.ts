@@ -29,11 +29,33 @@ import * as fs from "fs";
 import * as path from "path";
 import * as https from "https";
 import * as http from "http";
+import { fileURLToPath } from "url";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./rubric";
-import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal, CompetitiveFixture } from "./types";
+import type { ContentQualityPanelScore, ModelId, ModelOutput, Track1Score, RubricScoresWithTotal, CompetitiveFixture } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
+import type { CollectionRunManifest, Track1RunCell, Track1RunManifest } from "./types";
 import { BENCHMARK_JUDGE_MODEL } from "./benchmark-config";
+import {
+  SCORING_PROTOCOL_VERSION,
+  RUBRIC_VERSION,
+  classifyOutputForScoring,
+  contentRubricHash,
+  fixtureHash,
+  outputHash,
+  panelHash,
+  rubricHash,
+  validateCollectedArtifact,
+} from "./provenance";
+import { FIXTURES_VERSION } from "./fixtures";
+import {
+  CONTENT_QUALITY_RUBRIC_VERSION,
+  averageContentQuality,
+  buildContentQualitySystemPrompt,
+  buildContentQualityUserPrompt,
+  parseContentQualityJson,
+  type ContentQualityScores,
+} from "./content-quality-rubric";
 import {
   buildOpenAIJudgeCandidates,
   cascadeOpenAIJudge,
@@ -71,6 +93,9 @@ const SINCE_TS: number | null = (() => {
   }
   return ts;
 })();
+
+const RUBRIC_HASH = rubricHash();
+const CONTENT_RUBRIC_HASH = contentRubricHash();
 
 // ── HTTP helper ───────────────────────────────────────────────────────────
 
@@ -110,7 +135,30 @@ function sleep(ms: number): Promise<void> {
 
 // ── Stale-check logic ─────────────────────────────────────────────────────
 
-export type StaleReason = "session_mismatch" | "too_old" | null;
+export type StaleReason =
+  | "session_mismatch"
+  | "too_old"
+  | "missing_provenance"
+  | "output_hash_mismatch"
+  | "fixture_mismatch"
+  | "rubric_mismatch"
+  | "judge_panel_mismatch"
+  | "scoring_protocol_mismatch"
+  | "corrupt_score"
+  | null;
+
+export interface ExpectedScoreProvenance {
+  scoring_protocol_version: string;
+  output_hash: string;
+  fixture_hash: string;
+  fixtures_version: string;
+  rubric_version: string;
+  rubric_hash: string;
+  content_rubric_version: string;
+  content_rubric_hash: string;
+  requested_judge_model_a: string;
+  requested_judge_model_b: string;
+}
 
 /**
  * Checks whether an existing score file should be treated as stale.
@@ -131,12 +179,13 @@ export function checkExistingScoreFile(
   scoreFilePath: string,
   currentSessionId: number | null,
   sinceTs: number | null,
+  expected?: ExpectedScoreProvenance,
 ): StaleReason {
   let existing: Record<string, unknown>;
   try {
     existing = JSON.parse(fs.readFileSync(scoreFilePath, "utf8")) as Record<string, unknown>;
   } catch {
-    return null;
+    return expected ? "corrupt_score" : null;
   }
 
   if (
@@ -155,7 +204,129 @@ export function checkExistingScoreFile(
     }
   }
 
+  if (expected) {
+    const p = existing.provenance as Record<string, unknown> | undefined;
+    if (!p) return "missing_provenance";
+    if (p.scoring_protocol_version !== expected.scoring_protocol_version) return "scoring_protocol_mismatch";
+    if (p.output_hash !== expected.output_hash) return "output_hash_mismatch";
+    if (p.fixture_hash !== expected.fixture_hash || p.fixtures_version !== expected.fixtures_version) return "fixture_mismatch";
+    if (p.rubric_version !== expected.rubric_version || p.rubric_hash !== expected.rubric_hash) return "rubric_mismatch";
+    if (p.content_rubric_version !== expected.content_rubric_version || p.content_rubric_hash !== expected.content_rubric_hash) return "rubric_mismatch";
+    if (
+      p.requested_judge_model_a !== expected.requested_judge_model_a ||
+      p.requested_judge_model_b !== expected.requested_judge_model_b
+    ) return "judge_panel_mismatch";
+    // A degraded or cascaded panel is useful diagnostically, but must be retried
+    // when generating a comparable competitive panel.
+    if (
+      existing.judge_mode !== "dual" ||
+      p.actual_judge_model_a !== expected.requested_judge_model_a ||
+      p.actual_judge_model_b !== expected.requested_judge_model_b
+    ) return "judge_panel_mismatch";
+    const content = existing.content_quality_panel as Record<string, unknown> | undefined;
+    if (!content || content.rubric_version !== expected.content_rubric_version || content.rubric_hash !== expected.content_rubric_hash) return "rubric_mismatch";
+    if (
+      content.scoring_error || content.judge_mode !== "dual" ||
+      content.judge_model_a !== expected.requested_judge_model_a ||
+      content.judge_model_b !== expected.requested_judge_model_b
+    ) return "judge_panel_mismatch";
+  }
+
   return null;
+}
+
+function expectedScoreProvenance(fixture: CompetitiveFixture, output: ModelOutput): ExpectedScoreProvenance {
+  return {
+    scoring_protocol_version: SCORING_PROTOCOL_VERSION,
+    output_hash: outputHash(output),
+    fixture_hash: fixtureHash(fixture),
+    fixtures_version: FIXTURES_VERSION,
+    rubric_version: RUBRIC_VERSION,
+    rubric_hash: RUBRIC_HASH,
+    content_rubric_version: CONTENT_QUALITY_RUBRIC_VERSION,
+    content_rubric_hash: CONTENT_RUBRIC_HASH,
+    requested_judge_model_a: JUDGE_A_MODEL,
+    requested_judge_model_b: JUDGE_B_MODEL,
+  };
+}
+
+function bindScoreProvenance(
+  score: Track1Score,
+  expected: ExpectedScoreProvenance,
+): Track1Score {
+  const actualA = score.judge_model_a;
+  const actualB = score.judge_model_b;
+  score.provenance = {
+    ...expected,
+    actual_judge_model_a: actualA,
+    actual_judge_model_b: actualB,
+    panel_hash: panelHash({
+      scoringProtocolVersion: expected.scoring_protocol_version,
+      rubricHash: expected.rubric_hash,
+      requestedJudgeA: expected.requested_judge_model_a,
+      requestedJudgeB: expected.requested_judge_model_b,
+      actualJudgeA: actualA,
+      actualJudgeB: actualB,
+      judgeMode: score.judge_mode ?? "unknown",
+    }),
+  };
+  return score;
+}
+
+type PrimaryJudgePanelState = Pick<
+  Track1Score,
+  "judge_mode" | "judge_model_a" | "judge_model_b" | "scoring_error"
+>;
+
+type ContentJudgePanelState = Pick<
+  ContentQualityPanelScore,
+  "judge_mode" | "judge_model_a" | "judge_model_b" | "scoring_error"
+>;
+
+export interface Track1PanelOutcome {
+  status: "scored" | "scoring_error";
+  reason?: string;
+}
+
+/**
+ * A competitive cell is successful only when both independent instruments used
+ * the exact requested dual-provider panel. Fallback/cascaded scores remain useful
+ * diagnostics, but are not comparable benchmark results.
+ */
+export function assessTrack1JudgePanels(
+  primary: PrimaryJudgePanelState,
+  content: ContentJudgePanelState,
+  requestedJudgeA: string,
+  requestedJudgeB: string,
+): Track1PanelOutcome {
+  const failures: string[] = [];
+  const primaryFailures: string[] = [];
+  if (primary.scoring_error) primaryFailures.push(primary.scoring_error);
+  if (primary.judge_mode !== "dual") primaryFailures.push(`mode=${primary.judge_mode ?? "missing"}`);
+  if (primary.judge_model_a !== requestedJudgeA || primary.judge_model_b !== requestedJudgeB) {
+    primaryFailures.push(
+      `requested ${requestedJudgeA} + ${requestedJudgeB}, actual ${primary.judge_model_a} + ${primary.judge_model_b}`,
+    );
+  }
+  if (primaryFailures.length > 0) {
+    failures.push(`primary 8D panel not comparable (${primaryFailures.join("; ")})`);
+  }
+
+  const contentFailures: string[] = [];
+  if (content.scoring_error) contentFailures.push(content.scoring_error);
+  if (content.judge_mode !== "dual") contentFailures.push(`mode=${content.judge_mode}`);
+  if (content.judge_model_a !== requestedJudgeA || content.judge_model_b !== requestedJudgeB) {
+    contentFailures.push(
+      `requested ${requestedJudgeA} + ${requestedJudgeB}, actual ${content.judge_model_a} + ${content.judge_model_b}`,
+    );
+  }
+  if (contentFailures.length > 0) {
+    failures.push(`content-quality panel not comparable (${contentFailures.join("; ")})`);
+  }
+
+  return failures.length > 0
+    ? { status: "scoring_error", reason: failures.join(" | ") }
+    : { status: "scored" };
 }
 
 // ── Scoring helpers ───────────────────────────────────────────────────────
@@ -292,6 +463,85 @@ async function judgeWithClaude(
   return parseScorerJson(content);
 }
 
+async function judgeContentWithOpenAI(system: string, user: string, modelId: string): Promise<ContentQualityScores> {
+  const openaiUrl = process.env.OPENAI_COMPLETIONS_URL ?? "https://api.openai.com/v1/chat/completions";
+  const isLocalProxy = openaiUrl.includes("localhost") || openaiUrl.includes("127.0.0.1");
+  const apiKey = process.env.OPENAI_API_KEY ?? (isLocalProxy ? "local-proxy" : undefined);
+  if (!apiKey) throw new Error("OPENAI_API_KEY not set");
+  const resp = await httpPost(openaiUrl, {
+    model: modelId,
+    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    max_completion_tokens: 4096,
+  }, { Authorization: `Bearer ${apiKey}` }) as any;
+  if (resp?.error) throw new Error(`OpenAI API error: ${resp.error.message ?? JSON.stringify(resp.error)}`);
+  return parseContentQualityJson(resp?.choices?.[0]?.message?.content ?? "");
+}
+
+async function judgeContentWithClaude(system: string, user: string, modelId: string): Promise<ContentQualityScores> {
+  const apiKey = getAnthropicKey();
+  if (!apiKey) throw new Error("no Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)");
+  const resp = await httpPost("https://api.anthropic.com/v1/messages", {
+    model: modelId, max_tokens: 700, temperature: 0.2, system,
+    messages: [{ role: "user", content: user }],
+  }, { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }) as any;
+  if (resp?.error) throw new Error(`Anthropic API error: ${resp.error.message ?? JSON.stringify(resp.error)}`);
+  return parseContentQualityJson(resp?.content?.[0]?.text ?? "");
+}
+
+async function scoreContentQuality(fixture: CompetitiveFixture, output: ModelOutput): Promise<ContentQualityPanelScore> {
+  const system = buildContentQualitySystemPrompt();
+  const user = buildContentQualityUserPrompt(
+    fixture.prompt,
+    output.deliveredAnswer ?? output.output,
+    fixture.evaluator_context,
+  );
+  const candidates = buildOpenAIJudgeCandidates(JUDGE_A_MODEL, [String(output.model)]);
+  let scoresA: ContentQualityScores | null = null;
+  let scoresB: ContentQualityScores | null = null;
+  let actualA = JUDGE_A_MODEL;
+  let errorA: string | null = null;
+  let errorB: string | null = null;
+  try {
+    const adopted = await cascadeOpenAIJudge(candidates, (model) => judgeContentWithOpenAI(system, user, model));
+    scoresA = adopted.result;
+    actualA = adopted.model;
+  } catch (error) { errorA = error instanceof Error ? error.message : String(error); }
+  try { scoresB = await judgeContentWithClaude(system, user, JUDGE_B_MODEL); }
+  catch (error) { errorB = error instanceof Error ? error.message : String(error); }
+
+  const mode = scoresA && scoresB ? "dual" : scoresA ? "single_a_only" : "single_b_only";
+  const actualB = JUDGE_B_MODEL;
+  const hash = panelHash({
+    scoringProtocolVersion: SCORING_PROTOCOL_VERSION,
+    rubricHash: CONTENT_RUBRIC_HASH,
+    requestedJudgeA: JUDGE_A_MODEL, requestedJudgeB: JUDGE_B_MODEL,
+    actualJudgeA: actualA, actualJudgeB: actualB, judgeMode: mode,
+  });
+  if (scoresA && scoresB) return {
+    judge_model_a: actualA, judge_model_b: actualB, judge_mode: "dual",
+    scores_a: scoresA, scores_b: scoresB, consensus: averageContentQuality(scoresA, scoresB),
+    rubric_version: CONTENT_QUALITY_RUBRIC_VERSION, rubric_hash: CONTENT_RUBRIC_HASH, panel_hash: hash,
+  };
+  const one = scoresA ?? scoresB;
+  if (one) return {
+    judge_model_a: actualA, judge_model_b: actualB, judge_mode: mode,
+    scores_a: one, scores_b: one, consensus: one,
+    rubric_version: CONTENT_QUALITY_RUBRIC_VERSION, rubric_hash: CONTENT_RUBRIC_HASH, panel_hash: hash,
+    scoring_error: `content panel degraded — OpenAI: ${errorA ?? "ok"}; Anthropic: ${errorB ?? "ok"}`,
+  };
+  const placeholder: ContentQualityScores = {
+    practical_helpfulness: 1, reasoning_soundness: 1, decision_clarity: 1,
+    emotional_appropriateness: 1, confidence_expression: 1, total: 1,
+    judge_reasoning: "ERROR: content-quality judges unavailable",
+  };
+  return {
+    judge_model_a: actualA, judge_model_b: actualB, judge_mode: "single_a_only",
+    scores_a: placeholder, scores_b: placeholder, consensus: placeholder,
+    rubric_version: CONTENT_QUALITY_RUBRIC_VERSION, rubric_hash: CONTENT_RUBRIC_HASH, panel_hash: hash,
+    scoring_error: `content judges unavailable — OpenAI: ${errorA}; Anthropic: ${errorB}`,
+  };
+}
+
 // ── Score one output ──────────────────────────────────────────────────────
 
 async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Promise<Track1Score> {
@@ -423,18 +673,73 @@ function scorePath(model: ModelId, fixtureId: string): string {
   return path.join(OUTPUT_DIR, `score--${model}--${fixtureId}.json`);
 }
 
+function discoverInputModels(fixtures: readonly CompetitiveFixture[]): ModelId[] {
+  if (!fs.existsSync(INPUTS_DIR)) return [];
+  const fixtureIds = new Set(fixtures.map((fixture) => fixture.id));
+  const seen = new Set<ModelId>();
+  for (const file of fs.readdirSync(INPUTS_DIR).filter((name) => name.endsWith(".json") && !name.endsWith(".receipt.json"))) {
+    try {
+      const output = JSON.parse(fs.readFileSync(path.join(INPUTS_DIR, file), "utf8")) as ModelOutput;
+      if (output.model && fixtureIds.has(output.fixture_id)) seen.add(output.model);
+    } catch { /* an invalid artifact is surfaced as a missing matrix cell below */ }
+  }
+  const models = Array.from(seen).sort();
+  if (models.includes("resonance")) {
+    return ["resonance", ...models.filter((model) => model !== "resonance")] as ModelId[];
+  }
+  return models as ModelId[];
+}
+
+function loadCollectionManifest(): CollectionRunManifest | undefined {
+  const manifestPath = path.join(INPUTS_DIR, "collection-run-manifest.json");
+  if (!fs.existsSync(manifestPath)) return undefined;
+  return JSON.parse(fs.readFileSync(manifestPath, "utf8")) as CollectionRunManifest;
+}
+
+function writeRunManifest(manifest: Track1RunManifest): void {
+  fs.writeFileSync(
+    path.join(OUTPUT_DIR, "track1-run-manifest.json"),
+    JSON.stringify(manifest, null, 2),
+  );
+}
+
 async function main(): Promise<void> {
   ensureDir(OUTPUT_DIR);
 
-  const fixtures = ONLY_FIXTURES
-    ? COMPETITIVE_FIXTURES.filter((f) => ONLY_FIXTURES.includes(f.id))
+  const collectionManifest = loadCollectionManifest();
+  const selectedFixtureIds = ONLY_FIXTURES ?? collectionManifest?.fixture_ids;
+  const fixtures = selectedFixtureIds
+    ? COMPETITIVE_FIXTURES.filter((f) => selectedFixtureIds.includes(f.id))
     : COMPETITIVE_FIXTURES;
+  const models = ONLY_MODELS ?? collectionManifest?.model_ids ?? discoverInputModels(fixtures);
+  if (models.length === 0) throw new Error(`No benchmark model outputs found in ${INPUTS_DIR}`);
+
+  const startedAt = new Date();
+  const manifest: Track1RunManifest = {
+    schema_version: COMPETITIVE_SCHEMA_VERSION,
+    run_id: `track1-${startedAt.toISOString().replace(/[-:.TZ]/g, "")}`,
+    started_at_iso: startedAt.toISOString(),
+    completed_at_iso: null,
+    fixtures_version: FIXTURES_VERSION,
+    fixture_ids: fixtures.map((fixture) => fixture.id),
+    model_ids: models,
+    requested_judge_model_a: JUDGE_A_MODEL,
+    requested_judge_model_b: JUDGE_B_MODEL,
+    rubric_version: RUBRIC_VERSION,
+    rubric_hash: RUBRIC_HASH,
+    content_rubric_version: CONTENT_QUALITY_RUBRIC_VERSION,
+    content_rubric_hash: CONTENT_RUBRIC_HASH,
+    scoring_protocol_version: SCORING_PROTOCOL_VERSION,
+    cells: [],
+  };
+  writeRunManifest(manifest);
 
   console.log(`\n═══ RESONANCE Competitive Benchmark — Layer 5: Comparative Analysis Scoring ═══`);
   console.log(`Judge A: ${JUDGE_A_MODEL}`);
   console.log(`Judge B: ${JUDGE_B_MODEL}`);
   console.log(`Inputs: ${INPUTS_DIR}`);
   console.log(`Output: ${OUTPUT_DIR}`);
+  console.log(`Expected matrix: ${fixtures.length} fixtures × ${models.length} models = ${fixtures.length * models.length} cells`);
   if (SINCE_TS !== null) {
     console.log(`Since:  ${SINCE_RAW} (score files older than this will be re-scored)`);
   }
@@ -442,64 +747,114 @@ async function main(): Promise<void> {
 
   let scored = 0;
   let skipped = 0;
-  let restaleSessionMismatch = 0;
-  let restaledTooOld = 0;
+  let restaled = 0;
+  let missing = 0;
+  let ineligible = 0;
   let errors = 0;
 
   for (const fixture of fixtures) {
-    const outputFiles = fs.readdirSync(INPUTS_DIR).filter((f) =>
-      f.endsWith(`--${fixture.id}.json`)
-    );
+    for (const model of models) {
+      const file = path.join(INPUTS_DIR, `${model}--${fixture.id}.json`);
+      if (!fs.existsSync(file)) {
+        console.error(`  [MISSING] ${model} × ${fixture.id} — no collected output artifact`);
+        manifest.cells.push({ fixture_id: fixture.id, model, status: "missing_output", reason: "output file absent" });
+        missing++;
+        continue;
+      }
 
-    for (const file of outputFiles) {
-      const modelOutput: ModelOutput = JSON.parse(
-        fs.readFileSync(path.join(INPUTS_DIR, file), "utf8")
-      );
+      let modelOutput: ModelOutput;
+      try {
+        modelOutput = JSON.parse(fs.readFileSync(file, "utf8")) as ModelOutput;
+      } catch (error) {
+        const reason = `invalid output JSON: ${error instanceof Error ? error.message : String(error)}`;
+        console.error(`  [MISSING] ${model} × ${fixture.id} — ${reason}`);
+        manifest.cells.push({ fixture_id: fixture.id, model, status: "missing_output", reason });
+        missing++;
+        continue;
+      }
 
-      if (ONLY_MODELS && !ONLY_MODELS.includes(modelOutput.model)) continue;
-      if (modelOutput.error || !modelOutput.output) {
-        console.log(`  [SKIP] ${modelOutput.model} × ${fixture.id} — no output (error: ${modelOutput.error})`);
-        skipped++;
+      const execution = classifyOutputForScoring(modelOutput);
+      if (!execution.scorable) {
+        console.error(`  [INELIGIBLE] ${model} × ${fixture.id} — ${execution.classification}: ${execution.reason}`);
+        manifest.cells.push({
+          fixture_id: fixture.id, model, status: "ineligible_execution",
+          reason: `${execution.classification}: ${execution.reason}`,
+          output_hash: modelOutput.provenance?.output_hash,
+        });
+        ineligible++;
+        continue;
+      }
+
+      // Bind the artifact's declared producer to the exact matrix cell/filename
+      // being scored. Self-consistent provenance alone cannot detect a file
+      // copied under another model's name.
+      const artifactValidation = validateCollectedArtifact(modelOutput, fixture, model);
+      if (!artifactValidation.valid) {
+        console.error(`  [INELIGIBLE] ${model} × ${fixture.id} — ${artifactValidation.reason}`);
+        manifest.cells.push({ fixture_id: fixture.id, model, status: "ineligible_execution", reason: artifactValidation.reason });
+        ineligible++;
         continue;
       }
 
       const currentSessionId: number | null =
         modelOutput.resonance_diagnostics?.sessionId ?? null;
 
-      const sp = scorePath(modelOutput.model, fixture.id);
+      const sp = scorePath(model, fixture.id);
+      const expected = expectedScoreProvenance(fixture, modelOutput);
 
       if (!OVERWRITE && fs.existsSync(sp)) {
-        const staleReason = checkExistingScoreFile(sp, currentSessionId, SINCE_TS);
+        const staleReason = checkExistingScoreFile(sp, currentSessionId, SINCE_TS, expected);
 
         if (staleReason === null) {
-          console.log(`  [SKIP] ${modelOutput.model} × ${fixture.id} — already scored (valid)`);
+          console.log(`  [REUSE] ${model} × ${fixture.id} — input, fixture, rubric, and judge panel provenance match`);
+          manifest.cells.push({
+            fixture_id: fixture.id, model, status: "reused",
+            output_hash: expected.output_hash, score_file: path.basename(sp),
+          });
           skipped++;
           continue;
-        } else if (staleReason === "session_mismatch") {
-          console.log(`  [RESTALE] ${modelOutput.model} × ${fixture.id} — session mismatch — rescoring`);
-          restaleSessionMismatch++;
-        } else {
-          console.log(`  [RESTALE] ${modelOutput.model} × ${fixture.id} — scored before --since threshold — rescoring`);
-          restaledTooOld++;
         }
+        console.log(`  [RESTALE] ${model} × ${fixture.id} — ${staleReason} — rescoring`);
+        restaled++;
       }
 
-      console.log(`  [SCORE] ${modelOutput.model} × ${fixture.id}...`);
-      const score = await scoreOutput(fixture, modelOutput);
+      console.log(`  [SCORE] ${model} × ${fixture.id}...`);
+      const score = bindScoreProvenance(await scoreOutput(fixture, modelOutput), expected);
 
       if (score.scoring_error) {
         // Both judges were unavailable — do NOT write a placeholder score file.
         // Leaving no file means the next run will retry this pair instead of
         // treating a provider outage as a real (sentinel) score.
         errors++;
-        console.error(`    [UNSCORED] ${modelOutput.model} × ${fixture.id} — ${score.scoring_error} (no score written)`);
+        manifest.cells.push({ fixture_id: fixture.id, model, status: "scoring_error", reason: score.scoring_error, output_hash: expected.output_hash });
+        console.error(`    [UNSCORED] ${model} × ${fixture.id} — ${score.scoring_error} (no score written)`);
         await sleep(500);
         continue;
       }
 
       const { consensus } = score;
-      console.log(`    [OK] total=${consensus.total} (U:${consensus.usefulness} T:${consensus.trustworthiness} Sp:${consensus.specificity} EI:${consensus.emotional_intelligence} A:${consensus.actionability} D:${consensus.decisiveness} N:${consensus.nuance} AE:${consensus.after_effect})`);
-      scored++;
+      console.log(`    [8D-OBSERVED] total=${consensus.total} (U:${consensus.usefulness} T:${consensus.trustworthiness} Sp:${consensus.specificity} EI:${consensus.emotional_intelligence} A:${consensus.actionability} D:${consensus.decisiveness} N:${consensus.nuance} AE:${consensus.after_effect})`);
+
+      // Separate blind content/usefulness instrument. Its result is persisted
+      // beside, but never blended into, the legacy eight-dimension consensus.
+      const contentQualityPanel = await scoreContentQuality(fixture, modelOutput);
+      score.content_quality_panel = contentQualityPanel;
+      const panelOutcome = assessTrack1JudgePanels(
+        score,
+        contentQualityPanel,
+        JUDGE_A_MODEL,
+        JUDGE_B_MODEL,
+      );
+      if (panelOutcome.status === "scoring_error") {
+        // Count the cell once even when both panels have multiple failures. This
+        // counter controls the non-zero process exit below.
+        errors++;
+        console.error(`    [PANEL-DEGRADED] ${model} × ${fixture.id} — ${panelOutcome.reason}`);
+      } else {
+        scored++;
+        console.log(`    [8D-OK] requested dual-provider panel confirmed`);
+        console.log(`    [CONTENT-OK] total=${contentQualityPanel.consensus.total}`);
+      }
 
       // Task #2380: record which field was used as the scored text for provenance.
       const scoredAnswerSource: "deliveredAnswer" | "output_legacy" =
@@ -535,30 +890,44 @@ async function main(): Promise<void> {
         }
       }
 
-      const scoreWithMeta = {
+      const scoreWithMeta: Track1Score & { sessionId: number | null } = {
         ...score,
         sessionId: currentSessionId,
         scored_answer_source: scoredAnswerSource,
         rawSynthesis_diagnostic_scores: rawSynthesisDiagnosticScores,
       };
       fs.writeFileSync(sp, JSON.stringify(scoreWithMeta, null, 2));
+      manifest.cells.push({
+        fixture_id: fixture.id, model,
+        status: panelOutcome.status,
+        ...(panelOutcome.reason ? { reason: panelOutcome.reason } : {}),
+        output_hash: expected.output_hash, score_file: path.basename(sp),
+      });
 
       // Rate limit between judge calls
       await sleep(500);
     }
   }
 
+  manifest.completed_at_iso = new Date().toISOString();
+  writeRunManifest(manifest);
+
   console.log(`\n═══ Scoring complete ═══`);
   console.log(`  Scored:                     ${scored}`);
-  console.log(`  Skipped (valid):            ${skipped}`);
-  console.log(`  Restaled (session mismatch): ${restaleSessionMismatch}`);
-  console.log(`  Restaled (too old):          ${restaledTooOld}`);
+  console.log(`  Reused (provenance match):  ${skipped}`);
+  console.log(`  Restaled:                   ${restaled}`);
+  console.log(`  Missing outputs:            ${missing}`);
+  console.log(`  Ineligible executions:      ${ineligible}`);
   console.log(`  Errors:                     ${errors}`);
+  console.log(`  Manifest:                   ${path.resolve(OUTPUT_DIR, "track1-run-manifest.json")}`);
 
-  if (errors > 0) process.exit(1);
+  if (errors > 0 || missing > 0 || ineligible > 0) process.exit(1);
 }
 
-main().catch((err) => {
-  console.error("Fatal error:", err);
-  process.exit(1);
-});
+const _thisFile = fileURLToPath(import.meta.url);
+if (process.argv[1] === _thisFile || process.argv[1]?.replace(/\.(js)$/, ".ts") === _thisFile) {
+  main().catch((err) => {
+    console.error("Fatal error:", err);
+    process.exit(1);
+  });
+}

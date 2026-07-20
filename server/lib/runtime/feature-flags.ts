@@ -684,15 +684,14 @@ export const featureFlags = {
    *  3. Critical-fact coverage replaces 2-token overlap in specificity gate
    *  4. Soft failure hardening in attemptReducedSynthesis / attemptFallbackSynthesis
    *
-   * Default OFF. Must remain OFF until Task #2368 (PAR obligation model) is
-   * merged and verified in production. Gate hardening without improved synthesis
-   * prompts causes more PAR sessions to cascade to failsafe/withhold. This flag
-   * enables safe sequenced release of Tasks #2367 + #2368.
+   * Default ON now that the Task #2368 obligation model and prompt-grounded
+   * expansion path are present. Leaving this off makes canonical markers a
+   * content-blind bypass and permits generic answers to skip the quality pass.
    *
-   * Set PAR_QUALITY_GATE_ENFORCEMENT_V2=1 to enable.
+   * Emergency rollback only: set PAR_QUALITY_GATE_ENFORCEMENT_V2=0.
    */
   get parQualityGateEnforcementV2(): boolean {
-    return readBoolEnv("PAR_QUALITY_GATE_ENFORCEMENT_V2", false);
+    return readBoolEnv("PAR_QUALITY_GATE_ENFORCEMENT_V2", true);
   },
   /**
    * PHASE_GATE_REACHABLE_DENOMINATOR_V1 — Task #2383 kill switch.

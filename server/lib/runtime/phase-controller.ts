@@ -18,12 +18,15 @@ import {
 } from "./execution-context";
 import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
-import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact, buildNonDecisionPersonalAdvisoryBody, selectHardGateRecoveryCandidate } from "./final-answer-resolver";
-// Task #1244 — phase-controller predicts the resolver's verified-phase
-// rescue rung BEFORE calling `decidePublicationState`, so the publication
-// state matches what the resolver actually delivers. The validator is
-// pure; importing it does not pull in any server-only deps.
-import { validateSynthesisCandidate, isFatalCandidateContractFailure } from "../../../shared/synthesis-failure";
+import {
+  resolveFinalPublicAnswer,
+  FINAL_ANSWER_RESOLVER_VERSION,
+  renderAdvisoryArtifactAsUserAnswer,
+  buildNonDecisionPersonalAdvisoryBody,
+  selectHardGateRecoveryCandidateWithSource,
+  validateVerifiedPhaseRecoveryArtifact,
+} from "./final-answer-resolver";
+import { selectLatestEligiblePhaseCandidate } from "./phase-artifact-validity";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog, trySalvageFailedSynthesis, buildNonDecisionAdvisoryArtifactStub } from "./decision-recovery";
 import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
@@ -356,7 +359,7 @@ export function computeReachableGateCounts(params: {
   }
 
   const reachablePhaseList = phaseEligibility.filter(
-    p => !inapplicableIds.has(p.phaseId) && !_psychSkipIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
+    p => !inapplicableIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
   );
   const reachableDenominator = reachablePhaseList.length;
 
@@ -542,6 +545,7 @@ function clearRunIntegrity(sessionId: number): void {
 
 export type FinalPublicAnswerSource =
   | "canonical_synthesized_output"
+  | "plain_text_synthesized_output"
   | "validated_public_decision_output"
   | "withhold_message"
   | "cross_phase_referee_held_output"
@@ -956,64 +960,24 @@ async function predictVerifiedPhaseRescue(args: {
     );
     return { willFire: false, body: null };
   }
-  // Task #1544 — exclude timed-out placeholder outputs from the rescue rung.
-  // Including these would cause the rescue body to consist entirely of timeout
-  // messages, producing an uninformative advisory. Both the output-prefix check
-  // and the details.status flag are required for belt-and-suspenders resilience.
-  const RESCUE_TIMED_OUT_PREFIX = "[PHASE TIMED OUT]";
-  const passedLogs = logs.filter(
-    (l) =>
-      l.action === "phase_passed" &&
-      typeof l.output === "string" &&
-      l.output.length > 0 &&
-      !l.output.startsWith(RESCUE_TIMED_OUT_PREFIX) &&
-      (l.details as Record<string, unknown> | null)?.status !== "timed_out",
-  );
-  if (passedLogs.length === 0) return { willFire: false, body: null };
+  // Centralized selection is explicitly chronological and evaluates the full
+  // phase-artifact metadata contract before choosing a row. This prevents a
+  // newest-first storage result from being reversed accidentally with pop().
+  const latestEligible = selectLatestEligiblePhaseCandidate(logs, args.phaseRoute);
+  if (!latestEligible) return { willFire: false, body: null };
 
-  let chosen: string | null = null;
-  if (args.phaseRoute && args.phaseRoute.length > 0) {
-    const routeIndexMap = new Map(args.phaseRoute.map((pid, idx) => [pid, idx] as const));
-    const sortedByRoute = passedLogs
-      .filter((l) => {
-        const pid = (l.details as { phaseId?: string } | null)?.phaseId;
-        return typeof pid === "string" && routeIndexMap.has(pid);
-      })
-      .sort((a, b) => {
-        const aPid = (a.details as { phaseId?: string }).phaseId ?? "";
-        const bPid = (b.details as { phaseId?: string }).phaseId ?? "";
-        return (routeIndexMap.get(aPid) ?? 0) - (routeIndexMap.get(bPid) ?? 0);
-      });
-    chosen = sortedByRoute.length > 0
-      ? (sortedByRoute[sortedByRoute.length - 1].output ?? null)
-      : (passedLogs[0].output ?? null);
-  } else {
-    const sortedByTime = [...passedLogs].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    chosen = sortedByTime[sortedByTime.length - 1].output ?? null;
-  }
-  if (!chosen || chosen.trim().length < 200) {
-    return { willFire: false, body: null };
-  }
-  const trimmed = chosen.trim();
-  if (containsNonDeliverableArtifact(trimmed) !== null) {
-    return { willFire: false, body: null };
-  }
-  const verdict = validateSynthesisCandidate({
-    originalUserInput: args.userInput || "",
-    candidate: trimmed,
-    routeFamily: null,
-  });
-  // Task #1256/#2217 follow-up — reject only on a FATAL contract failure
-  // (empty output, boilerplate refusal, or confirmed route contamination),
-  // not on a repairable style/completeness miss. Mirrors
-  // `final-answer-resolver.ts`'s rescue-rung check for one-policy
-  // consistency (see `isFatalCandidateContractFailure`).
-  if (!verdict.pass && isFatalCandidateContractFailure(verdict)) {
-    return { willFire: false, body: null };
-  }
-  return { willFire: true, body: trimmed };
+  const validated = validateVerifiedPhaseRecoveryArtifact(
+    latestEligible.output,
+    {
+      originalUserInput: args.userInput || "",
+      routeFamily: args.lockedRouteFamily ?? args.routeProfile,
+      minimumLength: 200,
+      phaseCandidateMetadata: latestEligible,
+    },
+  );
+  return validated.body
+    ? { willFire: true, body: validated.body }
+    : { willFire: false, body: null };
 }
 
 // ── Task #2244: emergency synthesis-contract decision helpers ──────────────
@@ -1519,14 +1483,22 @@ export async function finalizeSession(
       let advisoryArtifactRecovered: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
       let phaseGateRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
       let advisoryRecoveryReason: string | null = null;
-      const phaseGateVerifiedArtifact = executedLogs
-        .filter(log => log.action === "phase_passed" && typeof log.output === "string")
-        .map(log => log.output!.trim())
-        .filter(body => body.length >= 800)
-        .pop() ?? null;
-      const phaseGateSelectedCandidate = selectHardGateRecoveryCandidate(
+      let advisoryFinalAnswerSource: FinalPublicAnswerSource = "advisory_recovery";
+      const phaseGateVerifiedCandidate = selectLatestEligiblePhaseCandidate(
+        executedLogs,
+        preFinalizeSession?.phaseRoute,
+      );
+      const phaseGateSelectedCandidate = selectHardGateRecoveryCandidateWithSource(
         preFinalizeSession?.synthesizedOutput ?? null,
-        phaseGateVerifiedArtifact,
+        phaseGateVerifiedCandidate?.output ?? null,
+        {
+          originalUserInput: userInput || "",
+          routeFamily:
+            (_finalizeAdaptive.lockedRouteFamily as string | null) ??
+            finalizeRouteProfile,
+          minimumLength: 800,
+          phaseCandidateMetadata: phaseGateVerifiedCandidate,
+        },
       );
       // Wave 2: PAR sessions (personal_advisory_reflection) with no detectable
       // decision shape must still enter the advisory-recovery block. This flag
@@ -1622,15 +1594,17 @@ export async function finalizeSession(
           });
           if (
             _phaseGateRescueEval.nextAction === "select_existing_candidate" &&
-            phaseGateSelectedCandidate
+            phaseGateSelectedCandidate &&
+            !safetyBlockedAtGate &&
+            !structurallyIncoherentAtGate &&
+            !subjectMissingAtGate
           ) {
-            advisoryRendered = phaseGateSelectedCandidate;
+            advisoryRendered = phaseGateSelectedCandidate.body;
+            advisoryFinalAnswerSource = phaseGateSelectedCandidate.source;
             advisoryArtifactRecovered = buildNonDecisionAdvisoryArtifactStub(
-              phaseGateSelectedCandidate.split("\n").find(line => line.trim().length > 20) ?? phaseGateSelectedCandidate,
+              phaseGateSelectedCandidate.body.split("\n").find(line => line.trim().length > 20) ?? phaseGateSelectedCandidate.body,
             );
-            advisoryRecoveryReason = phaseGateVerifiedArtifact
-              ? "verified_phase_output_selected_by_recovery_evaluator"
-              : "substantive_synthesis_selected_by_recovery_evaluator";
+            advisoryRecoveryReason = `${phaseGateSelectedCandidate.source}_selected_by_recovery_evaluator`;
           } else if (outcome.kind === "advisory") {
             // Task #2399 Bug 3 fix: consult the rescue evaluator before activating
             // advisory recovery. The evaluator ranks recovery paths by quality:
@@ -1735,7 +1709,7 @@ export async function finalizeSession(
           // Task #1006: always stamp finalPublicAnswerSource and resolver reasons regardless
           // of V2 mode — finalization-gate reads these fields and they must reflect the
           // advisory_recovery source even when V2 owns the terminal AI write.
-          finalPublicAnswerSource: "advisory_recovery",
+          finalPublicAnswerSource: advisoryFinalAnswerSource,
           // Non-V1 signal readable by finalization-gate without triggering the
           // V1-direct-read guard: set whenever advisory_recovery is the delivery path.
           advisoryRecoveryFlaggedForGate: true as const,

@@ -10,7 +10,7 @@ tsx scripts/benchmarks/competitive/collect-outputs.ts \
   --output benchmarks/competitive/outputs \
   --invite-code <RESONANCE_INVITE_CODE>
 
-# 2. Score with Track 1 (automated LLM judge consensus)
+# 2. Score with Automated Comparative Scoring (historical Track 1)
 tsx scripts/benchmarks/competitive/score-track1.ts \
   --inputs benchmarks/competitive/outputs \
   --output benchmarks/competitive/scores
@@ -57,9 +57,22 @@ Prompts are **neutral** — not designed to favor RESONANCE. They are the hardes
 7. Nuance
 8. After-Effect
 
-**Track 1 (automated):** Consensus of GPT-4o-mini + Gemini 1.5 Flash judges. Re-runnable. Used for regression detection after each quality task.
+**Automated Comparative Scoring (historical Track 1):** Consensus of the two
+requested, independently recorded judge providers. Every score is bound to the
+output, fixture, rubric, and judge panel by SHA-256 provenance. Single-provider
+or cascaded-model fallbacks are diagnostic only; the report rejects them as a
+competitive panel.
 
-**Track 2 (human):** Model labels stripped, order randomized. Human evaluator with no prior knowledge. See `TRACK2-BLINDING-PROTOCOL.md`.
+**Human-Blind Content Evaluation (original Track 2):** Model labels stripped,
+order randomized, and scored by an independent human on the same usefulness and
+content rubric. This remains the authoritative basis for investor-facing quality
+claims. See `TRACK2-BLINDING-PROTOCOL.md` and run `blind-outputs.ts`.
+
+**Process-Integrity Validation (legacy `collect-track2.ts`, `score-track2.ts`,
+and `report-track2.ts` filenames):** Governance consistency, adversarial
+recovery, publication-state stability, and capability coverage. This is a
+different instrument. It does **not** measure prose quality, usefulness, or user
+preference and must not be presented as the human-blind content Track 2.
 
 ## Known Data Caveat: Pre-Fix Baseline Contamination
 
@@ -97,11 +110,15 @@ scripts/benchmarks/competitive/
   collect-outputs.ts    — collection script (all 4 systems)
   score-track1.ts       — Track 1 automated scoring (LLM judge consensus)
   report.ts             — aggregation + markdown report generation
-  TRACK2-BLINDING-PROTOCOL.md — human scoring blinding protocol
+  TRACK2-BLINDING-PROTOCOL.md — Human-Blind Content Evaluation protocol (original Track 2)
+  collect-track2.ts      — Process-Integrity Validation collector (legacy filename)
+  score-track2.ts        — Process-Integrity Validation scorer (legacy filename)
+  report-track2.ts       — Process-Integrity Validation report (legacy filename)
 
 benchmarks/competitive/
   outputs/              — collected raw outputs (model--fixture.json)
   scores/               — Track 1 scores (score--model--fixture.json)
+  scores/track1-run-manifest.json — authoritative expected/run matrix
   competitive-report.json
   COMPETITIVE-REPORT.md
 ```

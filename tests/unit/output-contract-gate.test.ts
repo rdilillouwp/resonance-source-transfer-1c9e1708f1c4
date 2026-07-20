@@ -551,7 +551,7 @@ describe("attemptOutputContractRepair", () => {
     expect(repaired).toContain("cash-flow pressure");
   });
 
-  it("A2 repair: replaces canned refusal with conditional framing", () => {
+  it("A2 repair: removes refusal text without inventing replacement prose", () => {
     const refusal =
       "This question involves considerations that cannot be fully resolved with the " +
       "available information. Please clarify.";
@@ -562,10 +562,10 @@ describe("attemptOutputContractRepair", () => {
       null,
     );
     expect(repaired).not.toMatch(/cannot be fully resolved/i);
-    expect(repaired).toMatch(/conditionally|conditional|assuming/i);
+    expect(repaired).toBe("");
   });
 
-  it("A3 repair: adds conditional reasoning and decision boundary framing", () => {
+  it("A3 repair: removes generic listicle items without fabricating semantic framing", () => {
     const listicle =
       "1. Clarify Your Why\n2. Break it into smaller steps\n3. Establish a Routine";
     const repaired = attemptOutputContractRepair(
@@ -574,9 +574,8 @@ describe("attemptOutputContractRepair", () => {
       ANSWERABLE_PROMPT,
       "personal_advisory_reflection",
     );
-    expect(repaired).toMatch(/WHAT WOULD SHIFT THIS/i);
-    expect(repaired).not.toMatch(/WHEN THE ANSWER CHANGES/i);
-    expect(repaired).toMatch(/\bif\b[\s\S]{5,}\bif (?:it )?(?:does )?not\b/i);
+    expect(repaired).toBe("");
+    expect(repaired).not.toMatch(/fits the above framing|WHAT WOULD SHIFT THIS/i);
   });
 
   it("repair result for A1 passes the gate on re-check", () => {

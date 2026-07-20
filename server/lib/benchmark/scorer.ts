@@ -1,5 +1,9 @@
 import { computeObjectiveScores } from "../../objective-scoring";
-import { runQualityJudge } from "./judge-prompts";
+import { runQualityJudge, type QualityJudgeResult } from "./judge-prompts";
+import type {
+  BenchmarkContentQualityResultData,
+  BenchmarkContentQualityVerdict,
+} from "@shared/schema";
 
 export interface CognitiveLayerMetrics {
   cognitiveModelingApplied: boolean;
@@ -26,25 +30,26 @@ export interface BenchmarkScoreResult {
   clarityScorePipeline: number;
   findingSpecificitySingle: number;
   findingSpecificityPipeline: number;
+  /** Existing objective outcome/process verdict; retained for API compatibility. */
   verdict: string;
+  /** Explicit alias which prevents consumers confusing process with content quality. */
+  objectiveVerdict: string;
   cognitiveMetrics?: CognitiveLayerMetrics;
   /**
    * Confidence Expression metric (1–5) from the quality judge.
    * Measures how well the output calibrates uncertainty to the complexity
-   * and available evidence for the input. null if quality judge not run.
+   * and available evidence for the input. null if the quality judge is unavailable.
    */
   confidenceExpressionScore: number | null;
-  /** Full quality judge result for the pipeline output */
-  qualityJudge: {
-    reasoningSoundness: number;
-    practicalHelpfulness: number;
-    decisionClarity: number;
-    emotionalAppropriateness: number;
-    confidenceExpression: number;
-    compositeQualityScore: number;
-    justifications: Record<string, string>;
-    parseSucceeded: boolean;
-  } | null;
+  /** Full quality judge result for the pipeline output (legacy alias). */
+  qualityJudge: QualityJudgeResult;
+  /** Independent blind judge results for both sides of the comparison. */
+  baselineQualityJudge: QualityJudgeResult;
+  pipelineQualityJudge: QualityJudgeResult;
+  confidenceExpressionScoreBaseline: number | null;
+  confidenceExpressionScorePipeline: number | null;
+  /** First-class content-quality comparison, separate from objective process scoring. */
+  contentQuality: BenchmarkContentQualityResultData;
 }
 
 export interface BenchmarkScoreFailure {
@@ -53,6 +58,102 @@ export interface BenchmarkScoreFailure {
 }
 
 export type BenchmarkScoreOutcome = BenchmarkScoreResult | BenchmarkScoreFailure;
+
+export const CONTENT_QUALITY_TIE_MARGIN = 0.2;
+
+function hasUsableQualityScore(result: QualityJudgeResult): boolean {
+  if (result.parseSucceeded !== true) return false;
+  const values = [
+    result.reasoningSoundness,
+    result.practicalHelpfulness,
+    result.decisionClarity,
+    result.emotionalAppropriateness,
+    result.confidenceExpression,
+    result.compositeQualityScore,
+  ];
+  return values.every(value =>
+    typeof value === "number"
+    && Number.isFinite(value)
+    && value >= 1
+    && value <= 5,
+  );
+}
+
+/**
+ * Compare two independently-scored, role-blind content evaluations. Judge
+ * failures make the content verdict inconclusive; they never become neutral 3s.
+ */
+export function compareContentQualityResults(
+  baseline: QualityJudgeResult,
+  pipeline: QualityJudgeResult,
+): BenchmarkContentQualityResultData {
+  const baselineUsable = hasUsableQualityScore(baseline);
+  const pipelineUsable = hasUsableQualityScore(pipeline);
+  const baselineScore = baselineUsable ? baseline.compositeQualityScore : null;
+  const pipelineScore = pipelineUsable ? pipeline.compositeQualityScore : null;
+
+  if (!baselineUsable || !pipelineUsable || baselineScore === null || pipelineScore === null) {
+    const inconclusiveReason = !baselineUsable && !pipelineUsable
+      ? "both_quality_judges_unavailable"
+      : !baselineUsable
+        ? "baseline_quality_judge_unavailable"
+        : "pipeline_quality_judge_unavailable";
+    return {
+      baseline,
+      pipeline,
+      baselineScore,
+      pipelineScore,
+      margin: null,
+      verdict: "INCONCLUSIVE",
+      comparable: false,
+      inconclusiveReason,
+      tieMargin: CONTENT_QUALITY_TIE_MARGIN,
+    };
+  }
+
+  const margin = Math.round((pipelineScore - baselineScore) * 100) / 100;
+  let verdict: BenchmarkContentQualityVerdict = "TRUE_TIE";
+  if (margin > CONTENT_QUALITY_TIE_MARGIN) verdict = "PROTOCOL_WIN";
+  else if (margin < -CONTENT_QUALITY_TIE_MARGIN) verdict = "BASELINE_WIN";
+
+  return {
+    baseline,
+    pipeline,
+    baselineScore,
+    pipelineScore,
+    margin,
+    verdict,
+    comparable: true,
+    inconclusiveReason: null,
+    tieMargin: CONTENT_QUALITY_TIE_MARGIN,
+  };
+}
+
+/**
+ * Single persistence mapping used by both one-off and batch routes, preventing
+ * either route from silently dropping judge scores, parse state, or provenance.
+ */
+export function buildContentQualityPersistenceFields(
+  result: BenchmarkContentQualityResultData,
+) {
+  return {
+    contentQualityResult: result,
+    contentQualityScoreBaseline: result.baselineScore,
+    contentQualityScorePipeline: result.pipelineScore,
+    contentQualityMargin: result.margin,
+    contentQualityVerdict: result.verdict,
+    contentQualityParseSucceededBaseline: result.baseline.parseSucceeded,
+    contentQualityParseSucceededPipeline: result.pipeline.parseSucceeded,
+    practicalHelpfulnessScoreBaseline:
+      result.baseline.parseSucceeded ? result.baseline.practicalHelpfulness : null,
+    practicalHelpfulnessScorePipeline:
+      result.pipeline.parseSucceeded ? result.pipeline.practicalHelpfulness : null,
+    confidenceExpressionScoreBaseline:
+      result.baseline.parseSucceeded ? result.baseline.confidenceExpression : null,
+    confidenceExpressionScorePipeline:
+      result.pipeline.parseSucceeded ? result.pipeline.confidenceExpression : null,
+  };
+}
 
 function countContradictionIndicators(text: string): number {
   const patterns = [
@@ -165,14 +266,31 @@ export async function scoreBenchmark(
   singlePassOutput: string,
   pipelineOutput: string,
   adaptiveIntelligence?: Record<string, unknown> | null,
+  dependencies: {
+    computeObjectiveScores?: typeof computeObjectiveScores;
+    runQualityJudge?: typeof runQualityJudge;
+  } = {},
 ): Promise<BenchmarkScoreOutcome> {
   try {
-    const [objectiveResult, qualityJudgeResult] = await Promise.all([
-      computeObjectiveScores(input, singlePassOutput, pipelineOutput),
-      pipelineOutput.length > 0
-        ? runQualityJudge({ prompt: input, output: pipelineOutput })
-        : Promise.resolve(null),
+    const objectiveScorer = dependencies.computeObjectiveScores ?? computeObjectiveScores;
+    const qualityJudge = dependencies.runQualityJudge ?? runQualityJudge;
+    const [objectiveResult, baselineQualityJudge, pipelineQualityJudge] = await Promise.all([
+      objectiveScorer(input, singlePassOutput, pipelineOutput),
+      qualityJudge({
+        prompt: input,
+        output: singlePassOutput,
+        candidateRoleForProvenance: "baseline",
+      }),
+      qualityJudge({
+        prompt: input,
+        output: pipelineOutput,
+        candidateRoleForProvenance: "pipeline",
+      }),
     ]);
+    const contentQuality = compareContentQualityResults(
+      baselineQualityJudge,
+      pipelineQualityJudge,
+    );
 
     const cogMetrics = adaptiveIntelligence
       ? extractCognitiveMetrics(adaptiveIntelligence)
@@ -193,9 +311,18 @@ export async function scoreBenchmark(
       findingSpecificitySingle: measureFindingSpecificity(singlePassOutput),
       findingSpecificityPipeline: measureFindingSpecificity(pipelineOutput),
       verdict: objectiveResult.verdict,
+      objectiveVerdict: objectiveResult.verdict,
       cognitiveMetrics: cogMetrics,
-      confidenceExpressionScore: qualityJudgeResult?.confidenceExpression ?? null,
-      qualityJudge: qualityJudgeResult,
+      confidenceExpressionScore:
+        pipelineQualityJudge.parseSucceeded ? pipelineQualityJudge.confidenceExpression : null,
+      qualityJudge: pipelineQualityJudge,
+      baselineQualityJudge,
+      pipelineQualityJudge,
+      confidenceExpressionScoreBaseline:
+        baselineQualityJudge.parseSucceeded ? baselineQualityJudge.confidenceExpression : null,
+      confidenceExpressionScorePipeline:
+        pipelineQualityJudge.parseSucceeded ? pipelineQualityJudge.confidenceExpression : null,
+      contentQuality,
     };
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);

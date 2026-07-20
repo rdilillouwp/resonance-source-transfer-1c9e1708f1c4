@@ -3187,12 +3187,12 @@ export function buildDomainVoiceInstructions(voiceProfile: string): string {
 // Token-overlap specificity check (Task #1576).
 // Returns true when the output is specific enough relative to the user's input.
 //
-// FLAG OFF (PAR_QUALITY_GATE_ENFORCEMENT_V2 absent/0):
+// FLAG OFF (PAR_QUALITY_GATE_ENFORCEMENT_V2=0, explicit rollback only):
 //   Returns true when the output shares ≥ 2 non-trivial content tokens with
 //   the user input. This is a signal for the optional one-shot retry gate and
 //   never blocks output independently.
 //
-// FLAG ON (PAR_QUALITY_GATE_ENFORCEMENT_V2=1):
+// FLAG ON (default, or PAR_QUALITY_GATE_ENFORCEMENT_V2=1):
 //   Replaces 2-token overlap with critical-fact coverage: extracts monetary
 //   amounts, durations, and ages from the user input and verifies that ≥ 50%
 //   appear in the output alongside a causal connector. This is BLOCKING —
@@ -7237,7 +7237,35 @@ function validateDecision(decisionLine: string, scanLines: string[]): ComponentV
   return { valid: true };
 }
 
-function validatePrimaryRisk(riskLine: string): ComponentValidation {
+const PRIMARY_RISK_PROMPT_STOP_WORDS = new Set([
+  "about", "after", "again", "against", "because", "before", "being", "between",
+  "could", "does", "doing", "from", "have", "having", "into", "might", "more",
+  "other", "should", "some", "than", "that", "their", "them", "then", "there",
+  "these", "they", "this", "those", "through", "very", "want", "what", "when",
+  "where", "which", "while", "with", "would", "your", "youre",
+]);
+
+function primaryRiskPromptTokens(text: string): string[] {
+  return Array.from(new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9$%\s-]/g, " ")
+      .split(/\s+/)
+      .map(token => token.replace(/^-+|-+$/g, ""))
+      .filter(token => token.length >= 4 && !PRIMARY_RISK_PROMPT_STOP_WORDS.has(token)),
+  ));
+}
+
+function isPrimaryRiskPromptGrounded(body: string, userInput: string): boolean {
+  const bodyLower = body.toLowerCase();
+  const promptTokens = primaryRiskPromptTokens(userInput);
+  const lexicalMatches = promptTokens.filter(token => bodyLower.includes(token)).length;
+  const promptFacts = userInput.match(/(?:\$[\d,.]+|\b\d+(?:\.\d+)?%?\b)/g) ?? [];
+  const factMatch = promptFacts.some(fact => body.includes(fact));
+  return lexicalMatches >= Math.min(2, Math.max(1, promptTokens.length)) || factMatch;
+}
+
+export function validatePrimaryRiskForTest(riskLine: string, userInput = ""): ComponentValidation {
   if (!riskLine) {
     return { valid: false, reason: "PRIMARY RISK line missing entirely" };
   }
@@ -7245,12 +7273,6 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
   const body = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim();
   if (body.length < 10) {
     return { valid: false, reason: "PRIMARY RISK body too short", evidence: `Body: "${body}"` };
-  }
-
-  const conditionalTerms = /\b(if |may |might |could |possible that|in case|assuming)\b/i;
-  const conditionalMatch = body.match(conditionalTerms);
-  if (conditionalMatch) {
-    return { valid: false, reason: `PRIMARY RISK contains conditional language: "${conditionalMatch[0].trim()}" — must describe present-state risk`, evidence: `"${body}"` };
   }
 
   const genericOnly = /^(market validation|uncertainty|general risk|market conditions|various risks|risk|failure|problems?|destabilization|missing timing|exposure|instability)\.?$/i;
@@ -7269,8 +7291,18 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
   }
 
   const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ|compliance|violation|regulat\w*|audit|inspection|penalty|fine|liabilit\w*|disclosure|conceal\w*|complicit\w*|discovery|whistleblow\w*|patient|safety|report|credential|licens\w*|institutional|personal|career|professional|reputat\w*|standing|internal|political|organiz\w*|director|manager|hierarchy|trust|credib\w*|market|timing|window|opportunity|traction|validation|interest|signal|commit\w*|prematur\w*|early|late|momentum|evidence|concrete|proof|viable|sustain\w*|stable|financial\w*|mortgage|obligation|responsib\w*|spouse|partner|debt|bill|rent|salary|compensat\w*|benefit|insurance|retire\w*|equity|stock|vest\w*|confirmation bias|sunk cost|survivor\w*|bias)/i;
-  if (!constraintTerms.test(body)) {
-    return { valid: false, reason: "PRIMARY RISK lacks a concrete constraint", evidence: `"${body}"` };
+  // A familiar constraint word (for example "market" or "revenue") is not
+  // evidence that the risk belongs to this user's situation. When the prompt
+  // is available, require lexical/factual grounding regardless of vocabulary;
+  // direct legacy callers without prompt context retain the concrete-term
+  // fallback because there is no source text against which to ground.
+  const hasPromptContext = userInput.trim().length > 0;
+  const hasConcreteConstraint = constraintTerms.test(body);
+  if (
+    (hasPromptContext && !isPrimaryRiskPromptGrounded(body, userInput)) ||
+    (!hasPromptContext && !hasConcreteConstraint)
+  ) {
+    return { valid: false, reason: "PRIMARY RISK lacks a prompt-grounded concrete constraint", evidence: `"${body}"` };
   }
 
   const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|sanction\w*|revoca\w*|terminat\w*|prosecut\w*|harm|damage|backlash|repercuss\w*|fallout|consequen\w*|retalia\w*|disciplin\w*)/i;
@@ -7279,6 +7311,36 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
   }
 
   return { valid: true };
+}
+
+/**
+ * Recover a risk only from text the model already produced and facts present in
+ * the user's prompt. This deliberately refuses to manufacture a domain-wide
+ * stock risk sentence: an invalid risk should trigger the normal quality path,
+ * not be hidden by fluent but unrelated boilerplate.
+ */
+export function selectPromptGroundedRiskCandidateForTest(
+  riskLine: string,
+  depthLayer: string,
+  userInput: string,
+): string | null {
+  const existing = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim();
+  const depthCandidates = depthLayer
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map(sentence => sentence.replace(/^[-*•#\s]+/, "").trim())
+    .filter(sentence => sentence.length >= 30 && sentence.length <= 420);
+  const candidates = [existing, ...depthCandidates].filter(Boolean);
+  const consequenceTerms = /\b(fail\w*|loss|lose|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|risk|liabilit\w*|penalty|violation|harm|damage|fallout|consequen\w*|retalia\w*|terminat\w*|demotion|trust|relationship|income|career)\b/i;
+  const promptTokens = primaryRiskPromptTokens(userInput);
+
+  return candidates
+    .filter(candidate => isPrimaryRiskPromptGrounded(candidate, userInput) && consequenceTerms.test(candidate))
+    .map(candidate => ({
+      candidate,
+      score: promptTokens.filter(token => candidate.toLowerCase().includes(token)).length +
+        (candidate === existing ? 2 : 0),
+    }))
+    .sort((a, b) => b.score - a.score || a.candidate.length - b.candidate.length)[0]?.candidate ?? null;
 }
 
 function validateGptFailure(gptBullets: string[], baseline: string, structurallyVerified: boolean = false): ComponentValidation {
@@ -8397,168 +8459,44 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   }
   const dominanceResult = constraintOverride.dominanceResult;
 
-  let riskResult = validatePrimaryRisk(riskLine);
+  let riskResult = validatePrimaryRiskForTest(riskLine, userInput);
   if (!riskResult.valid) {
-    const depthRiskMatch = depthLayer.match(/\b(?:biggest|primary|dominant|main|single)\s+risk\s+(?:is|:)\s*([^.!?]+[.!?])/i);
-    const runwayRiskMatch = depthLayer.match(/\b(runway|burn|cash|months?).*?(exhaust|deplet|run out|insufficient|fail|collapse)[^.!?]*[.!?]/i);
-    let builtRisk = "";
-    if (riskLine) {
-      builtRisk = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim();
-    }
-    builtRisk = builtRisk.replace(/\b(if |may |might |could |possible that |in case |assuming )/gi, "").replace(/\s{2,}/g, " ").trim();
-    if (!builtRisk || /^(market validation|uncertainty|general risk|market conditions|various risks|does not)\.?$/i.test(builtRisk)) {
-      if (depthRiskMatch) {
-        builtRisk = depthRiskMatch[1].trim();
-      } else if (runwayRiskMatch) {
-        builtRisk = runwayRiskMatch[0].trim();
-      } else {
-        const riskDomain = detectPromptDomain(userInput);
-        // H-3 fix: only inject domain-specific startup risk strings when domain is confirmed.
-        // A single ambiguous keyword ("runway" in a career prompt) must not trigger startup strings.
-        const startupConfirmed = riskDomain === "startup" && isStartupDomainConfirmed(userInput);
-        if (startupConfirmed) {
-          const hasRunway = /runway|6 month|six month/i.test(userInput);
-          const hasNoCustomers = /no paying customer|unsigned LOI|no revenue/i.test(userInput);
-          const csFinResolved = dominanceResult.constraintSet?.constraints.find(c => c.type === "financial")?.status === "resolved";
-          const csDepResolved = dominanceResult.constraintSet?.constraints.find(c => c.type === "dependency")?.status === "resolved";
-          if (hasRunway && hasNoCustomers && !csFinResolved && !csDepResolved) {
-            builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles exceed remaining cash runway, risking financial collapse with family dependents";
-          } else if (hasRunway && hasNoCustomers && (csFinResolved || csDepResolved)) {
-            builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles may exceed remaining cash runway before revenue replaces income";
-          } else if (csFinResolved && csDepResolved) {
-            builtRisk = "Competitive timing erosion — delay in full commitment risks losing current market advantage as competitors emerge and distribution windows narrow";
-          } else {
-            builtRisk = "Unvalidated demand — early interest does not confirm sustainable revenue, risking premature resource commitment";
-          }
-        } else if (riskDomain === "compliance") {
-          builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
-        } else if (riskDomain === "workplace") {
-          const hasEscalation = /\b(escalat|report|disclose)\b/i.test(userInput);
-          if (hasEscalation) {
-            builtRisk = "Escalation without documentation exposes the reporter to retaliation — acting without a paper trail converts a systemic issue into a personal career risk";
-          } else {
-            builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
-          }
-        } else {
-          const riskSubDomain = detectPromptDomain(userInput);
-          if (riskSubDomain === "compliance") {
-            builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
-          } else if (riskSubDomain === "ethics") {
-            builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
-          } else if (riskSubDomain === "career") {
-            builtRisk = "Premature commitment without validated demand — abandoning stable income on unconfirmed signals risks financial damage to dependents";
-          } else if (riskSubDomain === "workplace") {
-            builtRisk = "Unaddressed power dynamics compound personal exposure — delayed action increases vulnerability to institutional consequences and reputational damage";
-          } else {
-            const hasTiming = /\b(timing|too early|too late|when to act|window)\b/i.test(userInput);
-            if (hasTiming) {
-              builtRisk = "Mistimed action — acting too early destabilizes without sufficient preparation, acting too late forfeits the opportunity permanently";
-            } else {
-              builtRisk = "Timing and tradeoff misalignment — the decision window is closing while the key variables remain unresolved, and delayed action increases the cost of every available option";
-            }
-          }
-        }
+    const groundedRisk = selectPromptGroundedRiskCandidateForTest(riskLine, depthLayer, userInput);
+    if (groundedRisk) {
+      const recoveredLine = `PRIMARY RISK: ${groundedRisk}`;
+      const recoveredResult = validatePrimaryRiskForTest(recoveredLine, userInput);
+      if (recoveredResult.valid) {
+        riskLine = recoveredLine;
+        riskResult = recoveredResult;
+        enforcements.push("PRIMARY_RISK_RECOVERED_FROM_MODEL_EVIDENCE");
       }
     }
-    const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|harm|damage|fallout|consequen\w*|retaliat\w*|terminat\w*|demotion|career risk)/i;
-    if (!consequenceTerms.test(builtRisk)) {
-      const cDomain = detectPromptDomain(userInput);
-      // H-3 fix: guard startup consequence suffix behind confirmed domain check
-      if (cDomain === "startup" && isStartupDomainConfirmed(userInput)) {
-        builtRisk += " — high probability of failure before sustainable revenue";
-      } else if (cDomain === "workplace") {
-        builtRisk += " — risk of career damage or retaliation without protective documentation";
-      } else if (cDomain === "compliance") {
-        builtRisk += " — escalating regulatory exposure and personal liability with each day of inaction";
-      } else {
-        builtRisk += " — compounding consequences from unresolved inaction";
-      }
-    }
-    riskLine = "PRIMARY RISK: " + builtRisk;
-    enforcements.push("PRIMARY_RISK_REPAIRED");
-    riskResult = validatePrimaryRisk(riskLine);
   }
 
-  if (constraintOverride.overrideApplied && constraintOverride.overrideConstraint && dominanceResult.dominant) {
-    const riskBody = riskLine ? riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase() : "";
-    const dom = dominanceResult.dominant;
-    const coDomain = detectPromptDomain(userInput);
-    let needsRiskAlign = false;
-
-    if (dom.type === "financial") {
-      const mentionsFinancial = /\b(financial|income|family|dependent|stability|revenue|money)\b/i.test(riskBody);
-      if (!mentionsFinancial && !_isWarmDomain) {
-        if (coDomain === "startup" || coDomain === "career") {
-          riskLine = "PRIMARY RISK: Income loss without replacement revenue — quitting eliminates the financial floor that dependents rely on, with no validated fallback";
-        } else {
-          riskLine = "PRIMARY RISK: Irreversible financial exposure with dependent impact — the action cannot be undone and recovery probability is low";
-        }
-        needsRiskAlign = true;
-      }
-    } else if (dom.type === "dependency") {
-      const mentionsDependents = /\b(family|dependent|child|spouse|others|household)\b/i.test(riskBody);
-      if (!mentionsDependents && !_isWarmDomain) {
-        riskLine = "PRIMARY RISK: Irreversible harm to dependents — the decision removes the stability that others rely on, with no independent mitigation";
-        needsRiskAlign = true;
-      }
-    } else if (dom.type === "legal") {
-      const mentionsLegal = /\b(liabil|legal|regulat|penalty|criminal|prosecution)\b/i.test(riskBody);
-      if (!mentionsLegal) {
-        riskLine = "PRIMARY RISK: Unprotected legal exposure — acting without documentation or counsel converts institutional risk into personal liability with dependent impact";
-        needsRiskAlign = true;
-      }
-    } else if (dom.type === "ethical") {
-      const mentionsEthics = /\b(ethic|moral|complicit|integrity|conscience)\b/i.test(riskBody);
-      if (!mentionsEthics) {
-        riskLine = "PRIMARY RISK: Complicity through inaction — failure to act converts an institutional ethical failure into personal moral liability";
-        needsRiskAlign = true;
-      }
-    }
-
-    if (needsRiskAlign) {
-      enforcements.push("PRIMARY_RISK_CONSTRAINT_ALIGNED");
-      riskResult = validatePrimaryRisk(riskLine);
-    }
-
-    const postAlignValidation = validateDecisionConstraintAlignment(
-      decisionLine, riskLine, dominanceResult,
-    );
+  if (constraintOverride.overrideApplied && constraintOverride.overrideConstraint && dominanceResult.dominant && riskLine) {
+    const postAlignValidation = validateDecisionConstraintAlignment(decisionLine, riskLine, dominanceResult);
     if (!postAlignValidation.aligned) {
-      console.log(`[CDL] Post-alignment validation failures: ${postAlignValidation.failures.join("; ")}`);
-      for (const f of postAlignValidation.failures) {
-        if (f.startsWith("RISK_MISMATCH") && dom.type === "financial" && !_isWarmDomain) {
-          riskLine = "PRIMARY RISK: Income loss without replacement revenue — quitting eliminates the financial floor that dependents rely on, with no validated fallback";
-          enforcements.push("PRIMARY_RISK_FORCED_ALIGNMENT");
-          riskResult = validatePrimaryRisk(riskLine);
-        }
-      }
+      console.log(`[CDL] Prompt-grounded risk failed constraint alignment: ${postAlignValidation.failures.join("; ")}`);
+      enforcements.push("PRIMARY_RISK_CONSTRAINT_MISMATCH");
+      riskResult = {
+        valid: false,
+        reason: `PRIMARY RISK does not align with the locked constraint: ${postAlignValidation.failures.join("; ")}`,
+        evidence: riskLine,
+      };
     }
   }
 
   const riskDomainCheck = detectPromptDomain(userInput);
   if (riskLine && riskDomainCheck !== "startup") {
-    const riskBody = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase();
     const startupLeakTerms = /\b(viability|traction|runway|burn rate|paying customer|b2b sales|mvp|product.market fit|seed round|series [a-d]|venture|founder|startup)\b/i;
-    if (startupLeakTerms.test(riskBody)) {
-      console.log(`[VALIDATE-SCAN] PRIMARY RISK domain leak detected: startup terms in ${riskDomainCheck} domain`);
-      const cleanedRisk = riskBody
-        .replace(/\b(concrete evidence of viability|viability|traction|runway|burn rate|paying customer|b2b sales)\b/gi, "")
-        .replace(/\s{2,}/g, " ").trim();
-      if (cleanedRisk.length >= 15 && !startupLeakTerms.test(cleanedRisk)) {
-        riskLine = "PRIMARY RISK: " + cleanedRisk.charAt(0).toUpperCase() + cleanedRisk.slice(1);
-        enforcements.push("PRIMARY_RISK_DOMAIN_LEAK_CLEANED");
-        riskResult = validatePrimaryRisk(riskLine);
-      } else {
-        if (riskDomainCheck === "workplace") {
-          riskLine = "PRIMARY RISK: Unaddressed institutional issue — inaction transfers organizational risk to personal liability through implied complicity";
-        } else if (riskDomainCheck === "compliance") {
-          riskLine = "PRIMARY RISK: Delayed disclosure compounds regulatory exposure — the gap between knowledge and action increases institutional and personal liability";
-        } else {
-          riskLine = "PRIMARY RISK: Unresolved dominant constraint — the primary risk has not been isolated under the actual decision conditions";
-        }
-        enforcements.push("PRIMARY_RISK_DOMAIN_LEAK_CORRECTED");
-        riskResult = validatePrimaryRisk(riskLine);
-      }
+    if (startupLeakTerms.test(riskLine)) {
+      console.log(`[VALIDATE-SCAN] PRIMARY RISK domain leak detected in ${riskDomainCheck} domain; rejecting rather than replacing with stock prose`);
+      enforcements.push("PRIMARY_RISK_DOMAIN_LEAK_REJECTED");
+      riskResult = {
+        valid: false,
+        reason: `PRIMARY RISK contains startup-domain material for ${riskDomainCheck} prompt`,
+        evidence: riskLine,
+      };
     }
   }
 
@@ -8566,25 +8504,17 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     const rBody = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase();
     const resolvedTypes = dominanceResult.constraintSet.constraints.filter(c => c.status === "resolved");
     for (const rc of resolvedTypes) {
-      let usesResolvedConstraint = false;
-      if (rc.type === "financial" && /\b(financial.{0,10}(collapse|exposure|floor|instability)|income.{0,10}loss.{0,10}without|eliminat.{0,10}financial|family.{0,10}depend|dependent.{0,10}(rely|impact|harm))\b/i.test(rBody)) {
-        usesResolvedConstraint = true;
-      }
-      if (rc.type === "dependency" && /\b(irreversible.{0,10}harm.{0,10}dependent|dependent.{0,10}(rely|impact)|family.{0,10}(financial|depend|expos)|household.{0,10}instab|others.{0,10}rely)\b/i.test(rBody)) {
-        usesResolvedConstraint = true;
-      }
+      const usesResolvedConstraint =
+        (rc.type === "financial" && /\b(financial.{0,10}(collapse|exposure|floor|instability)|income.{0,10}loss.{0,10}without|eliminat.{0,10}financial|family.{0,10}depend|dependent.{0,10}(rely|impact|harm))\b/i.test(rBody)) ||
+        (rc.type === "dependency" && /\b(irreversible.{0,10}harm.{0,10}dependent|dependent.{0,10}(rely|impact)|family.{0,10}(financial|depend|expos)|household.{0,10}instab|others.{0,10}rely)\b/i.test(rBody));
       if (usesResolvedConstraint) {
-        console.log(`[CDL-VALIDATION] resolved_constraint_reintroduced: PRIMARY RISK references RESOLVED ${rc.type} constraint. Rewriting.`);
-        enforcements.push(`RESOLVED_CONSTRAINT_IN_RISK_CLEANED_${rc.type.toUpperCase()}`);
-        const activeConstraints = dominanceResult.constraintSet.constraints.filter(c => c.status === "active");
-        const hasTimingActive = activeConstraints.some(c => c.type === "time");
-        const hasOpportunityActive = activeConstraints.some(c => c.type === "opportunity");
-        if (hasTimingActive || hasOpportunityActive) {
-          riskLine = "PRIMARY RISK: Competitive timing erosion — delay in full commitment risks losing current market advantage as competitors emerge and distribution windows narrow";
-        } else {
-          riskLine = "PRIMARY RISK: Execution complexity at scale — transitioning from validated early traction to sustainable growth introduces operational, hiring, and cash-flow management risks";
-        }
-        riskResult = validatePrimaryRisk(riskLine);
+        console.log(`[CDL-VALIDATION] resolved_constraint_reintroduced: PRIMARY RISK references RESOLVED ${rc.type}; rejecting stock rewrite`);
+        enforcements.push(`RESOLVED_CONSTRAINT_IN_RISK_REJECTED_${rc.type.toUpperCase()}`);
+        riskResult = {
+          valid: false,
+          reason: `PRIMARY RISK relies on resolved ${rc.type} constraint`,
+          evidence: riskLine,
+        };
         break;
       }
     }

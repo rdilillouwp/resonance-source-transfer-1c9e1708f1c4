@@ -88,6 +88,10 @@ import type {
 import type { ArtifactGraph } from "./types";
 import { appendArtifact } from "./artifact-graph";
 import { evaluateGenericRescueEligibility } from "./recovery/evaluate-generic-rescue-eligibility";
+import {
+  isPhaseArtifactSynthesisEligible,
+  type PhaseCandidateMetadata,
+} from "./phase-artifact-validity";
 
 // ── Task #2216 (Slice 4): silent high-severity tension disclosure check ───────
 //
@@ -258,22 +262,282 @@ export type ResolvedOutputStatus =
   | "withheld"
   | "failed_structural";
 
+const VERIFIED_PHASE_RECOVERY_MAX_LENGTH = 15_000;
+const INTERNAL_PHASE_DOCUMENT_HEADER_RE =
+  /^\s*(?:#{1,6}\s*)?(?:subject matter|phase analysis|cross-phase synthesis|analytical journey|prompt analysis|analysis of (?:the )?(?:prompt|request|user query)|task analysis|request analysis|response strategy|instructions?|internal (?:analysis|notes?|reasoning)|overview)\s*:?\s*(?:\n|$)/i;
+
+export interface RecoveryArtifactValidationOptions {
+  originalUserInput: string;
+  routeFamily?: string | null;
+  minimumLength?: number;
+  maximumLength?: number;
+  /** Full audit metadata when the caller has it. The central phase-artifact
+   * gate consumes this before any phase body can become a fallback. */
+  phaseCandidateMetadata?: PhaseCandidateMetadata | null;
+}
+
+export interface RecoveryArtifactValidationResult {
+  valid: boolean;
+  body: string | null;
+  rejectionReason: string | null;
+}
+
+export interface HardGateRecoveryCandidate {
+  body: string;
+  source: Extract<
+    FinalPublicAnswerSource,
+    "canonical_synthesized_output" | "plain_text_synthesized_output" | "verified_phase_output"
+  >;
+}
+
+function invalidRecoveryArtifact(reason: string): RecoveryArtifactValidationResult {
+  return { valid: false, body: null, rejectionReason: reason };
+}
+
+const RECOVERY_GROUNDING_STOPWORDS = new Set([
+  "about", "after", "before", "could", "does", "from", "have", "into",
+  "should", "their", "there", "these", "this", "those", "what", "when",
+  "where", "which", "would", "your", "with", "without",
+]);
+
+function normalizeRecoveryGroundingToken(token: string): string {
+  if (token === "lost" || token === "loss") return "loss";
+  return token
+    .replace(/(?:ing|edly|edly|ed|ies|es|s)$/i, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function hasRecoveryPromptGrounding(originalUserInput: string, candidate: string): boolean {
+  const promptTokens = originalUserInput
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)
+    ?.filter(token => token.length >= 4 && !RECOVERY_GROUNDING_STOPWORDS.has(token))
+    .map(normalizeRecoveryGroundingToken) ?? [];
+  if (promptTokens.length === 0) return false;
+  const candidateTokens = new Set(
+    (candidate.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+      .map(normalizeRecoveryGroundingToken),
+  );
+  const matches = [...new Set(promptTokens)].filter(token => candidateTokens.has(token));
+  return matches.length >= 2 || matches.some(token => token.length >= 6);
+}
+
+function isBlockingRecoverySemanticFailure(
+  verdict: import("../../../shared/synthesis-failure").CandidateContractResult,
+  originalUserInput: string,
+  candidate: string,
+): boolean {
+  if (verdict.pass) return false;
+  if (isFatalCandidateContractFailure(verdict)) return true;
+  const promptGrounded = hasRecoveryPromptGrounding(originalUserInput, candidate);
+  // A last-resort body still has to answer this prompt and leave the user with
+  // a payoff. The broader candidate contract deliberately treats style-level
+  // misses (for example, no explicit uncertainty clause) as repairable; those
+  // should not erase an otherwise grounded, actionable answer.
+  if (verdict.failureClass === "route_prompt_mismatch") return !promptGrounded;
+  if (verdict.failureClass === "structural_candidate_invalid") {
+    const detail = verdict.failureDetail ?? "";
+    return !promptGrounded || detail.includes("actionable_payoff");
+  }
+  return false;
+}
+
+/**
+ * Apply the complete public-delivery contract to a raw phase fallback.
+ * Passing phase execution is necessary but not sufficient: the candidate must
+ * also clear the central phase-artifact gate, content-leak/refusal checks, the
+ * route-aware synthesis contract, internal-header checks, and bounded length.
+ */
+export function validateVerifiedPhaseRecoveryArtifact(
+  candidateText: string | null | undefined,
+  options: RecoveryArtifactValidationOptions,
+): RecoveryArtifactValidationResult {
+  if (typeof candidateText !== "string") {
+    return invalidRecoveryArtifact("phase candidate is absent");
+  }
+  const minimumLength = options.minimumLength ?? 800;
+  const maximumLength = options.maximumLength ?? VERIFIED_PHASE_RECOVERY_MAX_LENGTH;
+  const trimmed = candidateText.trim();
+  if (trimmed.length < minimumLength) {
+    return invalidRecoveryArtifact(`phase candidate length=${trimmed.length} (<${minimumLength})`);
+  }
+  if (trimmed.length > maximumLength) {
+    return invalidRecoveryArtifact(`phase candidate length=${trimmed.length} (>${maximumLength})`);
+  }
+
+  // When metadata is unavailable (legacy/direct callers), still run the same
+  // central gate using clean legacy metadata so all text-level protections
+  // remain mandatory. Runtime callers pass the real audit metadata.
+  const phaseCandidate: PhaseCandidateMetadata = options.phaseCandidateMetadata
+    ? { ...options.phaseCandidateMetadata, output: trimmed }
+    : {
+        auditLogId: 0,
+        phaseId: "phase_1",
+        output: trimmed,
+        action: "phase_passed",
+        createdAt: new Date(0),
+        status: "passed",
+        phaseStatus: "passed",
+        executionVerdict: "passed",
+        synthesisEligible: true,
+      };
+  const eligibility = isPhaseArtifactSynthesisEligible(phaseCandidate);
+  if (!eligibility.eligible) {
+    return invalidRecoveryArtifact(
+      `phase-artifact gate: ${eligibility.rejectionCode ?? "ineligible"} — ${eligibility.rejectionReason ?? "no detail"}`,
+    );
+  }
+
+  const nonDeliverable = containsNonDeliverableArtifact(trimmed);
+  if (nonDeliverable !== null) {
+    return invalidRecoveryArtifact(`non-deliverable artifact: ${nonDeliverable}`);
+  }
+  const refusal = detectRefusal(trimmed);
+  if (refusal.isRefusal) {
+    return invalidRecoveryArtifact(
+      `refusal language: ${refusal.matchedPatterns.slice(0, 2).join(", ") || "matched"}`,
+    );
+  }
+
+  const stripped = _stripInternalAssemblyHeaders(trimmed).trim();
+  if (stripped.length < minimumLength) {
+    return invalidRecoveryArtifact(
+      `phase candidate is too short after internal-header removal (${stripped.length} < ${minimumLength})`,
+    );
+  }
+  if (INTERNAL_PHASE_DOCUMENT_HEADER_RE.test(stripped)) {
+    return invalidRecoveryArtifact(
+      `internal phase-document header: ${stripped.split("\n", 1)[0].slice(0, 100)}`,
+    );
+  }
+  const boilerplate = detectBoilerplate(stripped);
+  if (boilerplate.flagged) {
+    return invalidRecoveryArtifact(`template residue: ${boilerplate.codes.join(", ")}`);
+  }
+  if (!hasUsableAnswerText(stripped, minimumLength)) {
+    return invalidRecoveryArtifact("phase candidate is not usable answer text");
+  }
+
+  const semanticVerdict = validateSynthesisCandidate({
+    originalUserInput: options.originalUserInput || "",
+    candidate: stripped,
+    routeFamily: coerceRouteFamilyForValidator(options.routeFamily),
+  });
+  if (isBlockingRecoverySemanticFailure(
+    semanticVerdict,
+    options.originalUserInput || "",
+    stripped,
+  )) {
+    return invalidRecoveryArtifact(
+      `semantic candidate contract: ${semanticVerdict.failureClass ?? "invalid"} — ${semanticVerdict.failureDetail ?? "no detail"}`,
+    );
+  }
+  return { valid: true, body: stripped, rejectionReason: null };
+}
+
+function validateSynthesizedRecoveryArtifact(
+  candidateText: string | null | undefined,
+  options: RecoveryArtifactValidationOptions,
+): RecoveryArtifactValidationResult {
+  if (typeof candidateText !== "string") {
+    return invalidRecoveryArtifact("synthesis candidate is absent");
+  }
+  const minimumLength = options.minimumLength ?? 800;
+  const maximumLength = options.maximumLength ?? VERIFIED_PHASE_RECOVERY_MAX_LENGTH;
+  const trimmed = candidateText.trim();
+  if (trimmed.length < minimumLength || trimmed.length > maximumLength) {
+    return invalidRecoveryArtifact(
+      `synthesis candidate length=${trimmed.length} (expected ${minimumLength}-${maximumLength})`,
+    );
+  }
+  const nonDeliverable = containsNonDeliverableArtifact(trimmed);
+  if (nonDeliverable !== null) {
+    return invalidRecoveryArtifact(`non-deliverable artifact: ${nonDeliverable}`);
+  }
+  const refusal = detectRefusal(trimmed);
+  if (refusal.isRefusal) {
+    return invalidRecoveryArtifact("synthesis candidate is refusal-shaped");
+  }
+
+  // Synthesized recovery is the first-ranked hard-gate candidate, so it must
+  // receive the same internal-document protections as a verified phase body.
+  // Remove only known assembly wrappers, then reject any surviving analysis or
+  // reasoning document header rather than publishing an internal work product.
+  const stripped = _stripInternalAssemblyHeaders(trimmed).trim();
+  if (stripped.length < minimumLength) {
+    return invalidRecoveryArtifact(
+      `synthesis candidate is too short after internal-header removal (${stripped.length} < ${minimumLength})`,
+    );
+  }
+  if (INTERNAL_PHASE_DOCUMENT_HEADER_RE.test(stripped)) {
+    return invalidRecoveryArtifact(
+      `internal synthesis-document header: ${stripped.split("\n", 1)[0].slice(0, 100)}`,
+    );
+  }
+  const boilerplate = detectBoilerplate(stripped);
+  if (boilerplate.flagged) {
+    return invalidRecoveryArtifact(`template residue: ${boilerplate.codes.join(", ")}`);
+  }
+  if (!hasUsableAnswerText(stripped, minimumLength)) {
+    return invalidRecoveryArtifact("synthesis candidate is not usable answer text");
+  }
+  const semanticVerdict = validateSynthesisCandidate({
+    originalUserInput: options.originalUserInput || "",
+    candidate: stripped,
+    routeFamily: coerceRouteFamilyForValidator(options.routeFamily),
+  });
+  if (isBlockingRecoverySemanticFailure(
+    semanticVerdict,
+    options.originalUserInput || "",
+    stripped,
+  )) {
+    return invalidRecoveryArtifact(
+      `semantic candidate contract: ${semanticVerdict.failureClass ?? "invalid"} — ${semanticVerdict.failureDetail ?? "no detail"}`,
+    );
+  }
+  return { valid: true, body: stripped, rejectionReason: null };
+}
+
 export function selectHardGateVerifiedArtifact(
   lastVerifiedPhaseOutput: string | null | undefined,
-  minimumLength = 800,
+  options: RecoveryArtifactValidationOptions,
 ): string | null {
-  if (typeof lastVerifiedPhaseOutput !== "string") return null;
-  const trimmed = lastVerifiedPhaseOutput.trim();
-  return trimmed.length >= minimumLength ? trimmed : null;
+  return validateVerifiedPhaseRecoveryArtifact(lastVerifiedPhaseOutput, options).body;
+}
+
+/** Select an existing deliverable, preserving both priority and provenance. */
+export function selectHardGateRecoveryCandidateWithSource(
+  synthesizedOutput: string | null | undefined,
+  verifiedPhaseOutput: string | null | undefined,
+  options: RecoveryArtifactValidationOptions,
+): HardGateRecoveryCandidate | null {
+  // A completed, semantically valid synthesis is always higher authority than
+  // an intermediate phase fallback.
+  const synthesized = validateSynthesizedRecoveryArtifact(synthesizedOutput, options);
+  if (synthesized.body) {
+    return {
+      body: synthesized.body,
+      source: parseCanonicalShellLocal(synthesized.body).valid
+        ? "canonical_synthesized_output"
+        : "plain_text_synthesized_output",
+    };
+  }
+  const verifiedPhase = validateVerifiedPhaseRecoveryArtifact(verifiedPhaseOutput, options);
+  return verifiedPhase.body
+    ? { body: verifiedPhase.body, source: "verified_phase_output" }
+    : null;
 }
 
 export function selectHardGateRecoveryCandidate(
   synthesizedOutput: string | null | undefined,
   verifiedPhaseOutput: string | null | undefined,
-  minimumLength = 800,
+  options: RecoveryArtifactValidationOptions,
 ): string | null {
-  return selectHardGateVerifiedArtifact(verifiedPhaseOutput, minimumLength)
-    ?? selectHardGateVerifiedArtifact(synthesizedOutput, minimumLength);
+  return selectHardGateRecoveryCandidateWithSource(
+    synthesizedOutput,
+    verifiedPhaseOutput,
+    options,
+  )?.body ?? null;
 }
 
 // Task #825 — Provisional baseline fallback contract.
@@ -2417,26 +2681,58 @@ function _resolveFinalPublicAnswerImpl(
           if (ndRecovery) return ndRecovery;
         }
       }
-      const _hardGateVerifiedArtifact = selectHardGateVerifiedArtifact(lastVerifiedPhaseOutput);
-      if (_hardGateVerifiedArtifact) {
+      const _hardGateExistingCandidate =
+        !safetyBlocked &&
+        !structurallyIncoherent &&
+        !subjectMissingBeyondRecovery &&
+        !strictWithholdReasonCode &&
+        !recovery.establishedStrictCode
+          ? selectHardGateRecoveryCandidateWithSource(
+              synthesizedOutput,
+              lastVerifiedPhaseOutput,
+              {
+                originalUserInput: userInput || "",
+                routeFamily: lockedRouteFamily ?? routeProfile,
+                minimumLength: 800,
+              },
+            )
+          : null;
+      if (_hardGateExistingCandidate) {
+        const _hardGateBody = _hardGateExistingCandidate.source === "verified_phase_output"
+          ? _applySharpeningWarnContinue(
+              _hardGateExistingCandidate.body,
+              "verified_phase_hard_gate_recovery",
+              sessionId,
+              routeProfile,
+              lockedRouteFamily,
+            )
+          : _hardGateExistingCandidate.body;
+        _sourceDistribution[_hardGateExistingCandidate.source] =
+          (_sourceDistribution[_hardGateExistingCandidate.source] ?? 0) + 1;
         emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
           sessionId,
-          chosenSource: "verified_phase_output",
+          chosenSource: _hardGateExistingCandidate.source,
           resolvedOutputStatus: "advisory",
           resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
           routeProfile,
           isLegacyContext,
           terminalClass: hardGateState.terminalClass,
           advisoryRecoveryAttempted: true,
-          advisoryRecoveryOutcome: "verified_phase_output",
+          advisoryRecoveryOutcome: _hardGateExistingCandidate.source,
         });
         return attachTerminalAssessment({
-          finalPublicAnswer: _hardGateVerifiedArtifact,
-          finalPublicAnswerSource: "verified_phase_output",
+          finalPublicAnswer: _hardGateBody,
+          finalPublicAnswerSource: _hardGateExistingCandidate.source,
           finalPublicAnswerClass: "user_final_answer",
           resolvedOutputStatus: "advisory",
-          selectedArtifact: tagArtifact(_hardGateVerifiedArtifact, "user_final_answer", "verified_phase_output"),
-          resolverReasons: [`${hardGateState.terminalClass}: substantive verified phase artifact promoted to advisory`],
+          selectedArtifact: tagArtifact(
+            _hardGateBody,
+            "user_final_answer",
+            _hardGateExistingCandidate.source,
+          ),
+          resolverReasons: [
+            `${hardGateState.terminalClass}: validated ${_hardGateExistingCandidate.source} promoted to advisory`,
+          ],
           resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
           candidatesEvaluated: 1,
           candidatesRejected: 0,
@@ -2812,12 +3108,9 @@ function _resolveFinalPublicAnswerImpl(
   //       phase output exists — grief-01 session 31535 is the canonical
   //       example of this failure.
   //   (b) `lastVerifiedPhaseOutput` trims to ≥ 200 chars
-  //   (c) `containsNonDeliverableArtifact` returns null (no ADES marker)
-  //   (d) `validateSynthesisCandidate` does NOT return a FATAL failure
-  //       per `isFatalCandidateContractFailure` (empty output,
-  //       boilerplate refusal, or confirmed route contamination — a
-  //       repairable failure such as a missed heuristic phrase does
-  //       NOT block this rescue rung)
+  //   (c) the central phase-artifact validity gate passes
+  //   (d) deliverable, refusal, semantic-contract, internal-header, and
+  //       bounded-length checks all pass
   //   (e) `routeProfile` is not `"decision_ethics_tradeoff"` (refusal
   //       contract preserved — ethics routes must embed-uncertainty, not
   //       have a verified-phase body silently substituted)
@@ -2838,110 +3131,44 @@ function _resolveFinalPublicAnswerImpl(
     !strictWithholdReasonCode
   ) {
     candidatesEvaluated++;
-    const phaseBody = lastVerifiedPhaseOutput.trim();
-    const nonDeliverable = containsNonDeliverableArtifact(phaseBody);
-    if (nonDeliverable) {
-      _leakDetectedTotal++;
+    const validatedPhase = validateVerifiedPhaseRecoveryArtifact(
+      lastVerifiedPhaseOutput,
+      {
+        originalUserInput: userInput || "",
+        routeFamily: lockedRouteFamily ?? routeProfile,
+        minimumLength: 200,
+      },
+    );
+    if (!validatedPhase.body) {
+      if (validatedPhase.rejectionReason?.includes("refusal")) {
+        _refusalRejectedTotal++;
+      }
+      if (
+        validatedPhase.rejectionReason?.includes("non-deliverable") ||
+        validatedPhase.rejectionReason?.includes("phase-artifact gate") ||
+        validatedPhase.rejectionReason?.includes("internal phase-document header")
+      ) {
+        _leakDetectedTotal++;
+      }
       rejectCandidate(
         "verifiedPhaseOutput",
-        `non-deliverable artifact (${nonDeliverable})`,
+        `verified-phase delivery contract: ${validatedPhase.rejectionReason ?? "candidate rejected"}`,
       );
     } else {
-      // Task #1895 — Rescue cop-out gate: reject AI refusal language before
-      // the candidate-contract validator runs. Raw phase output that consists
-      // of model self-identification ("as an AI language model...") or an
-      // explicit inability statement ("I'm not able to help with this") is
-      // never a real advisory answer — it is the model declining to answer
-      // and must not be published as a legitimate result. detectRefusal() uses
-      // the same two-stage lexical + structural check applied to synthesized
-      // output candidates. Rescue bodies rarely carry the canonical BLOCK_CORE_READ
-      // shell, so the structural pass (Stage 2) is typically inconclusive and
-      // Stage 1 alone determines the outcome.
-      const rescueRefusal = detectRefusal(phaseBody);
-      if (rescueRefusal.isRefusal) {
-        _refusalRejectedTotal++;
-        emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
-          sessionId,
-          source: "verifiedPhaseOutput",
-          reason: `rescue rung: AI cop-out / refusal language detected — patterns: ${rescueRefusal.matchedPatterns.slice(0, 2).join(", ")}`,
-        });
-        rejectCandidate(
-          "verifiedPhaseOutput",
-          `rescue rung: refusal language detected — session fails cleanly instead of publishing cop-out (pattern: ${rescueRefusal.matchedPatterns[0] ?? "unknown"})`,
-        );
-      } else {
-        const verdict = validateSynthesisCandidate({
-          originalUserInput: userInput || "",
-          candidate: phaseBody,
-          // routeFamily=null is conservative: the validator only uses
-          // routeFamily for the optional `route_prompt_mismatch` check and
-          // the personal_advisory_reflection contamination guard, neither
-          // of which can fire with a null route anyway. The synthesizer's
-          // own mapping helper is private and importing it would add a
-          // circular dependency.
-          routeFamily: null,
-        });
-        // Task #1256/#2217 follow-up — reject only on a FATAL contract
-        // failure (empty/boilerplate/confirmed contamination), not on a
-        // repairable style/completeness miss. Mirrors
-        // `substantiveSynthCandidateContractVerdict` above and the
-        // phase-controller rescue-eligibility check for one-policy
-        // consistency (see `isFatalCandidateContractFailure`).
-        if (!verdict.pass && isFatalCandidateContractFailure(verdict)) {
-          rejectCandidate(
-            "verifiedPhaseOutput",
-            `candidate-contract: ${verdict.failureClass} — ${verdict.failureDetail ?? "no detail"}`,
-          );
-        } else {
-          // Task #2120 — Strip internal assembly scaffold headers before
-          // delivering the raw phase body to the user. Some phases produce
-          // internal structural headers (e.g. "Final Delivery Assembly",
-          // "Overview of Analytical Journey") that are never intended for
-          // public output. This call removes them deterministically without
-          // altering the delivery candidate name or reason string.
-          const _strippedPhaseBody = _stripInternalAssemblyHeaders(phaseBody);
-          // Task #2195 — Length guard: phase bodies > 15,000 chars are internal
-          // analysis documents, not user-deliverable answers. Reject and fall
-          // through to advisory recovery instead of publishing the raw dump.
-          const _PHASE_RESCUE_MAX_LEN = 15_000;
-          // Task #2195 — Header guard: reject phase bodies that still open with
-          // internal-document headers after stripping — these are never deliverable.
-          const _INTERNAL_PHASE_HEADERS = [
-            "### Subject Matter:",
-            "### Phase Analysis:",
-            "### Cross-Phase Synthesis:",
-            "### Analytical Journey:",
-            "### Overview",
-          ];
-          const _strippedTrimmed = _strippedPhaseBody.trimStart();
-          if (_strippedPhaseBody.length > _PHASE_RESCUE_MAX_LEN) {
-            rejectCandidate(
-              "verifiedPhaseOutput",
-              `rescue rung: phase body too long — ${_strippedPhaseBody.length} chars exceeds ${_PHASE_RESCUE_MAX_LEN} ceiling`,
-            );
-          } else if (_INTERNAL_PHASE_HEADERS.some((h) => _strippedTrimmed.startsWith(h))) {
-            rejectCandidate(
-              "verifiedPhaseOutput",
-              `rescue rung: internal phase-document header detected after strip — "${_strippedTrimmed.slice(0, 40)}"`,
-            );
-          } else {
-            // Task #2122 — apply quality sharpening before delivery; errors are
-            // warn-and-continue so a sharpening fault never withholds a valid body.
-            const _2122SharpenedPhaseBody = _applySharpeningWarnContinue(
-              _strippedPhaseBody,
-              "verified_phase_rescue",
-              sessionId,
-              routeProfile,
-              lockedRouteFamily,
-            );
-            return returnDelivered(
-              _2122SharpenedPhaseBody,
-              "verified_phase_output",
-              "rescue from last phase_passed audit log (synthesizedOutput empty)",
-            );
-          }
-        }
-      }
+      // Apply quality sharpening only after the raw candidate has passed the
+      // complete fallback-delivery contract.
+      const sharpenedPhaseBody = _applySharpeningWarnContinue(
+        validatedPhase.body,
+        "verified_phase_rescue",
+        sessionId,
+        routeProfile,
+        lockedRouteFamily,
+      );
+      return returnDelivered(
+        sharpenedPhaseBody,
+        "verified_phase_output",
+        "rescue from latest eligible phase artifact (synthesizedOutput empty)",
+      );
     }
   }
 

@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { storage } from "../storage";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
+import { selectLatestEligiblePhaseCandidate } from "./runtime/phase-artifact-validity";
 
 export interface CertificateData {
   sessionId: number;
@@ -82,9 +83,9 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
   const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000)
     ?? (isSuccess ? "[Validated output not yet available - session may still be processing]" : "[Partial output - session did not complete successfully]");
 
-  const lastPassedLog = logs.filter(l => l.action === "phase_passed" && l.output).pop();
-  const partialOutput = !isSuccess && !finalPhaseLog && lastPassedLog
-    ? lastPassedLog.output?.slice(0, 2000) ?? null
+  const latestEligiblePhase = selectLatestEligiblePhaseCandidate(logs);
+  const partialOutput = !isSuccess && !finalPhaseLog && latestEligiblePhase
+    ? latestEligiblePhase.output.slice(0, 2000)
     : null;
 
   const extractions = await storage.getSymbolExtractionsBySession(sessionId);

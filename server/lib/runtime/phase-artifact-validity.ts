@@ -91,6 +91,14 @@ export interface PhaseCandidateMetadata {
   providerStatus?: string | null;
 }
 
+export interface PhasePassedAuditLog {
+  id: number;
+  action: string;
+  output?: string | null;
+  details?: unknown;
+  createdAt: Date | string;
+}
+
 // ─── Evaluation result types ──────────────────────────────────────────────
 
 export interface EvaluatedPhaseArtifact {
@@ -260,17 +268,17 @@ export function containsInvalidPhaseArtifactText(output: string): boolean {
  * pattern and enriches each entry with the metadata the gate needs.
  */
 export function collectPhasePassedCandidates(
-  synthLogs: Array<{
-    id: number;
-    action: string;
-    output?: string | null;
-    details?: unknown;
-    createdAt: Date | string;
-  }>,
+  synthLogs: PhasePassedAuditLog[],
 ): PhaseCandidateMetadata[] {
   return synthLogs
     .filter(l => l.action === "phase_passed" && l.output)
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+    .sort((a, b) => {
+      const byCreatedAt = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      // Audit-log reads are newest-first in storage. A deterministic id
+      // tiebreak keeps this helper chronological even when multiple phase
+      // events share the same database timestamp.
+      return byCreatedAt !== 0 ? byCreatedAt : a.id - b.id;
+    })
     .map(l => {
       const d = (l.details ?? {}) as Record<string, unknown>;
       return {
@@ -540,6 +548,36 @@ export function evaluatePhaseArtifact(
     auditLogId: candidate.auditLogId,
     eligibility: isPhaseArtifactSynthesisEligible(candidate),
   };
+}
+
+/**
+ * Select the newest phase artifact that is actually synthesis-eligible.
+ *
+ * Audit-log storage returns rows newest-first, while several callers need a
+ * chronological "last good phase". Keeping that ordering rule here prevents
+ * callers from accidentally using Array.pop() on a newest-first result and
+ * publishing the oldest phase. Eligibility is evaluated before selection, so
+ * a newer timeout/provider-error/internal-status artifact cannot displace the
+ * most recent clean phase.
+ */
+export function selectLatestEligiblePhaseCandidate(
+  logs: PhasePassedAuditLog[],
+  allowedPhaseIds?: readonly string[] | null,
+): PhaseCandidateMetadata | null {
+  const allowed = allowedPhaseIds && allowedPhaseIds.length > 0
+    ? new Set(allowedPhaseIds)
+    : null;
+  const candidates = collectPhasePassedCandidates(logs).filter(candidate =>
+    allowed === null || allowed.has(candidate.phaseId),
+  );
+
+  for (let index = candidates.length - 1; index >= 0; index -= 1) {
+    const candidate = candidates[index];
+    if (isPhaseArtifactSynthesisEligible(candidate).eligible) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 // ─── Coverage computation ─────────────────────────────────────────────────
