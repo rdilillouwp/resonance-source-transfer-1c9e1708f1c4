@@ -791,17 +791,17 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
   }
 }
 
-// ── Gemini 2.5 Flash collector ────────────────────────────────────────────
+// ── Gemini 3.5 Flash collector ────────────────────────────────────────────
 
 async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return { model: "gemini-2.5-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "GEMINI_API_KEY not set" };
+    return { model: "gemini-3.5-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", error: "GEMINI_API_KEY not set" };
   }
   const start = Date.now();
   try {
     const resp = await httpPost(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`,
       {
         contents: [{ parts: [{ text: fixture.prompt }] }],
         // No explicit temperature set — use Gemini's model default for competitive
@@ -816,27 +816,27 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
 
     const output = resp?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     return {
-      model: "gemini-2.5-flash",
+      model: "gemini-3.5-flash",
       fixture_id: fixture.id,
       collected_at_iso: new Date().toISOString(),
       output,
       duration_ms: Date.now() - start,
       commit_hash: COMMIT_HASH,
-      model_version: "gemini-2.5-flash",
+      model_version: "gemini-3.5-flash",
     };
   } catch (err: unknown) {
-    return { model: "gemini-2.5-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+    return { model: "gemini-3.5-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────
 
-const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-2.5-flash"];
+const ALL_MODELS: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-3.5-flash"];
 const COLLECTORS: Record<ModelId, (f: CompetitiveFixture, code: string) => Promise<ModelOutput>> = {
   "resonance": collectResonance,
   "gpt-5": (f) => collectGpt5(f),
   "claude-sonnet-4-5": (f) => collectClaude(f),
-  "gemini-2.5-flash": (f) => collectGemini(f),
+  "gemini-3.5-flash": (f) => collectGemini(f),
 };
 
 async function main(): Promise<void> {

@@ -259,34 +259,43 @@ node .local/bench-runner.mjs status
 
 ---
 
-### Scoring
+### Bash-tool timing constraints — critical for scorer runs
 
-The scorer auto-creates its output directory. No `mkdir` needed.
+**The bash tool has an effective ceiling of ~120 seconds per call**, regardless of the timeout you set. Every scorer invocation must complete within this window.
+
+Timing budget per 120s window (with parallelism fixes applied):
+- Part 1B calibration: ~10s (10 cases × poor+better run in parallel per case → single max-latency fan-out)
+- Per cell scoring (8D rubric): Judge A + Judge B run in parallel → ~15s per cell
+- Content quality scoring: also parallel → adds ~5s per cell
+- **Net: ~8–10 cells per 120s window**
+
+**Required design invariants (already in code — do not revert):**
+- `httpPost` in `score-track1.ts` has a 20s per-call timeout — if reverted, any hanging judge call blocks the process indefinitely
+- `calibration-part1b.ts` runs all 10 cases via `Promise.all` with poor+better candidates also parallel within each case
+- `scoreOutput` and `scoreContentQuality` run Judge A + Judge B via `Promise.allSettled` (parallel)
+- `judge-registry-part1b.ts` `OPENAI_DEFAULT_JUDGE` must remain `"gpt-5-mini"` — with gpt-5-mini unavailable via the proxy, calibration fails fast (~2s) letting 8D scoring proceed immediately; reverting to `gpt-4o` makes calibration run real API calls and risks consuming the bulk of the 120s budget
+
+**Scoring approach — run the scorer in multiple sequential passes, not one long parallel job:**
 
 ```bash
-# Copy new resonance outputs to scorer's default input directory
-# (competitor files gpt-5 and claude-sonnet-4-5 already live there)
-cp benchmarks/competitive/outputs-<task-label>/resonance--*.json \
-   benchmarks/competitive/outputs/
-
-# Set the OpenAI proxy — required by both scorers
 export OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions"
 
-# Score all 7 fixtures in parallel
-for FIXTURE in rel-01 rel-02 rel-03 eth-02 eth-03 car-01 car-02; do
-  npx tsx scripts/benchmarks/competitive/score-track1.ts \
-    --output benchmarks/competitive/scores-<task-label> \
-    --fixture $FIXTURE \
-    --model resonance,gpt-5,claude-sonnet-4-5 \
-    --overwrite &
-done
-wait
-# Judge A = gpt-5-mini (default via BENCHMARK_JUDGE_MODEL)
-# Judge B = claude-haiku-4-5 (hardcoded default)
-# No --judge-a or --judge-b override needed
+# Pass 1: scores ~8-10 cells (calibration fails fast → 8D scoring starts immediately)
+npx tsx scripts/benchmarks/competitive/score-track1.ts --run-scope official_full \
+  benchmarks/competitive/outputs
+
+# Pass 2: picks up remaining cells (already-scored cells are REUSED, not re-scored)
+npx tsx scripts/benchmarks/competitive/score-track1.ts --run-scope official_full \
+  benchmarks/competitive/outputs
+
+# Repeat until all cells show SCORED (not REUSE or INELIGIBLE)
+# Check progress: grep for SCORED/REUSE/INELIGIBLE in scorer stdout
 ```
 
-**After scoring, confirm both judges actually ran** — do not assume. Inspect a produced score file (or the report) for the presence of a Judge B verdict field, or check for the `single_a_only` fallback marker. If Judge B silently degraded (see Prerequisites #5), the run is not a valid dual-judge result and must be reported as such, not presented as normal.
+Do NOT use `--overwrite` — it re-scores already-complete cells, burning time that could be used scoring new ones.
+Do NOT run fixtures in parallel with `&` — concurrent scorer processes compete for the same bash-window budget.
+
+**After all cells scored**, confirm both judges ran — check a score file for `judge_mode: "dual"`. If `single_a_only`, Judge B key was missing (see Prerequisites #5).
 
 Scorer facts (verified from `score-track1.ts` source):
 - `--inputs` omitted → defaults to `benchmarks/competitive/outputs/` ✓ (confirmed `--inputs` flag is respected — do not assume it is ignored)

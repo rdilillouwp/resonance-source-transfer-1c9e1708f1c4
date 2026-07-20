@@ -22,7 +22,10 @@
     "car-03"
   ],
   "model_ids": [
-    "resonance"
+    "resonance",
+    "gpt-5",
+    "claude-sonnet-4-5",
+    "gemini-3.5-flash"
   ],
   "collection_protocol_version": "2.0.0",
   "cells": []

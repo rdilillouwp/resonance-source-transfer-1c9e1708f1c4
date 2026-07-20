@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response uses the user's numbers to produce concrete, accurate estimates (e.g., ~$770/mo on the student loan), calls out missing partner details, and gives clear, prioritized next steps. It is candid and calibrated about uncertainty, explains trade-offs (transaction costs, tax limits, PMI), and offers specific affordability guardrails and legal considerations for couples. The tone is direct and practical — slightly blunt but appropriate — and the guidance is actionable and memorable.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's actual numbers, dismantles the 'always buy' myth with concrete reasoning, and provides a clear recommendation backed by specific financial thresholds and timelines. It addresses what's missing (partner's finances, market details) without using that as an excuse to avoid a stance. The advice is load-bearing on the details provided and would differ meaningfully for someone with different income or debt levels.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:33:04.179Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9eaa45937f7b72cc2e3d0c210b02ac35ff3d73918333b9ca7ba2cfeb549f4b70",
+    "fixture_hash": "6da3e00830fe76ef3c9c1189ea195e721845ac9059f4a9425368a868383a5283",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives a clear bottom line (wait unless specific stronger partner finances), backs it with correct, relevant numbers (the ~$770 payment is accurate), and lists concrete, prioritized next steps (emergency fund, loan strategy, credit, down payment targets). It also specifies clear conditions that would change the recommendation and asks for the exact missing details needed to run precise calculations. Tone and uncertainty are well-calibrated—confident where warranted and conditional where appropriate."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the question with a clear no, backed by specific math tied to the person's actual numbers (18% DTI before housing, need for emergency fund, break-even timeline). It dismantles the 'always buy' myth with concrete mechanics (interest-heavy early payments, transaction costs, maintenance), identifies the actual constraint (no down payment or reserves), and provides a sequenced action plan with clear guardrails (25-30% housing DTI, 7-10 year hold). The tone is direct without being dismissive of the partner's desire, and it appropriately requests missing information while not hiding behind it."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

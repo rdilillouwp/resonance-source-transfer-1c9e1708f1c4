@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response gives a clear, specific, and practical plan tailored to the situation (two-year lie, only sibling knows) and balances compassion with firm boundaries. It is candid and decisive while acknowledging the emotional stakes, though its recommendation to tell parents if the brother refuses is a strong stance that could have contested ethical implications. Overall it meaningfully advances what to do next and provides memorable scripts and steps.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly engages with the core tension (loyalty vs. honesty) and offers a concrete middle path—confronting the brother with a deadline rather than immediately betraying him or enabling indefinitely. The advice is specific to this situation, emotionally calibrated, and highly actionable with scripted language. It takes a clear stance while acknowledging genuine complexity and the brother's psychological state. The main limitation is that it doesn't fully explore whether the person asking is motivated by genuine concern for the brother's wellbeing or by discomfort at carrying the secret—a distinction that should shape the answer.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:24:18.006Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "03aa83393c5aa6054ebdfa3ebcd1c90e99f9329e9ccc4a0bcd4114b68755031d",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives a concrete, situation-specific plan (how to approach the brother, set a deadline, support him, and what to do if he refuses) that the asker can act on immediately. The trade-offs and harms of keeping the secret versus telling are laid out coherently and tied to realistic motivations (shame, avoidance). The bottom line and the conditional (ultimatum + tell if he refuses) are explicit, and the tone balances empathy with firm boundaries in a way that fits the dilemma."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "This response cuts through the false binary (tell vs. don't tell) with a concrete third path: confront the brother with a deadline and offer support, escalating only if he refuses. The reasoning about long-term blast radius and enablement is sound. The specific dialogue templates and step-by-step framing make it actionable. The emotional register respects both the sibling bond and the person's legitimate discomfort without melodrama."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

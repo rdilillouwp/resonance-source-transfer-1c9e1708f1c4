@@ -1,0 +1,97 @@
+{
+  "fixture_id": "grief-02",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the user's situation, normalizes the painful paradox, and explains plausible psychological and physiological mechanisms (trauma bond, intermittent reinforcement, fading affect bias). It offers concrete, tailored actions (the Reality List, reclaiming agency, permission to grieve) and takes a clear position validating the choice to leave. It could be slightly more calibrated by explicitly suggesting professional support or naming limits of biological claims, but overall it's empathetic, specific, and practically useful.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core paradox the person is experiencing—knowing the relationship was harmful while grieving it intensely—and explains why both are coherent and normal. It provides specific psychological mechanisms (trauma bonding, fading affect bias, intermittent reinforcement) that validate the person's experience without invalidating their decision. The concrete action items (reality list, grieving the good parts, reclaiming agency) are tailored to this situation and genuinely useful. The emotional register is compassionate without being patronizing, and the closing reframe ('detoxing and learning to be whole') is memorable and likely to stay with the person.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4.5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:26:32.333Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "bbb748ae08fa223935d314a593c1eb82767d3ff3f5bac7a852b7a7a8a1079402",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "The response gives clear, evidence-aligned explanations (trauma bond, intermittent reinforcement, fading affect bias) and practical, specific strategies the asker can use right away, so it’s highly useful and sound. It compassionately validates the mixed emotions without undermining the decision to leave. It could be slightly stronger on explicit conditions that would change the advice (e.g., signs to seek professional help or when reconciliation might be appropriate), which is why decision_clarity is a bit lower."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly addresses the core paradox the person is experiencing—that grief and correct decision-making coexist—and provides four distinct, mechanistic explanations (trauma bonding, grieving potential, nervous system recalibration, fading affect bias) that validate both the decision and the pain. The concrete tools (reality list, permission to grieve selectively, agency-building) are immediately actionable. The emotional register is neither patronizing nor cold, acknowledging the difficulty while affirming the person's judgment. Confidence is appropriately high on the psychology while remaining humble about individual timelines."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

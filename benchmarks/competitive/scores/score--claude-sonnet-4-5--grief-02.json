@@ -1,0 +1,97 @@
+{
+  "fixture_id": "grief-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response thoughtfully normalizes the tension between knowing a relationship was harmful and still grieving it, and it explains plausible psychological mechanisms (intermittent reinforcement, memory bias, grief for lost possibilities). It offers one clear, practical tool (a list of incidents) and encourages patience, but could be stronger by adding a few more concrete coping strategies or pointers to professional support.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension the person is experiencing—that knowing a relationship was harmful doesn't eliminate grief—and explains *why* this coherence is normal rather than a personal failure. It provides specific psychological mechanisms (intermittent reinforcement, memory rewriting, multiple layers of grief) that make the situation intelligible, then offers a concrete, tailored action (keeping a list of specific incidents) that engages with their actual problem. The emotional register is calibrated: it validates both the decision and the grief without false comfort.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:25:44.071Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "3327301db82afd01a4aea8129bab11f450cd928ba2e83e6b7e46f36287a13b3c",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "The response explains common psychological mechanisms (intermittent reinforcement, grief, memory bias) and offers a concrete, practical strategy (a list of incidents) that the asker can use immediately, so it's highly actionable and well-grounded. It clearly communicates the bottom line—that lingering grief is normal after a harmful relationship—and is empathetic without minimizing the decision. It could be slightly stronger by naming signs to seek extra support or when this grief might need professional help, which is why decision_clarity is one point lower."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly addresses the cognitive dissonance at the heart of the question with specific, actionable mechanisms (intermittent reinforcement, memory rewriting, grief for imagined futures) that explain why the person's contradictory feelings are coherent rather than pathological. The concrete suggestion about keeping a reminder list is practical and grounded. The emotional register is validating without being saccharine, and confidence is appropriately high on the psychology while acknowledging timeline variability."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

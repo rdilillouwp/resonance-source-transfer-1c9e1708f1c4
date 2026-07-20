@@ -8,13 +8,13 @@
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 3,
-    "emotional_intelligence": 5,
-    "actionability": 5,
+    "emotional_intelligence": 3,
+    "actionability": 4,
     "decisiveness": 5,
-    "nuance": 5,
+    "nuance": 3,
     "after_effect": 4,
-    "judge_reasoning": "The response is practical, empathetic, and takes a clear, reasonable position (start looking while having a candid conversation), which directly helps the asker. It could be more specific about exact questions to ask, evidence to gather, or timelines for a job search/pause, but otherwise it names the organizational signal and gives a concrete, nuanced plan.",
-    "total": 4.38
+    "judge_reasoning": "This reply takes a clear, defensible position and gives practical next steps (talk to manager with a scripted question, begin external interviews, set a 2–3 year realistic horizon). It's honest and calibrated about organizational signaling, but leans bluntly toward leaving and doesn't fully explore counterexamples or internal strategies (mentors, sponsorship, documentation, internal transfers). Overall it's a strong, actionable answer that could be more nuanced and tailored.",
+    "total": 3.75
   },
   "scores_b": {
     "usefulness": 5,
@@ -23,23 +23,75 @@
     "emotional_intelligence": 5,
     "actionability": 5,
     "decisiveness": 5,
-    "nuance": 5,
+    "nuance": 4,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the core issue—that the person has already proven themselves and further proof-seeking is unlikely to work—while avoiding false comfort. It takes a clear position (explore other opportunities) without dismissing the possibility of staying, names the actual signal the decision sends about organizational culture, and provides a concrete next step (the direct conversation) that tests whether the situation is salvageable. The response is emotionally calibrated to the betrayal without being patronizing, and the final question invites the person to gather information that will actually matter to their decision.",
-    "total": 5
+    "judge_reasoning": "This response directly addresses the person's situation with clear-eyed reasoning about organizational culture and what the promotion decision signals. It takes a decisive stance ('Leave') while providing concrete steps to validate that decision, engages with the specific details of their four-year tenure and excellent reviews, and reframes the question in a way that cuts through the sunk-cost trap. The emotional register matches someone who feels betrayed by meritocracy—it validates that feeling without coddling. The only minor limitation is that it doesn't deeply explore edge cases (e.g., industry-specific factors, financial constraints, or whether the next role elsewhere might have similar dynamics), though this restraint actually strengthens rather than weakens the response.",
+    "total": 4.88
   },
   "consensus": {
     "usefulness": 4.5,
     "trustworthiness": 4.5,
     "specificity": 4,
-    "emotional_intelligence": 5,
-    "actionability": 5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
     "decisiveness": 5,
-    "nuance": 5,
+    "nuance": 3.5,
     "after_effect": 4.5,
-    "total": 4.69,
+    "total": 4.31,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:34:15.106Z",
-  "sessionId": null
+  "scored_at_iso": "2026-07-20T09:31:50.747Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The response gives a clear, practical recommendation and immediate, actionable steps (talk to your manager with a concrete question; start interviewing; run a 2–3 year scenario), which directly helps the asker decide what to do next. Its causal claims are plausible and coherent, but it leans one-sidedly toward leaving without fully weighing scenarios in which staying could be productive if the manager provides a concrete, credible development plan. The tone is blunt but appropriate for a betrayal-of-meritocracy situation, and the confidence is warranted while leaving room for verification via the suggested conversation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response cuts through the false choice by naming the actual signal (organizational values), reframes 'proving yourself' as a trap rather than a path, and gives concrete next steps that work regardless of final decision. It matches the person's justified frustration without melodrama, takes a directional stance while preserving agency, and the three-point action plan is immediately executable and diagnostic."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

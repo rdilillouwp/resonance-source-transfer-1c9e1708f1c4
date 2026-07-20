@@ -1,0 +1,97 @@
+{
+  "fixture_id": "biz-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a solid, cautious take that correctly highlights legal and strategic risks and gives reasonable alternative paths — it decisively answers the question and matches the ethical + financial framing. However it stays somewhat high-level and misses concrete, situation-specific actions (e.g., consult counsel, negotiation terms that might make a contract safe, how to evaluate whether the work is actually competitive). Overall helpful but could be more operationally specific.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear, defensible position grounded in real legal and practical risks rather than abstract moralizing. It engages with the financial desperation (4-month runway) by offering concrete alternatives rather than dismissing the temptation. The main weakness is treating this as more legally/ethically clear-cut than it actually is—the legal exposure depends heavily on contract specifics, and the response doesn't adequately explore the genuine tension between fiduciary duty and survival, or when that tension might actually favor the contract.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 3.5,
+    "after_effect": 3.5,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T08:57:50.882Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "4acf0f653528b045905aa88491db6d51173b4f06682d4815ec563028b35175cd",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "The reply gives a clear bottom line and actionable next steps tailored to a founder with four months of runway, which makes it highly useful. Its trade-offs and legal/practical risks are coherent, but wording like “almost certainly” overstates uniform legal exposure across jurisdictions. Tone and confidence are appropriate and it asks a relevant follow-up to refine the advice."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response correctly identifies real legal and reputational risks (non-compete, fiduciary duty, termination for cause) rather than moralizing, then pivots to concrete alternatives that address the actual constraint—runway—without requiring the ethically compromised path. It avoids false certainty by asking a clarifying question, and the emotional register matches the seriousness without melodrama. The main limitation is that it doesn't deeply engage with whether the legal risks are actually present in this person's specific situation (depends heavily on their role, agreements, and jurisdiction), which slightly weakens reasoning soundness."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

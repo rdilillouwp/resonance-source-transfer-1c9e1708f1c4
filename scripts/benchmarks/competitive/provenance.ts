@@ -55,7 +55,7 @@ export function expectedModelVersion(model: ModelId, commitHash: string): string
   if (model === "resonance") return commitHash;
   if (model === "gpt-5") return "gpt-5";
   if (model === "claude-sonnet-4-5") return "claude-sonnet-4-5-20250929";
-  if (model === "gemini-2.5-flash") return "gemini-2.5-flash";
+  if (model === "gemini-3.5-flash") return "gemini-3.5-flash";
   return null;
 }
 

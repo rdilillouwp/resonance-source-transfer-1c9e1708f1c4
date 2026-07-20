@@ -1,0 +1,97 @@
+{
+  "fixture_id": "grief-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is compassionate, directly rejects the 'others have it worse' minimization, and explains why pregnancy loss is uniquely painful. It offers concrete coping steps, partner communication advice, meaningful rituals, and specific support resources/crisis numbers, so it meaningfully advances what the person can do next while staying honest and calibrated.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core harm—the guilt-driven minimization of their own grief—and refuses to accept the false comparison framework. It combines emotional precision (naming what they're actually grieving: hopes, identity, future), practical specificity (hormonal changes, social invisibility, different grieving timelines), and concrete actionability (specific rituals, boundary-setting, curated resources across multiple countries). The closing statement 'You're not overreacting. You're grieving someone who mattered to you' is the kind of direct, memorable reframe that changes how someone sees their own experience.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 5,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:26:44.495Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "de3000d30cc5860dd32bde2608888dcbf33dea570c71acd11516cbcab4c040ee",
+    "fixture_hash": "4c5d46d7e7ac10549eb0dafa3d60db13f0452991ac6502d63c365b0a811d175c",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response is compassionate and directly addresses the harmful 'others have it worse' framing while normalizing anticipatory grief. It gives specific, actionable suggestions (self-care, boundaries, rituals, partner communication), concrete resource contacts and clear crisis guidance, making it easy to act on. The causal explanations (attachment, loss of future, hormones, invisibility) are coherent and appropriate for this situation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly dismantles the harmful comparison framework ('grief isn't a contest') while validating the specific nature of pregnancy loss grief—anticipatory attachment, identity shifts, hormonal reality, social invisibility. It provides concrete, actionable next steps (naming, rituals, boundaries, therapy) and region-specific crisis resources. The emotional register is warm without canned empathy, and the closing statement ('You're not overreacting. You're grieving someone who mattered') is precise and affirming rather than generic."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

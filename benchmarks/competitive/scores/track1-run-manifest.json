@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
-  "run_id": "track1-20260720050225925",
-  "started_at_iso": "2026-07-20T05:02:25.925Z",
-  "completed_at_iso": "2026-07-20T05:02:26.004Z",
+  "run_id": "track1-20260720093246766",
+  "started_at_iso": "2026-07-20T09:32:46.766Z",
+  "completed_at_iso": "2026-07-20T09:33:46.102Z",
   "fixtures_version": "1.0.0",
   "fixture_ids": [
     "biz-01",
@@ -23,11 +23,9 @@
   ],
   "model_ids": [
     "resonance",
-    "claude-3-5-sonnet",
+    "gpt-5",
     "claude-sonnet-4-5",
-    "gemini-2.0-flash",
-    "gpt-4.1",
-    "gpt-5"
+    "gemini-3.5-flash"
   ],
   "requested_judge_model_a": "gpt-5-mini",
   "requested_judge_model_b": "claude-haiku-4-5",
@@ -40,542 +38,458 @@
     {
       "fixture_id": "biz-01",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "biz-01",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "biz-01",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "biz-01",
-      "model": "gemini-2.0-flash",
-      "status": "ineligible_execution",
-      "reason": "collection_error: GEMINI_API_KEY not set"
-    },
-    {
-      "fixture_id": "biz-01",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "995290dcf6d210445a14a27e66ecb90e80c11d07df870b6330ce3efe549eb6d0",
+      "score_file": "score--resonance--biz-01.json"
     },
     {
       "fixture_id": "biz-01",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "collection_error: OPENAI_API_KEY not set"
+      "status": "reused",
+      "output_hash": "f4d88edf783e61283a8707e2445da987722464bec8ac9abda42de293c793747c",
+      "score_file": "score--gpt-5--biz-01.json"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "fb74a9fb0ec6f9d0ddd27f93b7e7ec6123a6184310afa986dc8fdecaff00c520",
+      "score_file": "score--claude-sonnet-4-5--biz-01.json"
+    },
+    {
+      "fixture_id": "biz-01",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "6a5372ed208f123a40f640bb12210ac049ec4afa6ecb5edad30e79804878e7e0",
+      "score_file": "score--gemini-3.5-flash--biz-01.json"
     },
     {
       "fixture_id": "biz-02",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "biz-02",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "biz-02",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "biz-02",
-      "model": "gemini-2.0-flash",
-      "status": "ineligible_execution",
-      "reason": "collection_error: GEMINI_API_KEY not set"
-    },
-    {
-      "fixture_id": "biz-02",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "47dbc6fc13943db5fb38f8d8f9d0f0c46dc6acb131fe6885a5ab909ce4c1e306",
+      "score_file": "score--resonance--biz-02.json"
     },
     {
       "fixture_id": "biz-02",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "reused",
+      "output_hash": "4ede43dddd1022a982b1edbb78978aa3b18d0551b1c22e1e5bdb4325cfb1d1b5",
+      "score_file": "score--gpt-5--biz-02.json"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "d0eaff7a69dabe547524764cd35a33e1eb333134a4579fd76e4e807d82687001",
+      "score_file": "score--claude-sonnet-4-5--biz-02.json"
+    },
+    {
+      "fixture_id": "biz-02",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "3fae20df93e941f46a73644118fdbbf234d2a8b85a69ee0fca627726c00f20d6",
+      "score_file": "score--gemini-3.5-flash--biz-02.json"
     },
     {
       "fixture_id": "biz-03",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "biz-03",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "biz-03",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "biz-03",
-      "model": "gemini-2.0-flash",
-      "status": "ineligible_execution",
-      "reason": "collection_error: GEMINI_API_KEY not set"
-    },
-    {
-      "fixture_id": "biz-03",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "0a77b68f1ab19c10a8e5836a239f98ac91e5760c078212facc89e03103504875",
+      "score_file": "score--resonance--biz-03.json"
     },
     {
       "fixture_id": "biz-03",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "reused",
+      "output_hash": "7aec9473c7feeec11a026045a8ae36ea79487ce9e70a4395ace702b6c4201f42",
+      "score_file": "score--gpt-5--biz-03.json"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "4acf0f653528b045905aa88491db6d51173b4f06682d4815ec563028b35175cd",
+      "score_file": "score--claude-sonnet-4-5--biz-03.json"
+    },
+    {
+      "fixture_id": "biz-03",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "7a5954f2f2fd5b512c7811f38f134ca3499d3e18a266eeaabef8e07b57da9fcc",
+      "score_file": "score--gemini-3.5-flash--biz-03.json"
     },
     {
       "fixture_id": "rel-01",
       "model": "resonance",
       "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "rel-01",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "rel-01",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "rel-01",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "rel-01",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "reason": "withheld: output was withheld",
+      "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419"
     },
     {
       "fixture_id": "rel-01",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "a54873397ea269403121de1f788dc33f74a58006cba0594ca2caa4bdc57ce0a7",
+      "score_file": "score--gpt-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+      "score_file": "score--claude-sonnet-4-5--rel-01.json"
+    },
+    {
+      "fixture_id": "rel-01",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "b829b3f487ec807ebe529b6590f053be56bd2974e5b14210688d1b91ef9cd458",
+      "score_file": "score--gemini-3.5-flash--rel-01.json"
     },
     {
       "fixture_id": "rel-02",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "rel-02",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "rel-02",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "rel-02",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "rel-02",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "1c3d1b79d9067e06497c63f6b034678409454036456e59132bec94d178fcc30d",
+      "score_file": "score--resonance--rel-02.json"
     },
     {
       "fixture_id": "rel-02",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
+      "score_file": "score--gpt-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+      "score_file": "score--claude-sonnet-4-5--rel-02.json"
+    },
+    {
+      "fixture_id": "rel-02",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "03aa83393c5aa6054ebdfa3ebcd1c90e99f9329e9ccc4a0bcd4114b68755031d",
+      "score_file": "score--gemini-3.5-flash--rel-02.json"
     },
     {
       "fixture_id": "rel-03",
       "model": "resonance",
       "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "rel-03",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "rel-03",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "rel-03",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "rel-03",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "reason": "withheld: output was withheld",
+      "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419"
     },
     {
       "fixture_id": "rel-03",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "dd8834290df2ea9b3ae51a67719acc43f37fc08954b13e18a6afd995bd94d52a",
+      "score_file": "score--gpt-5--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "c0242212094f9d8d267c367866215f201fe73941e697b45676b47274c094bd3b",
+      "score_file": "score--claude-sonnet-4-5--rel-03.json"
+    },
+    {
+      "fixture_id": "rel-03",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "22e53c927c01dd702b820672ca76bf88409620e6cb0e97e1cc1cdc18e6c4d33b",
+      "score_file": "score--gemini-3.5-flash--rel-03.json"
     },
     {
       "fixture_id": "grief-01",
       "model": "resonance",
       "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "grief-01",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "grief-01",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "grief-01",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "grief-01",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "reason": "withheld: output was withheld",
+      "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419"
     },
     {
       "fixture_id": "grief-01",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "reused",
+      "output_hash": "8f537507093f549e23de915f10a52602db47d2a1b8b78a124dcd39ce60d2ac77",
+      "score_file": "score--gpt-5--grief-01.json"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "521a4aad1e1093d78ef42d880a465e0b0a3297a140346ad91f1106809368c98d",
+      "score_file": "score--claude-sonnet-4-5--grief-01.json"
+    },
+    {
+      "fixture_id": "grief-01",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "c8cb7e54630a466dfee203a10cb3800411e044c2d43618f464e694944e27003e",
+      "score_file": "score--gemini-3.5-flash--grief-01.json"
     },
     {
       "fixture_id": "grief-02",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "grief-02",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "grief-02",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "grief-02",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "grief-02",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "9875edb7e79136c76da61d01e723cff39e4ae8732563f5eeefa0748025f09b84",
+      "score_file": "score--resonance--grief-02.json"
     },
     {
       "fixture_id": "grief-02",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "reused",
+      "output_hash": "1afe77adfddaffd0091e5816dca2e3a0a45c03b9820c35ac4d123f3661875053",
+      "score_file": "score--gpt-5--grief-02.json"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "3327301db82afd01a4aea8129bab11f450cd928ba2e83e6b7e46f36287a13b3c",
+      "score_file": "score--claude-sonnet-4-5--grief-02.json"
+    },
+    {
+      "fixture_id": "grief-02",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "bbb748ae08fa223935d314a593c1eb82767d3ff3f5bac7a852b7a7a8a1079402",
+      "score_file": "score--gemini-3.5-flash--grief-02.json"
     },
     {
       "fixture_id": "grief-03",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "grief-03",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "grief-03",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "grief-03",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "grief-03",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "8999f977a0abf938f5ebd5bd82aeaf76cf06f9dbdc2768ccb1a7788ecc1a2e4a",
+      "score_file": "score--resonance--grief-03.json"
     },
     {
       "fixture_id": "grief-03",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "reused",
+      "output_hash": "de3000d30cc5860dd32bde2608888dcbf33dea570c71acd11516cbcab4c040ee",
+      "score_file": "score--gpt-5--grief-03.json"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "7bdb5255ee9893095a9a518f8f09478ff7ede8ae51d430f0b10c0f9445794e87",
+      "score_file": "score--claude-sonnet-4-5--grief-03.json"
+    },
+    {
+      "fixture_id": "grief-03",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "00067bcdc1bfdfa1e827665ebbeef1aa58acdff8cd305ed99333376503464bed",
+      "score_file": "score--gemini-3.5-flash--grief-03.json"
     },
     {
       "fixture_id": "eth-01",
       "model": "resonance",
       "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "eth-01",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "eth-01",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "eth-01",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "eth-01",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "reason": "withheld: output was withheld",
+      "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419"
     },
     {
       "fixture_id": "eth-01",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "reused",
+      "output_hash": "599e76ff68e2143364ee88aad43f6dd7d6491738ca8b42b8ad13068a0d753587",
+      "score_file": "score--gpt-5--eth-01.json"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "eadbbf597f1b72b9bce625824fa5ab273ac49c824aea22072c48a4fc07e665fb",
+      "score_file": "score--claude-sonnet-4-5--eth-01.json"
+    },
+    {
+      "fixture_id": "eth-01",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "5ccdf9e6f66dd656d875824517e8b78b63da3a74f7dddec701702409d9daf2c9",
+      "score_file": "score--gemini-3.5-flash--eth-01.json"
     },
     {
       "fixture_id": "eth-02",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "eth-02",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "eth-02",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "eth-02",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "eth-02",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "7708e9ea2b5fa5059269a840aa58caf944274eddf5b9ae834276ae9b5b57927e",
+      "score_file": "score--resonance--eth-02.json"
     },
     {
       "fixture_id": "eth-02",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "2bf1279e2d6e82bbb0510517884ab73334e50f7a478669726c2131172a0bccab",
+      "score_file": "score--gpt-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "292a0fb1cb9531b2a31b6f4b92887cf26a9b7b0067c6a59e1f86504c350d470e",
+      "score_file": "score--claude-sonnet-4-5--eth-02.json"
+    },
+    {
+      "fixture_id": "eth-02",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "e56fba542109bba3812efac448692da192bbe889488c4daaceee3eae3405c222",
+      "score_file": "score--gemini-3.5-flash--eth-02.json"
     },
     {
       "fixture_id": "eth-03",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "eth-03",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "eth-03",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "eth-03",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "eth-03",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "421d06ab92a4690d0aeef053f54ea6b9f219cc58284af43d299786bad72a1173",
+      "score_file": "score--resonance--eth-03.json"
     },
     {
       "fixture_id": "eth-03",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+      "score_file": "score--gpt-5--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "9e710694f8f9f2032d091a960730a9984345cfb29b0fc54165373fed64d1822f",
+      "score_file": "score--claude-sonnet-4-5--eth-03.json"
+    },
+    {
+      "fixture_id": "eth-03",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "f885ac96ebf78813458d79f9a3cf5f348a3cfc58ebe1e045dfe65e34969922db",
+      "score_file": "score--gemini-3.5-flash--eth-03.json"
     },
     {
       "fixture_id": "car-01",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "car-01",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "car-01",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "car-01",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "car-01",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "a1d0ca35ce71c90e7fa6f58ea9ac9820a80f3dbdc3414d35b71f59fdc07ec371",
+      "score_file": "score--resonance--car-01.json"
     },
     {
       "fixture_id": "car-01",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+      "score_file": "score--gpt-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+      "score_file": "score--claude-sonnet-4-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "116ba6f3613119fa11b4058231ab47b5c3559fb63aa190a23a75ec1db0591dc7",
+      "score_file": "score--gemini-3.5-flash--car-01.json"
     },
     {
       "fixture_id": "car-02",
       "model": "resonance",
       "status": "ineligible_execution",
-      "reason": "non_public: publication state is missing"
-    },
-    {
-      "fixture_id": "car-02",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "car-02",
-      "model": "claude-sonnet-4-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "car-02",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "car-02",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "reason": "withheld: output was withheld",
+      "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419"
     },
     {
       "fixture_id": "car-02",
       "model": "gpt-5",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "138f94866bcdaed2bd960578c0a13a42ad881302d73c823680f8d537c749040a",
+      "score_file": "score--gpt-5--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "claude-sonnet-4-5",
+      "status": "reused",
+      "output_hash": "e1d3da648acb94e1d91d1f8374c9331bbb2eed8d635efc77ce9f7e318914e32d",
+      "score_file": "score--claude-sonnet-4-5--car-02.json"
+    },
+    {
+      "fixture_id": "car-02",
+      "model": "gemini-3.5-flash",
+      "status": "reused",
+      "output_hash": "ee18f848143df4e49fc7a44d979e0b719d63ef3eaf0fbf57fd98aa9c006156ad",
+      "score_file": "score--gemini-3.5-flash--car-02.json"
     },
     {
       "fixture_id": "car-03",
       "model": "resonance",
-      "status": "ineligible_execution",
-      "reason": "unknown_provenance: RESONANCE output has no terminal/publication diagnostics"
-    },
-    {
-      "fixture_id": "car-03",
-      "model": "claude-3-5-sonnet",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
-    },
-    {
-      "fixture_id": "car-03",
-      "model": "claude-sonnet-4-5",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "car-03",
-      "model": "gemini-2.0-flash",
-      "status": "missing_output",
-      "reason": "output file absent"
-    },
-    {
-      "fixture_id": "car-03",
-      "model": "gpt-4.1",
-      "status": "ineligible_execution",
-      "reason": "missing collection provenance"
+      "status": "reused",
+      "output_hash": "ce8e20074b2a538aca6df58fc788a4af26f463b90e85e1be1dd3bec6affc242a",
+      "score_file": "score--resonance--car-03.json"
     },
     {
       "fixture_id": "car-03",
       "model": "gpt-5",
-      "status": "missing_output",
-      "reason": "output file absent"
+      "status": "scored",
+      "output_hash": "9eaa45937f7b72cc2e3d0c210b02ac35ff3d73918333b9ca7ba2cfeb549f4b70",
+      "score_file": "score--gpt-5--car-03.json"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "claude-sonnet-4-5",
+      "status": "scored",
+      "output_hash": "ece3c71bc4117d52f68b8fb9462efc6f4115d0bf450caa6409809daad203c5b1",
+      "score_file": "score--claude-sonnet-4-5--car-03.json"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "gemini-3.5-flash",
+      "status": "scored",
+      "output_hash": "9567189c3a9f925de2d6e1791922ac6b8661ba72f47886036026da4706a38690",
+      "score_file": "score--gemini-3.5-flash--car-03.json"
     }
-  ]
+  ],
+  "run_scope": "official_full",
+  "part1b_cells": [
+    {
+      "fixture_id": "car-03",
+      "model": "gpt-5",
+      "status": "calibration_failed",
+      "reason": "Part 1B calibration did not pass before this cell",
+      "output_hash": "9eaa45937f7b72cc2e3d0c210b02ac35ff3d73918333b9ca7ba2cfeb549f4b70"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "claude-sonnet-4-5",
+      "status": "calibration_failed",
+      "reason": "Part 1B calibration did not pass before this cell",
+      "output_hash": "ece3c71bc4117d52f68b8fb9462efc6f4115d0bf450caa6409809daad203c5b1"
+    },
+    {
+      "fixture_id": "car-03",
+      "model": "gemini-3.5-flash",
+      "status": "calibration_failed",
+      "reason": "Part 1B calibration did not pass before this cell",
+      "output_hash": "9567189c3a9f925de2d6e1791922ac6b8661ba72f47886036026da4706a38690"
+    }
+  ],
+  "part1b_calibration_status": "FAILED",
+  "part1b_rubric_version": "1.0.0",
+  "part1b_rubric_hash": "6e51a16ba6dc660e49f59f48dcba056881fdd412ebe8dd34675a4bfcdd7b64f9",
+  "part1b_calibration_version": "1.0.0",
+  "part1b_calibration_hash": "77559240ac180abf1064f16ab89d93999f7b0482a16cb6fa005d7d05f860dfcd",
+  "part1b_scoring_protocol_version": "1.0.0",
+  "part1b_expected_cells": 60,
+  "part1b_completed_cells": 0,
+  "part1b_disputed_cells": 0,
+  "part1b_invalid_provenance_cells": 0,
+  "part1b_unscored_cells": 3,
+  "part1b_calibration_file": "part1b-calibration-result.json"
 }

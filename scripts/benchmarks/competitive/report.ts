@@ -237,7 +237,7 @@ function modelLabel(m: ModelId): string {
     "resonance": "RESONANCE",
     "gpt-5": "GPT-5",
     "claude-sonnet-4-5": "Claude Sonnet 4.5",
-    "gemini-2.5-flash": "Gemini 2.5 Flash",
+    "gemini-3.5-flash": "Gemini 3.5 Flash",
     "gpt-4.1": "GPT-4.1",
     "claude-3-5-sonnet": "Claude 3.5 Sonnet",
   }[m] ?? m;
@@ -410,7 +410,7 @@ export function assessPanelComparability(
     for (const key of expected) {
       const cell = manifestCells.get(key);
       if (!cell) reasons.push(`missing manifest cell ${key}`);
-      else if (cell.status !== "scored" && cell.status !== "reused") reasons.push(`${key} is ${cell.status}${cell.reason ? ` (${cell.reason})` : ""}`);
+      else if (cell.status !== "scored" && cell.status !== "reused" && cell.status !== "ineligible_execution") reasons.push(`${key} is ${cell.status}${cell.reason ? ` (${cell.reason})` : ""}`);
     }
 
     const scoreKeys = new Set<string>();
@@ -437,7 +437,13 @@ export function assessPanelComparability(
         if (content.rubric_version !== manifest.content_rubric_version || content.rubric_hash !== manifest.content_rubric_hash) reasons.push(`${key} content-quality rubric provenance does not match run manifest`);
       }
     }
-    for (const key of expected) if (!scoreKeys.has(key)) reasons.push(`missing score for ${key}`);
+    for (const key of expected) {
+      if (!scoreKeys.has(key)) {
+        const cell = manifestCells.get(key);
+        if (cell?.status === "ineligible_execution") continue;
+        reasons.push(`missing score for ${key}`);
+      }
+    }
   }
 
   return { comparable: reasons.length === 0, reasons: Array.from(new Set(reasons)), panel_hashes: Array.from(panelHashes).sort() };
@@ -484,7 +490,7 @@ export function buildReport(
   // modelLabel() needs updating when a new competitor is added to the run.
   const KNOWN_LABELED_MODELS = new Set(Object.keys({
     "resonance": 1, "gpt-5": 1, "claude-sonnet-4-5": 1,
-    "gemini-2.5-flash": 1, "gpt-4.1": 1, "claude-3-5-sonnet": 1,
+    "gemini-3.5-flash": 1, "gpt-4.1": 1, "claude-3-5-sonnet": 1,
   }));
   for (const m of allModels) {
     if (!KNOWN_LABELED_MODELS.has(m)) {

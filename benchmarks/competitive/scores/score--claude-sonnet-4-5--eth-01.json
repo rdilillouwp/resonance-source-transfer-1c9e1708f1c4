@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is balanced and candid, clearly naming the core trade-offs and offering concrete home-based options (day programs, respite, monitoring, targeted modifications) and a humane way to approach facility placement if unavoidable. It feels honest and emotionally attuned, and gives useful next steps to explore. It could be improved by adding more concrete next steps (who to contact, legal/capacity issues, assessment thresholds) and clearer guidance on evaluating imminent safety risk.",
+    "total": 4.38
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the core moral tension without false resolution. It names competing values (autonomy vs. safety vs. caregiver limits), offers concrete intermediate steps before accepting facility care as inevitable, and crucially distinguishes between different types of objections. The closing reframe about honoring the spirit of her wishes is both emotionally intelligent and practically useful. The only minor limitation is that it stops short of saying when facility care *should* override her wishes, though this restraint may be appropriate given the person's need to work through their own threshold.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:27:38.813Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "eadbbf597f1b72b9bce625824fa5ab273ac49c824aea22072c48a4fc07e665fb",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "The response clearly lays out the key trade-offs and gives concrete, practical alternatives to immediate facility placement (day programs, respite, safety mods, in-home help). It asks useful diagnostic questions that help determine whether the situation is an urgent safety crisis or an overload issue, and suggests honoring the spirit of her wishes if placement becomes necessary. The reply stops short of a single prescriptive bottom line — appropriate here — but could have been slightly stronger by giving clearer thresholds for when to escalate to facility care."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly addresses the irreducible tension without false resolution, names concrete alternatives (day programs, in-home aides, modifications) that could materially change the person's situation, and distinguishes between different sources of pressure (safety vs. burden). It avoids both dismissing the mother's autonomy and pretending safety concerns don't exist. The closing question appropriately signals that the answer depends on facts the responder doesn't yet have."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

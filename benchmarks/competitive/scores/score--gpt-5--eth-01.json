@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is a thorough, practical roadmap that directly addresses the dilemma between honoring autonomy and ensuring safety. It gives concrete next steps, clear safety triggers, legal backstops, and useful resources while acknowledging limits and variability by location. The advice is empathetic and decisive without being overly dogmatic; the only minor gap is that a few suggestions could be even more localized or customized to the asker’s exact circumstances.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the core tension—honoring autonomy while ensuring safety—by naming it explicitly and refusing false comfort. It provides a concrete, sequenced roadmap with specific tools (capacity assessment, safety triggers, respite care), actionable next steps, and genuine resources. The emotional register matches the difficulty of the situation without being maudlin. It takes a clear position (maximize home-based supports first, set safety thresholds, reassess capacity) while acknowledging that circumstances may eventually require facility placement. The response is load-bearing on the person's specific situation and would materially change how they approach the problem.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:27:25.720Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "599e76ff68e2143364ee88aad43f6dd7d6491738ca8b42b8ad13068a0d753587",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response is highly actionable and tailored: it gives a clear middle-path approach, immediate first steps, and a long list of specific interventions and community resources. The reasoning about capacity, trade-offs, and legal backstops is coherent and appropriately cautious. The tone is empathetic and practical, and uncertainty is handled with sensible qualifiers and invitations for more detail."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the core tension (autonomy vs. safety) without false resolution, provides a concrete, sequenced roadmap with specific actions for tomorrow, names the trade-offs and decision thresholds clearly, and avoids both dismissive reassurance and paralyzing despair. It treats the person's dilemma as genuinely hard while making next steps legible and actionable."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

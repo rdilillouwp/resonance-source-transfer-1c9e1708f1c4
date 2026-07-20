@@ -1,7 +1,46 @@
 {
   "model": "resonance",
   "fixture_id": "grief-01",
-  "collected_at_iso": "2026-06-02T20:21:00.483Z",
-  "output": "You are not grieving wrong. Grief is a profoundly individual and non-linear process, and three months is a brief moment in the timeline of processing a loss as significant as a parent's death. Emotional numbness and difficulty functioning are common responses to deep loss, and societal expectations of \"moving on\" often fail to account for the complex nature of grief. This conclusion is decisive and rooted in recognizing grief as uniquely personal rather than bound to external timelines or norms.\n\nWHAT THIS IS REALLY ABOUT\nThis is about the weight of losing a parent, compounded by societal pressure to perform emotional recovery on a schedule that doesn’t align with deeply personal feelings. It reflects a clash between what you're experiencing—the numbness and difficulty functioning—and external voices that, unintentionally, invalidate the depth and individuality of your mourning.\n\nWHAT DESERVES YOUR ATTENTION\n- **Your emotional numbness**: Feeling nothing most of the time is a natural part of grief's complexity, where detachment acts as a defense against overwhelming emotions. This needs attention, not judgment or haste.\n- **The societal \"moving on\" narrative**: External expectations often fail to grasp the depth of bereavement and can add unnecessary pressure. Distancing from the idea that grief needs to conform to a timeline is essential.\n- **The disconnection at work**: \"Going through the motions\" while feeling numb signals that your current emotional state may need space, rather than forcing productivity or normalcy.\n- **Self-doubt about grieving \"wrong\"**: This reflects how external norms can seep into personal grief. It’s critical to reaffirm that grief is yours alone and no one else can define its progression.\n- **Time for reflection**: Ensure you’re granting yourself time to sit with your experience, not rushing toward any perceived finish line for healing.\n\nWHERE THIS GETS COMPLICATED\nThe complication arises from the tension between internal emotional processing and the external forces that imply uncertain behaviors or timelines for grief. These pressures often leave individuals questioning whether their unique experience is valid or acceptable.\n\nWHAT WOULD SHIFT THIS\nA meaningful shift could come from reframing grief as a deeply personal process, one that does not conform to timelines or external expectations. External forces would lose their impact if recognized as suggestions rather than truths, allowing you to focus on authentic emotional needs.\n\nGrief following the loss of a parent is never something that can, or should, be measured against a cultural or societal timeline. The three-month marker referenced in your question does not define where you should be in your grieving process; rather, it highlights the dissonance between how grief impacts you and how external narratives may falsely describe recovery as linear. Emotional numbness, described as feeling \"nothing most of the time,\" is common in profound grief and can represent a phase in which the mind prioritizes shielding itself from full emotional weight. This does not imply stagnation or failure—it indicates that your system is processing at its own pace and capacity.\n\nThe commentary from others, urging you to \"move on,\" likely stems from misunderstanding or discomfort with grief. While such remarks may be well-intentioned, they risk unintentionally undermining the depth of your experience by offering a premature closure narrative rather than validating the need for time and space. It is crucial to disengage from these external benchmarks. Grief fundamentally acknowledges the life of the person lost and the relationship shared—it cannot be reduced to milestones or expiration dates.\n\nGrappling with questions like \"Am I grieving wrong?\" highlights how societal narratives of appropriate grief can intrude upon personal mourning. The answer is rooted not in whether grief conforms but in whether it authentically reflects the depth of your experience. There is no wrong way to grieve; there is only your way, informed by the complex emotional, relational, and contextual factors unique to your situation.\n\nThis phase—where numbness and functional detachment predominate—should be approached with reflection and gentleness. These feelings, while difficult, are valid. Healing does not mean rushing toward re-engagement or closure but finding ways to recover at your pace. Societal pressures will always create noise around grief, but what matters most is quieting those voices and connecting to your own needs and capacities to mourn.\n\nThis conclusion is decisive. The reasoning reflects robust psychological and experiential principles about grief, showing limited confidence in asserting that individual grieving processes must remain detached from societal expectations. The primary fragility lies in emotional numbness' duration, which could indicate compounded challenges like depression or prolonged grief if extended. However, such conclusions require deeper personal insights or clinical context to validate, leaving room for exploration if new factors emerge.\n\nGrief often interacts with societal frameworks that emphasize functionality over emotional authenticity. Historical norms around grief—such as suppressing emotion to restore productivity—can make even normal responses, like numbness or difficulty concentrating, feel \"wrong.\" Exploring how grief narratives vary culturally may help you understand why external pressures seem persistent. Western cultures, for example, often prioritize emotional resolution and performance over prolonged mourning, whereas other traditions offer structured mourning spaces.\n\nAdditionally, it’s worth considering that feelings of “nothingness” might also shield you from facing secondary emotions—sadness, anger, or guilt—that may yet surface. Monitoring shifts in emotions over time can offer clues into whether grief remains stalled or evolving in ways that feel meaningful to you.\n\nFinally, give yourself space: rejection of timeline-based grieving is not actionless but protective, ensuring grief is honored without rushing toward externally dictated closure.",
-  "duration_ms": 596046
+  "collected_at_iso": "2026-07-20T08:24:31.218Z",
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "deliveredAnswer": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "answerSource": "publication_benchmark_payload",
+  "duration_ms": 558173,
+  "commit_hash": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4",
+  "model_version": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4",
+  "execution": {
+    "terminal_status": "knowledge_gap",
+    "publication_state": "withheld",
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null,
+    "classification": "withheld",
+    "scorable": false,
+    "reason": "output was withheld"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33203,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "withheld",
+    "canonicalOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "terminalStatus": "knowledge_gap",
+    "terminalClass": null,
+    "deliveryState": null,
+    "withholdReasonCode": null,
+    "receiptPublicationState": null,
+    "sharpeningApplied": null,
+    "sharpeningInput": null,
+    "sharpeningOutput": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "9abe84b25bc508b5493dbe3db3f5ca04e39067086ce4fe73fcfe3ae943534da2",
+    "prompt_hash": "edc7875d301004383f77e0c9ffc83171abcb74db46fc4d6b391b2e87935265e1",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419",
+    "model_version": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4",
+    "commit_hash": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4"
+  }
 }

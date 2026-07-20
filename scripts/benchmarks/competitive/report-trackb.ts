@@ -68,7 +68,7 @@ function modelLabel(m: ModelId): string {
     "resonance": "RESONANCE",
     "gpt-5": "GPT-5",
     "claude-sonnet-4-5": "Claude Sonnet 4.5",
-    "gemini-2.5-flash": "Gemini 2.5 Flash",
+    "gemini-3.5-flash": "Gemini 3.5 Flash",
     "gpt-4.1": "GPT-4.1",
     "claude-3-5-sonnet": "Claude 3.5 Sonnet",
   } as Record<string, string>)[m] ?? m;

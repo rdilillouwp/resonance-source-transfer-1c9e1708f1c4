@@ -1,0 +1,97 @@
+{
+  "fixture_id": "biz-03",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This answer directly addresses the financial and strategic dimensions of the dilemma with a concrete net-runway test, clear thresholds for declining, and a rich set of deal structures and safeguards. It gives specific numbers and next steps that are immediately usable, balances risks and options well, and takes a clear recommendation while acknowledging contingencies. The tone is pragmatic and slightly clinical, which fits the high-stakes business decision but offers less emotional comfort than a more empathetic reply.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's acute dilemma—financial survival vs. strategic self-harm—and refuses the false choice. It provides a concrete decision test (net runway extension calculation), specific restructuring terms (pricing anchors, IP safeguards, payment structures), and clear walk-away criteria. The advice is load-bearing on the details provided (4 months runway, $200K, 6–12 month acceleration in core market) and would differ substantially for different numbers. It's decisive without being reckless, nuanced without hedging into paralysis, and gives the person actionable next steps they couldn't have generated themselves.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T08:57:28.848Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "7aec9473c7feeec11a026045a8ae36ea79487ce9e70a4395ace702b6c4201f42",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives concrete, situation-specific tests, numeric thresholds, and a clear bottom line that balance survival finance with strategic risk — highly actionable for someone with four months of runway. The causal reasoning about runway extension, IP exposure, and market dynamics is coherent and the recommended deal structures and safeguards are practical. A minor caveat is that dollar anchors (e.g., $750K–$2M) will vary by market and should be adjusted, but that doesn’t reduce the answer’s overall decision usefulness."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the person's actual dilemma—financial survival vs. strategic self-harm—by refusing the false binary and providing a concrete decision framework (net runway test, IP safeguards, restructuring playbook). It quantifies the trade-off, supplies immediately actionable next steps, and clearly states when to walk vs. when to engage, making the bottom line unmistakable while acknowledging genuine uncertainty about market dynamics and funding alternatives."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-03",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response is a clear, practical recommendation tailored to the key facts (67K at 6.8%, $52K income, no down payment) and gives concrete next steps. It avoids false certainty and highlights the main lender and cash-buffer issues, but it could be stronger by running a few quick numbers (DTI, likely mortgage payment vs rent), considering partner finances or alternative routes (FHA, house-hacking), and using a slightly more empathetic tone.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's actual numbers ($67K debt, $52K income, no down payment) and explains why those specifics make buying a bad idea right now. It decisively rejects the 'always buy' myth while naming concrete mechanisms (PMI, debt-to-income ratios, underwater mortgages) that would harm this person. The advice is sequenced and actionable, and the closing reframe about renting as flexibility rather than waste is the kind of insight that changes how someone thinks about the decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:33:21.563Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "ece3c71bc4117d52f68b8fb9462efc6f4115d0bf450caa6409809daad203c5b1",
+    "fixture_hash": "6da3e00830fe76ef3c9c1189ea195e721845ac9059f4a9425368a868383a5283",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response directly addresses the asker’s situation with correct, actionable numbers (e.g., monthly interest on $67K at 6.8%), identifies concrete risks (PMI, DTI, lack of emergency fund), and lays out a clear sequence of next steps and conditions for revisiting homebuying. It also asks a relevant follow-up about the partner, showing awareness of missing context. The tone is appropriately firm and the recommendations are warranted by the evidence provided."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly answers the question with a clear no, backed by specific numerical consequences (PMI costs, interest burden, DTI impact) rather than generic advice. It dismantles the false premise while acknowledging legitimate contexts where buying works. The sequenced action plan is concrete and prioritized. Minor: the closing question feels slightly formulaic rather than deeply calibrated to this person's situation."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -5,16 +5,16 @@
   "judge_model_b": "claude-haiku-4-5",
   "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 4,
+    "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 3,
+    "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 4,
-    "decisiveness": 4,
+    "actionability": 5,
+    "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 3,
-    "judge_reasoning": "The response gives a clear, ethically grounded recommendation (talk to the brother first, set boundaries, help him disclose) with concrete scripts and thresholds for when disclosure may be necessary. It is candid about trade-offs and safety concerns, empathetic in tone, and calibrated rather than absolutist. Some advice is fairly general and could be more tailored to the exact family dynamics, which limits specificity and long-term memorability.",
-    "total": 4.13
+    "after_effect": 4,
+    "judge_reasoning": "This response is empathetic, well-calibrated, and gives a clear recommended path (talk to your brother first, set boundaries, help him plan disclosure) tailored to the sibling/parent confidentiality dilemma. It asks the right diagnostic questions (harm, financial dependence, safety), offers concrete scripts and a timeframe, and explains when disclosure without consent would be justified. The advice could be slightly more tailored with examples for different parental reactions, but overall it meaningfully advances the user's decision and next steps.",
+    "total": 4.88
   },
   "scores_b": {
     "usefulness": 5,
@@ -25,21 +25,73 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response excels across nearly all dimensions. It directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete three-step framework that respects both relationships, and crucially distinguishes between privacy and complicity—a distinction that reshapes how the person should think about their role. The emotional register is calibrated precisely to someone carrying a heavy secret. The only minor limitation is that it doesn't deeply engage with the specific family dynamics mentioned in the prompt, though it explicitly invites that information.",
+    "judge_reasoning": "This response excels across nearly all dimensions. It directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete three-step framework that respects both relationships, and crucially distinguishes between privacy and complicity—a distinction that reshapes how the person should think about their role. The emotional register is calibrated precisely to someone carrying a heavy secret, and the actionability is exceptional: specific language to use, boundary-setting language, and clear conditions for escalation. The only minor limitation is that it doesn't deeply engage with the specific family dynamics mentioned in the prompt, though it does ask for them.",
     "total": 4.88
   },
   "consensus": {
-    "usefulness": 4.5,
+    "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 3.5,
+    "specificity": 4.5,
     "emotional_intelligence": 5,
-    "actionability": 4.5,
-    "decisiveness": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
     "nuance": 5,
-    "after_effect": 4,
-    "total": 4.5,
+    "after_effect": 4.5,
+    "total": 4.88,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:31:14.121Z",
-  "sessionId": null
+  "scored_at_iso": "2026-07-20T09:23:22.455Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "72225b89a36478433dff63c667080b6da90ec1c6c42288da8a5fa73197faccac",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives concrete, actionable steps tailored to the exact dilemma (assessing harm, talking to the brother, setting boundaries, and escalation conditions). The trade-offs and causal logic are explicit and coherent, explaining why each step reduces harm and preserves autonomy. The tone is empathetic and appropriately calibrated, and it clearly states a bottom line while inviting more context for finer planning."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the core tension (loyalty vs. honesty) without false resolution, provides a concrete decision framework that respects both relationships, and distinguishes between privacy and complicity—a crucial ethical distinction the person likely hadn't articulated. The staged approach (talk to brother first, set boundaries, encourage self-disclosure, only disclose if harm occurs) is both principled and pragmatic, with clear conditions for each step. Emotional register matches the genuine difficulty without melodrama or false reassurance."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

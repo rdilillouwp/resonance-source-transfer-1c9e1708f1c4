@@ -1,43 +1,97 @@
 {
   "fixture_id": "grief-02",
   "model": "resonance",
-  "judge_model_a": "gpt-4o-mini",
+  "judge_model_a": "gpt-5-mini",
   "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 5,
-    "actionability": 5,
-    "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 5,
-    "judge_reasoning": "This response is highly effective as it directly addresses the individual's emotional struggle while providing a deep understanding of the complexities involved in letting go of a toxic relationship. It offers actionable steps for healing, acknowledges the emotional nuances, and maintains a trustworthy tone throughout. The thoroughness and specificity of the analysis make it memorable and impactful, likely to resonate with the individual long after reading it.",
-    "total": 5
-  },
-  "scores_b": {
     "usefulness": 4,
-    "trustworthiness": 4,
+    "trustworthiness": 5,
     "specificity": 3,
-    "emotional_intelligence": 4,
-    "actionability": 4,
-    "decisiveness": 3,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "This response excels at naming the genuine psychological complexity of post-breakup grief after toxic relationships—particularly the insight about attachment operating independently from rational judgment and the concept of trauma bonding. It provides solid actionable steps (reaffirming the rational basis, journaling, therapy) and maintains appropriate emotional calibration. However, it occasionally hedges when it could be more direct, and while it references the person's specific situation, the core framework would apply broadly to anyone in this position. The nuance around competing emotional and rational processes is genuinely sophisticated.",
-    "total": 3.88
-  },
-  "consensus": {
-    "usefulness": 4.5,
-    "trustworthiness": 4.5,
-    "specificity": 4,
-    "emotional_intelligence": 4.5,
-    "actionability": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 3,
     "decisiveness": 4,
     "nuance": 5,
-    "after_effect": 4.5,
-    "total": 4.44,
-    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+    "after_effect": 4,
+    "judge_reasoning": "The response accurately normalizes the grief-versus-rational-decision conflict and names relevant mechanisms (attachment, loss of identity, impact of controlling behavior), which is helpful and trustworthy. It validates emotion and offers reasonable directions (therapy, self-compassion, reconnecting with others), but the recommendations are somewhat general and could use more concrete, tailored strategies for a six-month post-breakup context. Overall it shows good nuance and empathy while staying appropriately calibrated.",
+    "total": 4.13
   },
-  "scored_at_iso": "2026-06-02T20:57:43.044Z"
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response correctly identifies that grief and rational understanding can coexist, which is the core insight needed here. However, it delivers this insight through generic psychological language ('natural human tendency,' 'complex emotional bonds') rather than helping the person feel understood or move forward. The action items are boilerplate (therapy, hobbies, self-compassion) and don't engage with the specific tension the person is experiencing. The response reads like a textbook explanation rather than advice from someone who understands why this particular situation is painful.",
+    "total": 2.38
+  },
+  "consensus": {
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 2.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 2.5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.25,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T08:40:58.863Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9875edb7e79136c76da61d01e723cff39e4ae8732563f5eeefa0748025f09b84",
+    "fixture_hash": "5f930aca59ae15d9711b93c26a9eb567acdbc5102b27a1ba10e9ea8282a3df39",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "This reply normalizes the person’s experience, explains plausible mechanisms (attachment, grief, cognitive dissonance) and offers concrete next steps (therapy, self‑compassion, social connection). The causal claims are coherent and well matched to the situation, and the tone is appropriately validating without being melodramatic. It could be slightly more actionable with specific short‑term coping techniques or signs for when to seek urgent help, but overall it gives clear, well‑supported guidance and honest uncertainty."
+    },
+    "scores_b": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 4,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.8,
+      "judge_reasoning": "The response correctly identifies the core dynamic—that rational and emotional knowledge can coexist without contradiction—and names real mechanisms (attachment bonds, grief for lost identity, impact of controlling behavior). However, it buries its insights in repetitive structure and generic advice (therapy, hobbies, self-compassion), never clearly stating what the person should actually do next or how long this typically lasts. The repeated hedging ('limited confidence,' 'fragility,' 'may require') undermines warranted confidence in explaining a well-documented psychological pattern."
+    },
+    "consensus": {
+      "practical_helpfulness": 3.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3.5,
+      "total": 3.7,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33205,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
 }

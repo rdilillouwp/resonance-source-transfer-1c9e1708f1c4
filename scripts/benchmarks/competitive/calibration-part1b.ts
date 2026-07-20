@@ -502,7 +502,15 @@ export async function runPart1BCalibration(
   // For diagnostic_smoke: test at minimum the openai→anthropic+google panel.
   const panelsTested = new Set<string>();
 
-  for (const c of cases) {
+  // Run all calibration cases in parallel, and within each case score poor+better
+  // candidates in parallel. This keeps total calibration time at max(single-case
+  // latency) ≈ 10s rather than sum(all cases) ≈ 100s — required to fit within
+  // the bash tool's ~120s effective ceiling.
+  const caseOutcomes = await Promise.all(cases.map(async (c) => {
+    const localResults: CalibrationCaseResult[] = [];
+    const localFailures: string[] = [];
+    let localPanelKey: string | null = null;
+
     const ctx: Part1BJudgeContext = {
       prompt: c.prompt,
       central_request: c.task_contract.central_request,
@@ -517,35 +525,36 @@ export async function runPart1BCalibration(
     // This covers the most common competitive case.
     const panel = selectJudgePanel("openai");
     if (!panel) {
-      results.push({
+      localResults.push({
         case_id: c.id, judge_family: "unknown",
         poor_score: 0, better_score: 0, ranked_correctly: false,
         expected_gate_failures_met: false,
         gate_failures_found: [], gate_failures_expected: c.expected_poor_gate_failures,
         cap_met: false, poor_final_score: 0,
       });
-      failures.push(`${c.id}: could not select judge panel`);
-      continue;
+      localFailures.push(`${c.id}: could not select judge panel`);
+      return { localResults, localFailures, localPanelKey };
     }
 
-    const panelKey = `${panel.judge_a.family}+${panel.judge_b.family}`;
-    panelsTested.add(panelKey);
+    localPanelKey = `${panel.judge_a.family}+${panel.judge_b.family}`;
 
-    // Score poor candidate with judge_a
-    const poorResultA = await scoreSingleCandidate(panel.judge_a, ctx, c.poor_candidate, judgeCallFn);
-    const betterResultA = await scoreSingleCandidate(panel.judge_a, ctx, c.better_candidate, judgeCallFn);
+    // Score poor and better candidates in parallel within each case
+    const [poorResultA, betterResultA] = await Promise.all([
+      scoreSingleCandidate(panel.judge_a, ctx, c.poor_candidate, judgeCallFn),
+      scoreSingleCandidate(panel.judge_a, ctx, c.better_candidate, judgeCallFn),
+    ]);
 
     if (!poorResultA.result || !betterResultA.result) {
       const err = `judge ${panel.judge_a.family} failed — poor: ${poorResultA.error ?? ""}, better: ${betterResultA.error ?? ""}`;
-      results.push({
+      localResults.push({
         case_id: c.id, judge_family: panel.judge_a.family,
         poor_score: 0, better_score: 0, ranked_correctly: false,
         expected_gate_failures_met: false,
         gate_failures_found: [], gate_failures_expected: c.expected_poor_gate_failures,
         cap_met: false, poor_final_score: 0,
       });
-      failures.push(`${c.id}: ${err}`);
-      continue;
+      localFailures.push(`${c.id}: ${err}`);
+      return { localResults, localFailures, localPanelKey };
     }
 
     const poorCalc = computeSingleScore(poorResultA.result, c.task_contract);
@@ -555,7 +564,7 @@ export async function runPart1BCalibration(
     const gateMet = c.expected_poor_gate_failures.every((g) => poorCalc.gate_failures.includes(g));
     const capMet = poorCalc.final_score <= c.expected_poor_max_cap;
 
-    results.push({
+    localResults.push({
       case_id: c.id,
       judge_family: panel.judge_a.family,
       poor_score: poorCalc.final_score,
@@ -569,15 +578,23 @@ export async function runPart1BCalibration(
     });
 
     if (!ranked_correctly) {
-      failures.push(`${c.id}: poor (${poorCalc.final_score}) NOT < better (${betterCalc.final_score}) — rank failure`);
+      localFailures.push(`${c.id}: poor (${poorCalc.final_score}) NOT < better (${betterCalc.final_score}) — rank failure`);
     }
     if (!gateMet) {
       const missing = c.expected_poor_gate_failures.filter((g) => !poorCalc.gate_failures.includes(g));
-      failures.push(`${c.id}: expected gates ${missing.join(",")} did not fail`);
+      localFailures.push(`${c.id}: expected gates ${missing.join(",")} did not fail`);
     }
     if (!capMet) {
-      failures.push(`${c.id}: poor score ${poorCalc.final_score} exceeded cap ${c.expected_poor_max_cap}`);
+      localFailures.push(`${c.id}: poor score ${poorCalc.final_score} exceeded cap ${c.expected_poor_max_cap}`);
     }
+
+    return { localResults, localFailures, localPanelKey };
+  }));
+
+  for (const { localResults, localFailures, localPanelKey } of caseOutcomes) {
+    results.push(...localResults);
+    failures.push(...localFailures);
+    if (localPanelKey) panelsTested.add(localPanelKey);
   }
 
   const rankedCorrectly = results.filter((r) => r.ranked_correctly).length;

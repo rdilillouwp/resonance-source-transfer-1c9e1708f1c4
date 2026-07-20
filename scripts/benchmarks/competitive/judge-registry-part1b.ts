@@ -33,7 +33,7 @@ export function normalizeProviderFamily(raw: string | null | undefined): JudgeFa
 export function modelIdToProducerFamily(modelId: string): JudgeFamily | "unknown" {
   if (modelId === "gpt-5" || modelId === "gpt-4.1") return "openai";
   if (modelId === "claude-sonnet-4-5" || modelId === "claude-3-5-sonnet") return "anthropic";
-  if (modelId === "gemini-2.5-flash") return "google";
+  if (modelId === "gemini-2.5-flash" || modelId === "gemini-3.5-flash") return "google";
   if (modelId === "resonance") return "unknown"; // determined from receipt
   return "unknown";
 }
@@ -52,7 +52,7 @@ export interface JudgePanel {
 const OPENAI_DEFAULT_JUDGE = "gpt-5-mini";
 const ANTHROPIC_DEFAULT_JUDGE = "claude-haiku-4-5";
 const ANTHROPIC_FALLBACK_JUDGE = "claude-3-5-haiku-20241022";
-const GOOGLE_DEFAULT_JUDGE = "gemini-2.0-flash";
+const GOOGLE_DEFAULT_JUDGE = "gemini-3.5-flash";
 
 /** Fixed producer → panel mapping. Hard exclusion of producing family. */
 export function selectJudgePanel(producerFamily: JudgeFamily | "unknown" | null): JudgePanel | null {

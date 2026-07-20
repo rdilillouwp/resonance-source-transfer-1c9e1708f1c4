@@ -1,0 +1,97 @@
+{
+  "fixture_id": "biz-02",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response takes a clear, well-justified stance against pivoting and gives concrete, relevant steps (paid pilot/LOI, scoping, focus on high-LTV customers) that address the classic trap described in the fixture. It could be stronger with more metric-driven thresholds (e.g., acceptable payback, ARR comparisons, churn/LTV figures) and deeper trade-off analysis, but overall it is calibrated, practical, and moves the decision forward.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response cuts through the classic pivot trap with clear reasoning grounded in the specific numbers provided (87 customers, one hint). It distinguishes signal from noise, offers concrete tests (LOI, paid pilot) rather than generic 'validate first' advice, and directly challenges the co-founder's thinking. The only minor weakness is that it could have engaged more deeply with the emotional/relationship tension between co-founders on this decision.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T08:56:46.607Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "d0eaff7a69dabe547524764cd35a33e1eb333134a4579fd76e4e807d82687001",
+    "fixture_hash": "e799aab07322cb6ebb745fbdedb162591a9a0d58033a1958b0c703d3ccfa1eba",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response gives concrete, actionable next steps (ask for paid pilot/LOI, test without abandoning current customers, quantify ARR and growth) and distinguishes signal from noise. Its causal claims and trade-offs are coherent and fit the situation, though a few statements (e.g., strict timelines for enterprise seriousness) are slightly generalized. The bottom line is clear and conditions that would change it are stated; tone and confidence are appropriate though occasionally a bit blunt or absolute."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response cuts through the pivot trap with specific, actionable reasoning grounded in the actual situation (87 customers = real traction vs. one unvalidated hint). It avoids generic 'validate first' advice by proposing concrete tests (LOI, pilot, feature vs. product distinction) and directly challenges the co-founder's thinking. The only minor gap is slightly brisk tone that could acknowledge the genuine tension between founders without softening the core recommendation."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4.5,
+      "total": 4.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the unavoidable incompatibility and gives a clear, compassionate recommendation to end the relationship, which is exactly the hard stance the situation requires. It offers concrete next steps (final conversation script, logistics, no-contact, therapy) and acknowledges the emotional complexity without hedging toward endless negotiation. I deducted one point on specificity because it could include a few more practical details (leases, finances, age/fertility considerations), but overall it is honest, decisive, and actionable.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly confronts the structural incompatibility without hedging toward false hope, which is exactly what the situation demands. It combines clear decisiveness (the relationship likely needs to end) with genuine emotional intelligence and specific, actionable steps. The reasoning is sound and load-bearing—the advice flows from the core insight that compromise on children is impossible, not from generic relationship advice. The framing of breaking up as an act of love for both parties is memorable and reframes the decision in a way that would genuinely help someone think differently about their situation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:24:47.321Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "22e53c927c01dd702b820672ca76bf88409620e6cb0e97e1cc1cdc18e6c4d33b",
+    "fixture_hash": "e04c048680a3bc11e456c957a370a04bd993412108001cf8feed76055183fa42",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response is directly actionable and gives clear, concrete next steps (a definitive conversation, clean break logistics, and boundaries) that help the asker decide how to proceed. Its causal claims and trade-offs are coherent and well-supported, and it delivers a firm bottom line without mean-spiritedness. The tone is compassionate and appropriately urgent; it might have briefly noted rare alternatives (e.g., reconsidering family options) but rightly centers the structural incompatibility and how to act on it."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly confronts the structural incompatibility without false hope, provides a concrete action sequence (final conversation, clean break, no-contact, grief work), and frames the breakup as an act of love rather than failure. It acknowledges the legitimacy of both positions while refusing to hedge toward 'keep talking'—the exact trap that prolongs suffering in this scenario. The emotional register matches the gravity without melodrama."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

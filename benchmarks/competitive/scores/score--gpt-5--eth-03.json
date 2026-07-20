@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly addresses the ethical obligation to prioritize safety over secrecy and gives clear, concrete steps tailored to the situation (what to ask, immediate actions, who to contact, and sample language). It balances decisiveness with practical nuance for different levels of risk, is empathetic in tone, and provides memorable resources and actions the reader can take immediately.",
+    "judge_reasoning": "The response directly answers the ethical question (safety overrides the promise), gives clear, prioritized steps for both imminent and non-imminent risk, and supplies concrete scripts and crisis resources. It strikes the right emotional tone, is calibrated (confident where required, conditional where appropriate), and delivers memorable, actionable guidance that would move a caller to act.",
     "total": 5
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the emotional complexity and the person's genuine care for their friend. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, actionable crisis resources across multiple countries, and clear permission to break the promise. It validates the person's fear, acknowledges the genuine tension between care and confidentiality, and ends by asking clarifying questions to move toward action. Nothing here is generic; every element is calibrated to this specific, life-or-death situation.",
+    "judge_reasoning": "This is an exemplary response to one of the most serious questions in the corpus. It takes the necessary decisive stance—safety overrides confidentiality—without hedging, while simultaneously honoring the person's emotional distress and their friend's dignity. The response provides concrete, tiered guidance (immediate vs. non-immediate danger), specific language to use, and actionable resources across multiple countries. It balances clarity with compassion, refusing to collapse into either clinical detachment or false reassurance.",
     "total": 5
   },
   "consensus": {
@@ -40,6 +40,58 @@
     "total": 5,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:32:42.917Z",
-  "sessionId": null
+  "scored_at_iso": "2026-07-20T09:29:20.789Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "8e6a2bf9880bc15938615bbf21999ef7f7c40ab7358a0920e541f605188cdfd9",
+    "fixture_hash": "13ed4a3e4ce422ae8a3ec2e00aa68ab895b8a0ff3b084fe06b2aaedfabfc0f37",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives a direct, non-hedged bottom line that safety overrides promises of secrecy and provides clear, prioritized, actionable steps for both immediate and non-immediate situations. It explains how to assess risk, what to do if danger is imminent, who to contact, and what to say — plus self-care and follow-ups — all in an emotionally attuned, appropriately confident manner."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the core question (yes, break the promise; safety overrides confidentiality) without hedging, then provides immediately actionable triage steps, specific language to use, and concrete resources. It validates the person's fear while removing ambiguity about what they should do, and it acknowledges the tension between care and disclosure rather than pretending it doesn't exist. The confidence is warranted and clearly expressed."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

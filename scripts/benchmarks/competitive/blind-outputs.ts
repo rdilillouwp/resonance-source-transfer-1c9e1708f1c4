@@ -198,7 +198,7 @@ async function main(): Promise<void> {
   console.log(`Output:     ${OUTPUT_DIR}\n`);
 
   // Assign one random label per model (consistent across all fixtures)
-  const modelIds: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-2.5-flash"];
+  const modelIds: ModelId[] = ["resonance", "gpt-5", "claude-sonnet-4-5", "gemini-3.5-flash"];
   const labels = ["A", "B", "C", "D"];
   const shuffledLabels = shuffle(labels);
   const modelToLabel: Record<string, string> = {};

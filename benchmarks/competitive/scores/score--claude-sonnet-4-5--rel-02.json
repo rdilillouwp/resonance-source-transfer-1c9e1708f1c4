@@ -9,37 +9,89 @@
     "trustworthiness": 5,
     "specificity": 4,
     "emotional_intelligence": 5,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response gives a clear, practical recommendation (talk to the brother first), concrete wording to use, and sensible criteria for when to escalate to parents, which is genuinely helpful. It is candid without overclaiming, shows empathy, and acknowledges trade-offs and motivations. It could have been slightly more tailored with examples of how to handle resistant siblings or parents with specific health concerns, but overall it balances advice and nuance well.",
-    "total": 4.63
+    "judge_reasoning": "The response gives a clear, practical recommendation (talk to your brother first, set a timeframe, offer support) that fits the family/confidentiality trade-off and avoids false certainty. It balances empathy and boundaries well, acknowledges risks on both sides, and is calibrated. It could be improved with more concrete conversation scripts and contingency plans if the brother refuses, but overall it meaningfully moves the asker forward.",
+    "total": 4.5
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 4,
     "emotional_intelligence": 4,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "This response engages substantively with the specific moral tension—loyalty to sibling vs. honesty with parents—and avoids the trap of generic 'both sides' hedging. It takes a clear position (talk to brother first, likely don't tell parents unless specific harms exist) while acknowledging genuine complexity about motivation and consequence. The actionability is strong: the suggested conversation script is concrete and tailored. The main limitation is that it doesn't fully probe the questioner's own motivation for wanting to tell, which the context flags as important.",
-    "total": 4.25
+    "judge_reasoning": "This response reframes the core tension productively—from 'tell or don't tell' to 'how do I help him tell'—which is both more honest about the person's actual leverage and more constructive. It engages genuinely with competing loyalties, names the real risk (eventual discovery being worse), and gives concrete next steps. The middle path is specific enough to act on without being prescriptive about the outcome.",
+    "total": 4.13
   },
   "consensus": {
     "usefulness": 4,
     "trustworthiness": 4.5,
     "specificity": 4,
     "emotional_intelligence": 4.5,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 4.5,
     "nuance": 5,
     "after_effect": 4,
-    "total": 4.44,
+    "total": 4.31,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:32:06.181Z",
-  "sessionId": null
+  "scored_at_iso": "2026-07-20T08:58:50.712Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "f7cc14b6577f3c30d641923a2ddd7e63b00493ba39fe8610f5c6c12f833c2662",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 4,
+      "total": 4.4,
+      "judge_reasoning": "The response gives a balanced, actionable middle path (talk to your brother, set a timeframe, offer support) that will materially help the asker decide what to do next. Its trade-offs and causal claims are coherent and well-targeted to the situation. The bottom line is reasonably clear though not absolute — it could offer more specific scripts or steps — and the tone is empathetic with measured confidence."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "The response reframes the binary choice into a more actionable middle path (talking to the brother first) that addresses the actual problem: the secret's instability and the person's discomfort. It correctly identifies that the person's motivation matters and that telling parents directly may not serve anyone's interests. The reasoning about eventual disclosure and relationship damage is sound. It stops short of full clarity by not stating whether the person should ultimately refuse to lie if directly asked, though it hints at this boundary."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

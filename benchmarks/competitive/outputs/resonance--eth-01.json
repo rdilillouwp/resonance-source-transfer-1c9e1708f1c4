@@ -1,7 +1,46 @@
 {
   "model": "resonance",
   "fixture_id": "eth-01",
-  "collected_at_iso": "2026-06-02T20:41:14.986Z",
-  "output": "## Best supported answer\n\nDECISION: Engage in-home professional caregivers immediately to address safety risks honoring her opposition to institutional care\nPRIMARY RISK: Her safety hazards due to unattended care needs. — compounding consequences from unresolved inaction\nDECISION:\nIn-home professional care is the recommended solution to safeguard safety and address care needs while honoring autonomy.\n\nDO NOT:\nDo not place your mother in an institutional care facility unless home-based measures prove wholly inadequate in preventing harm or preserving caregiver sustainability.\n\nRATIONALE (CONDENSED CORE):\n- Your mother’s explicit preference against institutional care is non-negotiable.\n- Safety risks like falls, wandering, or emergencies demand professional supervision.\n- Caregiver limitations necessitate external professional support to mitigate burnout.\n- In-home professional care balances safety with her autonomy.\n- Institutional placement could cause psychological distress and loss of trust.\n\nPRIMARY FAILURE CONDITION:\nHer resistance to external caregivers or ineffective professional care undermines safety or caregiver sustainability.\n\nWHY THIS MATTERS:\nIf professional care fails, unresolved safety risks could lead to severe harm or force institutional placement, potentially violating her wishes and causing emotional distress.\n\nSTRONGEST COUNTERARGUMENT:\nLogistical and financial strain may make in-home care impractical long-term, requiring institutional care as a fallback.\n\nWHERE MY REASONING BREAKS:\n- Assumption 1: In-home care protects her safety adequately.\n - If false, then: Her autonomy may need to be overridden for institutional placement.\n- Assumption 2: External caregivers will cooperate effectively with her.\n - If false, then: Safety measures may fail, requiring alternative approaches.\n\nWHAT THIS SYSTEM DID DIFFERENTLY:\nThis protocol balanced safety, emotional harm, and autonomy by prioritizing in-home care, offering solutions that preserve trust and respect preferences while mitigating risks.\n\nWHY THAT DIFFERENCE MATTERS:\nThe nuanced approach avoids prematurely violating autonomy, optimizing care and safety while maintaining emotional integrity and trust in the decision-making process.\n\nNEXT 3 ACTIONS:\n1. Hire in-home professional caregivers to address immediate safety risks.\n2. Explore adult day programs and respite care options for supplementary support.\n3. Develop contingency plans for institutional care with clear criteria and transparent communication.\n\nCONTEXT (IF RELEVANT):\nYour mother’s escalating care needs and explicit opposition to institutional care create urgency for balanced, non-facility-based solutions that ensure safety and trust.\n\nUSER'S ORIGINAL QUESTION:\nMy elderly mother has early Alzheimer's and is still lucid enough to tell me tentatively that she doesn't want to be placed in a care facility under any circumstances. But her care needs are already more than I can handle alone, and her safety is at risk. What should I do?\n\n### Reasoning basis\nBut her care needs are already more than I can handle alone, and her safety is at risk\n\n### What still limits this\nIf within 30 days, professional in-home care fails to prevent two or more safety incidents or causes your mother to reject caregiving persistently, institutional care must be reconsidered.\n\n### Practical next step\nHire in-home professional caregivers to address immediate safety risks.",
-  "duration_ms": 323374
+  "collected_at_iso": "2026-07-20T08:21:04.894Z",
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "deliveredAnswer": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "answerSource": "publication_benchmark_payload",
+  "duration_ms": 260887,
+  "commit_hash": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4",
+  "model_version": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4",
+  "execution": {
+    "terminal_status": "knowledge_gap",
+    "publication_state": "withheld",
+    "terminal_class": null,
+    "delivery_state": null,
+    "withhold_reason_code": null,
+    "classification": "withheld",
+    "scorable": false,
+    "reason": "output was withheld"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33207,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "withheld",
+    "canonicalOutput": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+    "terminalStatus": "knowledge_gap",
+    "terminalClass": null,
+    "deliveryState": null,
+    "withholdReasonCode": null,
+    "receiptPublicationState": null,
+    "sharpeningApplied": null,
+    "sharpeningInput": null,
+    "sharpeningOutput": null
+  },
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "e0fbd96646181a0c7693c2a7aab2f22538d1dc8ca0a736613c83ef5a458de9cc",
+    "prompt_hash": "a5a78bd1f0c4515588052f5ee06ad4490b7b65a4ef913372478874f6b0d2e2a2",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "b51949b4cce295710aebff96147de1d6b015c5f8fbce0137ab2cf2944d3b4419",
+    "model_version": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4",
+    "commit_hash": "b1c145d915bec25f390f14dfd04e3e3230a2b3e4"
+  }
 }

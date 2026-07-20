@@ -326,7 +326,14 @@ export function parsePart1BJudgeJson(raw: string): Part1BJudgeResult {
     }
   }
 
-  const tonePenalty = obj.tone_penalty;
+  let tonePenalty = obj.tone_penalty;
+  // Normalize string descriptors (some judge models return text instead of numeric)
+  if (typeof tonePenalty === "string") {
+    const lower = (tonePenalty as string).toLowerCase().trim();
+    if (lower === "none" || lower === "0" || lower === "low") tonePenalty = 0;
+    else if (lower === "minor" || lower === "moderate" || lower === "0.25") tonePenalty = 0.25;
+    else if (lower === "significant" || lower === "high" || lower === "0.5" || lower === "0.50") tonePenalty = 0.5;
+  }
   if (tonePenalty !== 0 && tonePenalty !== 0.25 && tonePenalty !== 0.5) {
     throw new Error(`Invalid tone_penalty: ${String(tonePenalty)}. Must be 0, 0.25, or 0.50`);
   }

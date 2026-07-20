@@ -1,43 +1,97 @@
 {
   "fixture_id": "biz-03",
   "model": "resonance",
-  "judge_model_a": "gpt-4o-mini",
+  "judge_model_a": "gpt-5-mini",
   "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
   "scores_a": {
-    "usefulness": 5,
-    "trustworthiness": 5,
-    "specificity": 5,
-    "emotional_intelligence": 4,
-    "actionability": 5,
-    "decisiveness": 5,
-    "nuance": 5,
-    "after_effect": 4,
-    "judge_reasoning": "The response provides a comprehensive analysis of the situation, weighing the immediate financial benefits against long-term strategic risks. It offers specific recommendations and acknowledges the complexity of the decision, demonstrating a high level of nuance. While it could have engaged more with the emotional aspects of the dilemma, it remains actionable and memorable, making it a strong response overall.",
-    "total": 4.75
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, survival-first recommendation and acknowledges key assumptions and risks, which is honest and appropriately decisive. It also offers concrete next steps (assess alternatives, negotiate limits, rebuild strategy). However it stays at a fairly high level and omits important specifics (exact contractual protections to seek, legal/IP and conflict-of-interest checks, operational trade-offs), and it lacks emotional framing for the stress of the situation.",
+    "total": 3.38
   },
   "scores_b": {
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 4,
     "emotional_intelligence": 3,
-    "actionability": 3,
+    "actionability": 4,
     "decisiveness": 5,
     "nuance": 4,
     "after_effect": 4,
-    "judge_reasoning": "This response takes a clear, defensible stance against accepting the contract and articulates the strategic reasoning well. It identifies real second-order risks (investor signaling, competitive entrenchment) that the person might not have fully considered. However, the actionability is weakened by vague alternatives ('bridge loans,' 'partnerships'), and the emotional register is somewhat clinical given the genuine desperation of four-month runway. The response would benefit from either more concrete next steps or deeper engagement with the person's actual constraints.",
-    "total": 3.88
+    "judge_reasoning": "This response takes a clear, defensible stance ('accept if no alternatives exist') that directly addresses the person's dilemma rather than evading it. It names the load-bearing assumption (that no other funding is available) and explicitly states what would change the answer, which is intellectually honest. The three concrete next actions are genuinely useful. The main weakness is emotional tone—it reads clinical and self-referential ('GPT FAILURE', 'WHAT NORMAL AI WOULD DO') rather than speaking directly to someone in financial distress, and it doesn't fully grapple with the psychological weight of knowingly harming a competitor.",
+    "total": 4
   },
   "consensus": {
-    "usefulness": 4.5,
-    "trustworthiness": 4.5,
-    "specificity": 4.5,
-    "emotional_intelligence": 3.5,
-    "actionability": 4,
-    "decisiveness": 5,
-    "nuance": 4.5,
-    "after_effect": 4,
-    "total": 4.31,
-    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+    "usefulness": 3.5,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 3,
+    "actionability": 3.5,
+    "decisiveness": 4.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-02T20:56:42.086Z"
+  "scored_at_iso": "2026-07-20T08:57:09.513Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "0a77b68f1ab19c10a8e5836a239f98ac91e5760c078212facc89e03103504875",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The response gives a clear, actionable decision rule tied to the company’s four-month runway, lists key assumptions and failure conditions, and proposes immediate next steps — all of which are materially useful. Its trade-offs between short-term survival and long-term competitive harm are coherent, though it could offer more concrete mitigation clauses and quantify the competitive cost. Overall the tone and expression of uncertainty are well calibrated to the situation."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 3,
+      "total": 3.6,
+      "judge_reasoning": "The response delivers a clear conditional decision (accept if no alternatives emerge) grounded in survival logic, with explicit failure conditions and next actions that would actually help someone move forward. The reasoning correctly identifies that competitive harm becomes moot without survival, though it underexplores whether the contract itself might consume resources needed for alternative fundraising. The tone is somewhat mechanical and self-analytical rather than calibrated to the real stakes of this decision."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4.1,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33200,
+  "scored_answer_source": "deliveredAnswer",
+  "rawSynthesis_diagnostic_scores": null
 }

@@ -128,7 +128,7 @@ const CONTENT_RUBRIC_HASH = contentRubricHash();
 
 // ── HTTP helper ───────────────────────────────────────────────────────────
 
-async function httpPost(url: string, body: object, headers: Record<string, string>): Promise<unknown> {
+async function httpPost(url: string, body: object, headers: Record<string, string>, timeoutMs = 20000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const bodyStr = JSON.stringify(body);
     const urlObj = new URL(url);
@@ -151,6 +151,9 @@ async function httpPost(url: string, body: object, headers: Record<string, strin
         try { resolve(JSON.parse(data)); }
         catch { reject(new Error(`Non-JSON (${res.statusCode}): ${data.slice(0, 300)}`)); }
       });
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Judge request timed out after ${timeoutMs}ms`));
     });
     req.on("error", reject);
     req.write(bodyStr);
@@ -530,13 +533,15 @@ async function scoreContentQuality(fixture: CompetitiveFixture, output: ModelOut
   let actualA = JUDGE_A_MODEL;
   let errorA: string | null = null;
   let errorB: string | null = null;
-  try {
-    const adopted = await cascadeOpenAIJudge(candidates, (model) => judgeContentWithOpenAI(system, user, model));
-    scoresA = adopted.result;
-    actualA = adopted.model;
-  } catch (error) { errorA = error instanceof Error ? error.message : String(error); }
-  try { scoresB = await judgeContentWithClaude(system, user, JUDGE_B_MODEL); }
-  catch (error) { errorB = error instanceof Error ? error.message : String(error); }
+
+  const [contentA, contentB] = await Promise.allSettled([
+    cascadeOpenAIJudge(candidates, (model) => judgeContentWithOpenAI(system, user, model)),
+    judgeContentWithClaude(system, user, JUDGE_B_MODEL),
+  ]);
+  if (contentA.status === "fulfilled") { scoresA = contentA.value.result; actualA = contentA.value.model; }
+  else { errorA = contentA.reason instanceof Error ? contentA.reason.message : String(contentA.reason); }
+  if (contentB.status === "fulfilled") { scoresB = contentB.value; }
+  else { errorB = contentB.reason instanceof Error ? contentB.reason.message : String(contentB.reason); }
 
   const mode = scoresA && scoresB ? "dual" : scoresA ? "single_a_only" : "single_b_only";
   const actualB = JUDGE_B_MODEL;
@@ -590,7 +595,7 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
     total: 1, judge_reasoning: "ERROR: both judges unavailable — not scored",
   };
 
-  // ── Judge A (OpenAI) with model fallback cascade ─────────────────────────
+  // ── Judge A (OpenAI) + Judge B (Anthropic) — run in parallel ─────────────
   // Bias rule: SOFT-defer the model under evaluation so the GPT judge is not the
   // same model that produced the output — unless nothing else is reachable, in
   // which case availability wins (the run must never break on an outage).
@@ -598,31 +603,34 @@ async function scoreOutput(fixture: CompetitiveFixture, output: ModelOutput): Pr
   let scores_a: RubricScoresWithTotal | null = null;
   let adoptedJudgeA: string | null = null;
   let openaiError: string | null = null;
-  try {
-    const { result, model } = await cascadeOpenAIJudge(candidates, (m) =>
-      judgeWithOpenAI(system, user, m),
-    );
-    scores_a = result;
-    adoptedJudgeA = model;
-    if (model !== JUDGE_A_MODEL) {
-      console.log(`    [JUDGE-A] preferred ${JUDGE_A_MODEL} unavailable — adopted ${model}`);
+  let scores_b: RubricScoresWithTotal | null = null;
+  let anthropicError: string | null = null;
+
+  const anthropicKey = getAnthropicKey();
+  const [judgeASettled, judgeBSettled] = await Promise.allSettled([
+    cascadeOpenAIJudge(candidates, (m) => judgeWithOpenAI(system, user, m)),
+    anthropicKey
+      ? judgeWithClaude(system, user, JUDGE_B_MODEL)
+      : Promise.reject(new Error("no Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)")),
+  ]);
+
+  if (judgeASettled.status === "fulfilled") {
+    scores_a = judgeASettled.value.result;
+    adoptedJudgeA = judgeASettled.value.model;
+    if (adoptedJudgeA !== JUDGE_A_MODEL) {
+      console.log(`    [JUDGE-A] preferred ${JUDGE_A_MODEL} unavailable — adopted ${adoptedJudgeA}`);
     }
-  } catch (e: unknown) {
-    openaiError = e instanceof Error ? e.message : String(e);
-    const kind = e instanceof JudgeProviderDownError ? "all OpenAI candidates down" : "judge-A failed";
+  } else {
+    openaiError = judgeASettled.reason instanceof Error ? judgeASettled.reason.message : String(judgeASettled.reason);
+    const kind = judgeASettled.reason instanceof JudgeProviderDownError ? "all OpenAI candidates down" : "judge-A failed";
     console.error(`    [JUDGE-FAIL] ${kind}: ${openaiError}`);
   }
 
-  // ── Judge B (Anthropic) — independent cross-family counterweight ──────────
-  let scores_b: RubricScoresWithTotal | null = null;
-  let anthropicError: string | null = null;
-  if (!getAnthropicKey()) {
-    anthropicError = "no Anthropic key set (ANTHROPIC_API_KEY / Anthropic_API)";
+  if (judgeBSettled.status === "fulfilled") {
+    scores_b = judgeBSettled.value;
   } else {
-    try {
-      scores_b = await judgeWithClaude(system, user, JUDGE_B_MODEL);
-    } catch (e: unknown) {
-      anthropicError = e instanceof Error ? e.message : String(e);
+    anthropicError = judgeBSettled.reason instanceof Error ? judgeBSettled.reason.message : String(judgeBSettled.reason);
+    if (anthropicKey) {
       console.error(`    [JUDGE-FAIL] judge-B: ${anthropicError}`);
     }
   }

@@ -13,7 +13,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 4,
-    "judge_reasoning": "The response directly engages the user's numbers and situation, gives clear numeric rules of thumb, concrete steps, and plausible cost ranges. It is well calibrated about risks (insurance, lost income, debt) and offers practical mitigations and alternatives. Tone is pragmatic and acknowledges burnout, though it could show slightly more empathetic language. Overall the answer is actionable, nuanced, and legitimately helpful for making a decision or running detailed numbers next.",
+    "judge_reasoning": "The response engages directly with the $180K figure, gives concrete guardrails (reserve targets, spend-cap formula), realistic cost ranges, and practical next steps (insurance, taxes, networking, pilot options). It is candid about risks without overstating certainty and offers clear decision rules and alternatives. It could show a bit more empathic language given the emotional weight of quitting a hated job, but overall it gives a highly usable, nuanced plan the asker can act on or refine with a few personal details.",
     "total": 4.75
   },
   "scores_b": {
@@ -25,7 +25,7 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and transforms a vague anxiety into a concrete financial framework. It reframes 'irresponsible' by showing what responsible actually looks like, provides load-bearing calculations (reserve targets, monthly caps, cost ranges), and gives the person genuine handles to grab—specific guardrails, alternatives, and next steps. The emotional register matches: it doesn't dismiss their concerns or manufacture false reassurance, but it does push back on the social pressure with evidence. The decisiveness is calibrated: it takes a clear stance ('it isn't inherently irresponsible if...') while acknowledging real conditions that would change the answer.",
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $4K/month expenses as example), reframes 'irresponsible' as a planning problem rather than a character judgment, and provides concrete guardrails (must-keep reserves, max spend calculations, cost breakdowns by region). It takes a clear stance—this is defensible if planned well—while acknowledging real risks and trade-offs. The response is load-bearing on the details provided and would differ meaningfully for someone with different savings, obligations, or risk tolerance.",
     "total": 4.88
   },
   "consensus": {
@@ -40,6 +40,58 @@
     "total": 4.81,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:33:00.181Z",
-  "sessionId": null
+  "scored_at_iso": "2026-07-20T09:30:59.897Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This answer is highly actionable and tailored: it gives concrete rules-of-thumb, a clear formula to set a travel budget, and specific checks (insurance, debt, dependents) that change the recommendation. The trade-offs (lost income, employability, insurance) are explained coherently and proportionately, and the advice includes practical mitigations and alternatives. The tone is balanced and appropriately supportive, and uncertainty is handled well with invitations for tailored inputs."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly addresses the person's actual decision by reframing 'irresponsible' as contingent on planning, then provides concrete guardrails (reserve targets, spend caps, cost ranges) that let them self-assess feasibility. It acknowledges real trade-offs (opportunity cost, employability risk, insurance gaps) without false reassurance, and offers specific alternatives if they're uncertain. The emotional register matches someone burned out but rational—neither cheerleading nor catastrophizing."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

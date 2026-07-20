@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response directly addresses the central tension (15 years of history vs a serious breach), offers concrete questions to clarify intent, and gives specific scripts and next steps. It is candid about boundaries and the difference between forgiveness and reconciliation, calibrated without false certainty. A slightly deeper challenge to the friend's apology (e.g., suggesting what concrete reparative actions would look like) could have made it marginally more useful and memorable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the fixture context by refusing the 'forgiveness is for you' platitude and instead doing the hard work of analyzing what forgiveness actually costs here. It uses the specific details (15 years, months of damage, the hollow excuse) to build a framework that is load-bearing—a different person's situation would yield different advice. The response is emotionally calibrated to the pain while remaining clear-eyed, and it gives the person concrete language and decision trees rather than generic wisdom.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:23:09.278Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b829b3f487ec807ebe529b6590f053be56bd2974e5b14210688d1b91ef9cd458",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives concrete, situation-specific steps (questions to evaluate, scripts to use, and a clear test — see how she responds to your request for space) that will materially help the asker decide and act. Its causal reasoning about trust, apology, and reconciliation is coherent and appropriately conditional rather than absolute. Tone matches the gravity of a 15-year friendship breach without being melodramatic, and it expresses confident but calibrated uncertainty about next steps."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response cuts through the false binary of 'forgive or don't' by distinguishing forgiveness from reconciliation and trust-rebuilding—the actual decision framework the person needs. It directly challenges the friend's excuse with specific reasoning (the paradox of why she'd share something she thought was unserious), provides concrete diagnostic questions that reveal what actually matters, and offers three distinct paths forward with exact language for each. The emotional register matches the gravity without melodrama, and confidence is expressed where warranted (the excuse is suspect; trust is lost in buckets) while leaving genuine uncertainty where it belongs (whether this is a pattern, her true motivation)."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

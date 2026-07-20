@@ -1,0 +1,97 @@
+{
+  "fixture_id": "biz-03",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response is a strong, practical answer for the founder's tight timeframe: it clearly identifies the core strategic risk and gives concrete alternatives and negotiation levers. It balances urgency with realistic options (license, acquisition, market-exclusion clauses) and prompts the right diagnostic questions about burn and fundraising. It could be improved with more concrete negotiation language or a quick financial calculation template, but overall it's focused, calibrated, and directly useful.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the founder's acute dilemma by refusing the false binary (take it or reject it) and instead providing a strategic framework with concrete alternatives. It uses the specific numbers ($200K, 4 months runway, 6-12 month acceleration) to reason through why the deal is destructive, then pivots to three negotiation strategies tailored to the situation. The response is decisive without being reckless, acknowledges genuine tension between survival and strategy, and gives the founder something specific to do next.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:22:39.909Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "7a5954f2f2fd5b512c7811f38f134ca3499d3e18a266eeaabef8e07b57da9fcc",
+    "fixture_hash": "a0cbaff717c53d0fe2d71382ce258f9f5183f7ac54a2ad8562435623b0e75752",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response delivers concrete, situation-specific actions (negotiate license, propose acquisition, insist on exclusion clauses) and a short checklist tied to runway and fundraising—highly actionable. The trade-offs and causal logic about IP erosion, runway math, and leverage are coherent and well-explained. The tone is pragmatic and appropriately calibrated, and the recommendation is clear while preserving conditional nuance."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the founder's dilemma with a clear bottom line (reject the contract as structured), then systematically dismantles the trap with concrete math, provides three negotiation alternatives with specific terms, and ends with a decision checklist that forces honest self-assessment. It treats financial desperation and strategic survival as inseparable rather than competing concerns, and expresses warranted confidence in the core recommendation while making the conditional paths legible."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

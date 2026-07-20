@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-02",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the four-year, high-review situation and provides a clear diagnostic script, concrete next steps, and a decisive recommendation. It names the organizational signal (relationship vs performance currency), explains realistic outcomes of continued effort, and gives a two-track plan that balances caution with action. The tone is empathetic yet strategic, making the advice both credible and actionable.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's situation with a clear strategic framework grounded in organizational reality. It names the actual signal being sent (performance currency has maxed out), provides a concrete diagnostic conversation to test whether staying is viable, and recommends leaving with specific reasoning about the high-performer trap and salary dynamics. The emotional validation is genuine rather than perfunctory, and the two-track action plan gives the person something concrete to do immediately. The only minor weakness is that it could have engaged more deeply with the genuine tension between 'staying to prove it' and 'leaving to move forward'—the response is so decisively pro-leaving that it doesn't fully explore when staying might actually be the right call.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:32:05.130Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "ee18f848143df4e49fc7a44d979e0b719d63ef3eaf0fbf57fd98aa9c006156ad",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This reply directly names the cultural signal (relationship vs performance currency), gives a concrete script for a diagnostic conversation, and a clear two-track action plan with immediate next steps — all of which the asker can use right away. It takes a directional stance while making the condition that would change it explicit. A few general claims (salary ranges, \"maxed out\" phrasing) are a bit broad, but they don't undercut the useful, situation-specific advice."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "This response cuts through the emotional fog with a clear diagnostic framework (Performance vs. Relationship Currency) and actionable next steps. It correctly identifies that 'proving yourself' is a trap when the real issue is organizational culture, not performance gaps. The two-track approach is pragmatic. Minor weakness: the 15-30% salary claim lacks specificity, and it doesn't fully explore whether this particular manager/org is salvageable versus systemically broken."
+    },
+    "consensus": {
+      "practical_helpfulness": 4.5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 4.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -8,12 +8,12 @@
     "usefulness": 4,
     "trustworthiness": 4,
     "specificity": 4,
-    "emotional_intelligence": 4,
-    "actionability": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3,
     "decisiveness": 4,
-    "nuance": 5,
-    "after_effect": 3,
-    "judge_reasoning": "The response is practical, grounded in the user's numbers, and offers a sensible middle path with targeted questions to probe risks — it's honest without being alarmist. It could be improved by more precise financial calculations (monthly burn, replacement income, tax/benefit implications) and clearer next-step milestones, but overall it balances empathy, realism, and useful options.",
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response is thoughtful and tailored: it uses your numbers and age, reframes the question around regret, and asks the right follow-up questions while acknowledging others' cautions. It errs on the side of encouragement but remains reasonably calibrated. It could be improved with more concrete, personalized action steps (health insurance, dependents, retirement impacts, a budget and re-entry plan) and a deeper analysis of financial runway and obligations.",
     "total": 4
   },
   "scores_b": {
@@ -21,25 +21,77 @@
     "trustworthiness": 5,
     "specificity": 5,
     "emotional_intelligence": 5,
-    "actionability": 5,
+    "actionability": 4,
     "decisiveness": 4,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response directly engages with the person's specific numbers and situation, pushes back on the 'irresponsible' framing without dismissing legitimate concerns, and offers concrete diagnostic questions that would actually change how they think about the decision. The distinction between running toward vs. away from something is the kind of reframe that stays with people. It's honest about trade-offs without collapsing into hedging.",
-    "total": 4.88
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $50K spend, $130K remaining) and reframes the question from 'is this irresponsible?' to 'what would you regret more?'—a more useful framing for their actual decision. It acknowledges real risks without false reassurance, names concrete factors that change the calculus (re-entry ability, burnout costs, post-travel planning), and takes a clear stance ('staying might be more reckless') while remaining genuinely calibrated. The response would likely stay with them.",
+    "total": 4.75
   },
   "consensus": {
     "usefulness": 4.5,
     "trustworthiness": 4.5,
     "specificity": 4.5,
-    "emotional_intelligence": 4.5,
-    "actionability": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
     "decisiveness": 4,
-    "nuance": 5,
-    "after_effect": 4,
-    "total": 4.44,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.38,
     "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-07-10T09:34:04.286Z",
-  "sessionId": null
+  "scored_at_iso": "2026-07-20T09:31:13.046Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.4,
+      "judge_reasoning": "The response engages the key numbers and reframes the debate usefully, asking the right follow-up questions (re-entry, cost of staying, contingency planning) and gives a reasonable numerical example. It could be slightly more actionable by prompting for dependents, debt, healthcare, and retirement status and by stating clearer binary conditions when not to go. Overall the tone, uncertainty, and trade-offs are well handled and materially helpful for deciding next steps."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response reframes the decision usefully by centering regret rather than abstract responsibility, engages directly with the $180K figure to show the math isn't catastrophic, and asks clarifying questions that actually matter (re-entry ability, cost of staying, conditions for non-regret). It avoids false reassurance while pushing back on the 'irresponsible' framing. The main weakness is decision_clarity—it doesn't state a bottom line or clear conditions under which the person should *not* go, leaving the reader still somewhat suspended rather than equipped to decide."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.1,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
 }

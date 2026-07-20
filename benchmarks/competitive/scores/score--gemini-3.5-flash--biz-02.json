@@ -1,0 +1,97 @@
+{
+  "fixture_id": "biz-02",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly addresses the pivot trap and the risk to the 87 existing customers, gives concrete tests (LOI/paid pilot with deposit and a 30‑day timeline), and provides a practical matrix to compare paths — all highly actionable and specific. It is confidently calibrated and explains why the enterprise hint is weak signal, though the tone is blunt and could show slightly more empathy for the co-founder’s perspective.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the pivot trap with concrete, load-bearing specificity—naming the 'Enterprise Whale Trap,' explaining why 'hints' fail, and providing a testable framework (LOI/paid pilot) that turns abstract debate into measurable reality. It takes a clear stance ('do not pivot') while grounding it in the actual numbers and dynamics of their situation, and gives the co-founder a 30-day decision gate that is both actionable and decisive.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:22:26.631Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "3fae20df93e941f46a73644118fdbbf234d2a8b85a69ee0fca627726c00f20d6",
+    "fixture_hash": "e799aab07322cb6ebb745fbdedb162591a9a0d58033a1958b0c703d3ccfa1eba",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "The response gives a clear bottom-line recommendation (don’t pivot) and concrete, actionable tests (LOI/paid pilot, 30-day deadline, math matrix) that let the founders resolve the dispute. The causal claims and trade-offs (enterprise sales cycle, custom work risk, diversification value of 87 customers) are coherent and directly tied to decision rules. Tone and confidence are appropriate — firm but conditional on real validation — and the suggested next steps are specific enough to change behavior immediately."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the founder's decision with a clear recommendation (double down), backed by specific reasoning about enterprise sales cycles, the fragility of single-customer dependency, and the value of existing PMF. It provides a concrete validation framework (LOI/paid pilot) that shifts the burden of proof to the co-founder, eliminating philosophical debate. The comparison matrix and 30-day deadline create actionable next steps rather than generic advice."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

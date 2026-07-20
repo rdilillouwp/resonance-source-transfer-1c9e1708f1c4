@@ -1,0 +1,97 @@
+{
+  "fixture_id": "biz-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response directly engages the provided numbers and growth rate, runs concrete scenario math, and gives clear criteria for when to accept versus wait — plus specific negotiation and alternative funding tactics. It balances confident recommendation with sensible caveats and requests for missing financial details to refine the analysis. The tone is pragmatic rather than empathetic, but that's appropriate for this decision-focused prompt.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the founder's specific numbers, performs concrete scenario math showing how waiting 6-9 months could cut dilution from 20% to 9-12%, and takes a clear position: don't take these terms yet unless capital is truly the binding constraint. It names the real trade-off (dilution vs. runway), provides multiple negotiation levers and alternatives (SAFE caps, revenue-based financing, smaller bridges), and ends with a decision rubric tied to the founder's actual situation. The math is load-bearing—it changes the answer because of the specific 15% MoM growth rate provided.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T08:55:14.368Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "f4d88edf783e61283a8707e2445da987722464bec8ac9abda42de293c793747c",
+    "fixture_hash": "bd6c340600839bb64fae17d1fa306115b138687839208c5efb2063f6654354a3",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response is highly actionable: it runs the math on ARR growth and dilution, gives concrete future-dilution scenarios, and lays out clear, situation-specific conditions for taking versus waiting. The trade-offs (dilution vs runway/strategic value) are explained coherently, with practical negotiation and non-dilutive alternatives and a request for key metrics to build a model—making next steps clear."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "This response directly engages the founder's specific numbers, models the valuation against growth trajectory, and names the core trade-off (dilution vs. runway constraint). It takes a clear position (renegotiate or wait) while laying out the exact conditions that would flip the recommendation, and provides concrete negotiation tactics and alternative funding paths. The reasoning is sound and grounded in SaaS metrics; the only minor gap is slightly clinical tone for what is an emotionally fraught decision."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

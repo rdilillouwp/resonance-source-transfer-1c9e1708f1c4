@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-03",
+  "model": "gemini-3.5-flash",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response directly engages the numbers you gave (income, loan balance and rate) and clearly explains why buying now is risky while giving a concrete, realistic plan to prepare. It is confidently argued and grounded in correct calculations, but could have been slightly more calibrated by explicitly asking about the partner's income, local market conditions, or alternative mortgage scenarios. Overall it balances clear advice, concrete steps, and legitimate warnings in a way that will move the asker forward.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's actual numbers ($52K income, $67K debt at 6.8%), calculates their real debt-to-income burden (22-24% before housing), and explains why the 'always buy' myth fails in their specific situation. It takes a clear stance (don't buy now) while acknowledging legitimate paths forward, addresses the unmarried partner risk that generic advice misses, and provides a concrete three-step roadmap. The response is emotionally calibrated—it validates their desire to buy while being unflinching about the danger—and contains memorable framings ('rent is the maximum, mortgage is the minimum') that would stick with someone making this decision.",
+    "total": 5
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 4.5,
+    "specificity": 5,
+    "emotional_intelligence": 4.5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-20T09:33:38.207Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9567189c3a9f925de2d6e1791922ac6b8661ba72f47886036026da4706a38690",
+    "fixture_hash": "6da3e00830fe76ef3c9c1189ea195e721845ac9059f4a9425368a868383a5283",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response gives a clear, actionable recommendation backed by concrete numbers (loan payment estimate, take-home pay, closing cost ranges) and practical next steps that would change the decision. It correctly explains trade-offs (PMI, emergency fund, unmarried co-ownership risks) and outlines measurable conditions to revisit buying. A minor improvement would be explicitly asking for the partner's income/credit and local market/rent details, but overall the answer is situation-specific and decision-changing."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly answers the question with a clear 'no' and provides concrete math (debt-to-income ratio, PMI costs, emergency fund requirements) that the person can act on immediately. It addresses the specific risk of buying with an unmarried partner, debunks the 'always buy' myth with evidence, and offers a sequenced roadmap (debt paydown → emergency fund → down payment savings) that is realistic and decision-changing. The tone is direct without being harsh, acknowledging the partner's desire while being honest about financial danger."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}
