@@ -423,6 +423,88 @@ export interface CompetitiveReport {
   };
   /** Validation Layers 2/3 pilot results — appended by report-track2.ts */
   track2?: Track2PilotReport;
+  /**
+   * Human-Blind Content Evaluation panel (original Track 2).
+   * Status is always one of VERIFIED/NOT_RUN/INCOMPLETE/INVALID.
+   * Never blended into track1_overall or content_quality_overall.
+   */
+  human_blind_evaluation?: HumanBlindEvaluationPanel;
+  /**
+   * Predictive Validity panel (Layer 7 — design artifact, Phase E).
+   * Present only when a predictive validity results file exists on disk.
+   * Never blended into any other panel.
+   */
+  predictive_validity?: PredictiveValidityPanel;
+}
+
+// ── Human-Blind Evaluation Types ─────────────────────────────────────────
+
+/**
+ * The four possible statuses for the Human-Blind Evaluation (original Track 2).
+ *
+ * VERIFIED    — scores loaded, reveal hash confirmed, all fixture×label cells present,
+ *               session_id matches between scores file and SESSION.json.
+ * NOT_RUN     — no scores file or SESSION.json/REVEAL.json found on disk.
+ * INCOMPLETE  — scores loaded and hash verified, but one or more fixture×label cells
+ *               are missing (evaluator has not finished scoring all outputs).
+ * INVALID     — scores loaded but reveal hash mismatch OR session_id mismatch — the
+ *               blinding session cannot be trusted.
+ */
+export type HumanBlindEvaluationStatus = "VERIFIED" | "NOT_RUN" | "INCOMPLETE" | "INVALID";
+
+/** Per-model aggregated scores from the human-blind evaluation. */
+export interface HumanBlindPerModelScores {
+  /** Average total score across all scored fixtures for this model (1–5 scale) */
+  overall: number;
+  /** Per-dimension averages across all scored fixtures for this model */
+  by_dimension: Record<string, number>;
+  /** Number of fixtures for which this model was scored */
+  fixture_count: number;
+}
+
+/**
+ * The Human-Blind Content Evaluation panel.
+ *
+ * This is the original Track 2 instrument: a human evaluator scores outputs
+ * from all competing models under full label blinding (A/B/C/D, no model names).
+ * Scores are only attributed to models after the reveal hash is verified.
+ *
+ * This panel must never be blended into track1_overall or content_quality_overall.
+ */
+export interface HumanBlindEvaluationPanel {
+  status: HumanBlindEvaluationStatus;
+  /** Session ID from the blinding session; null when status is NOT_RUN */
+  session_id: string | null;
+  /** Number of distinct fixtures for which scores were found */
+  fixture_count: number;
+  /** Number of distinct blind labels used in this session */
+  label_count: number;
+  /** Per-model aggregated scores (keyed by ModelId string); empty when status is NOT_RUN or INVALID */
+  per_model: Record<string, HumanBlindPerModelScores>;
+  /** Non-empty when status is INCOMPLETE or INVALID — describes what is wrong */
+  errors: string[];
+}
+
+// ── Predictive Validity Panel ─────────────────────────────────────────────
+
+/**
+ * Predictive Validity panel (Layer 7 — design artifact, Phase E).
+ *
+ * This panel is populated when a predictive-validity-results.json file exists
+ * on disk (produced by the Phase E collection scripts). If the file is absent
+ * the status is NOT_RUN and no results are surfaced.
+ *
+ * This panel must never be blended into any other scoring panel.
+ */
+export interface PredictiveValidityPanel {
+  /** AVAILABLE when results file found; NOT_RUN otherwise */
+  status: "AVAILABLE" | "NOT_RUN";
+  /** Absolute or relative path to the results file; null when NOT_RUN */
+  results_file: string | null;
+  /** Per-model composite PV score (1–5); empty when NOT_RUN */
+  per_model_composite: Record<string, number>;
+  /** ISO timestamp when results were collected; null when NOT_RUN */
+  collected_at_iso: string | null;
 }
 
 // ── Validation Layers 2/3 Types ────────────────────────────────────────────

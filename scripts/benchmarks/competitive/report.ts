@@ -30,7 +30,9 @@ import type {
   CompetitiveFixture,
   CompetitiveReport,
   Domain,
+  HumanBlindEvaluationPanel,
   ModelId,
+  PredictiveValidityPanel,
   RubricScores,
   Track1Score,
   Track1RunCell,
@@ -38,6 +40,7 @@ import type {
 } from "./types";
 import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { CONTENT_QUALITY_DIMENSIONS } from "./content-quality-rubric";
+import { loadAndVerifyHumanBlindScores } from "./human-blind-scores";
 
 const args = process.argv.slice(2);
 function getArg(flag: string): string | undefined {
@@ -295,10 +298,20 @@ export function assessPanelComparability(
 
 // ── Aggregation ───────────────────────────────────────────────────────────
 
+export interface BuildReportOptions {
+  /** Directory containing SESSION.json and REVEAL.json for human-blind verification */
+  blindedDir?: string;
+  /** Path to the human-blind scores JSON file (track2-scores.json) */
+  scoresFile?: string;
+  /** Path to the predictive-validity results JSON file (Phase E artifact) */
+  pvResultsFile?: string;
+}
+
 export function buildReport(
   scores: Track1Score[],
   fixtures: readonly CompetitiveFixture[] = COMPETITIVE_FIXTURES,
   manifest?: Track1RunManifest,
+  options?: BuildReportOptions,
 ): CompetitiveReport {
   const expectedFixtureIds = manifest?.fixture_ids ?? fixtures.map((fixture) => fixture.id);
   const expectedFixtureSet = new Set(expectedFixtureIds);
@@ -405,6 +418,31 @@ export function buildReport(
   const expectedCellCount = expectedFixtureIds.length * allModels.length;
   const scoredCellCount = coverageCells.filter((cell) => cell.status === "scored" || cell.status === "reused").length;
 
+  // ── Human-Blind Evaluation panel (original Track 2) ───────────────────
+  const humanBlindPanel: HumanBlindEvaluationPanel = loadAndVerifyHumanBlindScores({
+    blindedDir: options?.blindedDir,
+    scoresFile: options?.scoresFile,
+  });
+
+  // ── Predictive Validity panel (Layer 7 — design artifact) ─────────────
+  const pvResultsFile = options?.pvResultsFile ?? "benchmarks/competitive/predictive-validity-results.json";
+  let pvPanel: PredictiveValidityPanel;
+  if (fs.existsSync(pvResultsFile)) {
+    try {
+      const pvData = JSON.parse(fs.readFileSync(pvResultsFile, "utf8")) as Record<string, unknown>;
+      pvPanel = {
+        status: "AVAILABLE",
+        results_file: pvResultsFile,
+        per_model_composite: (pvData.per_model_composite as Record<string, number>) ?? {},
+        collected_at_iso: typeof pvData.collected_at_iso === "string" ? pvData.collected_at_iso : null,
+      };
+    } catch {
+      pvPanel = { status: "NOT_RUN", results_file: null, per_model_composite: {}, collected_at_iso: null };
+    }
+  } else {
+    pvPanel = { status: "NOT_RUN", results_file: null, per_model_composite: {}, collected_at_iso: null };
+  }
+
   return {
     schema_version: COMPETITIVE_SCHEMA_VERSION,
     generated_at_iso: new Date().toISOString(),
@@ -429,6 +467,8 @@ export function buildReport(
       cells: coverageCells,
     },
     comparability,
+    human_blind_evaluation: humanBlindPanel,
+    predictive_validity: pvPanel,
   };
 }
 
@@ -493,6 +533,76 @@ export function buildMarkdown(
     return value > 0 ? `**${value.toFixed(2)} (${pct(value)})**` : "–";
   }).join(" | ")} |`);
   lines.push("");
+
+  // ── Human-Blind Evaluation panel (original Track 2) ──────────────────────
+  const hbe = report.human_blind_evaluation;
+  const hbeStatus = hbe?.status ?? "NOT_RUN";
+  lines.push(`## Human-Blind Evaluation (Original Track 2)`);
+  lines.push("");
+  const hbeStatusEmoji: Record<string, string> = {
+    VERIFIED: "✅",
+    NOT_RUN: "⏳",
+    INCOMPLETE: "⚠️",
+    INVALID: "❌",
+  };
+  lines.push(`**Status:** ${hbeStatusEmoji[hbeStatus] ?? ""} ${hbeStatus}`);
+  if (hbe?.session_id) lines.push(`**Session ID:** \`${hbe.session_id}\``);
+  if (hbe && hbe.fixture_count > 0) {
+    lines.push(`**Fixtures scored:** ${hbe.fixture_count}  |  **Labels:** ${hbe.label_count}`);
+  }
+  lines.push("");
+  lines.push(
+    "> A human evaluator scored all outputs under full label blinding (A/B/C/D — no model names). " +
+    "Scores are attributed to models only after the reveal hash is verified. " +
+    "This panel is never blended into the automated scores above."
+  );
+  lines.push("");
+  if (hbe && (hbeStatus === "VERIFIED" || hbeStatus === "INCOMPLETE") && Object.keys(hbe.per_model).length > 0) {
+    const hbeModels = Object.keys(hbe.per_model);
+    lines.push(`| Model | Overall (1–5) | Bar |`);
+    lines.push(`|-------|---------------|-----|`);
+    for (const m of hbeModels) {
+      const s = hbe.per_model[m].overall;
+      lines.push(`| ${modelLabel(m as ModelId)} | **${s.toFixed(2)} (${pct(s)})** | \`${bar(s)}\` |`);
+    }
+    lines.push("");
+  } else if (hbeStatus === "NOT_RUN") {
+    lines.push(`*Not yet collected. Run: \`tsx scripts/benchmarks/competitive/blind-outputs.ts\` to blind outputs for human scoring.*`);
+    lines.push("");
+  }
+  if (hbe && hbe.errors.length > 0) {
+    for (const err of hbe.errors) lines.push(`> ⚠️ ${err}`);
+    lines.push("");
+  }
+
+  // ── Predictive Validity panel (Layer 7 — Phase E) ─────────────────────────
+  const pv = report.predictive_validity;
+  const pvStatus = pv?.status ?? "NOT_RUN";
+  lines.push(`## Predictive Validity (Layer 7 — Phase E)`);
+  lines.push("");
+  lines.push(`**Status:** ${pvStatus === "AVAILABLE" ? "✅ AVAILABLE" : "⏳ NOT_RUN"}`);
+  if (pv?.collected_at_iso) lines.push(`**Collected:** ${new Date(pv.collected_at_iso).toUTCString()}`);
+  lines.push("");
+  lines.push(
+    "> This panel measures whether outputs would actually help users make better decisions in practice " +
+    "(PV1–PV5: critical variable identification, irrelevant variable avoidance, executable next step, " +
+    "uncertainty communication, option discrimination). " +
+    "It is a Phase E design artifact and is not collected in standard benchmark runs."
+  );
+  lines.push("");
+  if (pvStatus === "AVAILABLE" && pv && Object.keys(pv.per_model_composite).length > 0) {
+    const pvModels = Object.keys(pv.per_model_composite);
+    lines.push(`| Model | Composite PV Score (1–5) | Bar |`);
+    lines.push(`|-------|--------------------------|-----|`);
+    for (const m of pvModels) {
+      const s = pv.per_model_composite[m];
+      lines.push(`| ${modelLabel(m as ModelId)} | **${s.toFixed(2)} (${pct(s)})** | \`${bar(s)}\` |`);
+    }
+    lines.push("");
+  } else {
+    lines.push(`*Not yet collected. See \`server/lib/benchmark/predictive-validity-judge.ts\` for the Phase E judge design.*`);
+    lines.push("");
+  }
 
   // By dimension
   lines.push(`## Scores by Dimension`);

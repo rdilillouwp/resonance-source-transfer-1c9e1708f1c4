@@ -26,7 +26,7 @@ import * as crypto from "crypto";
 import { COMPETITIVE_FIXTURES } from "./fixtures";
 import { RUBRIC_DIMENSIONS } from "./rubric";
 import type { ModelId, ModelOutput } from "./types";
-import { classifyOutputForScoring, validateCollectedArtifact } from "./provenance";
+import { classifyOutputForScoring, validateCollectedArtifact, outputHash } from "./provenance";
 
 // ── CLI args ───────────────────────────────────────────────────────────────
 
@@ -212,6 +212,8 @@ async function main(): Promise<void> {
   let fixturesBlinded = 0;
   let fixturesMissingOutputs = 0;
   const processedFixtureIds: string[] = [];
+  // output_hashes[fixture_id][model_id] = SHA-256 of the output text used for blinding
+  const outputHashes: Record<string, Record<string, string>> = {};
 
   for (const fixture of COMPETITIVE_FIXTURES) {
     const outputs = loadOutputsForFixture(fixture.id);
@@ -227,6 +229,12 @@ async function main(): Promise<void> {
       .map((o) => ({ label: modelToLabel[o.model] ?? "?", output: o.deliveredAnswer ?? o.output }))
       .filter((o) => o.label !== "?")
       .sort((a, b) => a.label.localeCompare(b.label));
+
+    // Record output hashes for provenance verification
+    outputHashes[fixture.id] = {};
+    for (const o of outputs) {
+      outputHashes[fixture.id][o.model] = outputHash(o);
+    }
 
     const md = buildFixtureMarkdown(fixture.id, fixture.prompt, blindedOutputs);
     fs.writeFileSync(path.join(OUTPUT_DIR, `${fixture.id}.md`), md);
@@ -262,6 +270,12 @@ async function main(): Promise<void> {
     reveal_hash: revealHash,
     fixture_count: fixturesBlinded,
     labels: labels.sort(),
+    /**
+     * SHA-256 hashes of the output text used for blinding, keyed by fixture_id then model_id.
+     * Backward-compatible: absent in SESSION.json files produced before this field was added.
+     * Used by loadAndVerifyHumanBlindScores() to confirm the blinded outputs match the scored outputs.
+     */
+    output_hashes: outputHashes,
     instructions:
       "Score all outputs using RUBRIC.md. Record scores in SCORING-SHEET.md. " +
       "Do NOT open REVEAL.json until all scores are submitted. " +
