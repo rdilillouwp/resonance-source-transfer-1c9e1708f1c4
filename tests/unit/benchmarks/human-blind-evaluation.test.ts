@@ -44,6 +44,8 @@ function buildSessionJson(opts: {
   fixtureCount?: number;
   /** Explicit fixture_ids list (Task #2420+). Omit to simulate pre-2420 SESSION.json. */
   fixtureIds?: string[];
+  /** Output hashes for provenance check (Task #2420+). Omit to simulate pre-2420 SESSION.json. */
+  output_hashes?: Record<string, Record<string, string>>;
 }) {
   const base: Record<string, unknown> = {
     schema_version: "1.0.0",
@@ -56,6 +58,9 @@ function buildSessionJson(opts: {
   };
   if (opts.fixtureIds !== undefined) {
     base.fixture_ids = opts.fixtureIds;
+  }
+  if (opts.output_hashes !== undefined) {
+    base.output_hashes = opts.output_hashes;
   }
   return base;
 }
@@ -415,5 +420,179 @@ describe("loadAndVerifyHumanBlindScores", () => {
     expect(panel.status).toBe("INVALID");
     expect(panel.per_model).toEqual({});
     expect(panel.errors[0]).toMatch(/session_id mismatch/i);
+  });
+
+  it("returns VERIFIED when SESSION.json output_hashes covers all fixture×model combos (provenance — hashes present+complete)", () => {
+    const tmp = makeTempDir();
+    const blindedDir = path.join(tmp, "blinded");
+    const scoresDir = path.join(tmp, "scores");
+
+    const sessionId = "20260720-PROV-OK";
+    const labelToModel: Record<string, string> = {
+      A: "resonance",
+      B: "gpt-5",
+      C: "claude-sonnet-4-5",
+      D: "gemini-2.5-flash",
+    };
+    const revealHash = hashLabelToModel(labelToModel);
+
+    const fakeHash = (n: number) => crypto.createHash("sha256").update(String(n)).digest("hex");
+    const outputHashes = {
+      "biz-01": {
+        resonance: fakeHash(1),
+        "gpt-5": fakeHash(2),
+        "claude-sonnet-4-5": fakeHash(3),
+        "gemini-2.5-flash": fakeHash(4),
+      },
+      "rel-01": {
+        resonance: fakeHash(5),
+        "gpt-5": fakeHash(6),
+        "claude-sonnet-4-5": fakeHash(7),
+        "gemini-2.5-flash": fakeHash(8),
+      },
+    };
+
+    const scoresJson = {
+      schema_version: "1.0.0",
+      session_id: sessionId,
+      scores: [
+        buildScoreEntry("biz-01", "A", 4.0),
+        buildScoreEntry("biz-01", "B", 3.5),
+        buildScoreEntry("biz-01", "C", 3.0),
+        buildScoreEntry("biz-01", "D", 3.25),
+        buildScoreEntry("rel-01", "A", 4.25),
+        buildScoreEntry("rel-01", "B", 3.75),
+        buildScoreEntry("rel-01", "C", 3.5),
+        buildScoreEntry("rel-01", "D", 3.0),
+      ],
+    };
+
+    const { scoresFile } = writeFiles({
+      blindedDir,
+      scoresDir,
+      sessionJson: buildSessionJson({
+        sessionId,
+        revealHash,
+        labels: ["A", "B", "C", "D"],
+        fixtureCount: 2,
+        fixtureIds: ["biz-01", "rel-01"],
+        output_hashes: outputHashes,
+      }),
+      revealJson: buildRevealJson({ sessionId, labelToModel }),
+      scoresJson,
+    });
+
+    const panel = loadAndVerifyHumanBlindScores({ blindedDir, scoresFile });
+
+    expect(panel.status).toBe("VERIFIED");
+    expect(panel.errors).toHaveLength(0);
+    expect(panel.per_model["resonance"]).toBeDefined();
+  });
+
+  it("returns INCOMPLETE when SESSION.json output_hashes is missing a model hash (provenance — hashes present+incomplete)", () => {
+    const tmp = makeTempDir();
+    const blindedDir = path.join(tmp, "blinded");
+    const scoresDir = path.join(tmp, "scores");
+
+    const sessionId = "20260720-PROV-MISSING";
+    const labelToModel: Record<string, string> = {
+      A: "resonance",
+      B: "gpt-5",
+      C: "claude-sonnet-4-5",
+      D: "gemini-2.5-flash",
+    };
+    const revealHash = hashLabelToModel(labelToModel);
+
+    const fakeHash = (n: number) => crypto.createHash("sha256").update(String(n)).digest("hex");
+    // biz-01 "gpt-5" hash is intentionally absent — provenance check must detect this
+    const outputHashes = {
+      "biz-01": {
+        resonance: fakeHash(1),
+        // "gpt-5" missing
+        "claude-sonnet-4-5": fakeHash(3),
+        "gemini-2.5-flash": fakeHash(4),
+      },
+    };
+
+    const scoresJson = {
+      schema_version: "1.0.0",
+      session_id: sessionId,
+      scores: [
+        buildScoreEntry("biz-01", "A", 4.0),
+        buildScoreEntry("biz-01", "B", 3.5),
+        buildScoreEntry("biz-01", "C", 3.0),
+        buildScoreEntry("biz-01", "D", 3.25),
+      ],
+    };
+
+    const { scoresFile } = writeFiles({
+      blindedDir,
+      scoresDir,
+      sessionJson: buildSessionJson({
+        sessionId,
+        revealHash,
+        labels: ["A", "B", "C", "D"],
+        fixtureCount: 1,
+        fixtureIds: ["biz-01"],
+        output_hashes: outputHashes,
+      }),
+      revealJson: buildRevealJson({ sessionId, labelToModel }),
+      scoresJson,
+    });
+
+    const panel = loadAndVerifyHumanBlindScores({ blindedDir, scoresFile });
+
+    expect(panel.status).toBe("INCOMPLETE");
+    expect(panel.errors.length).toBeGreaterThan(0);
+    const allErrors = panel.errors.join(" ");
+    expect(allErrors).toMatch(/provenance/i);
+    expect(allErrors).toMatch(/gpt-5/);
+  });
+
+  it("returns VERIFIED when SESSION.json has no output_hashes (pre-Task-2420 backward-compat — provenance check skipped)", () => {
+    const tmp = makeTempDir();
+    const blindedDir = path.join(tmp, "blinded");
+    const scoresDir = path.join(tmp, "scores");
+
+    const sessionId = "20260720-PRE-2420";
+    const labelToModel: Record<string, string> = {
+      A: "resonance",
+      B: "gpt-5",
+      C: "claude-sonnet-4-5",
+      D: "gemini-2.5-flash",
+    };
+    const revealHash = hashLabelToModel(labelToModel);
+
+    const scoresJson = {
+      schema_version: "1.0.0",
+      session_id: sessionId,
+      scores: [
+        buildScoreEntry("biz-01", "A", 4.0),
+        buildScoreEntry("biz-01", "B", 3.5),
+        buildScoreEntry("biz-01", "C", 3.0),
+        buildScoreEntry("biz-01", "D", 3.25),
+      ],
+    };
+
+    const { scoresFile } = writeFiles({
+      blindedDir,
+      scoresDir,
+      // No output_hashes — simulates a pre-Task-2420 SESSION.json
+      sessionJson: buildSessionJson({
+        sessionId,
+        revealHash,
+        labels: ["A", "B", "C", "D"],
+        fixtureCount: 1,
+        fixtureIds: ["biz-01"],
+      }),
+      revealJson: buildRevealJson({ sessionId, labelToModel }),
+      scoresJson,
+    });
+
+    const panel = loadAndVerifyHumanBlindScores({ blindedDir, scoresFile });
+
+    // Provenance check must be skipped silently — no error pushed — so old sessions remain VERIFIED
+    expect(panel.status).toBe("VERIFIED");
+    expect(panel.errors).toHaveLength(0);
   });
 });

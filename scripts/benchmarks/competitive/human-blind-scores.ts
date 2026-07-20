@@ -42,6 +42,9 @@ interface SessionJson {
   /** Authoritative list of fixture IDs blinded in this session. Added in Task #2420.
    *  Absent in SESSION.json files produced before this field was added. */
   fixture_ids?: string[];
+  /** SHA-256 hashes of the output text used for each fixture × model pair.
+   *  Added in Task #2420. Absent in SESSION.json files produced before this. */
+  output_hashes?: Record<string, Record<string, string>>;
 }
 
 // ── Options ───────────────────────────────────────────────────────────────
@@ -191,6 +194,52 @@ export function loadAndVerifyHumanBlindScores(
     expectedFixtureIds = Array.from(new Set(session.scores.map((e) => e.fixture_id)));
   }
   const fixtureCount = expectedFixtureIds.length;
+
+  // ── Step 5.5: Verify output provenance ────────────────────────────────────
+  //
+  // SESSION.json records the SHA-256 hash of every output text that was blinded
+  // (written by blind-outputs.ts in Task #2420). When those hashes are present,
+  // verify that every expected fixture × model combination has a recorded hash.
+  // A missing hash means that model's output was not part of the blinding session
+  // and therefore the scores for that output cannot be attributed with confidence.
+  //
+  // Backward-compat: SESSION.json files produced before Task #2420 lack the
+  // output_hashes field entirely. In that case, skip the check — do not push to
+  // errors, so pre-2420 sessions can still reach VERIFIED status.
+
+  if (
+    sessionJson.output_hashes !== undefined &&
+    typeof sessionJson.output_hashes === "object" &&
+    sessionJson.output_hashes !== null &&
+    Object.keys(sessionJson.output_hashes).length > 0
+  ) {
+    const expectedModelIds = Object.values(labelToModel);
+    const missingProvenanceHashes: string[] = [];
+
+    for (const fixtureId of expectedFixtureIds) {
+      for (const modelId of expectedModelIds) {
+        const hash = sessionJson.output_hashes[fixtureId]?.[modelId];
+        if (!hash || typeof hash !== "string" || hash.length === 0) {
+          missingProvenanceHashes.push(`${fixtureId}::${modelId}`);
+        }
+      }
+    }
+
+    if (missingProvenanceHashes.length > 0) {
+      const shown = missingProvenanceHashes.slice(0, 3).join(", ");
+      const extra =
+        missingProvenanceHashes.length > 3
+          ? ` (and ${missingProvenanceHashes.length - 3} more)`
+          : "";
+      errors.push(
+        `Output provenance incomplete: ${missingProvenanceHashes.length} fixture×model ` +
+          `output hash(es) missing from SESSION.json: ${shown}${extra}. ` +
+          `Scores for these outputs cannot be verified as belonging to this blinding session.`
+      );
+    }
+    // If no hashes are missing, provenance check passes — no error pushed.
+  }
+  // else: output_hashes absent (pre-Task-2420 SESSION.json) — skip silently, backward-compat.
 
   const presentCells = new Set(
     session.scores.map((e) => `${e.fixture_id}::${e.blind_label}`)
