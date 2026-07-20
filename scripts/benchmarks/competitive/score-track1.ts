@@ -14,11 +14,16 @@
  *   tsx scripts/benchmarks/competitive/score-track1.ts \
  *     --inputs benchmarks/competitive/outputs \
  *     --output benchmarks/competitive/scores \
+ *     --run-scope official_full \              # official_full (default) or diagnostic_smoke
  *     [--fixture biz-01,biz-02]
  *     [--model resonance,gpt-5]
  *     [--judge-a gpt-5-mini]                   # override judge A model
- *     [--judge-b claude-haiku-4-5]                # override judge B model
+ *     [--judge-b claude-haiku-4-5]             # override judge B model
  *     [--since 2026-06-25T00:00:00Z]           # treat score files older than this as stale
+ *
+ * --run-scope controls Part 1B publishability:
+ *   official_full     — publishable when calibration passes and all cells scored (default)
+ *   diagnostic_smoke  — never publishable; for local smoke-testing only
  *
  * Required env vars:
  *   OPENAI_API_KEY      — for judge A (GPT-4.1-mini)

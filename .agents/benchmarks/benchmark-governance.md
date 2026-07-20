@@ -96,10 +96,22 @@ percentage = (score / 5) * 100
 
 These are reference commands only. Do not run without explicit user instruction.
 
-Track 1:
+Track 1 — collect:
 
 ```bash
 npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs-rebench-1920 --only resonance --invite-codes BENCH-BASELINE,BENCH-B1,BENCH-B2,BENCH-B3,BENCH-B4 --fixture car-01,car-02,rel-01,rel-02,rel-03,eth-02,eth-03
+```
+
+Track 1 — score (Part 1A + Part 1B, official_full):
+
+```bash
+OPENAI_COMPLETIONS_URL="http://localhost:1106/modelfarm/openai/chat/completions" npx tsx scripts/benchmarks/competitive/score-track1.ts --inputs benchmarks/competitive/outputs --output benchmarks/competitive/scores --run-scope official_full
+```
+
+Track 1 — generate report (after scoring):
+
+```bash
+npx tsx scripts/benchmarks/competitive/report.ts --scores benchmarks/competitive/scores --output benchmarks/competitive
 ```
 
 Track 2A:
