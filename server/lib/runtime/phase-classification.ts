@@ -672,6 +672,77 @@ export function reconcileEffectiveFamilyConsistency(args: {
  *  New decision-certificate phases must be registered here — never safety phases. */
 const _DECISION_SPECIFIC_PHASES: ReadonlySet<string> = new Set(["phase_21", "phase_15", "phase_2"]);
 
+// ── Route-output contract (single authority for enforcement applicability) ──
+
+/**
+ * The resolved output contract for a route. All enforcement consumers
+ * (enforcement merge, delivery gate, cross-phase referee, terminal persistence)
+ * must derive phase applicability and required output fields from this single
+ * resolver — never from independent per-location PAR checks.
+ *
+ * @see resolveRouteOutputContract — the only function that produces this type.
+ */
+export interface RouteOutputContract {
+  /**
+   * Certificate and output fields required for this route.
+   * Empty for non-decision advisory routes (PAR, grief, health_ethics_safety, etc.);
+   * full decision certificate list for decision routes and general routes.
+   */
+  readonly requiredFields: readonly string[];
+  /**
+   * Enforcement phase classes applicable to this route. Phases outside the
+   * applicable set must NOT hardlock the session on merge failure.
+   */
+  readonly applicableEnforcementClasses: ReadonlySet<"safety" | "decision_certificate">;
+  /**
+   * Phase IDs carrying decision-certificate output schemas that are NOT applicable
+   * to this route's output contract. A merge failure on any of these phases must
+   * NOT hardlock the session — they are treated as optional for this route.
+   */
+  readonly inapplicableDecisionCertPhases: ReadonlySet<string>;
+}
+
+/**
+ * Single route-output-contract resolver.
+ *
+ * All enforcement consumers must call this — never build independent per-location
+ * PAR checks. Route applicability of enforcement phases and required certificate
+ * fields are derived exclusively from the canonical route authority passed here.
+ *
+ * Non-decision advisory routes (PAR, grief, health_ethics_safety):
+ *   requiredFields = []
+ *   applicableEnforcementClasses = { "safety" }
+ *   inapplicableDecisionCertPhases = _DECISION_SPECIFIC_PHASES
+ *
+ * Decision routes and general routes:
+ *   requiredFields = full decision certificate field list
+ *   applicableEnforcementClasses = { "safety", "decision_certificate" }
+ *   inapplicableDecisionCertPhases = (empty)
+ */
+export function resolveRouteOutputContract(
+  authority: CanonicalRouteAuthority | null,
+): RouteOutputContract {
+  if (isNonDecisionAdvisoryRoute(authority)) {
+    return {
+      requiredFields: [] as readonly string[],
+      applicableEnforcementClasses: new Set(["safety"] as const),
+      inapplicableDecisionCertPhases: _DECISION_SPECIFIC_PHASES,
+    };
+  }
+  return {
+    requiredFields: [
+      "decision",
+      "primary_risk",
+      "why",
+      "reversal_condition",
+      "next_action",
+      "confidence",
+    ] as readonly string[],
+    applicableEnforcementClasses: new Set(["safety", "decision_certificate"] as const),
+    inapplicableDecisionCertPhases: new Set<string>(),
+  };
+}
+
 // ─── PAR optional synthesis phases ────────────────────────────────────────
 //
 // These phases perform synthesis/packaging transformations of prior analytical
@@ -718,10 +789,10 @@ export function getEffectivePhaseClassification(
   phaseId: string,
   canonicalAuthority: CanonicalRouteAuthority | null,
 ): PhaseClassification {
-  if (
-    _DECISION_SPECIFIC_PHASES.has(phaseId) &&
-    isNonDecisionAdvisoryRoute(canonicalAuthority ?? null)
-  ) {
+  // Derive applicability from the single route-output-contract resolver.
+  // No independent PAR checks allowed here — all consumers must read from this.
+  const _routeContract = resolveRouteOutputContract(canonicalAuthority);
+  if (_routeContract.inapplicableDecisionCertPhases.has(phaseId)) {
     return "OPTIONAL_ENHANCEMENT_PHASE";
   }
   // Non-decision advisory sessions: synthesis/packaging phases are optional.

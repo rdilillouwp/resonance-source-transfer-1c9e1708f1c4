@@ -1638,12 +1638,26 @@ export async function finalizeSession(
               // Priority: (1) existing synthesized output if substantive,
               //           (2) bounded synthesis from buildNonDecisionPersonalAdvisoryBody.
               // Never write directly to DB outside canonical publication authority.
-              const _existingSynth = preFinalizeSession?.synthesizedOutput ?? null;
+              const _existingSynth = typeof preFinalizeSession?.synthesizedOutput === "string"
+                ? preFinalizeSession.synthesizedOutput
+                : null;
+              // Canonical eligibility: mirrors candidateFromArtifact's deliveryEligible
+              // check in canonical-publication-decision.ts for the synthesized_output slot:
+              //   trimmedLength >= 50, not stale, not a canned withhold envelope.
+              // Never use local prefix/length heuristics — isCannedNoUsableAnswerEnvelope
+              // is the single authority for canned-envelope detection.
+              let _d4CannedFn: ((s: string) => boolean) | null = null;
+              try {
+                const { isCannedNoUsableAnswerEnvelope: _d4Canned } =
+                  await import("@shared/source-precedence");
+                _d4CannedFn = _d4Canned;
+              } catch { /* non-fatal — treated as unknown if check unavailable */ }
+              const _d4SynthTrimLen = _existingSynth ? _existingSynth.trim().length : 0;
               const _synthIsSubstantive =
-                typeof _existingSynth === "string" &&
-                _existingSynth.length >= 200 &&
-                !_existingSynth.startsWith("I was not able") &&
-                !_existingSynth.startsWith("Unfortunately");
+                _existingSynth !== null &&
+                _d4SynthTrimLen >= 50 &&
+                preFinalizeSession?.synthesizedOutputStale !== true &&
+                (!_d4CannedFn || !_d4CannedFn(_existingSynth));
 
               let _selectedBody: string | null = null;
               let _candidateSource = "none";
@@ -1671,7 +1685,13 @@ export async function finalizeSession(
                 await patchAdaptiveIntelligence(sessionId, {
                   phaseGateAdvisoryCount: priorAdvisoryRecoveries + 1,
                 });
-                _d4SelectCandidateId = `cand-sel-${sessionId}-${Date.now().toString(36)}`;
+                // Stable artifact ID matching the canonical inventory key used by
+                // buildTerminalDecisionEvidenceFromSession (canonical-publication-decision.ts:913).
+                // Bounded-synthesis fallback uses a session-scoped stable ID.
+                _d4SelectCandidateId =
+                  _candidateSource === "synthesized_output"
+                    ? "session:synthesizedOutput"
+                    : `recovery:select_existing_candidate:bounded:${sessionId}`;
                 if (preFinalizeSession?.id) {
                   logSessionEvent(preFinalizeSession.id, "advisory_recovery_select_existing_candidate", {
                     candidateId: _d4SelectCandidateId,
@@ -1679,17 +1699,18 @@ export async function finalizeSession(
                     candidateLength: _selectedBody.length,
                     selectionReason:
                       _candidateSource === "synthesized_output"
-                        ? "existing_synthesis_substantive"
+                        ? "existing_synthesis_canonical_eligible"
                         : "bounded_synthesis_fallback",
                     boundedSynthesisUsed: _candidateSource === "bounded_synthesis",
                     gate: "phase_gate",
                     candidateEligibilityResult: {
                       bodyLength: _selectedBody.length,
-                      aboveFloor: _selectedBody.length >= (_candidateSource === "synthesized_output" ? 200 : 300),
-                      notCannedEnvelope: true,
-                      safetyCompatible: true,
+                      trimmedLength: _d4SynthTrimLen,
+                      aboveCanonicalFloor: _d4SynthTrimLen >= 50,
+                      notCannedEnvelope: !_d4CannedFn || !_d4CannedFn(_existingSynth ?? ""),
+                      synthesizedOutputStale: preFinalizeSession?.synthesizedOutputStale === true,
                       source: _candidateSource,
-                      checks: ["body_length", "canned_prefix_excluded", "safety_compatible"],
+                      checks: ["canonical_min_50_chars_trimmed", "not_canned_envelope", "not_stale"],
                     },
                   }).catch(() => {});
                 }
@@ -1917,16 +1938,27 @@ export async function finalizeSession(
             storage,
             publicationReasonCodeOverride: "ADVISORY_AMBIGUITY_ROUTED",
           });
-          // Defect 4 post-write audit: emit the full candidate record with
-          // canonicalPublicationDecisionId for the select_existing_candidate path.
-          // The canonical writer generates its own decision ID internally using
-          // `cpd-<sessionId>-<decidedAt>`; we stamp the matching approximate
-          // timestamp at write completion so the audit trail is traceable.
+          // Defect 4 post-write audit: emit the full candidate record with the
+          // real canonicalPublicationDecisionId from the canonical writer.
+          // writeCanonicalTerminalStatus calls persistTerminalOutcome which emits
+          // `canonical_publication_decision_persisted` with the actual decisionId;
+          // we retrieve it from the audit log rather than approximating a timestamp.
           if (_d4SelectCandidateId) {
-            const _d4Ts = new Date().toISOString().replace(/[:.]/g, "-");
+            let _realCpdId: string | null = null;
+            try {
+              const _cpdLogs = await storage.getAuditLogs(sessionId);
+              const _cpdEvent = (
+                _cpdLogs as Array<{ action: string; details?: Record<string, unknown> | null }>
+              )
+                .slice()
+                .reverse()
+                .find((l) => l.action === "canonical_publication_decision_persisted");
+              const _dId = _cpdEvent?.details?.decisionId;
+              if (typeof _dId === "string" && _dId.length > 0) _realCpdId = _dId;
+            } catch { /* non-fatal — omit from audit record if unavailable */ }
             logSessionEvent(sessionId, "advisory_recovery_select_existing_candidate_committed", {
               candidateId: _d4SelectCandidateId,
-              canonicalPublicationDecisionId: `cpd-${sessionId}-${_d4Ts}`,
+              canonicalPublicationDecisionId: _realCpdId,
               gate: "phase_gate",
             }).catch(() => {});
           }
