@@ -713,10 +713,30 @@ function discoverInputModels(fixtures: readonly CompetitiveFixture[]): ModelId[]
     } catch { /* an invalid artifact is surfaced as a missing matrix cell below */ }
   }
   const models = Array.from(seen).sort();
+
   if (models.includes("resonance")) {
     return ["resonance", ...models.filter((model) => model !== "resonance")] as ModelId[];
   }
   return models as ModelId[];
+}
+
+/**
+ * Warns at startup if any competitor model has no entry in modelIdToProducerFamily().
+ * Called after models are resolved from any source (CLI, manifest, or discovery)
+ * so the warning fires regardless of how the run was invoked.
+ */
+function warnUnknownProviderFamilies(models: readonly ModelId[]): void {
+  for (const model of models) {
+    if (model === "resonance") continue;
+    if (modelIdToProducerFamily(model) === "unknown") {
+      console.warn(
+        `[WARN] Competitor model "${model}" has no provider family mapping in judge-registry-part1b.ts. ` +
+        `Every Part 1B cell for this model will receive status=invalid_provenance. ` +
+        `Add "${model}" to modelIdToProducerFamily() in ` +
+        `scripts/benchmarks/competitive/judge-registry-part1b.ts before running a publishable score.`,
+      );
+    }
+  }
 }
 
 function loadCollectionManifest(): CollectionRunManifest | undefined {
@@ -803,6 +823,7 @@ async function main(): Promise<void> {
     : COMPETITIVE_FIXTURES;
   const models = ONLY_MODELS ?? collectionManifest?.model_ids ?? discoverInputModels(fixtures);
   if (models.length === 0) throw new Error(`No benchmark model outputs found in ${INPUTS_DIR}`);
+  warnUnknownProviderFamilies(models);
 
   const startedAt = new Date();
   const manifest: Track1RunManifest = {
