@@ -180,7 +180,7 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     // other non-null value (e.g. "withheld_structural_incoherence", "knowledge_gap",
     // "failed") means the answer was suppressed. Null falls back to ADVISORY to
     // preserve the prior behaviour for legacy sessions that predate this field.
-    const isWithheld = session.outputStatus != null && session.outputStatus !== "advisory";
+    const isWithheld = outputStatus != null && outputStatus !== "advisory";
     if (isWithheld) {
       return (
         <span
