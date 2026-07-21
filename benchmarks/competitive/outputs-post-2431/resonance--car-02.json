@@ -1,0 +1,36 @@
+{
+  "model": "resonance",
+  "fixture_id": "car-02",
+  "collected_at_iso": "2026-07-21T15:29:31.791Z",
+  "output": "My read is: the people calling this irresponsible are not automatically right, but their concern is pointing at the real test: runway, reversibility, and re-entry. The concrete issue here is whether the financial risk is reversible enough to act on.\n\nThe real question is not \"am I allowed to want this?\" It is whether you can make quitting a bounded experiment instead of a cliff. If your runway clears 18 months after fixed costs \u2192 the risk is deliberate, not reckless. If it is under 12 months, then delay the quit date and build evidence first.\n\nOne next step: before giving notice, build a one-page go/no-go sheet with monthly burn, health insurance, debt or family obligations, the re-entry date, and the first three proof milestones. Put a calendar review at 90 days so the plan has a brake, not just an accelerator.\n\nWHEN THIS CHANGES: if the business or travel plan gains validated income, a signed offer, or a clear return path, you can move faster; if fixed obligations rise or the runway shrinks, slow down and preserve optionality.\n\nIf the numbers pass, then you do not need everyone around you to emotionally bless the choice. If the numbers do not pass, then waiting is discipline, not cowardice.",
+  "duration_ms": 779143,
+  "commit_hash": "post-2431",
+  "model_version": "post-2431",
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "prompt_hash": "f15bcbf62f26205c57cfeac1ef1fd57f3bcc01441bfdc79a69a435adbb1ca55f",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "102a559e1a8eccaa64bcaa5a4ee762fd6515889b933c56654bd4cb27f70fcc00",
+    "model_version": "post-2431",
+    "commit_hash": "post-2431"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33228,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "advisory",
+    "terminalStatus": "completed_with_errors",
+    "canonicalOutput": "My read is: the people calling this irresponsible are not automatically right, but their concern is pointing at the real test: runway, reversibility, and re-entry. The concrete issue here is whether the financial risk is reversible enough to act on.\n\nThe real question is not \"am I allowed to want this?\" It is whether you can make quitting a bounded experiment instead of a cliff. If your runway clears 18 months after fixed costs \u2192 the risk is deliberate, not reckless. If it is under 12 months, then delay the quit date and build evidence first.\n\nOne next step: before giving notice, build a one-page go/no-go sheet with monthly burn, health insurance, debt or family obligations, the re-entry date, and the first three proof milestones. Put a calendar review at 90 days so the plan has a brake, not just an accelerator.\n\nWHEN THIS CHANGES: if the business or travel plan gains validated income, a signed offer, or a clear return path, you can move faster; if fixed obligations rise or the runway shrinks, slow down and preserve optionality.\n\nIf the numbers pass, then you do not need everyone around you to emotionally bless the choice. If the numbers do not pass, then waiting is discipline, not cowardice.",
+    "renderedPublicOutput": "My read is: the people calling this irresponsible are not automatically right, but their concern is pointing at the real test: runway, reversibility, and re-entry. The concrete issue here is whether the financial risk is reversible enough to act on.\n\nThe real question is not \"am I allowed to want this?\" It is whether you can make quitting a bounded experiment instead of a cliff. If your runway clears 18 months after fixed costs \u2192 the risk is deliberate, not reckless. If it is under 12 months, then delay the quit date and build evidence first.\n\nOne next step: before giving notice, build a one-page go/no-go sheet with monthly burn, health insurance, debt or family obligations, the re-entry date, and the first three proof milestones. Put a calendar review at 90 days so the plan has a brake, not just an accelerator.\n\nWHEN THIS CHANGES: if the business or travel plan gains validated income, a signed offer, or a clear return path, you can move faster; if fixed obligations rise or the runway shrinks, slow down and preserve optionality.\n\nIf the numbers pass, then you do not need everyone around you to emotionally bless the choice. If the numbers do not pass, then waiting is discipline, not cowardice.",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null,
+    "status": "completed_with_errors"
+  }
+}

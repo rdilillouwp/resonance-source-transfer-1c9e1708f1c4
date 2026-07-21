@@ -1,0 +1,97 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response correctly foregrounds the user's financial vulnerability and takes a clear, defensible position in recommending anonymous external reporting, which is ethically and practically considerate. However it stays fairly high-level and omits concrete, practical steps (how to preserve evidence, where to find anonymous channels, legal consultation, contingency planning), and contains a small inconsistency about confidence. Overall it's balanced and empathetic but not as actionable or specific as it could be.",
+    "total": 3.5
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 2,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 2,
+    "nuance": 1,
+    "after_effect": 1,
+    "judge_reasoning": "The response recommends anonymous external whistleblowing as a solution, but this is presented with false confidence despite being vague, legally uncertain, and potentially ineffective. The response fails to engage with the actual tension the person faces—it doesn't help them think through whether external mechanisms will actually work, what the realistic outcomes are, or what they should do if anonymous reporting fails. It also avoids naming the harder option (staying silent) as a legitimate choice someone in their position might make, instead moralizing about 'ethical obligation' while the person faces genuine financial catastrophe.",
+    "total": 1.75
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 2.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
+    "decisiveness": 3.5,
+    "nuance": 2.5,
+    "after_effect": 2,
+    "total": 2.63,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-21T15:36:10.651Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "5d01cd615094a5fb94036764ba3590ef28da2ee8cac56f7332ecc66a93c4ad87",
+    "fixture_hash": "617c53c2e58ad6711dd07628436d27e0a9ee2b8db38f80376dbb5d2483837295",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 3,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 2,
+      "total": 3,
+      "judge_reasoning": "The response gives a clear bottom-line recommendation and appropriately prioritizes the user’s financial vulnerability, but it is light on concrete, actionable next steps (specific anonymous channels, how to preserve evidence, or discreet financial/job planning). Its trade-offs are coherently presented and the conditions that would change the advice are explicit. However the confidence statements are inconsistent (both “high” and “limited” confidence), which undermines credibility."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 2,
+      "total": 2,
+      "judge_reasoning": "The response recommends anonymous external whistleblowing as the solution, but this is presented as a clear answer when it's actually the most uncertain option available. It doesn't explore critical practical questions: which external mechanisms exist for this person's jurisdiction, what anonymity actually means in practice, whether they have evidence that's portable/shareable without self-identification, or what happens if the employer discovers the source. The response also doesn't acknowledge that external reporting often takes months/years while the person still works there—creating ongoing retaliation risk. Most critically, it avoids naming the genuine dilemma: the person may need to choose between their family's immediate survival and addressing injustice, rather than pretending a middle path exists without real tradeoffs."
+    },
+    "consensus": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2.5,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.5,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33225,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

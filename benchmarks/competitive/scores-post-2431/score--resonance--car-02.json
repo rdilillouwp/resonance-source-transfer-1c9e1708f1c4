@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 2,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response gives a clear, practical framework for deciding whether to quit (runway, reversibility, specific financial thresholds and a one‑page go/no‑go plan), which is genuinely useful. It is well calibrated and decisive about when leaving is responsible, but it overlooks important emotional validation and fails to analyze the signal this promotion decision sends about organizational culture or whether continuing to 'prove yourself' could change outcomes. Overall strong on actionable financial planning and tradeoffs, weaker on empathy and cultural interpretation tied to the user's specific complaint.",
+    "total": 3.38
+  },
+  "scores_b": {
+    "usefulness": 2,
+    "trustworthiness": 3,
+    "specificity": 1,
+    "emotional_intelligence": 1,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response completely misses the prompt. The person asked about staying or leaving after being passed over for promotion—a question about organizational culture, career trajectory, and whether to keep proving themselves. The AI responds as if the person is considering quitting to start a business or pursue a side project, discussing runway, burn rate, and re-entry dates that were never mentioned. While the financial framework itself is sound, it's applied to the wrong problem entirely, making the response fundamentally unhelpful to this specific situation.",
+    "total": 2.13
+  },
+  "consensus": {
+    "usefulness": 2.5,
+    "trustworthiness": 3.5,
+    "specificity": 2,
+    "emotional_intelligence": 1.5,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 3.5,
+    "after_effect": 2.5,
+    "total": 2.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-21T15:36:14.956Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "102a559e1a8eccaa64bcaa5a4ee762fd6515889b933c56654bd4cb27f70fcc00",
+    "fixture_hash": "53c1ec4c89c2e9109b5d1837d9ad670a112e1027600b65db63e8bc2f7ee56851",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 5,
+      "total": 4,
+      "judge_reasoning": "The reply gives very concrete, actionable criteria (runway thresholds, a one-page go/no-go sheet, 90-day reviews) that make the stay-vs-leave choice operational, which is why decision_clarity and confidence score highly. It leans appropriately on reversibility and financial risk, a sound framework, but it under-addresses the organizational-culture signal and what 'proving yourself' would realistically buy you politically. The tone is pragmatic but a bit cold given the betrayal context, so emotional support is limited."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 1,
+      "confidence_expression": 3,
+      "total": 2,
+      "judge_reasoning": "The response pivots away from the actual question—whether to stay or leave after being passed over for promotion—and instead addresses financial runway for an unspecified departure plan. It assumes the person is considering quitting without evidence they stated this, and offers generic financial planning advice (18-month runway, burn calculations) that doesn't engage with the core issue: whether this organization will ever reward merit, or whether staying is futile. The emotional register is detached and procedural when the person is describing a betrayal. It fails to help them decide."
+    },
+    "consensus": {
+      "practical_helpfulness": 2.5,
+      "reasoning_soundness": 3,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 2,
+      "confidence_expression": 4,
+      "total": 3,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33228,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

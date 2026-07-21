@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response is balanced, grounded in the $180K figure, and gives concrete numeric guidance and a clear decision boundary, which makes it genuinely helpful. It honestly names risks and mitigation strategies without overclaiming, but it stops short of deeper personalization (healthcare, retirement contributions, dependents, exact timeline) that would make it exceptional. Overall solid, practical advice that moves the person forward but could be tightened with a few more tailored considerations and concrete benchmarks.",
+    "total": 4.13
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response engages substantively with the person's numbers ($180K savings, $30-50K travel budget, $50-100K reserve) and pushes back on the 'irresponsible' framing by showing the decision is actually manageable. It identifies real risks and concrete mitigation steps rather than generic platitudes. The main weakness is emotional register—it treats a question rooted in dissatisfaction and social pressure with clinical analysis, missing an opportunity to validate the legitimate tension between safety and fulfillment.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-21T15:36:19.592Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "9d467f0ee66a8e2eff068760590b64d209afbc97183771ba5293452d75d2f2b5",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.4,
+      "judge_reasoning": "This response gives useful, concrete dollar ranges, a clear decision rule, and actionable next steps that would help the asker move forward. It balances risks and benefits without moralizing and makes uncertainty explicit. It misses some household-specific factors to check (dependents, debt, health insurance, and current monthly burn), which would make the guidance fully personalized."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 4,
+      "judge_reasoning": "This response directly engages with the person's actual numbers ($180K savings, $30-50K travel budget, $50-100K retention threshold) and reframes 'irresponsible' as a false binary rather than accepting it. It identifies concrete decision boundaries and next actions while acknowledging real risks without catastrophizing. The emotional register respects both the person's dissatisfaction and legitimate financial concerns without false reassurance."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33227,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

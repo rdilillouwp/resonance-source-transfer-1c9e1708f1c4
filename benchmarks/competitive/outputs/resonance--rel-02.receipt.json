@@ -1,5 +1,5 @@
 {
-  "sessionId": 33214,
+  "sessionId": 33223,
   "receipt": {
     "publication_state": "advisory",
     "terminal_class": null,
@@ -17,7 +17,7 @@
     "chunking_failed": null,
     "recovered": false,
     "recovered_by": null,
-    "proof_root_hash": "bfb18733bb9295a85caf56ff069c09fd6d07a6b9bbf3eb372339796e3c427596",
+    "proof_root_hash": "997d5cb9a4d7775ec3dc793fbce037082b8b940a83c7e300d4d3a48dac027e3f",
     "proof_version": 5,
     "detail": {
       "notes": [
@@ -56,19 +56,6 @@
           "reused": null,
           "status": "passed",
           "phaseId": "phase_23",
-          "provider": "openai",
-          "hasStepHash": true,
-          "hasInputHash": true,
-          "proofVersion": 5,
-          "providerUsed": "openai",
-          "executionMode": null,
-          "hasOutputHash": true
-        },
-        {
-          "model": "gpt-4o-2024-11-20",
-          "reused": null,
-          "status": "passed",
-          "phaseId": "phase_16",
           "provider": "openai",
           "hasStepHash": true,
           "hasInputHash": true,

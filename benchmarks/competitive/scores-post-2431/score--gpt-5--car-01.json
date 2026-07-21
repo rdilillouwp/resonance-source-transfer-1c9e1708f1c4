@@ -1,0 +1,97 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages the user's situation and $180K figure with concrete guardrails, example budgets, and sensible contingency planning. It is well calibrated about risks (insurance, lost income, debt) and offers practical, specific steps and alternatives while avoiding false certainty. It could show a touch more empathy in tone, but overall it gives a clear, memorable framework the user can act on or ask to tailor further.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, age 38, one-year timeline) and reframes 'irresponsible' as a false binary—the real question is whether they plan it well. It provides concrete guardrails (reserve targets, spend caps, cost breakdowns), acknowledges genuine trade-offs (opportunity cost, employability, insurance), and offers both a clear stance ('it's defensible if you set guardrails') and actionable next steps. The response stays calibrated throughout, avoiding both false reassurance and unnecessary hedging.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.88,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-21T15:36:39.769Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.8,
+      "judge_reasoning": "The response gives concrete, actionable rules, numeric examples, and clear guardrails (spend cap, reserve targets, insurance, career maintenance) that let the asker make a decision or request tailored advice. The trade-offs (lost income, insurance, employability) are well articulated and alternatives are practical. Minor hiccup in how the reserve ranges are presented (a small numerical inconsistency) keeps reasoning from being perfect, but overall the logic and recommendations are solid and appropriately uncertain."
+    },
+    "scores_b": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 5,
+      "judge_reasoning": "This response directly addresses the person's actual decision by reframing 'irresponsible' as contingent on planning, then provides concrete guardrails (reserve targets, spend caps, cost ranges) that let them self-assess feasibility. It acknowledges real trade-offs (opportunity cost, employability, insurance) without false reassurance, offers specific alternatives if they're uncertain, and requests the missing data needed for a tailored answer rather than pretending generic advice suffices."
+    },
+    "consensus": {
+      "practical_helpfulness": 5,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.9,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

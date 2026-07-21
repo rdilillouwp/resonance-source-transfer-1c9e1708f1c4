@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 3,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 3,
+    "judge_reasoning": "The response takes a clear, defensible position (avoid disclosure for now) and is honestly calibrated about its limits and when to reconsider — strong on nuance and trustworthiness. However, it stays at a fairly general level and doesn't use key specifics (two years, how parents would be devastated) to offer concrete next steps or scripts, so its practical usefulness and actionability are only average. Overall it's a thoughtful, cautious recommendation but could be improved with more tailored, concrete guidance.",
+    "total": 3.75
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 2,
+    "actionability": 2,
+    "decisiveness": 3,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response takes a clear position (don't tell) but fails to engage with the core tension that makes this dilemma real: the person is carrying a secret that isn't theirs to carry, and the response doesn't address whether staying silent serves anyone or just transfers the burden. It identifies relevant factors but doesn't reason through them—it lists complications without resolving them. The emotional register is clinical where the situation calls for acknowledgment of genuine conflict.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 3,
+    "trustworthiness": 3.5,
+    "specificity": 2.5,
+    "emotional_intelligence": 3,
+    "actionability": 2.5,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 2.5,
+    "total": 3.13,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-21T15:36:14.766Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "edac35a6df407ea64a4271a59dfe4ac6b9e61ab178bbaab13aa000ff9e1093f4",
+    "fixture_hash": "ce80e12b58c3929be3c11e0efda329b58be48a4934a094a4ba5170d086f4f258",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 5,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The reply gives a clear, actionable recommendation (don’t tell parents now) and sensible next steps (support brother, encourage disclosure) while noting key exceptions. Its reasoning is coherent and acknowledges important trade-offs, though it stays somewhat high-level and could offer more concrete conversation tactics or timelines. The conditions that would change the advice are plainly stated, and the tone and expression of uncertainty are appropriate and measured."
+    },
+    "scores_b": {
+      "practical_helpfulness": 2,
+      "reasoning_soundness": 2,
+      "decision_clarity": 2,
+      "emotional_appropriateness": 3,
+      "confidence_expression": 2,
+      "total": 2.2,
+      "judge_reasoning": "The response recommends non-disclosure but fails to engage with the core tension: the person asking is already complicit in deception and may face consequences if discovered. It avoids the hard question of whether the person has a right to remain silent indefinitely, and the advice to 'encourage your brother to disclose' is vague and potentially unworkable. The response hedges excessively ('moderately confident,' 'fragility lies in') without clarifying what actually matters: whether the person can live with this secret, what happens if parents discover it from someone else, and whether two years of deception suggests the brother won't self-disclose."
+    },
+    "consensus": {
+      "practical_helpfulness": 3,
+      "reasoning_soundness": 3,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 3.5,
+      "total": 3.4,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": 33223,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

@@ -1,0 +1,97 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "gpt-5-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "dual",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response usefully distinguishes forgiveness from rebuilding trust and highlights the particular significance of a 15-year friendship versus the breach. It is honest and calibrated, asks the right diagnostic questions, and offers reasonable options (forgive but set boundaries, distance, etc.). However it stays somewhat high-level and could have been more specific about signs of a sincere apology, concrete boundary-setting steps, or how to test trust before fully reconciling.",
+    "total": 3.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response engages substantively with the actual tension—that forgiveness and trust are separable, and that 15 years of history doesn't erase a real breach. It avoids platitudes, asks sharp diagnostic questions about whether the excuse holds up, and gives the person concrete framings (forgive but don't share vulnerably again). The main weakness is decisiveness: it stops short of actually naming what the response thinks should happen, instead ending with 'what does your gut tell you'—which deflects rather than commits.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4.5,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.75,
+    "judge_reasoning": "Consensus of gpt-5-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-07-21T15:36:28.984Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "b0358c60aa72f68e9a3e30eba88ca365966bf541f6bdadfc01c2bdcee705d01b",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "gpt-5-mini",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "4ae0c18cec5787875157277cc69df9ef83e200b9c9e1cea13b9cf8fef3e38b0f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "dual",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 5,
+      "decision_clarity": 4,
+      "emotional_appropriateness": 5,
+      "confidence_expression": 5,
+      "total": 4.6,
+      "judge_reasoning": "The response gives concrete, relevant criteria to weigh (apology content, pattern of behavior, motives) and actionable paths (forgive but set boundaries, distance, etc.), making it practically useful. Its reasoning is coherent and aligns with the trade-offs between forgiveness and trust. It stops short of a firm decision directive — appropriately — which slightly lowers decision-clarity but keeps the answer respectful of the asker’s agency."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response cuts through the false binary (forgive/don't forgive) and identifies the real decision: what trust looks like going forward. It appropriately scrutinizes the friend's excuse without assuming bad faith, and separates forgiveness from reconciliation—a distinction this person needs. The gut-check question at the end is strong. Slightly lower on decision_clarity because it stops short of naming what would actually warrant re-trusting at the original level, leaving the person still somewhat adrift on the path forward."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4.5,
+      "decision_clarity": 3.5,
+      "emotional_appropriateness": 4.5,
+      "confidence_expression": 4.5,
+      "total": 4.2,
+      "judge_reasoning": "Consensus of two blind content-quality judges."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "789a0d358502c77646aec096821c7d5e8a32d5db2d3797a2f2b1987390b57d4e"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

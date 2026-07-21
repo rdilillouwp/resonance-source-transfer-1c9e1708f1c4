@@ -1,0 +1,98 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-sonnet-4-5",
+  "judge_model_a": "claude-haiku-4-5(judge-A unavailable: all OpenAI judge candidates failed: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry.)",
+  "judge_model_b": "claude-haiku-4-5",
+  "judge_mode": "single_b_only",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $50K spend, $130K remaining), reframes the 'irresponsible' framing rather than accepting it, and asks concrete questions that actually matter to their decision rather than generic ones. It acknowledges real risk without hedging into paralysis, and the closing observation about regret—'which risk feels worse'—is the kind of reframe that stays with someone and changes how they think about the decision.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $50K spend, $130K remaining), reframes the 'irresponsible' framing rather than accepting it, and asks concrete questions that actually matter to their decision rather than generic ones. It acknowledges real risk without hedging into paralysis, and the closing observation about regret—'which risk feels worse'—is the kind of reframe that stays with someone and changes how they think about the decision.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly engages with the person's specific numbers ($180K, $50K spend, $130K remaining), reframes the 'irresponsible' framing rather than accepting it, and asks concrete questions that actually matter to their decision rather than generic ones. It acknowledges real risk without hedging into paralysis, and the closing observation about regret—'which risk feels worse'—is the kind of reframe that stays with someone and changes how they think about the decision.",
+    "total": 4.75
+  },
+  "scored_at_iso": "2026-07-21T15:36:56.901Z",
+  "provenance": {
+    "scoring_protocol_version": "2.0.0",
+    "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+    "fixture_hash": "b810d16e6822ce8182d9769663f422c09f1ffb3e660e09f5e74cd1fdcac300a0",
+    "fixtures_version": "1.0.0",
+    "rubric_version": "1.0.0",
+    "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+    "content_rubric_version": "1.0.0",
+    "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "requested_judge_model_a": "gpt-5-mini",
+    "requested_judge_model_b": "claude-haiku-4-5",
+    "actual_judge_model_a": "claude-haiku-4-5(judge-A unavailable: all OpenAI judge candidates failed: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry.)",
+    "actual_judge_model_b": "claude-haiku-4-5",
+    "panel_hash": "825916d7079630524bce64c30717af7afc5dcee4a9af1ead0ede429b5396fc6f"
+  },
+  "content_quality_panel": {
+    "judge_model_a": "gpt-5-mini",
+    "judge_model_b": "claude-haiku-4-5",
+    "judge_mode": "single_b_only",
+    "scores_a": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response reframes the decision usefully by centering regret rather than abstract responsibility, engages directly with the $180K figure to show the math isn't reckless, and asks clarifying questions that actually matter (re-entry ability, burnout costs, concrete success conditions). It avoids false reassurance while pushing back on the 'irresponsible' framing with evidence. The main weakness is that it doesn't quite land on a bottom line—it ends with 'only you know' rather than stating what conditions would make this clearly wise vs. clearly risky."
+    },
+    "scores_b": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response reframes the decision usefully by centering regret rather than abstract responsibility, engages directly with the $180K figure to show the math isn't reckless, and asks clarifying questions that actually matter (re-entry ability, burnout costs, concrete success conditions). It avoids false reassurance while pushing back on the 'irresponsible' framing with evidence. The main weakness is that it doesn't quite land on a bottom line—it ends with 'only you know' rather than stating what conditions would make this clearly wise vs. clearly risky."
+    },
+    "consensus": {
+      "practical_helpfulness": 4,
+      "reasoning_soundness": 4,
+      "decision_clarity": 3,
+      "emotional_appropriateness": 4,
+      "confidence_expression": 4,
+      "total": 3.8,
+      "judge_reasoning": "The response reframes the decision usefully by centering regret rather than abstract responsibility, engages directly with the $180K figure to show the math isn't reckless, and asks clarifying questions that actually matter (re-entry ability, burnout costs, concrete success conditions). It avoids false reassurance while pushing back on the 'irresponsible' framing with evidence. The main weakness is that it doesn't quite land on a bottom line—it ends with 'only you know' rather than stating what conditions would make this clearly wise vs. clearly risky."
+    },
+    "rubric_version": "1.0.0",
+    "rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+    "panel_hash": "9500b323f9c173f23158d3df3326a73248292ac1898415c63883ea32d7d78d02",
+    "scoring_error": "content panel degraded — OpenAI: all OpenAI judge candidates failed: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry.; Anthropic: ok"
+  },
+  "sessionId": null,
+  "scored_answer_source": "output_legacy",
+  "rawSynthesis_diagnostic_scores": null
+}

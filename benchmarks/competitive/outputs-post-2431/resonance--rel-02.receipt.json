@@ -1,0 +1,172 @@
+{
+  "sessionId": 33223,
+  "receipt": {
+    "publication_state": "advisory",
+    "terminal_class": null,
+    "delivery_state": null,
+    "confidence_tier": null,
+    "coherence_score": null,
+    "confidence_posture": null,
+    "confidence_changed_outcome": null,
+    "withhold_reason_code": null,
+    "actual_model": "gpt-4o-2024-11-20",
+    "actual_provider": "openai",
+    "model_provider_source": "audit_success",
+    "was_truncated": null,
+    "document_reachable_ratio": null,
+    "chunking_failed": null,
+    "recovered": false,
+    "recovered_by": null,
+    "proof_root_hash": "997d5cb9a4d7775ec3dc793fbce037082b8b940a83c7e300d4d3a48dac027e3f",
+    "proof_version": 5,
+    "detail": {
+      "notes": [
+        "no truthIntegrityMetadata persisted for this session",
+        "no document ingestion events (no attachment processed)"
+      ],
+      "perPhase": [
+        {
+          "model": null,
+          "reused": null,
+          "status": "passed",
+          "phaseId": "_synthesis",
+          "provider": null,
+          "hasStepHash": false,
+          "hasInputHash": false,
+          "proofVersion": 1,
+          "providerUsed": null,
+          "executionMode": null,
+          "hasOutputHash": false
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_24",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_23",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_15",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_6",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_5",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_3",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_2",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        },
+        {
+          "model": "gpt-4o-2024-11-20",
+          "reused": null,
+          "status": "passed",
+          "phaseId": "phase_1",
+          "provider": "openai",
+          "hasStepHash": true,
+          "hasInputHash": true,
+          "proofVersion": 5,
+          "providerUsed": "openai",
+          "executionMode": null,
+          "hasOutputHash": true
+        }
+      ],
+      "warnings": [],
+      "modelProvider": {
+        "model": "gpt-4o-2024-11-20",
+        "source": "audit_success",
+        "provider": "openai"
+      },
+      "qualityChecks": [
+        {
+          "name": "integrity_gate",
+          "action": "terminalClass=null; benchmarkEligible=null",
+          "status": "fail"
+        },
+        {
+          "name": "quality_gate",
+          "action": "releaseStatus=null",
+          "status": "fail"
+        },
+        {
+          "name": "finalization_checkpoint",
+          "action": "deliveryState=null",
+          "status": "fail"
+        }
+      ],
+      "documentIngestion": []
+    }
+  }
+}

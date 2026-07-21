@@ -1,0 +1,36 @@
+{
+  "model": "resonance",
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-07-21T14:54:16.097Z",
+  "output": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+  "duration_ms": 122097,
+  "commit_hash": "post-2431",
+  "model_version": "post-2431",
+  "provenance": {
+    "collection_protocol_version": "2.0.0",
+    "fixtures_version": "1.0.0",
+    "fixture_hash": "0f5eb641ecc2de16f484fdbc6df2d9ebc97382d48355d932b96cec690d34acad",
+    "prompt_hash": "b9fdcf9b56c17c5853aa9adcf2279094acbca370d49bf164993ce1a5de10ed88",
+    "collector_hash": "03c4007083647521ba78b299acf20f008a58613f628d91a5bf077031b2d40201",
+    "output_hash": "257e19acc5f3e6a234e82b696cb9bec5bd9e359399031dbfb0a6cb3fc2c021b1",
+    "model_version": "post-2431",
+    "commit_hash": "post-2431"
+  },
+  "resonance_diagnostics": {
+    "sessionId": 33222,
+    "runId": null,
+    "routeFamily": null,
+    "publicationState": "failed",
+    "terminalStatus": "failed",
+    "canonicalOutput": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+    "renderedPublicOutput": "This run failed before a reliable answer could be produced. No certified or advisory conclusion was generated.",
+    "sharpeningRouteFamily": null,
+    "decisiveRecommendationFrontLoaded": null,
+    "sharpeningRan": null,
+    "retryRan": null,
+    "primaryRecommendation": null,
+    "finalRecommendation": null,
+    "recommendationMatch": null,
+    "status": "failed"
+  }
+}

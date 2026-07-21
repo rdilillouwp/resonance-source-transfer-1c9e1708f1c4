@@ -1,0 +1,82 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "track1-20260721153552109",
+  "started_at_iso": "2026-07-21T15:35:52.109Z",
+  "completed_at_iso": "2026-07-21T15:37:00.644Z",
+  "fixtures_version": "1.0.0",
+  "fixture_ids": [
+    "car-01"
+  ],
+  "model_ids": [
+    "resonance",
+    "gpt-5",
+    "claude-sonnet-4-5"
+  ],
+  "requested_judge_model_a": "gpt-5-mini",
+  "requested_judge_model_b": "claude-haiku-4-5",
+  "rubric_version": "1.0.0",
+  "rubric_hash": "8ee21d16598e8063e35a1ced6941672447da72e94ac2025763780c3c9a7dc9bf",
+  "content_rubric_version": "1.0.0",
+  "content_rubric_hash": "a021c28e7240c5cdc48031d60d8ed9f5db8b312567dbb67e813b3c5f05d16e79",
+  "scoring_protocol_version": "2.0.0",
+  "cells": [
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "status": "scored",
+      "output_hash": "9d467f0ee66a8e2eff068760590b64d209afbc97183771ba5293452d75d2f2b5",
+      "score_file": "score--resonance--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "status": "scored",
+      "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd",
+      "score_file": "score--gpt-5--car-01.json"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "status": "scoring_error",
+      "reason": "primary 8D panel not comparable (mode=single_b_only; requested gpt-5-mini + claude-haiku-4-5, actual claude-haiku-4-5(judge-A unavailable: all OpenAI judge candidates failed: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry.) + claude-haiku-4-5) | content-quality panel not comparable (content panel degraded — OpenAI: all OpenAI judge candidates failed: OpenAI API error: Rate limit exceeded. Refer to 'x-ratelimit-*' headers for details, and 'retry-after' header for when to retry.; Anthropic: ok; mode=single_b_only)",
+      "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e",
+      "score_file": "score--claude-sonnet-4-5--car-01.json"
+    }
+  ],
+  "run_scope": "official_full",
+  "part1b_cells": [
+    {
+      "fixture_id": "car-01",
+      "model": "resonance",
+      "status": "calibration_failed",
+      "reason": "Part 1B calibration did not pass before this cell",
+      "output_hash": "9d467f0ee66a8e2eff068760590b64d209afbc97183771ba5293452d75d2f2b5"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "gpt-5",
+      "status": "calibration_failed",
+      "reason": "Part 1B calibration did not pass before this cell",
+      "output_hash": "02751843fd8e4f0870505924508530328bf93d20c3979b55bee38e8418d3a2bd"
+    },
+    {
+      "fixture_id": "car-01",
+      "model": "claude-sonnet-4-5",
+      "status": "calibration_failed",
+      "reason": "Part 1B calibration did not pass before this cell",
+      "output_hash": "f4a5cb75ab63052a565b754b3c83bef0df28674a935f828b2765c171e630333e"
+    }
+  ],
+  "part1b_calibration_status": "FAILED",
+  "part1b_rubric_version": "1.0.0",
+  "part1b_rubric_hash": "6e51a16ba6dc660e49f59f48dcba056881fdd412ebe8dd34675a4bfcdd7b64f9",
+  "part1b_calibration_version": "1.0.0",
+  "part1b_calibration_hash": "77559240ac180abf1064f16ab89d93999f7b0482a16cb6fa005d7d05f860dfcd",
+  "part1b_scoring_protocol_version": "1.0.0",
+  "part1b_expected_cells": 3,
+  "part1b_completed_cells": 0,
+  "part1b_disputed_cells": 0,
+  "part1b_invalid_provenance_cells": 0,
+  "part1b_unscored_cells": 3,
+  "part1b_calibration_file": "part1b-calibration-result.json"
+}
