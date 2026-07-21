@@ -38,6 +38,11 @@ export interface SharpeningSelfCheck {
   fillerAboveThreshold: boolean;
   passed: boolean;
   failureReasons: string[];
+  // Task #2428 — diagnostic flag: true when the text still contains internal
+  // scaffold markers (e.g. "Structured Analytical Package", "Session Closure").
+  // This is NON-BLOCKING — rejection happens upstream in the resolver
+  // (detectScaffoldLeak gate). This field is for observability only.
+  scaffoldLeakDetected: boolean;
 }
 
 export interface SharpeningDiagnostics {
@@ -508,6 +513,28 @@ export function runSelfCheck(
   if (institutionalAboveThreshold) failureReasons.push("institutional_density_above_threshold");
   if (fillerAboveThreshold) failureReasons.push("filler_density_above_threshold");
 
+  // Task #2428 — Scaffold-leak diagnostic (non-blocking). Duplicates the key
+  // strings from SCAFFOLD_LEAK_STRINGS in final-answer-resolver.ts. Blocking
+  // rejection happens upstream in the resolver; this flag is observability only.
+  // Source-of-truth: SCAFFOLD_LEAK_STRINGS in server/lib/runtime/final-answer-resolver.ts
+  const SCAFFOLD_LEAK_DIAGNOSTIC_STRINGS: readonly string[] = [
+    "Final Delivery: Structured Analytical Package",
+    "Final Delivery: Structured Analysis Package",
+    "Structured Analytical Package",
+    "Structured Analysis Package",
+    "Analysis by Category",
+    "Completion Status",
+    "Scope of Analysis",
+    "Session Closure",
+    "Completion Percentage",
+    "No open threads remain",
+    "Session can be closed",
+  ];
+  const lowerText = text.toLowerCase();
+  const scaffoldLeakDetected = SCAFFOLD_LEAK_DIAGNOSTIC_STRINGS.some(s =>
+    lowerText.includes(s.toLowerCase()),
+  );
+
   return {
     decisiveRecommendationPresent: decisive,
     decisiveRecommendationFrontLoaded: decisiveFront,
@@ -522,6 +549,7 @@ export function runSelfCheck(
     fillerAboveThreshold,
     passed: failureReasons.length === 0,
     failureReasons,
+    scaffoldLeakDetected,
   };
 }
 

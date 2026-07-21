@@ -189,42 +189,6 @@
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (car-02 fix: line drifted 10448->10624; evidence-guard + extraction: line drifted 10624->10648; re-verified against current source.) (PAR quality gate overhaul: line drifted further due to routeProfile read additions and specificity gate insertion; re-verified against current source.) (catch-block V2 enforcement expansion: line drifted +13; re-verified against current source.) (Task #2368 PAR obligation model: reduced+fallback obligation injection added 35 lines; line drifted 10850->10885; re-verified against current source.) (Task #2368 fix \u2014 obligation wiring + routeProfile fallback: +12 line insertions; line drifted 10885->10897; re-verified against current source.) (Task #2370 PAR domain-aware prompt contract: two new exported helper functions inserted ~44 lines before buildPersonalAdvisoryReflectionPrompt, plus 1 comment-line insertion earlier; line drifted to reflect new position; re-verified against current source \u2014 context and category unchanged.) (Task #2370 Defect 2 fix \u2014 per-domain expansion of buildParExecutionDepthBlock and buildParAfterEffectBlock added ~35 lines; line drifted +35; re-verified against current source \u2014 context and category unchanged.) (Task #2371 non-destructive gate selection: _scorePAROutput + _selectPARCandidate helpers inserted ~181 lines before this site; line drifted 10976->11177; re-verified against current source \u2014 context and category unchanged.) (Task #2382 PAR presentation contract: 6 OPENING REQUIREMENT blocks inserted in buildPersonalAdvisoryDomainContract lines ~3862-3964; line drifted 11214->11226; context and category unchanged.) (Task #2378 emotional context baseline: ~86-line insertion before buildPersonalAdvisoryReflectionPrompt; line drifted 11236->11322; context and category unchanged.) Task #2390: line drift applied due to natural-public-renderer wiring insertions; re-verified against current source. Task #2390 re-wire: FAS import +1 line (all FAS +1), PC renderer block -23 lines net. Task #2390 final shift: injection block +33 more lines into FAS before return. Task #2391 QGE artifact consumption gates: FAS +8 (deliveryEligible JSDoc+field, _qgeObBlock var), PC +27 (primary gate +14, retry gate +13); re-verified against current source. (ec2a821b remediation package: line drifted 11553->11483 due to package file replacements; re-verified context unchanged.)"
   },
   {
-    "file": "server/lib/runtime/final-language-sharpening.ts",
-    "line": 291,
-    "column": 8,
-    "name": "routeProfile",
-    "context": "if (!routeProfile) return \"general\";",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/final-language-sharpening.ts",
-    "line": 296,
-    "column": 36,
-    "name": "routeProfile",
-    "context": "if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/final-language-sharpening.ts",
-    "line": 297,
-    "column": 36,
-    "name": "routeProfile",
-    "context": "return mapCanonicalRouteFamily(routeProfile as SynthesisRouteFamily);",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
-    "file": "server/lib/runtime/final-language-sharpening.ts",
-    "line": 299,
-    "column": 17,
-    "name": "routeProfile",
-    "context": "const lower = routeProfile.toLowerCase();",
-    "category": "display-report-or-non-enforcement",
-    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
-  },
-  {
     "file": "server/lib/runtime/finalization-gate.ts",
     "line": 505,
     "column": 48,
@@ -378,15 +342,6 @@
     "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here."
   },
   {
-    "file": "server/lib/runtime/final-answer-resolver.ts",
-    "line": 1269,
-    "column": 18,
-    "name": "routeProfile",
-    "context": ": params.routeProfile) ?? \"\",",
-    "category": "precedence-pattern-not-regex-recognized",
-    "note": "Task #2369 terminal sentinel. This is the fallback arm of an inline precedence-resolution ternary: `(typeof params.lockedRouteFamily === \"string\" && params.lockedRouteFamily.length > 0 ? params.lockedRouteFamily : params.routeProfile) ?? \"\"`. lockedRouteFamily is checked first and takes priority; params.routeProfile is reached only when lockedRouteFamily is absent. The scanner sees only the `: params.routeProfile)` arm and cannot recognize the preceding ternary as a lockedRouteFamily-takes-precedence guard, so it classifies this as an unguarded read. (Task #2369 repair: line drifted 958->972 due to +1 import, +3 emitResolverEvent union expansion, +11 interface field.) (Task #2385 repair: line drifted 972->985 due to +2 import lines + +11 interface JSDoc+field.) (ec2a821b remediation package: line drifted 1005->1269 due to package file replacements; re-verified context unchanged.)"
-  },
-  {
     "file": "server/lib/runtime/phase-controller.ts",
     "line": 9916,
     "column": 22,
@@ -529,5 +484,50 @@
     "context": "const profile = row.routeProfile ?? \"\";",
     "category": "display-report-or-non-enforcement",
     "note": "Display/report/telemetry/labeling use of routeProfile: reads routeProfile from a DB row into a local variable for subsequent label/filter use. Does not gate execution-tier, budget, phase-family, or enforcement behavior. No lockedRouteFamily precedence applies here."
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 296,
+    "column": 8,
+    "name": "routeProfile",
+    "context": "if (!routeProfile) return \"general\";",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 291->296 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 301,
+    "column": 36,
+    "name": "routeProfile",
+    "context": "if (CANONICAL_ROUTE_FAMILIES.has(routeProfile)) {",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 296->301 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 302,
+    "column": 36,
+    "name": "routeProfile",
+    "context": "return mapCanonicalRouteFamily(routeProfile as SynthesisRouteFamily);",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 297->302 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
+  },
+  {
+    "file": "server/lib/runtime/final-language-sharpening.ts",
+    "line": 304,
+    "column": 17,
+    "name": "routeProfile",
+    "context": "const lower = routeProfile.toLowerCase();",
+    "category": "display-report-or-non-enforcement",
+    "note": "Display/report/telemetry/labeling use of routeProfile: this site renders, logs, maps-for-UI, or persists a label/lookup key and does not gate execution-tier, budget, phase-family, or enforcement behavior. Confirmed by reading the full enclosing function; no lockedRouteFamily precedence is applicable because no enforcement decision is made here. (Task #2428 repair: line drifted 299->304 due to +19-line scaffoldLeakDetected block insertion in runSelfCheck.)"
+  },
+  {
+    "file": "server/lib/runtime/final-answer-resolver.ts",
+    "line": 1309,
+    "column": 18,
+    "name": "routeProfile",
+    "context": ": params.routeProfile) ?? \"\",",
+    "category": "precedence-pattern-not-regex-recognized",
+    "note": "Task #2369 terminal sentinel. This is the fallback arm of an inline precedence-resolution ternary: `(typeof params.lockedRouteFamily === \"string\" && params.lockedRouteFamily.length > 0 ? params.lockedRouteFamily : params.routeProfile) ?? \"\"`. lockedRouteFamily is checked first and takes priority; params.routeProfile is reached only when lockedRouteFamily is absent. The scanner sees only the `: params.routeProfile)` arm and cannot recognize the preceding ternary as a lockedRouteFamily-takes-precedence guard, so it classifies this as an unguarded read. (Task #2369 repair: line drifted 958->972 due to +1 import, +3 emitResolverEvent union expansion, +11 interface field.) (Task #2385 repair: line drifted 972->985 due to +2 import lines + +11 interface JSDoc+field.) (ec2a821b remediation package: line drifted 1005->1269 due to package file replacements; re-verified context unchanged.) (Task #2428 repair: line drifted 1269->1309 due to +43-line inline+prose strip passes added to _stripInternalAssemblyHeaders.)"
   }
 ]

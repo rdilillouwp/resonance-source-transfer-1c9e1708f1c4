@@ -696,7 +696,7 @@ const UNCERTAINTY_EMBEDDED_PATTERNS: RegExp[] = [
 // delivered in the structure downstream consumers expect.
 // routeFamily is optional — when provided, Core Read field labels are
 // route-specific (Task #1775); defaults to decision shell labels.
-function assembleCanonicalShellFromNormalized(o: CanonicalSynthesisOutput, routeFamily?: string | null): string {
+export function assembleCanonicalShellFromNormalized(o: CanonicalSynthesisOutput, routeFamily?: string | null): string {
   const confidencePct = Math.round(o.confidence * 100);
   const { field1, field2, field3, field4 } = getCoreFieldLabels(routeFamily);
   const blocks = [
@@ -1874,7 +1874,7 @@ export function buildNonDecisionPersonalAdvisoryBody(
 //
 // Strips ONLY confirmed internal section headings — does not alter arbitrary
 // markdown headers that could be part of user-visible analytical content.
-function _stripInternalAssemblyHeaders(text: string): string {
+export function _stripInternalAssemblyHeaders(text: string): string {
   // Optional Roman-numeral prefix group: "I. ", "II. ", "IV. ", "V. " etc.
   // Assembly sub-sections are numbered with Roman numerals between the
   // markdown hashes and the section name (e.g. "#### I. Overview of…").
@@ -1919,6 +1919,45 @@ function _stripInternalAssemblyHeaders(text: string): string {
   for (const pattern of INTERNAL_HEADER_PATTERNS) {
     stripped = stripped.replace(pattern, "");
   }
+
+  // Task #2428 — Second pass: non-anchored inline scaffold marker removal.
+  // The first pass (^#{1,6}) only matches when the markdown header is at
+  // the START of a line. Advisory recovery can embed the entire scaffold
+  // body as a single paragraph (preBakedDecisionFrame → artifact.bottomLine),
+  // placing "## Final Delivery:…" mid-line after "**Bottom line.**". The
+  // patterns below remove these scaffold markers regardless of position.
+  // They require a '#' prefix to avoid false positives on clean prose.
+  const INLINE_SCAFFOLD_MARKER_PATTERNS: RegExp[] = [
+    /#{1,6}\s*Final\s+Delivery:\s*Structured\s+Analytical\s+Package/gi,
+    /#{1,6}\s*Final\s+Delivery:\s*Structured\s+Analysis\s+Package/gi,
+    /#{1,6}\s*Structured\s+Analytical\s+Package/gi,
+    /#{1,6}\s*Structured\s+Analysis\s+Package/gi,
+    /#{1,6}\s*Context\s+Overview/gi,
+    /#{1,6}\s*Analysis\s+by\s+Category/gi,
+    /#{1,6}\s*Observations\b/gi,
+    /#{1,6}\s*Sentiment\s+and\s+Tone/gi,
+    /#{1,6}\s*Completion\s+Status/gi,
+    /#{1,6}\s*Scope\s+of\s+Analysis/gi,
+    /#{1,6}\s*Session\s+Closure/gi,
+    /#{1,6}\s*Unresolved\s+Items/gi,
+  ];
+  for (const pattern of INLINE_SCAFFOLD_MARKER_PATTERNS) {
+    stripped = stripped.replace(pattern, "");
+  }
+
+  // Task #2428 (Step 2B) — Third pass: full-line removal for prose-format
+  // scaffold status indicators. Removes the entire containing line when a
+  // known internal status phrase appears anywhere on it.
+  const INLINE_PROSE_PATTERNS: RegExp[] = [
+    /^.*\*\*Completion\s+Percentage\*\*:.*$/gim,
+    /^.*Completion\s+Percentage.*$/gim,
+    /^.*All\s+Blocks\s+Executed.*$/gim,
+    /^.*Session\s+can\s+be\s+closed.*$/gim,
+  ];
+  for (const pattern of INLINE_PROSE_PATTERNS) {
+    stripped = stripped.replace(pattern, "");
+  }
+
   // Collapse runs of 3 or more blank lines down to 2 (a single paragraph
   // separator) to clean up gaps left by header removal.
   stripped = stripped.replace(/\n{3,}/g, "\n\n");
@@ -2117,6 +2156,10 @@ function _resolveFinalPublicAnswerImpl(
           recoveryLog,
         };
       }
+      // Task #2428 — strip scaffold markers from advisory recovery body. The
+      // recovery body was built from preBakedDecisionFrame which may carry
+      // internal-package headers if the frame was a scaffold synthesizedOutput.
+      body = _stripInternalAssemblyHeaders(body);
       // Task #2122 — apply quality sharpening before delivery; errors are
       // warn-and-continue so a sharpening fault never withholds a valid body.
       body = _applySharpeningWarnContinue(body, "advisory_recovery", sessionId, routeProfile, lockedRouteFamily);
@@ -2459,6 +2502,10 @@ function _resolveFinalPublicAnswerImpl(
       return null;
     }
 
+    // Task #2428 — strip scaffold markers from non-decision advisory recovery
+    // body. The body may carry headers leaked from a scaffold synthesizedOutput
+    // used as context by buildNonDecisionPersonalAdvisoryBody.
+    body = _stripInternalAssemblyHeaders(body);
     // Task #2122 — apply quality sharpening before delivery; errors are
     // warn-and-continue so a sharpening fault never withholds a valid body.
     body = _applySharpeningWarnContinue(body, "non_decision_advisory_recovery", sessionId, routeProfile, lockedRouteFamily);
@@ -2989,6 +3036,11 @@ function _resolveFinalPublicAnswerImpl(
           "synthesizedOutput",
           `scaffold-leak detected (${_scaffoldLeak}) — body preserved as recovery context only`,
         );
+        // Task #2428 — mark deferred so the normalization candidatesEvaluated
+        // guard (line ~3310) does not double-count this scaffold body. The
+        // scaffold text remains in `synthesizedOutput` and is eligible for
+        // normalization field extraction (context only, not verbatim delivery).
+        deferredToNormalization = true;
       } else {
       const safeToDisplay = synth.length >= 30 && !/^(undefined|null|\[object Object\])$/i.test(synth);
       if (!safeToDisplay) {
