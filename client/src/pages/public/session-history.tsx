@@ -174,9 +174,25 @@ function StatusBadge({ status, outputStatus }: { status?: string; outputStatus?:
     );
   }
   if (status === "completed_with_errors") {
-    // TODO(Fix 8): Once backend exposes publicState on HistorySession,
-    // gate on publicState==="advisory" to distinguish advisory from other
-    // completed_with_errors states. For now, show ADVISORY for all.
+    // outputStatus is now returned by the backend and lets us distinguish an advisory
+    // session (answer delivered with caveats) from a withheld one (no answer released).
+    // "advisory" is the only outputStatus that means a usable answer was given; every
+    // other non-null value (e.g. "withheld_structural_incoherence", "knowledge_gap",
+    // "failed") means the answer was suppressed. Null falls back to ADVISORY to
+    // preserve the prior behaviour for legacy sessions that predate this field.
+    const isWithheld = session.outputStatus != null && session.outputStatus !== "advisory";
+    if (isWithheld) {
+      return (
+        <span
+          data-testid="badge-status-withheld"
+          className="flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-[0.12em]"
+          style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
+        >
+          <XCircle className="w-2.5 h-2.5" />
+          WITHHELD
+        </span>
+      );
+    }
     return (
       <span
         data-testid="badge-status-advisory"

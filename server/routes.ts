@@ -13089,6 +13089,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             certificationPendingChecks: certDepth.pendingChecks,
             // Task #1317: surface source document filename for document-based runs
             sourceDocumentName: sourceDocBySessionId.get(s.id) ?? null,
+            // outputStatus distinguishes advisory from other completed_with_errors states
+            // (e.g. withheld_structural_incoherence). Already fetched from DB; was silently
+            // dropped from the response. The session-history page needs it for correct labelling.
+            outputStatus: (s.outputStatus as string | null) ?? null,
           };
         })
       );
