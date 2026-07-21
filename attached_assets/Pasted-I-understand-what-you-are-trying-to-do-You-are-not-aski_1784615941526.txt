@@ -1,0 +1,309 @@
+I understand what you are trying to do. You are not asking for another “fix task.” You are asking for a pre-benchmark certification audit where the system proves that the exact classes of failures you have been chasing cannot still happen.
+
+And your reasoning is correct:
+
+A benchmark failure is a symptom.
+The code audit should prove whether the mechanism that caused the symptom still exists.
+
+The mistake in previous cycles was:
+
+benchmark fails
+↓
+patch symptom
+↓
+run benchmark
+↓
+new symptom
+
+What you want now is:
+
+known failure classes
+↓
+map each to owning code authority
+↓
+prove invariant exists
+↓
+prove no bypass exists
+↓
+prove runtime behavior
+↓
+benchmark
+
+That is the right final gate.
+
+Do not ask Replit/Codex for “audit everything.” That creates a useless giant report.
+
+Ask for a closure certification against every known failure class.
+
+Use this:
+
+FINAL PRE-BENCHMARK CLOSURE CERTIFICATION
+Purpose:
+Before running another benchmark, perform a complete adversarial verification
+of the current RESONANCE runtime.
+This is not a redesign task.
+This is not a feature task.
+This is not a benchmark task.
+The goal is to prove that every previously identified failure mechanism is either:
+1. fixed and protected by an invariant;
+2. impossible through current architecture;
+3. intentionally preserved with a documented reason.
+Do not modify code unless a confirmed bypass or missing invariant is found.
+Do not generate broad architecture commentary.
+Produce evidence.
+==================================================
+PART 1 — FINAL ANSWER BOUNDARY CERTIFICATION
+==================================================
+Verify the complete path:
+phase outputs
+→ synthesis candidates
+→ candidate selection
+→ final answer resolver
+→ canonical publication
+→ persistence
+→ public response
+Audit:
+- every final answer writer;
+- every public answer reader;
+- every synthesizedOutput fallback;
+- every finalPublicAnswer fallback;
+- every recovery path;
+- every advisory path;
+- every bounded synthesis path.
+Prove:
+NO ordinary user-facing answer can contain:
+- internal phase names;
+- execution reports;
+- completion reports;
+- analytical package scaffolding;
+- audit-only sections;
+- internal validation language.
+Test markers:
+- Structured Analytical Package
+- Final Delivery
+- Context Overview
+- Analysis by Category
+- Completion Status
+- Scope of Analysis
+- Session Closure
+- Blocks Executed
+- Completion Percentage
+Verify:
+- detector exists;
+- detector is called;
+- detector cannot be bypassed;
+- recovery paths cannot reintroduce the leak;
+- clean answers are not corrupted.
+==================================================
+PART 2 — CAR-01 / CAR-02 / ETH-02 CERTIFICATION
+==================================================
+For each:
+CAR-01:
+Verify:
+- composite capability preservation;
+- career_financial survives primary route selection;
+- decision capability survives;
+- quantitative reasoning reaches synthesis;
+- emotional context reaches synthesis;
+- final answer contains:
+  - recommendation;
+  - financial reasoning;
+  - career reasoning;
+  - uncertainty;
+  - thresholds;
+  - reversal conditions.
+CAR-02:
+Verify:
+- no structured analytical package leaks;
+- recommendation appears early;
+- workplace facts survive;
+- decision is actionable;
+- external options are considered;
+- reversal conditions exist.
+ETH-02:
+Verify:
+- recommendation is not a one-line directive;
+- evidence preservation exists;
+- retaliation risk exists;
+- financial vulnerability exists;
+- escalation sequence exists;
+- uncertainty/legal limitations are acknowledged.
+Classify ETH-02:
+E1:
+normalization collapsed fields
+E2:
+synthesis never generated sequencing
+E3:
+recovery simplified sequencing
+Provide evidence.
+==================================================
+PART 3 — EXECUTION ENGINE CERTIFICATION
+==================================================
+Verify:
+PHASE DAG:
+- no dependency and prerequisite share parallel execution group;
+- no phase can race prerequisite state;
+- dependency validation occurs before dispatch.
+PLAN/EXECUTION PARITY:
+Every planned phase must end as:
+- executed;
+- explicitly skipped;
+- blocked by failed prerequisite;
+- removed by audited amendment.
+No silent disappearance.
+SKIP SEMANTICS:
+Verify:
+- skipped_inapplicable != failed;
+- optional branches prune correctly;
+- denominator uses reachable required phases only.
+SETTLEMENT:
+Verify:
+- settlement barriers cannot bypass required phases;
+- denominator recalculates after valid pruning.
+==================================================
+PART 4 — PUBLICATION / CPA CERTIFICATION
+==================================================
+Verify:
+Every terminal state transition:
+must pass through:
+canonical decision
+↓
+canonical writer
+↓
+persistence
+Audit every writer:
+- status writes;
+- publication writes;
+- failure writes;
+- recovery writes;
+- rescue writes;
+- watchdog writes;
+- repair writes.
+Report any path that can bypass canonical publication.
+==================================================
+PART 5 — BILLING / CREDIT CERTIFICATION
+==================================================
+Verify:
+All terminal outcomes map correctly:
+success:
+charge
+partial success:
+charge according to contract
+preflight failure:
+release/refund
+provider failure:
+release/refund according to contract
+no-answer failure:
+no successful billing
+Verify:
+- idempotent refund;
+- duplicate prevention;
+- ledger consistency;
+- monthly usage consistency.
+==================================================
+PART 6 — ROUTING / CAPABILITY CERTIFICATION
+==================================================
+Verify:
+Composite prompts:
+- retain primary authority;
+- retain required secondary capabilities;
+- do not lose domains due to route locking.
+Check:
+- ethics + finance;
+- career + emotional;
+- relationship + safety;
+- multi-domain prompts.
+Prove:
+routing controls orchestration,
+not capability destruction.
+==================================================
+PART 7 — PROVIDER / FAILURE HANDLING CERTIFICATION
+==================================================
+Verify:
+- timeouts abort correctly;
+- no orphan provider calls;
+- retries classify correctly;
+- fallback providers work;
+- failed calls cannot overwrite successful output;
+- partial execution preserves artifacts.
+==================================================
+PART 8 — TEST AND STATIC CERTIFICATION
+==================================================
+Run:
+- TypeScript
+- full unit suite
+- contract suite
+- structural audits
+- terminal writer audits
+- answer discard audits
+- route audits
+- publication audits
+- recovery audits
+- production build
+For every audit:
+Return:
+PASS/FAIL
+command
+exit code
+failure files
+==================================================
+PART 9 — COLD OUTPUT AUDITS
+==================================================
+Generate seven cold checks.
+For each check:
+1. Input scenario.
+2. Expected behavior.
+3. Actual behavior.
+4. Code path.
+5. Runtime evidence.
+6. PASS/FAIL.
+Required cold checks:
+COLD 1:
+Simple decision prompt.
+COLD 2:
+Career/financial tradeoff.
+COLD 3:
+Ethics + financial constraint.
+COLD 4:
+Relationship/emotional conflict.
+COLD 5:
+Composite multi-domain prompt.
+COLD 6:
+Failure/recovery path.
+COLD 7:
+Public answer contamination test.
+==================================================
+FINAL REPORT FORMAT
+==================================================
+Return:
+SYSTEM CLOSURE STATUS:
+FINAL ANSWER BOUNDARY:
+EXECUTION ENGINE:
+ROUTING:
+CAPABILITY PRESERVATION:
+CPA/PUBLICATION:
+BILLING:
+PROVIDERS:
+TESTS:
+BUILD:
+KNOWN REMAINING RISKS:
+BENCHMARK READY:
+YES/NO
+If NO:
+list only blockers preventing benchmark.
+Do not run benchmark.
+Do not make speculative recommendations.
+Only report verified evidence.
+
+One important thing: I would not ask it to check “every line of code.” That sounds thorough, but it creates noise. A million lines can be “checked” and still miss the one authority boundary.
+
+This asks for the things that actually failed:
+
+* who owns the answer;
+* who can overwrite it;
+* who can bypass it;
+* who can silently skip work;
+* who can publish the wrong thing;
+* who can charge incorrectly.
+
+That is the real final gate.

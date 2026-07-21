@@ -1,3 +1,4 @@
+- [Comparison-group scaffold bypass](comparison-group-scaffold-bypass.md) — routes.ts:17946 non-admin branch serves synthesizedOutput without detectScaffoldLeak; fix in task #2431
 - [Organization credit balance access pattern](org-credit-balance-access.md) — Organization type from listOrganizations() has NO creditBalance; use getOrganizationSubscriptionStatus(orgId).creditsBalance (via getApiCreditsBalance) for live ledger balance
 - [Budget-feasibility invariant](budget-feasibility-invariant.md) — plan-seal budget raise implemented; rescue wiring + runtime enforcement deferred to #2397/#2398; PAR 25-phase session raises from 8→28 calls
 - [Advisory Recovery Rescue-Prohibition Pattern](advisory-recovery-rescue-prohibition.md) — advisory-recovery template can silently overwrite prior synthesis in DB; every new advisory-recovery write path needs a rescue-prohibition guard (floor 800 chars)

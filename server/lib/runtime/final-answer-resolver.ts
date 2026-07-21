@@ -849,6 +849,9 @@ const SCAFFOLD_LEAK_STRINGS: readonly string[] = [
   "No open threads remain",
   "Session can be closed",
   "Analytical blocks completed",
+  // Closure/status markers confirmed in CAR-02 scaffold (test marker list)
+  "All Blocks Executed",
+  "Blocks Executed",
   "Completion Percentage",
 ];
 
