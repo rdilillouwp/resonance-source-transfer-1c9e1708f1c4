@@ -10660,7 +10660,12 @@ Rules:
       }
       // Override publicResponse.answer: publication is the structural delivery authority.
       if (publication) publicResponse.answer = publication.content;
-      return res.json({ publicResponse, artifactDocument, publication });
+      // Task #2432: expose publicationState at the top level of the response so
+      // benchmark collectors can read it without navigating the assembler's internals.
+      // PublicResponse and SessionPublication do not carry this field; it lives only
+      // on the sessions row fetched above.
+      const publicationState = (session as Record<string, unknown>).publicationState ?? null;
+      return res.json({ publicResponse, artifactDocument, publication, publicationState });
     } catch (err) {
       logApiError(req, err, "public-response");
       return res.status(500).json({ message: "Failed to assemble public response" });
