@@ -1,0 +1,212 @@
+You are right to challenge this. After this many tasks, the wrong answer would be “yeah, just do another task.” That is exactly how you ended up in the loop you’re frustrated with.
+
+So let me be precise:
+
+No, I cannot honestly guarantee that this is “the fix” until the code path is traced. Anyone saying otherwise would be guessing.
+
+What I can say is that this is the first fix proposal that is directly tied to observed output evidence instead of a hypothesis.
+
+The reason is:
+
+We now have the actual failure artifact.
+
+CAR-02 did not fail because:
+
+* routing was wrong;
+* phases did not execute;
+* CPA failed;
+* publication failed;
+* the model could not reason.
+
+It failed because the final user-visible answer was effectively an internal report export.
+
+The evidence:
+
+The answer literally contained:
+
+Final Delivery: Structured Analytical Package
+Context Overview
+Analysis by Category
+Structural Frameworks
+Completion Status
+Scope of Analysis
+Session Closure
+
+That tells us something very specific:
+
+The reasoning pipeline worked.
+
+The wrong thing crossed the boundary into the user-facing answer.
+
+That narrows the fix location dramatically.
+
+⸻
+
+What I am confident about
+
+The bug is in one of these places:
+
+Path A — Candidate selection
+
+Something like:
+
+candidate answers
+      ↓
+single-answer-selector
+      ↓
+selected candidate
+      ↓
+publication
+
+The wrong candidate is winning.
+
+Example:
+
+Candidate 1:
+
+“I would leave, but here’s why…”
+
+Candidate 2:
+
+“Final Delivery: Structured Analytical Package…”
+
+The system picks Candidate 2.
+
+Fix:
+change candidate scoring/rejection.
+
+⸻
+
+Path B — Final answer resolver
+
+Something like:
+
+canonical decision
+      ↓
+final-answer-resolver
+      ↓
+public body
+
+The resolver chooses an artifact intended for audit/internal use.
+
+Fix:
+resolver needs a public-answer contract.
+
+⸻
+
+Path C — Public response assembly
+
+Something like:
+
+stored canonical answer
+      ↓
+public-response-assembler
+      ↓
+user
+
+The stored answer is fine, but presentation wraps it incorrectly.
+
+Fix:
+assembly layer strips internal scaffolding.
+
+⸻
+
+The reason I am not saying “just add a validator” is because that could become another patch-on-patch system.
+
+The correct fix is:
+
+1. Find which of those three paths produced CAR-02.
+2. Fix that authority.
+3. Add a regression test proving it.
+
+⸻
+
+The prompt should actually force that investigation first
+
+I would modify the Replit prompt slightly. Do not tell it the fix is a normalization layer. Tell it to prove the owner.
+
+Use this:
+
+Before changing code, trace the exact origin of the CAR-02 public answer.
+The benchmark output contained:
+"Final Delivery: Structured Analytical Package"
+with internal sections:
+- Context Overview
+- Analysis by Category
+- Structural Frameworks
+- Completion Status
+- Scope of Analysis
+- Session Closure
+Determine the exact first point where this structure enters the final public answer.
+Trace:
+phase artifacts
+→ synthesis candidate(s)
+→ candidate selector
+→ final-answer resolver
+→ canonical publication body
+→ public response assembly
+Identify exactly one primary owner of the defect:
+A) wrong candidate selected
+B) final answer resolver selected internal artifact
+C) public assembler exposed internal artifact
+D) other (prove it)
+Do not implement a generic filter until the owner is proven.
+After identifying the owner:
+Implement the smallest architectural fix at that authority boundary.
+Required behavior:
+Internal reasoning artifacts may remain:
+- deep analysis;
+- frameworks;
+- audit structures;
+- phase outputs.
+Public answers must not expose:
+- internal phase names;
+- completion reports;
+- execution summaries;
+- analysis block inventories.
+Public answers must instead prioritize:
+1. direct recommendation;
+2. user-specific reasoning;
+3. risks/uncertainties;
+4. next actions;
+5. reversal conditions.
+Add regression tests proving:
+1. CAR-02 no longer publishes internal analytical scaffolding.
+2. ETH-02 retains operational safety reasoning, not just a recommendation.
+3. A strong substantive candidate is not replaced by a weaker formatted report.
+4. Audit/internal artifacts remain available internally.
+Do not modify routing.
+Do not modify execution planning.
+Do not modify CPA.
+Do not add another parallel authority.
+
+⸻
+
+Why I am more confident in this than the previous tasks:
+
+Previous tasks were often trying to fix symptoms:
+
+* add a gate;
+* add a fallback;
+* add a retry;
+* add a flag.
+
+This one is different.
+
+We have a concrete invariant:
+
+Internal reasoning ≠ public answer.
+
+And we have a concrete violation:
+
+Internal reasoning artifact leaked into public answer.
+
+That is a real bug with a bounded fix.
+
+The one thing I would not allow Replit to do is turn this into “improve answer quality everywhere.” That will create another 30-file architecture adventure.
+
+The goal is:
+
+Find the boundary where the wrong thing crossed, fix that boundary, prove CAR-02 and ETH-02, rerun benchmark.
+
+That is the last mile.

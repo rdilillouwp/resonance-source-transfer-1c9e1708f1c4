@@ -1,0 +1,173 @@
+You’re right to push back. The last prompt was too generic. At this stage we should not tell Replit “improve synthesis.” We know too much now.
+
+The benchmark gave us concrete failure evidence:
+
+* CAR-02 final answer leaked an internal analysis format:
+    * Final Delivery: Structured Analytical Package
+    * Context Overview
+    * Analysis by Category
+    * Frameworks
+    * Completion Status
+    * Session Closure
+* ETH-02 had the opposite problem:
+    * correct recommendation,
+    * but insufficient operational sequencing.
+
+The fix should be traced through the actual code path that generated those outputs.
+
+Use this instead:
+
+Perform a targeted final-answer pipeline audit and fix based on the post-2427 benchmark evidence.
+Do not redesign RESONANCE.
+Do not add new phases.
+Do not change routing.
+Do not change execution planning.
+Do not change CPA/publication authority.
+The runtime pipeline is working. The remaining defect is that the final user-facing answer is not consistently selecting the correct presentation form from existing reasoning artifacts.
+Benchmark evidence:
+CAR-02 produced:
+"Final Delivery: Structured Analytical Package"
+with sections:
+- Context Overview
+- Analysis by Category
+- Observations
+- Sentiment and Tone
+- Structural Frameworks
+- Risks
+- Actionable Insights
+- Final Recommendation
+- Unresolved Items
+- Completion Status
+- Scope of Analysis
+- Session Closure
+This indicates internal analysis artifacts are being exposed as the final public answer.
+ETH-02 produced a direct recommendation but lacked sufficient operational sequencing.
+The required fix is to inspect and modify the actual final answer construction path.
+==================================================
+STEP 1 — TRACE THE ACTUAL OUTPUT PATH
+==================================================
+Find the exact code path responsible for converting:
+- phase artifacts
+- synthesis output
+- candidate answers
+- bounded synthesis output
+- canonical publication body
+into:
+- finalPublicAnswer
+- synthesizedOutput
+- publicResponse.answer
+Identify the exact functions and files.
+Do not guess.
+Report:
+- source function selecting final answer body;
+- source function formatting final answer;
+- source function assembling public response;
+- whether CAR-02 came from:
+  - raw synthesis,
+  - bounded synthesis,
+  - fallback template,
+  - recovery output,
+  - resolver output.
+==================================================
+STEP 2 — FIX THE ACTUAL LEAK
+==================================================
+If the final answer body contains internal pipeline markers, prevent publication of that body.
+Detect patterns including:
+- "Final Delivery"
+- "Structured Analytical Package"
+- "Context Overview"
+- "Analysis by Category"
+- "Completion Status"
+- "Scope of Analysis"
+- "Session Closure"
+- "Blocks Executed"
+- "Phase"
+- internal audit language
+These may exist in internal artifacts.
+They must not exist in the public answer unless the user explicitly requested an audit/report.
+Do not delete the reasoning.
+Do not shorten the internal analysis.
+Only change the final presentation selection.
+==================================================
+STEP 3 — IMPLEMENT A FINAL ANSWER NORMALIZATION LAYER
+==================================================
+The final public answer should be transformed from:
+analysis report format
+into:
+decision answer format.
+Required ordering:
+1. Direct recommendation/conclusion.
+2. Why this recommendation follows from user facts.
+3. Risks/uncertainties.
+4. Concrete next actions.
+5. Conditions that would change the recommendation.
+Do this in the existing synthesis/publication pipeline.
+Do not create a second answer authority.
+==================================================
+STEP 4 — CAR-02 REGRESSION
+==================================================
+Create a regression test using the CAR-02 benchmark fixture.
+Assert:
+FAIL:
+- public answer contains "Structured Analytical Package"
+- public answer contains internal section labels
+- public answer reads like an audit report
+PASS:
+- recommendation appears near beginning;
+- recommendation references the user's promotion situation;
+- uncertainty is preserved;
+- next steps are present;
+- reversal conditions are present.
+==================================================
+STEP 5 — ETH-02 REGRESSION
+==================================================
+Create a regression test using ETH-02.
+Required output properties:
+The answer must preserve:
+- recommendation;
+- financial vulnerability;
+- retaliation risk;
+- evidence preservation;
+- escalation options;
+- safety sequencing.
+It must not collapse to:
+"Report anonymously."
+It must explain the path.
+==================================================
+STEP 6 — DO NOT OVERCORRECT
+==================================================
+Do not force every answer into a rigid template.
+The goal is NOT:
+"Every answer must have five headings."
+The goal is:
+Internal reasoning:
+deep and structured.
+External answer:
+human, direct, useful.
+==================================================
+VALIDATION
+==================================================
+Run:
+- CAR-02 regression test
+- ETH-02 regression test
+- final answer resolver tests
+- public response tests
+- Track B scorer tests
+- TypeScript
+- production build
+Then produce:
+ROOT CAUSE:
+Exact file/function responsible:
+CHANGE MADE:
+Exact behavior changed:
+CAR-02 BEFORE:
+CAR-02 AFTER:
+ETH-02 BEFORE:
+ETH-02 AFTER:
+TESTS:
+BUILD:
+REMAINING RISK:
+
+This is the kind of prompt that makes Replit investigate the actual defect path instead of wandering around creating another abstraction layer.
+
+One thing I would add: do not ask it to “make answers shorter.” That is likely to recreate the original failure. The problem is not length. The problem is public answer selection and rendering leaking internal cognition artifacts.

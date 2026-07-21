@@ -820,6 +820,46 @@ export function containsNonDeliverableArtifact(text: string): string | null {
   return null;
 }
 
+// Task #2428 — Scaffold leak detection.
+//
+// Internal analysis scaffold bodies ("Final Delivery: Structured Analytical
+// Package", "Analysis by Category", etc.) must never reach the user as the
+// final public answer. These patterns are paraphrase-resistant: they catch
+// both the exact titles that appeared in the CAR-02 post-2427 failure and
+// common rewordings the model may generate.
+//
+// IMPORTANT: detectScaffoldLeak is a REJECTION gate only. When it fires, the
+// scaffold body is preserved as internal recovery context (so salvage fragments
+// can still be extracted) but is never passed verbatim to the M-2 path.
+const SCAFFOLD_LEAK_STRINGS: readonly string[] = [
+  // Primary structural titles (exact forms seen in CAR-02 post-2427)
+  "Final Delivery: Structured Analytical Package",
+  "Final Delivery: Structured Analysis Package",
+  "Structured Analytical Package",
+  // Confirmed sub-section headers from CAR-02 scaffold
+  "Context Overview",
+  "Analysis by Category",
+  "Completion Status",
+  "Scope of Analysis",
+  "Session Closure",
+  // Paraphrase-resistant prose markers
+  "All allocated analytical blocks were completed",
+  "The session has no remaining open threads",
+  "The input was catalogued and evaluated across all categories",
+  "No open threads remain",
+  "Session can be closed",
+  "Analytical blocks completed",
+  "Completion Percentage",
+];
+
+export function detectScaffoldLeak(text: string): string | null {
+  const lower = text.toLowerCase();
+  for (const s of SCAFFOLD_LEAK_STRINGS) {
+    if (lower.includes(s.toLowerCase())) return s;
+  }
+  return null;
+}
+
 // Emit a structured log event for resolver decisions.
 function emitResolverEvent(
   event:
@@ -1739,7 +1779,12 @@ export function buildNonDecisionPersonalAdvisoryBody(
   // M-2: If a substantive original answer (> 100 chars) is available, use it
   // as the body with minimal structural framing rather than replacing it with
   // the generic grief/support template. Guards ensure the original body is
-  // safe: no canonical shell markers, no canned refusal strings.
+  // safe: no canonical shell markers, no canned refusal strings, and no
+  // internal scaffold format (Task #2428 — CAR-02 post-2427 failure: scaffold
+  // body "Final Delivery: Structured Analytical Package" passed every earlier
+  // guard and was returned verbatim as the public answer; detectScaffoldLeak
+  // closes this gap and falls through to the M-1 paths so the scaffold facts
+  // can still be used as recovery context without verbatim delivery).
   if (typeof _synthesizedFragment === "string") {
     const trimmed = _synthesizedFragment.trim();
     if (
@@ -1747,6 +1792,7 @@ export function buildNonDecisionPersonalAdvisoryBody(
       !trimmed.includes("<!--") &&
       !trimmed.includes("-->") &&
       !trimmed.includes("BLOCK_") &&
+      !detectScaffoldLeak(trimmed) &&
       !trimmed.toLowerCase().includes("i can't release a reliable answer") &&
       !trimmed.toLowerCase().includes("cannot be resolved") &&
       !trimmed.toLowerCase().includes("as an ai language model")
@@ -1854,6 +1900,20 @@ function _stripInternalAssemblyHeaders(text: string): string {
     /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Priority\s+Hierarchy\s+Construction[^\n]*/gim,
     /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Constraint\s+Boundary\s+Layer[^\n]*/gim,
     /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Final\s+Delivery:\s*Structured\s+Analysis\s+Package[^\n]*/gim,
+    // Task #2428 — Additional scaffold headers confirmed in CAR-02 post-2427
+    // failure ("Final Delivery: Structured Analytical Package" variant + sub-
+    // sections that appeared verbatim in the public answer). The existing
+    // pattern above covers "Structured Analysis Package"; the new patterns
+    // cover the "Structured Analytical Package" variant and its sub-sections.
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Final\s+Delivery:\s*Structured\s+Analytical\s+Package[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Structured\s+Analytical\s+Package[^\n]*/gim,
+    /^#{1,6}\s*(?:[A-F]\.\s+)?Context\s+Overview[^\n]*/gim,
+    /^#{1,6}\s*(?:[A-F]\.\s+)?Analysis\s+by\s+Category[^\n]*/gim,
+    /^#{1,6}\s*(?:[A-F]\.\s+)?Observations\b[^\n]*/gim,
+    /^#{1,6}\s*(?:[A-F]\.\s+)?Sentiment\s+and\s+Tone[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Completion\s+Status[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Scope\s+of\s+Analysis[^\n]*/gim,
+    /^#{1,6}\s*(?:[IVXLCDM]+\.\s+)?Session\s+Closure[^\n]*/gim,
   ];
   let stripped = text;
   for (const pattern of INTERNAL_HEADER_PATTERNS) {
@@ -2913,6 +2973,23 @@ function _resolveFinalPublicAnswerImpl(
       _leakDetectedTotal++;
       rejectCandidate("synthesizedOutput", `non-deliverable artifact (${nonDeliverable})`);
     } else {
+      // Task #2428 — Scaffold-leak gate (else-branch structure required by
+      // correction 1). A scaffold body (internal analysis package format) is
+      // rejected as a delivery candidate here. The body remains available as
+      // `synthesizedOutput` in closure so downstream recovery paths (advisory
+      // recovery, tryNonDecisionPersonalAdvisoryRecovery) can use it as source
+      // CONTEXT to derive clean human-facing text — but the M-2 guard in
+      // buildNonDecisionPersonalAdvisoryBody now also blocks verbatim use.
+      // This is a HARD ELSE: once a scaffold is detected, all of the candidate-1
+      // evaluation below (safeToDisplay, shell parsing, delivery) is skipped.
+      const _scaffoldLeak = detectScaffoldLeak(synth);
+      if (_scaffoldLeak) {
+        _leakDetectedTotal++;
+        rejectCandidate(
+          "synthesizedOutput",
+          `scaffold-leak detected (${_scaffoldLeak}) — body preserved as recovery context only`,
+        );
+      } else {
       const safeToDisplay = synth.length >= 30 && !/^(undefined|null|\[object Object\])$/i.test(synth);
       if (!safeToDisplay) {
         rejectCandidate("synthesizedOutput", "too short or structurally invalid");
@@ -3029,6 +3106,7 @@ function _resolveFinalPublicAnswerImpl(
         } else {
           return returnDelivered(synth, "canonical_synthesized_output", "canonical shell valid, safe to display");
         }
+      }
       }
     }
   }
