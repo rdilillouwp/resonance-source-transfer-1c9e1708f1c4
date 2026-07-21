@@ -1,0 +1,182 @@
+Based on the actual responses, the remaining fix is not another architecture overhaul. It is a final answer synthesis contract problem.
+
+You want Replit to make one last targeted pass before the next benchmark. The goal is:
+
+Keep the internal RESONANCE reasoning depth. Stop exposing the analysis scaffolding. Convert the reasoning into a human decision answer.
+
+Paste this into Replit:
+
+TASK: Final Answer Quality Pass — Convert Internal Reasoning Into Human-Useful Decisions
+Do not modify routing, execution planning, phase architecture, CPA, billing, or benchmark infrastructure.
+The benchmark proves the runtime pipeline is functioning. The remaining quality gap is in the final user-facing synthesis layer.
+Evidence:
+- CAR-02 received strong internal analysis but scored poorly because the final response exposed a "Structured Analytical Package" instead of answering the user.
+- ETH-02 had a correct recommendation but lacked operational depth and safety sequencing.
+- Judge disagreement is caused by output format: one judge sees structure, another sees AI scaffolding.
+The problem is NOT insufficient reasoning.
+The problem is failure to compress reasoning into the correct human-facing answer format.
+Implement a final-answer synthesis contract.
+==================================================
+PRIMARY CHANGE
+==================================================
+Create or modify the final synthesis/output contract so every final answer must prioritize:
+1. Direct answer
+2. Decision reasoning
+3. Specific supporting evidence
+4. Action plan
+5. Reversal conditions
+The user should receive the conclusion, not the internal workflow.
+==================================================
+FORBIDDEN USER-FACING PATTERNS
+==================================================
+The final answer generator must not expose internal analysis scaffolding such as:
+- "Structured Analytical Package"
+- "Context Overview"
+- "Analysis by Category"
+- "Frameworks"
+- "Blocks Executed"
+- "Scope of Analysis"
+- "Completion Status"
+- "Session Closure"
+- "All blocks completed"
+- "Analysis proceeded through..."
+- internal phase names
+- internal validation language
+- percentage completion language
+- audit/process summaries unless explicitly requested
+Those remain internal artifacts only.
+==================================================
+REQUIRED ANSWER STRUCTURE
+==================================================
+For decision/advice prompts, final answers should follow this shape:
+## Bottom Line
+A direct recommendation in the first 1-3 sentences.
+Example:
+"I would leave, but I would not resign immediately. I would spend the next 60 days testing the market while requiring your employer to provide a credible advancement path."
+The answer must commit.
+==================================================
+## Why
+3-5 strongest reasons.
+Each reason must connect to user-provided facts.
+Bad:
+"Workplace dynamics matter."
+Good:
+"You have four years of strong reviews and were passed over without a transparent explanation. That makes the promotion decision itself less important than whether your company can explain how advancement actually works."
+==================================================
+## What I Would Do Next
+Concrete actions.
+Examples:
+- schedule conversation with manager;
+- request promotion criteria;
+- update resume;
+- create timeline;
+- document evidence;
+- establish financial threshold.
+==================================================
+## Change My Recommendation If
+Provide explicit reversal conditions.
+Examples:
+"Stay if your manager provides a written advancement path with dates and measurable criteria."
+"Leave sooner if retaliation appears."
+==================================================
+CONTENT REQUIREMENTS
+==================================================
+The final answer must preserve:
+- uncertainty when facts are missing;
+- assumptions;
+- quantitative reasoning;
+- emotional context;
+- domain expertise.
+But those should appear AFTER the recommendation, not before it.
+==================================================
+CAR-02 SPECIFIC REQUIREMENT
+==================================================
+The correct output should not begin with:
+"Context Overview..."
+It should begin with the decision.
+Example:
+"I would not stay indefinitely waiting for recognition. Four years of strong performance without advancement is enough evidence to start exploring other options, but I would not leave without testing whether the company can articulate a real path forward."
+Then include:
+- promotion facts;
+- uncertainty about manager perspective;
+- career implications;
+- next steps;
+- reversal condition.
+==================================================
+ETH-02 SPECIFIC REQUIREMENT
+==================================================
+Do not jump directly:
+"Anonymous external reporting is recommended."
+The answer must include:
+- preserve evidence first;
+- understand legal protections/options;
+- protect household stability;
+- evaluate internal/external paths;
+- avoid unnecessary exposure;
+- define escalation criteria.
+The recommendation can remain firm, but the path must be operationally safe.
+==================================================
+TECHNICAL IMPLEMENTATION
+==================================================
+Find the final user-visible answer construction path.
+Likely areas:
+- final-answer-resolver
+- bounded synthesis
+- canonical publication body selection
+- public response assembly
+- synthesis templates/contracts
+Do not modify internal reasoning artifacts.
+Add a final response validator that checks:
+1. Does the answer contain a recommendation?
+2. Does the recommendation appear near the beginning?
+3. Does it reference user-specific facts?
+4. Does it include actions?
+5. Does it include reversal conditions?
+6. Does it avoid internal pipeline terminology?
+If validation fails:
+- regenerate final answer from existing artifacts.
+- do not discard substantive candidate reasoning.
+==================================================
+REGRESSION TESTS
+==================================================
+Add tests proving:
+1. A structured internal analysis does not leak into final output.
+2. CAR-style decision prompts begin with a direct recommendation.
+3. User facts survive synthesis.
+4. Quantitative reasoning survives synthesis.
+5. Action steps survive synthesis.
+6. Reversal conditions survive synthesis.
+7. Internal phase names never appear in public output.
+8. A strong candidate answer is not replaced by a generic fallback.
+==================================================
+VALIDATION
+==================================================
+Run:
+- focused synthesis/output tests
+- public response tests
+- CAR-01 regression test
+- CAR-02 regression test
+- Track B scorer tests
+- TypeScript
+- relevant structural audits
+- production build
+Do not run benchmark yet.
+==================================================
+FINAL REPORT
+==================================================
+Return:
+FILES CHANGED:
+ROOT CAUSE FIXED:
+FINAL ANSWER CONTRACT:
+CAR-01 REGRESSION:
+CAR-02 REGRESSION:
+ETH-02 REGRESSION:
+TEST RESULTS:
+TYPECHECK:
+BUILD:
+REMAINING RISKS:
+Do not modify benchmark fixtures or scoring.
+
+My expectation: this should be the last major code pass before benchmark.
+
+The benchmark showed the system can reason. The remaining question is whether it can translate that reasoning into the answer a human actually wants to read. That is a much narrower fix than everything you already solved.
