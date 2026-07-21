@@ -69,7 +69,7 @@ import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
 import { getConcurrencyStats, runWithPartialBatchReservation, WorkloadClass, QueueTimeoutError } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
-import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
+import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal, detectScaffoldLeak } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
 import { getSynthesisProgress, lockSynthesisProgress, scheduleSynthesisProgressCleanup } from "./lib/runtime/synthesis-progress";
 import { testTimingStore } from "./lib/runtime/test-mode-executor";
@@ -17943,7 +17943,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (!isAdmin && compHasPublicDecision) {
           protocolOutput = compAiData.publicDecisionOutput;
         } else if (!isAdmin && !compHasPublicDecision && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
-          protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
+          const _scaffoldMatch = detectScaffoldLeak(session.synthesizedOutput!);
+          if (_scaffoldMatch) {
+            console.warn(`[COMP-GROUP] Session ${session.id}: synthesizedOutput suppressed — scaffold detected (${_scaffoldMatch})`);
+            protocolOutput = null;
+          } else {
+            protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
+          }
         } else if (!isAdmin) {
           protocolOutput = null;
         } else if (logs.length > 0) {
