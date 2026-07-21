@@ -761,7 +761,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 18181,
+    "line": 18187,
     "column": 43,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -769,7 +769,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 18487,
+    "line": 18493,
     "column": 13,
     "name": "routeProfile",
     "bucket": "construction",
@@ -777,7 +777,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 18488,
+    "line": 18494,
     "column": 25,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -785,7 +785,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 18489,
+    "line": 18495,
     "column": 26,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -793,7 +793,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 19392,
+    "line": 19398,
     "column": 11,
     "name": "routeProfile",
     "bucket": "construction",
@@ -801,7 +801,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 19393,
+    "line": 19399,
     "column": 27,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -809,7 +809,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 19394,
+    "line": 19400,
     "column": 24,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -817,7 +817,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 19447,
+    "line": 19453,
     "column": 43,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -825,7 +825,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 19799,
+    "line": 19805,
     "column": 9,
     "name": "routeProfile",
     "bucket": "construction",
@@ -833,7 +833,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 19799,
+    "line": 19805,
     "column": 48,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -841,7 +841,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20075,
+    "line": 20081,
     "column": 13,
     "name": "routeProfile",
     "bucket": "construction",
@@ -849,7 +849,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20075,
+    "line": 20081,
     "column": 36,
     "name": "routeProfile",
     "bucket": "display",
@@ -857,7 +857,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20223,
+    "line": 20229,
     "column": 21,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -865,7 +865,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20581,
+    "line": 20587,
     "column": 11,
     "name": "routeProfile",
     "bucket": "construction",
@@ -873,7 +873,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20582,
+    "line": 20588,
     "column": 23,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -881,7 +881,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20583,
+    "line": 20589,
     "column": 31,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -889,7 +889,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20682,
+    "line": 20688,
     "column": 9,
     "name": "routeProfile",
     "bucket": "construction",
@@ -897,7 +897,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20682,
+    "line": 20688,
     "column": 38,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -905,7 +905,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20753,
+    "line": 20759,
     "column": 76,
     "name": "routeProfile",
     "bucket": "guarded",
@@ -913,7 +913,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20949,
+    "line": 20955,
     "column": 9,
     "name": "routeProfile",
     "bucket": "construction",
@@ -921,7 +921,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 20949,
+    "line": 20955,
     "column": 32,
     "name": "routeProfile",
     "bucket": "display",
@@ -929,7 +929,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21559,
+    "line": 21565,
     "column": 13,
     "name": "routeProfile",
     "bucket": "construction",
@@ -937,7 +937,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21559,
+    "line": 21565,
     "column": 46,
     "name": "routeProfile",
     "bucket": "unguarded",
@@ -945,7 +945,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21566,
+    "line": 21572,
     "column": 11,
     "name": "routeProfile",
     "bucket": "construction",
@@ -953,7 +953,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21941,
+    "line": 21947,
     "column": 11,
     "name": "routeProfile",
     "bucket": "construction",
@@ -961,7 +961,7 @@
   },
   {
     "file": "server/routes.ts",
-    "line": 21941,
+    "line": 21947,
     "column": 43,
     "name": "routeProfile",
     "bucket": "display",
