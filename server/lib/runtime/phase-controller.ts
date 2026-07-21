@@ -277,6 +277,8 @@ export function computeReachableGateCounts(params: {
   inapplicableCount: number;
   /** Count of cascade-blocked phases excluded from the denominator */
   cascadeBlockedCount: number;
+  /** Count of planned-but-never-dispatched phases excluded from the denominator */
+  orphanedPlannedCount: number;
 } {
   const { phaseEligibility, executedLogs, oldNumerator, oldDenominator, flagOn } = params;
 
@@ -288,6 +290,7 @@ export function computeReachableGateCounts(params: {
       reachableDenominator: oldDenominator,
       inapplicableCount: 0,
       cascadeBlockedCount: 0,
+      orphanedPlannedCount: 0,
     };
   }
 
@@ -331,6 +334,22 @@ export function computeReachableGateCounts(params: {
       .map(l => l.details?.phaseId as string | undefined)
       .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
   );
+  // Task #2433: collect all phases with any disposition record so orphaned planned
+  // phases (in the ExecutionPlan but never dispatched) can be excluded from the
+  // denominator. Undispatched phases inflate the denominator for PAR routes that
+  // plan optional phases which execution never reaches, causing false gate failures.
+  const _failedIds = new Set<string>(
+    executedLogs
+      .filter(l => l.action === "phase_failed")
+      .map(l => l.details?.phaseId as string | undefined)
+      .filter((id): id is string => typeof id === "string" && id !== "_synthesis"),
+  );
+  const _dispatchedIds = new Set<string>([
+    ..._passedIds,
+    ..._otherSkipIds,
+    ..._psychSkipIds,
+    ..._failedIds,
+  ]);
 
   // Runtime psych skips are dead ends just like statically inapplicable phases.
   // Iterate to a fixed point so an entire prerequisite chain is excluded, not
@@ -358,9 +377,21 @@ export function computeReachableGateCounts(params: {
     }
   }
 
-  const reachablePhaseList = phaseEligibility.filter(
+  // Pre-orphan list: all plan phases that aren't statically inapplicable or
+  // cascade-blocked. This is what Task #2383 used as the denominator.
+  const _preOrphanReachablePhases = phaseEligibility.filter(
     p => !inapplicableIds.has(p.phaseId) && !cascadeBlockedIds.has(p.phaseId),
   );
+  // Task #2433: further exclude phases that have NO dispatch record (orphaned
+  // planned phases). These were planned by the ExecutionPlan but execution never
+  // reached them (e.g. optional PAR phases not on the actual dispatched route).
+  // Guard: if _dispatchedIds is empty the function was called with no logs at all
+  // (test or edge case) — fall back to the pre-orphan list to preserve behaviour.
+  const reachablePhaseList =
+    _dispatchedIds.size > 0
+      ? _preOrphanReachablePhases.filter(p => _dispatchedIds.has(p.phaseId))
+      : _preOrphanReachablePhases;
+  const orphanedPlannedCount = _preOrphanReachablePhases.length - reachablePhaseList.length;
   const reachableDenominator = reachablePhaseList.length;
 
   let reachableCompleted = 0;
@@ -380,6 +411,7 @@ export function computeReachableGateCounts(params: {
     reachableDenominator,
     inapplicableCount: inapplicableIds.size,
     cascadeBlockedCount: cascadeBlockedIds.size,
+    orphanedPlannedCount,
   };
 }
 
@@ -1438,6 +1470,8 @@ export async function finalizeSession(
         reachableDenominator: _reachableGateCounts.reachableDenominator,
         inapplicablePhaseCount: _reachableGateCounts.inapplicableCount,
         cascadeBlockedPhaseCount: _reachableGateCounts.cascadeBlockedCount,
+        // Task #2433: orphaned planned phases excluded from denominator
+        orphanedPlannedPhaseCount: _reachableGateCounts.orphanedPlannedCount,
         reachableDenominatorActive: featureFlags.phaseGateReachableDenominatorV1,
       });
 

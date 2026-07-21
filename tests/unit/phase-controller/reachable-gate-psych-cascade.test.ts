@@ -17,8 +17,11 @@ describe("reachable gate psych cascade", () => {
       flagOn: true,
     });
 
-    expect(result.reachableDenominator).toBe(0);
-    expect(result.reachableNumerator).toBe(0);
+    // psych_1 is optional + psych-skipped → not cascade-blocked, not inapplicable,
+    // in _dispatchedIds → counts in denominator AND numerator (optional skip counts).
+    // psych_2 and psych_3 are cascade-blocked by the psych_1 dead end → excluded.
+    expect(result.reachableDenominator).toBe(1);
+    expect(result.reachableNumerator).toBe(1);
     expect(result.cascadeBlockedCount).toBe(2);
   });
 });
