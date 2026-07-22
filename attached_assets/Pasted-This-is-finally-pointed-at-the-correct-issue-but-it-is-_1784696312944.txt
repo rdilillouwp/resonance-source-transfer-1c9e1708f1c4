@@ -1,0 +1,482 @@
+This is finally pointed at the correct issue, but **it is not finished enough to create fix tasks yet**.
+
+## What it actually establishes
+
+The benchmark does not directly punish the word **advisory**. The judge never receives the publication state, confidence score, certification label, recovery source, or other runtime metadata. It scores the answer text. The hard position cap exists only in Part 1B, not in the main eight-dimension rubric that generated the reported 3.15 score. 
+
+It also correctly establishes the product rule:
+
+> An advisory answer can be direct, decisive, specific, and actionable.
+> “Advisory” qualifies certainty; it does not downgrade answer quality.
+
+Certified should remain rare.
+
+## What the investigation has **not** established
+
+The report repeatedly crosses from evidence into conclusion:
+
+1. **It has not proven that advisory recovery replaced stronger synthesis.**
+   It says all seven sessions used recovery and therefore none used the strongest completed synthesis. Later, it admits it does not know whether a completed synthesis existed or whether recovery ran because synthesis failed. Those cannot both be treated as established findings.
+
+2. **It has not proven car-02 was a routing failure.**
+   It proved the scored answer addressed the wrong question. That could result from:
+
+   * incorrect session routing;
+   * the wrong fixture being submitted;
+   * fixture-to-session misassociation;
+   * stale output reuse;
+   * cross-session contamination;
+   * collector mapping failure;
+   * synthesis contamination.
+
+   Calling it a routing failure before comparing the exact submitted input, stored session input, fixture ID, route, and collected output is premature.
+
+3. **It has not explained why every usable session entered advisory recovery.**
+   That is potentially the largest system-level finding in the entire report. Recovery is supposed to be an escape path. If six substantive benchmark sessions all required it, the real defect may be upstream synthesis completion, publication gating, candidate selection, or finalization—not merely recovery-writing quality.
+
+4. **It has not established that seven fixtures means a failed or incomplete run.**
+   It must inspect the run command and manifest. This might have been an intentional targeted post-fix run. The defect would be presenting a targeted seven-case aggregate as though it represented the complete 15-case benchmark.
+
+5. **It has not resolved the legacy-output issue.**
+   The report does not know whether:
+
+   * the run predates `deliveredAnswer`;
+   * the collector failed to populate it;
+   * stale output files were rescored;
+   * the scoring command consumed a different output directory;
+   * current code was used against old artifacts.
+
+6. **It should not recommend switching calibration judges yet.**
+   A malformed Anthropic response does not automatically mean Anthropic should be replaced with GPT-5-mini. The failure could be truncation, token limits, prompt/schema design, parser fragility, missing structured-output enforcement, failed retries, or evidence-validation behavior.
+
+7. **It cannot yet say the correct fix is advisory recovery quality.**
+   Recovery may be involved, but the open evidence gaps explicitly prevent that conclusion. The required fix could instead be candidate selection, synthesis preservation, benchmark collection, session isolation, final-answer provenance, or several of those together. 
+
+So the correct status is:
+
+**Direct advisory-label penalty: disproven.**
+**Indirect advisory-path degradation: still under investigation.**
+**Task creation: premature.**
+
+Give Replit this next:
+
+Continue the Advisory vs. Certified Track 1 investigation and close every remaining evidence gap before proposing or implementing any fix.
+
+This is still an investigation-only task.
+
+DO NOT modify production code.
+DO NOT create implementation tasks.
+DO NOT rerun the complete benchmark unless existing artifacts cannot answer a specific question.
+DO NOT assume car-02 is a routing failure.
+DO NOT assume advisory recovery replaced a stronger synthesis.
+DO NOT assume seven fixtures were accidentally omitted.
+DO NOT recommend increasing certification frequency.
+DO NOT recommend changing judge models merely because one response was malformed.
+DO NOT write conclusions that contradict the report’s own open-evidence section.
+
+The previous investigation established:
+
+* The main judge does not directly receive advisory/certified status.
+* The main 3.15 score did not come from the Part 1B position cap.
+* Advisory answers can and should be directional, specific, and actionable.
+* The examined run contains serious provenance and runtime anomalies.
+
+It did not establish the exact causes of those anomalies.
+
+Your job now is to produce an evidence-closed addendum that determines exactly what happened.
+
+## 1. Establish the benchmark run’s identity and scope
+
+Identify the exact run that produced the reported RESONANCE 3.15 score.
+
+Provide:
+
+* run ID or unique run identifier;
+* benchmark command invoked;
+* invocation timestamp;
+* commit SHA;
+* branch;
+* working-tree state;
+* fixture-selection arguments;
+* expected fixture IDs;
+* actual collected fixture IDs;
+* output directory;
+* score directory;
+* report directory;
+* whether existing output files were deleted before the run;
+* whether scores were regenerated from fresh outputs or pre-existing files;
+* whether the run was intended as:
+
+  * full 15-fixture Track 1;
+  * targeted seven-fixture post-fix run;
+  * resumed run;
+  * partial recovery run;
+  * another explicitly documented mode.
+
+Do not call the run “incomplete” until the intended fixture set is proven.
+
+If it was intentionally targeted, determine whether the report incorrectly presented its aggregate as a complete Track 1 model score.
+
+## 2. Build a complete artifact-provenance ledger
+
+For every fixture involved in the run, produce one row containing:
+
+* fixture ID;
+* expected fixture prompt hash;
+* output artifact path;
+* artifact creation timestamp;
+* artifact modification timestamp;
+* session ID;
+* exact submitted prompt hash;
+* exact stored session-input hash;
+* score artifact path;
+* score artifact timestamp;
+* report inclusion status;
+* output commit/version metadata;
+* stale-artifact determination;
+* provenance verdict.
+
+Use these verdicts only:
+
+* FRESH_AND_MATCHED
+* FRESH_BUT_MISMATCHED
+* STALE_REUSED
+* MISSING_OUTPUT
+* MISSING_SCORE
+* SESSION_FIXTURE_MISMATCH
+* UNKNOWN_WITH_REASON
+
+Explicitly determine whether the seven RESONANCE outputs and their score files all came from the same run.
+
+## 3. Resolve the `output_legacy` question completely
+
+For every scored RESONANCE artifact, inspect the raw JSON and report whether each field exists and its exact value or null state:
+
+* output;
+* deliveredAnswer;
+* answerSource;
+* rawSynthesis;
+* finalPublicAnswer;
+* finalPublicAnswerSource;
+* synthesizedOutput;
+* advisory artifact/recovery body;
+* publicationState;
+* publicationReasonCode;
+* confidence score;
+* confidence tier;
+* session ID;
+* fixture ID.
+
+Then trace why `score-track1.ts` selected `output_legacy`.
+
+Determine which explanation is correct:
+
+A. The artifact was created before `deliveredAnswer` support existed.
+B. Current collection code failed to populate `deliveredAnswer`.
+C. A legacy collector was used.
+D. A stale artifact was reused.
+E. `deliveredAnswer` was present as null.
+F. The report read a different artifact than the scorer.
+G. Another precisely identified cause.
+
+Prove the answer from timestamps, commit history, artifact contents, and the actual command path.
+
+Also inspect whether score provenance labels distinguish correctly between:
+
+* property absent;
+* property present but null;
+* property present and non-empty.
+
+Do not modify the scorer yet.
+
+## 4. Trace every examined session from input to public answer
+
+For sessions 33222 through 33228, or the corrected session IDs if those are inaccurate, produce a stage-by-stage trace containing:
+
+1. submitted benchmark fixture;
+2. exact submitted input;
+3. stored user input;
+4. input hash;
+5. problem model;
+6. detected decision shape;
+7. primary domain/capability;
+8. selected route;
+9. phase route;
+10. relevant phase outputs;
+11. raw synthesis candidates;
+12. synthesis completion status;
+13. gate results;
+14. publication decision;
+15. advisory-recovery trigger;
+16. advisory-recovery reason code;
+17. final-answer candidate set;
+18. candidate-selection result;
+19. final public answer;
+20. collected benchmark answer;
+21. scored answer.
+
+For every transition, provide:
+
+* file/function responsible;
+* audit event or database field proving the transition;
+* whether content changed;
+* whether the user’s original question remained intact.
+
+## 5. Determine exactly what happened to car-02
+
+Do not label this “routing” until the evidence supports that label.
+
+Compare:
+
+* canonical car-02 fixture prompt;
+* prompt actually submitted;
+* session’s stored user input;
+* problem model;
+* route classification;
+* phase outputs;
+* synthesis prompt;
+* synthesis response;
+* recovery input fragments;
+* final public answer;
+* collected output;
+* scored output.
+
+Identify the first stage at which startup/side-project content appears.
+
+Classify the defect as exactly one of:
+
+* WRONG_FIXTURE_SUBMITTED
+* SESSION_REUSE_OR_CONTAMINATION
+* ROUTING_MISCLASSIFICATION
+* PHASE_OUTPUT_CONTAMINATION
+* SYNTHESIS_PROMPT_CONTAMINATION
+* SYNTHESIS_MODEL_DRIFT
+* RECOVERY_FRAGMENT_CONTAMINATION
+* FINAL_CANDIDATE_SELECTION_ERROR
+* COLLECTOR_SESSION_MAPPING_ERROR
+* STALE_OUTPUT_REUSE
+* OTHER_WITH_EXACT_DESCRIPTION
+
+Provide the first corrupt artifact and the last known-correct artifact.
+
+## 6. Determine exactly what happened to rel-01
+
+Trace why rel-01 produced the reported 99-character stub.
+
+Determine:
+
+* whether the session failed;
+* which phase failed;
+* whether retries were exhausted;
+* whether a substantive synthesis existed;
+* whether publication was withheld;
+* whether a fallback replaced valid content;
+* whether the collector generated the stub;
+* whether the scorer should have treated the fixture as an error instead of scoring it;
+* whether the stub was included in the 3.15 aggregate.
+
+Provide the exact failure code, audit event, and answer-source transition.
+
+## 7. Resolve advisory-recovery causality for every session
+
+For each examined session, answer separately:
+
+* Did a complete raw synthesis exist?
+* Did it pass the synthesis validity floor?
+* Was it eligible for publication?
+* Was it present in the final candidate set?
+* Was it rejected?
+* What exact rule rejected it?
+* Did advisory recovery run because no synthesis existed?
+* Did advisory recovery run because synthesis existed but failed a gate?
+* Did advisory recovery overwrite or outrank a valid substantive synthesis?
+* Was the recovery body the only substantive candidate?
+* Was the recovery body stronger, weaker, or incomparable to the raw synthesis?
+
+Produce exact text diffs between:
+
+* raw synthesis;
+* canonical synthesis candidate;
+* recovery body;
+* final public answer;
+* collected `output`;
+* `deliveredAnswer`, if present;
+* scored text.
+
+Do not write “recovery replaced the strongest synthesis” unless the candidate ledger proves that a stronger synthesis existed and was displaced.
+
+## 8. Explain why recovery occurred across the run
+
+If recovery genuinely ran for every substantive session, aggregate the trigger reasons.
+
+Create a table containing:
+
+* trigger/reason code;
+* sessions affected;
+* originating gate or phase;
+* whether expected or anomalous;
+* whether caused by the same root condition;
+* whether recovery frequency is benchmark-specific or also visible in ordinary production sessions.
+
+Determine whether the common cause belongs to:
+
+* synthesis failure;
+* gate misclassification;
+* publication-decision logic;
+* candidate selection;
+* confidence calibration;
+* missing fields;
+* benchmark execution conditions;
+* model/provider failure;
+* another proven subsystem.
+
+This is potentially a system-level defect and must not be reduced to “make the recovery template better” without proof.
+
+## 9. Reconcile the reported aggregate mathematically
+
+Recalculate the reported 3.15 from the exact score artifacts.
+
+Show:
+
+* every fixture included;
+* every fixture excluded;
+* treatment of failed fixtures;
+* each fixture average;
+* model numerator;
+* model denominator;
+* rounding;
+* whether rel-01 contributed;
+* whether missing fixtures were ignored, zeroed, or treated another way.
+
+State whether 3.15 is:
+
+* mathematically correct for the targeted fixture set;
+* mathematically incorrect;
+* correct but mislabeled as a full-run score;
+* contaminated by stale or mismatched artifacts;
+* not reproducible.
+
+## 10. Diagnose Part 1B calibration at the actual failure layer
+
+For each of the ten calibration cases, provide:
+
+* expected ranking;
+* judge request model;
+* request token limit;
+* response length;
+* raw response;
+* parse result;
+* validation result;
+* retry count;
+* failure classification.
+
+Distinguish among:
+
+* response truncation;
+* malformed JSON;
+* markdown fencing;
+* schema mismatch;
+* fabricated-evidence validator rejection;
+* provider interruption;
+* parser defect;
+* insufficient token budget;
+* missing retry/repair behavior;
+* judge-quality failure.
+
+Identify the exact first failure layer.
+
+Do not recommend replacing Anthropic merely because Anthropic produced the malformed response.
+
+Compare safer remedies, without implementing them:
+
+* structured-output/schema enforcement;
+* increased output-token budget;
+* bounded JSON repair;
+* retry with validation feedback;
+* smaller evidence payload;
+* per-case isolation;
+* alternate judge failover;
+* changing the primary judge.
+
+Rank them according to the proven cause.
+
+## 11. Correct the prior report’s unsupported statements
+
+Review and revise these statements:
+
+* “The five causes are verifiable.”
+* “car-02 is a routing/synthesis error.”
+* “All recovery outputs replaced the strongest completed synthesis.”
+* “The correct fix targets advisory recovery quality.”
+* “The run was incomplete.”
+* “The calibration model should be changed.”
+* “eth-02 was a synthesis failure.”
+
+For each, mark:
+
+* VERIFIED;
+* DISPROVEN;
+* TOO BROAD;
+* NOT YET PROVEN;
+* CORRECTED STATEMENT.
+
+## 12. Produce an evidence-based task-readiness decision
+
+At the end, state separately whether there is sufficient evidence to create tasks for:
+
+* benchmark artifact freshness/provenance;
+* fixture completeness enforcement;
+* legacy answer-field collection;
+* car-02 contamination;
+* rel-01 failure handling;
+* advisory-recovery invocation;
+* advisory-recovery writing quality;
+* final-answer candidate selection;
+* Part 1B calibration robustness;
+* certification/advisory thresholds.
+
+Use only:
+
+* READY_FOR_TASK;
+* NEEDS_MORE_EVIDENCE;
+* NO_DEFECT_FOUND;
+* DO_NOT_CHANGE.
+
+Certification/advisory thresholds should remain DO_NOT_CHANGE unless direct contradictory evidence is found.
+
+## Required deliverable
+
+Update the local investigation report rather than merely replying in chat.
+
+Save the completed evidence-closed report as:
+
+`.local/downloads/advisory-vs-certified-track1-investigation.md`
+
+The report must contain:
+
+1. Executive correction
+2. Run identity and intended scope
+3. Artifact-provenance ledger
+4. Answer-field provenance
+5. Session-by-session pipeline traces
+6. car-02 first-corruption analysis
+7. rel-01 failure analysis
+8. Advisory-recovery causality analysis
+9. Aggregate-score reconstruction
+10. Calibration failure-layer analysis
+11. Corrected root-cause hierarchy
+12. Task-readiness matrix
+13. Exact unresolved evidence, if any
+14. No implementation plan unless a defect is marked READY_FOR_TASK
+
+Writing the report file is permitted. Production-code modification is not.
+
+After creating the file, provide:
+
+* exact local path;
+* working download link;
+* ten-sentence plain-English summary;
+* list of items marked READY_FOR_TASK;
+* explicit confirmation that certification remains rare and no threshold change is proposed.
+
+Do **not** let it turn the current open guesses into implementation tasks. The most important next answer is not “how do we improve advisory writing?” It is **why did essentially the entire sampled run need recovery, and what exact content did recovery replace—or not replace?** 

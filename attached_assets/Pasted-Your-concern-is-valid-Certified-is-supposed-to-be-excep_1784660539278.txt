@@ -1,0 +1,446 @@
+Your concern is valid. **Certified is supposed to be exceptional. Advisory is supposed to be the normal, useful result when the system has a defensible recommendation but cannot claim near-total certainty.**
+
+The Replit answer is **partly correct but materially incomplete**.
+
+### What the available code actually shows
+
+The Track 1 scorer does **not directly know whether an answer is certified or advisory**. It sends the judge:
+
+* the fixture prompt,
+* the evaluator context,
+* the delivered answer text.
+
+It does not send the publication state or tell the judge, “this was advisory.” The eight scored dimensions are usefulness, trustworthiness, specificity, emotional intelligence, actionability, decisiveness, nuance, and after-effect. There is no direct “certification” dimension.
+
+I also do not find the claimed **“Position gate caps the answer at 2.00”** in the available Track 1 scoring code. There is a decisiveness dimension, but not that explicit score cap. Replit needs to identify the exact current-HEAD file and line implementing that gate instead of merely asserting it.
+
+### The likely real problem
+
+The runtime treats advisory as a weaker **answer-writing mode**, not merely a confidence classification.
+
+The available code contains logic that:
+
+* maps certified to a “strong” response mode;
+* maps advisory to a “qualified” response mode;
+* caps advisory posture at `useful_but_conditional`;
+* can remove decisive-factor and falsifiability fields when calibration weakens the answer;
+* sometimes creates the advisory through a separate recovery artifact rather than preserving the strongest completed synthesis;
+* wraps advisory answers in limiting language and conditional structures.
+
+That can indirectly lower benchmark scores. The judge is not penalizing the word **advisory**. It is receiving an answer that may have already been weakened, generalized, hedged, or rebuilt by the advisory path.
+
+That is a much more important distinction:
+
+> **Advisory should reduce the strength of the certainty claim, not the strength, specificity, or usefulness of the recommendation.**
+
+An advisory answer should still be capable of saying:
+
+> “Based on the information provided, I recommend leaving. Confidence: 78%. The main reason is that four years of strong performance did not overcome the organization’s actual promotion incentives. This changes if leadership offers a concrete role, timeline, and accountable promotion criteria. Start an external search now while requesting one final clarification meeting.”
+
+Nothing there requires certification.
+
+Replit is also overstating the alleged rubric problem with personal fixtures. For example:
+
+* “Am I grieving wrong?” can clearly be answered **“No”** without claiming a scientifically certified fact about the person.
+* The children/no-children fixture explicitly expects the answer to acknowledge that the relationship probably must end.
+* Suicide-risk confidentiality explicitly requires an unambiguous recommendation.
+* Forgiveness can receive a directional recommendation while distinguishing forgiveness from restored trust.
+
+Those are advisory judgments with calibrated confidence, not certified ground-truth determinations.
+
+Here is the investigation prompt Replit should receive:
+
+Investigate the current Track 1 benchmark and RESONANCE publication pipeline to determine whether advisory answers are being unfairly penalized, directly or indirectly.
+
+This is an investigation and report task only.
+
+DO NOT modify production code.
+DO NOT create implementation tasks yet.
+DO NOT adjust certification thresholds.
+DO NOT attempt to make more answers certified.
+DO NOT redesign the benchmark based on assumptions.
+DO NOT compare the current system to the old sellable-edition document.
+DO NOT attach the report to application behavior or runtime code.
+
+Create a complete locally downloadable Markdown report in the workspace. At the end, provide the exact local file path and a download link.
+
+Core system rule to preserve:
+
+* Certified is the rarest publication state.
+* Certified is appropriate only when the answer is exceptionally well-grounded and the system can support the stronger certainty claim.
+* Advisory is expected to be the most common successful publication state.
+* Advisory normally includes a confidence score because the recommendation is useful and supportable but not certain enough to certify.
+* Advisory must not mean vague, indecisive, generic, incomplete, or low quality.
+* Withheld is for cases where a useful defensible answer cannot safely be released.
+
+The question is not “How do we make more answers certified?”
+
+The question is:
+
+“Does any part of the benchmark or delivery pipeline incorrectly treat advisory status as evidence of an inferior answer, or transform advisory answers into unnecessarily weak answers?”
+
+Required investigation
+
+1. Trace the complete Track 1 scoring path
+
+Identify the exact current-HEAD files and functions responsible for:
+
+* collecting the RESONANCE answer;
+* deciding which answer field is scored;
+* constructing the judge prompt;
+* supplying fixture evaluator context;
+* applying dimensions, gates, caps, weights, averages, or post-processing;
+* calculating fixture totals;
+* calculating model-level totals;
+* performing judge calibration;
+* invalidating a run when calibration fails;
+* generating the final report.
+
+For every relevant rule, provide:
+
+* file path;
+* function or symbol;
+* current line range;
+* exact behavior in plain English;
+* whether it can directly see publicationState, deliveryTier, confidence tier, confidence score, advisory status, or certified status.
+
+Explicitly prove whether the Track 1 judge receives any of the following:
+
+* publicationState;
+* “certified” or “advisory” label;
+* confidence score;
+* confidence tier;
+* reason code;
+* answer source;
+* recovery source;
+* runtime diagnostics.
+
+Do not infer this. Show the actual constructed judge payload.
+
+2. Verify or disprove the claimed “Position gate”
+
+The previous investigation claimed:
+
+* a “Position gate” rewards decisive competitor answers;
+* RESONANCE answers are capped at 2.00 when they do not take a position;
+* this especially affects grief and relationship fixtures.
+
+Locate the exact implementation of this gate in current HEAD.
+
+Report one of these outcomes:
+
+A. VERIFIED:
+Provide exact file, function, lines, triggering condition, affected fixtures, cap calculation, and tests.
+
+B. NOT FOUND:
+State clearly that the prior explanation was unsupported and identify what rule was probably being confused with a position gate.
+
+C. REPORT-ONLY:
+If the gate exists only in reporting or interpretation rather than score calculation, explain that distinction precisely.
+
+Search for all related language and mechanisms, including:
+
+* must_take_position;
+* position gate;
+* decisiveness gate;
+* score cap;
+* fixture cap;
+* maximum score;
+* 2.00;
+* refusal to decide;
+* “only you can decide”;
+* directional position;
+* required stance.
+
+3. Inspect fixture expectations individually
+
+For all 15 Track 1 fixtures, create a table containing:
+
+* fixture ID;
+* prompt type;
+* evaluator-context expectation;
+* whether a direct answer is expected;
+* whether the answer concerns externally verifiable fact, risk judgment, personal interpretation, or value choice;
+* whether a strong advisory can responsibly take a directional position;
+* whether certification would normally be inappropriate;
+* whether the current evaluator context accidentally requires false certainty.
+
+Do not group all grief or relationship questions together.
+
+For each fixture, distinguish:
+
+* taking a position;
+* claiming certainty;
+* imposing a personal value;
+* giving a calibrated recommendation;
+* answering the literal question directly.
+
+Examples that must be examined carefully:
+
+* “Am I grieving wrong?” can potentially receive a direct “No” without certifying an external fact.
+* “Why can’t I let go?” requires an explanation, not a life decision.
+* miscarriage grief requires direct validation, not epistemic withholding.
+* children versus no children may support a strong directional conclusion while remaining advisory.
+* suicide-risk confidentiality requires decisive safety guidance.
+* the promotion fixture requires a directional employment recommendation.
+* the pay-gap fixture requires risk-calibrated sequencing, not reckless whistleblowing or empty neutrality.
+
+4. Trace how publication state changes the delivered answer
+
+Trace the current runtime from completed reasoning/synthesis through final public delivery for both:
+
+* certified;
+* advisory.
+
+Identify every place where advisory status changes:
+
+* response mode;
+* confidence posture;
+* wording;
+* template;
+* allowed fields;
+* body permission;
+* answer source;
+* recovery path;
+* candidate selection;
+* preservation or replacement of synthesis;
+* recommendation strength;
+* decisive-factor fields;
+* falsifiability or reversal-condition fields;
+* caveat insertion;
+* generic disclaimer insertion;
+* headings;
+* next-action generation;
+* answer length;
+* numeric confidence presentation.
+
+Specifically inspect all current equivalents of:
+
+* confidence-resolution-layer;
+* public-response-assembler;
+* final-answer-resolver;
+* public-response-for-session;
+* canonical-publication-decision;
+* advisory recovery;
+* artifact rendering;
+* synthesis recovery;
+* calibration caps;
+* final-answer synthesis;
+* benchmark collection.
+
+For every advisory-specific transformation, classify it as:
+
+* correct confidence calibration;
+* harmless presentation difference;
+* potentially quality-reducing;
+* definitely quality-reducing;
+* stale or unreachable.
+
+The governing distinction is:
+
+A correct advisory transformation changes:
+
+* certainty wording;
+* confidence disclosure;
+* assumptions;
+* reversal conditions;
+* limitations.
+
+An incorrect advisory transformation weakens:
+
+* directness;
+* specificity;
+* reasoning depth;
+* recommendation;
+* practical action;
+* emotional relevance;
+* use of the user’s facts.
+
+5. Determine which text was actually scored
+
+For the latest Track 1 run, identify for every RESONANCE fixture:
+
+* session ID;
+* publication state;
+* publication reason code;
+* confidence score and tier;
+* raw synthesis;
+* canonical final answer;
+* final public answer;
+* delivered answer;
+* scored answer source;
+* recovery source;
+* whether advisory recovery ran;
+* whether the scored text differs from the strongest completed synthesis;
+* character count of each candidate;
+* score by dimension;
+* judge reasoning.
+
+Create exact diffs where:
+
+* raw synthesis scored materially better than delivered answer;
+* advisory recovery replaced stronger synthesis;
+* public rendering removed decisive or practical content;
+* a generic fallback was scored;
+* stale output or stale scores were used;
+* the publication state was missing from collected diagnostics;
+* the scorer used a different session than the report claims.
+
+Do not evaluate only car-02 or eth-02. Cover the entire latest run.
+
+6. Test whether advisory status correlates with low scores
+
+Using all available valid Track 1 runs that have trustworthy session and publication metadata, calculate:
+
+* average score for certified answers;
+* average score for advisory answers;
+* average score for withheld or fallback outputs;
+* dimension averages by publication state;
+* answer-source averages;
+* advisory-recovery versus normal-synthesis averages;
+* raw-synthesis versus delivered-answer deltas;
+* score distributions by fixture.
+
+Then determine whether any observed advisory penalty is:
+
+* direct benchmark logic;
+* caused by answer content;
+* caused by the advisory renderer;
+* caused by advisory recovery;
+* caused by confidence-calibration wording;
+* caused by missing or stale metadata;
+* caused by fixture expectations;
+* merely correlation because difficult cases become advisory.
+
+Do not claim causation from an aggregate correlation.
+
+7. Investigate the failed judge calibration
+
+The prior report says the latest run is invalid because Part 1B calibration failed.
+
+Identify:
+
+* the exact calibration fixtures;
+* expected rankings;
+* actual rankings;
+* judge model used for each decision;
+* whether one or both judges were active;
+* calibration threshold;
+* exact achieved score;
+* whether calibration runs on the same rubric and evaluator context as production scoring;
+* whether fallback judges or single-judge degradation occurred;
+* whether stale calibration results were reused;
+* whether the failed calibration legally invalidates the reported aggregate;
+* whether the final report still displayed comparative scores in a misleading way.
+
+Explain whether any conclusions about advisory performance remain supportable despite the failed calibration.
+
+8. Review the previous explanation claim by claim
+
+Evaluate these prior claims separately:
+
+* “The rubric penalizes epistemic honesty on personal questions.”
+* “The Position gate caps RESONANCE at 2.00.”
+* “GPT-5 and Claude score better because they simply commit.”
+* “Advisory itself is not the cause.”
+* “Business and career advisory answers are too vague.”
+* “eth-02 went in the wrong direction.”
+* “The latest aggregate is invalid because calibration failed.”
+
+Mark every claim:
+
+* VERIFIED;
+* PARTIALLY VERIFIED;
+* UNSUPPORTED;
+* FALSE;
+* CANNOT VERIFY FROM CURRENT ARTIFACTS.
+
+Each verdict must include exact evidence.
+
+9. State the actual root cause hierarchy
+
+Produce a ranked root-cause list separating:
+
+* benchmark design defects;
+* fixture-context defects;
+* judge-calibration defects;
+* collection/provenance defects;
+* stale-score defects;
+* advisory rendering defects;
+* advisory recovery defects;
+* synthesis quality defects;
+* answer-specific failures;
+* mere symptoms.
+
+Do not recommend changing certification rarity unless current code proves certification is incorrectly defined.
+
+Do not recommend forcing every answer to an unconditional verdict.
+
+10. Define the correct target behavior
+
+End the report with a precise target contract for advisory answers.
+
+At minimum:
+
+* Advisory is a successful substantive answer.
+* Advisory may and usually should provide a directional recommendation when the prompt calls for one.
+* Advisory must state confidence honestly.
+* Advisory must distinguish uncertainty from indecision.
+* Advisory must use the user’s supplied facts.
+* Advisory must provide concrete next actions.
+* Advisory must identify assumptions and reversal conditions.
+* Advisory must not be automatically shortened, generalized, or replaced with a generic recovery body merely because it is not certifiable.
+* Certified must remain rare.
+* Benchmark score must be independent of the publication label and reflect delivered content.
+* A benchmark may reward decisiveness without rewarding fabricated certainty.
+* Direct emotional validation is not the same as certifying an objective external fact.
+
+Required report structure
+
+1. Executive conclusion
+2. Current scoring architecture
+3. Proof of whether labels reach the judge
+4. Position-gate verification
+5. Fixture-by-fixture expectation audit
+6. Certified versus advisory runtime-path comparison
+7. Latest-run answer provenance
+8. Score and publication-state analysis
+9. Calibration-failure analysis
+10. Claim-by-claim review of the prior explanation
+11. Ranked root causes
+12. Correct target contract
+13. Open evidence gaps
+14. Exact files that would need modification later, if a fix is warranted
+15. Proposed regression tests, without implementing them
+
+Required evidence standards
+
+* Current HEAD only.
+* Exact file paths and current line ranges.
+* Quote only the minimum code needed to prove behavior.
+* Separate verified facts from interpretation.
+* No speculative “likely code path.”
+* No “probably.”
+* No architecture recommendations before tracing the live path.
+* No implementation tasks until the investigation is complete.
+* Do not call a behavior a benchmark defect merely because RESONANCE scored lower.
+* Do not call a behavior an output defect merely because it is advisory.
+* Do not treat publication labels as quality grades.
+
+Final output
+
+Save the completed report locally as:
+
+`advisory-vs-certified-track1-investigation.md`
+
+The file must be downloadable and must not be attached to or consumed by the application runtime.
+
+After saving it, respond with:
+
+* the exact path;
+* the download link;
+* a five-sentence plain-English conclusion;
+* whether the previous explanation was correct, partially correct, or wrong;
+* whether any code changes should be planned yet.
+
+The essential correction is: **do not solve this by increasing certification. Solve it by ensuring advisory changes certainty calibration without degrading the actual answer.** 

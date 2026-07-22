@@ -4176,3 +4176,9 @@ id = "a_z5JDUvNNCavUpEhio8w"
 uri = "file://.local/downloads/benchmark-evidence-post-2427.md"
 type = "text"
 title = "Benchmark Evidence Package — post-2427"
+
+[[outputs]]
+id = "pYpuy1IjASC8w_GfVxXwY"
+uri = "file://.local/downloads/advisory-vs-certified-track1-investigation.md"
+type = "text"
+title = "Advisory vs. Certified — Track 1 Evidence-Closed Investigation"
